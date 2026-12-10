@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shortHash } from "@/lib/hash";
-import { matchSpoken, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
+import { matchSpoken, metaIntent, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
 import { Interpretation, PatientSummary, SessionState, type Question } from "@/lib/schemas";
 
 const q = (over: Partial<Question>): Question => ({
@@ -44,6 +44,78 @@ describe("matchSpoken", () => {
   it("matches a single option", () => {
     const sc = q({ kind: "single_choice", options: [{ code: "a", text_tr: "Sabah" }, { code: "b", text_tr: "Akşam" }] });
     expect(matchSpoken(sc, "genelde AKŞAM oluyor")).toBe("b");
+  });
+  const onset = q({
+    kind: "single_choice",
+    options: [
+      { code: "today", text_tr: "Bugün" },
+      { code: "few_days", text_tr: "Birkaç gün önce" },
+      { code: "weeks", text_tr: "Birkaç hafta önce" },
+      { code: "months", text_tr: "Birkaç ay önce ya da daha da önce" },
+    ],
+  });
+  it.each([
+    ["birkac gun once", "few_days"],
+    ["BIRKAÇ GÜN ÖNCE", "few_days"],
+    ["birkac hafta once basladi", "weeks"],
+    ["bugun", "today"],
+    ["BUGÜN", "today"],
+  ])("matches options typed without Turkish letters: %s", (said, code) => {
+    expect(matchSpoken(onset, said)).toBe(code);
+  });
+  it.each([
+    ["hayir", "no"],
+    ["HAYIR", "no"],
+    ["degil", "no"],
+    ["olmadi", "no"],
+    ["emin degilim", "unknown"],
+    ["anlamadim", "not_understood"],
+  ])("matches yes/no typed without Turkish letters: %s", (said, value) => {
+    expect(matchSpoken(q({}), said)).toBe(value);
+  });
+});
+
+describe("metaIntent", () => {
+  it.each([
+    ["ne alakası var", "why_asked"],
+    ["ne alakasi var", "why_asked"],
+    ["neden soruyorsunuz", "why_asked"],
+    ["why are you asking", "why_asked"],
+    ["ne demek", "not_understood"],
+    ["ne demek bu", "not_understood"],
+    ["hangisi ne", "not_understood"],
+    ["nasıl yani", "not_understood"],
+    ["?", "not_understood"],
+    ["tekrar eder misiniz", "repeat"],
+    ["görevli", "call_staff"],
+    ["yoruldum", "stop"],
+  ])("%s → %s", (said, intent) => {
+    expect(metaIntent(said)).toBe(intent);
+  });
+  it("is never a yes to a read-back (live failure: \"ne alakası var\" after \"Yani hayır, doğru mu?\")", () => {
+    expect(matchSpoken(q({}), "ne alakası var")).toBe("not_understood");
+    expect(matchSpoken(q({}), "alakası yok")).toBe("not_understood");
+    expect(matchSpoken(q({ kind: "single_choice", options: [{ code: "a", text_tr: "Var" }] }), "ne alakası var")).toBeNull();
+  });
+  it("leaves answers alone", () => {
+    for (const said of ["evet", "yok", "3 gündür", "biraz"]) expect(metaIntent(said)).toBeNull();
+  });
+});
+
+describe("Interpretation", () => {
+  it("keeps confidence, related values and the intent, and tolerates unknown ones", () => {
+    const r = Interpretation.parse({
+      candidates: [
+        { code: "few_days", label: "Birkaç gün önce", confidence: "confident", related: [{ item_id: "onset_amount", value: 6 }] },
+        { code: "weeks", label: "Birkaç hafta önce", confidence: "sure" },
+      ],
+      intent: null,
+    });
+    expect(r.candidates.map((c) => c.confidence)).toEqual(["confident", "needs_check"]);
+    expect(r.candidates[0]?.related).toEqual([{ item_id: "onset_amount", value: 6 }]);
+    expect(Interpretation.parse({ candidates: [], intent: "why_asked" }).intent).toBe("why_asked");
+    expect(Interpretation.parse({ candidates: [], intent: "chat" }).intent).toBeNull();
+    expect(Interpretation.parse({ candidates: [] }).intent).toBeUndefined();
   });
 });
 

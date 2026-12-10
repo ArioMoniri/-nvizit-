@@ -13,6 +13,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
+  spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
+  var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit
+  distance ≤1 (≥4 letters) / ≤2 (≥8 letters); durations in tr/en/ar/ru mapped to the onset options
+  (under a day → today, 1–6 days → few_days, 7–27 days → weeks, 28 days or more → months) with the
+  amount + unit offered for `onset_unit`/`onset_amount`; colloquial yes/no/unknown ("evt", "hı hı",
+  "yoq", "bilmiyom", "ağrım yok"); numbers, scale ranges ("8-9 arası" → ask), weight and height.
+  The interpret endpoint calls the model lane only when this finds nothing; with the model down it
+  still asks again as before. Interpret candidates now carry `confidence` (`confident` |
+  `needs_check`) and `related` values; the response carries a meta `intent` (`why_asked`,
+  `not_understood`, `repeat`, `call_staff`, `stop`, `off_topic`) that is never an answer.
+- The booth's own yes/no matcher folds diacritics and treats "ne alakası var", "ne demek", "?" and
+  the like as "not understood", never as a yes to a "Yani …, doğru mu?" read-back.
 - LLM lane accuracy (offline; live re-run pending): extraction prompt `extraction.v3` (questions,
   conditionals and other people's symptoms are not facts, no unmentioned items, rash ≠ allergy,
   vomiting ≠ nausea, generic `pain`, main complaint in the patient's words, free-text values in proper

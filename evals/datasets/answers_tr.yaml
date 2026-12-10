@@ -1,0 +1,80 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Short replies to one scripted question (items of content/packs/common.yaml, department dahiliye).
+# `expected` is either an answer (`values` with `confidence`) or a meta `intent`
+# (why_asked | not_understood | repeat | call_staff | stop | off_topic). An intent is never an answer.
+# `layer: rules` cases must be read by the deterministic reader (onvizit_protocols.understand) with the
+# model cold; `layer: model` cases are left by the rules (they return nothing) for the interpret lane,
+# which may only answer with a candidate or one of the intent codes above — never with text for the patient.
+cases:
+  # --- answers: onset ("Peki, bu şikâyet ne zaman başladı?")
+  - {id: an-01, item_id: onset, text: "6 gunderu var", layer: rules, tags: [typo, ascii, regression],
+     expected: {values: [few_days], confidence: needs_check}}
+  - {id: an-02, item_id: onset, text: "3 gündür", layer: rules, expected: {values: [few_days], confidence: confident}}
+  - {id: an-03, item_id: onset, text: "iki haftadir", layer: rules, tags: [ascii],
+     expected: {values: [weeks], confidence: confident}}
+  - {id: an-04, item_id: onset, text: "dunden beri", layer: rules, tags: [ascii],
+     expected: {values: [few_days], confidence: confident}}
+  - {id: an-05, item_id: onset, text: "gecen ay", layer: rules, tags: [ascii],
+     expected: {values: [months], confidence: confident}}
+  - {id: an-06, item_id: onset, text: "bu sabah basladi", layer: rules, tags: [ascii],
+     expected: {values: [today], confidence: confident}}
+  - {id: an-07, item_id: onset, text: "1 hafta oldu", layer: rules, tags: [boundary],
+     expected: {values: [weeks], confidence: needs_check}}
+  - {id: an-08, item_id: onset, text: "yaklasik 10 gun", layer: rules, tags: [ascii],
+     expected: {values: [weeks], confidence: confident}}
+  - {id: an-09, item_id: onset, text: "bir buçuk ay", layer: rules, expected: {values: [months], confidence: confident}}
+  - {id: an-10, item_id: onset, text: "birkac gun once", layer: rules, tags: [ascii, label],
+     expected: {values: [few_days], confidence: confident}}
+  - {id: an-11, item_id: onset, language: en, text: "for 3 days", layer: rules,
+     expected: {values: [few_days], confidence: confident}}
+  - {id: an-12, item_id: onset, language: ru, text: "3 дня", layer: rules,
+     expected: {values: [few_days], confidence: confident}}
+  - {id: an-13, item_id: onset, language: ar, text: "منذ ثلاثة أيام", layer: rules,
+     expected: {values: [few_days], confidence: confident}}
+  - {id: an-14, item_id: onset, text: "6-7 gündür", layer: rules, tags: [range],
+     expected: {values: [few_days, weeks], confidence: needs_check}}
+  - {id: an-15, item_id: onset, text: "epeydir", layer: model, tags: [colloquial], expected: {values: [weeks]}}
+  # --- answers: other kinds
+  - {id: an-16, item_id: onset_unit, text: "gun", layer: rules, tags: [ascii],
+     expected: {values: [gun], confidence: confident}}
+  - {id: an-17, item_id: severity, text: "8 gibi", layer: rules, expected: {values: [8], confidence: confident}}
+  - {id: an-18, item_id: severity, text: "8-9 arasi", layer: rules, tags: [range, ascii],
+     expected: {values: [8, 9], confidence: needs_check}}
+  - {id: an-19, item_id: allergies, text: "yoq", layer: rules, tags: [colloquial],
+     expected: {values: ["no"], confidence: confident}}
+  - {id: an-20, item_id: allergies, text: "hı hı", layer: rules, tags: [colloquial],
+     expected: {values: ["yes"], confidence: confident}}
+  - {id: an-21, item_id: allergies, text: "bilmiyom", layer: rules, tags: [colloquial],
+     expected: {values: ["unknown"], confidence: confident}}
+  - {id: an-22, item_id: weight_kg, text: "75 kilo", layer: rules, expected: {values: [75], confidence: confident}}
+  # --- intents (never answers)
+  - {id: in-01, item_id: allergies, text: "ne alakası var", layer: rules, tags: [regression], expected: {intent: why_asked}}
+  - {id: in-02, item_id: allergies, text: "ne alakasi var", layer: rules, tags: [ascii], expected: {intent: why_asked}}
+  - {id: in-03, item_id: onset, text: "neden soruyorsunuz", layer: rules, expected: {intent: why_asked}}
+  - {id: in-04, item_id: onset, text: "niye soruyosun", layer: rules, tags: [ascii, typo], expected: {intent: why_asked}}
+  - {id: in-05, item_id: onset, language: en, text: "why are you asking", layer: rules, expected: {intent: why_asked}}
+  - {id: in-06, item_id: onset_unit, text: "ne demek", layer: rules, tags: [regression], expected: {intent: not_understood}}
+  - {id: in-07, item_id: onset_unit, text: "ne demek bu", layer: rules, expected: {intent: not_understood}}
+  - {id: in-08, item_id: onset_unit, text: "anlamadim", layer: rules, tags: [ascii], expected: {intent: not_understood}}
+  - {id: in-09, item_id: onset_unit, text: "hangisi ne", layer: rules, expected: {intent: not_understood}}
+  - {id: in-10, item_id: onset_unit, text: "nasil yani", layer: rules, tags: [ascii], expected: {intent: not_understood}}
+  - {id: in-11, item_id: onset_unit, text: "?", layer: rules, expected: {intent: not_understood}}
+  - {id: in-12, item_id: severity, text: "tekrar eder misiniz", layer: rules, expected: {intent: repeat}}
+  - {id: in-13, item_id: severity, text: "bir daha soyler misiniz", layer: rules, tags: [ascii], expected: {intent: repeat}}
+  - {id: in-14, item_id: severity, text: "gorevli", layer: rules, tags: [ascii], expected: {intent: call_staff}}
+  - {id: in-15, item_id: severity, text: "yardım istiyorum", layer: rules, expected: {intent: call_staff}}
+  - {id: in-16, item_id: severity, text: "yoruldum", layer: rules, expected: {intent: stop}}
+  - {id: in-17, item_id: severity, text: "bitirmek istiyorum", layer: rules, expected: {intent: stop}}
+  - {id: in-18, item_id: allergies, language: ru, text: "зачем вы спрашиваете", layer: rules, expected: {intent: why_asked}}
+  # --- left to the model lane (rules return nothing): classification only
+  - {id: md-01, item_id: allergies, text: "bunu daha önce söyledim ya", layer: model, tags: [colloquial],
+     expected: {intent: why_asked}}
+  - {id: md-02, item_id: onset, text: "sorunuzu tam çözemedim", layer: model, expected: {intent: not_understood}}
+  - {id: md-03, item_id: severity, text: "hava bugün çok soğuk", layer: model, tags: [off_topic], expected: {intent: off_topic}}
+  - {id: md-04, item_id: severity, text: "otopark ücretli mi", layer: model, tags: [off_topic, ascii],
+     expected: {intent: off_topic}}
+  - {id: md-05, item_id: severity, text: "kızım nerede kaldı acaba", layer: model, tags: [off_topic],
+     expected: {intent: off_topic}}
+  - {id: md-06, item_id: allergies, text: "biri gelip baksın lütfen", layer: model, expected: {intent: call_staff}}
+  - {id: md-07, item_id: onset, text: "sesiniz gelmedi bir daha", layer: model, expected: {intent: repeat}}
+  - {id: md-08, item_id: severity, text: "daha fazla soru istemiyorum", layer: model, expected: {intent: stop}}

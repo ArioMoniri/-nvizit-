@@ -238,3 +238,32 @@ def test_ranker_set_for_the_hypothesis_driven_ranker():
     for case in cases:
         if case.id in NEW_RANKER:
             assert not set(case.acceptable) & lifestyle, case.id
+
+
+def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
+    """Short replies: `rules` cases are read with no model (GPU cold); `model` cases return nothing from
+    the rules, so only the interpret lane's enum classification can read them."""
+    from pathlib import Path
+
+    from onvizit_evals.data import ANSWER_INTENTS, load_answers
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.understand import understand
+
+    reg = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
+    pack = reg.pack("dahiliye")
+    locs = [reg.localized("dahiliye", lang) for lang in ("tr", "en", "ar", "ru")]
+    cases = load_answers()
+    assert len({c.id for c in cases}) == len(cases) >= 40
+    intents = Counter(c.intent for c in cases if c.intent)
+    assert set(intents) == ANSWER_INTENTS and min(intents.values()) >= 2
+    assert sum("ascii" in c.tags for c in cases) >= 10
+    for case in cases:
+        got = understand(item_terms(pack, case.item_id, locs), case.text)
+        if case.layer == "model":
+            assert got.intent is None and not got.candidates, case.id
+        elif case.intent:
+            assert got.intent == case.intent and not got.candidates, case.id
+        else:
+            assert [c.value for c in got.candidates] == list(case.values), case.id
+            assert {c.confidence for c in got.candidates} == {case.confidence}, case.id

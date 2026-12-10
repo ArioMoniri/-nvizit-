@@ -44,12 +44,23 @@ class InterpretBody(Strict):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class RelatedValue(BaseModel):
+    item_id: str
+    value: Any
+
+
 class InterpretCandidate(BaseModel):
     code: str | None = None  # single/multi choice and yes_no ("yes" | "no" | "unknown")
     value: Any = None  # number, scale or free text
     label: str  # the value as shown to the patient, in the session language
     quote: str  # the patient's words that support it
     confirm_explicitly: bool  # ask "Yani … doğru mu?" with Evet/Hayır
+    # confident: the deterministic reader matched unambiguously; needs_check: typo-corrected, a range,
+    # a bucket boundary, a red-flag item or anything from the model lane.
+    confidence: Literal["confident", "needs_check"] = "needs_check"
+    # Values of other items the same words state ("6 gündür" → onset_unit gun, onset_amount 6):
+    # candidates too, applied only through POST /answers.
+    related: list[RelatedValue] = Field(default_factory=list)
 
 
 class InterpretResult(BaseModel):
@@ -57,6 +68,8 @@ class InterpretResult(BaseModel):
     language: str
     candidates: list[InterpretCandidate]
     needs_confirmation: Literal[True] = True
+    # A meta reply instead of an answer; never an answer and never a confirmation.
+    intent: Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"] | None = None
     source: Literal["llm", "rules", "none"]
 
 
