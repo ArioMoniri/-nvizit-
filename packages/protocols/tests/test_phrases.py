@@ -1,4 +1,4 @@
-"""Booth phrases (content/phrases): every language has every id, translations are current and signed."""
+"""Booth phrases (content/phrases): every language has every id, translations are current drafts."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def test_phrase_files_are_complete_current_and_speakable(lang):
     turkish = load_phrases(PHRASES, "tr")
     assert [p.id for p in found.phrases] == [p.id for p in turkish.phrases]
     assert UI_KEYS <= {p.id for p in found.phrases}
-    assert found.draft is False  # translations signed off in SIGNOFF.md revision 5
+    assert found.draft is (lang != "tr")  # translations are unsigned AI drafts
     for p in found.phrases:
         assert p.text.strip() and not re.search(r"[0-9٠-٩]", p.text), p.id
         assert p.text.count("?") + p.text.count("؟") <= 1, p.id
@@ -70,7 +70,7 @@ def test_stale_mismatched_or_malformed_translation_is_refused(tmp_path):
     (tmp_path / "ui_phrases_ru.yaml").write_text(ru.replace("language: ru", "language: en"), encoding="utf-8")
     with pytest.raises(PhraseFileError, match="language"):
         load_phrases(tmp_path, "ru")
-    (tmp_path / "ui_phrases_ru.yaml").write_text(ru.replace("draft: false", "draft: true"), encoding="utf-8")
+    (tmp_path / "ui_phrases_ru.yaml").write_text(ru.replace("draft: true", "draft: false"), encoding="utf-8")
     with pytest.raises(PhraseFileError, match="draft"):
         load_phrases(tmp_path, "ru")
     (tmp_path / "ui_phrases_ru.yaml").write_text(

@@ -227,14 +227,14 @@ def test_translation_is_complete_and_current(repo: PackRegistry, lang: str) -> N
 
 
 @pytest.mark.parametrize("lang", TRANSLATED)
-def test_translations_are_signed_and_say_who_signed(lang: str) -> None:
-    """The shipped translations carry the revision-5 sign-off (SIGNOFF.md) and a header naming it."""
+def test_translations_are_unsigned_ai_drafts(lang: str) -> None:
+    """The shipped translations are AI drafts: no clinician signed them. Change this test in the PR
+    that adds a real sign-off."""
     for path in sorted((REPO_PACKS / "i18n" / lang).glob("*.yaml")):
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"]["by"], path
-        assert raw.startswith(f"# Translation ({lang})"), path
-        assert "signed off by" in raw.splitlines()[0], path
+        assert doc["draft"] is True and doc["signoff"] is None, path
+        assert raw.startswith("# DRAFT machine translation"), path
 
 
 @pytest.mark.parametrize("lang", TRANSLATED)

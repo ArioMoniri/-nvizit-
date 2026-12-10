@@ -1,11 +1,11 @@
-# Translation (ru) of pediatri.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ru) of pediatri.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: pediatri
 language: ru
-source_sha256: 4334de5f14812cd867000ef31e0eb42ced76ff1aa88c4317411e03e2035d4f4e
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 7529751045350ade16378764385d3d125338fbb60ffe9777747baac3936fa293
+draft: true
+signoff: null
 department_name: Педиатрия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

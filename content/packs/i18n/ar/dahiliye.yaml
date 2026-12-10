@@ -1,11 +1,11 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ar) of dahiliye.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: dahiliye
 language: ar
 source_sha256: 2fa50289b0ac2e0a7d3c839abf76f8688454ecaab3621b4f47036b0448619dbb
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+draft: true
+signoff: null
 department_name: الأمراض الباطنية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

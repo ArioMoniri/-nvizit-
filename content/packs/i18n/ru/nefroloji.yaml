@@ -1,11 +1,11 @@
-# Translation (ru) of nefroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ru) of nefroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: nefroloji
 language: ru
-source_sha256: b4deba2029ff44a28f017525c9c0fd3f5dc2695631e9fba0cef7b25301b33cc9
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: e7018ad955c52ea3da68ee184830d0387472118b0a23148e21b4187426bc4d18
+draft: true
+signoff: null
 department_name: Нефрология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

@@ -1,11 +1,11 @@
-# Translation (en) of fiziksel_tip_rehabilitasyon.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of fiziksel_tip_rehabilitasyon.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: en
-source_sha256: 94dc8ea36c4b76d4531c24330ffc2ab8f5247d075441261303197eec872bdab1
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 10819f258a49c5e5f19a9761c22da9e062a21dd19d009c3f02411ee44477a592
+draft: true
+signoff: null
 department_name: Physical Medicine and Rehabilitation
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

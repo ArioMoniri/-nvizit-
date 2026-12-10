@@ -1,11 +1,11 @@
-# Translation (ru) of gogus_hastaliklari.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ru) of gogus_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ru
 source_sha256: b32be9a527fde2ff80bc0081fa656199aed65027e109d4674d24ead9cf1ad8d6
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+draft: true
+signoff: null
 department_name: Пульмонология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

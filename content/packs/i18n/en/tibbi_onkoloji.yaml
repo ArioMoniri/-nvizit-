@@ -1,11 +1,11 @@
-# Translation (en) of tibbi_onkoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of tibbi_onkoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: en
-source_sha256: 9f6d62e4443c2c46dbbad79ab1db3dcc68290da92602435ab52267efae919d89
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 3c20d824e65fee204333b7de65ce3266ca3c30144e9e8b8b9eb2c0bdc7496fdf
+draft: true
+signoff: null
 department_name: Medical Oncology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

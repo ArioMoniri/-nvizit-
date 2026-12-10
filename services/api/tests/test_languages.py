@@ -120,7 +120,7 @@ async def test_languages_and_phrases(ml_app):
         langs = (await client.get("/api/v1/booth/languages")).json()
         assert [x["code"] for x in langs] == ["tr", "en", "ar", "ru"]
         assert {x["code"]: x["dir"] for x in langs}["ar"] == "rtl"
-        assert [x["reviewed"] for x in langs] == [True, True, True, True]  # signed, SIGNOFF.md revision 5
+        assert [x["reviewed"] for x in langs] == [True, False, False, False]  # AI drafts
         r = await client.get("/api/v1/booth/phrases?lang=ar")
         assert r.status_code == 200
         body = r.json()

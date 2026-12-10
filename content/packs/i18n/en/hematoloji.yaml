@@ -1,11 +1,11 @@
-# Translation (en) of hematoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of hematoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: hematoloji
 language: en
-source_sha256: c600acfabdea197d97b02be91515d02fc7e0d0d0f947c231032ed4b8c79b8325
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: e49ac13391319749bde610a72754df128d41278492f57f7a41bfd4c9440f6ccd
+draft: true
+signoff: null
 department_name: Haematology (Blood)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

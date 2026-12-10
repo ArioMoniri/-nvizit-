@@ -1,8 +1,8 @@
-# Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 on the
-# instruction of the clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
+# DRAFT machine translation of ui_phrases_tr.yaml. Not reviewed by a native-speaking clinician: do not
+# set signoff until one has. source_sha256 is the hash of the Turkish phrases this was translated from.
 language: en
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+draft: true
+signoff: null
 source_sha256: "66c21eddf4b8e16f2aa784d1340c66b6f191c51a8370fc4874fef437154198e5"
 phrases:
   - id: greeting

@@ -1,11 +1,11 @@
-# Translation (ru) of psikiyatri.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ru) of psikiyatri.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: psikiyatri
 language: ru
-source_sha256: 5afd6127e65b4ead85ef82a09987ce3ffd91ac04d30a52fb6ed9c51a801013f8
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: bab346fa984f18ac077775f4f159bbf89d0f1c8a6663444c1fb5cd3e55dafdfa
+draft: true
+signoff: null
 department_name: Психиатрия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

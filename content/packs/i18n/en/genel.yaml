@@ -1,11 +1,11 @@
-# Translation (en) of genel.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of genel.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: genel
 language: en
 source_sha256: e9f69a4c21711acc5ea4ef92e463d7efbc4e955b025ce6cde752ead6f65e6204
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+draft: true
+signoff: null
 department_name: General
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

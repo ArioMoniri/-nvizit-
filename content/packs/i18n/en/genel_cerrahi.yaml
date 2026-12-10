@@ -1,11 +1,11 @@
-# Translation (en) of genel_cerrahi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of genel_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: genel_cerrahi
 language: en
-source_sha256: 55e419452c29452bce5f356e877f9ca867998c714d3a9b8061a7f726599263a7
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: a69e90471f1b1389f441fb60a2d7c99b1fcb28785349f293331cce1ec1fd558d
+draft: true
+signoff: null
 department_name: General Surgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

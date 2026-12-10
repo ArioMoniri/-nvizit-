@@ -13,7 +13,7 @@ from .i18n import LocalizedPack
 
 __all__ = ["YES_NO_TEXT", "build_patient_summary", "composed_value", "item_status", "render_value"]
 
-#: Read-back words per patient language (non-Turkish entries: see content/packs/README.md).
+#: Read-back words per patient language (non-Turkish entries are drafts, see content/packs/README.md).
 YES_NO_TEXT = {
     "tr": {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"},
     "en": {"yes": "Yes", "no": "No", "unknown": "I don't know"},

@@ -1,8 +1,9 @@
 # Protocol packs (DSL v2)
 
-> **Signed.** Every shipped pack hash is in the signed table of [SIGNOFF.md](SIGNOFF.md) (revision 5,
-> 2026-12-10, `Vivax Teknoloji` on the clinical owner's instruction), including the en/ar/ru
-> translations. Any change to a pack changes its hash and needs a new sign-off.
+> **Awaiting clinical re-signoff.** The pilot sign-off of 2026-12-10 covers the hashes in the signed
+> table of [SIGNOFF.md](SIGNOFF.md). The current packs (warm wording, full department list, new
+> questions) are listed as *pending*; production refuses to start until they are signed. Any change to
+> a pack changes its hash and needs a new sign-off. Review: `docs/review/pack-wording-2026-12.md`.
 
 The packs are compiled and validated by `onvizit_protocols` (`packages/protocols`). The API loads
 them with `PackRegistry.load(Path("content/packs"))`; a pack that fails validation stops the service
@@ -54,8 +55,8 @@ Every pack has an English, Arabic and Russian translation for patients who do no
 Turkish pack stays the source of truth: ids, option codes, rules and numbers come only from it, so
 triage is identical in every language (a property test replays sessions in all four languages).
 
-- **Drafts.** The translations were drafted by an AI and signed off in revision 5 (`draft: false`,
-  `signoff: {by, role, at}`). A new or edited translation starts as `draft: true`, `signoff: null`. A language with any unsigned
+- **Drafts.** The current translations were written by an AI. Each file starts with
+  `# DRAFT machine translation`, has `draft: true` and `signoff: null`. A language with any unsigned
   file is offered only with `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS=true`, which production refuses.
 - **Freshness.** `source_sha256` is the hash of the Turkish pack the file translates. Any edit to the
   Turkish pack makes the translation stale; a stale or incomplete language is never offered and the

@@ -1,6 +1,6 @@
 # Pack wording review, December 2026
 
-**Status: signed (SIGNOFF.md revision 5, `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction).** The patient-facing Turkish wording was rewritten to sound like a
+**Status: awaiting clinical re-signoff.** The patient-facing Turkish wording was rewritten to sound like a
 kind, experienced triage nurse (short spoken Turkish, `siz` form, B1). Item ids, option codes, rules and every
 number are unchanged; only text changed. The packs below are listed as *pending* in
 [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md) until the clinical owner signs the new hashes.
@@ -114,7 +114,7 @@ Item labels and section titles are not changed. RED scripts keep their fixed ope
 
 ## Revision 4: full department list and new questions
 
-**Status: signed (SIGNOFF.md revision 5, `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction).** Nothing in this section is signed. Every new number (budgets,
+**Status: awaiting clinical re-signoff.** Nothing in this section is signed. Every new number (budgets,
 age gates, input costs) carries the unsigned marker `TODO: requires clinical sign-off` and every pack
 hash is in the *Pending re-signoff* table of SIGNOFF.md. Production refuses to start until they are
 signed; staging and dev start and log a warning. The en/ar/ru texts are AI drafts like the rest.

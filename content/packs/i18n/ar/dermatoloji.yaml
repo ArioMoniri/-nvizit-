@@ -1,11 +1,11 @@
-# Translation (ar) of dermatoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ar) of dermatoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: dermatoloji
 language: ar
-source_sha256: 754ef781b025d7aaf57e203d988221d3f6847ae7fa763fdc3230e4ecda4eee00
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 527f740367c64a52f12b65c528616a76941f80502fa51b6afa823c34f2ecaa55
+draft: true
+signoff: null
 department_name: الأمراض الجلدية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

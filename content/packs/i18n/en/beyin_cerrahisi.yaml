@@ -1,11 +1,11 @@
-# Translation (en) of beyin_cerrahisi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (en) of beyin_cerrahisi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: en
-source_sha256: a516426a1ec74c971e2a48245dc5c30200f32b5f467dd8b09da2071ead51678e
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 9521e30263730300b63e6571eb4b3e395354d158970a86b6eb9a9c5da1aa73a6
+draft: true
+signoff: null
 department_name: Neurosurgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

@@ -1,11 +1,11 @@
-# Translation (ru) of dis_hekimligi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ru) of dis_hekimligi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: dis_hekimligi
 language: ru
-source_sha256: f8b8af94815f1c60f7306c44346c5c164b96e7f34f1d2b76a472b8de2acd6824
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 6cc5792b5264cf9a06f24531627f454071267aa3c349c0a5e7461897892a2cd7
+draft: true
+signoff: null
 department_name: Стоматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

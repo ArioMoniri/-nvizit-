@@ -1,11 +1,11 @@
-# Translation (ar) of kadin_dogum.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# DRAFT machine translation (ar) of kadin_dogum.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
 translation_version: 1
 pack_id: kadin_dogum
 language: ar
-source_sha256: 1a532ce538e2ecc0da8f2a0ebd8764b40e40b2386d8f9c33fb9364f50f97c763
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 5976b3af9762a93e776a56d907f70480e3051c811bd2ff005b129712ff3a5804
+draft: true
+signoff: null
 department_name: أمراض النساء والتوليد
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

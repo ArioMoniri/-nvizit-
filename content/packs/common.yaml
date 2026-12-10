@@ -215,7 +215,7 @@ items:
     label_tr: "Uzun süreli hastalıklar"
     text_tr: "Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli."
     allow_skip: true
-    cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
   - id: diabetes
     kind: yes_no
     tier: T1
@@ -242,7 +242,7 @@ items:
     label_tr: "Geçirilen ameliyatlar"
     text_tr: "Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli."
     allow_skip: true
-    cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
   - id: fall_risk
     kind: multi_choice
     tier: T2
