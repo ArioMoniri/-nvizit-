@@ -70,7 +70,8 @@
     ]
   },
   "attributes": {
-    "frontendUrl": ""
+    "frontendUrl": "",
+    "acr.loa.map": "{\"password\": \"1\", \"webauthn\": \"2\"}"
   },
   "browserFlow": "ops-browser-webauthn",
   "webAuthnPolicyRpEntityName": "Önvizit Ops",
@@ -130,7 +131,9 @@
         "post.logout.redirect.uris": "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_OPS}/*",
         "access.token.lifespan": "300",
         "use.refresh.tokens": "true",
-        "backchannel.logout.session.required": "true"
+        "backchannel.logout.session.required": "true",
+        "minimum.acr.value": "webauthn",
+        "default.acr.values": "webauthn"
       },
       "protocolMappers": [
         {
@@ -141,6 +144,17 @@
           "config": {
             "included.custom.audience": "onvizit-api",
             "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
             "access.token.claim": "true",
             "introspection.token.claim": "true"
           }
@@ -182,24 +196,74 @@
     },
     {
       "alias": "ops-browser-webauthn-forms",
-      "description": "Username/password followed by a required WebAuthn assertion.",
+      "description": "LoA 1 (password) then LoA 2 (WebAuthn); both run on every fresh login.",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
       "authenticationExecutions": [
         {
-          "authenticator": "auth-username-password-form",
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "flowAlias": "ops-loa1-password",
+          "userSetupAllowed": false,
+          "authenticatorFlow": true
+        },
+        {
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "flowAlias": "ops-loa2-webauthn",
+          "userSetupAllowed": false,
+          "authenticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "ops-loa1-password",
+      "description": "Level of authentication 1: username and password (amr pwd).",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false,
-          "authenticatorFlow": false
+          "authenticatorFlow": false,
+          "authenticatorConfig": "ops-loa1-condition"
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticatorFlow": false,
+          "authenticatorConfig": "ops-amr-pwd"
+        }
+      ]
+    },
+    {
+      "alias": "ops-loa2-webauthn",
+      "description": "Level of authentication 2: WebAuthn assertion with user verification (amr hwk).",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorFlow": false,
+          "authenticatorConfig": "ops-loa2-condition"
         },
         {
           "authenticator": "webauthn-authenticator",
           "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false,
-          "authenticatorFlow": false
+          "authenticatorFlow": false,
+          "authenticatorConfig": "ops-amr-hwk"
         }
       ]
     }
@@ -258,6 +322,36 @@
       "defaultAction": false,
       "priority": 60,
       "config": {}
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "ops-loa1-condition",
+      "config": {
+        "loa-condition-level": "1",
+        "loa-max-age": "28800"
+      }
+    },
+    {
+      "alias": "ops-loa2-condition",
+      "config": {
+        "loa-condition-level": "2",
+        "loa-max-age": "28800"
+      }
+    },
+    {
+      "alias": "ops-amr-pwd",
+      "config": {
+        "default.reference.value": "pwd",
+        "default.reference.maxAge": "28800"
+      }
+    },
+    {
+      "alias": "ops-amr-hwk",
+      "config": {
+        "default.reference.value": "hwk",
+        "default.reference.maxAge": "28800"
+      }
     }
   ]
 }

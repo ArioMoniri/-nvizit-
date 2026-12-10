@@ -19,12 +19,32 @@ login/admin events stored 90 days.
 The realm's browser flow is `ops-browser-webauthn`:
 
 ```
-ops-browser-webauthn            (top level)
-├── Cookie                       ALTERNATIVE
-└── ops-browser-webauthn-forms   ALTERNATIVE
-    ├── Username Password Form   REQUIRED
-    └── WebAuthn Authenticator   REQUIRED
+ops-browser-webauthn                          (top level)
+├── Cookie                                     ALTERNATIVE
+└── ops-browser-webauthn-forms                 ALTERNATIVE
+    ├── ops-loa1-password                      CONDITIONAL
+    │   ├── Condition - Level of Authentication REQUIRED  (level 1, max age 8 h)
+    │   └── Username Password Form             REQUIRED  (amr "pwd")
+    └── ops-loa2-webauthn                      CONDITIONAL
+        ├── Condition - Level of Authentication REQUIRED  (level 2, max age 8 h)
+        └── WebAuthn Authenticator             REQUIRED  (amr "hwk")
 ```
+
+On a fresh login both levels run. Token claims the ops console and four-eyes checks rely on:
+
+| Claim | Source | Value after a normal ops login |
+|---|---|---|
+| `acr` | realm `acr.loa.map` `{"password":"1","webauthn":"2"}`, built-in `acr` client scope | `webauthn` |
+| `amr` | `oidc-amr-mapper` on `ops-web`; `default.reference.value` on each execution config | `["pwd","hwk"]` |
+
+`ops-web` sets `minimum.acr.value=webauthn` (and `default.acr.values=webauthn`), so Keycloak refuses to issue
+an ops token below LoA 2 even if a client asks for `acr_values=password`. The amr/LoA max age equals the SSO
+max lifespan (28800 s), so a cookie re-login inside the session keeps both values.
+
+Credential id: stock Keycloak 26.4 does not put the WebAuthn credential id in tokens. It is recorded as
+`public_key_credential_id` in the `LOGIN` event details (realm events are enabled), and the user's
+credentials are listed by `GET /admin/realms/ops/users/{id}/credentials`. A token claim would need a custom
+protocol-mapper SPI.
 
 Every interactive login needs a WebAuthn assertion (platform passkey or a roaming security key) with
 user verification `required`. The required action `webauthn-register` is a **default action**, so each new
