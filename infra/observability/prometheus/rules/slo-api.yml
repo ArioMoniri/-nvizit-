@@ -101,6 +101,87 @@ groups:
     annotations:
       summary: api /readyz failing (database, OpenBao or event store unavailable)
       runbook_url: docs/slo/api.yaml
+- name: slo-api-intake-on-time-recording
+  interval: 30s
+  rules:
+  - record: slo:sli_error:ratio_rate5m
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[5m])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[5m]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[5m])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate30m
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[30m])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[30m]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[30m])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate1h
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[1h])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[1h]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[1h])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate2h
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[2h])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[2h]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[2h])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate6h
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[6h])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[6h]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[6h])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate1d
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[1d])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[1d]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[1d])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate3d
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[3d])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[3d]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[3d])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:sli_error:ratio_rate28d
+    expr: ((sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[28d])) - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[28d]))) / clamp_min(sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[28d])), 1e-12)) or vector(0)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:objective:ratio
+    expr: vector(0.95)
+    labels:
+      service: api
+      slo: intake-on-time
+  - record: slo:error_budget_remaining:ratio
+    expr: 1 - (slo:sli_error:ratio_rate28d{service="api",slo="intake-on-time"} / 0.05)
+    labels:
+      service: api
+      slo: intake-on-time
+- name: slo-api-intake-on-time-alerts
+  rules:
+  - alert: ApiIntakeOnTimeErrorBudgetBurnFast
+    expr: |-
+      (slo:sli_error:ratio_rate1h{service="api",slo="intake-on-time"} > 0.72 and slo:sli_error:ratio_rate5m{service="api",slo="intake-on-time"} > 0.72)
+        or (slo:sli_error:ratio_rate6h{service="api",slo="intake-on-time"} > 0.3 and slo:sli_error:ratio_rate30m{service="api",slo="intake-on-time"} > 0.3)
+    for: 2m
+    labels:
+      severity: page
+      slo: api/intake-on-time
+      service: api
+    annotations:
+      summary: api intake-on-time SLO (95.0 %) burning error budget
+      description: Completed intakes that finish within 15 minutes of consent. The MVP target is a 7 minute median typed; 15 minutes leaves room for slow or tired patients without hiding stalled sessions.
+      runbook_url: docs/slo/api.yaml
+  - alert: ApiIntakeOnTimeErrorBudgetBurnSlow
+    expr: |-
+      (slo:sli_error:ratio_rate1d{service="api",slo="intake-on-time"} > 0.15 and slo:sli_error:ratio_rate2h{service="api",slo="intake-on-time"} > 0.15)
+        or (slo:sli_error:ratio_rate3d{service="api",slo="intake-on-time"} > 0.05 and slo:sli_error:ratio_rate6h{service="api",slo="intake-on-time"} > 0.05)
+    for: 15m
+    labels:
+      severity: ticket
+      slo: api/intake-on-time
+      service: api
+    annotations:
+      summary: api intake-on-time SLO (95.0 %) burning error budget
+      description: Completed intakes that finish within 15 minutes of consent. The MVP target is a 7 minute median typed; 15 minutes leaves room for slow or tired patients without hiding stalled sessions.
+      runbook_url: docs/slo/api.yaml
 - name: slo-api-latency-recording
   interval: 30s
   rules:

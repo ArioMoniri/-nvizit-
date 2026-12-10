@@ -192,7 +192,7 @@ services:
       HOSTNAME: 0.0.0.0
       METRICS_BASE_URL: http://metrics:8000/ops/v1
       PUBLIC_ORIGIN: ${ONVIZIT_PUBLIC_SCHEME:-http}://${PUBLIC_HOST_OPS:-ops.localhost:8080}
-      SESSION_COOKIE_NAME: __Host-onvizit_ops
+      SESSION_COOKIE_NAME: __Host-ops_session
       SESSION_SECRET: ${OPS_WEB_SESSION_SECRET:?}
       OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
       OPS_CLIENT_ID: ops-web

@@ -22,6 +22,16 @@ slos:
         for: 5m
         severity: page
         summary: api /readyz failing (database, OpenBao or event store unavailable)
+  - name: intake-on-time
+    description: >-
+      Completed intakes that finish within 15 minutes of consent. The MVP target is a 7 minute
+      median typed; 15 minutes leaves room for slow or tired patients without hiding stalled sessions.
+    objective: 95.0
+    sli:
+      errors: >-
+        sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[$window]))
+        - sum(rate(onvizit_session_duration_seconds_bucket{job="api",outcome="completed",le="900"}[$window]))
+      total: sum(rate(onvizit_session_duration_seconds_count{job="api",outcome="completed"}[$window]))
   - name: latency
     description: Interactive requests served in under 1 s (voice upload and STT routes excluded).
     objective: 99.0
