@@ -51,7 +51,9 @@ def http_metrics(registry: CollectorRegistry = REGISTRY) -> HttpMetrics:
             buckets=HTTP_BUCKETS,
             registry=registry,
         ),
-        in_flight=Gauge("onvizit_http_requests_in_flight", "Requests currently being served.", registry=registry),
+        in_flight=Gauge(
+            "onvizit_http_requests_in_flight", "Requests currently being served.", registry=registry
+        ),
     )
     _BY_REGISTRY[id(registry)] = (registry, metrics)
     return metrics
@@ -85,7 +87,9 @@ class HttpMetricsMiddleware:
             route = getattr(scope.get("route"), "path", None) or UNMATCHED
             method = str(scope.get("method", "GET"))
             klass = status_class(status)
-            self.metrics.requests.labels(route=route, method=method, status=str(status), status_class=klass).inc()
+            self.metrics.requests.labels(
+                route=route, method=method, status=str(status), status_class=klass
+            ).inc()
             self.metrics.duration.labels(route=route, method=method, status_class=klass).observe(
                 time.perf_counter() - started
             )

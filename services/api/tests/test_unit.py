@@ -13,6 +13,8 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from onvizit_obs import SafeError
+from onvizit_obs.metrics_catalog import load_catalog, uncatalogued_metrics
 from prometheus_client import REGISTRY
 from pydantic import BaseModel, ValidationError
 
@@ -28,8 +30,6 @@ from onvizit_api.ids import uuid7
 from onvizit_api.inference import InferenceClient
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, verify_ed25519
 from onvizit_api.storage import FilesystemStorage, S3Storage
-from onvizit_obs import SafeError
-from onvizit_obs.metrics_catalog import load_catalog, uncatalogued_metrics
 from tests.stubs import ISSUER_BASE, InferenceDouble, IssuerDouble, network
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -209,9 +209,10 @@ def test_builders(tmp_path):
 )
 def test_anonymiser_removes_identifiers(leak):
     text = (
-        f"Benim adım Ayşe Yılmaz, protokol P-778899, TC 10000000146, tel 0532 123 45 67, "
-        f"ayse@example.com. 12.03.1980, 1980-03-12, 12 Mart 1980 doğumluyum. Atatürk Mahallesi Gül Sokak No:5. "
-        f"Doğum tarihim: 1980. İki gündür göğsümde ağrı var."
+        "Benim adım Ayşe Yılmaz, protokol P-778899, TC 10000000146, tel 0532 123 45 67, "
+        "ayse@example.com. 12.03.1980, 1980-03-12, 12 Mart 1980 doğumluyum. "
+        "Atatürk Mahallesi Gül Sokak No:5. "
+        "Doğum tarihim: 1980. İki gündür göğsümde ağrı var."
     )
     out = anonymise(text, ["Ayşe", "Yılmaz", "P-778899"])
     assert leak not in out

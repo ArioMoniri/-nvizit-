@@ -71,7 +71,7 @@ async def test_happy_path_to_signature_and_verification(client, staff_headers, i
 async def test_ranker_choice_is_used_and_recorded(client, staff_headers, issuer):
     sid, state = await to_questions(client, staff_headers)
     assert state["question"]["item_id"] == "notes"
-    r = await client.get(f"/internal/ops/medlog?lane=ranker", headers=INTERNAL)
+    r = await client.get("/internal/ops/medlog?lane=ranker", headers=INTERNAL)
     lanes = r.json()["data"]
     assert lanes[0]["stages"]["validated"] >= 1
     del sid, issuer

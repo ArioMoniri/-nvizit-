@@ -1,4 +1,5 @@
-"""Booth BFF integration: departments, X-Staff-Authorization, RED acknowledgement, research recording, STT relay."""
+"""Booth BFF integration: departments, X-Staff-Authorization, RED acknowledgement, research recording,
+STT relay."""
 
 from __future__ import annotations
 
