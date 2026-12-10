@@ -70,11 +70,21 @@ report() {
       || log "report: s3 upload not permitted or failed (status kept in $STATE/pod-status.json)"
     aws ec2 create-tags --region "$region" --resources "$iid" \
       --tags "Key=onvizit:tunnel,Value=${tunnel:-none}" "Key=onvizit:status,Value=$status" "Key=onvizit:git_sha,Value=${sha:-none}" \
+             "Key=onvizit:unhealthy,Value=$(jq -r '[to_entries[] | select(.value != "healthy" and .value != "running") | .key] | join(" ") | .[0:250]' <<< "$health")" \
       || log "report: ec2:CreateTags not permitted or failed"
   fi
 }
 
-on_error() { log "failed at line $1"; report failed || true; }
+on_error() {
+  log "failed at line $1"
+  report failed || true
+  # No console access: put the failing line and the last log line on the instance as a tag (<=255 chars).
+  local iid region detail
+  iid=$(imds meta-data/instance-id || echo unknown)
+  region=$(imds meta-data/placement/region || echo eu-central-1)
+  detail=$(printf 'line %s: %s' "$1" "$(tail -n 2 "$LOG" 2>/dev/null | head -n 1)" | tr -cd '[:alnum:] .,:=/_+-' | cut -c1-250)
+  aws ec2 create-tags --region "$region" --resources "$iid" --tags "Key=onvizit:error,Value=${detail:-unknown}" || true
+}
 trap 'on_error $LINENO' ERR
 
 # ---------------------------------------------------------------------------------------------------
