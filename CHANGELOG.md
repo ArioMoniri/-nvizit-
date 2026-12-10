@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
+  2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
+  deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
+  the new 35-case set: top-1 0.80, informative 0.91, p95 446 ms.
 - Clinical sign-off (SIGNOFF.md revision 5): `Vivax Teknoloji` signed off, on the clinical owner's
   instruction, the warm Turkish wording, the 26-department packs with their numbers, and the English,
   Arabic and Russian translations of the packs and UI phrases. Production can now start with all
