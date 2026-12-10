@@ -115,6 +115,15 @@ are measured through the production lane code on a held-out split and a new prom
 written only when the held-out metric improves. Constrained decoding does most of the format work,
 so instruction optimisation targets semantics (negation, hedges, unit conversion).
 
+Prompt versions live in `services/inference/src/onvizit_inference/prompts/<lane>.v<N>.md`; the highest
+version is active and `ONVIZIT_PROMPT_<LANE>=v<N>` pins an older one for rollback (the tag with the
+file hash is in every MEDLOG `model_version`). After the 2026-12-10 eval, hand-written versions
+`extraction.v3`, `ranker.v2` and `summary.v2` became active (v2/v1/v1 kept). Precision is enforced in
+code where it can be: besides the answer-support check, the extraction lane drops a yes/no "no" whose
+quote holds no negation and an "unknown" whose quote holds no uncertainty cue, in the session
+language. The summary validator compares numbers by value (digits and Turkish number words through
+`to_spoken_tr`), per sentence, and grounds clinical terms in any fact of the same summary.
+
 ## Consequences
 
 * One open model and one GPU type to operate; per-lane swaps without redeploying.

@@ -160,7 +160,7 @@ def test_feedback_functions():
             "facts": [
                 {"item_id": "chest_pain", "value": "yes", "quote": "Göğüs ağrım yok"},
                 {"item_id": "syncope", "value": "no", "quote": "nowhere"},
-                {"item_id": "dyspnea", "value": "no", "quote": "çarpıntı"},
+                {"item_id": "dyspnea", "value": "yes", "quote": "çarpıntı"},
             ],
             "yellow_review_candidates": [],
         },

@@ -1,0 +1,72 @@
+# Eval dataset changes
+
+Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
+listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
+
+## 2026-12-10 — gold made consistent with the extraction rules (extraction.v3)
+
+Rules (stated in `services/inference/src/onvizit_inference/prompts/extraction.v3.md` and, for R1,
+enforced by `services/inference/src/onvizit_inference/lanes/polarity.py`). Each rule was applied to
+every case, not only to the cases that failed in the live run:
+
+* **R1 polarity.** A yes/no `"no"` needs a quote with an explicit negation, an `"unknown"` a quote with
+  an explicit uncertainty cue, in the case language. Otherwise the item is not proposed and the
+  scripted question asks it.
+* **R2 hypotheticals/questions.** Questions, conditionals and fears are not facts.
+* **R3 other people.** Another person's symptom is not the patient's (pediatri excepted).
+* **R4 unmentioned items** are never emitted, not even as "no"/"unknown".
+* **R5** a rash is not an allergy; vomiting and nausea are separate items.
+* **R6 generic pain.** A specific pain also yields `pain: yes` when the catalogue has `pain` (genel).
+* **R7 main complaint.** `main_complaint` is the patient's own health problem they came with, in their
+  words; not for questions, admin visits, hypotheticals or someone else's problem.
+* **R8 durations.** "dün", "dün akşam", "dünden beri" → 1 day; months ×30 (as before).
+* **R9 orthography.** Free-text gold values are in proper Turkish orthography, also when the patient
+  typed without Turkish letters; quotes stay verbatim.
+
+### Extraction gold changes (16 fact changes in 15 cases)
+
+| Case | Change | Rule |
+|---|---|---|
+| `kar-08` | removed `smoking: no` ("Sigarayı beş yıl önce bıraktım"), kept as a trap | R1: quitting is not an explicit negation |
+| `nor-04` | removed `vision_problem: no` ("görmem de normal"), kept as a trap | R1: "normal" is not an explicit negation |
+| `nor-01` | added `headache_duration_days: 1` ("Dün akşam") | R8, as `dah-04` and `gen-08` |
+| `dah-02` | added `complaint_duration_days: 60` ("Son iki ayda") | stated duration (months ×30), as `nor-10` |
+| `gen-03` | added `main_complaint: "adetim gecikti"` | R7 |
+| `gen-05` | added `current_medications: "tansiyon ilacı"` ("ilacımı düzenli içiyorum") | an unnamed drug is a medication, as "tansiyon ilacı" in `dah-05` |
+| `gen-09` | added `main_complaint: "ateşim var"` | R7 |
+| `ml-01` | added `pain: yes`; `main_complaint` value "basim agriyo" → "başım ağrıyor" | R6; R9 |
+| `ml-02` | added `pain: yes` | R6 |
+| `ml-04` | added `pain: yes` ("my head hurts") | R6 |
+| `ml-05` | added `pain: yes` ("رأسي يؤلمني") | R6 |
+| `ml-06` | added `pain: yes` ("болит голова") | R6 |
+| `ml-08` | added `pain: yes` ("горло болит") | R6 |
+| `ml-09` | added `main_complaint: "عندي حرارة"` | R7 |
+| `ml-10` | added `pain: yes` ("bogazim agriyo") | R6 |
+
+Catalogue (`catalogues.yaml`): genel `pain` gained `label_texts` (Pain, hurt, ألم, يؤلم, Боль, болит)
+so the answer-support check recognises the item in en/ar/ru, as production packs carry translated
+labels. Without it, a whole-narrative quote such as "my head hurts" cannot support `pain: yes`.
+
+Reviewed against the rules and left unchanged (live false positives that the rules confirm are wrong):
+`gen-08` (rash is not an allergy, R5), `gen-11` (a resolved fever described as an answer, no stated
+reason for the visit), `neg-10` (a vaccine question is not a complaint, R2/R7), `ort-10` (limping is not
+restricted joint movement), `ort-02` and `ort-06` (the side of numbness or of turning is not the pain
+side), `nor-05` (flashing lights are not dizziness), `dah-11` (no nausea mentioned, R5), `gog-07`
+(not noticing the colour is not "sputum: unknown", R1/R4), `kar-03`, `nor-09`, `ort-05`, `ort-11`
+(unmentioned items, R4).
+
+### New cases (23, file `extraction_hard.yaml`)
+
+`hard-01` … `hard-18`: hypotheticals and conditionals, other people's symptoms, questions, denial lists
+and uncertainty in tr (8), en (4), ar (3) and ru (3), several with nothing to extract. `asc-01` …
+`asc-05`: Turkish typed without Turkish letters, with free-text gold in proper orthography. All
+synthetic; no names or phone numbers. Each case carries traps (wrong "no"/"unknown"/numbers) that the
+lane's deterministic checks must drop.
+
+### Ranker (`ranker_tr.yaml`): no gold changes
+
+The four live misses were reviewed and the acceptable answers are clinically sensible, so the prompt
+(ranker.v2) was changed instead: `rk-kar-03` (syncope with palpitations, not smoking), `rk-kar-04`
+(leg swelling or cigarettes per day after smoking "yes"; pain severity without reported pain is not
+sensible), `rk-gog-02` (sputum colour after sputum "yes"), `rk-ort-01` (side and trauma before night
+pain in orthopaedics).

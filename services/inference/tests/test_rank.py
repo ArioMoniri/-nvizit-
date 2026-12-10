@@ -35,7 +35,7 @@ def test_rank_returns_eligible_choice_with_guided_choice(client, router):
     assert record["lane"] == "ranker"
     assert record["run_id"] == resp.json()["run_id"]
     assert record["schema_valid"] is True
-    assert "+prompt:ranker.v1:" in record["model_version"]
+    assert "+prompt:ranker.v2:" in record["model_version"]
     assert len(record["input_ref"]) == 64
     assert "chest_pain" not in json.dumps(record)
 

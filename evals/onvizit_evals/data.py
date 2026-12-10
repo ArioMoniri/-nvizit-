@@ -72,10 +72,12 @@ def _facts(raw: dict[str, Any], key: str) -> tuple[GoldFact, ...]:
 def load_extraction(
     path: Path = DATASETS / "extraction_tr.yaml", *more: Path, multilingual: bool = True
 ) -> list[ExtractionCase]:
-    """Turkish set plus, by default, the non-Turkish/regression set (extraction_multilingual.yaml)."""
+    """Turkish set plus, by default, the non-Turkish/regression set (extraction_multilingual.yaml) and
+    the hard precision set (extraction_hard.yaml: hypotheticals, third person, questions, denial
+    lists, uncertainty, Turkish typed without Turkish letters)."""
     paths = [path, *more]
     if multilingual and path == DATASETS / "extraction_tr.yaml":
-        paths.append(DATASETS / "extraction_multilingual.yaml")
+        paths += [DATASETS / "extraction_multilingual.yaml", DATASETS / "extraction_hard.yaml"]
     cases = []
     for p in paths:
         for raw in yaml.safe_load(p.read_text(encoding="utf-8"))["cases"]:
