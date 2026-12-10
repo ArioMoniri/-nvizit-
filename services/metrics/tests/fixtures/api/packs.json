@@ -1,0 +1,84 @@
+[
+ {
+  "pack_id": "kardiyoloji@2.4.0",
+  "department": "kardiyoloji",
+  "version": "2.4.0",
+  "hash": "sha256:9f2c1e",
+  "signer": "icerik-imza-2026",
+  "canary_percent": 100,
+  "state": "active",
+  "pipeline": [
+   {
+    "stage": "author",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   },
+   {
+    "stage": "second_review",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   },
+   {
+    "stage": "goldens",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   },
+   {
+    "stage": "sign",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   },
+   {
+    "stage": "canary",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   },
+   {
+    "stage": "active",
+    "status": "done",
+    "at": "2026-12-01T10:00:00Z"
+   }
+  ]
+ },
+ {
+  "pack_id": "kardiyoloji@2.5.0",
+  "department": "kardiyoloji",
+  "version": "2.5.0",
+  "hash": "sha256:1ab77d",
+  "signer": "icerik-imza-2026",
+  "canary_percent": 10,
+  "state": "canary",
+  "pipeline": [
+   {
+    "stage": "author",
+    "status": "done",
+    "at": "2026-12-07T09:00:00Z"
+   },
+   {
+    "stage": "second_review",
+    "status": "done",
+    "at": "2026-12-07T15:00:00Z"
+   },
+   {
+    "stage": "goldens",
+    "status": "done",
+    "at": "2026-12-08T08:00:00Z"
+   },
+   {
+    "stage": "sign",
+    "status": "done",
+    "at": "2026-12-08T09:00:00Z"
+   },
+   {
+    "stage": "canary",
+    "status": "running",
+    "at": "2026-12-08T10:00:00Z"
+   },
+   {
+    "stage": "active",
+    "status": "waiting",
+    "at": null
+   }
+  ]
+ }
+]

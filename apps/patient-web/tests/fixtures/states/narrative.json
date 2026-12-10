@@ -1,0 +1,23 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "narrative",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 0,
+    "estimated_total": 12,
+    "fraction": 0.05
+  },
+  "time_left_s": 420,
+  "mode": "typed",
+  "question": null,
+  "red": null,
+  "pending_confirmations": [],
+  "can_finish_early": false
+}

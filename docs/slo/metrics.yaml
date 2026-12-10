@@ -1,0 +1,25 @@
+# SLOs for services/metrics (ops console backend, /ops/v1).
+service: metrics
+owner: platform
+window: 28d
+slos:
+  - name: availability
+    description: Ops API requests that do not fail with a server error.
+    objective: 99.0
+    sli:
+      errors: sum(rate(onvizit_http_requests_total{job="metrics",status_class="5xx"}[$window]))
+      total: sum(rate(onvizit_http_requests_total{job="metrics"}[$window]))
+    monitors:
+      - alert: MetricsHealthzProbeFailing
+        expr: max(probe_success{target_service="metrics",probe="healthz"}) == 0
+        for: 5m
+        severity: ticket
+        summary: metrics /healthz synthetic probe failing
+  - name: latency
+    description: Ops API responses in under 2 s.
+    objective: 95.0
+    sli:
+      errors: >-
+        sum(rate(onvizit_http_request_duration_seconds_count{job="metrics"}[$window]))
+        - sum(rate(onvizit_http_request_duration_seconds_bucket{job="metrics",le=~"2(\\.0)?"}[$window]))
+      total: sum(rate(onvizit_http_request_duration_seconds_count{job="metrics"}[$window]))

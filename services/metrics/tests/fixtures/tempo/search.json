@@ -1,0 +1,14 @@
+{
+ "traces": [
+  {
+   "traceID": "4bf92f3577b34da6a3ce929d0e0e4736",
+   "rootServiceName": "inference",
+   "rootTraceName": "POST /internal/rank",
+   "startTimeUnixNano": "1796814485000000000",
+   "durationMs": 1240
+  },
+  {
+   "rootServiceName": "inference"
+  }
+ ]
+}

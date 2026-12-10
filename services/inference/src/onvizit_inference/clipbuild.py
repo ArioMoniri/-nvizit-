@@ -1,0 +1,262 @@
+"""Clip build: pre-render every scripted Turkish text to an mp3 clip and record it in the manifest.
+
+Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts) plus the
+fixed booth phrases in ``ui_phrases_tr.yaml`` and any ``--phrases`` files. Each text is normalised
+with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
+
+The ElevenLabs account is pay-as-you-go, so the build is explicit about spend:
+already-rendered keys are skipped, the character total is printed first, ``--dry-run`` stops there,
+and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--max-chars``).
+
+Manifest (content/clips/manifest.json): ``{sha256: {object_key, voice_id, model_id, bytes, audio_sha256}}``;
+object_key is relative to the store prefix.
+
+    python -m onvizit_inference.clipbuild --dry-run
+    python -m onvizit_inference.clipbuild --yes
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import httpx
+import yaml
+
+from onvizit_inference.config import Settings, load_settings
+from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
+from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
+from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
+from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
+
+UI_PHRASES = Path(__file__).with_name("ui_phrases_tr.yaml")
+DEFAULT_MAX_CHARS = 60000
+
+
+def repo_root() -> Path:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "content").is_dir() and (parent / "services").is_dir():
+            return parent
+    return Path.cwd()
+
+
+def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            here = f"{path}.{key}" if path else str(key)
+            if key == "text_tr" and isinstance(value, str) and value.strip():
+                out.setdefault(value, []).append(here)
+            else:
+                _walk_text_tr(value, here, out)
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            _walk_text_tr(value, f"{path}[{i}]", out)
+
+
+def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, list[str]]:
+    """text_tr → list of source locations."""
+    out: dict[str, list[str]] = {}
+    files = sorted([*packs_dir.rglob("*.yaml"), *packs_dir.rglob("*.yml")]) if packs_dir.is_dir() else []
+    for path in [*files, *phrase_files]:
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            _walk_text_tr(doc, path.name, out)
+    return out
+
+
+@dataclass
+class PlanItem:
+    sha: str
+    spoken: str
+    sources: list[str]
+
+
+@dataclass
+class Plan:
+    render: list[PlanItem] = field(default_factory=list)
+    present: int = 0
+    invalid: list[tuple[str, str]] = field(default_factory=list)  # (source, reason)
+    orphans: list[str] = field(default_factory=list)
+
+    @property
+    def characters(self) -> int:
+        return sum(len(i.spoken) for i in self.render)
+
+
+async def build_plan(
+    texts: dict[str, list[str]], spoken: SpokenFn, manifest: dict[str, Any], voice: Voice, store: ClipStore
+) -> Plan:
+    plan = Plan()
+    wanted: dict[str, PlanItem] = {}
+    for text, sources in texts.items():
+        try:
+            normalised = " ".join(spoken(text).split())
+        except (ValueError, KeyError) as exc:
+            plan.invalid.append((sources[0], f"normaliser_error:{type(exc).__name__}"))
+            continue
+        if any(ch.isdigit() for ch in normalised):
+            plan.invalid.append((sources[0], "numeral_after_normalisation"))
+            continue
+        sha = clip_key(normalised)
+        if sha in wanted:
+            wanted[sha].sources.extend(sources)
+            continue
+        wanted[sha] = PlanItem(sha, normalised, list(sources))
+    for sha, item in wanted.items():
+        entry = manifest.get(sha)
+        fresh = entry and entry.get("voice_id") == voice.voice_id and entry.get("model_id") == voice.model_id
+        if fresh and await store.exists(sha):
+            plan.present += 1
+        else:
+            plan.render.append(item)
+    plan.orphans = sorted(set(manifest) - set(wanted))
+    return plan
+
+
+def load_manifest(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def save_manifest(path: Path, manifest: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(
+        json.dumps(dict(sorted(manifest.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    os.replace(tmp, path)
+
+
+async def render(
+    plan: Plan,
+    tts: ElevenLabsTts,
+    store: ClipStore,
+    voice: Voice,
+    manifest: dict[str, Any],
+    manifest_path: Path,
+) -> int:
+    done = 0
+    for item in plan.render:
+        audio = await tts.synthesize(item.spoken, voice)
+        await store.put(item.sha, audio)
+        manifest[item.sha] = {
+            # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
+            "object_key": object_key("", item.sha),
+            "voice_id": voice.voice_id,
+            "model_id": voice.model_id,
+            "bytes": len(audio),
+            "audio_sha256": sha256_bytes(audio),
+        }
+        save_manifest(manifest_path, manifest)  # persist progress clip by clip
+        done += 1
+        print(f"rendered {done}/{len(plan.render)} {item.sha[:12]} ({len(item.spoken)} chars)")
+    return done
+
+
+async def read_openbao_key(client: httpx.AsyncClient, addr: str, token: str, path: str) -> str:
+    """KV v2: ``<mount>/<path>`` → field ``api_key``."""
+    mount, _, rest = path.partition("/")
+    resp = await client.get(f"{addr.rstrip('/')}/v1/{mount}/data/{rest}", headers={"X-Vault-Token": token})
+    resp.raise_for_status()
+    return str(resp.json()["data"]["data"]["api_key"])
+
+
+def make_store(settings: Settings) -> ClipStore:
+    if settings.clip_store == "s3":
+        import boto3
+
+        client = boto3.client(
+            "s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None
+        )
+        return S3ClipStore(client, settings.clip_bucket, settings.clip_prefix)
+    return FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    root = repo_root()
+    p = argparse.ArgumentParser(prog="onvizit-clipbuild", description=__doc__.split("\n\n")[0])
+    p.add_argument("--packs", type=Path, default=root / "content" / "packs")
+    p.add_argument("--phrases", type=Path, action="append", default=[], help="extra phrase YAML files")
+    p.add_argument("--manifest", type=Path, default=root / "content" / "clips" / "manifest.json")
+    p.add_argument(
+        "--dry-run", action="store_true", help="print the plan and character total, render nothing"
+    )
+    p.add_argument("--yes", action="store_true", help="confirm ElevenLabs spend")
+    p.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
+    p.add_argument("--prune", action="store_true", help="drop manifest entries no longer referenced")
+    p.add_argument("--openbao-path", default=os.environ.get("ONVIZIT_ELEVENLABS_OPENBAO_PATH", ""))
+    return p.parse_args(argv)
+
+
+async def run(
+    args: argparse.Namespace,
+    settings: Settings,
+    *,
+    spoken: SpokenFn | None = None,
+    store: ClipStore | None = None,
+) -> int:
+    spoken = spoken or resolve_spoken()
+    store = store or make_store(settings)
+    voice = Voice(settings.tts_voice_id, settings.tts_model_id, settings.tts_output_format, settings.tts_seed)
+    texts = collect_texts(args.packs, [UI_PHRASES, *args.phrases])
+    manifest = load_manifest(args.manifest)
+    plan = await build_plan(texts, spoken, manifest, voice, store)
+    print(
+        f"texts: {len(texts)}  present: {plan.present}  "
+        f"to render: {len(plan.render)}  orphans: {len(plan.orphans)}"
+    )
+    print(f"voice: {voice.voice_id}  model: {voice.model_id}")
+    print(f"characters to send to ElevenLabs: {plan.characters}")
+    for source, reason in plan.invalid:
+        print(f"INVALID {source}: {reason}", file=sys.stderr)
+    if plan.invalid:
+        return 3
+    if args.prune and plan.orphans:
+        for sha in plan.orphans:
+            manifest.pop(sha, None)
+        if not args.dry_run:
+            save_manifest(args.manifest, manifest)
+        print(f"pruned {len(plan.orphans)} orphan entries")
+    if args.dry_run or not plan.render:
+        return 0
+    if plan.characters > args.max_chars:
+        print(f"refusing: {plan.characters} characters exceeds --max-chars {args.max_chars}", file=sys.stderr)
+        return 4
+    if not args.yes:
+        print("re-run with --yes to render (this spends ElevenLabs characters)", file=sys.stderr)
+        return 2
+    policy = EgressPolicy.from_settings(settings)
+    vault_addr = os.environ.get("VAULT_ADDR", "")
+    if vault_addr:
+        policy.allow_dynamic(host_of(vault_addr))
+    async with guarded_client(policy, timeout=60.0) as client:
+        key = settings.elevenlabs_api_key
+        if not key and args.openbao_path and vault_addr:
+            key = await read_openbao_key(
+                client, vault_addr, os.environ.get("VAULT_TOKEN", ""), args.openbao_path
+            )
+        tts = ElevenLabsTts(client, settings.elevenlabs_base_url, key)
+        try:
+            count = await render(plan, tts, store, voice, manifest, args.manifest)
+        except TtsError as exc:
+            print(f"render stopped: {exc.code} (progress saved to manifest)", file=sys.stderr)
+            return 5
+    print(f"rendered {count} clips; manifest: {args.manifest}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    settings = load_settings()
+    return asyncio.run(run(args, settings))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

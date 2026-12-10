@@ -1,0 +1,11 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "month",
+  "per_turn": [],
+  "finish_early": null,
+  "where": [],
+  "value_per_minute": []
+ }
+}

@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-10T01:56:22.339445+00:00",
+  "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+  "endpoint_host": "158-101-127-242.sslip.io",
+  "prompts": {
+    "extraction": "extraction.v1:13972d32cd94",
+    "ranker": "ranker.v1:5d2be5847a70",
+    "summary": "summary.v1:d0c160b5895f"
+  },
+  "extraction": {
+    "n": 67,
+    "item": {
+      "precision": 0.7798,
+      "recall": 0.9497,
+      "f1": 0.8564,
+      "tp": 170,
+      "fp": 48,
+      "fn": 9
+    },
+    "span_exact": {
+      "precision": 0.422,
+      "recall": 0.514,
+      "f1": 0.4635,
+      "tp": 92,
+      "fp": 126,
+      "fn": 87
+    },
+    "span_overlap": {
+      "precision": 0.7844,
+      "recall": 0.9553,
+      "f1": 0.8615,
+      "tp": 171,
+      "fp": 47,
+      "fn": 8
+    },
+    "invalid_rate": 0.0,
+    "latency_p50_ms": 1827.77,
+    "latency_p95_ms": 4441.09
+  },
+  "ranker": {
+    "n": 17,
+    "accuracy": 0.8824,
+    "invalid_or_timeout_rate": 0.0,
+    "latency_p50_ms": 163.16,
+    "latency_p95_ms": 220.82
+  },
+  "summary": {
+    "n": 8,
+    "validator_pass_rate": 0.75
+  }
+}

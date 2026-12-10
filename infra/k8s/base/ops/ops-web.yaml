@@ -1,0 +1,157 @@
+# Ops console in its own namespace (onvizit-ops): separate network policy, ingress and secrets.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-web
+  namespace: onvizit-ops
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-web
+  namespace: onvizit-ops
+  labels:
+    app.kubernetes.io/name: ops-web
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: ops
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ops-web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ops-web
+        app.kubernetes.io/part-of: onvizit
+        onvizit.io/tier: ops
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '3000'
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: ops-web
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: ops-web
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: ops-web
+        image: ghcr.io/ariomoniri/onvizit-ops-web
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 3000
+        env:
+        - name: PORT
+          value: '3000'
+        - name: HOSTNAME
+          value: 0.0.0.0
+        - name: NODE_ENV
+          value: production
+        - name: METRICS_BASE_URL
+          value: http://metrics.onvizit.svc:8000/ops/v1
+        - name: SESSION_COOKIE_NAME
+          value: __Host-onvizit_ops
+        - name: OPS_CLIENT_ID
+          value: ops-web
+        - name: OTEL_SERVICE_NAME
+          value: ops-web
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit-ops
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: ops-web-secrets
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-web
+  namespace: onvizit-ops
+  labels:
+    app.kubernetes.io/name: ops-web
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: ops
+spec:
+  selector:
+    app.kubernetes.io/name: ops-web
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ops-web
+  namespace: onvizit-ops
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ops-web

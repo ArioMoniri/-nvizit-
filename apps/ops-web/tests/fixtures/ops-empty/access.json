@@ -1,0 +1,8 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "realms": [],
+  "inactivity_days": 60
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "day",
+  "clips": {
+   "coverage": null,
+   "requests": null,
+   "hash_mismatches": null
+  },
+  "stt_latency": {
+   "bins": [],
+   "p50": null,
+   "p95": null,
+   "p99": null
+  },
+  "stt_confidence": {
+   "bins": [],
+   "p50": null,
+   "p95": null,
+   "p99": null
+  },
+  "hb_c10": null,
+  "build_jobs": []
+ }
+}

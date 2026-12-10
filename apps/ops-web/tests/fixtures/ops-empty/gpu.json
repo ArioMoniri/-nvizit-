@@ -1,0 +1,10 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "status": null,
+  "today_hours": null,
+  "today_cost_usd": null,
+  "degraded_today": null
+ }
+}

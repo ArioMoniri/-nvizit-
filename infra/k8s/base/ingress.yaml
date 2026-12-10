@@ -1,0 +1,54 @@
+# Booth hostname onvizit.<domain>. The STT WebSocket goes straight to api; everything else to the BFF.
+# Hosts are substituted per overlay (params.env + replacements).
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patient-web-headers
+  namespace: onvizit
+data:
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: microphone=(self), camera=(), geolocation=()
+  X-Robots-Tag: noindex, nofollow
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: patient-web
+  namespace: onvizit
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+    nginx.ingress.kubernetes.io/custom-headers: onvizit/patient-web-headers
+    nginx.ingress.kubernetes.io/use-regex: 'true'
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - PATIENT_HOST
+    secretName: patient-web-tls
+  rules:
+  - host: PATIENT_HOST
+    http:
+      paths:
+      - path: /api/v1/sessions/[^/]+/stt
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: api
+            port:
+              number: 8000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: patient-web
+            port:
+              number: 3000

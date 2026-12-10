@@ -1,0 +1,627 @@
+# Önvizit workloads in namespace onvizit: hardened Deployments, Services, PDBs.
+# Images are set per overlay (kustomize images). Secrets come from OpenBao via External Secrets (secrets.yaml).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  namespace: onvizit
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/part-of: onvizit
+        onvizit.io/tier: app
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: api
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: api
+        image: ghcr.io/ariomoniri/onvizit-api
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8000
+        env:
+        - name: ONVIZIT_INFERENCE_URL
+          value: http://inference:8000
+        - name: ONVIZIT_VAULT_BACKEND
+          value: openbao
+        - name: ONVIZIT_OPENBAO_ADDR
+          value: http://openbao.openbao.svc:8200
+        - name: ONVIZIT_OPENBAO_PII_KEY
+          value: pii-data
+        - name: ONVIZIT_OPENBAO_SIGN_KEY
+          value: doc-signing
+        - name: ONVIZIT_STORAGE_BACKEND
+          value: s3
+        - name: ONVIZIT_OIDC_AUDIENCE
+          value: onvizit-api
+        - name: ONVIZIT_PACKS_DIR
+          value: /app/content/packs
+        - name: OTEL_SERVICE_NAME
+          value: api
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: api-secrets
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+  namespace: onvizit
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: inference
+  namespace: onvizit
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: inference
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  # Exactly one replica: inference hosts the GPU lifecycle controller (one managed GPU instance,
+  # one cost ledger). No HPA and no PDB; Recreate so two controllers never overlap in a rollout.
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inference
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inference
+        app.kubernetes.io/part-of: onvizit
+        onvizit.io/tier: app
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: inference
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: inference
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: inference
+        image: ghcr.io/ariomoniri/onvizit-inference
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8000
+        env:
+        - name: ONVIZIT_API_BASE_URL
+          value: http://api:8000
+        - name: ONVIZIT_CLIP_STORE
+          value: s3
+        - name: ONVIZIT_GPU_STATE_PATH
+          value: /var/lib/onvizit/state/gpu-state.json
+        - name: OTEL_SERVICE_NAME
+          value: inference
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: inference-secrets
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: state
+          mountPath: /var/lib/onvizit/state
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: state
+        emptyDir:
+          sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: inference
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  selector:
+    app.kubernetes.io/name: inference
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: metrics
+  namespace: onvizit
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: metrics
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: metrics
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: metrics
+        app.kubernetes.io/part-of: onvizit
+        onvizit.io/tier: app
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: metrics
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: metrics
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: metrics
+        image: ghcr.io/ariomoniri/onvizit-metrics
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8000
+        env:
+        - name: PORT
+          value: '8000'
+        - name: ONVIZIT_API_URL
+          value: http://api:8000
+        - name: ONVIZIT_INFERENCE_URL
+          value: http://inference:8000
+        - name: PROMETHEUS_URL
+          value: http://prometheus.observability.svc:9090
+        - name: LOKI_URL
+          value: http://loki.observability.svc:3100
+        - name: TEMPO_URL
+          value: http://tempo.observability.svc:3200
+        - name: OPS_OIDC_AUDIENCE
+          value: onvizit-api
+        - name: OPS_TIMEZONE
+          value: Europe/Istanbul
+        - name: OTEL_SERVICE_NAME
+          value: metrics
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: metrics-secrets
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metrics
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: metrics
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  selector:
+    app.kubernetes.io/name: metrics
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: metrics
+  namespace: onvizit
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: metrics
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patient-web
+  namespace: onvizit
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: patient-web
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: patient-web
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: patient-web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: patient-web
+        app.kubernetes.io/part-of: onvizit
+        onvizit.io/tier: app
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '3000'
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: patient-web
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: patient-web
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: patient-web
+        image: ghcr.io/ariomoniri/onvizit-patient-web
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 3000
+        env:
+        - name: PORT
+          value: '3000'
+        - name: HOSTNAME
+          value: 0.0.0.0
+        - name: NODE_ENV
+          value: production
+        - name: API_BASE_URL
+          value: http://api:8000/api/v1
+        - name: INFERENCE_BASE_URL
+          value: http://inference:8000
+        - name: SESSION_COOKIE_NAME
+          value: __Host-onvizit_bff
+        - name: BOOTH_CLIENT_ID
+          value: booth-device
+        - name: STAFF_CLIENT_ID
+          value: patient-web
+        - name: RESEARCH_ENABLED
+          value: 'false'
+        - name: OTEL_SERVICE_NAME
+          value: patient-web
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: patient-web-secrets
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patient-web
+  namespace: onvizit
+  labels:
+    app.kubernetes.io/name: patient-web
+    app.kubernetes.io/part-of: onvizit
+    onvizit.io/tier: app
+spec:
+  selector:
+    app.kubernetes.io/name: patient-web
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: patient-web
+  namespace: onvizit
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: patient-web

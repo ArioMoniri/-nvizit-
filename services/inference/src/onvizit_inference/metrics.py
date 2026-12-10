@@ -1,0 +1,125 @@
+"""Prometheus metrics. Every name here is listed in services/inference/metrics_used.yaml.
+
+Labels carry lane names, outcome codes and states only: never ids, text, hosts or model output.
+"""
+
+from __future__ import annotations
+
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+
+LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
+GPU_STATES = ("cold", "launching", "loading", "ready", "draining")
+
+
+class Metrics:
+    def __init__(self, registry: CollectorRegistry | None = None) -> None:
+        self.registry = registry or CollectorRegistry()
+        r = self.registry
+        self.lane_latency = Histogram(
+            "onvizit_inference_lane_latency_seconds",
+            "Wall time of a lane call inside the inference service",
+            ["lane", "outcome"],
+            buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3, 6, 12, 25),
+            registry=r,
+        )
+        self.lane_calls = Counter(
+            "onvizit_inference_lane_calls_total",
+            "Lane calls by schema validity of the model output",
+            ["lane", "schema_valid"],
+            registry=r,
+        )
+        self.fallback = Counter(
+            "onvizit_inference_fallback_total",
+            "Lane calls answered by a fallback (static order, template, empty result)",
+            ["lane", "reason"],
+            registry=r,
+        )
+        self.degraded = Counter(
+            "onvizit_inference_degraded_total",
+            "Lane calls answered in degraded mode because the GPU was not ready",
+            ["lane"],
+            registry=r,
+        )
+        self.extraction_dropped = Counter(
+            "onvizit_inference_extraction_dropped_total",
+            "Extracted facts dropped by validation",
+            ["reason"],
+            registry=r,
+        )
+        self.pii_redactions = Counter(
+            "onvizit_inference_pii_redactions_total",
+            "Identifier occurrences removed before text was sent to an LLM",
+            registry=r,
+        )
+        self.medlog_failures = Counter(
+            "onvizit_inference_medlog_write_failures_total",
+            "MEDLOG records that could not be written to services/api",
+            registry=r,
+        )
+        self.registry_failures = Counter(
+            "onvizit_inference_registry_fetch_failures_total",
+            "Failed fetches of the lane registry from services/api",
+            registry=r,
+        )
+        self.egress_denied = Counter(
+            "onvizit_inference_egress_denied_total",
+            "Outbound requests refused by the egress allow-list",
+            registry=r,
+        )
+        self.stt_rtf = Histogram(
+            "onvizit_inference_stt_rtf",
+            "Realtime factor per committed STT segment (finalisation time / audio duration)",
+            buckets=(0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0),
+            registry=r,
+        )
+        self.stt_sessions = Counter(
+            "onvizit_inference_stt_sessions_total",
+            "STT relay sessions by outcome",
+            ["outcome"],
+            registry=r,
+        )
+        self.clip_cache = Counter(
+            "onvizit_inference_clip_cache_total",
+            "TTS clip lookups by result",
+            ["result"],
+            registry=r,
+        )
+        self.tts_characters = Counter(
+            "onvizit_inference_tts_characters_total",
+            "Characters sent to ElevenLabs TTS (billing driver)",
+            registry=r,
+        )
+        self.gpu_state = Gauge(
+            "onvizit_inference_gpu_state",
+            "Managed GPU lifecycle state (1 for the current state)",
+            ["state"],
+            registry=r,
+        )
+        self.gpu_seconds = Counter(
+            "onvizit_inference_gpu_seconds_total",
+            "Billed seconds of the managed GPU instance (launch to terminate)",
+            registry=r,
+        )
+        self.gpu_cost_today = Gauge(
+            "onvizit_inference_gpu_cost_usd_today",
+            "Estimated GPU spend today in USD (Europe/Istanbul day)",
+            registry=r,
+        )
+        self.gpu_launches = Counter(
+            "onvizit_inference_gpu_launches_total",
+            "GPU launch attempts by outcome",
+            ["outcome"],
+            registry=r,
+        )
+        self.gpu_cold_start = Histogram(
+            "onvizit_inference_gpu_cold_start_seconds",
+            "Time from launch request to vLLM ready",
+            buckets=(60, 120, 180, 240, 300, 420, 600, 900, 1200, 1800),
+            registry=r,
+        )
+        for state in GPU_STATES:
+            self.gpu_state.labels(state=state).set(1 if state == "cold" else 0)
+
+    def set_gpu_state(self, current: str) -> None:
+        for state in GPU_STATES:
+            self.gpu_state.labels(state=state).set(1 if state == current else 0)

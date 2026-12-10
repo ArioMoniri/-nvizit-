@@ -1,0 +1,35 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "department": "kardiyoloji"
+    },
+    "value": [
+     1796814000,
+     "50"
+    ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye"
+    },
+    "value": [
+     1796814000,
+     "70"
+    ]
+   },
+   {
+    "metric": {
+     "department": "noroloji"
+    },
+    "value": [
+     1796814000,
+     "0"
+    ]
+   }
+  ]
+ }
+}

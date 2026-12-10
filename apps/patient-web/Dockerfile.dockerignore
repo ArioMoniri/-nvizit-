@@ -1,0 +1,5 @@
+**/node_modules
+**/.next
+**/test-results
+apps/patient-web/tests/screenshots
+.git

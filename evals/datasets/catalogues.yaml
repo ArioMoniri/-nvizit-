@@ -1,0 +1,74 @@
+# AUTHORED EVALUATION FIXTURE — not a clinical pack, not patient data.
+# Minimal per-department item catalogues used only by the evaluation sets in this directory.
+# Units: every *_days item is in days (hafta = 7, ay = 30).
+kardiyoloji:
+  - {item_id: chest_pain, label_tr: Göğüs ağrısı, kind: yes_no, red_flag: true}
+  - {item_id: chest_pain_duration_days, label_tr: Göğüs ağrısının süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: chest_pain_character, label_tr: Ağrının niteliği, kind: single_choice, options: [{code: pressing, text_tr: Baskı / sıkışma}, {code: stabbing, text_tr: Batma}, {code: burning, text_tr: Yanma}]}
+  - {item_id: chest_pain_exertional, label_tr: Ağrının eforla artması, kind: yes_no}
+  - {item_id: radiation_left_arm, label_tr: Sol kola yayılma, kind: yes_no, red_flag: true}
+  - {item_id: dyspnea, label_tr: Nefes darlığı, kind: yes_no, red_flag: true}
+  - {item_id: palpitations, label_tr: Çarpıntı, kind: yes_no}
+  - {item_id: syncope, label_tr: Bayılma, kind: yes_no, red_flag: true}
+  - {item_id: leg_swelling, label_tr: Bacaklarda şişlik, kind: yes_no}
+  - {item_id: pain_severity, label_tr: Ağrının şiddeti (0-10), kind: scale}
+  - {item_id: smoking, label_tr: Sigara kullanımı, kind: yes_no}
+  - {item_id: cigarettes_per_day, label_tr: Günlük sigara sayısı, kind: number, unit: {code: count, text_tr: adet}}
+dahiliye:
+  - {item_id: fever, label_tr: Ateş, kind: yes_no}
+  - {item_id: max_temperature, label_tr: En yüksek ateş, kind: number, unit: {code: celsius, text_tr: derece}}
+  - {item_id: fatigue, label_tr: Halsizlik, kind: yes_no}
+  - {item_id: weight_loss, label_tr: İstemsiz kilo kaybı, kind: yes_no}
+  - {item_id: weight_loss_kg, label_tr: Kaybedilen kilo, kind: number, unit: {code: kg, text_tr: kilogram}}
+  - {item_id: nausea, label_tr: Bulantı, kind: yes_no}
+  - {item_id: vomiting, label_tr: Kusma, kind: yes_no}
+  - {item_id: abdominal_pain, label_tr: Karın ağrısı, kind: yes_no}
+  - {item_id: diarrhea, label_tr: İshal, kind: yes_no}
+  - {item_id: complaint_duration_days, label_tr: Şikâyetin süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: diabetes_known, label_tr: Bilinen şeker hastalığı, kind: yes_no}
+  - {item_id: current_medications, label_tr: Kullandığı ilaçlar, kind: free_text}
+noroloji:
+  - {item_id: headache, label_tr: Baş ağrısı, kind: yes_no}
+  - {item_id: headache_duration_days, label_tr: Baş ağrısının süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: headache_sudden_onset, label_tr: Ani başlayan çok şiddetli baş ağrısı, kind: yes_no, red_flag: true}
+  - {item_id: headache_severity, label_tr: Baş ağrısının şiddeti (0-10), kind: scale}
+  - {item_id: dizziness, label_tr: Baş dönmesi, kind: yes_no}
+  - {item_id: numbness, label_tr: Uyuşma, kind: yes_no, red_flag: true}
+  - {item_id: numbness_side, label_tr: Uyuşmanın tarafı, kind: single_choice, options: [{code: left, text_tr: Sol}, {code: right, text_tr: Sağ}, {code: both, text_tr: İki taraf}]}
+  - {item_id: speech_difficulty, label_tr: Konuşma güçlüğü, kind: yes_no, red_flag: true}
+  - {item_id: vision_problem, label_tr: Görme sorunu, kind: yes_no}
+  - {item_id: seizure, label_tr: Nöbet / kasılma, kind: yes_no, red_flag: true}
+  - {item_id: nausea_with_headache, label_tr: Baş ağrısıyla birlikte bulantı, kind: yes_no}
+gogus_hastaliklari:
+  - {item_id: cough, label_tr: Öksürük, kind: yes_no}
+  - {item_id: cough_duration_days, label_tr: Öksürüğün süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: sputum, label_tr: Balgam, kind: yes_no}
+  - {item_id: sputum_color, label_tr: Balgamın rengi, kind: single_choice, options: [{code: clear, text_tr: Beyaz / şeffaf}, {code: yellow_green, text_tr: Sarı / yeşil}, {code: bloody, text_tr: Kanlı}]}
+  - {item_id: dyspnea, label_tr: Nefes darlığı, kind: yes_no, red_flag: true}
+  - {item_id: wheezing, label_tr: Hırıltılı solunum, kind: yes_no}
+  - {item_id: fever, label_tr: Ateş, kind: yes_no}
+  - {item_id: hemoptysis, label_tr: Kan tükürme, kind: yes_no, red_flag: true}
+  - {item_id: smoking, label_tr: Sigara kullanımı, kind: yes_no}
+  - {item_id: smoking_years, label_tr: Kaç yıldır sigara içtiği, kind: number, unit: {code: year, text_tr: yıl}}
+  - {item_id: night_sweats, label_tr: Gece terlemesi, kind: yes_no}
+ortopedi:
+  - {item_id: pain_location, label_tr: Ağrının yeri, kind: single_choice, options: [{code: knee, text_tr: Diz}, {code: back, text_tr: Bel / sırt}, {code: shoulder, text_tr: Omuz}, {code: hip, text_tr: Kalça}, {code: ankle, text_tr: Ayak bileği}, {code: neck, text_tr: Boyun}]}
+  - {item_id: pain_side, label_tr: Ağrının tarafı, kind: single_choice, options: [{code: left, text_tr: Sol}, {code: right, text_tr: Sağ}, {code: both, text_tr: İki taraf}]}
+  - {item_id: trauma_history, label_tr: Düşme / darbe öyküsü, kind: yes_no}
+  - {item_id: pain_duration_days, label_tr: Ağrının süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: pain_severity, label_tr: Ağrının şiddeti (0-10), kind: scale}
+  - {item_id: swelling, label_tr: Şişlik, kind: yes_no}
+  - {item_id: movement_limitation, label_tr: Hareket kısıtlılığı, kind: yes_no}
+  - {item_id: leg_numbness, label_tr: Bacakta uyuşma, kind: yes_no, red_flag: true}
+  - {item_id: night_pain, label_tr: Gece ağrısı, kind: yes_no}
+genel:
+  - {item_id: main_complaint, label_tr: Ana şikâyet, kind: free_text}
+  - {item_id: complaint_duration_days, label_tr: Şikâyetin süresi, kind: number, unit: {code: day, text_tr: gün}}
+  - {item_id: fever, label_tr: Ateş, kind: yes_no}
+  - {item_id: pain, label_tr: Ağrı, kind: yes_no}
+  - {item_id: pain_severity, label_tr: Ağrının şiddeti (0-10), kind: scale}
+  - {item_id: allergies, label_tr: Alerji, kind: yes_no}
+  - {item_id: allergy_details, label_tr: Alerji ayrıntısı, kind: free_text}
+  - {item_id: current_medications, label_tr: Kullandığı ilaçlar, kind: free_text}
+  - {item_id: pregnancy, label_tr: Gebelik, kind: yes_no}
+  - {item_id: chronic_disease, label_tr: Kronik hastalık, kind: yes_no}

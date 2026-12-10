@@ -1,0 +1,142 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: ortopedi
+version: "0.1.0"
+department: {code: ortopedi, name_tr: "Ortopedi"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  tier_costs:
+    T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_daily_limits, title_tr: "Günlük işlerde zorluk", multi_select: true}
+modules:
+  - {id: injury, title_tr: "Yaralanma"}
+  - {id: back_pain, title_tr: "Bel ağrısı"}
+items:
+  - id: pain_location
+    kind: single_choice
+    tier: T0
+    section: complaint
+    label_tr: "Ağrının yeri"
+    text_tr: "Ağrınız veya şikâyetiniz en çok nerede?"
+    options:
+      - {code: back, text_tr: "Bel"}
+      - {code: neck, text_tr: "Boyun"}
+      - {code: shoulder, text_tr: "Omuz"}
+      - {code: knee, text_tr: "Diz"}
+      - {code: hip, text_tr: "Kalça"}
+      - {code: hand_wrist, text_tr: "El veya el bileği"}
+      - {code: foot_ankle, text_tr: "Ayak veya ayak bileği"}
+      - {code: other, text_tr: "Başka bir yer"}
+  - id: recent_injury
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Yakın zamanda yaralanma"
+    text_tr: "Şikâyetiniz bir düşme, çarpma veya kaza sonrasında mı başladı?"
+  - id: limb_cold_numb
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: injury
+    section: warning_signs
+    label_tr: "Yaralı uzuvda soğukluk veya his kaybı"
+    text_tr: "Yaralanan kol veya bacağınızda soğukluk, solukluk ya da his kaybı var mı?"
+  - id: cannot_bear_weight
+    kind: yes_no
+    tier: T1
+    module: injury
+    section: details
+    label_tr: "Basamama veya kullanamama"
+    text_tr: "Yaralanan bacağınıza basabiliyor veya kolunuzu kullanabiliyor musunuz?"
+  - id: bladder_bowel_change
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain
+    section: warning_signs
+    label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
+    text_tr: "Bel ağrınızla birlikte idrarınızı veya dışkınızı tutmakta yeni bir sorun başladı mı?"
+  - id: leg_weakness
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "Bacakta güçsüzlük veya uyuşma"
+    text_tr: "Bacaklarınızda güçsüzlük veya uyuşma var mı?"
+  - id: hot_swollen_joint
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Sıcak ve şiş eklem"
+    text_tr: "Ağrıyan yerde şişlik, kızarıklık ve sıcaklık var mı?"
+  - id: night_pain
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Gece ağrısı"
+    text_tr: "Ağrınız geceleri sizi uykudan uyandırıyor mu?"
+  - id: morning_stiffness
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Sabah tutukluğu"
+    text_tr: "Sabahları eklemlerinizde yarım saatten uzun süren bir tutukluk oluyor mu?"
+  - id: daily_limits
+    kind: multi_choice
+    tier: T2
+    group_id: g_daily_limits
+    section: details
+    label_tr: "Günlük işlerde zorluk"
+    text_tr: "Hangi işleri yaparken zorlanıyorsunuz? Birden fazla seçebilirsiniz."
+    options:
+      - {code: walking, text_tr: "Yürümek"}
+      - {code: stairs, text_tr: "Merdiven çıkmak"}
+      - {code: dressing, text_tr: "Giyinmek"}
+      - {code: lifting, text_tr: "Bir şey kaldırmak"}
+      - {code: none, text_tr: "Hiçbiri"}
+triggers:
+  - id: t_injury
+    when: {item: recent_injury, eq: "yes"}
+    activate_modules: [injury]
+  - id: t_back_pain
+    when: {item: pain_location, eq: back}
+    activate_modules: [back_pain]
+precedence:
+  - {before: limb_cold_numb, after: cannot_bear_weight}
+  - {before: bladder_bowel_change, after: leg_weakness}
+clarify_templates:
+  - item_id: bladder_bowel_change
+    text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"
+red_rules:
+  - id: r_limb_cold_numb
+    when: {item: limb_cold_numb, eq: "yes"}
+    script_id: s_red_ortho
+  - id: r_bladder_bowel_change
+    when: {item: bladder_bowel_change, eq: "yes"}
+    script_id: s_red_ortho
+yellow_rules:
+  - id: y_cannot_bear_weight
+    when: {item: cannot_bear_weight, eq: "no"}
+  - id: y_hot_swollen_joint
+    when: {item: hot_swollen_joint, eq: "yes"}
+  - id: y_leg_weakness
+    when: {item: leg_weakness, eq: "yes"}
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: limb_cold_numb, eq: "unknown"}
+        - {item: bladder_bowel_change, eq: "unknown"}
+red_scripts:
+  - id: s_red_ortho
+    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."

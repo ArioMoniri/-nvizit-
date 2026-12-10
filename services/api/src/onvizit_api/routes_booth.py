@@ -1,0 +1,277 @@
+"""Booth endpoints (docs/contracts/api.md §Booth)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated, Any
+
+from fastapi import APIRouter, File, Form, Request, Response, UploadFile, status
+from onvizit_obs import SafeError
+
+from onvizit_api import consent
+from onvizit_api.booth_service import BoothService, conflict
+from onvizit_api.canonical import iso, utcnow
+from onvizit_api.deps import (
+    booth_guard,
+    clear_booth_cookie,
+    destroy_cookies,
+    issue_cookie,
+    services,
+    set_booth_cookie,
+    staff_principal,
+    tx,
+)
+from onvizit_api.engine_adapter import departments_list
+from onvizit_api.projections import get_projection
+from onvizit_api.schemas import (
+    AnswerBody,
+    ApproveBody,
+    ConfirmationsBody,
+    ConsentBody,
+    Department,
+    DepartmentBody,
+    DoneResult,
+    FinishEarlyBody,
+    ModeBody,
+    NarrativeBody,
+    ReadbackResult,
+    ResearchBody,
+    ResearchResult,
+    ResearchWithdrawBody,
+    SessionCreated,
+    SessionState,
+    SignatureBody,
+    SignatureResult,
+    StartSession,
+    SummaryEditBody,
+    WithdrawBody,
+)
+
+router = APIRouter(prefix="/api/v1", tags=["booth"])
+STAFF_ROLES = ("booth_staff",)
+
+
+def booth(request: Request) -> BoothService:
+    return BoothService(services(request))
+
+
+def cookie_age(request: Request) -> int:
+    return services(request).settings.idle_minutes * 60
+
+
+@router.get("/booth/departments", response_model=list[Department])
+async def list_departments(request: Request) -> list[dict[str, str]]:
+    return departments_list(services(request).registry)
+
+
+@router.post("/sessions/{session_id}/red/acknowledge", response_model=SessionState)
+async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """Staff action: the staff JWT is the credential (the booth cookie is not required)."""
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        return await booth(request).acknowledge_red(db, session_id, staff.sub)
+
+
+@router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionCreated)
+async def start_session(body: StartSession, request: Request, response: Response) -> dict[str, Any]:
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        sid, resume_until, state = await booth(request).start(
+            db,
+            staff.sub,
+            body.first_name,
+            body.last_name,
+            body.protocol_no,
+            body.language,
+            body.booked_department,
+            body.mode,
+        )
+        token = await issue_cookie(db, sid)
+    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    return {"session_id": str(sid), "resume_until": iso(resume_until), "state": state}
+
+
+@router.post("/booth/sessions/{session_id}/resume", response_model=SessionState)
+async def resume_session(session_id: uuid.UUID, request: Request, response: Response) -> dict[str, Any]:
+    staff = await staff_principal(request, *STAFF_ROLES)
+    svc = booth(request)
+    async with tx(request) as db:
+        loaded = await svc.load_open(db, session_id)
+        projection = await get_projection(db, session_id)
+        if projection is None or utcnow() > projection.resume_until or loaded.signed:
+            raise SafeError("resume_window_closed", "Bu oturum artık sürdürülemez.", status_code=410)
+        token = await issue_cookie(db, session_id)
+        from onvizit_api import audit
+
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=staff.sub,
+            actor_realm="staff",
+            action="session.resumed",
+            target_type="session",
+            target_id=str(session_id),
+        )
+        state = await svc.render_state(db, loaded)
+    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    return state
+
+
+@router.get("/sessions/{session_id}/state", response_model=SessionState)
+async def get_state(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).state(db, session_id)
+
+
+@router.post("/sessions/{session_id}/consent", response_model=SessionState)
+async def post_consent(session_id: uuid.UUID, body: ConsentBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).give_consent(
+            db, session_id, body.terms_version, list(body.scopes), body.text_sha256
+        )
+
+
+@router.post("/sessions/{session_id}/consent/withdraw", response_model=SessionState)
+async def withdraw_consent(
+    session_id: uuid.UUID, body: WithdrawBody, request: Request, response: Response
+) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        state = await booth(request).withdraw_consent(db, session_id, list(body.scopes))
+        if consent.HEALTH_DATA in body.scopes:
+            await destroy_cookies(db, session_id, "consent_withdrawn")
+    if consent.HEALTH_DATA in body.scopes:
+        clear_booth_cookie(response, services(request).settings.cookie_secure)
+    return state
+
+
+@router.post("/sessions/{session_id}/department", response_model=SessionState)
+async def post_department(session_id: uuid.UUID, body: DepartmentBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).set_department(db, session_id, body.code)
+
+
+@router.post("/sessions/{session_id}/narrative", response_model=SessionState)
+async def post_narrative(session_id: uuid.UUID, body: NarrativeBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).narrative(db, session_id, body.text, body.source, body.stt_run_id)
+
+
+@router.post("/sessions/{session_id}/confirmations", response_model=SessionState)
+async def post_confirmations(
+    session_id: uuid.UUID, body: ConfirmationsBody, request: Request
+) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).confirm(db, session_id, [d.model_dump() for d in body.decisions])
+
+
+@router.post("/sessions/{session_id}/answers", response_model=SessionState)
+async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).answer(
+            db, session_id, body.item_id, body.value, body.mode, body.client_ts, body.skipped
+        )
+
+
+@router.post("/sessions/{session_id}/finish-early", response_model=SessionState)
+async def post_finish_early(session_id: uuid.UUID, body: FinishEarlyBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).finish_early(db, session_id, body.reason)
+
+
+@router.post("/sessions/{session_id}/mode", response_model=SessionState)
+async def post_mode(session_id: uuid.UUID, body: ModeBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).set_mode(db, session_id, body.mode)
+
+
+@router.get("/sessions/{session_id}/summary")
+async def get_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).summary(db, session_id)
+
+
+@router.post("/sessions/{session_id}/summary/edits")
+async def post_summary_edit(session_id: uuid.UUID, body: SummaryEditBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).edit_summary(db, session_id, body.item_id, body.value)
+
+
+@router.post("/sessions/{session_id}/summary/approve", response_model=SessionState)
+async def post_summary_approve(session_id: uuid.UUID, body: ApproveBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).approve(db, session_id, body.section_ids, body.document_hash)
+
+
+@router.post("/sessions/{session_id}/readback", response_model=ReadbackResult)
+async def post_readback(
+    session_id: uuid.UUID,
+    request: Request,
+    audio: Annotated[UploadFile, File()],
+    document_hash: Annotated[str, Form(pattern=r"^[0-9a-f]{64}$")],
+    duration_ms: Annotated[int, Form(ge=0, le=3_600_000)],
+    transcript: Annotated[str | None, Form(max_length=20000)] = None,
+) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    limit = services(request).settings.max_audio_bytes
+    data = await audio.read(limit + 1)
+    async with tx(request) as db:
+        return await booth(request).readback(
+            db, session_id, data, audio.content_type or "", document_hash, duration_ms, transcript
+        )
+
+
+@router.post("/sessions/{session_id}/signature", response_model=SignatureResult)
+async def post_signature(session_id: uuid.UUID, body: SignatureBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).sign(
+            db,
+            session_id,
+            body.document_hash,
+            list(body.attestations),
+            body.signature_png_b64,
+            body.signed_at_client,
+        )
+
+
+@router.post("/sessions/{session_id}/research", response_model=ResearchResult)
+async def post_research(session_id: uuid.UUID, body: ResearchBody, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).research(
+            db, session_id, body.consent, body.recording_id, body.terms_version, body.text_sha256
+        )
+
+
+@router.post("/research/withdraw")
+async def research_withdraw(body: ResearchWithdrawBody, request: Request) -> dict[str, bool]:
+    async with tx(request) as db:
+        sid = await consent.session_for_withdrawal_code(db, body.withdrawal_code)
+        if sid is None:
+            raise SafeError("withdrawal_code_unknown", "Kod bulunamadı.", status_code=404)
+        if consent.RESEARCH not in await consent.current_scopes(db, sid):
+            raise conflict("already_withdrawn")
+        await consent.record(db, sid, consent.RESEARCH, "withdrawn", actor="patient_code")
+    return {"withdrawn": True}
+
+
+@router.get("/sessions/{session_id}/done", response_model=DoneResult)
+async def get_done(session_id: uuid.UUID, request: Request, response: Response) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        result = await booth(request).done(db, session_id)
+        await destroy_cookies(db, session_id, "done")
+    clear_booth_cookie(response, services(request).settings.cookie_secure)
+    return result

@@ -1,0 +1,99 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "6m",
+  "clips": {
+   "coverage": 0.9870525514089871,
+   "requests": 1313.0,
+   "hash_mismatches": 0.0
+  },
+  "stt_latency": {
+   "bins": [
+    {
+     "lower": 0.0,
+     "upper": 0.2,
+     "count": 50.0
+    },
+    {
+     "lower": 0.2,
+     "upper": 0.4,
+     "count": 140.0
+    },
+    {
+     "lower": 0.4,
+     "upper": 0.8,
+     "count": 38.0
+    },
+    {
+     "lower": 0.8,
+     "upper": 1.6,
+     "count": 7.0
+    },
+    {
+     "lower": 1.6,
+     "upper": null,
+     "count": 1.0
+    }
+   ],
+   "p50": 0.29714285714285715,
+   "p95": 0.7599999999999999,
+   "p99": 1.444571428571427
+  },
+  "stt_confidence": {
+   "bins": [
+    {
+     "lower": 0.0,
+     "upper": 0.5,
+     "count": 3.0
+    },
+    {
+     "lower": 0.5,
+     "upper": 0.7,
+     "count": 9.0
+    },
+    {
+     "lower": 0.7,
+     "upper": 0.9,
+     "count": 68.0
+    },
+    {
+     "lower": 0.9,
+     "upper": 1.0,
+     "count": 156.0
+    },
+    {
+     "lower": 1.0,
+     "upper": null,
+     "count": 0.0
+    }
+   ],
+   "p50": 0.9243589743589744,
+   "p95": 0.9924358974358974,
+   "p99": 0.9984871794871795
+  },
+  "hb_c10": {
+   "eval_id": "hb-c10-2026-12-01",
+   "model": "scribe_v2_realtime",
+   "wer": 0.071,
+   "passed": true,
+   "threshold_wer": 0.1,
+   "at": "2026-12-01T12:00:00Z"
+  },
+  "build_jobs": [
+   {
+    "job_id": "tts-build-118",
+    "status": "succeeded",
+    "started_at": "2026-12-08T09:00:00Z",
+    "finished_at": "2026-12-08T09:14:00Z",
+    "clips": 1312,
+    "egress_deny_proof": {
+     "checked_at": "2026-12-08T09:00:05Z",
+     "denied": true,
+     "probe_host": "example.org",
+     "evidence_ref": "loki:tts-build-118"
+    }
+   }
+  ]
+ }
+}

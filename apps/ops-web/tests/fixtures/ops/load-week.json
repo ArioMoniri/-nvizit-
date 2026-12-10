@@ -1,0 +1,30 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "week",
+  "completion": [
+   {
+    "department": "dahiliye",
+    "mode": "all",
+    "count": 10.0,
+    "median_s": 800.0,
+    "p90_s": 1200.0
+   },
+   {
+    "department": "kardiyoloji",
+    "mode": "typed",
+    "count": 12.0,
+    "median_s": 750.0,
+    "p90_s": 1180.0
+   },
+   {
+    "department": "kardiyoloji",
+    "mode": "voice",
+    "count": 17.0,
+    "median_s": 578.5714285714286,
+    "p90_s": 1095.0
+   }
+  ]
+ }
+}

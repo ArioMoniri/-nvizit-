@@ -1,0 +1,299 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RefreshProvider } from "@/lib/useOps";
+import { AccessScreen } from "@/screens/Access";
+import { CapacityScreen } from "@/screens/Capacity";
+import { LoadScreen } from "@/screens/Load";
+import { MedlogScreen } from "@/screens/Medlog";
+import { ModelsScreen } from "@/screens/Models";
+import { OverviewScreen } from "@/screens/Overview";
+import { PacksScreen } from "@/screens/Packs";
+import { SafetyScreen } from "@/screens/Safety";
+import { VoiceScreen } from "@/screens/Voice";
+import { envelope } from "./fixtures";
+import { toFeed } from "@/components/OpsEventFeed";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/",
+}));
+
+type Variant = "ops" | "ops-empty";
+
+/** Maps a BFF URL to the recorded fixture name. */
+function fixtureName(url: URL): string {
+  const path = url.pathname.replace("/bff/ops/", "");
+  if (path.endsWith("/diff")) return "pack-diff";
+  if (url.searchParams.get("run_id")) return "medlog-run";
+  const range = url.searchParams.get("range");
+  return range ? `${path}-${range}` : path.replace("/", "-");
+}
+
+let calls: Array<{ url: string; method: string }> = [];
+
+function serve(variant: Variant, overrides: Record<string, () => Response> = {}) {
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, "https://ops.test");
+      const method = init?.method ?? "GET";
+      calls.push({ url: url.pathname + url.search, method });
+      const name = method === "GET" ? fixtureName(url) : `${method} ${url.pathname.replace("/bff/ops/", "")}`;
+      if (overrides[name]) return overrides[name]();
+      if (method !== "GET") return new Response(JSON.stringify({ source: "event_store", updated_at: "2026-12-09T11:20:05Z", data: {} }), { status: 202 });
+      return new Response(JSON.stringify(envelope(name, variant)), { status: 200, headers: { "Content-Type": "application/json" } });
+    }),
+  );
+}
+
+const renderScreen = (C: () => React.JSX.Element) =>
+  render(
+    <RefreshProvider>
+      <C />
+    </RefreshProvider>,
+  );
+
+beforeEach(() => serve("ops"));
+afterEach(() => vi.unstubAllGlobals());
+
+const SCREENS: Array<[string, () => React.JSX.Element, string]> = [
+  ["A1", OverviewScreen, "İzleme merkezi"],
+  ["A2", CapacityScreen, "Kapasite ve SLO"],
+  ["A3", LoadScreen, "Hasta yükü ve tamamlama"],
+  ["A4", SafetyScreen, "Güvenlik ve triyaj"],
+  ["A5", MedlogScreen, "Yapay zekâ kayıtları"],
+  ["A6", PacksScreen, "İçerik sürümleri"],
+  ["A7", VoiceScreen, "Ses"],
+  ["A8", ModelsScreen, "Modeller"],
+  ["A9", AccessScreen, "Erişim"],
+];
+
+describe.each(SCREENS)("%s page anatomy", (_id, C, title) => {
+  it("renders meta, title, focal sentence, feed and source with data", async () => {
+    renderScreen(C);
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    const focal = await screen.findByRole("heading", { level: 2 });
+    expect(focal.textContent?.length).toBeGreaterThan(10);
+    expect(focal.textContent).toMatch(/[.]$/);
+    await screen.findByRole("heading", { level: 3, name: "Olay akışı" });
+    await waitFor(() => expect(screen.getAllByText(/Kaynak|Prometheus|Olay deposu|MEDLOG|Loki/).length).toBeGreaterThan(0));
+    expect(document.body.textContent).toMatch(/(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar), 9 Aralık/);
+  });
+
+  it("stays honest with empty data", async () => {
+    serve("ops-empty");
+    renderScreen(C);
+    const focal = await screen.findByRole("heading", { level: 2 });
+    expect(focal.textContent).not.toMatch(/NaN|undefined|null/);
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
+  });
+});
+
+describe("A1 İzleme merkezi", () => {
+  it("states the conclusion and summarises monitors", async () => {
+    renderScreen(OverviewScreen);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/Bugün 42 önvizit tamamlandı/));
+    await screen.findByText(/^\d+ OK$/, { selector: "span" });
+    expect(screen.getAllByText("Alarm").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Yenile" })).toBeInTheDocument();
+  });
+
+  it("shows the empty sentence", async () => {
+    serve("ops-empty");
+    renderScreen(OverviewScreen);
+    expect(await screen.findByRole("heading", { level: 2, name: "Bugün henüz tamamlanan önvizit yok." })).toBeInTheDocument();
+  });
+
+  it("shows the reason and retries on error", async () => {
+    serve("ops", {
+      "overview-day": () =>
+        new Response(JSON.stringify({ error: { code: "prometheus_unreachable", message_tr: "prometheus kaynağına ulaşılamadı.", retryable: true } }), { status: 502 }),
+    });
+    renderScreen(OverviewScreen);
+    const reasons = await screen.findAllByText("prometheus kaynağına ulaşılamadı.");
+    expect(reasons.length).toBeGreaterThan(0);
+    const before = calls.filter((c) => c.url.startsWith("/bff/ops/overview")).length;
+    fireEvent.click(screen.getAllByRole("button", { name: "Tekrar dene" })[0]!);
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith("/bff/ops/overview")).length).toBeGreaterThan(before));
+  });
+
+  it("reloads everything with the primary button", async () => {
+    renderScreen(OverviewScreen);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/Bugün 42/));
+    const before = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Yenile" }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before + 2));
+  });
+});
+
+describe("A9 Erişim four-eyes", () => {
+  it("approves through the BFF and shows the server's refusal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-09T11:20:05Z") });
+    serve("ops", {
+      "POST actions/act-0193-1/approve": () =>
+        new Response(JSON.stringify({ error: { code: "same_person", message_tr: "İşlemi isteyen kişi onaylayamaz.", retryable: false } }), { status: 403 }),
+    });
+    renderScreen(AccessScreen);
+    const table = await screen.findByRole("table", { name: "Bekleyen işlemler" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[1]!).getByText("06:55")).toBeInTheDocument();
+    expect(within(rows[2]!).getByRole("button", { name: "Onayla" })).toBeDisabled();
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "Onayla" }));
+    expect(await screen.findByText("İşlemi isteyen kişi onaylayamaz.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/actions/act-0193-1/approve")).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("links the quarterly CSV export", async () => {
+    renderScreen(AccessScreen);
+    expect(screen.getByRole("link", { name: "Gözden geçirme CSV" })).toHaveAttribute("href", "/bff/ops/access/review.csv");
+  });
+});
+
+describe("A8 GPU card", () => {
+  it("shows state and allows only valid actions", async () => {
+    renderScreen(ModelsScreen);
+    expect(await screen.findByText("GPU hazır")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Başlat" })).toBeDisabled();
+    const stop = screen.getByRole("button", { name: "Kapat" });
+    expect(stop).toBeEnabled();
+    // One click only asks; nothing is sent until the operator confirms.
+    fireEvent.click(stop);
+    const confirm = screen.getByRole("group", { name: "GPU kapatılsın mı?" });
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("group", { name: "GPU kapatılsın mı?" })).toBeNull();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "GPU kapatılsın mı?" })).getByRole("button", { name: "Evet, kapat" }));
+    expect(await screen.findByText("GPU kapatma isteği gönderildi.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(true);
+  });
+
+  it("describes p95 headroom as a margin to the timeout, not a change over time", async () => {
+    renderScreen(ModelsScreen);
+    const table = await screen.findByRole("table", { name: /p95 gecikme/ });
+    const sr = [...table.querySelectorAll(".ov-sr-only")].map((n) => n.textContent ?? "").join(" | ");
+    expect(sr).toMatch(/zaman aşımının [\d.]+ ms altında/);
+    expect(sr).not.toMatch(/azaldı|arttı/);
+  });
+
+  it("keeps the model registry table inside a scrollable region of its card", async () => {
+    renderScreen(ModelsScreen);
+    const region = await screen.findByRole("region", { name: "Model kaydı tablosu" });
+    expect(region).toHaveClass("ops-table-scroll");
+    expect(within(region).getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("short session ids", () => {
+  it("shows the first 8 characters with the full id as title", async () => {
+    renderScreen(SafetyScreen);
+    const full = "0193a1b2-0000-7000-8000-000000000002";
+    const cells = await screen.findAllByTitle(full);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const c of cells) expect(c.textContent).toBe("0193a1b2");
+    expect(document.body.textContent).not.toContain(full);
+  });
+
+  it("in the event feed", () => {
+    const [ev] = toFeed([{ at: "2026-12-09T11:16:02Z", event: "red", level: "alarm", text_tr: "KIRMIZI", department: "kardiyoloji", ref: { session_id: "0193a1b2-0000-7000-8000-000000000002" } } as never]);
+    const { container } = render(<div>{ev!.detail}</div>);
+    expect(container.textContent).toBe("Kardiyoloji · 0193a1b2");
+    expect(container.querySelector("code")).toHaveAttribute("title", "0193a1b2-0000-7000-8000-000000000002");
+  });
+});
+
+describe("A4 Güvenlik: failed property and incomplete coverage", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fixture surgery on recorded JSON
+  type Loose = Record<string, any>;
+  function withSafety(mut: (d: Loose) => void) {
+    const env = envelope<Loose>("safety-day");
+    mut(env.data);
+    serve("ops", { "safety-day": () => new Response(JSON.stringify(env), { status: 200, headers: { "Content-Type": "application/json" } }) });
+  }
+
+  it("a failed P-property turns the headline and card critical and closes the gate (recorded data: P15 failed, CI gate passed)", async () => {
+    renderScreen(SafetyScreen);
+    const h = await screen.findByRole("heading", { level: 2 });
+    await waitFor(() => expect(h).toHaveTextContent(/^1 güvenlik özelliği kaldı \(P15\)\./));
+    expect(document.querySelector(".ops-focal .ov-card__label")).toHaveAttribute("data-tone", "red");
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+  });
+
+  it("several failed properties are all named", async () => {
+    withSafety((d) => {
+      d.build.properties.find((p: { id: string }) => p.id === "P6").status = "fail";
+    });
+    renderScreen(SafetyScreen);
+    const h = await screen.findByRole("heading", { level: 2 });
+    await waitFor(() => expect(h).toHaveTextContent(/2 güvenlik özelliği kaldı \(P6, P15\)/));
+    expect(document.querySelector(".ops-focal .ov-card__label")).toHaveAttribute("data-tone", "red");
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+    expect(screen.getAllByText("Kapı kapalı").length).toBeGreaterThan(0);
+  });
+
+  it("lists every department from the data and does not claim 100% when one is missing", async () => {
+    withSafety((d) => {
+      d.under_triage.push({ session_id: "0193a1b2-0000-7000-8000-000000000010", at: "2026-12-09T10:00:00Z", rules_level: "GREEN", ek4_grade: "YELLOW", department: "noroloji" });
+    });
+    renderScreen(SafetyScreen);
+    const table = await screen.findByRole("table", { name: "Bölümlere göre kırmızı bayrak kapsamı" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r?.includes("Nöroloji"))).toMatch(/Ölçülmedi/);
+    const h = await screen.findByRole("heading", { level: 2 });
+    expect(h.textContent).toMatch(/Kırmızı bayrak kapsamı %100 değil; 1 bölüm ölçülmedi\./);
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+  });
+});
+
+describe("A1 monitor list", () => {
+  it("shows tr-TR thresholds with human labels, never PromQL or placeholders", async () => {
+    renderScreen(OverviewScreen);
+    const list = await screen.findByRole("list", { name: /Monitörler/ });
+    const text = list.textContent ?? "";
+    expect(text).toContain("eşik ≥ %99,5");
+    expect(text).not.toMatch(/histogram_quantile|x > 1|y > 60|>= 99\.50%/);
+    // A value is never paired with "24 saatlik veri yok".
+    for (const row of within(list).getAllByRole("listitem")) {
+      const t = row.textContent ?? "";
+      if (/24 saatlik veri yok/.test(t)) expect(t).toMatch(/veri yok$/);
+    }
+    expect(text).not.toContain("24 saatlik veri yok");
+  });
+});
+
+describe("A7 Ses", () => {
+  it("shows the HB-C10 empty state", async () => {
+    serve("ops-empty");
+    renderScreen(VoiceScreen);
+    expect(await screen.findByText("Henüz değerlendirme yok")).toBeInTheDocument();
+  });
+});
+
+describe("A5 MEDLOG", () => {
+  it("validates and opens a run_id record with ids only", async () => {
+    renderScreen(MedlogScreen);
+    const input = await screen.findByLabelText("run_id");
+    fireEvent.change(input, { target: { value: "../x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aç" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("run_id");
+    fireEvent.change(input, { target: { value: "0193a1b2-0000-7000-8000-0000000000aa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aç" }));
+    expect((await screen.findAllByText("kardiyo.gogus_agrisi.sure", { selector: "code" })).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("Hasta göğüs");
+  });
+});
+
+describe("A6 İçerik", () => {
+  it("shows the diff and requests a four-eyes promotion", async () => {
+    renderScreen(PacksScreen);
+    expect(await screen.findByText("Çarpıntı ne kadar sürüyor?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Onay iste" }));
+    expect(await screen.findByText(/Onay isteği oluşturuldu/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/packs/kardiyoloji%402.5.0/promote")).toBe(true);
+  });
+});

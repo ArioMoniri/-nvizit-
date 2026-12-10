@@ -1,0 +1,98 @@
+# Ops query catalogue. Every onvizit_* metric referenced here must be listed in services/metrics/metrics_used.yaml
+# and in /metrics_catalog.yaml. SLOs come from the generated recording rules (slo:* series, labels service+slo).
+# Bump `version` on any change to an expression.
+version: 2
+
+targets:
+  ranker_latency_budget_ms: 800
+  red_flag_coverage: 1.0
+  stt_real_time_factor_max: 1.0
+
+# The SLO shown as the focal statement on A2 (service/slo). Overridable with OPS_FOCAL_SLO.
+focal_slo: api/intake-on-time
+
+queries:
+  intakes_completed:
+    expr: sum(increase(onvizit_sessions_completed_total{outcome="signed"}[{step}]))
+  intakes_completed_total:
+    expr: sum(increase(onvizit_sessions_completed_total{outcome="signed"}[{range}]))
+  intakes_by_department:
+    expr: sum by (department) (increase(onvizit_sessions_completed_total{outcome="signed"}[{range}]))
+  sessions_by_mode:
+    expr: sum by (mode) (increase(onvizit_sessions_started_total[{step}]))
+  active_sessions:
+    expr: sum(onvizit_sessions_active)
+  turn_latency_p95:
+    expr: histogram_quantile(0.95, sum by (le) (rate(onvizit_http_request_duration_seconds_bucket{job="api",route=~".*/answers"}[{step}])))
+  question_time_buckets:
+    expr: sum by (le) (increase(onvizit_question_dwell_seconds_bucket[{range}]))
+  intake_duration_buckets:
+    expr: sum by (department, mode, le) (increase(onvizit_session_duration_seconds_bucket{outcome="signed"}[{range}]))
+  sessions_started_total:
+    expr: sum(increase(onvizit_sessions_started_total[{range}]))
+  screen_transitions:
+    expr: sum by (screen) (increase(onvizit_session_screen_transitions_total[{range}]))
+  started_by_department:
+    expr: sum by (department) (increase(onvizit_sessions_started_total[{range}]))
+  finish_early_total:
+    expr: sum(increase(onvizit_finish_early_total[{range}]))
+  stt_rtf_buckets:
+    expr: sum by (le) (increase(onvizit_stt_real_time_factor_bucket[{range}]))
+  stt_rtf_p95:
+    expr: histogram_quantile(0.95, sum by (le) (rate(onvizit_stt_real_time_factor_bucket[{step}])))
+  lane_latency_p95:
+    expr: histogram_quantile(0.95, sum by (lane, le) (rate(onvizit_inference_lane_duration_seconds_bucket[{step}])))
+  lane_latency_p95_now:
+    expr: histogram_quantile(0.95, sum by (lane, le) (rate(onvizit_inference_lane_duration_seconds_bucket[{range}])))
+  lane_success_ratio:
+    expr: sum by (lane) (rate(onvizit_inference_lane_requests_total{result="ok"}[15m])) / sum by (lane) (rate(onvizit_inference_lane_requests_total[15m]))
+  lane_results:
+    expr: sum by (lane, result) (increase(onvizit_inference_lane_requests_total[{range}]))
+  ranker_fallback_rate:
+    expr: sum(rate(onvizit_ranker_decisions_total{result!="model"}[{step}])) / sum(rate(onvizit_ranker_decisions_total[{step}]))
+  ranker_fallback_by_reason:
+    expr: sum by (result) (increase(onvizit_ranker_decisions_total{result!="model"}[{range}]))
+  red_flag_coverage_by_department:
+    expr: min by (department) (onvizit_red_flag_coverage_ratio)
+  red_triggers:
+    expr: sum(increase(onvizit_red_flag_triggers_total[{range}]))
+  medlog_by_lane:
+    expr: sum by (lane) (increase(onvizit_medlog_records_total[{range}]))
+  patient_confirmations:
+    expr: sum by (result) (increase(onvizit_extraction_decisions_total[{range}]))
+  clinician_reviews:
+    expr: sum by (action) (increase(onvizit_clinician_reviews_total[{range}]))
+  tts_cache:
+    expr: sum by (cache) (increase(onvizit_tts_requests_total[{range}]))
+  clip_mismatches:
+    expr: sum(increase(onvizit_clip_manifest_mismatches_total[{range}]))
+  stt_latency_buckets:
+    expr: sum by (le) (increase(onvizit_stt_first_partial_seconds_bucket[{range}]))
+  stt_confidence_buckets:
+    expr: sum by (le) (increase(onvizit_stt_confidence_bucket[{range}]))
+  gpu_seconds:
+    expr: sum(increase(onvizit_inference_gpu_seconds_total[{range}]))
+  gpu_state:
+    expr: max by (state) (onvizit_inference_gpu_state)
+  degraded_total:
+    expr: sum(increase(onvizit_inference_degraded_total[{range}]))
+  alert_firing:
+    expr: sum(ALERTS{alertname="{alertname}", alertstate="firing"}) or vector(0)
+  slo_objective:
+    expr: slo:objective:ratio
+  slo_error_28d:
+    expr: slo:sli_error:ratio_rate28d
+  slo_error_1h:
+    expr: slo:sli_error:ratio_rate1h
+  slo_error_6h:
+    expr: slo:sli_error:ratio_rate6h
+  slo_budget:
+    expr: slo:error_budget_remaining:ratio
+  slo_good_series:
+    expr: 1 - slo:sli_error:ratio_rate{window}
+
+logs:
+  ops_events: '{service=~"api|inference|metrics"} | json | ops_event != ""'
+
+traces:
+  slow_lane_calls: '{ span.onvizit.lane != "" && duration > 800ms }'

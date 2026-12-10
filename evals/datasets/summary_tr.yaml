@@ -1,0 +1,45 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Confirmed facts → the patient-view readback must pass the validator and mention every fact.
+cases:
+  - id: sum-01
+    facts:
+      - {item_id: chest_pain, label_tr: Göğüs ağrısı, value_tr: "Var"}
+      - {item_id: chest_pain_duration_days, label_tr: Göğüs ağrısının süresi, value_tr: "2 gün"}
+      - {item_id: dyspnea, label_tr: Nefes darlığı, value_tr: "Hayır"}
+  - id: sum-02
+    facts:
+      - {item_id: fever, label_tr: Ateş, value_tr: "Evet"}
+      - {item_id: max_temperature, label_tr: En yüksek ateş, value_tr: "38,5 derece"}
+      - {item_id: fatigue, label_tr: Halsizlik, value_tr: "Evet"}
+      - {item_id: current_medications, label_tr: Kullandığı ilaçlar, value_tr: "metformin"}
+  - id: sum-03
+    facts:
+      - {item_id: headache, label_tr: Baş ağrısı, value_tr: "Evet"}
+      - {item_id: headache_severity, label_tr: Baş ağrısının şiddeti (0-10), value_tr: "8/10"}
+      - {item_id: numbness, label_tr: Uyuşma, value_tr: "Hayır"}
+  - id: sum-04
+    facts:
+      - {item_id: cough, label_tr: Öksürük, value_tr: "Evet"}
+      - {item_id: cough_duration_days, label_tr: Öksürüğün süresi, value_tr: "21 gün"}
+      - {item_id: sputum_color, label_tr: Balgamın rengi, value_tr: "Sarı / yeşil"}
+      - {item_id: smoking, label_tr: Sigara kullanımı, value_tr: "Evet"}
+  - id: sum-05
+    facts:
+      - {item_id: pain_location, label_tr: Ağrının yeri, value_tr: "Diz"}
+      - {item_id: pain_side, label_tr: Ağrının tarafı, value_tr: "Sağ"}
+      - {item_id: trauma_history, label_tr: Düşme / darbe öyküsü, value_tr: "Evet"}
+      - {item_id: swelling, label_tr: Şişlik, value_tr: "Evet"}
+  - id: sum-06
+    facts:
+      - {item_id: allergies, label_tr: Alerji, value_tr: "Evet"}
+      - {item_id: allergy_details, label_tr: Alerji ayrıntısı, value_tr: "penisilin, döküntü"}
+      - {item_id: pregnancy, label_tr: Gebelik, value_tr: "Hayır"}
+  - id: sum-07
+    facts:
+      - {item_id: main_complaint, label_tr: Ana şikâyet, value_tr: "boğaz ağrısı"}
+      - {item_id: complaint_duration_days, label_tr: Şikâyetin süresi, value_tr: "3 gün"}
+      - {item_id: fever, label_tr: Ateş, value_tr: "Bilmiyorum"}
+  - id: sum-08
+    facts:
+      - {item_id: palpitations, label_tr: Çarpıntı, value_tr: "Evet"}
+      - {item_id: syncope, label_tr: Bayılma, value_tr: "Hayır"}

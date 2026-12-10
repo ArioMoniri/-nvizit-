@@ -1,0 +1,48 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "6m",
+  "steps": [
+   {
+    "step": "link_opened",
+    "count": 120.0
+   },
+   {
+    "step": "consent",
+    "count": 112.0
+   },
+   {
+    "step": "narrative",
+    "count": 101.0
+   },
+   {
+    "step": "core",
+    "count": 95.0
+   },
+   {
+    "step": "review",
+    "count": 66.0
+   },
+   {
+    "step": "approved",
+    "count": 61.0
+   }
+  ],
+  "by_department": [
+   {
+    "department": "dahiliye",
+    "opened": 70.0,
+    "approved": 15.0,
+    "completion_rate": 0.21428571428571427
+   },
+   {
+    "department": "kardiyoloji",
+    "opened": 50.0,
+    "approved": 17.0,
+    "completion_rate": 0.34
+   }
+  ],
+  "finish_early": 5.0
+ }
+}

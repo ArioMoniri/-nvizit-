@@ -1,0 +1,346 @@
+"""The same booth flow against the real ``onvizit_protocols`` engine and ``content/packs`` (when present)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.conftest import INTERNAL, client_for, make_settings
+from tests.flows import ATTESTATIONS, PNG, give_consent, start
+from tests.stubs import network
+
+protocols = pytest.importorskip("onvizit_protocols")
+pytestmark = pytest.mark.integration
+PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
+
+
+@pytest.fixture
+async def real_app(db_url, tmp_path, issuer, inference):
+    from onvizit_api.app import create_app
+
+    registry = protocols.PackRegistry.load(PACKS)
+    net = network(issuer, inference)
+    app = create_app(
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS)),
+        engine=protocols.SessionEngine(registry),
+        registry=registry,
+        http_client=net,
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    yield app
+    await app.state.services.db_engine.dispose()
+    await net.aclose()
+
+
+def safe_value(q: dict[str, Any]) -> Any:
+    kind = q["kind"]
+    if kind == "yes_no":
+        return "no"
+    if kind == "single_choice":
+        return q["options"][0]["code"]
+    if kind == "multi_choice":
+        return [q["options"][0]["code"]]
+    if kind in ("number", "scale"):
+        return q.get("min") if q.get("min") is not None else 1
+    return "Ek bilgim yok."
+
+
+async def drive(client, sid: str, state: dict[str, Any], limit: int = 80) -> dict[str, Any]:
+    n = 0
+    while state["screen"] == "question" and n < limit:
+        n += 1
+        q = state["question"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"t{n}"},
+        )
+        assert r.status_code == 200, r.text
+        new = r.json()
+        assert new["progress"]["fraction"] >= state["progress"]["fraction"]
+        state = new
+    return state
+
+
+async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, inference):
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        depts = (await client.get("/api/v1/booth/departments")).json()
+        assert {
+            "code": "kardiyoloji",
+            "name_tr": depts[[d["code"] for d in depts].index("kardiyoloji")]["name_tr"],
+        } in depts
+        sid = await start(client, staff_headers, booked_department="kardiyoloji")
+        state = await give_consent(client, sid)
+        assert state["screen"] == "department", state
+        state = (await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})).json()
+        assert state["booked_department"]["code"] == "kardiyoloji"
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsümde baskı var.", "source": "typed"}
+            )
+        ).json()
+        assert state["screen"] == "question"
+        assert state["question"]["clip_url"].startswith("/api/v1/clips/")
+        state = await drive(client, sid, state)
+        assert state["screen"] == "summary", state
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        assert summary["readback_text_tr"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/approve",
+            json={"section_ids": "all", "document_hash": summary["document_hash"]},
+        )
+        assert r.json()["screen"] == "readback"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/readback",
+            files={"audio": ("r.webm", b"\x1aE\xdf\xa3" + b"0" * 64, "audio/webm")},
+            data={"document_hash": summary["document_hash"], "duration_ms": "3000"},
+        )
+        assert r.status_code == 200
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/signature",
+            json={
+                "document_hash": summary["document_hash"],
+                "attestations": ATTESTATIONS,
+                "signature_png_b64": PNG,
+                "signed_at_client": "2026-12-10T10:05:00Z",
+            },
+        )
+        assert r.status_code == 200, r.text
+        assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["screen"] == "done"
+        his = {"Authorization": f"Bearer {issuer.token('ops', 'svc', ['his_integration'])}"}
+        bundle = (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)).json()
+        assert bundle["entry"][1]["resource"]["resourceType"] == "QuestionnaireResponse"
+        chains = (await client.get("/internal/ops/chains", headers=INTERNAL)).json()["data"]
+        assert all(v["ok"] for v in chains.values())
+
+
+async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inference):
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrım var.", "source": "typed"}
+            )
+        ).json()
+        rank_calls = [b for p, b in inference.calls if p == "/internal/rank"]
+        assert rank_calls and state["question"]["item_id"] == rank_calls[-1]["eligible"][-1]
+        # answer every T0 red-flag yes/no item "yes" until the engine raises RED
+        n = 0
+        while state["screen"] == "question" and n < 40:
+            n += 1
+            q = state["question"]
+            value = "yes" if q["kind"] == "yes_no" and q["tier"] == "T0" else safe_value(q)
+            state = (
+                await client.post(
+                    f"/api/v1/sessions/{sid}/answers",
+                    json={"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"x{n}"},
+                )
+            ).json()
+        assert state["screen"] == "red"
+        assert state["red"]["text_tr"]
+        replayed = real_app.state.services.engine.replay
+        del replayed
+
+
+async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, staff_headers, inference):
+    """Review finding 1: ranker picks a T2 item, the patient finishes early, the engine now shows a T0
+    red-flag item. The API must present and accept the engine's question (no 409 question_mismatch)."""
+    inference.rank_item = "digestive_symptoms"
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Midem bulanıyor.", "source": "typed"}
+            )
+        ).json()
+        n = 0
+        while state["screen"] == "question" and state["question"]["item_id"] != "digestive_symptoms":
+            n += 1
+            assert n < 40
+            q = state["question"]
+            state = (
+                await client.post(
+                    f"/api/v1/sessions/{sid}/answers",
+                    json={
+                        "item_id": q["item_id"],
+                        "value": safe_value(q),
+                        "mode": "typed",
+                        "client_ts": f"a{n}",
+                    },
+                )
+            ).json()
+        assert state["question"]["item_id"] == "digestive_symptoms"
+        inference.rank_item = None
+        state = (await client.post(f"/api/v1/sessions/{sid}/finish-early", json={"reason": "tired"})).json()
+        assert state["screen"] == "question", state
+        q = state["question"]
+        assert q["item_id"] != "digestive_symptoms"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": "after"},
+        )
+        assert r.status_code == 200, r.text
+        state = await drive(client, sid, r.json())
+        assert state["screen"] == "summary"
+
+
+async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, inference):
+    """Review finding 2: an edited fact reaches the engine as a typed value for the item kind."""
+    fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
+    inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsüm ağrıyor", "source": "typed"}
+            )
+        ).json()
+        assert state["screen"] == "confirm"
+        fid = state["pending_confirmations"][0]["fact_id"]
+        bad = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "belki"}}]}
+        assert (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=bad)).status_code == 422
+        edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}]}
+        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
+        assert r.status_code == 200, r.text
+        assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "question"
+        state = await drive(client, sid, r.json())
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
+        assert items["chest_pain_present"]["status"] == "answered"
+        assert items["chest_pain_present"]["value_tr"] == "Hayır"
+
+
+async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_app, staff_headers, inference):
+    """Review finding 3."""
+    from sqlalchemy import select
+
+    from onvizit_api.models import Event
+
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed"})
+        ).json()
+        state = await drive(client, sid, state)
+        assert state["screen"] == "summary"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/edits",
+            json={"item_id": "chief_complaint", "value": "Başım da ağrıyor"},
+        )
+        assert r.status_code == 200, r.text
+        bad = {"item_id": "chest_pain_present", "value": "belki"}
+        assert (await client.post(f"/api/v1/sessions/{sid}/summary/edits", json=bad)).status_code == 422
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/edits", json={"item_id": "chest_pain_present", "value": "Evet"}
+        )
+        assert r.status_code == 200, r.text
+        items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
+        assert items["chest_pain_present"]["value_tr"] == "Evet"
+    async with real_app.state.services.sessionmaker() as db:
+        rows = (
+            await db.execute(
+                select(Event.payload).where(Event.session_id == sid, Event.type == "summary_edited")
+            )
+        ).scalars()
+        values = {p["item_id"]: p["value"] for p in rows}
+    assert values["chest_pain_present"] == "yes"
+    assert values["chief_complaint"].startswith("txt_")
+
+
+async def sign_from_summary(client, sid: str) -> None:
+    summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/summary/approve",
+        json={"section_ids": "all", "document_hash": summary["document_hash"]},
+    )
+    assert r.json()["screen"] == "readback", r.text
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/readback",
+        files={"audio": ("r.webm", b"\x1aE\xdf\xa3" + b"0" * 64, "audio/webm")},
+        data={"document_hash": summary["document_hash"], "duration_ms": "3000"},
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": summary["document_hash"],
+            "attestations": ATTESTATIONS,
+            "signature_png_b64": PNG,
+            "signed_at_client": "2026-12-10T10:05:00Z",
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+async def test_fhir_codes_come_from_replayed_answers(real_app, staff_headers, issuer, inference):
+    """Review finding 9: answers from confirmed facts and summary edits are coded too."""
+    fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
+    inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsüm ağrıyor", "source": "typed"}
+            )
+        ).json()
+        fid = state["pending_confirmations"][0]["fact_id"]
+        confirm = {"decisions": [{"fact_id": fid, "decision": "confirm"}]}
+        state = (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=confirm)).json()
+        state = await drive(client, sid, state)
+        assert state["screen"] == "summary", state
+        await sign_from_summary(client, sid)
+        his = {"Authorization": f"Bearer {issuer.token('ops', 'svc', ['his_integration'])}"}
+        bundle = (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)).json()
+    qr = bundle["entry"][1]["resource"]
+    item = next(i for i in qr["item"] if i["linkId"] == "chest_pain_present")
+    codings = [a["valueCoding"]["code"] for a in item["answer"] if "valueCoding" in a]
+    assert codings == ["yes"]
+
+
+async def test_sign_requires_full_approval(real_app, staff_headers, inference):
+    """Review finding 11: one approved section is not enough; signing needs the readback screen."""
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed"})
+        ).json()
+        state = await drive(client, sid, state)
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        assert len(summary["sections"]) > 1
+        first = summary["sections"][0]["section_id"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/approve",
+            json={"section_ids": [first], "document_hash": summary["document_hash"]},
+        )
+        assert r.json()["screen"] == "summary"
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/signature",
+            json={
+                "document_hash": summary["document_hash"],
+                "attestations": ATTESTATIONS,
+                "signature_png_b64": PNG,
+                "signed_at_client": "2026-12-10T10:05:00Z",
+            },
+        )
+        assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen", r.text
+        await sign_from_summary(client, sid)

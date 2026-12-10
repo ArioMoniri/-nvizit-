@@ -1,0 +1,233 @@
+/*
+ * Önvizit design tokens. Import once per app: `import "@onvizit/ui/tokens.css"`.
+ * Colour values are mirrored in src/tokens.ts and checked for WCAG 2.2 AA by tests/contrast.test.ts.
+ */
+@import "./fonts.css";
+@import "./components.css";
+@import "./charts/charts.css";
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* Roles: solid (fills, icons, rings), -fg (text on canvas/surface/tint), -bg (tint), -on (text on solid) */
+  --c-blue: #0062D6;
+  --c-blue-fg: #0058C2;
+  --c-blue-bg: #E3EEFC;
+  --c-blue-on: #FFFFFF;
+  --c-green: #1F7A35;
+  --c-green-fg: #1A6E2F;
+  --c-green-bg: #E2F3E6;
+  --c-green-on: #FFFFFF;
+  --c-orange: #B84A00;
+  --c-orange-fg: #A34100;
+  --c-orange-bg: #FDEBDD;
+  --c-orange-on: #FFFFFF;
+  --c-red: #D11A2A;
+  --c-red-fg: #B5121F;
+  --c-red-bg: #FCE4E6;
+  --c-red-on: #FFFFFF;
+  --c-indigo: #4B48C9;
+  --c-indigo-fg: #3F3CB0;
+  --c-indigo-bg: #E8E8FA;
+  --c-indigo-on: #FFFFFF;
+  --c-teal: #007A92;
+  --c-teal-fg: #006B80;
+  --c-teal-bg: #DDF1F5;
+  --c-teal-on: #FFFFFF;
+  --c-pink: #C9184F;
+  --c-pink-fg: #B01446;
+  --c-pink-bg: #FBE3EA;
+  --c-pink-on: #FFFFFF;
+  --c-brown: #86684A;
+  --c-brown-fg: #6E553C;
+  --c-brown-bg: #F1EAE2;
+  --c-brown-on: #FFFFFF;
+
+  --c-canvas: #F2F2F7;
+  --c-surface: #FFFFFF;
+  --c-surface-2: #F7F7FA;
+  --c-surface-glass: rgba(255, 255, 255, 0.72);
+  --c-hairline: rgba(60, 60, 67, 0.14);
+  --c-hairline-strong: #8A8A90;
+  --c-text: #1C1C1E;
+  --c-text-2: #48484A;
+  --c-text-3: #636366;
+  --c-scrim: rgba(0, 0, 0, 0.32);
+  --c-focus: #0062D6;
+  --c-ink: #1C1C1E;
+  --c-ink-on: #FFFFFF;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 24px rgba(17, 17, 26, 0.04);
+  --shadow-float: 0 8px 28px rgba(17, 17, 26, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --wash-strength: 40%;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-blue: #409CFF;
+  --c-blue-fg: #6CB4FF;
+  --c-blue-bg: #0A2540;
+  --c-blue-on: #000000;
+  --c-green: #30D158;
+  --c-green-fg: #5BE07C;
+  --c-green-bg: #0C2E17;
+  --c-green-on: #000000;
+  --c-orange: #FF9F0A;
+  --c-orange-fg: #FFB23F;
+  --c-orange-bg: #3A2608;
+  --c-orange-on: #000000;
+  --c-red: #FF6961;
+  --c-red-fg: #FF8A84;
+  --c-red-bg: #3F1517;
+  --c-red-on: #000000;
+  --c-indigo: #7D7AFF;
+  --c-indigo-fg: #A3A1FF;
+  --c-indigo-bg: #1E1D47;
+  --c-indigo-on: #000000;
+  --c-teal: #40C8E0;
+  --c-teal-fg: #6ED8EA;
+  --c-teal-bg: #0A2E36;
+  --c-teal-on: #000000;
+  --c-pink: #FF6482;
+  --c-pink-fg: #FF8AA1;
+  --c-pink-bg: #3F1622;
+  --c-pink-on: #000000;
+  --c-brown: #B59469;
+  --c-brown-fg: #CBB08C;
+  --c-brown-bg: #2E251B;
+  --c-brown-on: #000000;
+
+  --c-canvas: #000000;
+  --c-surface: #1C1C1E;
+  --c-surface-2: #2C2C2E;
+  --c-surface-glass: rgba(28, 28, 30, 0.72);
+  --c-hairline: rgba(235, 235, 245, 0.14);
+  --c-hairline-strong: #8E8E93;
+  --c-text: #F2F2F7;
+  --c-text-2: #C7C7CC;
+  --c-text-3: #98989F;
+  --c-scrim: rgba(0, 0, 0, 0.56);
+  --c-focus: #409CFF;
+  --c-ink: #F2F2F7;
+  --c-ink-on: #000000;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(235, 235, 245, 0.08);
+  --wash-strength: 26%;
+}
+
+/* System dark mode when the app has not pinned a theme. Values mirror [data-theme="dark"]. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --c-blue: #409CFF; --c-blue-fg: #6CB4FF; --c-blue-bg: #0A2540; --c-blue-on: #000000;
+    --c-green: #30D158; --c-green-fg: #5BE07C; --c-green-bg: #0C2E17; --c-green-on: #000000;
+    --c-orange: #FF9F0A; --c-orange-fg: #FFB23F; --c-orange-bg: #3A2608; --c-orange-on: #000000;
+    --c-red: #FF6961; --c-red-fg: #FF8A84; --c-red-bg: #3F1517; --c-red-on: #000000;
+    --c-indigo: #7D7AFF; --c-indigo-fg: #A3A1FF; --c-indigo-bg: #1E1D47; --c-indigo-on: #000000;
+    --c-teal: #40C8E0; --c-teal-fg: #6ED8EA; --c-teal-bg: #0A2E36; --c-teal-on: #000000;
+    --c-pink: #FF6482; --c-pink-fg: #FF8AA1; --c-pink-bg: #3F1622; --c-pink-on: #000000;
+    --c-brown: #B59469; --c-brown-fg: #CBB08C; --c-brown-bg: #2E251B; --c-brown-on: #000000;
+    --c-canvas: #000000; --c-surface: #1C1C1E; --c-surface-2: #2C2C2E;
+    --c-surface-glass: rgba(28, 28, 30, 0.72);
+    --c-hairline: rgba(235, 235, 245, 0.14); --c-hairline-strong: #8E8E93;
+    --c-text: #F2F2F7; --c-text-2: #C7C7CC; --c-text-3: #98989F;
+    --c-scrim: rgba(0, 0, 0, 0.56); --c-focus: #409CFF; --c-ink: #F2F2F7; --c-ink-on: #000000;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(235, 235, 245, 0.08);
+    --wash-strength: 26%;
+  }
+}
+
+:root {
+  /* Shape */
+  --r-card: 22px;
+  --r-pill: 999px;
+  --r-control: 14px;
+  --r-inner: 12px;
+  --hit: 44px;
+  --hit-booth: 72px;
+
+  /* Type */
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --t-title: 800 36px/1.1 var(--font-sans);
+  --t-title-size: 36px;
+  --t-title-tracking: -0.02em;
+  --t-display: 800 40px/1.08 var(--font-sans);
+  --t-card: 700 17px/1.35 var(--font-sans);
+  --t-label: 700 13px/1.2 var(--font-sans);
+  --t-micro: 600 11px/1.3 var(--font-sans);
+  --t-card-size: 17px;
+  --t-body: 500 16px/1.5 var(--font-sans);
+  --t-body-size: 16px;
+  --t-meta: 600 13px/1.35 var(--font-sans);
+  --t-meta-size: 13px;
+  --t-booth: 600 22px/1.45 var(--font-sans);
+  --t-figure: 800 32px/1.05 var(--font-sans);
+
+  /* Spacing (4 px grid) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+
+  /* Motion (see MOTION.md) */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+
+  /* Module accent (overridden by data-module) */
+  --accent: var(--c-blue);
+  --accent-fg: var(--c-blue-fg);
+  --accent-bg: var(--c-blue-bg);
+  --accent-on: var(--c-blue-on);
+  --wash-a: var(--c-blue);
+  --wash-b: var(--c-teal);
+}
+
+[data-module="patient"] {
+  --accent: var(--c-blue); --accent-fg: var(--c-blue-fg); --accent-bg: var(--c-blue-bg); --accent-on: var(--c-blue-on);
+  --wash-a: var(--c-blue); --wash-b: var(--c-teal);
+}
+[data-module="clinician"] {
+  --accent: var(--c-pink); --accent-fg: var(--c-pink-fg); --accent-bg: var(--c-pink-bg); --accent-on: var(--c-pink-on);
+  --wash-a: var(--c-pink); --wash-b: var(--c-pink);
+}
+[data-module="ops"] {
+  --accent: var(--c-indigo); --accent-fg: var(--c-indigo-fg); --accent-bg: var(--c-indigo-bg); --accent-on: var(--c-indigo-on);
+  --wash-a: var(--c-indigo); --wash-b: var(--c-indigo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+  }
+}
+[data-motion="reduce"] {
+  --dur-1: 0ms;
+  --dur-2: 0ms;
+  --dur-3: 0ms;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+}
+body {
+  background: var(--c-canvas);
+  color: var(--c-text);
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}

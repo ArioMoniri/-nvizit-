@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+labels:
+  - pairs:
+      onvizit.io/environment: staging
+    includeSelectors: false
+images:
+  - { name: ghcr.io/ariomoniri/onvizit-api, newTag: "main" }
+  - { name: ghcr.io/ariomoniri/onvizit-inference, newTag: "main" }
+  - { name: ghcr.io/ariomoniri/onvizit-metrics, newTag: "main" }
+  - { name: ghcr.io/ariomoniri/onvizit-patient-web, newTag: "main" }
+  - { name: ghcr.io/ariomoniri/onvizit-ops-web, newTag: "main" }
+configMapGenerator:
+  - name: onvizit-hosts
+    namespace: onvizit
+    envs: [params.env]
+    options: { disableNameSuffixHash: true }
+  - name: onvizit-env
+    namespace: onvizit
+    envs: [app.env]
+  - name: onvizit-env
+    namespace: onvizit-ops
+    envs: [app.env]
+replacements:
+  - source: { kind: ConfigMap, name: onvizit-hosts, fieldPath: data.PATIENT_HOST }
+    targets:
+      - select: { kind: Ingress, name: patient-web }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source: { kind: ConfigMap, name: onvizit-hosts, fieldPath: data.OPS_HOST }
+    targets:
+      - select: { kind: Ingress, name: ops-web }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+patches:
+  # Staging runs one replica per workload; autoscaling still allows bursts (inference has no HPA).
+  - target: { kind: Deployment }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1

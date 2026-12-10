@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+from onvizit_inference.lanes.catalogue import CatalogueItem
+from onvizit_inference.lanes.extract import locate, normalise_value, validate_output
+from onvizit_inference.pii import scrub
+
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies
+
+TEXT = (
+    "Merhaba, ben Ayşe Demir. İki gündür göğsümde baskı şeklinde bir ağrı var, "
+    "nefes darlığım yok. Ağrıya 7 veririm. Telefonum 0532 111 22 33."
+)
+
+
+def extract_body(**kw):
+    body = {
+        "session_id": "s-1",
+        "text": TEXT,
+        "department": "kardiyoloji",
+        "catalogue": load_fixture("catalogue_kardiyoloji.json"),
+        "identifiers": ["Ayşe Demir", "P-778899"],
+        "ai_processing_cross_border": True,
+    }
+    body.update(kw)
+    return body
+
+
+def model_output(**kw):
+    out = {
+        "facts": [
+            {"item_id": "chest_pain", "value": "yes", "quote": "göğsümde baskı şeklinde bir ağrı var"},
+            {"item_id": "chest_pain_duration_days", "value": 2, "quote": "İki gündür"},
+            {"item_id": "dyspnea", "value": "no", "quote": "nefes darlığım yok"},
+            {"item_id": "pain_severity", "value": "7", "quote": "Ağrıya 7 veririm"},
+            {"item_id": "pain_character", "value": "pressing", "quote": "baskı şeklinde"},
+        ],
+        "yellow_review_candidates": [],
+    }
+    out.update(kw)
+    return json.dumps(out, ensure_ascii=False)
+
+
+def test_extract_returns_validated_facts_with_original_spans(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(model_output()))
+    resp = client.post("/internal/extract", json=extract_body(), headers=AUTH)
+    assert resp.status_code == 200
+    facts = {f["item_id"]: f for f in resp.json()["facts"]}
+    assert set(facts) == {
+        "chest_pain",
+        "chest_pain_duration_days",
+        "dyspnea",
+        "pain_severity",
+        "pain_character",
+    }
+    for f in facts.values():
+        span = f["spans"][0]
+        assert TEXT[span["start"] : span["end"]]
+    span = facts["dyspnea"]["spans"][0]
+    assert TEXT[span["start"] : span["end"]] == "nefes darlığım yok"
+    assert facts["dyspnea"]["value"] == "no" and facts["dyspnea"]["value_tr"] == "Hayır"
+    assert facts["chest_pain_duration_days"]["value_tr"] == "2 gün"
+    assert facts["pain_severity"]["value"] == 7
+    assert facts["pain_character"]["value_tr"] == "Baskı şeklinde"
+    assert facts["chest_pain"]["label_tr"] == "Göğüs ağrısı"
+
+
+def test_extract_never_sends_identifiers_to_llm(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(model_output()))
+    client.post("/internal/extract", json=extract_body(), headers=AUTH)
+    sent = json.dumps(llm_bodies(router)[0], ensure_ascii=False)
+    assert "Ayşe" not in sent and "Demir" not in sent and "0532" not in sent
+    assert "[KİŞİSEL BİLGİ]" in sent and "[TELEFON]" in sent
+    record = json.dumps(medlog_bodies(router)[0], ensure_ascii=False)
+    assert "Ayşe" not in record and "göğsüm" not in record
+
+
+def test_extract_drops_hallucinated_invalid_and_pii_facts(client, router):
+    bad = model_output(
+        facts=[
+            {"item_id": "chest_pain", "value": "yes", "quote": "sol kolumda uyuşma"},
+            {"item_id": "dyspnea", "value": "maybe", "quote": "nefes darlığım yok"},
+            {"item_id": "other_complaints", "value": "telefon", "quote": "Telefonum [TELEFON]"},
+            {"item_id": "not_in_catalogue", "value": "yes", "quote": "ağrı"},
+            {"item_id": "pain_character", "value": "pressing", "quote": "baskı şeklinde"},
+            {"item_id": "pain_character", "value": "stabbing", "quote": "baskı şeklinde"},
+        ]
+    )
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(bad))
+    resp = client.post("/internal/extract", json=extract_body(), headers=AUTH)
+    assert [f["item_id"] for f in resp.json()["facts"]] == ["pain_character"]
+    assert medlog_bodies(router)[0]["schema_valid"] is False
+    metrics = client.get("/metrics").text
+    for reason in ("span_not_found", "value_invalid", "span_pii", "unknown_item", "duplicate"):
+        assert f'onvizit_inference_extraction_dropped_total{{reason="{reason}"}}' in metrics
+
+
+def test_extract_only_emits_yellow_review_never_red(client, router):
+    out = model_output(
+        facts=[],
+        yellow_review_candidates=[{"quote": "göğsümde baskı", "item_id": "chest_pain", "level": "RED"}],
+    )
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(out))
+    body = client.post("/internal/extract", json=extract_body(), headers=AUTH).json()
+    assert body["yellow_review_candidates"][0]["level"] == "YELLOW_REVIEW"
+    assert "RED" not in json.dumps(body)
+    assert "triage" not in body
+
+
+def test_extract_garbage_and_errors_degrade_to_empty(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response("RED! acil!"))
+    body = client.post("/internal/extract", json=extract_body(), headers=AUTH).json()
+    assert body["facts"] == [] and body["yellow_review_candidates"] == []
+    router.post(f"{LLM}/chat/completions").mock(side_effect=httpx.ConnectError("down"))
+    body = client.post("/internal/extract", json=extract_body(), headers=AUTH).json()
+    assert body["facts"] == [] and body["degraded"] is True
+
+
+def test_extract_without_consent_is_degraded_and_skips_llm(client, router):
+    body = client.post(
+        "/internal/extract", json=extract_body(ai_processing_cross_border=False), headers=AUTH
+    ).json()
+    assert body["degraded"] is True and body["facts"] == []
+    assert llm_bodies(router) == []
+
+
+def test_extract_schema_constrains_item_ids(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(model_output()))
+    client.post("/internal/extract", json=extract_body(), headers=AUTH)
+    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    enum = schema["properties"]["facts"]["items"]["properties"]["item_id"]["enum"]
+    assert "chest_pain" in enum and len(enum) == 7
+    assert "level" not in json.dumps(schema)
+
+
+def test_locate_is_case_and_whitespace_tolerant():
+    assert locate("Başım  ÇOK ağrıyor", "başım çok ağrıyor") == (0, 18)
+    assert locate("İnce bir sızı", "ince bir") == (0, 8)
+    assert locate("abc", "  ") is None
+    assert locate("abc", "xyz") is None
+
+
+def test_normalise_value_by_kind():
+    items = {c["item_id"]: CatalogueItem(**c) for c in load_fixture("catalogue_kardiyoloji.json")}
+    assert normalise_value(items["risk_factors"], "smoking, diabetes") == (
+        ["smoking", "diabetes"],
+        "Sigara, Şeker hastalığı",
+    )
+    assert normalise_value(items["risk_factors"], "") is None
+    assert normalise_value(items["risk_factors"], "smoking,alcohol") is None
+    assert normalise_value(items["chest_pain_duration_days"], "38,5") == (38.5, "38,5 gün")
+    assert normalise_value(items["chest_pain_duration_days"], "iki") is None
+    assert normalise_value(items["chest_pain_duration_days"], True) is None
+    assert normalise_value(items["chest_pain_duration_days"], -1) is None
+    assert normalise_value(items["pain_severity"], 11) is None
+    assert normalise_value(items["pain_severity"], 3.5) is None
+    assert normalise_value(items["pain_character"], "unknown") is None
+    assert normalise_value(items["other_complaints"], "  baş dönmesi ") == ("baş dönmesi", "baş dönmesi")
+    assert normalise_value(items["other_complaints"], "") is None
+
+
+def test_validate_output_handles_malformed_shapes():
+    cat = [CatalogueItem(**c) for c in load_fixture("catalogue_kardiyoloji.json")]
+    s = scrub("göğsüm ağrıyor")
+    assert validate_output(None, cat, s).schema_valid is False
+    v = validate_output({"facts": ["x"], "yellow_review_candidates": "x"}, cat, s)
+    assert v.schema_valid is False and v.facts == []
+    v = validate_output(
+        {"facts": [], "yellow_review_candidates": ["x", {"quote": 3}, {"quote": "yok"}]}, cat, s
+    )
+    assert v.review == [] and v.schema_valid is False
+    v = validate_output({"facts": [{"item_id": "chest_pain", "value": "yes", "quote": 5}]}, cat, s)
+    assert v.dropped == {"bad_quote": 1}

@@ -1,0 +1,22 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "from_version": "2.4.0",
+  "to_version": "2.5.0",
+  "changes": [
+   {
+    "path": "items.kardiyo.carpinti.sure.text_tr",
+    "kind": "changed",
+    "before": "Çarpıntınız ne kadar sürüyor?",
+    "after": "Çarpıntı ne kadar sürüyor?"
+   },
+   {
+    "path": "items.kardiyo.bayilma",
+    "kind": "added",
+    "before": null,
+    "after": "Hiç bayıldınız mı?"
+   }
+  ]
+ }
+}

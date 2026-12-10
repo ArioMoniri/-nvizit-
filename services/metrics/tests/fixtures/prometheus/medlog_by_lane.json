@@ -1,0 +1,35 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "lane": "ranker"
+    },
+    "value": [
+     1796814000,
+     "923"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "extraction"
+    },
+    "value": [
+     1796814000,
+     "152"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "summary"
+    },
+    "value": [
+     1796814000,
+     "0"
+    ]
+   }
+  ]
+ }
+}

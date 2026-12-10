@@ -1,0 +1,192 @@
+"""Request/response models for the public contract (docs/contracts/api.md)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StartSession(Strict):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    protocol_no: str = Field(min_length=1, max_length=64)
+    language: Literal["tr"] = "tr"
+    booked_department: str | None = Field(default=None, max_length=64)
+    mode: Literal["voice", "typed"] = "typed"
+
+
+class Department(BaseModel):
+    code: str | None
+    name_tr: str | None
+
+
+class Progress(BaseModel):
+    answered: int
+    estimated_total: int
+    fraction: float
+
+
+class SessionState(BaseModel):
+    session_id: str
+    screen: str
+    department: Department | None
+    booked_department: Department | None
+    progress: Progress
+    time_left_s: int | float | None
+    mode: str
+    question: dict[str, Any] | None
+    red: dict[str, Any] | None
+    pending_confirmations: list[dict[str, Any]]
+    can_finish_early: bool
+    consents: list[str] = []
+
+
+class SessionCreated(BaseModel):
+    session_id: str
+    resume_until: str
+    state: SessionState
+
+
+class ConsentBody(Strict):
+    terms_version: str = Field(min_length=1, max_length=64)
+    scopes: list[Literal["health_data_processing", "ai_processing_cross_border", "voice_recording"]] = Field(
+        min_length=1, max_length=3
+    )
+    text_sha256: dict[str, str] = Field(default_factory=dict, max_length=3)
+
+
+class WithdrawBody(Strict):
+    scopes: list[
+        Literal["health_data_processing", "ai_processing_cross_border", "voice_recording", "research"]
+    ] = Field(min_length=1, max_length=4)
+
+
+class DepartmentBody(Strict):
+    code: str = Field(min_length=1, max_length=64)
+
+
+class NarrativeBody(Strict):
+    text: str = Field(min_length=1, max_length=8000)
+    source: Literal["typed", "voice"]
+    stt_run_id: str | None = Field(default=None, max_length=64)
+
+
+class Decision(Strict):
+    fact_id: str = Field(max_length=64)
+    decision: Literal["confirm", "reject", "edit"]
+    value: dict[str, Any] | None = None
+
+
+class ConfirmationsBody(Strict):
+    decisions: list[Decision] = Field(min_length=1, max_length=100)
+
+
+class AnswerBody(Strict):
+    item_id: str = Field(min_length=1, max_length=128)
+    value: Any = None
+    mode: Literal["voice", "typed"]
+    client_ts: str = Field(min_length=1, max_length=64)
+    skipped: bool = False
+
+
+class FinishEarlyBody(Strict):
+    reason: Literal["tired", "other"]
+
+
+class ModeBody(Strict):
+    mode: Literal["voice", "typed"]
+
+
+class SummaryEditBody(Strict):
+    item_id: str = Field(min_length=1, max_length=128)
+    value: Any = None
+
+
+class ApproveBody(Strict):
+    section_ids: list[str] | Literal["all"]
+    document_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ReadbackResult(BaseModel):
+    recording_id: str
+    transcript_match: float
+
+
+class SignatureBody(Strict):
+    document_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    attestations: list[Literal["read_aloud", "content_correct", "kvkk_ack"]] = Field(max_length=3)
+    signature_png_b64: str = Field(min_length=1, max_length=1_000_000)
+    signed_at_client: str = Field(max_length=64)
+
+
+class SignatureResult(BaseModel):
+    signed_document_id: str
+    server_signature: str
+    key_id: str
+
+
+class ResearchBody(Strict):
+    consent: bool
+    recording_id: str | None = Field(default=None, max_length=64)
+    terms_version: str | None = Field(default=None, max_length=64)
+    text_sha256: str | None = Field(default=None, max_length=64)
+
+
+class ResearchResult(BaseModel):
+    withdrawal_code: str | None
+
+
+class ResearchWithdrawBody(Strict):
+    withdrawal_code: str = Field(min_length=4, max_length=32)
+
+
+class DoneResult(BaseModel):
+    visit_time: str | None
+    location_tr: str | None
+
+
+class ModelPut(Strict):
+    provider: str = Field(min_length=1, max_length=64)
+    endpoint: str = Field(min_length=1, max_length=512)
+    model: str = Field(min_length=1, max_length=128)
+    timeout_ms: int = Field(gt=0, le=120_000)
+    enabled: bool
+
+
+class PackPromotePayload(Strict):
+    canary_percent: int = Field(ge=0, le=100)
+
+
+class ActionBody(Strict):
+    """Four-eyes request from services/metrics: pack.promote (target department@version) or
+    model.update (target lane)."""
+
+    kind: Literal["pack.promote", "model.update"]
+    target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@\-]+$")
+    payload: dict[str, Any]
+
+
+class AuditBody(Strict):
+    action: str = Field(pattern=r"^[a-z_]{1,32}\.[a-z_]{1,32}$")
+    target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@:\-]+$")
+
+
+class MedlogBody(Strict):
+    run_id: str
+    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"]
+    stage: (
+        Literal["requested", "responded", "validated", "contradicted", "partial", "outcome_linked"] | None
+    ) = None
+    outcome: str | None = Field(default=None, pattern=r"^[a-z_]{1,32}$")
+    model_id: str = Field(max_length=128)
+    model_version: str = Field(max_length=128)
+    input_ref: str = Field(max_length=128)
+    output_ref: str | None = Field(default=None, max_length=1024)
+    schema_valid: bool | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    session_id: str | None = None

@@ -1,0 +1,54 @@
+import { syncBooth } from "@/server/booth";
+import { readBooth, readStaff } from "@/server/cookies";
+import { bffError, forward } from "@/server/upstream";
+
+export const dynamic = "force-dynamic";
+
+const GET_PATHS = new Set(["state", "summary", "done"]);
+const POST_PATHS = new Set([
+  "consent",
+  "department",
+  "narrative",
+  "confirmations",
+  "answers",
+  "finish-early",
+  "mode",
+  "summary/edits",
+  "summary/approve",
+  "readback",
+  "signature",
+  "research",
+  "red/acknowledge",
+]);
+/** Calls that also need the signed-in staff member's JWT (`X-Staff-Authorization`). */
+const STAFF_PATHS = new Set(["red/acknowledge"]);
+
+type Ctx = { params: Promise<{ id: string; rest: string[] }> };
+
+async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
+  const { id, rest } = await ctx.params;
+  const sub = rest.join("/");
+  if (!allowed.has(sub)) return bffError(404, "not_found", "Bulunamadı.", false);
+  const booth = await readBooth();
+  if (!booth || booth.sid !== id) {
+    return bffError(401, "session_expired", "Oturumunuz sona erdi. Lütfen görevliye haber verin.", false);
+  }
+  const headers: Record<string, string> = {};
+  if (STAFF_PATHS.has(sub)) {
+    const staff = await readStaff();
+    if (!staff) return bffError(401, "staff_signin_required", "Görevli girişi gerekli.", false);
+    headers["X-Staff-Authorization"] = `Bearer ${staff.access_token}`;
+  }
+  const result = await forward(req, `/sessions/${encodeURIComponent(id)}/${sub}`, { headers, boothToken: booth.api_token });
+  // Sliding idle window: any activity keeps the booth session alive for 10 more minutes.
+  await syncBooth(booth, result);
+  return result.res;
+}
+
+export function GET(req: Request, ctx: Ctx) {
+  return handle(req, ctx, GET_PATHS);
+}
+
+export function POST(req: Request, ctx: Ctx) {
+  return handle(req, ctx, POST_PATHS);
+}

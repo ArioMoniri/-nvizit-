@@ -1,0 +1,309 @@
+"""Extraction lane: narrative → candidate facts for patient confirmation (P1, P2).
+
+* The narrative is anonymised before it leaves the service (``pii.scrub``).
+* Output is JSON-schema constrained: ``item_id`` is an enum over the catalogue.
+* The model returns a verbatim ``quote`` per fact (models count characters badly); the server
+  locates the quote in the text it sent, maps it back to the original text and emits character
+  spans. Facts whose quote cannot be found, that touch a redacted identifier, or whose value does
+  not fit the item kind are dropped.
+* The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
+  levels are produced exclusively by the rules engine over confirmed answers.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from onvizit_inference.ids import uuid7
+from onvizit_inference.lanes.catalogue import CatalogueItem
+from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.llm import LlmError, parse_json_object
+from onvizit_inference.pii import ScrubResult, scrub, tr_lower
+from onvizit_inference.prompts import Prompt, load_prompt
+
+YES_NO = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
+MAX_FACTS = 40
+MAX_REVIEW = 5
+MAX_QUOTE = 300
+
+
+class ExtractRequest(BaseModel):
+    session_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=20000)
+    department: str = Field(min_length=1, max_length=64)
+    catalogue: list[CatalogueItem] = Field(min_length=1, max_length=500)
+    # Transient identifiers (patient name tokens, protocol no) used only for scrubbing.
+    # Never stored or logged.
+    identifiers: list[str] = Field(default_factory=list, max_length=10, repr=False)
+    ai_processing_cross_border: bool = False
+
+
+def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "facts": {
+                "type": "array",
+                "maxItems": MAX_FACTS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item_id": {"type": "string", "enum": item_ids},
+                        "value": {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}]},
+                        "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE},
+                    },
+                    "required": ["item_id", "value", "quote"],
+                    "additionalProperties": False,
+                },
+            },
+            "yellow_review_candidates": {
+                "type": "array",
+                "maxItems": MAX_REVIEW,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE},
+                        "item_id": {"anyOf": [{"type": "string", "enum": item_ids}, {"type": "null"}]},
+                    },
+                    "required": ["quote"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "required": ["facts", "yellow_review_candidates"],
+        "additionalProperties": False,
+    }
+
+
+def locate(haystack: str, quote: str) -> tuple[int, int] | None:
+    """Find ``quote`` in ``haystack``: exact, then Turkish case-insensitive, then whitespace-flexible."""
+    quote = quote.strip()
+    if not quote:
+        return None
+    idx = haystack.find(quote)
+    if idx >= 0:
+        return idx, idx + len(quote)
+    low_hay, low_quote = tr_lower(haystack), tr_lower(quote)
+    idx = low_hay.find(low_quote)
+    if idx >= 0:
+        return idx, idx + len(low_quote)
+    tokens = low_quote.split()
+    if not tokens:
+        return None
+    m = re.search(r"\s+".join(re.escape(t) for t in tokens), low_hay)
+    return (m.start(), m.end()) if m else None
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and re.fullmatch(r"-?\d+(?:[.,]\d+)?", value.strip()):
+        return float(value.strip().replace(",", "."))
+    return None
+
+
+def _fmt_number(n: float) -> str:
+    return str(int(n)) if n == int(n) else f"{n:g}".replace(".", ",")
+
+
+def normalise_value(item: CatalogueItem, value: Any) -> tuple[Any, str] | None:
+    """Typed value and Turkish display text, or None when the value does not fit the item kind."""
+    if item.kind == "yes_no":
+        v = str(value).strip().lower()
+        return (v, YES_NO[v]) if v in YES_NO else None
+    if item.kind == "single_choice":
+        options = {o.code: o.text_tr or o.code for o in item.options}
+        v = str(value).strip()
+        return (v, options[v]) if v in options else None
+    if item.kind == "multi_choice":
+        options = {o.code: o.text_tr or o.code for o in item.options}
+        codes = [c.strip() for c in str(value).split(",") if c.strip()]
+        if not codes or any(c not in options for c in codes):
+            return None
+        codes = list(dict.fromkeys(codes))
+        return codes, ", ".join(options[c] for c in codes)
+    if item.kind == "number":
+        n = _number(value)
+        if n is None or n < 0:
+            return None
+        unit = f" {item.unit.text_tr or item.unit.code}" if item.unit else ""
+        typed: float | int = int(n) if n == int(n) else n
+        return typed, _fmt_number(n) + unit
+    if item.kind == "scale":
+        n = _number(value)
+        if n is None or n != int(n) or not 0 <= n <= 10:
+            return None
+        return int(n), f"{int(n)}/10"
+    text = str(value).strip()
+    return (text, text) if 0 < len(text) <= 200 else None
+
+
+@dataclass
+class Validated:
+    facts: list[dict[str, Any]]
+    review: list[dict[str, Any]]
+    schema_valid: bool
+    dropped: dict[str, int]
+
+
+def _span(scrubbed: ScrubResult, quote: Any) -> tuple[dict[str, int] | None, str | None]:
+    if not isinstance(quote, str):
+        return None, "bad_quote"
+    found = locate(scrubbed.text, quote)
+    if found is None:
+        return None, "span_not_found"
+    if scrubbed.span_touches_redaction(*found):
+        return None, "span_pii"
+    start, end = scrubbed.to_original(*found)
+    if end <= start:
+        return None, "span_not_found"
+    return {"start": start, "end": end}, None
+
+
+def validate_output(
+    parsed: dict[str, Any] | None, catalogue: list[CatalogueItem], scrubbed: ScrubResult
+) -> Validated:
+    dropped: dict[str, int] = {}
+
+    def drop(reason: str) -> None:
+        dropped[reason] = dropped.get(reason, 0) + 1
+
+    if parsed is None or not isinstance(parsed.get("facts"), list):
+        return Validated([], [], False, {"unparseable": 1})
+    schema_valid = True
+    by_id = {c.item_id: c for c in catalogue}
+    facts: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw in parsed["facts"][:MAX_FACTS]:
+        if not isinstance(raw, dict) or set(raw) - {"item_id", "value", "quote"}:
+            schema_valid = False
+        item = by_id.get(raw.get("item_id")) if isinstance(raw, dict) else None
+        if item is None:
+            schema_valid = False
+            drop("unknown_item")
+            continue
+        if item.item_id in seen:
+            drop("duplicate")
+            continue
+        span, reason = _span(scrubbed, raw.get("quote"))
+        if span is None:
+            drop(reason or "span_not_found")
+            continue
+        norm = normalise_value(item, raw.get("value"))
+        if norm is None:
+            drop("value_invalid")
+            continue
+        seen.add(item.item_id)
+        facts.append(
+            {
+                "fact_id": uuid7(),
+                "item_id": item.item_id,
+                "label_tr": item.label_tr,
+                "value_tr": norm[1],
+                "value": norm[0],
+                "spans": [span],
+                "source_text_ref": "narrative",
+            }
+        )
+    review: list[dict[str, Any]] = []
+    raw_review = parsed.get("yellow_review_candidates", [])
+    if not isinstance(raw_review, list):
+        schema_valid = False
+        raw_review = []
+    for raw in raw_review[:MAX_REVIEW]:
+        if not isinstance(raw, dict):
+            schema_valid = False
+            continue
+        span, reason = _span(scrubbed, raw.get("quote"))
+        if span is None:
+            drop(f"review_{reason}")
+            continue
+        item_id = raw.get("item_id")
+        review.append(
+            {
+                "level": "YELLOW_REVIEW",
+                "item_id": item_id if item_id in by_id else None,
+                "spans": [span],
+                "source_text_ref": "narrative",
+            }
+        )
+    return Validated(facts, review, schema_valid, dropped)
+
+
+def build_messages(
+    system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem]
+) -> list[dict[str, str]]:
+    user = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue], "metin": text}
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
+    ]
+
+
+async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = None) -> LaneOutcome:
+    timer = Timer()
+    run_id = uuid7()
+    prompt = prompt or load_prompt("extraction")
+    text = req.text[: deps.settings.extract_max_chars]
+    scrubbed = scrub(text, req.identifiers)
+    deps.metrics.pii_redactions.inc(scrubbed.redaction_count)
+    # MEDLOG input_ref is over the anonymised text actually sent, plus the catalogue ids.
+    input_obj = {
+        "text": scrubbed.text,
+        "department": req.department,
+        "catalogue": [c.item_id for c in req.catalogue],
+    }
+    empty = {"facts": [], "yellow_review_candidates": []}
+
+    def done(
+        body: dict[str, Any], outcome: str, valid: bool, resolved: Any = None, code: int = 200
+    ) -> LaneOutcome:
+        return finish(
+            deps,
+            lane="extraction",
+            run_id=run_id,
+            session_id=req.session_id,
+            resolved=resolved,
+            prompt=prompt,
+            input_obj=input_obj,
+            output_obj={k: v for k, v in body.items() if k != "run_id"},
+            schema_valid=valid,
+            outcome=outcome,
+            timer=timer,
+            status_code=code,
+            body={**body, "run_id": run_id},
+        )
+
+    if not req.ai_processing_cross_border:
+        return done({**empty, "degraded": True}, "no_consent", True)
+    cfg = await deps.registry.lane("extraction")
+    if not cfg.enabled:
+        return done({**empty, "degraded": True}, "disabled", True)
+    resolved = await deps.registry.resolve("extraction")
+    if resolved is None:
+        return done({**empty, "degraded": True}, "degraded", True)
+    if deps.gpu is not None and resolved.managed:
+        deps.gpu.touch()
+    item_ids = list(dict.fromkeys(c.item_id for c in req.catalogue))
+    try:
+        result = await deps.llm.chat(
+            resolved,
+            build_messages(prompt.text, scrubbed.text, req.department, req.catalogue),
+            structured={"json": extraction_schema(item_ids)},
+            max_tokens=1500,
+        )
+    except LlmError as exc:
+        outcome = "timeout" if exc.code == "timeout" else "error"
+        return done({**empty, "degraded": True}, outcome, True, resolved)
+    validated = validate_output(parse_json_object(result.text), req.catalogue, scrubbed)
+    for reason, count in validated.dropped.items():
+        deps.metrics.extraction_dropped.labels(reason=reason).inc(count)
+    body = {"facts": validated.facts, "yellow_review_candidates": validated.review}
+    return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)

@@ -1,0 +1,90 @@
+#cloud-config
+# Önvizit LLM node on Lambda Cloud. Rendered by services/inference (onvizit_inference.gpu.profiles.render_user_data)
+# or by infra/lambda/lambda_ctl.py user-data. Double-brace placeholders are filled at render time.
+# The node self-bootstraps: there is no SSH or exec path into it.
+#   vLLM (OpenAI-compatible) on 127.0.0.1:8000, API key required (VLLM_API_KEY env = --api-key, kept out of argv)
+#   Caddy on :443 with an automatic public certificate for <ip-dashed>.sslip.io (tls-alpn-01; port 80 stays closed)
+#   HF weights cached on the persistent Lambda filesystem /lambda/nfs/{{FS_NAME}}/hf
+write_files:
+  - path: /etc/onvizit/vllm.env
+    permissions: "0600"
+    owner: root:root
+    content: |
+      VLLM_API_KEY={{API_KEY}}
+      HF_HOME=/root/.cache/huggingface
+      HF_HUB_ENABLE_HF_TRANSFER=1
+      VLLM_NO_USAGE_STATS=1
+      DO_NOT_TRACK=1
+  - path: /usr/local/sbin/onvizit-bootstrap.sh
+    permissions: "0700"
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      exec > >(tee -a /var/log/onvizit-bootstrap.log) 2>&1
+      echo "bootstrap start $(date -u +%FT%TZ)"
+
+      if ! command -v docker >/dev/null 2>&1; then
+        curl -fsSL https://get.docker.com | sh
+      fi
+      if ! docker info 2>/dev/null | grep -qi nvidia; then
+        if ! command -v nvidia-ctk >/dev/null 2>&1; then
+          apt-get update -y && apt-get install -y nvidia-container-toolkit
+        fi
+        nvidia-ctk runtime configure --runtime=docker
+        systemctl restart docker
+      fi
+
+      FS=/lambda/nfs/{{FS_NAME}}
+      for _ in $(seq 1 60); do [ -d "$FS" ] && break; sleep 2; done
+      if [ -d "$FS" ]; then HF_DIR="$FS/hf"; else HF_DIR=/var/lib/onvizit/hf; fi
+      mkdir -p "$HF_DIR"
+
+      PUBLIC_IP="$(curl -fsS --max-time 10 https://checkip.amazonaws.com || curl -fsS --max-time 10 https://api.ipify.org)"
+      PUBLIC_IP="$(echo "$PUBLIC_IP" | tr -d '[:space:]')"
+      TLS_HOST="$(echo "$PUBLIC_IP" | tr '.' '-').sslip.io"
+
+      docker rm -f onvizit-vllm onvizit-caddy >/dev/null 2>&1 || true
+
+      docker run -d --name onvizit-vllm --restart unless-stopped \
+        --gpus all --ipc=host \
+        --env-file /etc/onvizit/vllm.env \
+        -p 127.0.0.1:8000:8000 \
+        -v "$HF_DIR":/root/.cache/huggingface \
+        {{VLLM_IMAGE}} \
+        --model {{CHECKPOINT}} \
+        --revision {{REVISION}} \
+        --served-model-name {{SERVED_MODEL}} \
+        --max-model-len {{MAX_MODEL_LEN}} \
+        --gpu-memory-utilization {{GPU_MEM_UTIL}} \
+        --max-num-seqs {{MAX_NUM_SEQS}} \
+        --enable-prefix-caching \
+        --host 0.0.0.0 --port 8000
+
+      mkdir -p /etc/onvizit/caddy
+      cat > /etc/onvizit/caddy/Caddyfile <<CADDY
+      {
+        admin off
+      }
+      ${TLS_HOST} {
+        tls {
+          issuer acme {
+            disable_http_challenge
+          }
+        }
+        log {
+          output discard
+        }
+        reverse_proxy 127.0.0.1:8000
+      }
+      CADDY
+
+      docker run -d --name onvizit-caddy --restart unless-stopped \
+        --network host \
+        -v /etc/onvizit/caddy/Caddyfile:/etc/caddy/Caddyfile:ro \
+        -v onvizit-caddy-data:/data \
+        {{CADDY_IMAGE}}
+
+      echo "bootstrap done $(date -u +%FT%TZ) host=${TLS_HOST}"
+runcmd:
+  - [bash, /usr/local/sbin/onvizit-bootstrap.sh]

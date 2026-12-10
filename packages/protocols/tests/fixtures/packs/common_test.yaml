@@ -1,0 +1,69 @@
+dsl_version: 2
+kind: common
+pack_id: common_test
+version: "1.0.0"
+sections:
+  - {id: complaint, title_tr: "Şikâyetiniz"}
+  - {id: history, title_tr: "Sağlık geçmişiniz"}
+  - {id: medications, title_tr: "İlaçlarınız ve alerjileriniz"}
+items:
+  - id: chief_complaint
+    kind: free_text
+    tier: T0
+    section: complaint
+    label_tr: "Ana şikâyet"
+    text_tr: "Bugün sizi hastaneye getiren ana şikâyetiniz nedir?"
+  - id: severity
+    kind: scale
+    tier: T0
+    section: complaint
+    label_tr: "Şiddet"
+    text_tr: "Şikâyetiniz 0 ile 10 arasında ne kadar şiddetli?"
+    min: 0
+    max: 10
+  - id: sex
+    kind: single_choice
+    tier: T0
+    section: history
+    label_tr: "Cinsiyet"
+    text_tr: "Cinsiyetiniz nedir?"
+    options:
+      - {code: kadin, text_tr: "Kadın"}
+      - {code: erkek, text_tr: "Erkek"}
+  - id: pregnancy
+    kind: yes_no
+    tier: T0
+    module: pregnancy
+    section: history
+    label_tr: "Gebelik olasılığı"
+    text_tr: "Hamile olma olasılığınız var mı?"
+  - id: allergies
+    kind: free_text
+    tier: T0
+    section: medications
+    label_tr: "Alerjiler"
+    text_tr: "Herhangi bir ilaca veya yiyeceğe alerjiniz var mı?"
+    allow_skip: true
+  - id: severe_bleeding
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: complaint
+    label_tr: "Durmayan kanama"
+    text_tr: "Şu anda durmayan bir kanamanız var mı?"
+modules:
+  - {id: pregnancy, title_tr: "Gebelik"}
+triggers:
+  - id: t_pregnancy
+    when: {item: sex, eq: kadin}
+    activate_modules: [pregnancy]
+red_rules:
+  - id: r_bleeding
+    when: {item: severe_bleeding, eq: "yes"}
+    script_id: s_red_general
+red_scripts:
+  - id: s_red_general
+    text_tr: "Lütfen hemen görevliye haber verin. Size hemen yardım edecekler."
+clarify_templates:
+  - item_id: severe_bleeding
+    text_tr: "Şu anda kanayan ve durmayan bir yeriniz var mı?"

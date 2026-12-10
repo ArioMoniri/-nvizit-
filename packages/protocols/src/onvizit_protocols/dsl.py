@@ -1,0 +1,259 @@
+"""DSL v2: the pydantic schema of a department or common protocol pack.
+
+Packs are authored in YAML under ``content/packs``. Every numeric cap, weight and threshold is a
+:class:`Signed` value carrying either the unsigned marker or a physician sign-off record.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Annotated, Any, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+__all__ = [
+    "UNSIGNED_MARKER",
+    "Budget",
+    "ClarifyTemplate",
+    "Department",
+    "Group",
+    "Item",
+    "ItemKind",
+    "Module",
+    "Option",
+    "PackSpec",
+    "Precedence",
+    "Predicate",
+    "RedRule",
+    "RedScript",
+    "Section",
+    "SignOff",
+    "Signed",
+    "Tier",
+    "TriageTexts",
+    "Trigger",
+    "Unit",
+    "YellowRule",
+]
+
+#: Literal tail every unsigned ``signoff`` string carries. The full authored form is checked by
+#: ``scripts/ci/no_placeholders.sh``; the schema only accepts strings that contain this tail.
+UNSIGNED_MARKER = "requires clinical sign-off"
+
+Tier = Literal["T0", "T1", "T2"]
+ItemKind = Literal["yes_no", "single_choice", "multi_choice", "free_text", "number", "scale"]
+Ident = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+TextTr = Annotated[str, Field(min_length=1, max_length=600)]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, populate_by_name=True)
+
+
+class SignOff(_Strict):
+    """A physician's sign-off of one numeric value."""
+
+    by: Annotated[str, Field(min_length=1)]
+    role: Annotated[str, Field(min_length=1)]
+    at: dt.date
+
+    @field_validator("at", mode="before")
+    @classmethod
+    def _parse_date(cls, v: Any) -> Any:
+        return dt.date.fromisoformat(v) if isinstance(v, str) else v
+
+
+class Signed(_Strict):
+    """A numeric cap, weight or threshold and its clinical sign-off state."""
+
+    value: int | float
+    signoff: str | SignOff
+
+    @field_validator("signoff")
+    @classmethod
+    def _marker_or_record(cls, v: str | SignOff) -> str | SignOff:
+        if isinstance(v, str) and UNSIGNED_MARKER not in v:
+            raise ValueError(f"signoff string must be the unsigned marker ending in '{UNSIGNED_MARKER}'")
+        return v
+
+    @property
+    def signed(self) -> bool:
+        return isinstance(self.signoff, SignOff)
+
+
+class Predicate(_Strict):
+    """Declarative predicate over confirmed answers.
+
+    Exactly one form: ``all``/``any`` (lists), ``not`` (one predicate), or ``item`` plus exactly
+    one operator (``eq``, ``ne``, ``in``, ``contains``, ``answered``, ``gte``, ``gt``, ``lte``, ``lt``).
+    """
+
+    all_: list[Predicate] | None = Field(default=None, alias="all")
+    any_: list[Predicate] | None = Field(default=None, alias="any")
+    not_: Predicate | None = Field(default=None, alias="not")
+    item: str | None = None
+    eq: str | None = None
+    ne: str | None = None
+    in_: list[str] | None = Field(default=None, alias="in")
+    contains: str | None = None
+    answered: bool | None = None
+    gte: Signed | None = None
+    gt: Signed | None = None
+    lte: Signed | None = None
+    lt: Signed | None = None
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        composite = [f for f in ("all_", "any_", "not_") if getattr(self, f) is not None]
+        operators = self.operators()
+        if self.all_ == [] or self.any_ == []:
+            raise ValueError("all/any must not be empty")
+        if self.item is None:
+            if operators:
+                raise ValueError("comparison operators need an 'item'")
+            if len(composite) != 1:
+                raise ValueError("a predicate needs exactly one form: all, any, not, or item+operator")
+        elif composite or len(operators) != 1:
+            raise ValueError("an item predicate needs exactly one operator and no all/any/not")
+        return self
+
+    def operators(self) -> list[str]:
+        names = ("eq", "ne", "in_", "contains", "answered", "gte", "gt", "lte", "lt")
+        return [n for n in names if getattr(self, n) is not None]
+
+
+class Option(_Strict):
+    code: Ident
+    text_tr: TextTr
+
+
+class Unit(_Strict):
+    code: Annotated[str, Field(min_length=1, max_length=16)]
+    text_tr: TextTr
+
+
+class Item(_Strict):
+    id: Ident
+    kind: ItemKind
+    tier: Tier
+    section: Ident
+    label_tr: TextTr
+    text_tr: TextTr
+    help_tr: TextTr | None = None
+    options: list[Option] = Field(default_factory=list)
+    unit: Unit | None = None
+    min: int | float | None = None
+    max: int | float | None = None
+    module: Ident | None = None
+    group_id: Ident | None = None
+    red_flag: bool = False
+    allow_skip: bool = False
+    allow_unknown: bool = True
+    cost_s: Signed | None = None
+
+
+class Section(_Strict):
+    id: Ident
+    title_tr: TextTr
+
+
+class Module(_Strict):
+    id: Ident
+    title_tr: TextTr
+
+
+class Group(_Strict):
+    id: Ident
+    title_tr: TextTr
+    multi_select: bool = False
+
+
+class Trigger(_Strict):
+    id: Ident
+    when: Predicate
+    activate_modules: list[Ident] = Field(default_factory=list)
+    activate_items: list[Ident] = Field(default_factory=list)
+
+
+class Precedence(_Strict):
+    """``after`` may only be asked once ``before`` is covered or can no longer be asked."""
+
+    before: Ident
+    after: Ident
+
+
+class ClarifyTemplate(_Strict):
+    """Simpler verbatim rephrasing shown after the patient taps "Anlamadım"."""
+
+    item_id: Ident
+    text_tr: TextTr
+
+
+class RedRule(_Strict):
+    id: Ident
+    when: Predicate
+    script_id: Ident
+
+
+class YellowRule(_Strict):
+    id: Ident
+    when: Predicate
+
+
+class RedScript(_Strict):
+    id: Ident
+    text_tr: TextTr
+
+
+class Department(_Strict):
+    code: Ident
+    name_tr: TextTr
+
+
+class Budget(_Strict):
+    time_cap_s: Signed
+    t2_coverage_target: Signed
+    fatigue_max_questions: Signed
+    tier_costs: dict[Tier, Signed]
+
+    @field_validator("tier_costs")
+    @classmethod
+    def _all_tiers(cls, v: dict[str, Signed]) -> dict[str, Signed]:
+        if set(v) != {"T0", "T1", "T2"}:
+            raise ValueError("tier_costs needs T0, T1 and T2")
+        return v
+
+
+class TriageTexts(_Strict):
+    GREEN: TextTr
+    YELLOW: TextTr
+    RED: TextTr
+
+
+class PackSpec(_Strict):
+    dsl_version: Literal[2]
+    kind: Literal["department", "common"]
+    pack_id: Ident
+    version: Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+    department: Department | None = None
+    includes: list[Ident] = Field(default_factory=list)
+    budget: Budget | None = None
+    triage_texts: TriageTexts | None = None
+    sections: list[Section] = Field(default_factory=list)
+    groups: list[Group] = Field(default_factory=list)
+    modules: list[Module] = Field(default_factory=list)
+    items: list[Item] = Field(default_factory=list)
+    triggers: list[Trigger] = Field(default_factory=list)
+    precedence: list[Precedence] = Field(default_factory=list)
+    clarify_templates: list[ClarifyTemplate] = Field(default_factory=list)
+    red_rules: list[RedRule] = Field(default_factory=list)
+    yellow_rules: list[YellowRule] = Field(default_factory=list)
+    red_scripts: list[RedScript] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _department_fields(self) -> Self:
+        if self.kind == "department":
+            missing = [f for f in ("department", "budget", "triage_texts") if getattr(self, f) is None]
+            if missing:
+                raise ValueError(f"department pack is missing: {', '.join(missing)}")
+        return self

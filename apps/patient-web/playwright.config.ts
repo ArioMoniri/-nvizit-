@@ -1,0 +1,34 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const PORT = Number(process.env.E2E_PORT ?? 3107);
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [["list"]],
+  timeout: 60_000,
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: "off",
+    locale: "tr-TR",
+    timezoneId: "Europe/Istanbul",
+    serviceWorkers: "block",
+  },
+  projects: [
+    {
+      name: "booth",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true },
+    },
+  ],
+  webServer: {
+    // Requires `next build` first (pnpm build). The BFF is never reached upstream: the browser's
+    // same-origin API calls are answered from tests/fixtures by route interception.
+    command: `pnpm exec next start -p ${PORT}`,
+    url: `http://localhost:${PORT}/bff/context`,
+    reuseExistingServer: false,
+    timeout: 60_000,
+    env: { SESSION_SECRET: "e2e-only-cookie-secret-0123456789abcdef" },
+  },
+});

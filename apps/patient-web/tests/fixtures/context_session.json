@@ -1,0 +1,22 @@
+{
+  "staff": null,
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "features": {
+    "research_enabled": false
+  },
+  "terms_version": "kvkk-aydinlatma-v1",
+  "departments": [
+    {
+      "code": "kardiyoloji",
+      "name_tr": "Kardiyoloji"
+    },
+    {
+      "code": "dahiliye",
+      "name_tr": "Dahiliye"
+    },
+    {
+      "code": "noroloji",
+      "name_tr": "Nöroloji"
+    }
+  ]
+}

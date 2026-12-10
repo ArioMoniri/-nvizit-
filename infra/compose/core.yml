@@ -1,0 +1,215 @@
+# Core platform services: database, identity, secrets, feature flags, error tracking.
+# Paths are relative to the repository root (see docker-compose.yml include.project_directory).
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-glitchtip-env: &glitchtip-env
+  DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:?}@postgres:5432/glitchtip
+  VALKEY_URL: redis://valkey:6379/0
+  SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?}
+  GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://127.0.0.1:8090}
+  DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-glitchtip@localhost}
+  EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+  ENABLE_USER_REGISTRATION: "false"
+  ENABLE_ORGANIZATION_CREATION: "false"
+  GLITCHTIP_MAX_EVENT_LIFE_DAYS: "30"
+  PORT: "8000"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?run infra/scripts/gen-env.sh}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+      ONVIZIT_DB_PASSWORD: ${ONVIZIT_DB_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      UNLEASH_DB_PASSWORD: ${UNLEASH_DB_PASSWORD:?}
+      GLITCHTIP_DB_PASSWORD: ${GLITCHTIP_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d onvizit"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    logging: *logging
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://auth.localhost:8080}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_LOG_LEVEL: info
+      # Realm import placeholders (resolved by Keycloak at import time).
+      ONVIZIT_DOMAIN: ${ONVIZIT_DOMAIN:-localhost}
+      ONVIZIT_PUBLIC_SCHEME: ${ONVIZIT_PUBLIC_SCHEME:-http}
+      PUBLIC_HOST_PATIENT: ${PUBLIC_HOST_PATIENT:-onvizit.localhost:8080}
+      PUBLIC_HOST_OPS: ${PUBLIC_HOST_OPS:-ops.localhost:8080}
+      KC_BOOTH_CLIENT_SECRET: ${KC_BOOTH_CLIENT_SECRET:?}
+      KC_STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
+      KC_OPS_CLIENT_SECRET: ${KC_OPS_CLIENT_SECRET:?}
+      KC_OPS_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
+      KC_OPS_HIS_CLIENT_SECRET: ${KC_OPS_HIS_CLIENT_SECRET:?}
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8081}:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  openbao:
+    image: openbao/openbao:2.4
+    restart: unless-stopped
+    logging: *logging
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200", "-dev-root-token-id=${OPENBAO_DEV_ROOT_TOKEN:?}"]
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    ports:
+      - "127.0.0.1:${OPENBAO_HOST_PORT:-8200}:8200"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: initialises/unseals (server mode) and provisions transit keys, kv paths,
+  # least-privilege policies and per-service tokens. Idempotent; safe on every start.
+  openbao-init:
+    image: openbao/openbao:2.4
+    restart: "no"
+    logging: *logging
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+      OPENBAO_MODE: ${OPENBAO_MODE:-dev}
+      OPENBAO_DEV_ROOT_TOKEN: ${OPENBAO_DEV_ROOT_TOKEN:?}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LAMBDA_API_KEY: ${LAMBDA_API_KEY:-}
+    volumes:
+      - ./infra/openbao:/init:ro
+      - openbao-token-api:/tokens/api
+      - openbao-token-inference:/tokens/inference
+    depends_on:
+      openbao: { condition: service_healthy }
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  unleash:
+    image: unleashorg/unleash-server:7
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DATABASE_URL: postgres://unleash:${UNLEASH_DB_PASSWORD:?}@postgres:5432/unleash
+      DATABASE_SSL: "false"
+      LOG_LEVEL: warn
+      INIT_ADMIN_API_TOKENS: ${UNLEASH_ADMIN_TOKEN:?}
+      INIT_BACKEND_API_TOKENS: ${UNLEASH_BACKEND_TOKEN:?}
+      UNLEASH_DEFAULT_ADMIN_USERNAME: ${UNLEASH_ADMIN_USER:-unleashadmin}
+      UNLEASH_DEFAULT_ADMIN_PASSWORD: ${UNLEASH_ADMIN_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${UNLEASH_HOST_PORT:-4242}:4242"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4242/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  # One-shot: creates the server-side flags (all off by default).
+  unleash-init:
+    image: alpine:3.22
+    restart: "no"
+    logging: *logging
+    entrypoint: ["/bin/sh", "/init/init-flags.sh"]
+    environment:
+      UNLEASH_URL: http://unleash:4242
+      UNLEASH_ADMIN_TOKEN: ${UNLEASH_ADMIN_TOKEN:?}
+    volumes:
+      - ./infra/unleash:/init:ro
+    depends_on:
+      unleash: { condition: service_healthy }
+
+  glitchtip-migrate:
+    image: glitchtip/glitchtip:v5.1
+    restart: "no"
+    logging: *logging
+    command: ./bin/run-migrate.sh
+    environment: *glitchtip-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+
+  glitchtip-web:
+    image: glitchtip/glitchtip:v5.1
+    restart: unless-stopped
+    logging: *logging
+    environment: *glitchtip-env
+    ports:
+      - "127.0.0.1:${GLITCHTIP_HOST_PORT:-8090}:8000"
+    depends_on:
+      glitchtip-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/_health/')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:v5.1
+    restart: unless-stopped
+    logging: *logging
+    command: ./bin/run-celery-with-beat.sh  # v5 dropped run-worker.sh; one worker also runs beat
+    environment: *glitchtip-env
+    depends_on:
+      glitchtip-migrate: { condition: service_completed_successfully }
+
+volumes:
+  postgres-data:
+  openbao-token-api:
+  openbao-token-inference:

@@ -1,0 +1,143 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: gogus_hastaliklari
+version: "0.1.0"
+department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  tier_costs:
+    T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_exposure, title_tr: "Maruz kalınan şeyler", multi_select: true}
+modules:
+  - {id: cough, title_tr: "Öksürük"}
+items:
+  - id: breathless_at_rest
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Dinlenirken ağır nefes darlığı"
+    text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+  - id: coughing_blood
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Öksürükle kan gelmesi"
+    text_tr: "Öksürürken ağzınızdan kan geldi mi?"
+  - id: cough_present
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Öksürük"
+    text_tr: "Öksürüğünüz var mı?"
+  - id: cough_weeks
+    kind: number
+    tier: T1
+    module: cough
+    section: details
+    label_tr: "Öksürüğün süresi"
+    text_tr: "Öksürüğünüz kaç haftadır var?"
+    unit: {code: hafta, text_tr: "hafta"}
+    min: 0
+    max: 520
+  - id: sputum
+    kind: single_choice
+    tier: T2
+    module: cough
+    section: details
+    label_tr: "Balgam"
+    text_tr: "Öksürürken çıkan balgamınız ne renk?"
+    options:
+      - {code: none, text_tr: "Balgam çıkmıyor"}
+      - {code: clear, text_tr: "Beyaz veya renksiz"}
+      - {code: coloured, text_tr: "Sarı veya yeşil"}
+  - id: fever
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+  - id: exertional_dyspnea
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Eforla nefes darlığı"
+    text_tr: "Yürürken veya merdiven çıkarken nefesiniz daralıyor mu?"
+  - id: smoking
+    kind: single_choice
+    tier: T1
+    section: history
+    label_tr: "Sigara"
+    text_tr: "Sigara içiyor musunuz?"
+    options:
+      - {code: current, text_tr: "Evet, içiyorum"}
+      - {code: former, text_tr: "Eskiden içerdim"}
+      - {code: never, text_tr: "Hiç içmedim"}
+  - id: night_sweats
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Gece terlemesi"
+    text_tr: "Geceleri çok terleyip uyandığınız oluyor mu?"
+  - id: weight_loss
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "İstemeden kilo kaybı"
+    text_tr: "Son aylarda istemeden kilo verdiniz mi?"
+  - id: exposure
+    kind: multi_choice
+    tier: T2
+    group_id: g_exposure
+    section: history
+    label_tr: "Maruz kalınan şeyler"
+    text_tr: "İşinizde veya evinizde bunlardan hangilerine sık maruz kalıyorsunuz? Birden fazla seçebilirsiniz."
+    options:
+      - {code: dust, text_tr: "Toz"}
+      - {code: chemicals, text_tr: "Kimyasal maddeler"}
+      - {code: animals, text_tr: "Kuş veya başka hayvanlar"}
+      - {code: none, text_tr: "Hiçbiri"}
+triggers:
+  - id: t_cough
+    when: {item: cough_present, eq: "yes"}
+    activate_modules: [cough]
+precedence:
+  - {before: cough_weeks, after: sputum}
+clarify_templates:
+  - item_id: breathless_at_rest
+    text_tr: "Hiç hareket etmeden otururken bile nefes almak size çok zor geliyor mu?"
+red_rules:
+  - id: r_breathless_at_rest
+    when: {item: breathless_at_rest, eq: "yes"}
+    script_id: s_red_chest
+  - id: r_coughing_blood
+    when: {item: coughing_blood, eq: "yes"}
+    script_id: s_red_chest
+yellow_rules:
+  - id: y_long_cough
+    when: {item: cough_weeks, gte: {value: 3, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+  - id: y_fever_dyspnea
+    when:
+      all:
+        - {item: fever, eq: "yes"}
+        - {item: exertional_dyspnea, eq: "yes"}
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: breathless_at_rest, eq: "unknown"}
+        - {item: coughing_blood, eq: "unknown"}
+red_scripts:
+  - id: s_red_chest
+    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."

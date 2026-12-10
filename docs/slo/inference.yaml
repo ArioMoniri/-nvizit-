@@ -1,0 +1,50 @@
+# SLOs for services/inference. Lane failures degrade gracefully (static order, typed mode), so these
+# protect quality and voice availability, not patient safety; safety lives in the rules engine.
+service: inference
+owner: platform
+window: 28d
+slos:
+  - name: availability
+    description: Internal lane calls that return a result (5xx, including 504 deadline, count as bad).
+    objective: 99.0
+    sli:
+      errors: sum(rate(onvizit_http_requests_total{job="inference",status_class="5xx"}[$window]))
+      total: sum(rate(onvizit_http_requests_total{job="inference"}[$window]))
+    monitors:
+      - alert: InferenceHealthzProbeFailing
+        expr: max(probe_success{target_service="inference",probe="healthz"}) == 0
+        for: 2m
+        severity: page
+        summary: inference /healthz synthetic probe failing
+  - name: ranker-latency
+    description: Ranker answers within the 800 ms deadline (P4 fallback otherwise).
+    objective: 99.0
+    sli:
+      errors: >-
+        sum(rate(onvizit_inference_lane_duration_seconds_count{job="inference",lane="ranker"}[$window]))
+        - sum(rate(onvizit_inference_lane_duration_seconds_bucket{job="inference",lane="ranker",le="0.8"}[$window]))
+      total: sum(rate(onvizit_inference_lane_duration_seconds_count{job="inference",lane="ranker"}[$window]))
+  - name: ranker-fallback
+    description: Next-question choices made by the model rather than a timeout/error fallback (measured in api).
+    objective: 97.0
+    sli:
+      errors: sum(rate(onvizit_ranker_decisions_total{job="api",result=~"fallback_timeout|fallback_error|fallback_invalid"}[$window]))
+      total: sum(rate(onvizit_ranker_decisions_total{job="api",result!="disabled"}[$window]))
+  - name: stt-availability
+    description: Realtime STT relay sessions that end without a provider error or timeout.
+    objective: 98.0
+    sli:
+      errors: sum(rate(onvizit_stt_sessions_total{job="inference",result=~"provider_error|timeout"}[$window]))
+      total: sum(rate(onvizit_stt_sessions_total{job="inference"}[$window]))
+  - name: tts-availability
+    description: TTS clip requests served (cache hit or successful synthesis).
+    objective: 99.5
+    sli:
+      errors: sum(rate(onvizit_tts_requests_total{job="inference",result!="ok"}[$window]))
+      total: sum(rate(onvizit_tts_requests_total{job="inference"}[$window]))
+    monitors:
+      - alert: ClipManifestMismatch
+        expr: sum(increase(onvizit_clip_manifest_mismatches_total{job="inference"}[15m])) > 0
+        for: 0m
+        severity: ticket
+        summary: Scripted text without a matching clip hash (P11)

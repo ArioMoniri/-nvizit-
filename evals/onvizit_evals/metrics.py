@@ -1,0 +1,174 @@
+"""Evaluation metrics.
+
+* span-exact F1: (item_id, start, end) triples must match exactly;
+* span-overlap F1: a predicted span counts when it overlaps the gold span of the same item;
+* item-level precision/recall/F1 on (item_id, value); free_text values match on item_id only;
+* invalid-output rate: share of calls whose output failed the schema/validator;
+* latency p50/p95 (nearest-rank).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+from onvizit_inference.lanes.catalogue import CatalogueItem
+
+from .data import GoldFact
+
+
+@dataclass(frozen=True)
+class PRF:
+    precision: float
+    recall: float
+    f1: float
+    tp: int
+    fp: int
+    fn: int
+
+    @classmethod
+    def from_counts(cls, tp: int, fp: int, fn: int) -> PRF:
+        p = tp / (tp + fp) if tp + fp else 1.0
+        r = tp / (tp + fn) if tp + fn else 1.0
+        f = 2 * p * r / (p + r) if p + r else 0.0
+        return cls(round(p, 4), round(r, 4), round(f, 4), tp, fp, fn)
+
+    def as_dict(self) -> dict[str, float | int]:
+        return self.__dict__.copy()
+
+
+def _values_equal(gold: Any, pred: Any, kind: str) -> bool:
+    if kind == "free_text":
+        return True
+    if kind in {"number", "scale"}:
+        try:
+            return math.isclose(float(gold), float(pred), rel_tol=1e-6)
+        except (TypeError, ValueError):
+            return False
+    if kind == "multi_choice":
+        as_set = lambda v: set(v) if isinstance(v, list) else {s.strip() for s in str(v).split(",")}  # noqa: E731
+        return as_set(gold) == as_set(pred)
+    return str(gold).strip().lower() == str(pred).strip().lower()
+
+
+def item_counts(
+    gold: list[GoldFact], pred: list[dict[str, Any]], kinds: dict[str, str]
+) -> tuple[int, int, int]:
+    gold_by = {g.item_id: g for g in gold}
+    tp = fp = 0
+    seen: set[str] = set()
+    for p in pred:
+        item_id = p.get("item_id")
+        if item_id in seen:
+            fp += 1
+            continue
+        seen.add(item_id)
+        g = gold_by.get(item_id)
+        if g is not None and _values_equal(g.value, p.get("value"), kinds.get(item_id, "yes_no")):
+            tp += 1
+        else:
+            fp += 1
+    fn = len(gold_by) - tp
+    return tp, fp, fn
+
+
+def _spans(pred: dict[str, Any]) -> list[tuple[int, int]]:
+    return [(int(s["start"]), int(s["end"])) for s in pred.get("spans") or []]
+
+
+def span_counts(gold: list[GoldFact], pred: list[dict[str, Any]], *, exact: bool) -> tuple[int, int, int]:
+    gold_spans = {(g.item_id, g.start, g.end) for g in gold}
+    matched: set[tuple[str, int, int]] = set()
+    tp = fp = 0
+    for p in pred:
+        for start, end in _spans(p):
+            hit = None
+            for g in gold_spans - matched:
+                if g[0] != p.get("item_id"):
+                    continue
+                if (exact and (g[1], g[2]) == (start, end)) or (not exact and start < g[2] and g[1] < end):
+                    hit = g
+                    break
+            if hit is None:
+                fp += 1
+            else:
+                matched.add(hit)
+                tp += 1
+    return tp, fp, len(gold_spans) - len(matched)
+
+
+def percentile(values: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    rank = max(1, math.ceil(q / 100 * len(ordered)))
+    return round(ordered[rank - 1], 2)
+
+
+@dataclass
+class ExtractionScore:
+    item: PRF
+    span_exact: PRF
+    span_overlap: PRF
+    invalid_rate: float
+    latency_p50_ms: float
+    latency_p95_ms: float
+    n: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "n": self.n,
+            "item": self.item.as_dict(),
+            "span_exact": self.span_exact.as_dict(),
+            "span_overlap": self.span_overlap.as_dict(),
+            "invalid_rate": self.invalid_rate,
+            "latency_p50_ms": self.latency_p50_ms,
+            "latency_p95_ms": self.latency_p95_ms,
+        }
+
+
+def score_extraction(
+    results: list[tuple[list[GoldFact], list[dict[str, Any]], bool, float]],
+    catalogue: list[CatalogueItem] | dict[str, list[CatalogueItem]],
+) -> ExtractionScore:
+    """results: (gold, predicted facts, schema_valid, latency_ms) per case."""
+    items = catalogue if isinstance(catalogue, list) else [i for c in catalogue.values() for i in c]
+    kinds = {i.item_id: i.kind for i in items}
+    totals = {"item": [0, 0, 0], "exact": [0, 0, 0], "overlap": [0, 0, 0]}
+    invalid = 0
+    latencies = []
+    for gold, pred, valid, latency in results:
+        for key, counts in (
+            ("item", item_counts(gold, pred, kinds)),
+            ("exact", span_counts(gold, pred, exact=True)),
+            ("overlap", span_counts(gold, pred, exact=False)),
+        ):
+            totals[key] = [a + b for a, b in zip(totals[key], counts, strict=True)]
+        invalid += 0 if valid else 1
+        latencies.append(latency)
+    n = len(results)
+    return ExtractionScore(
+        PRF.from_counts(*totals["item"]),
+        PRF.from_counts(*totals["exact"]),
+        PRF.from_counts(*totals["overlap"]),
+        round(invalid / n, 4) if n else 0.0,
+        percentile(latencies, 50),
+        percentile(latencies, 95),
+        n,
+    )
+
+
+def score_ranker(results: list[tuple[tuple[str, ...], str | None, float]]) -> dict[str, Any]:
+    """results: (acceptable ids, chosen id or None on error/timeout, latency_ms)."""
+    n = len(results)
+    correct = sum(1 for ok, chosen, _ in results if chosen in ok)
+    failed = sum(1 for _, chosen, _ in results if chosen is None)
+    lat = [latency for *_, latency in results]
+    return {
+        "n": n,
+        "accuracy": round(correct / n, 4) if n else 0.0,
+        "invalid_or_timeout_rate": round(failed / n, 4) if n else 0.0,
+        "latency_p50_ms": percentile(lat, 50),
+        "latency_p95_ms": percentile(lat, 95),
+    }

@@ -1,0 +1,44 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "lane": "ranker"
+    },
+    "value": [
+     1796814000,
+     "0.912"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "planner"
+    },
+    "value": [
+     1796814000,
+     "1.4"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "extraction"
+    },
+    "value": [
+     1796814000,
+     "2.2"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "summary"
+    },
+    "value": [
+     1796814000,
+     "3.1"
+    ]
+   }
+  ]
+ }
+}

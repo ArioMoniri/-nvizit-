@@ -1,0 +1,186 @@
+"""Runtime configuration, read once from the environment.
+
+Secrets (API keys, tokens) are read from the environment only; they are never logged and never
+returned by any endpoint. In k8s they are projected from OpenBao.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name)
+    return int(raw) if raw else default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = _env(name)
+    return float(raw) if raw else default
+
+
+def _env_list(name: str, default: str = "") -> tuple[str, ...]:
+    return tuple(p.strip() for p in _env(name, default).split(",") if p.strip())
+
+
+def _env_map(name: str) -> dict[str, str]:
+    """Parse ``key=value,key2=value2`` (region → filesystem name; caller → internal token)."""
+    out: dict[str, str] = {}
+    for part in _env_list(name):
+        key, sep, value = part.partition("=")
+        if sep and key.strip() and value.strip():
+            out[key.strip()] = value.strip()
+    return out
+
+
+def _default_user_data_template() -> Path:
+    """infra/lambda/cloud-init.yaml.tmpl in a checkout, or the copy baked into the image."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        candidate = parent / "infra" / "lambda" / "cloud-init.yaml.tmpl"
+        if candidate.is_file():
+            return candidate
+    return Path("/app/infra/lambda/cloud-init.yaml.tmpl")
+
+
+@dataclass(frozen=True)
+class Settings:
+    # services/api
+    api_base_url: str = "http://api:8000"
+    # This service's own token, presented to services/api (MEDLOG writes, model registry).
+    internal_token: str = ""
+    # Inbound: caller -> token (ONVIZIT_INTERNAL_TOKENS="api=…,booth_bff=…,metrics=…"). The caller name
+    # is the role; it is never taken from a request header.
+    internal_tokens: dict[str, str] = field(default_factory=dict)
+    # LLM env fallback (used when the registry is unreachable or has no entry for a lane)
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    llm_extra_allowed_hosts: tuple[str, ...] = ()
+    llm_timeout_ms: int = 20000
+    registry_ttl_s: float = 15.0
+    # ElevenLabs
+    elevenlabs_api_key: str = ""
+    elevenlabs_base_url: str = "https://api.elevenlabs.io"
+    elevenlabs_ws_url: str = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
+    tts_model_id: str = "eleven_multilingual_v2"
+    tts_voice_id: str = "Hvrobr8BhLPfiaSv2cHi"
+    tts_output_format: str = "mp3_44100_128"
+    tts_seed: int = 20260101
+    stt_model_id: str = "scribe_v2_realtime"
+    stt_language: str = "tr"
+    # Clip store
+    clip_store: str = "fs"  # fs | s3
+    clip_fs_root: str = "/var/lib/onvizit/clips"
+    clip_bucket: str = ""
+    clip_prefix: str = "clips/"
+    s3_endpoint_url: str = ""
+    s3_region: str = "eu-central-1"
+    clip_url_prefix: str = "/api/v1/clips/"
+    # Lambda Cloud GPU lifecycle
+    lambda_api_key: str = ""
+    lambda_base_url: str = "https://cloud.lambdalabs.com"
+    gpu_instance_types: tuple[str, ...] = (
+        "gpu_1x_a10",
+        "gpu_1x_a100",
+        "gpu_1x_a100_sxm4",
+        "gpu_1x_h100_pcie",
+    )
+    gpu_regions: tuple[str, ...] = ("us-east-1", "us-west-1", "us-west-2", "us-south-2", "us-west-3")
+    gpu_filesystems: dict[str, str] = field(default_factory=dict)
+    gpu_ssh_key_name: str = "onvizit-llm"
+    gpu_filesystem_name: str = "onvizit-models"
+    gpu_firewall_ruleset_name: str = "onvizit-llm-https"
+    gpu_source_network: str = "0.0.0.0/0"
+    gpu_schedule_hold: bool = False
+    gpu_image_id: str = ""
+    gpu_name_prefix: str = "onvizit-llm"
+    gpu_idle_minutes: int = 20
+    gpu_max_runtime_hours_per_day: float = 11.0
+    gpu_load_timeout_s: int = 1500
+    gpu_schedule: str = ""  # e.g. "mon-fri 08:00-17:30"
+    gpu_prewarm_lead_minutes: int = 15
+    gpu_timezone: str = "Europe/Istanbul"
+    gpu_state_path: str = "/var/lib/onvizit/gpu-state.json"
+    gpu_tick_s: float = 10.0
+    gpu_user_data_template: str = ""
+    gpu_vllm_api_key: str = ""
+    # Lane limits
+    rank_default_deadline_ms: int = 800
+    plan_max_additions: int = 5
+    extract_max_chars: int = 4000
+
+    @property
+    def user_data_template_path(self) -> Path:
+        return (
+            Path(self.gpu_user_data_template)
+            if self.gpu_user_data_template
+            else _default_user_data_template()
+        )
+
+    @property
+    def gpu_enabled(self) -> bool:
+        return bool(self.lambda_api_key)
+
+
+def load_settings() -> Settings:
+    return Settings(
+        api_base_url=_env("ONVIZIT_API_BASE_URL", "http://api:8000"),
+        internal_token=_env("ONVIZIT_INTERNAL_TOKEN"),
+        internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
+        llm_base_url=_env("ONVIZIT_LLM_BASE_URL"),
+        llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
+        llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
+        llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
+        llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
+        registry_ttl_s=_env_float("ONVIZIT_REGISTRY_TTL_S", 15.0),
+        elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
+        elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),
+        elevenlabs_ws_url=_env("ELEVENLABS_STT_WS_URL", "wss://api.elevenlabs.io/v1/speech-to-text/realtime"),
+        tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_multilingual_v2"),
+        tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "Hvrobr8BhLPfiaSv2cHi"),
+        tts_output_format=_env("ONVIZIT_TTS_OUTPUT_FORMAT", "mp3_44100_128"),
+        tts_seed=_env_int("ONVIZIT_TTS_SEED", 20260101),
+        stt_model_id=_env("ONVIZIT_STT_MODEL_ID", "scribe_v2_realtime"),
+        stt_language=_env("ONVIZIT_STT_LANGUAGE", "tr"),
+        clip_store=_env("ONVIZIT_CLIP_STORE", "fs"),
+        clip_fs_root=_env("ONVIZIT_CLIP_FS_ROOT", "/var/lib/onvizit/clips"),
+        clip_bucket=_env("ONVIZIT_CLIP_BUCKET"),
+        clip_prefix=_env("ONVIZIT_CLIP_PREFIX", "clips/"),
+        s3_endpoint_url=_env("ONVIZIT_S3_ENDPOINT_URL"),
+        s3_region=_env("ONVIZIT_S3_REGION", "eu-central-1"),
+        clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
+        lambda_api_key=_env("LAMBDA_API_KEY"),
+        lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambdalabs.com"),
+        gpu_instance_types=_env_list(
+            "ONVIZIT_GPU_INSTANCE_TYPES", "gpu_1x_a10,gpu_1x_a100,gpu_1x_a100_sxm4,gpu_1x_h100_pcie"
+        ),
+        gpu_regions=_env_list("ONVIZIT_GPU_REGIONS", "us-east-1,us-west-1,us-west-2,us-south-2,us-west-3"),
+        gpu_filesystems=_env_map("ONVIZIT_GPU_FILESYSTEMS"),
+        gpu_ssh_key_name=_env("ONVIZIT_GPU_SSH_KEY_NAME", "onvizit-llm"),
+        gpu_filesystem_name=_env("ONVIZIT_GPU_FILESYSTEM_NAME", "onvizit-models"),
+        gpu_firewall_ruleset_name=_env("ONVIZIT_GPU_FIREWALL_RULESET_NAME", "onvizit-llm-https"),
+        gpu_source_network=_env("ONVIZIT_GPU_SOURCE_NETWORK", "0.0.0.0/0"),
+        gpu_schedule_hold=_env("ONVIZIT_GPU_SCHEDULE_HOLD").lower() in {"1", "true", "yes"},
+        gpu_image_id=_env("ONVIZIT_GPU_IMAGE_ID"),
+        gpu_name_prefix=_env("ONVIZIT_GPU_NAME_PREFIX", "onvizit-llm"),
+        gpu_idle_minutes=_env_int("ONVIZIT_GPU_IDLE_MINUTES", 20),
+        gpu_max_runtime_hours_per_day=_env_float("ONVIZIT_GPU_MAX_RUNTIME_HOURS_PER_DAY", 11.0),
+        gpu_load_timeout_s=_env_int("ONVIZIT_GPU_LOAD_TIMEOUT_S", 1500),
+        gpu_schedule=_env("ONVIZIT_GPU_SCHEDULE"),
+        gpu_prewarm_lead_minutes=_env_int("ONVIZIT_GPU_PREWARM_LEAD_MINUTES", 15),
+        gpu_timezone=_env("ONVIZIT_GPU_TIMEZONE", "Europe/Istanbul"),
+        gpu_state_path=_env("ONVIZIT_GPU_STATE_PATH", "/var/lib/onvizit/gpu-state.json"),
+        gpu_tick_s=_env_float("ONVIZIT_GPU_TICK_S", 10.0),
+        gpu_user_data_template=_env("ONVIZIT_GPU_USER_DATA_TEMPLATE"),
+        gpu_vllm_api_key=_env("ONVIZIT_GPU_VLLM_API_KEY"),
+        rank_default_deadline_ms=_env_int("ONVIZIT_RANK_DEADLINE_MS", 800),
+        plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
+        extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
+    )

@@ -1,0 +1,141 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "day",
+  "start": "2026-12-08T22:00:00Z",
+  "end": "2026-12-09T11:00:00Z",
+  "step_s": 3600,
+  "completed": {
+   "now": null,
+   "usual": null,
+   "target": null
+  },
+  "departments": [],
+  "by_department": [],
+  "active_sessions": null,
+  "intakes": [
+   {
+    "t": "2026-12-08T22:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-08T23:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T00:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T01:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T02:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T03:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T04:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T05:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T06:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T07:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T08:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T09:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T10:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   },
+   {
+    "t": "2026-12-09T11:00:00Z",
+    "value": null,
+    "expected": null,
+    "lower": null,
+    "upper": null,
+    "outlier": false
+   }
+  ],
+  "forecast": [],
+  "sessions_by_mode": [],
+  "turn_latency_heatmap": [],
+  "question_time": {
+   "bins": [],
+   "p50": null,
+   "p95": null,
+   "p99": null
+  }
+ }
+}

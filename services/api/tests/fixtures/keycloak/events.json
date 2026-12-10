@@ -1,0 +1,22 @@
+[
+  {
+    "id": "c3a1f2d0-6b5e-4c1a-9d8e-2f7b6a5c4d3e",
+    "time": 1765360800000,
+    "type": "LOGIN",
+    "realmId": "0b6f4a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
+    "clientId": "ops-web",
+    "userId": "RECORDED_USER_ID",
+    "sessionId": "RECORDED_SESSION_ID",
+    "ipAddress": "10.0.0.10",
+    "details": {
+      "auth_method": "openid-connect",
+      "auth_type": "code",
+      "redirect_uri": "https://ops.example.internal/auth/callback",
+      "consent": "no_consent_required",
+      "code_id": "RECORDED_SESSION_ID",
+      "username": "recorded-user",
+      "public_key_credential_id": "RECORDED_CREDENTIAL_ID",
+      "authenticator_label": "YubiKey 5C"
+    }
+  }
+]

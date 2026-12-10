@@ -1,0 +1,308 @@
+"""Service-to-service endpoints: inference (models, MEDLOG) and the ops metrics service."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import datetime, timedelta
+from typing import Any, Literal
+
+from fastapi import APIRouter, Request
+from onvizit_obs import SafeError
+from pydantic import BaseModel, ValidationError
+
+from onvizit_api import audit, medlog, ops_service
+from onvizit_api.canonical import utcnow
+from onvizit_api.deps import principal, require_internal, services, strong_ops_principal, tx
+from onvizit_api.keycloak_admin import CredentialLookupError
+from onvizit_api.medlog import MedlogConflict, MedlogEntry
+from onvizit_api.schemas import ActionBody, AuditBody, MedlogBody, ModelPut, PackPromotePayload
+
+router = APIRouter(prefix="/internal", tags=["internal"])
+Range = Literal["day", "week", "month", "6m"]
+# Ops realm roles (infra/keycloak/ops-realm.json).
+OPS_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
+OPERATOR = ("platform_operator",)
+PROMOTE = ("platform_operator", "content_author", "content_reviewer")
+APPROVERS = ("platform_operator", "content_reviewer")
+MODEL_LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
+PACK_ID = re.compile(r"^[a-z0-9_\-]{1,64}@[0-9A-Za-z.\-]{1,32}$")
+
+
+@router.get("/models")
+async def models_for_inference(request: Request) -> list[dict[str, Any]]:
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        return await ops_service.list_models(db)
+
+
+# Outcomes reported by the inference service for which the model produced (and we validated) a response.
+RESPONDED_OUTCOMES = frozenset({"ok", "invalid", "degraded", "short_circuit"})
+
+
+def _medlog_stages(body: MedlogBody) -> list[str]:
+    """Explicit stage, or the stages implied by a single per-call record from the inference service."""
+    if body.stage is not None:
+        return [body.stage]
+    if body.outcome is None:
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+    if body.outcome in RESPONDED_OUTCOMES:
+        return ["requested", "responded", "validated"]
+    return ["requested"]
+
+
+@router.post("/medlog", status_code=201)
+async def post_medlog(body: MedlogBody, request: Request) -> dict[str, Any]:
+    require_internal(request, "inference")
+    stages = _medlog_stages(body)
+    try:
+        run_id = uuid.UUID(body.run_id)
+        session_id = uuid.UUID(body.session_id) if body.session_id else None
+    except ValueError:
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422) from None
+    try:
+        async with tx(request) as db:
+            created = False
+            for stage in stages:
+                done = stage != "requested" or len(stages) == 1
+                row, made = await medlog.write(
+                    db,
+                    MedlogEntry(
+                        run_id=run_id,
+                        lane=body.lane,
+                        stage=stage,
+                        model_id=body.model_id,
+                        model_version=body.model_version,
+                        input_ref=body.input_ref,
+                        output_ref=body.output_ref if done else None,
+                        schema_valid=body.schema_valid if stage == "validated" or body.stage else None,
+                        latency_ms=body.latency_ms if done else None,
+                        session_id=session_id,
+                    ),
+                )
+                created = created or made
+            if "validated" in stages:
+                await medlog.apply_pending(db, run_id)
+            return {"id": row.id, "hash": row.hash, "created": created, "stages": stages}
+    except MedlogConflict:
+        raise SafeError("medlog_conflict", "Kayıt zaten farklı içerikle yazılmış.", status_code=409) from None
+
+
+@router.get("/ops/funnel")
+async def ops_funnel(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_service.funnel(db, range))
+
+
+@router.get("/ops/durations")
+async def ops_durations(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_service.durations(db, range))
+
+
+def _window(start: datetime | None, end: datetime | None) -> tuple[datetime, datetime]:
+    end = end or utcnow()
+    start = start or end - timedelta(days=1)
+    if start >= end or end - start > timedelta(days=200):
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+    return start, end
+
+
+@router.get("/ops/fatigue")
+async def ops_fatigue(
+    request: Request, start: datetime | None = None, end: datetime | None = None
+) -> dict[str, Any]:
+    require_internal(request, "ops")
+    window = _window(start, end)
+    async with tx(request) as db:
+        return await ops_service.fatigue_view(db, *window)
+
+
+@router.get("/ops/safety")
+async def ops_safety(
+    request: Request,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    today_start: datetime | None = None,
+) -> dict[str, Any]:
+    require_internal(request, "ops")
+    s, e = _window(start, end)
+    async with tx(request) as db:
+        return await ops_service.safety_view(db, s, e, today_start or e - timedelta(days=1))
+
+
+@router.get("/medlog/{run_id}")
+async def medlog_record(run_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        record = await ops_service.medlog_record(db, run_id)
+    if record is None:
+        raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
+    return record
+
+
+@router.get("/ops/red")
+async def ops_red(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_service.red_events(db, range))
+
+
+@router.get("/ops/medlog")
+async def ops_medlog(
+    request: Request,
+    range: Range = "day",  # noqa: A002
+    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"] | None = None,
+    run_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("medlog", await ops_service.medlog_stats(db, range, lane, run_id))
+
+
+@router.get("/ops/access")
+async def ops_access(request: Request) -> dict[str, Any]:
+    """Ops realm accounts for the access review (Keycloak admin API); ids, roles and login times."""
+    require_internal(request, "ops")
+    svc = services(request)
+    try:
+        accounts = await svc.credentials.accounts(svc.settings.ops_inactivity_days)
+    except CredentialLookupError as exc:
+        raise SafeError(
+            "auth_unavailable", "Kimlik sağlayıcısına ulaşılamadı.", status_code=503, retryable=True
+        ) from exc
+    realms = [{"realm": svc.credentials.realm, "accounts": accounts}]
+    return {"realms": realms, "inactivity_days": svc.settings.ops_inactivity_days}
+
+
+@router.get("/ops/data-access")
+async def ops_data_access(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_service.access_log(db, range))
+
+
+@router.get("/ops/chains")
+async def ops_chains(request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        data = {
+            "medlog": (await medlog.verify(db)).as_dict(),
+            audit.ADMIN: (await audit.verify(db, audit.ADMIN)).as_dict(),
+            audit.DATA_ACCESS: (await audit.verify(db, audit.DATA_ACCESS)).as_dict(),
+        }
+    return ops_service.envelope("event_store", data)
+
+
+@router.get("/ops/models")
+async def ops_models(request: Request) -> list[dict[str, Any]]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return await ops_service.list_models(db)
+
+
+@router.get("/ops/packs")
+async def ops_packs(request: Request) -> list[dict[str, Any]]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return await ops_service.packs_view(db, services(request).registry)
+
+
+@router.get("/ops/packs/{pack_id}/diff")
+async def ops_pack_diff(pack_id: str, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    diff = await ops_service.pack_diff(services(request).registry, pack_id)
+    if diff is None:
+        raise SafeError("not_found", "Paket bulunamadı.", status_code=404)
+    return diff
+
+
+@router.get("/ops/voice/evals/hb-c10")
+async def ops_voice_eval(request: Request) -> dict[str, Any]:
+    """HB-C10 STT evaluations are produced by the voice pipeline, not recorded by the API: empty."""
+    require_internal(request, "ops")
+    return {}
+
+
+@router.get("/ops/voice/build-jobs")
+async def ops_voice_build_jobs(request: Request) -> list[dict[str, Any]]:
+    """Clip build jobs run in services/inference; the API records none."""
+    require_internal(request, "ops")
+    return []
+
+
+@router.post("/ops/audit", status_code=201)
+async def ops_audit(body: AuditBody, request: Request) -> dict[str, Any]:
+    """Operator actions performed elsewhere (e.g. GPU warm/terminate via services/metrics)."""
+    require_internal(request, "ops")
+    who = await principal(request, "ops", *OPS_ROLES)
+    async with tx(request) as db:
+        row = await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action=body.action,
+            target_type="ops",
+            target_id=body.target,
+            details={"actor": who.assertion()},
+        )
+        return {"id": row.id, "hash": row.hash}
+
+
+@router.post("/ops/actions", status_code=202)
+async def ops_request_action(body: ActionBody, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    if body.kind == "model.update":
+        who = await strong_ops_principal(request, *OPERATOR)
+        if body.target not in MODEL_LANES:
+            raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+        payload = _validated(ModelPut, body.payload)
+    else:
+        who = await strong_ops_principal(request, *PROMOTE)
+        if not PACK_ID.match(body.target):
+            raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+        payload = _validated(PackPromotePayload, body.payload)
+    async with tx(request) as db:
+        return await ops_service.request_action(
+            db, who, body.kind, body.target, payload, services(request).settings.four_eyes_minutes
+        )
+
+
+@router.post("/ops/exports/{session_id}/request", status_code=202)
+async def ops_request_export(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    who = await strong_ops_principal(request, *OPERATOR)
+    async with tx(request) as db:
+        return await ops_service.request_action(
+            db, who, "export.fhir", str(session_id), {}, services(request).settings.four_eyes_minutes
+        )
+
+
+@router.get("/ops/actions/pending")
+async def ops_pending(request: Request) -> list[dict[str, Any]]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return await ops_service.pending_list(db)
+
+
+@router.post("/ops/actions/{action_id}/approve")
+async def ops_approve(action_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    who = await strong_ops_principal(request, *APPROVERS)
+    async with tx(request) as db:
+        result = await ops_service.approve_action(
+            db, action_id, who, services(request).settings.export_grant_minutes
+        )
+    if result.get("error") == "expired":
+        raise SafeError("action_expired", "Onay süresi doldu.", status_code=410)
+    return result
+
+
+def _validated(model: type[BaseModel], payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return model.model_validate(payload).model_dump(mode="json")
+    except ValidationError:
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422) from None

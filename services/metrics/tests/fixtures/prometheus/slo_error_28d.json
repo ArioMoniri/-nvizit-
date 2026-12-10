@@ -1,0 +1,38 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "service": "api",
+     "slo": "intake-on-time"
+    },
+    "value": [
+     1796814000,
+     "0.006"
+    ]
+   },
+   {
+    "metric": {
+     "service": "api",
+     "slo": "availability"
+    },
+    "value": [
+     1796814000,
+     "0.001"
+    ]
+   },
+   {
+    "metric": {
+     "service": "inference",
+     "slo": "ranker-latency"
+    },
+    "value": [
+     1796814000,
+     "0.004"
+    ]
+   }
+  ]
+ }
+}

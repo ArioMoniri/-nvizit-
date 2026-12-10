@@ -1,0 +1,31 @@
+# Alert routing. Every alert carries `severity` (page|ticket) and `slo` (<service>/<name>), generated
+# from docs/slo. The ops console (services/metrics, /ops/v1/monitors) reads active alerts from the
+# Alertmanager API, so the `ops-console` receiver needs no integration; paging integrations are added
+# per deployment in the `page` receiver (e-mail/SMS gateway of the hospital NOC).
+route:
+  receiver: ops-console
+  group_by: [alertname, slo]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="page"']
+      receiver: page
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['severity="ticket"']
+      receiver: ops-console
+      repeat_interval: 12h
+
+inhibit_rules:
+  # A failing /healthz probe makes the SLO burn alerts for the same service redundant.
+  - source_matchers: ['alertname=~".*HealthzProbeFailing"']
+    target_matchers: ['alertname=~".*ErrorBudgetBurn.*"']
+    equal: [service]
+  - source_matchers: ['severity="page"']
+    target_matchers: ['severity="ticket"']
+    equal: [slo]
+
+receivers:
+  - name: ops-console
+  - name: page

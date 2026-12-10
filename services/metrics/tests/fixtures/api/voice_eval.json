@@ -1,0 +1,8 @@
+{
+ "eval_id": "hb-c10-2026-12-01",
+ "model": "scribe_v2_realtime",
+ "wer": 0.071,
+ "passed": true,
+ "threshold_wer": 0.1,
+ "at": "2026-12-01T12:00:00Z"
+}

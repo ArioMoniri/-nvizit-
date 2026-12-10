@@ -1,0 +1,124 @@
+"""Service settings, all from ``ONVIZIT_*`` environment variables."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+NON_PRODUCTION = frozenset({"test", "dev"})
+# Internal callers and the role each token grants.
+CALLER_ROLES = {
+    "patient-web": "booth",
+    "booth_bff": "booth",
+    "metrics": "ops",
+    "inference": "inference",
+}
+INTERNAL_ROLES = frozenset(CALLER_ROLES.values())
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ONVIZIT_", extra="ignore")
+
+    env: Literal["test", "dev", "staging", "production"] = "dev"
+    version: str = "0.1.0"
+    commit: str | None = None
+
+    database_url: str = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+    db_pool: Literal["queue", "null"] = "queue"
+    packs_dir: str = "content/packs"
+
+    inference_url: str = "http://inference:8000"
+    inference_token: str = ""
+    # Inbound service-to-service auth, one token per caller: "inference=…,metrics=…,patient-web=…".
+    # The caller (and so its role) is bound to the token; no self-asserted role header is trusted.
+    internal_tokens: str = ""
+    # Legacy single shared token: test/dev only, and only when ONVIZIT_INTERNAL_TOKENS is not set.
+    internal_token: str = ""
+    rank_deadline_ms: int = 800
+    lane_timeout_ms: int = 8000
+
+    vault_backend: Literal["openbao", "local"] = "openbao"
+    openbao_addr: str = "http://openbao:8200"
+    openbao_token: str = ""
+    openbao_transit_mount: str = "transit"
+    openbao_pii_key: str = "onvizit-pii"
+    openbao_sign_key: str = "onvizit-signing"
+    local_kek_b64: str = ""
+    local_signing_key_b64: str = ""
+
+    storage_backend: Literal["s3", "filesystem"] = "s3"
+    storage_bucket: str = "onvizit-recordings"
+    storage_root: str = "/var/lib/onvizit/objects"
+    s3_endpoint_url: str | None = None
+
+    oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
+    oidc_ops_issuer: str = "http://keycloak:8080/realms/ops"
+    oidc_staff_issuer: str = "http://keycloak:8080/realms/staff"
+    # Every realm issues tokens with this audience (infra/keycloak/README.md).
+    oidc_audience: str | None = "onvizit-api"
+    ops_inactivity_days: int = 60
+    # Custom token claim carrying the WebAuthn credential id; empty (stock Keycloak) means resolve it
+    # server-side through the Keycloak admin API with the service-account client below.
+    oidc_credential_claim: str = ""
+    keycloak_admin_client_id: str = ""
+    keycloak_admin_client_secret: str = ""
+    ops_required_acr: str = "webauthn"
+    ops_required_amr: str = "hwk"
+    jwks_ttl_s: int = 300
+
+    cookie_secure: bool = True
+    resume_days: int = 7
+    idle_minutes: int = 10
+    four_eyes_minutes: int = 15
+    export_grant_minutes: int = 15
+    research_enabled: bool = False
+    ethics_approval_ref: str | None = None
+    max_audio_bytes: int = Field(default=20 * 1024 * 1024)
+    max_signature_bytes: int = Field(default=512 * 1024)
+
+    @model_validator(mode="after")
+    def _local_keys_only_outside_production(self) -> Settings:
+        callers = self.internal_callers  # validates the format and caller names
+        if self.internal_token and not callers and self.env not in NON_PRODUCTION:
+            raise ValueError(
+                "a shared internal token is only allowed in test/dev; set ONVIZIT_INTERNAL_TOKENS"
+            )
+        if self.vault_backend == "local" and self.env not in NON_PRODUCTION:
+            raise ValueError("local key material is only allowed in test/dev")
+        if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
+            raise ValueError("filesystem storage is only allowed in test/dev")
+        return self
+
+    @property
+    def internal_callers(self) -> dict[str, str]:
+        """token → caller name, from ``ONVIZIT_INTERNAL_TOKENS`` (caller=token pairs, comma separated)."""
+        out: dict[str, str] = {}
+        for pair in filter(None, (p.strip() for p in self.internal_tokens.split(","))):
+            caller, sep, token = pair.partition("=")
+            caller, token = caller.strip(), token.strip()
+            if not sep or not token or caller not in CALLER_ROLES:
+                raise ValueError("ONVIZIT_INTERNAL_TOKENS must be caller=token pairs for known callers")
+            if token in out:
+                raise ValueError("each internal caller needs its own token")
+            out[token] = caller
+        return out
+
+    @property
+    def issuers(self) -> dict[str, str]:
+        return {
+            "booth": self.oidc_booth_issuer,
+            "ops": self.oidc_ops_issuer,
+            "staff": self.oidc_staff_issuer,
+        }
+
+    @property
+    def research_available(self) -> bool:
+        return self.research_enabled and bool(self.ethics_approval_ref)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

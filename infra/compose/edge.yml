@@ -1,0 +1,25 @@
+# Cloudflare Tunnel (profile "prod"): outbound-only connection from the box to Cloudflare's edge.
+# No inbound port is opened anywhere. Two modes, chosen by infra/aws/pod-userdata.sh:
+#
+#   named  (CLOUDFLARE_TUNNEL_TOKEN set)  this service runs the remotely-managed tunnel. Public hostnames
+#          are mapped in the Cloudflare dashboard to http://caddy:80 with "HTTP Host Header" set to
+#          onvizit.internal / ops.internal / auth.internal respectively.
+#   quick  (no token)  pod-userdata.sh starts one trycloudflare.com quick tunnel per hostname instead
+#          (start_quick_tunnels in infra/aws/pod-userdata.sh); this service is scaled to 0.
+
+services:
+  cloudflared:
+    profiles: [prod]
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    depends_on:
+      caddy: { condition: service_healthy }

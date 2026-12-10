@@ -1,0 +1,42 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "streams",
+  "result": [
+   {
+    "stream": {
+     "service": "api"
+    },
+    "values": [
+     [
+      "1796815145000000000",
+      "{\"ops_event\": \"intake_completed\", \"level\": \"info\", \"department\": \"kardiyoloji\", \"session_id\": \"0193a1b2-0000-7000-8000-000000000001\"}"
+     ],
+     [
+      "1796814965000000000",
+      "{\"ops_event\": \"red_triggered\", \"level\": \"alarm\", \"department\": \"kardiyoloji\", \"session_id\": \"0193a1b2-0000-7000-8000-000000000002\", \"topic\": \"safety\"}"
+     ],
+     [
+      "1796814965000000000",
+      "{\"ops_event\": \"staff_alerted\", \"level\": \"warning\", \"department\": \"kardiyoloji\", \"session_id\": \"0193a1b2-0000-7000-8000-000000000002\", \"topic\": \"safety\"}"
+     ],
+     [
+      "1796815205000000000",
+      "not json"
+     ]
+    ]
+   },
+   {
+    "stream": {
+     "service": "inference"
+    },
+    "values": [
+     [
+      "1796814665000000000",
+      "{\"ops_event\": \"ranker_fallback\", \"level\": \"warning\", \"run_id\": \"0193a1b2-0000-7000-8000-0000000000aa\", \"note\": \"free text never shown\"}"
+     ]
+    ]
+   }
+  ]
+ }
+}

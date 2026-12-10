@@ -1,0 +1,44 @@
+# Ops hostname ops.<domain>: own namespace, own ingress, own cookie origin; never indexed, never framed.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ops-web-headers
+  namespace: onvizit-ops
+data:
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: microphone=(), camera=(), geolocation=()
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ops-web
+  namespace: onvizit-ops
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+    nginx.ingress.kubernetes.io/custom-headers: onvizit-ops/ops-web-headers
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - OPS_HOST
+    secretName: ops-web-tls
+  rules:
+  - host: OPS_HOST
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: ops-web
+            port:
+              number: 3000

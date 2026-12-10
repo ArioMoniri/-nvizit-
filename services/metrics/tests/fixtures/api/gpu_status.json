@@ -1,0 +1,9 @@
+{
+ "state": "ready",
+ "since": "2026-12-09T07:05:00Z",
+ "instance_type": "gpu_1x_a10",
+ "region": "europe-central-1",
+ "hourly_cents": 75,
+ "last_used_at": "2026-12-09T11:19:40Z",
+ "idle_terminate_at": "2026-12-09T11:49:40Z"
+}

@@ -1,0 +1,97 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "day",
+  "red_events_today": [],
+  "under_triage": [],
+  "agreement": [],
+  "red_flag_coverage": {
+   "by_department": [],
+   "gate_passed": null,
+   "target": 1.0
+  },
+  "build": {
+   "build_id": null,
+   "commit": null,
+   "deployed_at": null,
+   "properties": [
+    {
+     "id": "P1",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P2",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P3",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P4",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P5",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P6",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P7",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P8",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P9",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P10",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P11",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P12",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P13",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P14",
+     "status": "unknown",
+     "run_url": null
+    },
+    {
+     "id": "P15",
+     "status": "unknown",
+     "run_url": null
+    }
+   ]
+  }
+ }
+}

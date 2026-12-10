@@ -1,0 +1,54 @@
+# gitleaks configuration (CI job "gitleaks"): default rule set plus Önvizit-specific secrets.
+title = "onvizit"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "elevenlabs-api-key"
+description = "ElevenLabs API key"
+regex = '''\bsk_[a-f0-9]{48}\b'''
+keywords = ["sk_"]
+
+[[rules]]
+id = "openbao-token"
+description = "OpenBao / Vault service or batch token"
+regex = '''(?:\b(?:hvs|hvb)\.[A-Za-z0-9_-]{24,}|(?:token|TOKEN|Token)\S{0,20}\b[sb]\.[A-Za-z0-9]{24}\b)'''
+keywords = ["hvs.", "hvb.", "token"]
+
+[[rules]]
+id = "unleash-api-token"
+description = "Unleash admin/backend API token"
+regex = '''\b(?:\*|[a-z0-9-]+):(?:\*|[a-z0-9-]+)\.[a-f0-9]{40,}\b'''
+keywords = [":"]
+
+[[rules]]
+id = "keycloak-client-secret-literal"
+description = "Keycloak realm export with a literal client secret (must be ${ENV})"
+regex = '''"secret"\s*:\s*"[^"$][^"]{15,}"'''
+path = '''infra/keycloak/.*\.json$'''
+keywords = ["secret"]
+
+[[rules]]
+id = "cloudflare-tunnel-token"
+description = "Cloudflare tunnel token"
+regex = '''\beyJhIjoi[A-Za-z0-9+/=_-]{60,}'''
+keywords = ["eyJhIjoi"]
+
+[allowlist]
+description = "Templates and lockfiles"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)uv\.lock$''',
+  '''(^|/)(node_modules|\.next|dist|coverage|\.venv)/''',
+  '''^services/api/tests/fixtures/keycloak/[a-z_]+\.json$''',
+  '''^content/clips/manifest\.json$''',
+]
+regexes = [
+  '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
+  # Python keyword arguments bound to attributes (generic-api-key false positives).
+  '''^[a-z_]+=self\._?[a-z_]+$''',
+  # ExternalSecret remoteRef paths in infra/k8s (an OpenBao KV path, never a value).
+  '''^onvizit/k8s/[a-z0-9_-]+$''',
+]

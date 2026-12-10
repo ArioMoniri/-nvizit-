@@ -1,0 +1,132 @@
+# Prometheus metrics emitted by services/api (merge into /metrics_catalog.yaml).
+metrics:
+  - name: onvizit_api_ai_lanes_skipped_total
+    type: counter
+    help: "AI lane calls skipped for missing consent"
+    labels: [lane]
+    service: api
+  - name: onvizit_api_answers_total
+    type: counter
+    help: "Answers recorded"
+    labels: [mode, skipped]
+    service: api
+  - name: onvizit_api_audit_records_total
+    type: counter
+    help: "Audit records written"
+    labels: [stream]
+    service: api
+  - name: onvizit_api_auth_failures_total
+    type: counter
+    help: "Rejected credentials"
+    labels: [realm, reason]
+    service: api
+  - name: onvizit_api_booth_cookies_expired_total
+    type: counter
+    help: "Booth cookies destroyed"
+    labels: [reason]
+    service: api
+  - name: onvizit_api_consent_changes_total
+    type: counter
+    help: "Consent ledger entries"
+    labels: [scope, action]
+    service: api
+  - name: onvizit_api_consent_denied_total
+    type: counter
+    help: "Requests refused for missing consent"
+    labels: [scope]
+    service: api
+  - name: onvizit_api_events_appended_total
+    type: counter
+    help: "Session events appended"
+    labels: [type]
+    service: api
+  - name: onvizit_api_fhir_exports_total
+    type: counter
+    help: "FHIR exports served"
+    labels: [basis]
+    service: api
+  - name: onvizit_api_finish_early_total
+    type: counter
+    help: "Finish-early requests"
+    labels: []
+    service: api
+  - name: onvizit_api_inference_calls_total
+    type: counter
+    help: "Inference lane calls"
+    labels: [lane, outcome]
+    service: api
+  - name: onvizit_api_inference_latency_seconds
+    type: histogram
+    help: "Inference lane call latency"
+    labels: [lane]
+    service: api
+  - name: onvizit_api_medlog_records_total
+    type: counter
+    help: "MEDLOG lifecycle records written"
+    labels: [lane, stage]
+    service: api
+  - name: onvizit_api_pending_actions_total
+    type: counter
+    help: "Four-eyes actions"
+    labels: [kind, outcome]
+    service: api
+  - name: onvizit_api_ranker_fallback_total
+    type: counter
+    help: "Static-order fallbacks"
+    labels: [reason]
+    service: api
+  - name: onvizit_api_red_triggers_total
+    type: counter
+    help: "Sessions that moved to the RED screen"
+    labels: [department]
+    service: api
+  - name: onvizit_api_sessions_started_total
+    type: counter
+    help: "Booth sessions started"
+    labels: []
+    service: api
+  - name: onvizit_api_signatures_total
+    type: counter
+    help: "Signed documents created"
+    labels: []
+    service: api
+  - name: onvizit_build_info
+    type: gauge
+    help: "Constant 1 with the running build's version and git sha."
+    labels: [version, git_sha]
+    service: api
+  - name: onvizit_http_request_duration_seconds
+    type: histogram
+    help: "Server-side HTTP request latency, by route template."
+    labels: [route, method, status_class]
+    service: api
+  - name: onvizit_http_requests_in_flight
+    type: gauge
+    help: "Requests currently being served."
+    labels: []
+    service: api
+  - name: onvizit_http_requests_total
+    type: counter
+    help: "HTTP requests served, by route template."
+    labels: [route, method, status, status_class]
+    service: api
+  - name: onvizit_session_duration_seconds
+    type: histogram
+    help: "Wall time from consent to terminal state."
+    labels: [department, outcome, mode]
+    service: api
+  - name: onvizit_sessions_active
+    type: gauge
+    help: "Sessions currently open."
+    labels: []
+    service: api
+  - name: onvizit_sessions_completed_total
+    type: counter
+    help: "Sessions that reached a terminal state."
+    labels: [department, outcome]
+    service: api
+  - name: onvizit_sessions_started_total
+    type: counter
+    help: "Patient sessions started by staff on P1."
+    labels: [department, mode]
+    service: api

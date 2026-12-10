@@ -1,0 +1,36 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": [
+  {
+   "lane": "ranker",
+   "provider": "vllm",
+   "endpoint": "http://llm-gpu:8000/v1",
+   "model": "qwen2.5-7b-instruct",
+   "timeout_ms": 800,
+   "enabled": true,
+   "success_ratio": 0.991,
+   "p95_ms": 912.0
+  },
+  {
+   "lane": "extraction",
+   "provider": "vllm",
+   "endpoint": "http://llm-gpu:8000/v1",
+   "model": "qwen2.5-14b-instruct",
+   "timeout_ms": 6000,
+   "enabled": true,
+   "success_ratio": 0.998,
+   "p95_ms": 2200.0
+  },
+  {
+   "lane": "stt",
+   "provider": "elevenlabs",
+   "endpoint": "https://api.elevenlabs.io",
+   "model": "scribe_v2_realtime",
+   "timeout_ms": 3000,
+   "enabled": true,
+   "success_ratio": null,
+   "p95_ms": null
+  }
+ ]
+}

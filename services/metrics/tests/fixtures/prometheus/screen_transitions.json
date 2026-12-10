@@ -1,0 +1,71 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "screen": "consent"
+    },
+    "value": [
+     1796814000,
+     "112"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "department"
+    },
+    "value": [
+     1796814000,
+     "110"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "narrative"
+    },
+    "value": [
+     1796814000,
+     "101"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "confirm"
+    },
+    "value": [
+     1796814000,
+     "98"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "question"
+    },
+    "value": [
+     1796814000,
+     "95"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "summary"
+    },
+    "value": [
+     1796814000,
+     "66"
+    ]
+   },
+   {
+    "metric": {
+     "screen": "done"
+    },
+    "value": [
+     1796814000,
+     "61"
+    ]
+   }
+  ]
+ }
+}

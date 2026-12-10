@@ -1,0 +1,63 @@
+# Outbound network allow-list. scripts/ci/check_egress.py fails if source under services/*/src,
+# packages/*/src or apps/*/src mentions a URL/hostname that is not listed here for that component.
+# The k8s NetworkPolicies (infra/k8s/base/networkpolicies.yaml) implement the same list: only the
+# components named under `egress` get an internet egress rule (TCP 443, private ranges excluded).
+
+# Real outbound connections to third parties. Each needs a purpose and a data-processing basis.
+egress:
+  - host: api.elevenlabs.io
+    components: [services/inference]
+    purpose: Realtime STT relay (wss) and TTS synthesis for scripted Turkish prompts.
+    data: Patient audio (STT, consent scope voice_recording) and scripted text (TTS). No identifiers.
+  - host: cloud.lambdalabs.com
+    components: [services/inference]
+    purpose: Managed GPU lifecycle (launch/terminate) for the self-hosted LLM.
+    data: Instance metadata only.
+
+# Endpoints configured at deploy time, never hard-coded (the checker rejects literal hosts for them).
+configured:
+  - env: ONVIZIT_LLM_BASE_URL
+    components: [services/inference]
+    purpose: OpenAI-compatible endpoint of the self-hosted model server (managed GPU instance).
+  - env: ONVIZIT_S3_ENDPOINT_URL
+    components: [services/api, services/inference]
+    purpose: Object storage for recordings and clips (S3 in eu-central-1).
+
+# Cluster/compose-internal service names. Never leave the private network.
+internal:
+  - api
+  - inference
+  - metrics
+  - patient-web
+  - ops-web
+  - keycloak
+  - openbao
+  - postgres
+  - prometheus
+  - alertmanager
+  - loki
+  - tempo
+  - grafana
+  - otel-collector
+  - unleash
+  - glitchtip-web
+  - caddy
+  - localhost
+  - 127.0.0.1
+  - 0.0.0.0
+  - "*.localhost"
+  - "*.internal"
+  - "*.svc.cluster.local"
+
+# URIs that appear in source as identifiers or attributions and are never fetched.
+identifiers:
+  - host: terminology.hl7.org
+    reason: FHIR CodeSystem URIs.
+  - host: hl7.org
+    reason: FHIR structure/extension URIs.
+  - host: www.w3.org
+    reason: XML/SVG namespace URIs.
+  - host: scripts.sil.org
+    reason: SIL Open Font License text shipped with bundled fonts.
+  - host: github.com
+    reason: Licence attribution in bundled font files.

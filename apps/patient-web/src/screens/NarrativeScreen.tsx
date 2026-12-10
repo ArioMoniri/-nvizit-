@@ -1,0 +1,138 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Button, TextField } from "@onvizit/ui";
+import { tr } from "@/i18n/tr";
+import { ScreenHead } from "@/components/Shell";
+import { LiveTranscript } from "@/components/LiveTranscript";
+import { usePublishPresence } from "@/components/presence";
+import { useStt } from "@/hooks/useStt";
+import { NARRATIVE_KEY } from "@/lib/reset";
+import type { ScreenProps } from "@/booth/types";
+
+export const NARRATIVE_SECONDS = 90;
+
+/** P4 Anlatın — ~90 s open narrative, live transcript (voice) or a text box (typed). */
+export default function NarrativeScreen({ sessionId, act, busy, mode, presence }: ScreenProps) {
+  const stt = useStt(sessionId);
+  const [text, setText] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(NARRATIVE_SECONDS);
+  const secondsLeftRef = useRef(NARRATIVE_SECONDS);
+  const [empty, setEmpty] = useState(false);
+  const live = stt.status === "listening" || stt.status === "connecting";
+  const voice = mode === "voice" && stt.status !== "denied";
+  const { stop: sttStop } = stt;
+
+  const finishListening = () => {
+    setText(sttStop().text);
+    setEditing(true);
+  };
+  const finishRef = useRef(finishListening);
+  useEffect(() => {
+    finishRef.current = finishListening;
+  });
+
+  // ~90 s budget: the countdown runs while listening and ends the recording at zero.
+  useEffect(() => {
+    if (stt.status !== "listening") return;
+    const endsAt = Date.now() + secondsLeftRef.current * 1000;
+    const t = window.setInterval(() => {
+      const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+      secondsLeftRef.current = left;
+      setSecondsLeft(left);
+      if (left === 0) finishRef.current();
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [stt.status]);
+
+  const submit = () => {
+    const value = (live ? stt.stop().text : text).trim();
+    if (!value) {
+      setEmpty(true);
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(NARRATIVE_KEY, value);
+    } catch {
+      // storage unavailable; P6 then shows facts without the transcript
+    }
+    const usedVoice = mode === "voice" && !!stt.sttRunId.current;
+    void act((api) =>
+      api.narrative(sessionId, { text: value, source: usedVoice ? "voice" : "typed", stt_run_id: usedVoice ? stt.sttRunId.current : null }),
+    );
+  };
+
+  const orbState = stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle";
+  const orbLabel = stt.status === "listening" ? tr.narrative.listening : stt.status === "connecting" ? tr.narrative.connecting : tr.narrative.paused;
+  usePublishPresence(presence, orbState, stt.level, orbState === "idle" ? (voice && !editing ? tr.presence.narrativeIdle : tr.presence.typedIdle) : orbLabel);
+
+  return (
+    <section className="pw-panel" aria-labelledby="narr-title">
+      <ScreenHead meta={tr.narrative.meta} title={tr.narrative.title} body={voice ? tr.narrative.hintVoice : tr.narrative.hintTyped} id="narr-title" />
+
+      {voice && !editing ? (
+        <div className="pw-call">
+          <div className="pw-transcript" data-live={live || undefined} aria-label={tr.narrative.transcriptLabel} role="region">
+            <div className="pw-transcript__head">
+              <span className="pw-dotlabel pw-transcript__status">{orbLabel}</span>
+              {stt.status === "listening" ? (
+                <span className="pw-call__timer" aria-live="off">
+                  {tr.narrative.timeLeft(secondsLeft)}
+                </span>
+              ) : null}
+            </div>
+            <LiveTranscript finalText={stt.finalText} partial={stt.partial} live={live} placeholder={live ? undefined : tr.narrative.transcriptLabel} />
+          </div>
+          {stt.status === "error" ? (
+            <p className="pw-notice" role="alert">
+              {tr.narrative.sttFailed}
+            </p>
+          ) : null}
+          <div className="pw-actions">
+            {live ? (
+              <Button variant="primary" size="booth" onClick={finishListening}>
+                {tr.narrative.stop}
+              </Button>
+            ) : (
+              <>
+                {stt.text ? (
+                  <Button variant="secondary" size="lg" onClick={() => { setText(stt.text); setEditing(true); }}>
+                    {tr.narrative.editTranscript}
+                  </Button>
+                ) : null}
+                <Button variant="primary" size="booth" onClick={() => void stt.start()}>
+                  {tr.narrative.start}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="pw-stack">
+          {mode === "voice" && stt.status === "denied" ? (
+            <p className="pw-notice" role="status">
+              {tr.narrative.micDenied}
+            </p>
+          ) : null}
+          <TextField
+            multiline
+            size="lg"
+            label={editing ? tr.narrative.transcriptLabel : tr.narrative.textLabel}
+            rows={6}
+            value={text}
+            error={empty ? tr.narrative.empty : undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              setEmpty(false);
+            }}
+          />
+          <div className="pw-actions">
+            <Button variant="primary" size="booth" loading={busy} onClick={submit}>
+              {tr.narrative.submit}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

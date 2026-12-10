@@ -1,0 +1,36 @@
+"""Dependency container built once per app."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from onvizit_api.auth import TokenValidator
+from onvizit_api.config import Settings
+from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
+from onvizit_api.inference import InferenceClient
+from onvizit_api.keycloak_admin import KeycloakCredentialResolver
+from onvizit_api.signing import Signer
+from onvizit_api.storage import ObjectStorage
+from onvizit_api.vault import PiiVault
+
+
+@dataclass
+class Services:
+    settings: Settings
+    db_engine: AsyncEngine
+    sessionmaker: async_sessionmaker[AsyncSession]
+    engine: EngineFacade
+    registry: RegistryFacade
+    vault: PiiVault
+    signer: Signer
+    storage: ObjectStorage
+    inference: InferenceClient
+    validator: TokenValidator
+    http: httpx.AsyncClient
+    stt_connect: Callable[[str, dict[str, str]], Any]
+    credentials: KeycloakCredentialResolver

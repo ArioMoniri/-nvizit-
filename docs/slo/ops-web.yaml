@@ -1,0 +1,25 @@
+# SLOs for apps/ops-web (İzleme merkezi).
+service: ops-web
+owner: platform
+window: 28d
+slos:
+  - name: availability
+    description: Ops console responses that do not fail with a server error.
+    objective: 99.0
+    sli:
+      errors: sum(rate(onvizit_http_requests_total{job="ops-web",status_class="5xx"}[$window]))
+      total: sum(rate(onvizit_http_requests_total{job="ops-web"}[$window]))
+    monitors:
+      - alert: OpsWebHealthzProbeFailing
+        expr: max(probe_success{target_service="ops-web",probe="healthz"}) == 0
+        for: 5m
+        severity: ticket
+        summary: ops-web /healthz synthetic probe failing
+  - name: latency
+    description: Ops console responses in under 2 s.
+    objective: 95.0
+    sli:
+      errors: >-
+        sum(rate(onvizit_http_request_duration_seconds_count{job="ops-web"}[$window]))
+        - sum(rate(onvizit_http_request_duration_seconds_bucket{job="ops-web",le=~"2(\\.0)?"}[$window]))
+      total: sum(rate(onvizit_http_request_duration_seconds_count{job="ops-web"}[$window]))

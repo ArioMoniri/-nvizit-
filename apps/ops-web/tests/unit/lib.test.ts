@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { anomalyPoints, cumulative, histBins, latencyHeat, modeStack } from "@/lib/charts";
+import { departmentLabel, stepLabel } from "@/lib/labels";
+import { dayLabel, metaLine } from "@/lib/meta";
+import { rangeFromParam, rangeToParam } from "@/lib/range";
+import {
+  accessSentence, funnelSentence, loadSentence, medlogSentence, modelsSentence, overviewSentence, packsSentence,
+  safetySentence, sentenceText, sloSentence, voiceSentence,
+} from "@/lib/sentence";
+import type { Access, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, Safety, Slo, Voice } from "@/lib/types";
+import { countdown } from "@/lib/useNow";
+import { data } from "./fixtures";
+
+describe("meta line", () => {
+  it("formats the day in Istanbul time and joins parts", () => {
+    expect(dayLabel("2026-12-09T11:20:05Z")).toBe("Çarşamba, 9 Aralık");
+    expect(metaLine("2026-12-09T11:20:05Z", "Tüm bölümler", "42 önvizit", null)).toBe("Çarşamba, 9 Aralık · Tüm bölümler · 42 önvizit");
+    expect(metaLine(null, "Tüm bölümler")).toBe("Tüm bölümler");
+  });
+});
+
+describe("range", () => {
+  it("maps Turkish slugs", () => {
+    expect(rangeFromParam("hafta")).toBe("week");
+    expect(rangeFromParam("6a")).toBe("6m");
+    expect(rangeFromParam("x")).toBe("day");
+    expect(rangeFromParam(null)).toBe("day");
+    expect(rangeToParam("month")).toBe("ay");
+  });
+});
+
+describe("sentences from recorded data", () => {
+  it("overview states the conclusion with the key number", () => {
+    const s = overviewSentence(data<Overview>("overview-day"));
+    expect(sentenceText(s)).toMatch(/^Bugün 42 önvizit tamamlandı, olağanın %\d+ (üzerinde|altında); 1 zaman diliminde beklenen aralığın dışına çıkıldı\.$/);
+    expect(s.some((p) => typeof p !== "string")).toBe(true);
+  });
+  it("overview is honest when empty", () => {
+    expect(sentenceText(overviewSentence(data<Overview>("overview-day", "ops-empty")))).toBe("Bugün henüz tamamlanan önvizit yok.");
+    expect(sentenceText(overviewSentence(data<Overview>("overview-week", "ops-empty")))).toBe("Son 7 günde tamamlanan önvizit yok.");
+  });
+  it("overview without history or near usual", () => {
+    const d = data<Overview>("overview-day");
+    expect(sentenceText(overviewSentence({ ...d, intakes: [], completed: { now: 5, usual: null, target: null } }))).toBe(
+      "Bugün 5 önvizit tamamlandı; karşılaştırma için yeterli geçmiş yok.",
+    );
+    expect(sentenceText(overviewSentence({ ...d, intakes: [], completed: { now: 50, usual: 49, target: null } }))).toBe(
+      "Bugün 50 önvizit tamamlandı, olağan düzeyde.",
+    );
+  });
+  it("slo", () => {
+    expect(sentenceText(sloSentence(data<Slo>("slo-day")))).toContain("hata bütçesi tükendi");
+    expect(sentenceText(sloSentence(data<Slo>("slo-day", "ops-empty")))).toBe("Zamanında önvizit hedefi için henüz ölçüm yok.");
+    const d = data<Slo>("slo-day");
+    const healthy = { ...d, focal: d.focal && { ...d.focal, error_budget_left: 0.6 } };
+    expect(sentenceText(sloSentence(healthy))).toMatch(/kalan hata bütçesi %60\.$/);
+  });
+  it("load, funnel, safety, medlog, packs, voice, models, access", () => {
+    expect(sentenceText(loadSentence(data<Load>("load-day")))).toMatch(/^Bugün en uzun ortanca süre .+ ile .+ bölümünde\.$/);
+    expect(sentenceText(loadSentence(data<Load>("load-day", "ops-empty")))).toBe("Bugün süre ölçülen tamamlanmış önvizit yok.");
+    expect(sentenceText(funnelSentence(data<Funnel>("funnel-day")))).toBe("Bugün açılan bağlantıların %51 kadarı onaylı özetle bitti.");
+    expect(sentenceText(safetySentence(data<Safety>("safety-day")))).toBe(
+      "1 güvenlik özelliği kaldı (P15). Bugün 1 KIRMIZI olay; personel uyarısı ortanca 18\u00a0sn içinde gitti. Kırmızı bayrak kapsamı %100.",
+    );
+    expect(sentenceText(safetySentence(data<Safety>("safety-day", "ops-empty")))).toBe("15 güvenlik özelliğinin sonucu yok. Bugün KIRMIZI olay yok. Kırmızı bayrak kapsamı ölçülmedi.");
+    expect(sentenceText(medlogSentence(data<Medlog>("medlog-day")))).toMatch(/^Bugün 1\.075 model çağrısı kaydedildi; şemaya uygunluk %\d+,\d\.$/);
+    expect(sentenceText(medlogSentence(data<Medlog>("medlog-day", "ops-empty")))).toBe("Bugün MEDLOG kaydı yok.");
+    expect(sentenceText(packsSentence(data<Pack[]>("packs")))).toBe("1 bölümde etkin paket var; 1 paket kanaryada.");
+    expect(sentenceText(packsSentence([]))).toBe("Henüz kayıtlı içerik paketi yok.");
+    expect(sentenceText(voiceSentence(data<Voice>("voice-day")))).toBe("Hazır klip kapsamı %98,7; karma uyuşmazlığı yok.");
+    expect(sentenceText(voiceSentence(data<Voice>("voice-day", "ops-empty")))).toBe("Bugün seslendirme isteği yok.");
+    expect(sentenceText(modelsSentence(data<ModelLane[]>("models"), data<Gpu>("gpu")))).toBe("Açık hat sayısı 3/3; GPU hazır.");
+    expect(sentenceText(modelsSentence([], null))).toBe("Model kaydında hat bulunmuyor.");
+    const now = new Date("2026-12-09T11:20:05Z");
+    expect(sentenceText(accessSentence(data<Access>("access"), data<PendingAction[]>("actions-pending"), now))).toBe(
+      "1 dört göz onayı bekliyor; 1 hesap 60 günlük hareketsizlik sınırını geçti.",
+    );
+    expect(sentenceText(accessSentence(null, [], now))).toBe("Bekleyen dört göz onayı yok.");
+  });
+});
+
+describe("chart adapters", () => {
+  const o = data<Overview>("overview-day");
+  it("keeps only drawable anomaly points and accumulates", () => {
+    expect(anomalyPoints(o.intakes).every((p) => Number.isFinite(p.lower))).toBe(true);
+    expect(cumulative(o.intakes).at(-1)?.value).toBe(o.intakes.reduce((a, p) => a + (p.value ?? 0), 0));
+  });
+  it("stacks modes and builds the heat map", () => {
+    const { keys, data: rows } = modeStack(o.sessions_by_mode);
+    expect(keys).toEqual(["typed", "voice"]);
+    expect(rows.at(-1)?.values).toEqual({ voice: 7, typed: 6 });
+    const h = latencyHeat(o.turn_latency_heatmap);
+    expect(h.columns).toHaveLength(24);
+    expect(h.values[0]).toHaveLength(24);
+  });
+  it("drops the open-ended bin", () => {
+    expect(histBins(o.question_time).every((b) => Number.isFinite(b.x1))).toBe(true);
+  });
+});
+
+describe("labels and countdown", () => {
+  it("labels codes", () => {
+    expect(departmentLabel("noroloji")).toBe("Nöroloji");
+    expect(departmentLabel("yeni_bolum")).toBe("yeni_bolum");
+    expect(stepLabel("approved")).toBe("Onaylandı");
+  });
+  it("counts down", () => {
+    const now = new Date("2026-12-09T11:20:05Z");
+    expect(countdown("2026-12-09T11:27:00Z", now)).toEqual({ text: "06:55", expired: false });
+    expect(countdown("2026-12-09T11:00:00Z", now)).toEqual({ text: "süre doldu", expired: true });
+    expect(countdown(null, now).text).toBe("—");
+  });
+});
+
+describe("monitor thresholds", () => {
+  it("are shown in tr-TR with human labels only", async () => {
+    const { monitorThreshold } = await import("@/lib/status");
+    expect(monitorThreshold(">= 99.50%")).toBe("≥ %99,5");
+    expect(monitorThreshold(">= 99.00%")).toBe("≥ %99");
+    expect(monitorThreshold("histogram_quantile(0.95, sum(rate(x[5m])) by (le)) > 0.8")).toBe("> 0,8");
+    expect(monitorThreshold("x > 1")).toBe("> 1");
+    expect(monitorThreshold("up == 0")).toBe("= 0");
+    expect(monitorThreshold("absent(up)")).toBeNull();
+  });
+});

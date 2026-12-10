@@ -1,0 +1,33 @@
+# Metric names services/metrics reads. `metrics` must exist in /metrics_catalog.yaml (owned by infra).
+# `requested` lists names or labels the ops console needs that are not yet catalogued. Histograms are listed by
+# base name.
+consumer: services/metrics
+builtin: [ALERTS]
+recording_rules: [slo:objective:ratio, slo:sli_error:ratio_rate1h, slo:sli_error:ratio_rate6h,
+                  slo:sli_error:ratio_rate1d, slo:sli_error:ratio_rate28d, slo:error_budget_remaining:ratio]
+metrics:
+  - {name: onvizit_sessions_completed_total, type: counter}
+  - {name: onvizit_sessions_started_total, type: counter, labels_requested: [mode]}
+  - {name: onvizit_sessions_active, type: gauge}
+  - {name: onvizit_session_duration_seconds, type: histogram, labels_requested: [mode]}
+  - {name: onvizit_session_screen_transitions_total, type: counter}
+  - {name: onvizit_finish_early_total, type: counter}
+  - {name: onvizit_http_request_duration_seconds, type: histogram}
+  - {name: onvizit_inference_lane_duration_seconds, type: histogram}
+  - {name: onvizit_inference_lane_requests_total, type: counter}
+  - {name: onvizit_ranker_decisions_total, type: counter}
+  - {name: onvizit_red_flag_triggers_total, type: counter}
+  - {name: onvizit_medlog_records_total, type: counter}
+  - {name: onvizit_extraction_decisions_total, type: counter}
+  - {name: onvizit_tts_requests_total, type: counter}
+  - {name: onvizit_clip_manifest_mismatches_total, type: counter}
+  - {name: onvizit_stt_first_partial_seconds, type: histogram}
+  - {name: onvizit_question_dwell_seconds, type: histogram, labels: [department, mode]}
+  - {name: onvizit_stt_real_time_factor, type: histogram, labels: []}
+  - {name: onvizit_stt_confidence, type: histogram, labels: []}
+  - {name: onvizit_red_flag_coverage_ratio, type: gauge, labels: [department]}
+  - {name: onvizit_clinician_reviews_total, type: counter, labels: [action]}
+  - {name: onvizit_inference_gpu_seconds_total, type: counter, labels: []}
+  - {name: onvizit_inference_gpu_state, type: gauge, labels: [state]}
+  - {name: onvizit_inference_degraded_total, type: counter, labels: [lane]}
+requested: []

@@ -1,0 +1,14 @@
+metrics:
+  - name: onvizit_test_requests_total
+    type: counter
+    labels: [route]
+  - name: onvizit_test_latency_seconds
+    type: histogram
+  - name: onvizit_http_requests_total
+    type: counter
+  - name: onvizit_http_request_duration_seconds
+    type: histogram
+  - name: onvizit_http_requests_in_flight
+    type: gauge
+  - name: onvizit_build_info
+    type: gauge
