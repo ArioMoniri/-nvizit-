@@ -1,0 +1,70 @@
+# DRAFT machine translation (en) of dahiliye.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dahiliye
+language: en
+source_sha256: f68cd7c6aa8a5bc7aea2a764c0712006178ee0afe74531724fad26bd9dd2d502
+draft: true
+signoff: null
+department_name: Internal Medicine
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+groups:
+  g_digestive: Stomach and bowel complaints
+  g_chronic: Earlier health conditions
+modules:
+  fever: Fever
+  abdominal: Tummy pain
+items:
+  blood_vomit_stool:
+    label: Blood in vomit or stool
+    text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
+    clarify: When you vomited, was there blood, or have you seen blood or jet-black stool in the toilet?
+  fever_present:
+    label: Fever
+    text: Do you have a fever, or have you had one in the last few days?
+  fever_max:
+    label: Highest temperature
+    text: If you measured it, what was your highest temperature?
+    unit: degrees
+  fever_days:
+    label: How long the fever lasted
+    text: For how many days have you had the fever?
+    unit: days
+  abdominal_pain:
+    label: Tummy pain
+    text: Do you have pain in your tummy?
+  abd_sudden_severe:
+    label: Sudden, very strong tummy pain
+    text: Did your tummy pain start suddenly, and is it very strong?
+  digestive_symptoms:
+    label: Stomach and bowel complaints
+    text: Which of these do you have? You can choose more than one.
+    options:
+      nausea: Feeling sick
+      vomiting: Vomiting
+      diarrhoea: Diarrhoea
+      constipation: Constipation
+      none: None of these
+  weight_loss:
+    label: Weight loss without trying
+    text: In the last few months, have you lost weight without trying?
+  fatigue:
+    label: Tiredness
+    text: Lately, have you been feeling more tired than usual?
+  urination_change:
+    label: Change in passing urine
+    text: Does it burn when you pass urine, or are you going to the toilet very often?
+  chronic_conditions:
+    label: Earlier health conditions
+    text: Which of these have you been told about before? You can choose more than one.
+    options:
+      diabetes: Diabetes
+      hypertension: High blood pressure
+      kidney: Kidney disease
+      liver: Liver disease
+      none: None of these
+red_scripts:
+  s_red_internal: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

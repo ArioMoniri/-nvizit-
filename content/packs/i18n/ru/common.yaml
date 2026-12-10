@@ -1,0 +1,70 @@
+# DRAFT machine translation (ru) of common.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: common
+language: ru
+source_sha256: 02da743dc6363f2a7f735670d63e35f3fc94e8db265b37c9acb3fc3c49eefecf
+draft: true
+signoff: null
+sections:
+  complaint: Ваша жалоба
+  warning_signs: Важные признаки
+  history: Сведения о Вашем здоровье
+  medications: Ваши лекарства и аллергии
+  details: Подробности
+modules:
+  pregnancy: Беременность
+  allergy_detail: О Ваших аллергиях
+  medicine_detail: О Ваших лекарствах
+items:
+  chief_complaint:
+    label: Основная жалоба
+    text: Что привело Вас сегодня к нам? Можете коротко рассказать своими словами.
+    help: Начните с того, что беспокоит Вас больше всего. Не торопитесь.
+  onset:
+    label: Когда началось
+    text: А когда это началось?
+    options:
+      today: Сегодня
+      few_days: Несколько дней назад
+      weeks: Несколько недель назад
+      months: Несколько месяцев назад или раньше
+  severity:
+    label: Насколько сильно
+    text: Насколько сильно это сейчас? Ноль значит совсем нет, десять значит невыносимо.
+  age_years:
+    label: Возраст
+    text: Сколько Вам лет?
+    unit: лет
+  sex:
+    label: Пол
+    text: Укажите, пожалуйста, Ваш пол.
+    options:
+      kadin: Женский
+      erkek: Мужской
+      belirtmek_istemiyorum: Предпочитаю не указывать
+  pregnancy:
+    label: Возможная беременность
+    text: Есть ли вероятность, что Вы сейчас беременны?
+    help: Мы спрашиваем об этом, чтобы обследования были для Вас безопасными.
+  allergies:
+    label: Аллергия
+    text: Есть ли у Вас аллергия на лекарства, еду или что-то другое?
+    clarify: Вызывало ли у Вас когда-нибудь лекарство или еда зуд, покраснение или затруднённое дыхание?
+  allergy_list:
+    label: Аллергии
+    text: На что у Вас аллергия? Можете сказать или написать всё, что вспомните.
+  current_medicines:
+    label: Постоянные лекарства
+    text: Принимаете ли Вы какое-нибудь лекарство каждый день или регулярно?
+    clarify: Есть ли лекарство, которое Вы пьёте каждый день или часто?
+  medicine_list:
+    label: Принимаемые лекарства
+    text: Какие лекарства Вы принимаете? Достаточно назвать те, что помните.
+    help: Если упаковка у Вас с собой, можете прочитать название на ней.
+  severe_bleeding:
+    label: Кровотечение, которое не останавливается
+    text: Есть ли у Вас сейчас где-нибудь на теле кровотечение, которое не останавливается?
+    clarify: Есть ли сейчас место на теле, которое кровоточит и не перестаёт?
+red_scripts:
+  s_red_bleeding: Пожалуйста, сразу сообщите сотруднику. Не волнуйтесь, мы сразу Вам поможем.

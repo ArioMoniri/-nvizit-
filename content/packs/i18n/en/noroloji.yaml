@@ -1,0 +1,65 @@
+# DRAFT machine translation (en) of noroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: noroloji
+language: en
+source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
+draft: true
+signoff: null
+department_name: Neurology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+groups:
+  g_headache_features: What the headache is like
+modules:
+  headache: Headache
+items:
+  sudden_one_side_weakness:
+    label: Sudden weakness or numbness on one side
+    text: Have you suddenly had weakness or numbness on one side of your face, arm or leg?
+    clarify: On one side of your body, for example in one arm, did you suddenly lose strength or feeling?
+  sudden_speech_difficulty:
+    label: Sudden trouble speaking
+    text: Have you suddenly had trouble speaking or understanding what people say to you?
+  headache_present:
+    label: Headache
+    text: Do you have a headache?
+  worst_headache:
+    label: Sudden, worst headache of their life
+    text: Did this headache start suddenly, and is it the worst headache you have ever had?
+    clarify: Is this a headache that came on suddenly and is the worst you have ever had?
+  headache_frequency:
+    label: How often the headache comes
+    text: How often do you get the headache?
+    options:
+      first_time: This is the first time
+      monthly: A few times a month
+      weekly: A few times a week
+      daily: Every day
+  vision_change:
+    label: Change in eyesight
+    text: Have you had new blurred vision, double vision or loss of sight?
+  seizure:
+    label: Seizure
+    text: Have you recently had a seizure with jerking or stiffening?
+  dizziness:
+    label: Dizziness
+    text: Do you feel dizzy, or do you sometimes lose your balance?
+  headache_features:
+    label: What the headache is like
+    text: Which of these are true for your headache? You can choose more than one.
+    options:
+      throbbing: It throbs
+      light: Light bothers me
+      nausea: I feel sick
+      none: None of these
+  numbness_tingling:
+    label: Tingling
+    text: Do you often get tingling in your hands or feet?
+  memory_change:
+    label: Forgetfulness
+    text: Lately, have you noticed that you forget things more than before?
+red_scripts:
+  s_red_neuro: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

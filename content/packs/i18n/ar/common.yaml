@@ -1,0 +1,70 @@
+# DRAFT machine translation (ar) of common.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: common
+language: ar
+source_sha256: 02da743dc6363f2a7f735670d63e35f3fc94e8db265b37c9acb3fc3c49eefecf
+draft: true
+signoff: null
+sections:
+  complaint: شكواكم
+  warning_signs: علامات مهمة
+  history: معلوماتكم الصحية
+  medications: أدويتكم والحساسية لديكم
+  details: تفاصيل
+modules:
+  pregnancy: الحمل
+  allergy_detail: عن الحساسية لديكم
+  medicine_detail: عن أدويتكم
+items:
+  chief_complaint:
+    label: الشكوى الرئيسية
+    text: ما الذي أتى بكم إلى هنا اليوم؟ يمكنكم أن تخبرونا باختصار بكلماتكم الخاصة.
+    help: ابدؤوا بما يزعجكم أكثر، ولا داعي للعجلة.
+  onset:
+    label: وقت البدء
+    text: ومتى بدأت هذه الشكوى؟
+    options:
+      today: اليوم
+      few_days: قبل بضعة أيام
+      weeks: قبل بضعة أسابيع
+      months: قبل بضعة أشهر أو قبل ذلك
+  severity:
+    label: شدة الشكوى
+    text: ما مدى شدتها الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
+  age_years:
+    label: العمر
+    text: كم عمركم؟
+    unit: سنة
+  sex:
+    label: الجنس
+    text: ما جنسكم؟
+    options:
+      kadin: أنثى
+      erkek: ذكر
+      belirtmek_istemiyorum: أفضّل عدم الإجابة
+  pregnancy:
+    label: احتمال الحمل
+    text: هل هناك احتمال أن تكوني حاملًا الآن؟
+    help: نسأل عن ذلك لكي تكون الفحوص التي ستُجرى آمنة لكم.
+  allergies:
+    label: الحساسية
+    text: هل لديكم حساسية من أي دواء أو طعام أو أي شيء آخر؟
+    clarify: هل سبّب لكم دواء أو طعام في أي وقت حكة أو احمرارًا أو ضيقًا في التنفس؟
+  allergy_list:
+    label: أنواع الحساسية
+    text: ممّ لديكم حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته.
+  current_medicines:
+    label: دواء يُستخدم بانتظام
+    text: هل تتناولون أي دواء كل يوم أو بانتظام؟
+    clarify: هل هناك دواء تتناولونه كل يوم أو كثيرًا؟
+  medicine_list:
+    label: الأدوية المستخدمة
+    text: ما الأدوية التي تتناولونها؟ يكفي أن تذكروا ما تتذكرونه منها.
+    help: إذا كانت علبة الدواء معكم، يمكنكم قراءة اسمه منها.
+  severe_bleeding:
+    label: نزيف لا يتوقف
+    text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
+    clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
+red_scripts:
+  s_red_bleeding: يُرجى إبلاغ أحد الموظفين فورًا. لا تقلقوا، سنساعدكم على الفور.

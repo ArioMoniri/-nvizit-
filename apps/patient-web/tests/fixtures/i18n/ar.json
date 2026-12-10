@@ -1,0 +1,20 @@
+{
+  "department_names": { "kardiyoloji": "أمراض القلب", "dahiliye": "الطب الباطني", "noroloji": "طب الأعصاب" },
+  "questions": {
+    "cp_radiation_arm": { "text_tr": "هل ينتشر الألم إلى ذراعك أو فكك أو ظهرك؟" },
+    "med_aspirin_dose": { "text_tr": "كم مليغرامًا من الأسبرين تناولت اليوم؟", "help_tr": "إذا لم تتناول شيئًا فاكتب 0.", "unit": { "code": "mg", "text_tr": "مليغرام" } },
+    "assoc_symptoms": {
+      "text_tr": "أيٌّ من هذه يحدث مع الألم؟",
+      "options": [
+        { "code": "sweat", "text_tr": "تعرّق" },
+        { "code": "nausea", "text_tr": "غثيان" },
+        { "code": "palpitation", "text_tr": "خفقان" },
+        { "code": "none", "text_tr": "لا شيء منها" }
+      ]
+    }
+  },
+  "red": {
+    "text": "قد تكون حالتك بحاجة إلى اهتمام فوري. يُرجى عدم مغادرة مكانك. سيأتي إليك أحد العاملين الصحيين بعد قليل.",
+    "text_tr": "Anlattığınız durum hemen ilgilenilmesi gereken bir durum olabilir. Lütfen yerinizden kalkmayın. Bir sağlık çalışanı birazdan yanınızda olacak."
+  }
+}

@@ -1,0 +1,67 @@
+# DRAFT machine translation (ru) of ortopedi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: ortopedi
+language: ru
+source_sha256: 3c10ff36bc154a7275763d9ba22cbd6cc66d921c6542986dcf9ba5dadbbbb108
+draft: true
+signoff: null
+department_name: Ортопедия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_daily_limits: Трудности в повседневных делах
+modules:
+  injury: Травма
+  back_pain: Боль в пояснице
+items:
+  pain_location:
+    label: Где болит
+    text: А где именно у Вас боль или жалоба?
+    options:
+      back: Поясница
+      neck: Шея
+      shoulder: Плечо
+      knee: Колено
+      hip: Бедро
+      hand_wrist: Кисть или запястье
+      foot_ankle: Стопа или лодыжка
+      other: Другое место
+  recent_injury:
+    label: Недавняя травма
+    text: Это началось после падения, удара или несчастного случая?
+  limb_cold_numb:
+    label: Холод или онемение в травмированной конечности
+    text: Травмированная рука или нога холодная, бледная или онемевшая?
+  cannot_bear_weight:
+    label: Не может наступить или пользоваться
+    text: Можете ли Вы наступать на травмированную ногу или пользоваться травмированной рукой?
+  bladder_bowel_change:
+    label: Новые проблемы с удержанием мочи или стула при боли в пояснице
+    text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
+    clarify: С тех пор как началась боль в пояснице, Вам бывало трудно терпеть, когда нужно в туалет?
+  leg_weakness:
+    label: Слабость или онемение в ногах
+    text: Есть ли у Вас слабость или онемение в ногах?
+  hot_swollen_joint:
+    label: Горячий и опухший сустав
+    text: Больное место опухшее, красное и горячее на ощупь?
+  night_pain:
+    label: Ночная боль
+    text: Боль будит Вас по ночам?
+  morning_stiffness:
+    label: Утренняя скованность
+    text: Когда Вы встаёте утром, суставы остаются скованными дольше получаса?
+  daily_limits:
+    label: Трудности в повседневных делах
+    text: Какие повседневные дела Вам трудно делать? Можно выбрать несколько вариантов.
+    options:
+      walking: Ходить
+      stairs: Подниматься по лестнице
+      dressing: Одеваться
+      lifting: Поднимать что-то
+      none: Ничего из этого
+red_scripts:
+  s_red_ortho: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

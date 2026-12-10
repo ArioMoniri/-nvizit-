@@ -9,7 +9,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import boto3
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
@@ -32,6 +32,7 @@ from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.phrases import PhraseFileError, cached_phrases
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.registry import LLM_LANES, ModelRegistry
 from onvizit_inference.voice.anonymise import (
@@ -76,7 +77,9 @@ def caller_allowed(caller: str, allowed: frozenset[str], asserted_role: str) -> 
 
 
 class TtsRequest(BaseModel):
+    # The text in ``language`` (the field name predates other languages).
     text_tr: str = Field(min_length=1, max_length=2000)
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
 
 
 class ActivityRequest(BaseModel):
@@ -151,11 +154,13 @@ def build_services(
             clip_store = S3ClipStore(s3, settings.clip_bucket, settings.clip_prefix)
         else:
             clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+    others = [lang for lang in settings.booth_languages if lang != "tr"]
     clips = ClipService(
         ElevenLabsTts(http, settings.elevenlabs_base_url, settings.elevenlabs_api_key),
         clip_store,
         spoken or resolve_spoken(),
         metrics,
+        {lang: spoken or resolve_spoken(lang) for lang in others},
     )
     relay = SttRelay(
         ws_url=settings.elevenlabs_ws_url,
@@ -311,12 +316,45 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             output_format=settings.tts_output_format,
             seed=settings.tts_seed,
         )
+        if req.language not in settings.booth_languages:
+            return _error(422, "language_unavailable")
         try:
-            sha, _ = await svc.clips.ensure(req.text_tr, voice)
+            sha, _ = await svc.clips.ensure(req.text_tr, voice, req.language)
         except TtsError as exc:
-            status = 422 if exc.code == "numeral_after_normalisation" else 502
+            status = 422 if exc.code in {"numeral_after_normalisation", "language_unavailable"} else 502
             return _error(status, exc.code, retryable=status == 502)
         return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3"})
+
+    @app.get("/phrases/{language}")
+    async def phrases(language: str) -> JSONResponse:
+        """Fixed booth phrases in one language. ``clip_url`` is null when no clip is stored yet: the
+        client then asks ``POST /tts {text_tr: text, language}``. No patient data; no token needed."""
+        if language not in settings.booth_languages:
+            return _error(404, "language_unavailable")
+        try:
+            found = cached_phrases(language)
+        except PhraseFileError:
+            return _error(503, "phrases_unavailable", retryable=False)
+        items = []
+        for p in found.phrases:
+            try:
+                sha: str | None = svc.clips.key_for(p.text, language)
+            except TtsError:
+                sha = None
+            stored = sha is not None and await svc.store.exists(sha)
+            items.append(
+                {
+                    "id": p.id,
+                    "kind": p.kind,
+                    "text": p.text,
+                    "clip_sha256": sha,
+                    "clip_url": f"{settings.clip_url_prefix}{sha}.mp3" if stored else None,
+                }
+            )
+        return JSONResponse(
+            {"language": language, "reviewed": not found.draft, "phrases": items},
+            headers={"Cache-Control": "no-cache"},
+        )
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:
@@ -393,7 +431,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if not caller_allowed(caller, LANE_CALLERS, websocket.headers.get(ACTOR_ROLE_HEADER, "")):
             await websocket.close(code=4403)
             return
-        await svc.relay.serve(websocket, session_id)
+        # STT language follows the session language (?language=, sent by services/api).
+        language = websocket.query_params.get("language") or settings.stt_language
+        if language not in settings.booth_languages:
+            await websocket.close(code=4422)
+            return
+        await svc.relay.serve(websocket, session_id, language)
 
     return app
 

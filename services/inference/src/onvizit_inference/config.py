@@ -75,6 +75,8 @@ class Settings:
     tts_seed: int = 20260101
     stt_model_id: str = "scribe_v2_realtime"
     stt_language: str = "tr"
+    # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts, /phrases and STT accept these.
+    booth_languages: tuple[str, ...] = ("tr",)
     # Research voice anonymiser (ElevenLabs Speech-to-Speech). Empty voice id = the TTS voice.
     research_voice_id: str = ""
     voice_anonymise_model_id: str = "eleven_multilingual_sts_v2"
@@ -139,6 +141,18 @@ class Settings:
         return bool(self.lambda_api_key)
 
 
+PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
+
+
+def booth_languages(raw: str) -> tuple[str, ...]:
+    """Comma-separated codes; Turkish is always offered. Unknown codes fail startup."""
+    codes = [c.strip().lower() for c in raw.split(",") if c.strip()]
+    unknown = sorted(set(codes) - set(PATIENT_LANGUAGES))
+    if unknown:
+        raise ValueError(f"ONVIZIT_BOOTH_LANGUAGES: unknown language(s) {', '.join(unknown)}")
+    return tuple(c for c in PATIENT_LANGUAGES if c == "tr" or c in codes)
+
+
 def load_settings() -> Settings:
     return Settings(
         api_base_url=_env("ONVIZIT_API_BASE_URL", "http://api:8000"),
@@ -159,6 +173,7 @@ def load_settings() -> Settings:
         tts_seed=_env_int("ONVIZIT_TTS_SEED", 20260101),
         stt_model_id=_env("ONVIZIT_STT_MODEL_ID", "scribe_v2_realtime"),
         stt_language=_env("ONVIZIT_STT_LANGUAGE", "tr"),
+        booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),
         research_voice_id=_env("ONVIZIT_RESEARCH_VOICE_ID"),
         voice_anonymise_model_id=_env("ONVIZIT_VOICE_ANONYMISE_MODEL_ID", "eleven_multilingual_sts_v2"),
         voice_anonymise_output_format=_env("ONVIZIT_VOICE_ANONYMISE_OUTPUT_FORMAT", "mp3_44100_128"),

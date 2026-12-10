@@ -12,16 +12,16 @@ sections:
   - {id: details, title_tr: "Ayrıntılar"}
 modules:
   - {id: pregnancy, title_tr: "Gebelik"}
-  - {id: allergy_detail, title_tr: "Alerji ayrıntısı"}
-  - {id: medicine_detail, title_tr: "İlaç ayrıntısı"}
+  - {id: allergy_detail, title_tr: "Alerjileriniz hakkında"}
+  - {id: medicine_detail, title_tr: "İlaçlarınız hakkında"}
 items:
   - id: chief_complaint
     kind: free_text
     tier: T0
     section: complaint
     label_tr: "Ana şikâyet"
-    text_tr: "Bugün hastaneye hangi şikâyetle geldiniz? Kısaca yazın veya söyleyin."
-    help_tr: "Sizi en çok rahatsız eden şeyi kendi sözlerinizle anlatın."
+    text_tr: "Sizi bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
+    help_tr: "Sizi en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
     allow_unknown: false
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: onset
@@ -29,18 +29,18 @@ items:
     tier: T0
     section: complaint
     label_tr: "Başlangıç zamanı"
-    text_tr: "Bu şikâyet ne zaman başladı?"
+    text_tr: "Peki, bu şikâyet ne zaman başladı?"
     options:
       - {code: today, text_tr: "Bugün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
       - {code: weeks, text_tr: "Birkaç hafta önce"}
-      - {code: months, text_tr: "Birkaç ay veya daha önce"}
+      - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}
   - id: severity
     kind: scale
     tier: T0
     section: complaint
     label_tr: "Şikâyetin şiddeti"
-    text_tr: "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 dayanılmaz demektir."
+    text_tr: "Şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
     min: 0
     max: 10
   - id: age_years
@@ -68,21 +68,21 @@ items:
     module: pregnancy
     section: history
     label_tr: "Gebelik olasılığı"
-    text_tr: "Şu anda hamile olma olasılığınız var mı?"
-    help_tr: "Bu bilgi, size yapılacak tetkiklerin güvenli seçilmesi için sorulur."
+    text_tr: "Şu anda hamile olma ihtimaliniz var mı?"
+    help_tr: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
   - id: allergies
     kind: yes_no
     tier: T0
     section: medications
     label_tr: "Alerji"
-    text_tr: "Herhangi bir ilaca, yiyeceğe veya başka bir şeye alerjiniz var mı?"
+    text_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
   - id: allergy_list
     kind: free_text
     tier: T1
     module: allergy_detail
     section: medications
     label_tr: "Alerjiler"
-    text_tr: "Neye alerjiniz var? Lütfen yazın veya söyleyin."
+    text_tr: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
     cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: current_medicines
@@ -90,15 +90,15 @@ items:
     tier: T0
     section: medications
     label_tr: "Düzenli kullanılan ilaç"
-    text_tr: "Düzenli olarak kullandığınız bir ilaç var mı?"
+    text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?"
   - id: medicine_list
     kind: free_text
     tier: T1
     module: medicine_detail
     section: medications
     label_tr: "Kullanılan ilaçlar"
-    text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladıklarınızı yazın veya söyleyin."
-    help_tr: "İlaç kutusu yanınızdaysa adını oradan okuyabilirsiniz."
+    text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladığınız kadarını söylemeniz yeterli."
+    help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: severe_bleeding
@@ -148,4 +148,4 @@ yellow_rules:
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
 red_scripts:
   - id: s_red_bleeding
-    text_tr: "Lütfen hemen görevliye haber verin. Size hemen yardım edilecek."
+    text_tr: "Lütfen hemen görevliye haber verin. Merak etmeyin, size hemen yardım edeceğiz."

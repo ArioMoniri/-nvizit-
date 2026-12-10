@@ -14,9 +14,9 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  RED: "Lütfen hemen görevliye haber verin."
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 groups:
   - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
 items:
@@ -26,21 +26,21 @@ items:
     red_flag: true
     section: warning_signs
     label_tr: "Kendine zarar verme düşüncesi"
-    text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi veya yaşamınıza son vermeyi düşündüğünüz oldu mu?"
-    help_tr: "Yanıtınız yalnızca sizinle ilgilenecek sağlık ekibiyle paylaşılır. İsterseniz bu soruyu görevliyle de konuşabilirsiniz."
+    text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüz oldu mu?"
+    help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."
   - id: fever
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Ateş"
-    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+    text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
   - id: general_symptoms
     kind: multi_choice
     tier: T2
     group_id: g_general_symptoms
     section: details
     label_tr: "Genel şikâyetler"
-    text_tr: "Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz."
+    text_tr: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
     options:
       - {code: fatigue, text_tr: "Halsizlik"}
       - {code: weight_change, text_tr: "İstemeden kilo değişikliği"}
@@ -52,7 +52,7 @@ items:
     tier: T1
     section: history
     label_tr: "Bilinen uzun süreli hastalık"
-    text_tr: "Doktorunuzun size daha önce söylediği uzun süreli bir sağlık sorununuz var mı?"
+    text_tr: "Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı?"
   - id: previous_surgery
     kind: yes_no
     tier: T2

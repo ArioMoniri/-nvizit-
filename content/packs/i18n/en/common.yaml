@@ -1,0 +1,70 @@
+# DRAFT machine translation (en) of common.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: common
+language: en
+source_sha256: 02da743dc6363f2a7f735670d63e35f3fc94e8db265b37c9acb3fc3c49eefecf
+draft: true
+signoff: null
+sections:
+  complaint: Your main concern
+  warning_signs: Important signs
+  history: Your health information
+  medications: Your medicines and allergies
+  details: Details
+modules:
+  pregnancy: Pregnancy
+  allergy_detail: About your allergies
+  medicine_detail: About your medicines
+items:
+  chief_complaint:
+    label: Main concern
+    text: What brings you here today? You can tell us briefly in your own words.
+    help: Start with what bothers you most. Take your time.
+  onset:
+    label: When it started
+    text: And when did this start?
+    options:
+      today: Today
+      few_days: A few days ago
+      weeks: A few weeks ago
+      months: A few months ago or earlier
+  severity:
+    label: How strong it is
+    text: How strong is it right now? Zero means not at all, ten means unbearable.
+  age_years:
+    label: Age
+    text: How old are you?
+    unit: years
+  sex:
+    label: Sex
+    text: What is your sex?
+    options:
+      kadin: Female
+      erkek: Male
+      belirtmek_istemiyorum: I prefer not to say
+  pregnancy:
+    label: Possible pregnancy
+    text: Is there any chance you are pregnant right now?
+    help: We ask this so that any tests are safe for you.
+  allergies:
+    label: Allergy
+    text: Are you allergic to any medicine, food or anything else?
+    clarify: Has a medicine or food ever given you itching, a rash or trouble breathing?
+  allergy_list:
+    label: Allergies
+    text: What are you allergic to? You can say or type whatever comes to mind.
+  current_medicines:
+    label: Regular medicine
+    text: Do you take any medicine every day or regularly?
+    clarify: Is there a medicine you take every day or often?
+  medicine_list:
+    label: Medicines taken
+    text: Which medicines do you take? Just tell us the ones you remember.
+    help: If you have the box with you, you can read the name from it.
+  severe_bleeding:
+    label: Bleeding that does not stop
+    text: Right now, is there bleeding anywhere on your body that will not stop?
+    clarify: Is any part of your body bleeding right now and not stopping?
+red_scripts:
+  s_red_bleeding: Please tell a staff member right away. Don't worry, we will help you straight away.

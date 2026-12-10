@@ -109,12 +109,13 @@ class SttRelay:
         self.record = record
         self.connector = connector
 
-    async def serve(self, client: WebSocket, session_id: str) -> None:
+    async def serve(self, client: WebSocket, session_id: str, language: str | None = None) -> None:
         await client.accept()
+        language = language or self.language
         run_id = uuid7()
         stats = RelayStats()
         started = time.perf_counter()
-        url = upstream_url(self.ws_url, self.model_id, self.language)
+        url = upstream_url(self.ws_url, self.model_id, language)
         outcome = "ok"
         try:
             self.policy.check_url(url)
@@ -153,7 +154,7 @@ class SttRelay:
                     run_id=run_id,
                     lane="stt",
                     model_id=self.model_id,
-                    model_version=f"{self.model_id}:{self.language}",
+                    model_version=f"{self.model_id}:{language}",
                     input_ref=stats.audio_hash.hexdigest(),
                     output_ref=sha256_text("\n".join(stats.finals)),
                     schema_valid=outcome == "ok",

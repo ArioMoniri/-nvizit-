@@ -1,17 +1,83 @@
-# Fixed booth phrases that are spoken aloud (pre-rendered by clipbuild). Patient copy: B1, "siz" form,
-# no diagnosis or treatment language. Owned by the inference service; packs carry their own text_tr.
+# Fixed booth phrases that are spoken aloud (pre-rendered by clipbuild, else on-demand TTS). Patient
+# copy: B1, "siz" form, no diagnosis or treatment language. Owned by the inference service; packs carry
+# their own text_tr. Served by GET /phrases/{language}; ui_phrases_{en,ar,ru}.yaml are translations keyed
+# by id. ``review: pending`` marks wording not yet clinically reviewed; it has no pre-rendered clip.
 phrases:
-  - text_tr: "Hoş geldiniz. Muayene öncesi birkaç soru soracağız."
-  - text_tr: "Konuşmak için düğmeye basın ve cevabınızı söyleyin."
-  - text_tr: "Sizi duyamadım. Lütfen tekrar söyler misiniz?"
-  - text_tr: "Söylediklerinizi ekranda görüyorsunuz. Doğruysa onaylayın."
-  - text_tr: "İsterseniz cevabınızı yazarak da verebilirsiniz."
-  - text_tr: "Bu soruyu bilmiyorsanız, Bilmiyorum diyebilirsiniz."
-  - text_tr: "Teşekkür ederiz. Cevaplarınızı kaydettik."
-  - text_tr: "Şimdi verdiğiniz bilgileri birlikte gözden geçireceğiz."
-  - text_tr: "Lütfen bu bilgilerin doğru olup olmadığını kontrol ediniz."
-  - text_tr: "Lütfen özeti sesli olarak okuyun."
-  - text_tr: "Lütfen ekrana imzanızı atın."
-  - text_tr: "İşleminiz tamamlandı. Lütfen bekleme alanına geçiniz."
-  - text_tr: "Yorulduysanız ara verebilir ya da bitirebilirsiniz."
-  - text_tr: "Birkaç önemli soru daha kaldı."
+  - id: greeting
+    kind: greeting
+    review: pending
+    text_tr: "Merhaba, hoş geldiniz."
+  - id: onboarding
+    kind: onboarding
+    review: pending
+    text_tr: "Bugün neden geldiğinizle ilgili size birkaç soru soracağım. Cevaplarınızı söyleyebilir ya da yazabilirsiniz."
+  - id: onboarding_pace
+    kind: onboarding
+    review: pending
+    text_tr: "Acele etmeyin. Bir soruyu anlamazsanız tekrar dinleyebilirsiniz."
+  - id: narrative_prompt
+    kind: transition
+    review: pending
+    text_tr: "Sizi bugün buraya getiren şikâyeti kendi sözlerinizle kısaca anlatır mısınız?"
+  - id: ack_understood
+    kind: acknowledgement
+    review: pending
+    text_tr: "Anladım, teşekkürler."
+  - id: ack_alright
+    kind: acknowledgement
+    review: pending
+    text_tr: "Peki, teşekkür ederim."
+  - id: ack_noted
+    kind: acknowledgement
+    review: pending
+    text_tr: "Tamam, not aldım."
+  - id: transition_questions
+    kind: transition
+    review: pending
+    text_tr: "Şimdi size birkaç kısa soru soracağım."
+  - id: closing
+    kind: closing
+    review: pending
+    text_tr: "Sorularım bu kadar, teşekkür ederim. Şimdi söylediklerinizi birlikte kısaca gözden geçirelim."
+  - id: welcome
+    kind: greeting
+    text_tr: "Hoş geldiniz. Muayene öncesi birkaç soru soracağız."
+  - id: push_to_talk
+    kind: instruction
+    text_tr: "Konuşmak için düğmeye basın ve cevabınızı söyleyin."
+  - id: not_heard
+    kind: instruction
+    text_tr: "Sizi duyamadım. Lütfen tekrar söyler misiniz?"
+  - id: confirm_transcript
+    kind: instruction
+    text_tr: "Söylediklerinizi ekranda görüyorsunuz. Doğruysa onaylayın."
+  - id: type_instead
+    kind: instruction
+    text_tr: "İsterseniz cevabınızı yazarak da verebilirsiniz."
+  - id: dont_know
+    kind: instruction
+    text_tr: "Bu soruyu bilmiyorsanız, Bilmiyorum diyebilirsiniz."
+  - id: answers_saved
+    kind: acknowledgement
+    text_tr: "Teşekkür ederiz. Cevaplarınızı kaydettik."
+  - id: review_intro
+    kind: closing
+    text_tr: "Şimdi verdiğiniz bilgileri birlikte gözden geçireceğiz."
+  - id: review_check
+    kind: instruction
+    text_tr: "Lütfen bu bilgilerin doğru olup olmadığını kontrol ediniz."
+  - id: read_aloud
+    kind: instruction
+    text_tr: "Lütfen özeti sesli olarak okuyun."
+  - id: sign
+    kind: instruction
+    text_tr: "Lütfen ekrana imzanızı atın."
+  - id: done
+    kind: closing
+    text_tr: "İşleminiz tamamlandı. Lütfen bekleme alanına geçiniz."
+  - id: fatigue
+    kind: instruction
+    text_tr: "Yorulduysanız ara verebilir ya da bitirebilirsiniz."
+  - id: few_more
+    kind: transition
+    text_tr: "Birkaç önemli soru daha kaldı."

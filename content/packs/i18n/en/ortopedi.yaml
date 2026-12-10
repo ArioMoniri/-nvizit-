@@ -1,0 +1,67 @@
+# DRAFT machine translation (en) of ortopedi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: ortopedi
+language: en
+source_sha256: 3c10ff36bc154a7275763d9ba22cbd6cc66d921c6542986dcf9ba5dadbbbb108
+draft: true
+signoff: null
+department_name: Orthopaedics
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+groups:
+  g_daily_limits: Difficulty with daily tasks
+modules:
+  injury: Injury
+  back_pain: Lower back pain
+items:
+  pain_location:
+    label: Where it hurts
+    text: And where exactly is the pain or problem?
+    options:
+      back: Lower back
+      neck: Neck
+      shoulder: Shoulder
+      knee: Knee
+      hip: Hip
+      hand_wrist: Hand or wrist
+      foot_ankle: Foot or ankle
+      other: Somewhere else
+  recent_injury:
+    label: Recent injury
+    text: Did this start after a fall, a knock or an accident?
+  limb_cold_numb:
+    label: Injured limb cold or numb
+    text: Is the injured arm or leg cold, pale or numb?
+  cannot_bear_weight:
+    label: Cannot stand on it or use it
+    text: Can you put weight on the injured leg, or use the injured arm?
+  bladder_bowel_change:
+    label: New bladder or bowel control problem with back pain
+    text: Along with your back pain, have you started having new trouble holding in urine or stool?
+    clarify: Since your back pain started, have you had trouble holding it in when you need the toilet?
+  leg_weakness:
+    label: Weakness or numbness in the legs
+    text: Do you have weakness or numbness in your legs?
+  hot_swollen_joint:
+    label: Hot, swollen joint
+    text: Is the painful area swollen, red and warm to the touch?
+  night_pain:
+    label: Pain at night
+    text: Does the pain wake you up at night?
+  morning_stiffness:
+    label: Morning stiffness
+    text: When you get up in the morning, do your joints stay stiff for more than half an hour?
+  daily_limits:
+    label: Difficulty with daily tasks
+    text: Which everyday tasks are hard for you? You can choose more than one.
+    options:
+      walking: Walking
+      stairs: Climbing stairs
+      dressing: Getting dressed
+      lifting: Lifting things
+      none: None of these
+red_scripts:
+  s_red_ortho: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

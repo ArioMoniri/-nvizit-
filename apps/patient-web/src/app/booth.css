@@ -136,6 +136,34 @@ textarea,
   color: var(--accent-fg);
   box-shadow: 0 1px 4px rgba(17, 17, 26, 0.12);
 }
+.pw-lang button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.pw-lang button:focus-visible {
+  outline: 3px solid var(--accent-fg);
+  outline-offset: 2px;
+}
+/* Staff-only marker for unreviewed (AI draft) translations. */
+.pw-lang__draft {
+  font: var(--t-meta);
+  color: var(--c-orange-fg, var(--c-text-2));
+}
+.pw-lang--single .pw-lang__draft {
+  margin-inline-start: var(--s-3);
+}
+.pw-langfield {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.pw-langfield .pw-lang {
+  flex-wrap: wrap;
+}
 
 /* Headings */
 .pw-head {
@@ -254,7 +282,7 @@ textarea,
 }
 .pw-terms .ov-btn {
   align-self: flex-start;
-  margin-left: calc(var(--s-6) * -1);
+  margin-inline-start: calc(var(--s-6) * -1);
 }
 
 /* Answers */
@@ -326,7 +354,7 @@ textarea,
   gap: var(--s-4);
 }
 .pw-footer-actions > :only-child {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .pw-confirm-card {
   display: flex;
@@ -459,13 +487,14 @@ textarea,
   grid-template-areas: "label edit" "value edit";
   align-items: center;
   gap: 2px var(--s-3);
-  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5) var(--s-4);
   border: 1px solid var(--c-hairline);
   border-radius: 18px;
   corner-shape: squircle;
   background: var(--c-surface);
   color: var(--c-text);
-  text-align: left;
+  text-align: start;
   font: inherit;
   cursor: pointer;
   transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
@@ -536,7 +565,7 @@ textarea,
 }
 .pw-consent-list {
   margin: 0;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
 }
 .pw-figure {
   font: var(--t-figure);
@@ -560,6 +589,30 @@ textarea,
   line-height: 1.45;
   white-space: pre-line;
 }
+/* Turkish copy of the script for staff in a non-Turkish session: always left-to-right. */
+.pw-red__staff {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--c-hairline-strong);
+  text-align: start;
+  font: var(--t-booth);
+  font-size: 20px;
+}
+.pw-red__staff p {
+  margin: 0;
+}
+.pw-red__staff-label {
+  font: var(--t-label) !important;
+  font-size: 18px !important;
+  color: var(--c-text-2);
+}
+
+/* Signature pad tools ("Klavye ile imzala", "İmzayı temizle"): booth-size text and touch targets. */
+.ov-sig__tools .ov-btn {
+  min-height: 52px;
+  min-width: 52px;
+  font-size: 18px;
+}
 
 /* P10 */
 .pw-done {
@@ -576,7 +629,7 @@ textarea,
 /* Visit time and place: one calm glass card, the two facts side by side. */
 .pw-done__visit {
   align-self: stretch;
-  text-align: left;
+  text-align: start;
 }
 .pw-done__visit .pw-dl {
   margin: 0;
@@ -590,7 +643,7 @@ textarea,
 /* The patient's summary on P10: left-aligned, large readable text, read-only. */
 .pw-done__summary {
   align-self: stretch;
-  text-align: left;
+  text-align: start;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -624,7 +677,7 @@ textarea,
 }
 .pw-research-list {
   margin: 0;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
   font: var(--t-booth);
   line-height: 1.5;
 }
@@ -777,7 +830,7 @@ textarea,
 .pw-welcome__orb {
   position: absolute;
   top: 40px;
-  right: 0;
+  inset-inline-end: 0;
 }
 @media (max-width: 900px) {
   .pw-welcome__orb {
@@ -952,6 +1005,10 @@ textarea,
   background: var(--seg);
   transform-origin: left center;
   transition: transform 900ms var(--ease-out);
+}
+/* Section bars fill from the reading start. */
+[dir="rtl"] .pw-legend__fill {
+  transform-origin: right center;
 }
 .pw-legend li.is-now,
 .pw-legend li.is-done {
@@ -1175,13 +1232,13 @@ textarea,
 .pw-live__w.is-last {
   color: var(--accent-fg);
   transform: scale(1.06);
-  margin-right: 0.12em;
+  margin-inline-end: 0.12em;
 }
 .pw-live__caret {
   display: inline-block;
   width: 3px;
   height: 1em;
-  margin-left: 2px;
+  margin-inline-start: 2px;
   vertical-align: -0.12em;
   border-radius: 2px;
   background: var(--accent);
@@ -1517,7 +1574,7 @@ textarea,
 }
 .pw-choice .ov-check__input {
   top: var(--s-5);
-  left: var(--s-6);
+  inset-inline-start: var(--s-6);
   width: 32px;
   height: 32px;
 }

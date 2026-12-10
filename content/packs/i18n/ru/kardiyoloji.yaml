@@ -1,0 +1,85 @@
+# DRAFT machine translation (ru) of kardiyoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kardiyoloji
+language: ru
+source_sha256: 95ebb1f2148ce33287934ae8636724263593f37656b21e8f28106f4f35cb9321
+draft: true
+signoff: null
+department_name: Кардиология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_pain_character: Характер боли
+  g_heart_history: Прежние проблемы со здоровьем
+modules:
+  chest_pain: Боль в груди
+items:
+  chest_pain_present:
+    label: Боль в груди
+    text: Есть ли у Вас боль, давление или чувство сжатия в груди?
+  cp_rest_20min:
+    label: Боль в груди в покое дольше двадцати минут
+    text: Боль в груди началась в покое и длилась дольше двадцати минут?
+    help: Вспомните боль, которая началась, когда Вы сидели или лежали, и никак не проходила.
+    clarify: Была ли у Вас боль в груди, которая началась, когда Вы не двигались, и длилась дольше двадцати минут?
+  cp_sweat_breath:
+    label: Боль в груди с потливостью или одышкой
+    text: Вместе с болью в груди был холодный пот или одышка?
+  syncope:
+    label: Обморок
+    text: В последние дни Вы теряли сознание, хотя бы ненадолго?
+    clarify: В последние дни Вы внезапно падали и теряли сознание?
+  cp_trigger:
+    label: Когда появляется боль
+    text: А когда чаще всего появляется боль в груди?
+    options:
+      exertion: При ходьбе или подъёме по лестнице
+      rest: В покое
+      both: И так, и так
+      other: В другой ситуации
+  palpitations:
+    label: Сердцебиение
+    text: Бывает ли, что Вы чувствуете, как сердце бьётся очень быстро или неровно?
+  exertional_dyspnea:
+    label: Одышка при нагрузке
+    text: При ходьбе или подъёме по лестнице Вы задыхаетесь быстрее, чем раньше?
+  cp_character:
+    label: Характер боли
+    text: Что лучше всего описывает Вашу боль? Можно выбрать несколько вариантов.
+    options:
+      pressure: Давление или сжатие
+      stabbing: Колющая
+      burning: Жгучая
+      other: Другое ощущение
+  cp_radiation:
+    label: Куда отдаёт боль
+    text: Отдаёт ли боль куда-нибудь ещё?
+    options:
+      arm: В руку
+      jaw: В челюсть или шею
+      back: В спину
+      none: Никуда не отдаёт
+  leg_swelling:
+    label: Отёки ног
+    text: Замечали ли Вы отёки на лодыжках или ногах?
+  heart_history:
+    label: Прежние проблемы со здоровьем
+    text: О чём из этого Вам уже говорили раньше? Можно выбрать несколько вариантов.
+    options:
+      hypertension: Повышенное давление
+      diabetes: Сахарный диабет
+      heart_attack: Инфаркт
+      rhythm: Нарушение ритма сердца
+      none: Ничего из этого
+  smoking:
+    label: Курение
+    text: Вы курите?
+    options:
+      current: Да, курю
+      former: Раньше курил(а)
+      never: Никогда не курил(а)
+red_scripts:
+  s_red_cardiac: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

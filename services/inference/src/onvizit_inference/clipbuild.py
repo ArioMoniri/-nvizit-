@@ -3,6 +3,9 @@
 Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts) plus the
 fixed booth phrases in ``ui_phrases_tr.yaml`` and any ``--phrases`` files. Each text is normalised
 with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
+``--languages en,ar,ru`` adds the translations (content/packs/i18n/<lang>/, ui_phrases_<lang>.yaml),
+normalised with ``to_spoken(text, lang)`` and keyed by sha256("<lang>:" + spoken). Missing
+non-Turkish clips are not an error: the booth falls back to on-demand TTS.
 
 The ElevenLabs account is pay-as-you-go, so the build is explicit about spend:
 already-rendered keys are skipped, the character total is printed first, ``--dry-run`` stops there,
@@ -22,7 +25,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,11 +36,14 @@ import yaml
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
 from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.phrases import load_phrases
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
 from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
 
 UI_PHRASES = Path(__file__).with_name("ui_phrases_tr.yaml")
+# A Turkish text, or (language, text) for a translation.
+TextKey = str | tuple[str, str]
 DEFAULT_MAX_CHARS = 60000
 
 
@@ -72,6 +78,35 @@ def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, li
     return out
 
 
+# Spoken fields of a translation file (content/packs/i18n/<lang>/<pack>.yaml): the same texts that
+# carry ``text_tr`` in the Turkish pack (question, option, clarify template, RED script).
+def _walk_translation(doc: dict[str, Any], where: str, out: dict[TextKey, list[str]], lang: str) -> None:
+    for item_id, item in (doc.get("items") or {}).items():
+        texts = {"text": item.get("text"), "clarify": item.get("clarify")}
+        texts |= {f"options.{code}": text for code, text in (item.get("options") or {}).items()}
+        for field_name, text in texts.items():
+            if isinstance(text, str) and text.strip():
+                out.setdefault((lang, text), []).append(f"{where}.items.{item_id}.{field_name}")
+    for sid, text in (doc.get("red_scripts") or {}).items():
+        if isinstance(text, str) and text.strip():
+            out.setdefault((lang, text), []).append(f"{where}.red_scripts.{sid}")
+
+
+def collect_localized(packs_dir: Path, languages: Iterable[str]) -> dict[TextKey, list[str]]:
+    """(language, text) → sources, for the pack translations and the translated booth phrases."""
+    out: dict[TextKey, list[str]] = {}
+    for lang in languages:
+        if lang == "tr":
+            continue
+        for path in sorted((packs_dir / "i18n" / lang).glob("*.yaml")):
+            _walk_translation(
+                yaml.safe_load(path.read_text(encoding="utf-8")), f"{lang}/{path.name}", out, lang
+            )
+        for phrase in load_phrases(lang).phrases:
+            out.setdefault((lang, phrase.text), []).append(f"ui_phrases_{lang}.yaml:{phrase.id}")
+    return out
+
+
 @dataclass
 class PlanItem:
     sha: str
@@ -92,20 +127,27 @@ class Plan:
 
 
 async def build_plan(
-    texts: dict[str, list[str]], spoken: SpokenFn, manifest: dict[str, Any], voice: Voice, store: ClipStore
+    texts: Mapping[TextKey, list[str]],
+    spoken: SpokenFn,
+    manifest: dict[str, Any],
+    voice: Voice,
+    store: ClipStore,
+    spoken_for: Callable[[str], SpokenFn] | None = None,
 ) -> Plan:
     plan = Plan()
     wanted: dict[str, PlanItem] = {}
-    for text, sources in texts.items():
+    for key, sources in texts.items():
+        lang, text = key if isinstance(key, tuple) else ("tr", key)
         try:
-            normalised = " ".join(spoken(text).split())
+            fn = spoken if lang == "tr" else (spoken_for or resolve_spoken)(lang)
+            normalised = " ".join(fn(text).split())
         except (ValueError, KeyError) as exc:
             plan.invalid.append((sources[0], f"normaliser_error:{type(exc).__name__}"))
             continue
         if any(ch.isdigit() for ch in normalised):
             plan.invalid.append((sources[0], "numeral_after_normalisation"))
             continue
-        sha = clip_key(normalised)
+        sha = clip_key(normalised, lang)
         if sha in wanted:
             wanted[sha].sources.extend(sources)
             continue
@@ -191,6 +233,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--yes", action="store_true", help="confirm ElevenLabs spend")
     p.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
     p.add_argument("--prune", action="store_true", help="drop manifest entries no longer referenced")
+    p.add_argument(
+        "--languages",
+        default="",
+        help="also render these translations, e.g. en,ar,ru (default: Turkish only)",
+    )
     p.add_argument("--openbao-path", default=os.environ.get("ONVIZIT_ELEVENLABS_OPENBAO_PATH", ""))
     return p.parse_args(argv)
 
@@ -201,13 +248,16 @@ async def run(
     *,
     spoken: SpokenFn | None = None,
     store: ClipStore | None = None,
+    spoken_for: Callable[[str], SpokenFn] | None = None,
 ) -> int:
     spoken = spoken or resolve_spoken()
     store = store or make_store(settings)
     voice = Voice(settings.tts_voice_id, settings.tts_model_id, settings.tts_output_format, settings.tts_seed)
-    texts = collect_texts(args.packs, [UI_PHRASES, *args.phrases])
+    texts: dict[TextKey, list[str]] = dict(collect_texts(args.packs, [UI_PHRASES, *args.phrases]))
+    languages = [c.strip() for c in getattr(args, "languages", "").split(",") if c.strip()]
+    texts |= collect_localized(args.packs, languages)
     manifest = load_manifest(args.manifest)
-    plan = await build_plan(texts, spoken, manifest, voice, store)
+    plan = await build_plan(texts, spoken, manifest, voice, store, spoken_for)
     print(
         f"texts: {len(texts)}  present: {plan.present}  "
         f"to render: {len(plan.render)}  orphans: {len(plan.orphans)}"

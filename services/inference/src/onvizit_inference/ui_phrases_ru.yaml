@@ -1,0 +1,53 @@
+# DRAFT machine translation of ui_phrases_tr.yaml. Not reviewed by a native-speaking clinician: do not
+# set signoff until one has. source_sha256 is the hash of the Turkish phrases this was translated from.
+language: ru
+draft: true
+signoff: null
+source_sha256: "03b04cf5c358607d459de70a2ea989cf60a888e8df54176b70297113ebc2d194"
+phrases:
+  - id: greeting
+    text: "Здравствуйте, добро пожаловать."
+  - id: onboarding
+    text: "Я задам Вам несколько вопросов о том, почему Вы пришли сегодня. Вы можете ответить голосом или написать ответ."
+  - id: onboarding_pace
+    text: "Не торопитесь. Если вопрос непонятен, Вы можете прослушать его ещё раз."
+  - id: narrative_prompt
+    text: "Расскажите, пожалуйста, коротко своими словами, что привело Вас сюда сегодня?"
+  - id: ack_understood
+    text: "Понятно, спасибо."
+  - id: ack_alright
+    text: "Хорошо, спасибо."
+  - id: ack_noted
+    text: "Хорошо, записано."
+  - id: transition_questions
+    text: "Сейчас я задам Вам несколько коротких вопросов."
+  - id: closing
+    text: "Это все мои вопросы, спасибо. Теперь давайте вместе коротко проверим то, что Вы рассказали."
+  - id: welcome
+    text: "Добро пожаловать. Перед осмотром мы зададим Вам несколько вопросов."
+  - id: push_to_talk
+    text: "Чтобы говорить, нажмите кнопку и скажите ответ."
+  - id: not_heard
+    text: "Не удалось Вас расслышать. Не могли бы Вы повторить?"
+  - id: confirm_transcript
+    text: "Ваши слова показаны на экране. Если всё верно, подтвердите, пожалуйста."
+  - id: type_instead
+    text: "Если хотите, Вы можете также написать ответ."
+  - id: dont_know
+    text: "Если Вы не знаете ответа, можно сказать «Не знаю»."
+  - id: answers_saved
+    text: "Спасибо. Мы сохранили Ваши ответы."
+  - id: review_intro
+    text: "Сейчас мы вместе проверим Ваши ответы."
+  - id: review_check
+    text: "Пожалуйста, проверьте, верны ли эти сведения."
+  - id: read_aloud
+    text: "Пожалуйста, прочитайте сводку вслух."
+  - id: sign
+    text: "Пожалуйста, распишитесь на экране."
+  - id: done
+    text: "Всё готово. Пожалуйста, пройдите в зону ожидания."
+  - id: fatigue
+    text: "Если Вы устали, можно сделать перерыв или закончить."
+  - id: few_more
+    text: "Осталось ещё несколько важных вопросов."

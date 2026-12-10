@@ -1,0 +1,41 @@
+# DRAFT machine translation (ar) of genel.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel
+language: ar
+source_sha256: 79960e2a6dbc03851b416fada117514acc212314d76d88bf4f878af15a2061d7
+draft: true
+signoff: null
+department_name: عام
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+groups:
+  g_general_symptoms: شكاوى عامة
+items:
+  self_harm_thoughts:
+    label: أفكار إيذاء النفس
+    text: نطرح هذا السؤال على الجميع. هل راودتكم مؤخرًا أفكار عن إيذاء أنفسكم أو إنهاء حياتكم؟
+    help: لن يرى إجابتكم إلا الفريق الصحي الذي سيعتني بكم. ويمكنكم أيضًا التحدث عن ذلك وجهًا لوجه مع أحد الموظفين إن أردتم.
+    clarify: هل فكّرتم مؤخرًا في إنهاء حياتكم أو في إيذاء أنفسكم؟
+  fever:
+    label: الحمّى
+    text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+  general_symptoms:
+    label: شكاوى عامة
+    text: أيٌّ من هذه لديكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      fatigue: التعب
+      weight_change: تغيّر الوزن دون قصد
+      sleep: مشكلات في النوم
+      appetite: تغيّر الشهية
+      none: لا شيء مما سبق
+  chronic_illness:
+    label: حالة صحية مزمنة معروفة
+    text: هل لديكم مشكلة صحية مستمرة منذ مدة طويلة أخبركم بها طبيب من قبل؟
+  previous_surgery:
+    label: عمليات جراحية سابقة
+    text: هل أُجريت لكم عملية جراحية من قبل؟
+red_scripts:
+  s_red_self_harm: شكرًا لكم على إخبارنا بذلك. يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم على الفور شخص يستطيع مساعدتكم. لستم وحدكم.

@@ -23,6 +23,8 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
   const segments = useRef<Promise<Blob | null>[]>([]);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
+  /** The patient has typed in the box: late transcript finals no longer overwrite it. */
+  const [touched, setTouched] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(NARRATIVE_SECONDS);
   const secondsLeftRef = useRef(NARRATIVE_SECONDS);
   const [empty, setEmpty] = useState(false);
@@ -41,6 +43,22 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
     finishRef.current = finishListening;
   });
 
+  // The final of the last words can arrive just after "Bitirdim"; show it until the patient types.
+  const lateFinal = editing && !touched && !live ? stt.finalText : null;
+  const [seenFinal, setSeenFinal] = useState<string | null>(null);
+  if (lateFinal !== seenFinal) {
+    setSeenFinal(lateFinal);
+    if (lateFinal && lateFinal !== text) setText(lateFinal);
+  }
+
+  // Switching to "Yazılı" ends listening.
+  const switchedToTyped = mode !== "voice" && live;
+  useEffect(() => {
+    if (switchedToTyped) segments.current.push(sttStop().audio);
+  }, [switchedToTyped, sttStop]);
+  // Anything heard before the switch seeds the empty text box; it never replaces typing.
+  if (mode !== "voice" && !touched && !text && stt.finalText) setText(stt.finalText);
+
   // ~90 s budget: the countdown runs while listening and ends the recording at zero.
   useEffect(() => {
     if (stt.status !== "listening") return;
@@ -55,11 +73,13 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
   }, [stt.status]);
 
   const submit = () => {
+    // The text box wins whenever it is shown (typed mode, or the transcript being edited); the live
+    // transcript only when the patient sends straight from listening.
     let value = text;
     if (live) {
       const r = stt.stop();
       segments.current.push(r.audio);
-      value = r.text;
+      if (voice && !editing) value = r.text;
     }
     value = value.trim();
     if (!value) {
@@ -139,6 +159,7 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
             error={empty ? t.narrative.empty : undefined}
             onChange={(e) => {
               setText(e.target.value);
+              setTouched(true);
               setEmpty(false);
             }}
           />

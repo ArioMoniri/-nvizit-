@@ -1,0 +1,20 @@
+{
+  "department_names": { "kardiyoloji": "Cardiology", "dahiliye": "Internal medicine", "noroloji": "Neurology" },
+  "questions": {
+    "cp_radiation_arm": { "text_tr": "Does the pain spread to your arm, jaw or back?" },
+    "med_aspirin_dose": { "text_tr": "How many milligrams of aspirin did you take today?", "help_tr": "If you took none, write 0.", "unit": { "code": "mg", "text_tr": "milligrams" } },
+    "assoc_symptoms": {
+      "text_tr": "Which of these happen with the pain?",
+      "options": [
+        { "code": "sweat", "text_tr": "Sweating" },
+        { "code": "nausea", "text_tr": "Nausea" },
+        { "code": "palpitation", "text_tr": "Palpitations" },
+        { "code": "none", "text_tr": "None of these" }
+      ]
+    }
+  },
+  "red": {
+    "text": "Your situation may need attention right away. Please stay where you are. A health worker will be with you shortly.",
+    "text_tr": "Anlattığınız durum hemen ilgilenilmesi gereken bir durum olabilir. Lütfen yerinizden kalkmayın. Bir sağlık çalışanı birazdan yanınızda olacak."
+  }
+}

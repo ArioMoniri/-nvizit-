@@ -11,6 +11,8 @@ from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.i18n import RED_OPENING
+from onvizit_protocols.signoff import read_signoff_record, wording_status
 
 EXPECTED = {"kardiyoloji", "dahiliye", "noroloji", "gogus_hastaliklari", "ortopedi", "genel"}
 # Patient copy must not diagnose or prescribe.
@@ -127,8 +129,98 @@ def test_unknown_department_falls_back_to_genel(repo: PackRegistry) -> None:
     assert repo.resolve("uroloji") == "genel"
 
 
-def test_signoff_record_matches_shipped_packs(repo: PackRegistry) -> None:
-    """A pack edited after sign-off changes its hash; CI fails until SIGNOFF.md is re-signed."""
-    record = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
-    signed = dict(re.findall(r"\| `([a-z_]+)` \| `([0-9a-f]{64})` \|", record))
-    assert signed == {d.code: repo.pack_hash(d.code) for d in repo.departments()}
+def test_signoff_record_covers_shipped_packs(repo: PackRegistry) -> None:
+    """A pack edited after sign-off changes its hash; CI fails until SIGNOFF.md lists the new hash,
+    either as signed or as pending re-signoff (production refuses pending packs)."""
+    record = read_signoff_record(REPO_PACKS / "SIGNOFF.md")
+    status = wording_status({d.code: repo.pack_hash(d.code) for d in repo.departments()}, record)
+    assert "unsigned" not in status.values(), status
+    for code, hashes in record.pending.items():
+        assert not hashes & record.signed.get(code, frozenset()), f"{code}: a hash is both signed and pending"
+
+
+def test_pending_packs_have_a_wording_review_file(repo: PackRegistry) -> None:
+    record = read_signoff_record(REPO_PACKS / "SIGNOFF.md")
+    status = wording_status({d.code: repo.pack_hash(d.code) for d in repo.departments()}, record)
+    if "pending" in status.values():
+        review = REPO_PACKS.parents[1] / "docs" / "review" / "pack-wording-2026-12.md"
+        assert review.is_file()
+        assert "awaiting clinical re-signoff" in review.read_text(encoding="utf-8")
+
+
+# Translations under content/packs/i18n.
+
+TRANSLATED = ("en", "ar", "ru")
+# Same rules as the Turkish copy, per language: no diagnosis or treatment language, formal address.
+FORBIDDEN_I18N = {
+    "en": re.compile(r"\b(diagnos\w*|treatment|treat you|prescri\w*|you have (a |an )?\w+ disease)\b", re.I),
+    "ru": re.compile(r"(диагноз|лечени|рецепт|у вас \w+ болезнь)", re.I),
+    "ar": re.compile(r"(تشخيص|علاج|وصفة طبية|لديكم مرض)"),
+}
+INFORMAL_I18N = {
+    "en": re.compile(r"\b(hey|mate|buddy)\b", re.I),
+    "ru": re.compile(r"(?<![А-Яа-яЁё])(ты|тебя|тебе|тобой|твой|твоя|твоё|твои)(?![А-Яа-яЁё])", re.I),
+    "ar": re.compile(r"(أنتَ|أنتِ|لديكَ|لديكِ|عندكَ|عندكِ)"),
+}
+
+
+def localized_texts(repo: PackRegistry, lang: str) -> list[tuple[str, str]]:
+    out = []
+    for d in repo.departments():
+        loc = repo.localized(d.code, lang)
+        out += [(f"{lang}/{d.code}:{k}", c.text) for k, c in loc.clips.items()]
+        out += [(f"{lang}/{d.code}:triage:{k}", v) for k, v in loc.triage_texts.items()]
+        out += [(f"{lang}/{d.code}:label:{k}", v) for k, v in loc.labels.items()]
+    return out
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translation_is_complete_and_current(repo: PackRegistry, lang: str) -> None:
+    status = repo.language_status(lang)
+    assert status.complete, status.problems
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translations_are_unsigned_ai_drafts(lang: str) -> None:
+    """The shipped translations are AI drafts: no clinician signed them. Change this test in the PR
+    that adds a real sign-off."""
+    for path in sorted((REPO_PACKS / "i18n" / lang).glob("*.yaml")):
+        raw = path.read_text(encoding="utf-8")
+        doc = yaml.safe_load(raw)
+        assert doc["draft"] is True and doc["signoff"] is None, path
+        assert raw.startswith("# DRAFT machine translation"), path
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translated_copy_is_formal_and_free_of_diagnosis_language(repo: PackRegistry, lang: str) -> None:
+    for where, text in localized_texts(repo, lang):
+        assert not FORBIDDEN_I18N[lang].search(text), where
+        assert not INFORMAL_I18N[lang].search(text), where
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translated_one_question_per_screen(repo: PackRegistry, lang: str) -> None:
+    for where, text in localized_texts(repo, lang):
+        if ":option:" not in where:
+            assert text.count("?") + text.count("؟") <= 1, where
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translated_red_scripts_keep_the_fixed_safety_opening(repo: PackRegistry, lang: str) -> None:
+    for d in repo.departments():
+        pack, loc = repo.pack(d.code), repo.localized(d.code, lang)
+        for sid, turkish in pack.red_scripts.items():
+            has_opening = RED_OPENING["tr"] in turkish
+            assert has_opening == (RED_OPENING[lang] in loc.red_scripts[sid]), sid
+        assert loc.triage_texts["RED"].startswith(RED_OPENING[lang]), d.code
+
+
+@pytest.mark.parametrize("lang", TRANSLATED)
+def test_translated_text_has_no_numerals_and_language_keyed_clips(repo: PackRegistry, lang: str) -> None:
+    """P12 for translations: numbers are written in words; clip keys include the language."""
+    for where, text in localized_texts(repo, lang):
+        assert not re.search(r"[0-9٠-٩]", text), where
+    for d in repo.departments():
+        for clip in repo.localized(d.code, lang).clips.values():
+            assert clip.spoken == normalise_clip_text(clip.text, lang)
+            assert clip.sha256 == clip_sha256(clip.spoken, lang)

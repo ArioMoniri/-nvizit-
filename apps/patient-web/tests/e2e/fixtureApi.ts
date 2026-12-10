@@ -27,6 +27,25 @@ export interface Scenario {
   mode?: "voice" | "typed";
   /** Booth has research switched on (enables intake audio recording). */
   research?: boolean;
+  /** Session language of a resumed session (a started one takes the start-session body's). */
+  language?: Lang;
+  /** Languages `GET /booth/languages` lists; null answers 404 like an older api. */
+  languages?: Json[] | null;
+}
+
+export type Lang = "tr" | "en" | "ar" | "ru";
+
+export const ALL_LANGUAGES: Json[] = [
+  { code: "tr", name: "Türkçe", dir: "ltr", reviewed: true },
+  { code: "en", name: "English", dir: "ltr", reviewed: false },
+  { code: "ar", name: "العربية", dir: "rtl", reviewed: false },
+  { code: "ru", name: "Русский", dir: "ltr", reviewed: false },
+];
+
+interface Overlay {
+  department_names: Record<string, string>;
+  questions: Record<string, Json>;
+  red: Json;
 }
 
 export class FixtureApi {
@@ -35,15 +54,27 @@ export class FixtureApi {
   summary = load<Json>("summary.json");
   readonly calls: Recorded[] = [];
   private mode: "voice" | "typed";
+  language: Lang;
 
   constructor(private readonly scenario: Scenario = {}) {
     this.mode = scenario.mode ?? "typed";
+    this.language = scenario.language ?? "tr";
     this.phase = scenario.resumeAt ? "session" : "signed_out";
     this.current = scenario.resumeAt ?? "consent";
   }
 
+  /** The scripted state in the session language, the way the multi-language api serves it. */
   state(): Json {
-    return { ...load<Json>(`states/${this.current}.json`), mode: this.mode };
+    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language };
+    if (this.language === "tr") return s;
+    const o = load<Overlay>(`i18n/${this.language}.json`);
+    const dept = (d: unknown) => (d ? { ...(d as Json), names: { [this.language]: o.department_names[(d as Json).code as string] } } : d);
+    s.department = dept(s.department);
+    s.booked_department = dept(s.booked_department);
+    const q = s.question as Json | null;
+    if (q) s.question = { ...q, ...o.questions[q.item_id as string] };
+    if (s.red) s.red = { ...(s.red as Json), ...o.red };
+    return s;
   }
 
   posts(path: string): unknown[] {
@@ -85,10 +116,17 @@ export class FixtureApi {
       this.current = "consent";
       return this.json(route, { ok: true });
     }
+    if (path === "/api/v1/booth/languages") {
+      const list = this.scenario.languages === undefined ? ALL_LANGUAGES : this.scenario.languages;
+      if (!list) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      return this.json(route, list);
+    }
     if (path === "/api/v1/booth/sessions") {
+      const lang = (body as Json | null)?.language;
+      this.language = lang === "en" || lang === "ar" || lang === "ru" ? lang : "tr";
       this.phase = "session";
       this.current = "consent";
-      return this.json(route, load("start_session.json"), 201);
+      return this.json(route, { ...load<Json>("start_session.json"), state: this.state() }, 201);
     }
 
     const m = path.match(/^\/api\/v1\/sessions\/[^/]+\/(.+)$/);

@@ -56,11 +56,18 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 
 const boothCookieOf = (h: IncomingMessage["headers"]) => /(?:^|;\s*)__Host-onvizit_booth=([^;]+)/.exec(h.cookie ?? "")?.[1];
 
+/** What the api stand-in answers on its catalog routes: a body, or an HTTP status to fail with. */
+const catalog: { departments: unknown; languages: unknown } = { departments: [], languages: [] };
+
 /** services/api booth routes: issues `__Host-onvizit_booth` and requires it on /sessions/{id}/*. */
 function api(req: IncomingMessage, res: ServerResponse) {
   const path = req.url ?? "";
   apiSeen.push({ method: req.method ?? "", path, headers: req.headers });
   if (req.headers.authorization !== "Bearer booth-device-token") return send(res, 401, { error: { code: "unauthorized" } });
+  if (req.method === "GET" && (path === "/api/v1/booth/departments" || path === "/api/v1/booth/languages")) {
+    const body = path.endsWith("departments") ? catalog.departments : catalog.languages;
+    return typeof body === "number" ? send(res, body, { error: { code: "unavailable" } }) : send(res, 200, body);
+  }
   if (req.method === "POST" && path === "/api/v1/booth/sessions") {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
     // resume_until is relative to now: a fixed instant would expire the booth cookie once it passes.
@@ -124,7 +131,11 @@ afterAll(() => {
   apiServer.close();
   infServer.close();
 });
-beforeEach(() => {
+beforeEach(async () => {
+  (await import("@/server/catalog")).clearCatalogCache();
+  catalog.departments = [];
+  catalog.languages = [];
+  delete process.env.BOOTH_DEPARTMENTS;
   jar.clear();
   apiSeen.length = 0;
   infSeen.length = 0;
@@ -247,5 +258,44 @@ describe("finding 5: staff sign-in on a RED takeover records red/acknowledge", (
     const ok = await call();
     expect(ok.status).toBe(200);
     expect(apiSeen.at(-1)!.headers["x-staff-authorization"]).toBe("Bearer staff-jwt");
+  });
+});
+
+describe("catalog: departments and languages come from services/api", () => {
+  const cardio = { code: "kardiyoloji", name_tr: "Kardiyoloji", names: { en: "Cardiology" } };
+
+  it("/bff/context lists the api's departments (localized names kept) and caches them", async () => {
+    catalog.departments = [cardio];
+    process.env.BOOTH_DEPARTMENTS = JSON.stringify([{ code: "env", name_tr: "Env" }]);
+    const { GET } = await import("@/app/bff/context/route");
+    const first = await (await GET()).json();
+    expect(first.departments).toEqual([cardio]);
+    catalog.departments = [];
+    const second = await (await GET()).json();
+    expect(second.departments).toEqual([cardio]); // cached, the api was asked once
+    expect(apiSeen.filter((x) => x.path === "/api/v1/booth/departments")).toHaveLength(1);
+    expect(apiSeen[0]!.headers.authorization).toBe("Bearer booth-device-token");
+  });
+
+  it("falls back to BOOTH_DEPARTMENTS only when the api call fails", async () => {
+    catalog.departments = 503;
+    process.env.BOOTH_DEPARTMENTS = JSON.stringify([{ code: "dahiliye", name_tr: "Dahiliye" }]);
+    const { GET } = await import("@/app/bff/context/route");
+    expect((await (await GET()).json()).departments).toEqual([{ code: "dahiliye", name_tr: "Dahiliye" }]);
+  });
+
+  it("GET /api/v1/booth/languages needs staff or a patient session, and answers Turkish only on an older api", async () => {
+    const route = await import("@/app/api/v1/booth/languages/route");
+    expect((await route.GET()).status).toBe(401);
+    await signInStaff();
+    catalog.languages = 404;
+    expect(await (await route.GET()).json()).toEqual([{ code: "tr", name: "Türkçe", dir: "ltr", reviewed: true }]);
+    (await import("@/server/catalog")).clearCatalogCache();
+    const list = [
+      { code: "tr", name: "Türkçe", dir: "ltr", reviewed: true },
+      { code: "ar", name: "العربية", dir: "rtl", reviewed: false },
+    ];
+    catalog.languages = list;
+    expect(await (await route.GET()).json()).toEqual(list);
   });
 });

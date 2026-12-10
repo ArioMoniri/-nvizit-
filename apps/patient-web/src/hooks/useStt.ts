@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { api } from "@/lib/api";
 import { SttMessage } from "@/lib/schemas";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
@@ -48,10 +49,19 @@ function recordStream(stream: MediaStream): { stop: () => Promise<Blob | null> }
   }
 }
 
+/** After `stop`, how long the socket stays open for the final of the last words (server waits 3 s). */
+export const STT_DRAIN_MS = 3_500;
+/** Audio captured before the socket opens is kept (up to this many bytes, ~2 s) and sent on open. */
+const PREOPEN_MAX_BYTES = 64_000;
+
+const SttError = z.object({ type: z.literal("error"), code: z.string().optional() });
+
 /**
  * Live speech-to-text over `WS /sessions/{id}/stt`: 16 kHz PCM16 mono frames out,
  * partial/final transcripts in. Exposes a 0..1 input level for the VoiceOrb.
  * With `record` (voice_recording consent only) each start→stop segment is also recorded.
+ * `stop` releases the microphone at once and sends `{"type":"end"}`, so the server commits the last
+ * words; their final still arrives (and updates `finalText`) while the socket drains.
  */
 export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
   const record = !!opts.record;
@@ -63,8 +73,15 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
   const finals = useRef("");
   const teardown = useRef<(() => void) | null>(null);
   const recorder = useRef<{ stop: () => Promise<Blob | null> } | null>(null);
+  /** Bumped by stop/unmount: a start still waiting for the microphone must not go live after it. */
+  const generation = useRef(0);
+  const starting = useRef(false);
+  const draining = useRef(new Set<WebSocket>());
+  // Partial folded into the text at stop; its drained final replaces it rather than repeating it.
+  const provisional = useRef("");
 
   const stop = useCallback((): SttResult => {
+    generation.current += 1;
     // Stop the recorder before teardown releases the microphone tracks.
     const audio = recorder.current?.stop() ?? NO_AUDIO;
     recorder.current = null;
@@ -75,6 +92,7 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
     const pending = partial.trim();
     const text = [finals.current, pending].filter(Boolean).join(" ").trim();
     finals.current = text;
+    provisional.current = pending;
     setFinalText(text);
     setPartial("");
     return { text, sttRunId: runId.current, audio };
@@ -82,18 +100,29 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
 
   const reset = useCallback((text = "") => {
     finals.current = text;
+    provisional.current = "";
     setFinalText(text);
     setPartial("");
   }, []);
 
   const start = useCallback(async () => {
-    if (teardown.current) return;
+    if (teardown.current || starting.current) return;
+    starting.current = true;
+    provisional.current = "";
+    const gen = generation.current;
     setStatus("connecting");
     let stream: MediaStream;
     try {
       stream = await openMic();
     } catch {
-      setStatus("denied");
+      starting.current = false;
+      if (gen === generation.current) setStatus("denied");
+      return;
+    }
+    starting.current = false;
+    if (gen !== generation.current) {
+      // Stopped (or switched to typed) while the microphone was opening.
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     if (record) recorder.current = recordStream(stream);
@@ -104,6 +133,13 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
     } catch {
       ctx = new AudioCtx();
     }
+    // A context made without a recent tap starts suspended and would capture nothing: resume it now,
+    // and again on the next tap if the browser still says no.
+    const wake = () => {
+      if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    };
+    wake();
+    window.addEventListener("pointerdown", wake, true);
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
@@ -117,12 +153,25 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
 
     const ws = new WebSocket(api.sttUrl(sessionId, window.location.origin));
     ws.binaryType = "arraybuffer";
+    const preopen: ArrayBuffer[] = [];
+    let preopenBytes = 0;
     processor.onaudioprocess = (e) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(toPcm16(e.inputBuffer.getChannelData(0), ctx.sampleRate));
+      const frame = toPcm16(e.inputBuffer.getChannelData(0), ctx.sampleRate);
+      if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+      else if (ws.readyState === WebSocket.CONNECTING && preopenBytes + frame.byteLength <= PREOPEN_MAX_BYTES) {
+        preopen.push(frame);
+        preopenBytes += frame.byteLength;
+      }
     };
-    ws.onopen = () => setStatus("listening");
-    ws.onerror = () => setStatus("error");
+    ws.onopen = () => {
+      for (const f of preopen.splice(0)) ws.send(f);
+      if (teardown.current) setStatus("listening");
+    };
+    ws.onerror = () => {
+      if (teardown.current) setStatus("error");
+    };
     ws.onclose = (ev) => {
+      draining.current.delete(ws);
       if (!ev.wasClean && teardown.current) setStatus("error");
     };
     ws.onmessage = (ev) => {
@@ -133,11 +182,27 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
       } catch {
         return;
       }
+      // The relay reports an unusable STT lane in-band (e.g. upstream down): say so instead of listening to nothing.
+      if (SttError.safeParse(raw).success) {
+        if (teardown.current) {
+          recorder.current?.stop();
+          recorder.current = null;
+          teardown.current();
+          teardown.current = null;
+          setLevel(0);
+          setStatus("error");
+        }
+        return;
+      }
       const msg = SttMessage.safeParse(raw);
       if (!msg.success) return;
       runId.current = msg.data.stt_run_id;
       if (msg.data.type === "final") {
-        finals.current = [finals.current, msg.data.text.trim()].filter(Boolean).join(" ");
+        let base = finals.current;
+        const tail = provisional.current;
+        if (tail && base.endsWith(tail)) base = base.slice(0, -tail.length).trim();
+        provisional.current = "";
+        finals.current = [base, msg.data.text.trim()].filter(Boolean).join(" ");
         setFinalText(finals.current);
         setPartial("");
       } else {
@@ -159,27 +224,41 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
 
     teardown.current = () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener("pointerdown", wake, true);
       processor.onaudioprocess = null;
+      stream.getTracks().forEach((track) => track.stop());
+      void ctx.close();
       try {
-        if (ws.readyState === WebSocket.OPEN) ws.close(1000);
-        else ws.close();
+        if (ws.readyState === WebSocket.OPEN) {
+          // Commit the last words; the server closes the socket after their final.
+          ws.send(JSON.stringify({ type: "end" }));
+          draining.current.add(ws);
+          window.setTimeout(() => {
+            if (ws.readyState !== WebSocket.CLOSED) ws.close(1000);
+          }, STT_DRAIN_MS);
+        } else ws.close();
       } catch {
         // socket already closed
       }
-      stream.getTracks().forEach((tr) => tr.stop());
-      void ctx.close();
     };
   }, [sessionId, record]);
 
-  // Unmount: release the mic; a segment never submitted is dropped, not uploaded.
-  useEffect(
-    () => () => {
+  // Unmount: release the mic and any draining socket; a segment never submitted is dropped, not uploaded.
+  useEffect(() => {
+    const sockets = draining.current;
+    return () => {
+      generation.current += 1;
       void recorder.current?.stop();
       recorder.current = null;
       teardown.current?.();
-    },
-    [],
-  );
+      teardown.current = null;
+      for (const ws of sockets) {
+        ws.onmessage = null;
+        ws.close(1000);
+      }
+      sockets.clear();
+    };
+  }, []);
 
   const text = [finalText, partial].filter(Boolean).join(" ");
   return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId };

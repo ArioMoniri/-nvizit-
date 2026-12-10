@@ -1,0 +1,41 @@
+# DRAFT machine translation (ru) of genel.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel
+language: ru
+source_sha256: 79960e2a6dbc03851b416fada117514acc212314d76d88bf4f878af15a2061d7
+draft: true
+signoff: null
+department_name: Общий приём
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_general_symptoms: Общие жалобы
+items:
+  self_harm_thoughts:
+    label: Мысли о причинении себе вреда
+    text: Мы задаём этот вопрос всем. В последнее время у Вас были мысли причинить себе вред или покончить с жизнью?
+    help: Ваш ответ увидит только медицинская команда, которая будет Вами заниматься. Если хотите, можете поговорить об этом с сотрудником лично.
+    clarify: В последнее время Вы думали о том, чтобы лишить себя жизни или навредить себе?
+  fever:
+    label: Температура
+    text: Есть ли у Вас температура, или была ли она в последние дни?
+  general_symptoms:
+    label: Общие жалобы
+    text: Что из этого у Вас есть? Можно выбрать несколько вариантов.
+    options:
+      fatigue: Слабость
+      weight_change: Изменение веса без причины
+      sleep: Проблемы со сном
+      appetite: Изменение аппетита
+      none: Ничего из этого
+  chronic_illness:
+    label: Известное хроническое заболевание
+    text: Есть ли у Вас давняя проблема со здоровьем, о которой Вам раньше говорил врач?
+  previous_surgery:
+    label: Перенесённые операции
+    text: Вам раньше делали операцию?
+red_scripts:
+  s_red_self_harm: Спасибо, что поделились с нами. Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдёт человек, который поможет. Вы не одни.

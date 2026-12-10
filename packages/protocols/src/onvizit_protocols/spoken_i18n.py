@@ -59,7 +59,7 @@ _RU_TENS = ["", "", "двадцать", "тридцать", "сорок", "пя�
 _RU_TENS.append("девяносто")
 _RU_HUNDREDS = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот"]
 _RU_HUNDREDS.append("девятьсот")
-# (one, few, many, feminine)
+# Scale words per Russian plural form, and whether the scale noun is feminine.
 _RU_SCALES = [
     ("", "", "", False),
     ("тысяча", "тысячи", "тысяч", True),

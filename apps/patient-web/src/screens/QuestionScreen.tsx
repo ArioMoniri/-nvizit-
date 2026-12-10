@@ -75,7 +75,13 @@ function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, 
   const [chosen, setChosen] = useState<string | null>(null);
   const clipStarted = useRef(false);
   const { play } = clip;
-  const { start: sttStart } = stt;
+  const { start: sttStart, stop: sttStop } = stt;
+  const listening = stt.status === "listening" || stt.status === "connecting";
+
+  // Switching to "Yazılı" ends listening at once.
+  useEffect(() => {
+    if (!voice && listening) sttStop();
+  }, [voice, listening, sttStop]);
 
   // Voice mode: play the scripted clip, then listen for the answer.
   useEffect(() => {
@@ -149,7 +155,7 @@ function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, 
               </>
             ) : (
               <span className="pw-meta" aria-live="polite">
-                {stt.status === "denied" ? t.narrative.micDenied : t.question.voiceHint}
+                {stt.status === "denied" ? t.narrative.micDenied : stt.status === "error" ? t.narrative.sttFailed : t.question.voiceHint}
               </span>
             )}
           </div>

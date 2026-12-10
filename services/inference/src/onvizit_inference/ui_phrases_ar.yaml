@@ -1,0 +1,53 @@
+# DRAFT machine translation of ui_phrases_tr.yaml. Not reviewed by a native-speaking clinician: do not
+# set signoff until one has. source_sha256 is the hash of the Turkish phrases this was translated from.
+language: ar
+draft: true
+signoff: null
+source_sha256: "03b04cf5c358607d459de70a2ea989cf60a888e8df54176b70297113ebc2d194"
+phrases:
+  - id: greeting
+    text: "مرحبًا، أهلًا وسهلًا بكم."
+  - id: onboarding
+    text: "سأطرح عليكم بعض الأسئلة عن سبب قدومكم اليوم. يمكنكم قول إجاباتكم أو كتابتها."
+  - id: onboarding_pace
+    text: "خذوا وقتكم. إذا لم تفهموا سؤالًا، يمكنكم الاستماع إليه مرة أخرى."
+  - id: narrative_prompt
+    text: "هل يمكنكم أن تخبرونا باختصار وبكلماتكم ما الذي جاء بكم اليوم؟"
+  - id: ack_understood
+    text: "فهمت، شكرًا لكم."
+  - id: ack_alright
+    text: "حسنًا، شكرًا لكم."
+  - id: ack_noted
+    text: "حسنًا، تم تسجيل ذلك."
+  - id: transition_questions
+    text: "الآن سأطرح عليكم بعض الأسئلة القصيرة."
+  - id: closing
+    text: "هذه كل أسئلتي، شكرًا لكم. الآن لنراجع معًا باختصار ما أخبرتمونا به."
+  - id: welcome
+    text: "أهلًا بكم. سنطرح عليكم بعض الأسئلة قبل الفحص."
+  - id: push_to_talk
+    text: "للتحدث، اضغطوا على الزر وقولوا إجابتكم."
+  - id: not_heard
+    text: "لم أسمعكم جيدًا. هل يمكنكم تكرار ذلك من فضلكم؟"
+  - id: confirm_transcript
+    text: "ترون ما قلتموه على الشاشة. إذا كان صحيحًا، يُرجى التأكيد."
+  - id: type_instead
+    text: "إذا أردتم، يمكنكم أيضًا كتابة إجابتكم."
+  - id: dont_know
+    text: "إذا لم تعرفوا الإجابة، يمكنكم قول لا أعرف."
+  - id: answers_saved
+    text: "شكرًا لكم. لقد حفظنا إجاباتكم."
+  - id: review_intro
+    text: "الآن سنراجع معًا المعلومات التي قدمتموها."
+  - id: review_check
+    text: "يُرجى التحقق من صحة هذه المعلومات."
+  - id: read_aloud
+    text: "يُرجى قراءة الملخص بصوت عالٍ."
+  - id: sign
+    text: "يُرجى التوقيع على الشاشة."
+  - id: done
+    text: "انتهيتم. يُرجى التوجه إلى منطقة الانتظار."
+  - id: fatigue
+    text: "إذا شعرتم بالتعب، يمكنكم أخذ استراحة أو الإنهاء."
+  - id: few_more
+    text: "بقيت بعض الأسئلة المهمة."

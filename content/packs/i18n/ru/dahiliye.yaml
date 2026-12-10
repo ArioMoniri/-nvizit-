@@ -1,0 +1,70 @@
+# DRAFT machine translation (ru) of dahiliye.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dahiliye
+language: ru
+source_sha256: f68cd7c6aa8a5bc7aea2a764c0712006178ee0afe74531724fad26bd9dd2d502
+draft: true
+signoff: null
+department_name: Терапия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_digestive: Жалобы со стороны желудка и кишечника
+  g_chronic: Прежние проблемы со здоровьем
+modules:
+  fever: Температура
+  abdominal: Боль в животе
+items:
+  blood_vomit_stool:
+    label: Кровь в рвоте или стуле
+    text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
+    clarify: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный стул?
+  fever_present:
+    label: Температура
+    text: Есть ли у Вас температура, или была ли она в последние дни?
+  fever_max:
+    label: Самая высокая температура
+    text: Если Вы измеряли, какой была самая высокая температура?
+    unit: градусов
+  fever_days:
+    label: Сколько длится температура
+    text: Сколько дней у Вас держится температура?
+    unit: дней
+  abdominal_pain:
+    label: Боль в животе
+    text: Есть ли у Вас боль в животе?
+  abd_sudden_severe:
+    label: Внезапная и очень сильная боль в животе
+    text: Боль в животе началась внезапно и она очень сильная?
+  digestive_symptoms:
+    label: Жалобы со стороны желудка и кишечника
+    text: Что из этого у Вас есть? Можно выбрать несколько вариантов.
+    options:
+      nausea: Тошнота
+      vomiting: Рвота
+      diarrhoea: Понос
+      constipation: Запор
+      none: Ничего из этого
+  weight_loss:
+    label: Потеря веса без причины
+    text: За последние несколько месяцев Вы похудели, не стараясь этого?
+  fatigue:
+    label: Слабость
+    text: В последнее время Вы чувствуете себя более уставшим, чем обычно?
+  urination_change:
+    label: Изменения при мочеиспускании
+    text: Бывает ли жжение при мочеиспускании или Вы очень часто ходите в туалет?
+  chronic_conditions:
+    label: Прежние проблемы со здоровьем
+    text: О чём из этого Вам уже говорили раньше? Можно выбрать несколько вариантов.
+    options:
+      diabetes: Сахарный диабет
+      hypertension: Повышенное давление
+      kidney: Болезнь почек
+      liver: Болезнь печени
+      none: Ничего из этого
+red_scripts:
+  s_red_internal: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

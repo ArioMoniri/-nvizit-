@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import type { BoothContext } from "@/lib/schemas";
@@ -45,8 +45,11 @@ class FakeRecorder {
 }
 
 class FakeSocket {
+  static CONNECTING = 0;
   static OPEN = 1;
+  static CLOSED = 3;
   readyState = 0;
+  sent: unknown[] = [];
   binaryType = "";
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -59,7 +62,9 @@ class FakeSocket {
       this.onopen?.();
     });
   }
-  send() {}
+  send(data: unknown) {
+    this.sent.push(data);
+  }
   close() {
     this.readyState = 3;
   }
@@ -205,6 +210,60 @@ describe("intake recording", () => {
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(2));
     expect(intakePosts(calls)).toHaveLength(1);
     expect(recorders.length).toBeGreaterThan(1); // it did record, but nothing was spoken
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+});
+
+describe("voice ⇄ typed and the STT socket", () => {
+  it("narrative: switching to Yazılı while listening stops the microphone, and the typed text is sent", async () => {
+    const voice = await narrative(true);
+    const typed = { ...voice, mode: "typed" };
+    const calls = mockApi(voice, { next: typed });
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    await screen.findByRole("button", { name: "Bitirdim" });
+    await userEvent.click(screen.getByRole("radio", { name: "Yazılı" }));
+    await waitFor(() => expect(tracks[0]!.stop).toHaveBeenCalled());
+    await userEvent.type(await screen.findByLabelText("Durumunuzu yazın"), "basim agriyo");
+    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true));
+    const post = calls.find((c) => c.url.endsWith("/narrative"))!;
+    expect(JSON.parse(post.body as string)).toEqual({ text: "basim agriyo", source: "typed", stt_run_id: null });
+    expect(screen.queryByText("Lütfen birkaç kelime ile anlatın.")).toBeNull();
+  });
+
+  it("stop asks the server to commit the last words, and their late final still reaches the text box", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0]!.say("Başım");
+    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
+    expect(sockets[0]!.sent).toContainEqual(JSON.stringify({ type: "end" }));
+    act(() => sockets[0]!.say("ağrıyor"));
+    expect(await screen.findByLabelText("Söyledikleriniz")).toHaveValue("Başım ağrıyor");
+  });
+
+  it("a partial pending at stop is replaced by its late final, not repeated", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ type: "partial", text: "Başım ağrıyor", words: [], stt_run_id: "r" }) }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
+    act(() => sockets[0]!.say("Başım ağrıyor iki gündür"));
+    expect(await screen.findByLabelText("Söyledikleriniz")).toHaveValue("Başım ağrıyor iki gündür");
+  });
+
+  it("an STT error message ends listening and says so", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    await screen.findByRole("button", { name: "Bitirdim" });
+    act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ type: "error", code: "no_api_key", stt_run_id: "r" }) }));
+    expect(await screen.findByText("Ses bağlantısı kesildi. Yazarak devam edebilirsiniz.")).toBeInTheDocument();
     expect(tracks[0]!.stop).toHaveBeenCalled();
   });
 });
