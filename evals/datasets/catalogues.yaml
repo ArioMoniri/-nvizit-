@@ -65,7 +65,7 @@ genel:
   - {item_id: main_complaint, label_tr: Ana şikâyet, kind: free_text}
   - {item_id: complaint_duration_days, label_tr: Şikâyetin süresi, kind: number, unit: {code: day, text_tr: gün}}
   - {item_id: fever, label_tr: Ateş, kind: yes_no}
-  - {item_id: pain, label_tr: Ağrı, kind: yes_no}
+  - {item_id: pain, label_tr: Ağrı, label_texts: [Pain, hurt, ألم, يؤلم, Боль, болит], kind: yes_no}
   - {item_id: pain_severity, label_tr: Ağrının şiddeti (0-10), kind: scale}
   - {item_id: allergies, label_tr: Alerji, kind: yes_no}
   - {item_id: allergy_details, label_tr: Alerji ayrıntısı, kind: free_text}

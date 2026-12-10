@@ -59,3 +59,16 @@ def test_score_extraction_and_ranker():
     r = score_ranker([(("a",), "a", 10.0), (("a",), "b", 20.0), (("a",), None, 900.0)])
     assert r["accuracy"] == 0.3333 and r["invalid_or_timeout_rate"] == 0.3333
     assert score_ranker([])["accuracy"] == 0.0
+
+
+def test_ranker_informative_rate_keeps_top1_and_counts_the_wider_set():
+    rows = [
+        (("a",), "a", 1.0, ("a", "b")),
+        (("a",), "b", 1.0, ("a", "b")),
+        (("a",), "c", 1.0, ("a", "b")),
+        (("a",), None, 1.0, ("a", "b")),
+    ]
+    r = score_ranker(rows)
+    assert r["accuracy"] == 0.25 and r["informative_rate"] == 0.5
+    # Without an informative set it equals top-1.
+    assert score_ranker([(("a",), "a", 1.0), (("a",), "b", 1.0)])["informative_rate"] == 0.5

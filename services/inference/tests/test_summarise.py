@@ -110,3 +110,73 @@ def test_template_summary_is_built_only_from_facts():
         validate_sentences([{"item_ids": ["chest_pain"], "text": "Göğüs ağrısı: Var, 2 gündür."}], facts())
         == []
     )
+
+
+# Live eval 2026-12-10: two correct LLM readbacks that the validator rejected (template shown instead).
+SUM_01 = [
+    SummaryFact(item_id="chest_pain", label_tr="Göğüs ağrısı", value_tr="Var"),
+    SummaryFact(item_id="chest_pain_duration_days", label_tr="Göğüs ağrısının süresi", value_tr="2 gün"),
+    SummaryFact(item_id="dyspnea", label_tr="Nefes darlığı", value_tr="Hayır"),
+]
+SUM_07 = [
+    SummaryFact(item_id="main_complaint", label_tr="Ana şikâyet", value_tr="boğaz ağrısı"),
+    SummaryFact(item_id="complaint_duration_days", label_tr="Şikâyetin süresi", value_tr="3 gün"),
+    SummaryFact(item_id="fever", label_tr="Ateş", value_tr="Bilmiyorum"),
+]
+COUGH_21 = [SummaryFact(item_id="c", label_tr="Öksürüğün süresi", value_tr="21 gün")]
+
+
+def test_number_words_ground_against_digits_sum_01():
+    out = [
+        {
+            "item_ids": ["chest_pain", "chest_pain_duration_days"],
+            "text": "Göğüs ağrınız var ve bu ağrı iki gündür devam ediyor.",
+        },
+        {"item_ids": ["dyspnea"], "text": "Nefes darlığınız olmadığını söylediniz."},
+    ]
+    assert validate_sentences(out, SUM_01) == []
+
+
+def test_term_stems_ground_against_the_whole_summary_sum_07():
+    out = [
+        {"item_ids": ["main_complaint"], "text": "Boğaz ağrınız var."},
+        {"item_ids": ["complaint_duration_days"], "text": "Ağrınız 3 gündür."},
+        {"item_ids": ["fever"], "text": "Ateşiniz olduğunu bilmiyorsunuz."},
+    ]
+    assert validate_sentences(out, SUM_07) == []
+
+
+@pytest.mark.parametrize(
+    ("facts_", "sentence", "ok"),
+    [
+        # digits in the facts, words in the sentence, and the reverse
+        (SUM_01, {"item_ids": ["chest_pain_duration_days"], "text": "Ağrınız iki gündür sürüyor."}, True),
+        (
+            [SummaryFact(item_id="d", label_tr="Süre", value_tr="iki gün")],
+            {"item_ids": ["d"], "text": "2 gündür."},
+            True,
+        ),
+        (
+            [SummaryFact(item_id="t", label_tr="En yüksek ateş", value_tr="38,5 derece")],
+            {"item_ids": ["t"], "text": "Ateşiniz en çok otuz sekiz buçuk derece olmuş."},
+            True,
+        ),
+        (COUGH_21, {"item_ids": ["c"], "text": "Öksürüğünüz yirmi bir gündür var."}, True),
+        # strict: a different number, part of a compound, or a number only in another fact
+        (SUM_01, {"item_ids": ["chest_pain_duration_days"], "text": "Ağrınız üç gündür sürüyor."}, False),
+        (SUM_01, {"item_ids": ["chest_pain_duration_days"], "text": "Ağrınız 3 gündür sürüyor."}, False),
+        (COUGH_21, {"item_ids": ["c"], "text": "Öksürüğünüz yirmi gündür var."}, False),
+        (SUM_07, {"item_ids": ["main_complaint"], "text": "Boğaz ağrınız üç gündür var."}, False),
+        (SUM_07, {"item_ids": ["main_complaint"], "text": "Boğaz ağrınız 3 gündür var."}, False),
+    ],
+)
+def test_number_grounding_is_value_based_and_per_sentence(facts_, sentence, ok):
+    violations = validate_sentences([sentence], facts_)
+    assert (violations == []) is ok, violations
+    if not ok:
+        assert set(violations) == {"ungrounded_number"}
+
+
+def test_term_stems_still_need_some_fact_of_the_summary():
+    out = [{"item_ids": ["fever"], "text": "Öksürüğünüz olup olmadığını bilmiyorsunuz."}]
+    assert validate_sentences(out, SUM_07) == ["ungrounded_term"]
