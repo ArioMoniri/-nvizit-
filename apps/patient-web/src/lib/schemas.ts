@@ -30,6 +30,9 @@ export const Question = z.object({
   tier: z.enum(["T0", "T1", "T2"]),
   clip_url: z.string().nullable().optional().default(null),
   group_id: z.string().nullable().optional().default(null),
+  /** Plausible range for number questions (engine question dict); null when the item has none. */
+  min: z.number().nullable().optional().default(null),
+  max: z.number().nullable().optional().default(null),
 });
 export type Question = z.infer<typeof Question>;
 

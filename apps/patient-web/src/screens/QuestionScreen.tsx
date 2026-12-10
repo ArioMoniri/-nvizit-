@@ -247,9 +247,19 @@ function Answers({ q, busy, submit, suggestion, spoken, chosen }: { q: Question;
   }
 }
 
+/** Option codes that mean "none of these": exclusive with every other option. */
+const NONE_CODES = new Set(["none"]);
+
+/** Toggles `code`; picking "Hiçbiri" clears the others and picking any other option clears "Hiçbiri". */
+export function toggleMulti(picked: string[], code: string): string[] {
+  if (picked.includes(code)) return picked.filter((x) => x !== code);
+  if (NONE_CODES.has(code)) return [code];
+  return [...picked.filter((x) => !NONE_CODES.has(x)), code];
+}
+
 function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boolean; submit: Submit; unknownBtn: React.ReactNode }) {
   const [picked, setPicked] = useState<string[]>([]);
-  const toggle = (c: string) => setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
+  const toggle = (c: string) => setPicked((p) => toggleMulti(p, c));
   const labels = q.options.filter((o) => picked.includes(o.code)).map((o) => o.text_tr);
   return (
     <div className="pw-stack">
@@ -262,7 +272,7 @@ function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boole
         ))}
         {unknownBtn}
       </div>
-      <div className="pw-actions">
+      <div className="pw-actions pw-actionbar">
         <Button variant="primary" size="booth" disabled={picked.length === 0} loading={busy} onClick={() => submit(picked, labels.join(", "))}>
           {tr.question.done}
         </Button>
@@ -273,15 +283,22 @@ function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boole
 
 function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; busy: boolean; submit: Submit; spoken: string; unknownBtn: React.ReactNode }) {
   const [value, setValue] = useState<number | null>(null);
+  const [fieldValid, setFieldValid] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const heard = spokenNumber(spoken);
   const [prevHeard, setPrevHeard] = useState<string | null>(null);
   if (heard !== prevHeard) {
     setPrevHeard(heard);
-    if (heard) setValue(parseDecimal(heard));
+    if (heard) {
+      setValue(parseDecimal(heard));
+      setFieldValid(true);
+    }
   }
   const unit = q.unit?.text_tr ?? "";
-  const valid = value != null && Number.isFinite(value);
+  const min = q.min ?? undefined;
+  const max = q.max ?? undefined;
+  const inRange = value != null && (min === undefined || value >= min) && (max === undefined || value <= max);
+  const valid = fieldValid && value != null && Number.isFinite(value) && inRange;
   const shown = valid ? `${fmtNumber(value)}${unit ? `\u00a0${unit}` : ""}` : "";
 
   if (confirming && valid) {
@@ -306,8 +323,8 @@ function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; bu
   }
   return (
     <div className="pw-stack">
-      <NumberUnitField size="lg" label={tr.question.numberLabel} value={value} onChange={setValue} unit={unit} digits={3} />
-      <div className="pw-answers pw-answers--2">
+      <NumberUnitField size="lg" label={tr.question.numberLabel} value={value} onChange={setValue} onValidityChange={setFieldValid} unit={unit} digits={3} min={min} max={max} />
+      <div className="pw-answers pw-answers--2 pw-actionbar">
         {unknownBtn}
         <Button variant="primary" size="booth" disabled={!valid || busy} onClick={() => setConfirming(true)}>
           {tr.common.continue}

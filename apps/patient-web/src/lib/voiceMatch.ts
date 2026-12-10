@@ -1,3 +1,4 @@
+import { parseClinicalInput } from "@onvizit/ui";
 import type { Question, YesNoValue } from "./schemas";
 
 /** Turkish-aware normalisation for matching a spoken answer to on-screen choices. */
@@ -39,16 +40,16 @@ export function matchSpoken(q: Question, spoken: string): string | null {
   return null;
 }
 
-/** First number in a transcript ("2,5" or "2.5"), as a string for the number field. */
+/** First number in a transcript ("2,5", "1.000", "1.200,5"), as a string for the number field. */
 export function spokenNumber(spoken: string): string | null {
-  const m = spoken.match(/\d+(?:[.,]\d+)?/);
+  const m = spoken.match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?/);
   return m ? m[0] : null;
 }
 
+/** tr-TR reading (comma decimal, dot thousands); null when empty, invalid or ambiguous ("2.5"). */
 export function parseDecimal(s: string): number | null {
-  if (!s.trim()) return null;
-  const n = Number(s.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+  const r = parseClinicalInput(s);
+  return r.kind === "ok" ? r.value : null;
 }
 
 export function fmtNumber(n: number): string {
