@@ -168,6 +168,21 @@
         "basic"
       ],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "onvizit-api-admin",
+      "name": "Önvizit API — WebAuthn credential lookup",
+      "description": "Service account the API uses to resolve the WebAuthn credential behind an ops token (four-eyes). Read-only.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_OPS_ADMIN_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false
     }
   ],
   "authenticationFlows": [
@@ -351,6 +366,19 @@
       "config": {
         "default.reference.value": "hwk",
         "default.reference.maxAge": "28800"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-onvizit-api-admin",
+      "enabled": true,
+      "serviceAccountClientId": "onvizit-api-admin",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "view-events"
+        ]
       }
     }
   ]

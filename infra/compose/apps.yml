@@ -64,6 +64,8 @@ services:
       ONVIZIT_OIDC_BOOTH_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/booth
       ONVIZIT_OIDC_OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
       ONVIZIT_OIDC_AUDIENCE: onvizit-api
+      ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID: onvizit-api-admin
+      ONVIZIT_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
       ONVIZIT_COOKIE_SECURE: ${ONVIZIT_COOKIE_SECURE:-true}
       ONVIZIT_RESEARCH_ENABLED: "false"
       # Consumed by the shim, then removed from the environment.

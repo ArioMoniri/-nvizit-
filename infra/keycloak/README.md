@@ -71,3 +71,7 @@ on the single-box AWS pod, as the systemd timer installed by `infra/aws/pod-user
 
 The staff realm follows the hospital's HR leaver process instead; the same script can be pointed
 at them with `INACTIVITY_REALM`.
+
+### API service account (`ops` realm)
+
+`onvizit-api-admin` is a confidential, service-account-only client with `realm-management` roles `view-users` and `view-events`. The API uses it for four-eyes: it reads the `LOGIN` event matching the token's `sid` to find which WebAuthn credential signed in, falling back to the user's only WebAuthn key. The secret is `KC_OPS_ADMIN_CLIENT_SECRET` in compose and `onvizit/k8s/api#keycloak_admin_client_secret` in OpenBao.
