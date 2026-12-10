@@ -22,7 +22,11 @@ ADMIN_DSN = os.environ.get("ONVIZIT_TEST_PG", "postgresql://postgres:onvizit_tes
 TEMPLATE = f"onvizit_tmpl_{os.getpid()}"
 KEK = base64.b64encode(b"k" * 32).decode()
 SIGNING_SEED = base64.b64encode(b"s" * 32).decode()
-INTERNAL_TOKEN = "internal-test-token"
+METRICS_TOKEN = "metrics-test-token"
+INFERENCE_TOKEN = "inference-test-token"
+WEB_TOKEN = "patient-web-test-token"
+INTERNAL_TOKENS = f"metrics={METRICS_TOKEN},inference={INFERENCE_TOKEN},patient-web={WEB_TOKEN}"
+INTERNAL_TOKEN = METRICS_TOKEN  # ops role: what services/metrics presents
 
 
 def _dsn(db: str) -> str:
@@ -87,7 +91,7 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         local_signing_key_b64=SIGNING_SEED,
         storage_backend="filesystem",
         storage_root=str(tmp_path / "objects"),
-        internal_token=INTERNAL_TOKEN,
+        internal_tokens=INTERNAL_TOKENS,
         inference_url="http://inference.test",
         inference_token="inf",
         oidc_booth_issuer=f"{ISSUER_BASE}/booth",
@@ -146,7 +150,7 @@ class DrainingTransport(httpx.ASGITransport):
             "POST",
             "https://testserver/internal/medlog",
             json=record,
-            headers={"Authorization": f"Bearer {INTERNAL_TOKEN}"},
+            headers={"Authorization": f"Bearer {INFERENCE_TOKEN}"},
         )
         resp = await super().handle_async_request(req)
         await resp.aread()
@@ -180,3 +184,4 @@ def ops_headers(
 
 
 INTERNAL = {"X-Internal-Token": INTERNAL_TOKEN}
+INFERENCE = {"X-Internal-Token": INFERENCE_TOKEN}

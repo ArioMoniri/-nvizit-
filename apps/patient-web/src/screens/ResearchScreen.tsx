@@ -70,7 +70,7 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
         <p className="pw-readback-text">{tr.research.passage}</p>
       </Card>
       <Checkbox checked={agree} onChange={(e) => setAgree(e.target.checked)} label={tr.research.consent} />
-      {error ? <InlineError title={tr.common.errorGeneric} reason={error} /> : null}
+      {error ? <InlineError title={error} /> : null}
       <div className="pw-actions">
         <Button variant="ghost" size="lg" loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {tr.research.decline}

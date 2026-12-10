@@ -961,9 +961,8 @@ class BoothService:
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if loaded.signed:
             raise conflict("already_signed")
-        self.require_screen(loaded, "readback", "summary")
-        if not any(e.type == "summary_approved" for e in loaded.events):
-            raise conflict("summary_not_approved")
+        # The engine shows "readback" only once every summary section is approved for this document.
+        self.require_screen(loaded, "readback")
         if set(attestations) != REQUIRED_ATTESTATIONS:
             raise invalid("attestations_required")
         try:

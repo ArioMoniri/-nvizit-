@@ -129,6 +129,7 @@ textarea,
 .pw-meta {
   margin: 0;
   font: var(--t-meta);
+  font-size: var(--pw-fs-min);
   color: var(--c-text-3);
   text-transform: none;
 }
@@ -359,7 +360,7 @@ textarea,
 }
 .pw-checklist__label {
   font: var(--t-meta);
-  font-size: 15px;
+  font-size: var(--pw-fs-min);
   color: var(--c-text-3);
 }
 .pw-checklist__value {
@@ -368,6 +369,7 @@ textarea,
 }
 .pw-checklist__state {
   font: var(--t-meta);
+  font-size: var(--pw-fs-min);
   color: var(--c-orange-fg);
 }
 .pw-checklist > li.is-reject .pw-checklist__value {
@@ -447,7 +449,7 @@ textarea,
 .pw-summary-item__label {
   grid-area: label;
   font: var(--t-meta);
-  font-size: 15px;
+  font-size: var(--pw-fs-min);
   color: var(--c-text-3);
 }
 .pw-summary-item__value,
@@ -480,6 +482,7 @@ textarea,
 }
 .pw-dl dt {
   font: var(--t-meta);
+  font-size: var(--pw-fs-min);
   color: var(--c-text-3);
 }
 .pw-dl dd {
@@ -553,7 +556,8 @@ textarea,
 .pw-toast {
   position: fixed;
   left: 50%;
-  bottom: var(--s-6);
+  /* Above the sticky action bar, so the retry never hides the primary action. */
+  bottom: calc(var(--hit-booth) + var(--s-10));
   transform: translateX(-50%);
   width: min(760px, 92vw);
   z-index: 20;
@@ -645,7 +649,7 @@ textarea,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 700 15px/1.3 var(--font-sans);
+  font: 700 var(--pw-fs-min)/1.3 var(--font-sans);
   color: var(--accent-fg);
   text-transform: none;
 }
@@ -731,7 +735,7 @@ textarea,
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 800 17px/1 var(--font-sans);
+  font: 800 var(--pw-fs-min)/1 var(--font-sans);
   background: var(--seg-bg, var(--c-blue-bg));
   color: var(--seg-fg, var(--c-blue-fg));
 }
@@ -824,7 +828,7 @@ textarea,
 }
 .pw-callbar__time {
   margin: 0;
-  font: 600 16px/1.3 var(--font-sans);
+  font: 600 var(--pw-fs-min)/1.3 var(--font-sans);
   color: var(--c-text-2);
 }
 .pw-legend {
@@ -833,7 +837,7 @@ textarea,
   padding: 0;
   display: flex;
   gap: var(--s-4);
-  font: 600 15px/1.3 var(--font-sans);
+  font: 600 var(--pw-fs-min)/1.3 var(--font-sans);
   color: var(--c-text-2);
 }
 .pw-legend li {
@@ -899,20 +903,23 @@ textarea,
   gap: 0;
 }
 
-/* Milestone moment */
+/* Milestone moment: a one-line pill in the header row (between the brand and the controls),
+   so it never covers a screen title. The body line is for screen readers only. */
 .pw-milestone-slot {
   position: fixed;
-  top: 88px;
+  top: var(--s-3);
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
+  max-width: calc(100vw - 2 * 360px);
   pointer-events: none;
 }
 .pw-milestone {
   display: flex;
   align-items: center;
-  gap: var(--s-4);
-  padding: var(--s-4) var(--s-6) var(--s-4) var(--s-4);
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-5) var(--s-2) var(--s-2);
+  white-space: nowrap;
   border-radius: var(--r-pill);
   background: var(--c-surface);
   border: 1px solid var(--c-hairline);
@@ -927,8 +934,11 @@ textarea,
   color: var(--c-text);
 }
 .pw-milestone__body {
-  font: 500 16px/1.35 var(--font-sans);
-  color: var(--c-text-2);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 @keyframes pw-milestone {
   0% {
@@ -1016,7 +1026,7 @@ textarea,
   gap: var(--s-6);
 }
 .pw-call__timer {
-  font: 700 17px/1 var(--font-sans);
+  font: 700 var(--pw-fs-min)/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--c-text-2);
 }
@@ -1128,7 +1138,7 @@ textarea,
   gap: var(--s-1);
 }
 .pw-bubble--compact .ov-bubble__body {
-  font: 500 16px/1.4 var(--font-sans);
+  font: 500 var(--pw-fs-min)/1.4 var(--font-sans);
   padding: var(--s-2) var(--s-4);
   box-shadow: none;
 }
@@ -1239,6 +1249,7 @@ textarea,
 }
 .pw-voicebar__hint {
   font: var(--t-meta);
+  font-size: var(--pw-fs-min);
   color: var(--accent-fg);
 }
 
@@ -1296,4 +1307,79 @@ textarea,
   .pw-history {
     scroll-behavior: auto;
   }
+}
+
+/* ───────────── Low vision: 18 px minimum text on booth screens, optional 1.25× text ───────────── */
+.pw-shell {
+  --pw-fs-min: 18px;
+}
+.pw-shell .ov-field__label,
+.pw-shell .ov-field__hint,
+.pw-shell .ov-field__error,
+.pw-shell .ov-check__desc,
+.pw-shell .ov-inline-error__title,
+.pw-shell .ov-inline-error__reason,
+.pw-shell .ov-answer__desc,
+.pw-shell .ov-mode__opt,
+.pw-shell .ov-btn--lg,
+.pw-shell .ov-badge,
+.pw-shell .ov-bubble__time {
+  font-size: var(--pw-fs-min);
+}
+.pw-shell .ov-check__label {
+  font-size: 19px;
+}
+
+.pw-textsize {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 64px;
+  padding: 0 var(--s-5);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-hairline-strong);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 700 var(--pw-fs-min)/1 var(--font-sans);
+  cursor: pointer;
+}
+.pw-textsize__glyph {
+  font: 800 22px/1 var(--font-sans);
+  letter-spacing: -0.04em;
+}
+.pw-textsize[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+/* Larger text: the screen content scales (text, controls and spacing together); the header and
+   the call bar keep their size so the conversation keeps the room. */
+.pw-shell[data-text="large"] .pw-screen {
+  zoom: 1.25;
+}
+.pw-shell[data-text="large"] .pw-callbar {
+  position: static;
+  padding-block: var(--s-3);
+}
+.pw-shell[data-text="large"] .pw-callbar__cheer,
+.pw-shell[data-text="large"] .pw-legend {
+  display: none;
+}
+
+/* Primary action stays reachable: the action bar sticks to the bottom of the viewport. */
+.pw-actionbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin-top: var(--s-2);
+  padding: var(--s-4) 0 var(--s-5);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--c-canvas) 0%, transparent), var(--c-canvas) 28%);
+}
+
+.pw-done__countdown {
+  font-size: var(--pw-fs-min);
+}
+.pw-notice--info {
+  background: var(--c-teal-bg);
+  color: var(--c-text);
 }

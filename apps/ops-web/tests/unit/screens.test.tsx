@@ -11,6 +11,7 @@ import { PacksScreen } from "@/screens/Packs";
 import { SafetyScreen } from "@/screens/Safety";
 import { VoiceScreen } from "@/screens/Voice";
 import { envelope } from "./fixtures";
+import { toFeed } from "@/components/OpsEventFeed";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -158,9 +159,100 @@ describe("A8 GPU card", () => {
     expect(screen.getByRole("button", { name: "Başlat" })).toBeDisabled();
     const stop = screen.getByRole("button", { name: "Kapat" });
     expect(stop).toBeEnabled();
+    // One click only asks; nothing is sent until the operator confirms.
     fireEvent.click(stop);
+    const confirm = screen.getByRole("group", { name: "GPU kapatılsın mı?" });
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("group", { name: "GPU kapatılsın mı?" })).toBeNull();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "GPU kapatılsın mı?" })).getByRole("button", { name: "Evet, kapat" }));
     expect(await screen.findByText("GPU kapatma isteği gönderildi.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(true);
+  });
+
+  it("describes p95 headroom as a margin to the timeout, not a change over time", async () => {
+    renderScreen(ModelsScreen);
+    const table = await screen.findByRole("table", { name: /p95 gecikme/ });
+    const sr = [...table.querySelectorAll(".ov-sr-only")].map((n) => n.textContent ?? "").join(" | ");
+    expect(sr).toMatch(/zaman aşımının [\d.]+ ms altında/);
+    expect(sr).not.toMatch(/azaldı|arttı/);
+  });
+
+  it("keeps the model registry table inside a scrollable region of its card", async () => {
+    renderScreen(ModelsScreen);
+    const region = await screen.findByRole("region", { name: "Model kaydı tablosu" });
+    expect(region).toHaveClass("ops-table-scroll");
+    expect(within(region).getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("short session ids", () => {
+  it("shows the first 8 characters with the full id as title", async () => {
+    renderScreen(SafetyScreen);
+    const full = "0193a1b2-0000-7000-8000-000000000002";
+    const cells = await screen.findAllByTitle(full);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const c of cells) expect(c.textContent).toBe("0193a1b2");
+    expect(document.body.textContent).not.toContain(full);
+  });
+
+  it("in the event feed", () => {
+    const [ev] = toFeed([{ at: "2026-12-09T11:16:02Z", event: "red", level: "alarm", text_tr: "KIRMIZI", department: "kardiyoloji", ref: { session_id: "0193a1b2-0000-7000-8000-000000000002" } } as never]);
+    const { container } = render(<div>{ev!.detail}</div>);
+    expect(container.textContent).toBe("Kardiyoloji · 0193a1b2");
+    expect(container.querySelector("code")).toHaveAttribute("title", "0193a1b2-0000-7000-8000-000000000002");
+  });
+});
+
+describe("A4 Güvenlik: failed property and incomplete coverage", () => {
+  function withSafety(mut: (d: Record<string, any>) => void) {
+    const env = envelope<Record<string, any>>("safety-day");
+    mut(env.data);
+    serve("ops", { "safety-day": () => new Response(JSON.stringify(env), { status: 200, headers: { "Content-Type": "application/json" } }) });
+  }
+
+  it("a failed P-property turns the headline and card critical and closes the gate", async () => {
+    withSafety((d) => {
+      d.build.properties.find((p: { id: string }) => p.id === "P6").status = "fail";
+    });
+    renderScreen(SafetyScreen);
+    const h = await screen.findByRole("heading", { level: 2 });
+    await waitFor(() => expect(h).toHaveTextContent(/1 güvenlik özelliği kaldı \(P6\)/));
+    expect(document.querySelector(".ops-focal .ov-card__label")).toHaveAttribute("data-tone", "red");
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+    expect(screen.getAllByText("Kapı kapalı").length).toBeGreaterThan(0);
+  });
+
+  it("lists every department from the data and does not claim 100% when one is missing", async () => {
+    withSafety((d) => {
+      d.under_triage.push({ session_id: "0193a1b2-0000-7000-8000-000000000010", at: "2026-12-09T10:00:00Z", rules_level: "GREEN", ek4_grade: "YELLOW", department: "noroloji" });
+    });
+    renderScreen(SafetyScreen);
+    const table = await screen.findByRole("table", { name: "Bölümlere göre kırmızı bayrak kapsamı" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r?.includes("Nöroloji"))).toMatch(/Ölçülmedi/);
+    const h = await screen.findByRole("heading", { level: 2 });
+    expect(h.textContent).toMatch(/Kırmızı bayrak kapsamı %100 değil; 1 bölüm ölçülmedi\./);
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+  });
+});
+
+describe("A1 monitor list", () => {
+  it("shows tr-TR thresholds with human labels, never PromQL or placeholders", async () => {
+    renderScreen(OverviewScreen);
+    const list = await screen.findByRole("list", { name: /Monitörler/ });
+    const text = list.textContent ?? "";
+    expect(text).toContain("eşik ≥ %99,5");
+    expect(text).not.toMatch(/histogram_quantile|x > 1|y > 60|>= 99\.50%/);
+    // A value is never paired with "24 saatlik veri yok".
+    for (const row of within(list).getAllByRole("listitem")) {
+      const t = row.textContent ?? "";
+      if (/24 saatlik veri yok/.test(t)) expect(t).toMatch(/veri yok$/);
+    }
+    expect(text).not.toContain("24 saatlik veri yok");
   });
 });
 

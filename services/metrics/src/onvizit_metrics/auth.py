@@ -27,7 +27,6 @@ class AuthError(Exception):
 class Principal:
     sub: str
     roles: frozenset[str]
-    authenticator: str | None
     token: str
 
     def has_any(self, roles: Iterable[str]) -> bool:
@@ -102,5 +101,4 @@ async def authenticate(token: str, jwks: JwksCache, settings: Settings) -> Princ
     roles = frozenset(claims.get("realm_access", {}).get("roles", [])) & OPS_ROLES
     if not roles:
         raise AuthError(403, "no_ops_role", "Hesabınızın izleme merkezi rolü yok.")
-    authenticator = claims.get(settings.authenticator_claim)
-    return Principal(sub=claims["sub"], roles=roles, authenticator=authenticator, token=token)
+    return Principal(sub=claims["sub"], roles=roles, token=token)

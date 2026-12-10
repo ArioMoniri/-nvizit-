@@ -2,7 +2,7 @@
 import { useId } from "react";
 import { scaleBand, scaleTime } from "@visx/scale";
 import { AxisBottom } from "@visx/axis";
-import { ChartFrame, NowMarker, timeTickFormat, toDate, type ChartBaseProps } from "./ChartFrame";
+import { ChartFrame, NowMarker, timeTickFormat, toDate, uniqueTimeTicks, type ChartBaseProps } from "./ChartFrame";
 import { statusStyle, type Status } from "../components/StatusBadge";
 import { fmtDateTime, fmtDuration } from "../format";
 
@@ -100,7 +100,15 @@ export function Timeline({ items, now, domain, laneWidth = 64, ...base }: Timeli
                 </g>
               );
             })}
-            <AxisBottom scale={x} top={h - bottom} numTicks={Math.max(2, Math.floor((width - laneWidth) / 90))} hideTicks hideAxisLine tickFormat={timeTickFormat(d1 - d0)} axisClassName="ov-chart__axis" />
+            <AxisBottom
+              scale={x}
+              top={h - bottom}
+              tickValues={uniqueTimeTicks(x, Math.max(2, Math.floor((width - laneWidth) / 90)), timeTickFormat(d1 - d0))}
+              hideTicks
+              hideAxisLine
+              tickFormat={timeTickFormat(d1 - d0)}
+              axisClassName="ov-chart__axis"
+            />
             {nowDate ? <NowMarker x={x(nowDate)} top={top - 2} bottom={h - bottom} /> : null}
           </g>
         );

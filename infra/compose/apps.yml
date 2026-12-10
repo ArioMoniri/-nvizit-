@@ -53,8 +53,10 @@ services:
       ONVIZIT_DATABASE_URL: postgresql+asyncpg://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
       ONVIZIT_PACKS_DIR: /app/content/packs
       ONVIZIT_INFERENCE_URL: http://inference:8000
-      ONVIZIT_INFERENCE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
-      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      # Per-caller internal tokens: the api's own token (sent to inference) and, inbound, caller=token
+      # pairs; the caller name is the role (never a self-asserted header).
+      ONVIZIT_INFERENCE_TOKEN: ${INTERNAL_TOKEN_API:?}
+      ONVIZIT_INTERNAL_TOKENS: inference=${INTERNAL_TOKEN_INFERENCE:?},metrics=${INTERNAL_TOKEN_METRICS:?}
       ONVIZIT_VAULT_BACKEND: openbao
       ONVIZIT_OPENBAO_ADDR: http://openbao:8200
       ONVIZIT_OPENBAO_PII_KEY: pii-data
@@ -99,7 +101,9 @@ services:
       OTEL_SERVICE_NAME: inference
       ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       ONVIZIT_API_BASE_URL: http://api:8000
-      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      # Own token (MEDLOG writes and model registry reads on the api); inbound caller=token pairs.
+      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_TOKEN_INFERENCE:?}
+      ONVIZIT_INTERNAL_TOKENS: api=${INTERNAL_TOKEN_API:?},booth_bff=${INTERNAL_TOKEN_BOOTH_BFF:?},metrics=${INTERNAL_TOKEN_METRICS:?}
       ONVIZIT_LLM_BASE_URL: ${ONVIZIT_LLM_BASE_URL:-}
       ONVIZIT_LLM_MODEL: ${ONVIZIT_LLM_MODEL:-}
       ONVIZIT_CLIP_STORE: fs
@@ -135,7 +139,8 @@ services:
       ONVIZIT_DATABASE_URL: postgresql://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
       ONVIZIT_API_URL: http://api:8000
       ONVIZIT_INFERENCE_URL: http://inference:8000
-      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      # The metrics caller's token, presented to the api and to inference.
+      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_TOKEN_METRICS:?}
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       TEMPO_URL: http://tempo:3200
@@ -164,9 +169,11 @@ services:
       HOSTNAME: 0.0.0.0
       API_BASE_URL: http://api:8000/api/v1
       INFERENCE_BASE_URL: http://inference:8000
-      INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      # booth_bff caller token for inference (/tts, GPU warm-up).
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN_BOOTH_BFF:?}
       PUBLIC_ORIGIN: ${ONVIZIT_PUBLIC_SCHEME:-http}://${PUBLIC_HOST_PATIENT:-onvizit.localhost:8080}
-      SESSION_COOKIE_NAME: __Host-onvizit_booth
+      # The BFF's sealed cookie; it also relays the api's own __Host-onvizit_booth cookie (STT WebSocket).
+      SESSION_COOKIE_NAME: __Host-onvizit_bff
       SESSION_SECRET: ${PATIENT_WEB_SESSION_SECRET:?}
       BOOTH_ISSUER: http://keycloak:8080/realms/booth
       BOOTH_CLIENT_ID: booth-device

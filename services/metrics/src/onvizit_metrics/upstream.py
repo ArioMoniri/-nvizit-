@@ -10,6 +10,9 @@ from typing import Any
 import httpx
 
 INTERNAL_TOKEN_HEADER = "X-Onvizit-Internal-Token"  # noqa: S105 - header name, not a secret
+ACTOR_ROLE_HEADER = "X-Onvizit-Actor-Role"
+# This service's caller name in services/inference's ONVIZIT_INTERNAL_TOKENS.
+INFERENCE_CALLER = "metrics"
 
 
 class UpstreamError(Exception):
@@ -137,15 +140,27 @@ class Tempo:
 
 
 class Internal:
-    """services/api and services/inference internal endpoints. User tokens are forwarded for audit."""
+    """services/api and services/inference internal endpoints.
 
-    def __init__(self, client: httpx.AsyncClient, base_url: str, token: str, name: str) -> None:
+    services/api: the internal token in ``X-Onvizit-Internal-Token``; the ops user's JWT is forwarded in
+    ``Authorization`` for audit and four-eyes. services/inference (``actor_role`` set): the internal
+    token in ``Authorization: Bearer``, as inference reads it, plus ``X-Onvizit-Actor-Role``; inference
+    binds the role to the token, and the user's JWT is never sent there (the operator role is checked
+    and audited here before the call).
+    """
+
+    def __init__(
+        self, client: httpx.AsyncClient, base_url: str, token: str, name: str, actor_role: str | None = None
+    ) -> None:
         self._c = client
         self._base = base_url
         self._token = token
         self._name = name
+        self._actor_role = actor_role
 
     def _headers(self, user_token: str | None) -> dict[str, str]:
+        if self._actor_role:
+            return {"Authorization": f"Bearer {self._token}", ACTOR_ROLE_HEADER: self._actor_role}
         h = {INTERNAL_TOKEN_HEADER: self._token}
         if user_token:
             h["Authorization"] = f"Bearer {user_token}"

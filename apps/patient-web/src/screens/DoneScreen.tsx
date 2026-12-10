@@ -10,9 +10,16 @@ import { ScreenHead } from "@/components/Shell";
 import { useLoad } from "@/hooks/useLoad";
 import type { ScreenProps } from "@/booth/types";
 
-export const DONE_RESET_S = 20;
+export const DONE_RESET_S = 45;
+/** Seconds left at which the countdown is announced to screen readers (politely, not every second). */
+export const DONE_ANNOUNCE_AT: readonly number[] = [30, 15, 5];
 
-/** P10 Bitti — visit time/location, then a full reset to P1 after 20 s. */
+/** The announced line: set at the start and at each `DONE_ANNOUNCE_AT` mark, unchanged in between. */
+export function doneAnnouncement(left: number): number {
+  return [DONE_RESET_S, ...DONE_ANNOUNCE_AT].filter((m) => m >= left).at(-1) ?? left;
+}
+
+/** P10 Bitti — visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
 export default function DoneScreen({ sessionId }: ScreenProps) {
   const load = useCallback(() => api.done(sessionId), [sessionId]);
   const { data } = useLoad<DoneInfo>(load);
@@ -53,8 +60,11 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
           </dl>
         </Card>
       ) : null}
-      <p className="pw-meta" aria-live="off">
+      <p className="pw-meta pw-done__countdown" aria-hidden="true">
         {tr.done.reset(left)}
+      </p>
+      <p className="pw-sr-only" aria-live="polite" aria-atomic="true">
+        {tr.done.reset(doneAnnouncement(left))}
       </p>
       <div className="pw-actions">
         <Button variant="primary" size="booth" onClick={() => void resetBooth()}>

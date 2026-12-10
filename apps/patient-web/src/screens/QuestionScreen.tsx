@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnswerButton, Button, ChatBubble, NumberUnitField, QuestionStage, TextField, Typewriter } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { Question } from "@/lib/schemas";
-import { fmtNumber, matchSpoken, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
+import { fmtNumber, matchSpoken, parseDecimal, spokenNumber, toggleMulti } from "@/lib/voiceMatch";
 import { Dialog } from "@/components/Dialog";
 import { useClip } from "@/hooks/useClip";
 import { useStt } from "@/hooks/useStt";
@@ -245,16 +245,6 @@ function Answers({ q, busy, submit, suggestion, spoken, chosen }: { q: Question;
     case "free_text":
       return <FreeText q={q} busy={busy} submit={submit} spoken={spoken} unknownBtn={unknownBtn} />;
   }
-}
-
-/** Option codes that mean "none of these": exclusive with every other option. */
-const NONE_CODES = new Set(["none"]);
-
-/** Toggles `code`; picking "Hiçbiri" clears the others and picking any other option clears "Hiçbiri". */
-export function toggleMulti(picked: string[], code: string): string[] {
-  if (picked.includes(code)) return picked.filter((x) => x !== code);
-  if (NONE_CODES.has(code)) return [code];
-  return [...picked.filter((x) => !NONE_CODES.has(x)), code];
 }
 
 function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boolean; submit: Submit; unknownBtn: React.ReactNode }) {

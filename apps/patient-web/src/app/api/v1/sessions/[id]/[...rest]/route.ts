@@ -1,4 +1,5 @@
-import { readBooth, writeBooth } from "@/server/cookies";
+import { syncBooth } from "@/server/booth";
+import { readBooth, readStaff } from "@/server/cookies";
 import { bffError, forward } from "@/server/upstream";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,10 @@ const POST_PATHS = new Set([
   "readback",
   "signature",
   "research",
+  "red/acknowledge",
 ]);
+/** Calls that also need the signed-in staff member's JWT (`X-Staff-Authorization`). */
+const STAFF_PATHS = new Set(["red/acknowledge"]);
 
 type Ctx = { params: Promise<{ id: string; rest: string[] }> };
 
@@ -29,10 +33,16 @@ async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
   if (!booth || booth.sid !== id) {
     return bffError(401, "session_expired", "Oturumunuz sona erdi. Lütfen görevliye haber verin.", false);
   }
-  const res = await forward(req, `/sessions/${encodeURIComponent(id)}/${sub}`);
+  const headers: Record<string, string> = {};
+  if (STAFF_PATHS.has(sub)) {
+    const staff = await readStaff();
+    if (!staff) return bffError(401, "staff_signin_required", "Görevli girişi gerekli.", false);
+    headers["X-Staff-Authorization"] = `Bearer ${staff.access_token}`;
+  }
+  const result = await forward(req, `/sessions/${encodeURIComponent(id)}/${sub}`, { headers, boothToken: booth.api_token });
   // Sliding idle window: any activity keeps the booth session alive for 10 more minutes.
-  if (res.status < 500) await writeBooth(booth.sid, booth.resume_until);
-  return res;
+  await syncBooth(booth, result);
+  return result.res;
 }
 
 export function GET(req: Request, ctx: Ctx) {

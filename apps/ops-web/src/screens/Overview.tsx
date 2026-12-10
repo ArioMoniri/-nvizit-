@@ -14,7 +14,7 @@ import { anomalyPoints, cumulative, histBins, latencyHeat, modeStack, percentile
 import { departmentLabel, modeLabel } from "@/lib/labels";
 import { metaLine } from "@/lib/meta";
 import { overviewSentence } from "@/lib/sentence";
-import { MONITOR_BADGE } from "@/lib/status";
+import { MONITOR_BADGE, monitorThreshold, severityLabel } from "@/lib/status";
 import type { Monitor, Overview as OverviewData } from "@/lib/types";
 import { useOps } from "@/lib/useOps";
 
@@ -117,6 +117,7 @@ export function OverviewScreen() {
               ariaLabel="Gün içinde birikimli tamamlanan önvizit ve gün sonu tahmini"
               actual={cumulative(o.intakes)}
               forecast={o.forecast}
+              cumulative
               now={o.end}
               unit="önvizit"
               empty={{ title: "Tahmin için yeterli veri yok", description: "Gün içinde en az üç saatlik ölçüm oluştuğunda tahmin çizilir." }}
@@ -199,7 +200,14 @@ export function monitorCounts(rows: Monitor[]) {
 }
 
 const fmtMonitorValue = (m: Monitor) =>
-  m.value === null ? "—" : m.kind === "slo" ? `%${fmtNumber(m.value * 100, { digits: 2 })}` : `${fmtNumber(m.value)} etkin`;
+  m.value === null ? "—" : m.kind === "slo" ? new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 2 }).format(m.value) : `${fmtNumber(m.value)} etkin`;
+
+/** "SLO · eşik ≥ %99,5" / "Alarm · acil · eşik > 0,8": human labels only, never the raw rule. */
+export function monitorMeta(m: Monitor): string {
+  const t = monitorThreshold(m.threshold);
+  const sev = m.kind === "alert" ? severityLabel(m.severity) : null;
+  return [m.kind === "slo" ? "SLO" : "Alarm", sev, t ? `eşik ${t}` : null].filter(Boolean).join(" · ");
+}
 
 export function MonitorTable({ rows }: { rows: Monitor[] }) {
   if (!rows.length) {
@@ -229,18 +237,15 @@ export function MonitorTable({ rows }: { rows: Monitor[] }) {
                 <StatusBadge status={b.status} label={b.label} size="sm" />
               </span>
               <span className="ops-monlist__meta">
-                {m.kind === "slo" ? "SLO" : "Alarm"} · eşik{" "}
-                <code className="ops-monitor-threshold" title={m.threshold}>
-                  {m.threshold}
-                </code>
+                {monitorMeta(m)}
               </span>
               <span className="ops-monlist__trend">
                 {m.series.length > 1 ? (
-                  <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={64} height={22} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
-                ) : (
-                  <span className="ops-sub">24 saatlik veri yok</span>
+                  <Sparkline data={values(m.series)} ariaLabel={`${m.summary ?? m.name} son 24 saat`} width={64} height={22} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
+                ) : m.value === null ? null : (
+                  <span className="ops-monlist__nospark" aria-hidden="true" />
                 )}
-                <span className="ops-monlist__value">{fmtMonitorValue(m)}</span>
+                <span className="ops-monlist__value">{m.value === null && m.series.length <= 1 ? "veri yok" : fmtMonitorValue(m)}</span>
               </span>
             </li>
           );

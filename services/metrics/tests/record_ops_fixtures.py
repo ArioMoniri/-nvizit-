@@ -43,7 +43,6 @@ def main() -> None:
             "exp": now + 600,
             "amr": ["webauthn"],
             "realm_access": {"roles": ["platform_operator"]},
-            "authenticator_id": "cred-B",
         },
         key,
         algorithm="RS256",

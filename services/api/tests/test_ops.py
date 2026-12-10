@@ -7,7 +7,7 @@ import uuid
 import asyncpg
 import pytest
 
-from tests.conftest import INTERNAL, ops_headers
+from tests.conftest import INFERENCE, INTERNAL, WEB_TOKEN, make_settings, ops_headers
 from tests.flows import start, to_signed
 
 pytestmark = pytest.mark.integration
@@ -27,7 +27,7 @@ def model_action(lane: str, model: dict) -> dict:
 async def test_internal_token_required(client):
     assert (await client.get("/internal/models")).status_code == 401
     assert (await client.get("/internal/models", headers={"X-Internal-Token": "wrong"})).status_code == 401
-    r = await client.get("/internal/models", headers=INTERNAL)
+    r = await client.get("/internal/models", headers=INFERENCE)
     assert r.status_code == 200 and r.json() == []
 
 
@@ -49,11 +49,11 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     assert (
         await client.post(f"/internal/ops/actions/{action_id}/approve", headers=viewer)
     ).status_code == 403
-    assert (await client.get("/internal/models", headers=INTERNAL)).json() == []
+    assert (await client.get("/internal/models", headers=INFERENCE)).json() == []
     bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)
     assert r.status_code == 200 and r.json()["status"] == "executed"
-    models = (await client.get("/internal/models", headers=INTERNAL)).json()
+    models = (await client.get("/internal/models", headers=INFERENCE)).json()
     assert models[0]["model"] == "ranker-small" and models[0]["updated_by"] == "alice"
     assert (await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)).status_code == 409
     conn = await asyncpg.connect(raw_dsn)
@@ -279,13 +279,13 @@ async def test_post_medlog_from_inference(client):
         "model_version": "v2",
         "input_ref": "sha256:abc",
     }
-    r = await client.post("/internal/medlog", json=body, headers=INTERNAL)
+    r = await client.post("/internal/medlog", json=body, headers=INFERENCE)
     assert r.status_code == 201 and r.json()["created"] is True
-    r = await client.post("/internal/medlog", json=body, headers=INTERNAL)
+    r = await client.post("/internal/medlog", json=body, headers=INFERENCE)
     assert r.json()["created"] is False
-    r = await client.post("/internal/medlog", json={**body, "model_id": "other"}, headers=INTERNAL)
+    r = await client.post("/internal/medlog", json={**body, "model_id": "other"}, headers=INFERENCE)
     assert r.status_code == 409
-    r = await client.post("/internal/medlog", json={**body, "run_id": "nope"}, headers=INTERNAL)
+    r = await client.post("/internal/medlog", json={**body, "run_id": "nope"}, headers=INFERENCE)
     assert r.status_code == 422
     detail = (await client.get(f"/internal/ops/medlog?run_id={run}", headers=INTERNAL)).json()["data"]
     assert detail[0]["lane"] == "stt" and len(detail[0]["hash"]) == 64
@@ -306,7 +306,7 @@ async def test_stage_less_medlog_record_from_inference_writer(client):
         "outcome": "ok",
         "session_id": None,
     }
-    bearer = {"Authorization": f"Bearer {INTERNAL['X-Internal-Token']}"}
+    bearer = {"Authorization": f"Bearer {INFERENCE['X-Internal-Token']}"}
     assert (
         await client.post("/internal/medlog", json=record, headers={"Authorization": "Bearer x"})
     ).status_code == 401
@@ -344,7 +344,7 @@ async def test_judgement_waits_for_remote_validated_stage(client, app):
         "latency_ms": 40,
         "outcome": "ok",
     }
-    assert (await client.post("/internal/medlog", json=record, headers=INTERNAL)).status_code == 201
+    assert (await client.post("/internal/medlog", json=record, headers=INFERENCE)).status_code == 201
     detail = (await client.get(f"/internal/ops/medlog?run_id={run}", headers=INTERNAL)).json()["data"]
     assert [d["stage"] for d in detail][-1] == "partial"
     async with sm() as db, db.begin():
@@ -446,3 +446,70 @@ async def test_access_review_from_keycloak(client, issuer):
     issuer.admin_available = False
     r = await client.get("/internal/ops/access", headers=INTERNAL)
     assert r.status_code == 503
+
+
+async def test_break_glass_export_requires_webauthn(client, staff_headers, issuer):
+    """Review finding 10: break-glass PHI export needs a hardware-key login and a resolvable key."""
+    sid, _ = await to_signed(client, staff_headers)
+    glass = {"X-Break-Glass-Reason": "emergency_care"}
+    pwd_only = issuer.token("ops", "dan", ["ops_break_glass"], acr="1", amr=["pwd"])
+    r = await client.get(
+        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "Authorization": f"Bearer {pwd_only}"}
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
+    no_key = issuer.token("ops", "dan", ["ops_break_glass"], acr="webauthn", amr=["pwd", "hwk"], sid="x")
+    r = await client.get(
+        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "Authorization": f"Bearer {no_key}"}
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
+    ok = ops_headers(issuer, "dan", ["ops_break_glass"], cred="key-dan")
+    assert (
+        await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers={**ok, **glass})
+    ).status_code == 200
+
+
+async def test_internal_role_is_bound_to_the_token(app, client, tmp_path):
+    """Each internal caller has its own token; the role comes from the token, never from a header."""
+    record = {
+        "run_id": str(uuid.uuid4()),
+        "lane": "ranker",
+        "model_id": "qwen",
+        "model_version": "q1+prompt:p1",
+        "input_ref": "sha256:in",
+        "output_ref": "sha256:out",
+        "schema_valid": True,
+        "latency_ms": 40,
+        "outcome": "ok",
+        "session_id": None,
+    }
+    forged = {**INTERNAL, "X-Onvizit-Actor-Role": "inference"}
+    assert (await client.post("/internal/medlog", json=record, headers=forged)).status_code == 403
+    assert (await client.get("/internal/models", headers=forged)).status_code == 403
+    forged_ops = {**INFERENCE, "X-Onvizit-Actor-Role": "metrics"}
+    assert (await client.get("/internal/ops/fatigue", headers=forged_ops)).status_code == 403
+    web = {"X-Internal-Token": WEB_TOKEN}
+    assert (await client.get("/internal/ops/fatigue", headers=web)).status_code == 403
+    assert (await client.get("/internal/ops/fatigue", headers=INTERNAL)).status_code == 200
+    declared = {**INTERNAL, "X-Onvizit-Actor-Role": "metrics"}
+    assert (await client.get("/internal/ops/fatigue", headers=declared)).status_code == 200
+    assert (await client.post("/internal/medlog", json=record, headers=INFERENCE)).status_code == 201
+
+    services = app.state.services
+    per_caller = services.settings
+    services.settings = per_caller.model_copy(update={"internal_tokens": "", "internal_token": "shared"})
+    try:  # test/dev only: one shared token, no role binding
+        shared = {"X-Internal-Token": "shared"}
+        assert (await client.get("/internal/ops/fatigue", headers=shared)).status_code == 200
+        assert (await client.get("/internal/ops/fatigue", headers=INTERNAL)).status_code == 401
+    finally:
+        services.settings = per_caller
+
+    db = "postgresql+asyncpg://u:p@db/x"
+    with pytest.raises(ValueError, match="ONVIZIT_INTERNAL_TOKENS"):
+        make_settings(db, tmp_path, env="production", internal_tokens="", internal_token="shared")
+    with pytest.raises(ValueError, match="ONVIZIT_INTERNAL_TOKENS"):
+        make_settings(db, tmp_path, internal_tokens="metrics")
+    with pytest.raises(ValueError, match="ONVIZIT_INTERNAL_TOKENS"):
+        make_settings(db, tmp_path, internal_tokens="someone=tok")
+    with pytest.raises(ValueError, match="own token"):
+        make_settings(db, tmp_path, internal_tokens="metrics=same,inference=same")

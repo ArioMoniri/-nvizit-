@@ -12,7 +12,7 @@ import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
 import { beatDelay, CALL_SCREENS, milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
-import { useIdle, useKioskHardening } from "@/hooks/useKiosk";
+import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText } from "./errors";
 import type { ScreenProps, Turn } from "./types";
 
@@ -35,6 +35,9 @@ const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {
   research: dynamic(() => import("@/screens/ResearchScreen"), { loading }),
   done: dynamic(() => import("@/screens/DoneScreen"), { loading }),
 };
+
+/** Mic level (0..1) above which the patient is taken to be speaking, for the idle timer. */
+const SPEECH_LEVEL = 0.08;
 
 /** Screens where the patient answers; the Sesli ⇄ Yazılı switch is shown on these. */
 const PATIENT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "summary", "readback", "research"]);
@@ -70,14 +73,14 @@ export function BoothApp() {
     api.context().then(setBooth, (e: unknown) => setError(errorText(e)));
   }, []);
 
-  // Staff signed in but no patient yet: the staff sign-in is short-lived, so idle resets too.
-  const idleLeft = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth());
+  // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
+  const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
   if (error) {
     return (
       <Shell>
         <div className="pw-panel">
-          <InlineError title={tr.common.errorGeneric} reason={error} onRetry={() => void loadContext()} retryLabel={tr.common.retry} />
+          <InlineError title={error} onRetry={() => void loadContext()} retryLabel={tr.common.retry} />
         </div>
       </Shell>
     );
@@ -96,18 +99,28 @@ export function BoothApp() {
   return (
     <>
       <IdentityScreen booth={booth} onStarted={(id) => setBooth({ ...booth, staff: null, session_id: id })} />
-      <IdleWarning secondsLeft={idleLeft} />
+      <IdleWarning idle={idle} who="staff" />
     </>
   );
 }
 
-function IdleWarning({ secondsLeft }: { secondsLeft: number | null }) {
+/**
+ * "Are you still here?" — not dismissable by a stray tap, the backdrop or Escape: the next person at
+ * the booth must not continue someone else's session. Only "Devam ediyorum" keeps it; "Ben değilim /
+ * yeni hasta" ends it exactly like the timeout does.
+ */
+export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "patient" | "staff" }) {
+  const left = idle.secondsLeft ?? 0;
+  const staff = who === "staff";
   return (
-    <Dialog open={secondsLeft != null} title={tr.idle.title} onClose={() => undefined}>
-      <p className="pw-lead">{tr.idle.body(secondsLeft ?? 0)}</p>
+    <Dialog open={idle.secondsLeft != null} title={staff ? tr.idle.staffTitle : tr.idle.title} onClose={() => undefined} dismissible={false} role="alertdialog">
+      <p className="pw-lead">{staff ? tr.idle.staffBody(left) : tr.idle.body(left)}</p>
       <div className="pw-actions">
-        <Button variant="primary" size="booth">
-          {tr.idle.stay}
+        <Button variant={staff ? "ghost" : "secondary"} size="booth" onClick={() => void resetBooth()}>
+          {staff ? tr.idle.staffLock : tr.idle.notMe}
+        </Button>
+        <Button variant="primary" size="booth" onClick={idle.stay}>
+          {staff ? tr.idle.staffStay : tr.idle.stay}
         </Button>
       </div>
     </Dialog>
@@ -208,8 +221,18 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   }, [state, voiceAllowed, sessionId]);
 
   const screen = state?.screen;
-  // RED stays until staff acknowledges; it never times out on its own.
-  const idleLeft = useIdle(!!state && screen !== "red" && screen !== "done", () => void resetBooth());
+  // RED stays until staff acknowledges; it never times out on its own. Done has its own countdown.
+  // Speaking, listening or waiting for the server counts as activity, not as idle.
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  });
+  const isActive = useCallback(() => {
+    const p = presence.get();
+    // An open microphone alone is not activity (voice mode listens continuously); speech is.
+    return busyRef.current || p.state === "speaking" || p.state === "thinking" || (p.state === "listening" && p.level > SPEECH_LEVEL);
+  }, [presence]);
+  const idle = useIdle(!!state && screen !== "red" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
 
   const pushTurn = useCallback((t: Turn) => setHistory((h) => [...h, t]), []);
 
@@ -217,7 +240,7 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     return (
       <Shell>
         <div className="pw-panel">
-          <InlineError title={tr.common.errorGeneric} reason={loadError} onRetry={() => void refresh()} retryLabel={tr.common.retry} />
+          <InlineError title={loadError} onRetry={() => void refresh()} retryLabel={tr.common.retry} />
         </div>
       </Shell>
     );
@@ -251,7 +274,7 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     ) : undefined;
 
   return (
-    <Shell right={right} wash={CALL_SCREENS.has(screen) ? "call" : "calm"}>
+    <Shell right={right} wash={CALL_SCREENS.has(screen) ? "call" : "calm"} textToggle>
       <Milestone kind={moment.kind} id={moment.id} />
       {CALL_SCREENS.has(screen) ? (
         <div className="pw-call-layout">
@@ -266,16 +289,12 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
         </div>
       )}
       {actError ? (
-        <div className="pw-toast" role="alert">
-          <InlineError
-            title={tr.common.errorGeneric}
-            reason={actError}
-            onRetry={retry ? () => void retry() : undefined}
-            retryLabel={tr.common.retry}
-          />
+        // One message, one live region (InlineError is the role="alert").
+        <div className="pw-toast">
+          <InlineError title={actError} onRetry={retry ? () => void retry() : undefined} retryLabel={tr.common.retry} />
         </div>
       ) : null}
-      <IdleWarning secondsLeft={idleLeft} />
+      <IdleWarning idle={idle} />
     </Shell>
   );
 }

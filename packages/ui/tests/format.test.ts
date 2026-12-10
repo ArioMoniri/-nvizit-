@@ -65,6 +65,12 @@ describe("tr-TR formatting", () => {
     expect(fmtDuration(260_000)).toBe(`4${NBSP}dk 20${NBSP}sn`);
     expect(fmtDuration(3_900_000)).toBe(`1${NBSP}sa 5${NBSP}dk`);
   });
+  it("fmtDeltaPoints and describeDelta group thousands", () => {
+    expect(fmtDeltaPoints(-3800, { unit: "ms" })).toBe(`▼ 3.800${NBSP}ms`);
+    expect(fmtDeltaPoints(12480)).toBe(`▲ 12.480${NBSP}puan`);
+    expect(fmtDeltaPoints(0.2)).toBe("= değişmedi");
+    expect(describeDelta(-3800, { unit: "ms" })).toBe("3.800 ms azaldı");
+  });
   it("parseClinicalNumber reads tr-TR: comma decimal, dot thousands", () => {
     expect(parseClinicalNumber("37,5")).toBe(37.5);
     expect(parseClinicalNumber("120")).toBe(120);

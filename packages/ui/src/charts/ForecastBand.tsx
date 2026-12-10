@@ -10,7 +10,15 @@ import type { ColorRole } from "../tokens";
 
 export type ForecastActual = { t: Date | string | number; value: number };
 export type ForecastPoint = { t: Date | string | number; value: number; lower: number; upper: number; lower80?: number; upper80?: number };
-export type ForecastThreshold = { value: number; label: string; style?: "solid" | "dashed"; role?: ColorRole | "ink" };
+export type ForecastThreshold = {
+  value: number;
+  /** Name of the line, e.g. "Hedef". The value is appended once (formatted, or `valueLabel`). */
+  label: string;
+  /** Pre-formatted value, e.g. "%99,5", when the plain number would be wrong for the unit. */
+  valueLabel?: string;
+  style?: "solid" | "dashed";
+  role?: ColorRole | "ink";
+};
 
 export type ForecastBandProps = ChartBaseProps & {
   actual: ReadonlyArray<ForecastActual>;
@@ -22,7 +30,28 @@ export type ForecastBandProps = ChartBaseProps & {
   role?: ColorRole;
   unit?: string;
   labels?: { actual: string; forecast: string; interval: string };
+  /**
+   * The series is a running total (e.g. completed today): it can never fall, so the forecast and
+   * its interval are clamped to at least the last actual value and never decrease over time.
+   */
+  cumulative?: boolean;
 };
+
+/** Clamps a cumulative forecast: never below the last actual value, never decreasing. */
+export function clampCumulativeForecast<P extends ForecastPoint>(actual: ReadonlyArray<{ value: number }>, forecast: ReadonlyArray<P>): P[] {
+  let floor = actual.length ? Math.max(...actual.map((a) => a.value)) : Number.NEGATIVE_INFINITY;
+  let lowFloor = floor;
+  return forecast.map((p) => {
+    const value = Math.max(p.value, floor);
+    const lower = Math.max(p.lower, lowFloor);
+    floor = value;
+    lowFloor = lower;
+    const out: P = { ...p, value, lower: Math.min(lower, value), upper: Math.max(p.upper, value) };
+    if (p.lower80 !== undefined) out.lower80 = Math.min(Math.max(p.lower80, out.lower), value);
+    if (p.upper80 !== undefined) out.upper80 = Math.max(p.upper80, value);
+    return out;
+  });
+}
 
 /** Actual series (solid) continuing into a dotted forecast with its prediction interval (outer = upper/lower, inner = 80 %). */
 export function ForecastBand({
@@ -33,16 +62,18 @@ export function ForecastBand({
   role = "indigo",
   unit,
   labels = { actual: "Gerçekleşen", forecast: "Tahmin", interval: "Güven aralığı" },
+  cumulative = false,
   ...base
 }: ForecastBandProps) {
   const a = actual.map((d) => ({ ...d, date: toDate(d.t) })).sort((p, q) => p.date.getTime() - q.date.getTime());
-  const f = forecast.map((d) => ({ ...d, date: toDate(d.t) })).sort((p, q) => p.date.getTime() - q.date.getTime());
+  const fSorted = forecast.map((d) => ({ ...d, date: toDate(d.t) })).sort((p, q) => p.date.getTime() - q.date.getTime());
+  const f = cumulative ? clampCumulativeForecast(a, fSorted) : fSorted;
   const fv = (n: number) => `${numTick(n)}${unit ? ` ${unit}` : ""}`;
   const legend: LegendItem[] = [
     { label: labels.actual, role, shape: "line" },
     { label: labels.forecast, role, shape: "dot" },
     { label: labels.interval, role, shape: "band" },
-    ...thresholds.map((t) => ({ label: `${t.label} ${fv(t.value)}`, role: t.role ?? "text", shape: t.style === "dashed" ? ("dash" as const) : ("line" as const) })),
+    ...thresholds.map((t) => ({ label: `${t.label} ${t.valueLabel ?? fv(t.value)}`, role: t.role ?? "text", shape: t.style === "dashed" ? ("dash" as const) : ("line" as const) })),
   ];
   return (
     <ChartFrame
@@ -86,7 +117,7 @@ export function ForecastBand({
             {thresholds.map((t) => (
               <g key={t.label} className="ov-chart__threshold" style={{ ["--th" as string]: t.role && t.role !== "ink" ? `var(--c-${t.role})` : "var(--c-text)" }}>
                 <line x1={0} x2={iw} y1={y(t.value)} y2={y(t.value)} strokeDasharray={t.style === "dashed" ? "4 4" : undefined} />
-                <text x={4} y={y(t.value) - 5}>{`${t.label} ${numTick(t.value)}`}</text>
+                <text x={4} y={y(t.value) - 5}>{`${t.label} ${t.valueLabel ?? numTick(t.value)}`}</text>
               </g>
             ))}
             <LinePath data={a} x={(d) => x(d.date)} y={(d) => y(d.value)} curve={curveMonotoneX} className="ov-chart__line" style={{ stroke: solid }} />

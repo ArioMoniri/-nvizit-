@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { highlight } from "@/lib/highlight";
 import { shortHash } from "@/lib/hash";
-import { matchSpoken, spokenNumber, parseDecimal, fmtNumber } from "@/lib/voiceMatch";
+import { matchSpoken, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
 import type { Question } from "@/lib/schemas";
 
 const q = (over: Partial<Question>): Question => ({
@@ -16,6 +16,8 @@ const q = (over: Partial<Question>): Question => ({
   tier: "T1",
   clip_url: null,
   group_id: null,
+  min: null,
+  max: null,
   ...over,
 });
 
@@ -67,5 +69,23 @@ describe("numbers", () => {
     expect(parseDecimal("")).toBeNull();
     expect(fmtNumber(12500)).toBe("12500");
     expect(fmtNumber(2.5)).toBe("2,5");
+  });
+  it("reads tr-TR thousands: 1.000 is one thousand, never one", () => {
+    expect(spokenNumber("günde 1.000 miligram")).toBe("1.000");
+    expect(parseDecimal("1.000")).toBe(1000);
+    expect(spokenNumber("1.200,5 ml")).toBe("1.200,5");
+    expect(parseDecimal("1.200,5")).toBe(1200.5);
+    // A dot that cannot group thousands is ambiguous: no value is guessed.
+    expect(parseDecimal("2.5")).toBeNull();
+  });
+});
+
+describe("multi-choice 'Hiçbiri'", () => {
+  it("is exclusive both ways", () => {
+    expect(toggleMulti(["sweat", "nausea"], "none")).toEqual(["none"]);
+    expect(toggleMulti(["none"], "sweat")).toEqual(["sweat"]);
+    expect(toggleMulti(["sweat"], "nausea")).toEqual(["sweat", "nausea"]);
+    expect(toggleMulti(["sweat", "nausea"], "sweat")).toEqual(["nausea"]);
+    expect(toggleMulti(["none"], "none")).toEqual([]);
   });
 });

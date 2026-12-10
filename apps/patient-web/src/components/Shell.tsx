@@ -1,5 +1,7 @@
+"use client";
 import type { ReactNode } from "react";
 import { tr } from "@/i18n/tr";
+import { useLargeText } from "@/lib/textSize";
 
 export type Wash = "ambient" | "calm" | "call";
 
@@ -7,9 +9,23 @@ export type Wash = "ambient" | "calm" | "call";
  * Booth frame: platform mark, one right-side control slot, a single focal main region, and a
  * soft colour-blob wash behind everything. `ambient` drifts slowly (idle P1); the others are still.
  */
-export function Shell({ right, children, tone = "default", wash = "calm" }: { right?: ReactNode; children: ReactNode; tone?: "default" | "alarm"; wash?: Wash }) {
+export function Shell({
+  right,
+  children,
+  tone = "default",
+  wash = "calm",
+  textToggle = false,
+}: {
+  right?: ReactNode;
+  children: ReactNode;
+  tone?: "default" | "alarm";
+  wash?: Wash;
+  /** Show the "Yazıyı büyüt" toggle (patient screens). */
+  textToggle?: boolean;
+}) {
+  const [large] = useLargeText();
   return (
-    <div className="pw-shell" data-tone={tone}>
+    <div className="pw-shell" data-tone={tone} data-text={large ? "large" : undefined}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
         <span className="pw-wash__blob pw-wash__blob--a" />
         <span className="pw-wash__blob pw-wash__blob--b" />
@@ -20,12 +36,30 @@ export function Shell({ right, children, tone = "default", wash = "calm" }: { ri
           <span className="pw-brand__mark" aria-hidden="true" />
           {tr.platform}
         </span>
-        {right ? <div className="pw-top__right">{right}</div> : null}
+        {right || textToggle ? (
+          <div className="pw-top__right">
+            {textToggle ? <TextSizeToggle /> : null}
+            {right}
+          </div>
+        ) : null}
       </header>
       <main id="main" className="pw-main" tabIndex={-1}>
         {children}
       </main>
     </div>
+  );
+}
+
+/** Low-vision toggle: scales the booth text about 1.25×; persists for this patient's session. */
+export function TextSizeToggle() {
+  const [large, setLarge] = useLargeText();
+  return (
+    <button type="button" className="pw-textsize" aria-pressed={large} onClick={() => setLarge(!large)}>
+      <span className="pw-textsize__glyph" aria-hidden="true">
+        A+
+      </span>
+      {tr.textSize.label}
+    </button>
   );
 }
 

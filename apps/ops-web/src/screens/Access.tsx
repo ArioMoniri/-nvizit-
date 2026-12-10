@@ -10,6 +10,7 @@ import { accessSentence } from "@/lib/sentence";
 import type { Access, Account, PendingAction } from "@/lib/types";
 import { countdown, useNow } from "@/lib/useNow";
 import { sendOps, useOps, type OpsError } from "@/lib/useOps";
+import { ShortId } from "@/components/ShortId";
 
 const DAY = 86_400_000;
 
@@ -163,7 +164,7 @@ function PendingTable({ actions, now, onDone }: { actions: PendingAction[]; now:
                 <th scope="row">
                   {a.summary_tr ?? a.target}
                   <div className="ops-sub">
-                    <code>{a.kind}</code> · <code>{a.action_id}</code>
+                    <code>{a.kind}</code> · <ShortId id={a.action_id} />
                   </div>
                 </th>
                 <td>{a.requested_by_name ?? a.requested_by}</td>

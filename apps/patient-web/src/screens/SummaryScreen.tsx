@@ -21,7 +21,7 @@ export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
   const [editError, setEditError] = useState<string | null>(null);
 
   if (loading && !data) return <Skeleton variant="card" label={tr.common.loading} />;
-  if (error && !data) return <InlineError title={tr.common.errorGeneric} reason={error} onRetry={() => void reload()} retryLabel={tr.common.retry} />;
+  if (error && !data) return <InlineError title={error} onRetry={() => void reload()} retryLabel={tr.common.retry} />;
   if (!data) return null;
 
   const clips = data.sections.map((s) => s.clip_url).filter((u): u is string => !!u);

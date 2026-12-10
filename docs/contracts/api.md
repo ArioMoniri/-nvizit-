@@ -7,6 +7,14 @@ Timestamps ISO-8601 UTC. Ids are UUIDv7 strings. The browser never sees model na
 
 Auth: the booth device holds a Keycloak `booth` realm client credential (server side, in the Next.js BFF). A staff member signs in on P1 (`staff` realm, short session) to start each patient session. The session cookie `__Host-onvizit_booth` is bound to one patient session and is destroyed at P10 or after 10 min idle.
 
+Booth BFF cookie relay (apps/patient-web): the BFF keeps its own AES-GCM sealed cookie `__Host-onvizit_bff`
+(session id, idle window and the API booth token taken from the API's `Set-Cookie` on `POST /booth/sessions`)
+and sends that token upstream as `Cookie: __Host-onvizit_booth=<token>` on every `/sessions/{id}/…` call. It
+also sets `__Host-onvizit_booth` itself to the API's token (same attributes, same lifetime) so the STT
+WebSocket, which the edge routes from the browser straight to `services/api`, carries the cookie the API
+checks. When the API destroys its cookie (`done`, `health_data_processing` withdrawn, `401 session_idle`,
+`booth_cookie_invalid`) the BFF clears both.
+
 ### `GET /booth/departments` → `[ { "code": "string", "name_tr": "string" } ]`
 From the loaded `PackRegistry`. No authentication (no personal data).
 
@@ -100,7 +108,10 @@ Server runs extraction; facts land in `pending_confirmations`.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
-Batch confirm is allowed (one tap "Hepsi doğru").
+Batch confirm is allowed (one tap "Hepsi doğru"). For `edit`, `value` is either `{ "value": <typed> }` (the
+item's kind: `"yes"|"no"|"unknown"` for yes_no, option code(s) for choices, a number for numeric, text for
+free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes/no words, option code or
+`text_tr`, numbers); text it cannot map is `422 invalid_answer`.
 
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false }` → `SessionState`
@@ -128,12 +139,17 @@ Idempotent on `(session_id, item_id, client_ts)`.
 Unasked T2 items render with status `not_asked`, never as negatives.
 
 ### `POST /sessions/{id}/summary/edits`
-`{ "item_id": "string", "value": any }` → `PatientSummary`
+`{ "item_id": "string", "value": any }` → `PatientSummary`. `value` is the typed value for the item's kind, or
+`{ "value": … }` / `{ "text": … }` as for confirmation edits; a plain string is mapped the same way. Only
+`free_text` items are vaulted (`txt_<uuid>`); other kinds are stored typed.
 
 ### `POST /sessions/{id}/red/acknowledge`
-Staff confirms they have taken over a RED session. Booth cookie **and** staff JWT in `X-Staff-Authorization`.
+Staff confirms they have taken over a RED session. Staff JWT in `X-Staff-Authorization` (realm `staff`, role
+`booth_staff`); the booth cookie is not required, so the BFF may call it from the staff sign-in callback.
 Only on `screen = red` (`409 invalid_screen` otherwise). Appends `red_acknowledged { staff_sub, script_id }`
 (an API-only event, not replayed by the protocol engine) and an `admin_audit.v1` record. Idempotent. → `SessionState`
+The booth BFF calls it from the staff sign-in callback of a RED takeover (`/bff/auth/login?intent=red_ack`) with
+the new staff token, and allows it through its session proxy only while a staff sign-in is held.
 
 ### `POST /sessions/{id}/summary/approve`
 `{ "section_ids": ["..."] | "all", "document_hash": "sha256" }` → `SessionState`
@@ -144,6 +160,7 @@ read-back). → `{ "recording_id": "uuid", "transcript_match": 0.0-1.0 }` (`0.0`
 Requires `voice_recording` consent.
 
 ### `POST /sessions/{id}/signature`
+Only on `screen = readback` (every summary section approved; `409 invalid_screen` otherwise).
 ```json
 { "document_hash": "sha256", "attestations": ["read_aloud", "content_correct", "kvkk_ack"],
   "signature_png_b64": "string", "signed_at_client": "ts" }
@@ -169,7 +186,9 @@ research_disabled` otherwise). `recording_id` must be this session's read-back r
   `voice_recording` and `ai_processing_cross_border` (close codes `4401` no/invalid cookie, `4403` consent,
   `4502` upstream unavailable). Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0 } ], "stt_run_id": "uuid" }`.
 - `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
+  Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
 - `POST /tts` `{ "text_tr": "string" }` → `{ "clip_url": "string" }` (dynamic text; normalised by the number expander first; cached by hash).
+  Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.
 
 ## HIS export and signed documents — realm `ops`
 There is no clinician app or clinician realm.
@@ -178,7 +197,9 @@ There is no clinician app or clinician realm.
   payload SHA-256, Ed25519 signature, key id). Allowed for: a service account with role `his_integration`; an
   `platform_operator` holding a four-eyes export grant (`POST /internal/ops/exports/{id}/request` + approval by a second
   user, valid 15 min); or role `ops_break_glass` with header `X-Break-Glass-Reason: emergency_care|patient_safety|legal_request`
-  (written to `admin_audit.v1`). Requires `health_data_processing` consent and a signed session. Every export is
+  (written to `admin_audit.v1`). Human (non-`his_integration`) exports need a WebAuthn ops token (`acr=webauthn`,
+  `"hwk"` in `amr`, credential resolved as for four-eyes; else `403`). Coded answers come from the replayed
+  session state (answers and confirmed/edited facts). Requires `health_data_processing` consent and a signed session. Every export is
   written to `data_access.v1`.
 - `GET /signed-documents/{id}/verify` (`his_integration`, `platform_operator`, `auditor`) →
   `{ "valid": bool, "payload_sha256", "document_hash", "key_id", "server_signature", "signed_at" }`.
@@ -197,8 +218,9 @@ There is no clinician app or clinician realm.
 Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog", "updated_at": "ts", "data": ... }`. Empty data is `[]`/`null`, never invented.
 
 `services/api` serves the event-store/MEDLOG side to `services/metrics` under `/internal/*` (header
-`X-Onvizit-Internal-Token`, or `X-Internal-Token`; mutating calls also forward the ops user's JWT in
-`Authorization`). Bodies are bare JSON (services/metrics wraps them in the envelope); ids and codes only, no PHI.
+`X-Onvizit-Internal-Token`, or `X-Internal-Token`, carrying the `metrics` caller's token; mutating calls also
+forward the ops user's JWT in `Authorization`). Every `/internal/ops/*` and `GET /internal/medlog/{run_id}` route
+needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies are bare JSON (services/metrics wraps them in the envelope); ids and codes only, no PHI.
 - `GET /internal/ops/fatigue?start&end` → `{ per_turn: [{turn, fatigue_mean, n}], finish_early: {rate, count, sessions},
   where: [{dimension: department|triage|previous_questions, key, count, rate}], value_per_minute: [{dimension, key, value, usual}] }`.
   `fatigue_mean` = share of sessions reaching turn t that stopped there without signing; `value` = answers per
@@ -227,7 +249,8 @@ Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog", 
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
   enveloped).
 
-Four-eyes: requester and approver tokens must have `acr=webauthn` and `"hwk"` in `amr`. Stock Keycloak puts no
+Four-eyes: requester and approver tokens must have `acr=webauthn` and `"hwk"` in `amr` (`services/metrics` checks
+acr/amr, roles, requester ≠ approver and the 15 min window, then forwards; it does not read any authenticator claim). Stock Keycloak puts no
 WebAuthn credential id in tokens, so the API resolves it through the Keycloak admin API (service-account client
 with view-users/view-events, `ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID/SECRET`): the `LOGIN` event whose `sessionId` equals
 the token's `sid` (`details.public_key_credential_id`), else the user's only WebAuthn credential; otherwise `403
@@ -236,16 +259,32 @@ authenticator_unresolved` (`503 auth_unavailable` if Keycloak is unreachable). T
 execution. All realms issue tokens with audience `onvizit-api`, which the API verifies.
 
 ## Service-to-service
-- `services/api` → `services/inference` (internal, mTLS in k8s, shared token in compose):
-  Every call carries `Authorization: Bearer <token>`, `X-Onvizit-Actor-Role: api` and
+- Internal tokens are per caller: each service holds its own token and each receiver maps tokens to callers
+  (`ONVIZIT_INTERNAL_TOKENS="caller=token,…"`). The caller name is the role; a self-asserted
+  `X-Onvizit-Actor-Role` header grants nothing (if sent it must equal the token's caller, else `403`).
+  `services/inference` accepts `api` (lanes, `WS /internal/stt/{id}`, `gpu/activity`, `gpu/warm`, `gpu/status`,
+  `/internal/models`, `/tts`), `booth_bff` (`/tts`, `gpu/warm`) and `metrics` (`gpu/status`, `gpu/warm`,
+  `gpu/terminate`, `/internal/models`; the ops console checks `platform_operator` and audits before calling);
+  `GET /clips/*` needs no token. Unknown token `401` (`4401` on the WebSocket), caller not allowed `403` (`4403`).
+  Its own token (`ONVIZIT_INTERNAL_TOKEN`) is what it presents to `services/api` as caller `inference`.
+- `services/api` reads `ONVIZIT_INTERNAL_TOKENS="metrics=…,inference=…,patient-web=…"` (also `booth_bff`); each
+  token must be distinct, unknown caller names fail at start-up. Caller → role: `metrics` → `ops`, `inference` →
+  `inference`, `patient-web`/`booth_bff` → `booth` (no internal routes yet). `X-Onvizit-Actor-Role`, if sent, must
+  be the caller name or its role, else `403`. The single shared `ONVIZIT_INTERNAL_TOKEN` is accepted only in
+  test/dev and only when `ONVIZIT_INTERNAL_TOKENS` is unset; staging/production refuse to start with it.
+- `services/metrics` → `services/inference`: `Authorization: Bearer <metrics token>`, `X-Onvizit-Actor-Role: metrics`;
+  no user JWT. `services/metrics` → `services/api`: `X-Onvizit-Internal-Token: <metrics token>` plus the ops user's JWT
+  in `Authorization` on mutating calls.
+- `services/api` → `services/inference` (internal, mTLS in k8s, per-caller token):
+  Every call carries `Authorization: Bearer <api token>`, `X-Onvizit-Actor-Role: api` and
   `"ai_processing_cross_border": true` (sent only when that consent is granted; lanes refuse without it).
   - `POST /internal/rank` `{ "session_id", "eligible": ["item_id"], "context": {...ids and codes only...}, "deadline_ms": 800 }` → `{ "item_id": "one of eligible", "run_id" }` or 504 → caller uses static order.
   - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "catalogue": [item specs], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
-- `GET /internal/models` (api, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
-- `POST /internal/medlog` (api, `Authorization: Bearer <internal token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
+- `GET /internal/models` (served by api to caller `inference`, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
+- `POST /internal/medlog` (served by api to caller `inference`, `Authorization: Bearer <inference token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
   — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`
   ok|invalid|degraded|short_circuit writes requested+responded+validated, any other outcome writes requested.
   Idempotent per `(run_id, stage)`; `409` if the stage exists with different content. A contradicted/partial

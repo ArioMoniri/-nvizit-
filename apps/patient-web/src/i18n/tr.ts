@@ -35,8 +35,16 @@ export const tr = {
   },
   idle: {
     title: "Hâlâ burada mısınız?",
-    body: (s: number) => `Ekrana dokunmazsanız ${s} saniye içinde oturum kapanacak.`,
-    stay: "Buradayım",
+    body: (s: number) => `“Devam ediyorum” düğmesine dokunmazsanız ${s} saniye içinde oturum kapanacak ve bilgileriniz ekrandan silinecek.`,
+    stay: "Devam ediyorum",
+    notMe: "Ben değilim / yeni hasta",
+    staffTitle: "Görevli ekranı kilitlenecek",
+    staffBody: (s: number) => `İşlem yapılmazsa ${s} saniye içinde görevli girişine dönülecek.`,
+    staffStay: "Devam ediyorum",
+    staffLock: "Şimdi kilitle",
+  },
+  textSize: {
+    label: "Yazıyı büyüt",
   },
   signin: {
     meta: "Ön görüşme noktası",
@@ -58,6 +66,8 @@ export const tr = {
     start: "Oturumu başlat",
     starting: "Başlatılıyor",
     signOut: "Çıkış yap",
+    protocolDigits: "Protokol numarası yalnızca rakamlardan oluşmalı.",
+    handOverNote: "Oturumu başlattıktan sonra ekranı hastaya verin. Hasta onay ekranını kendisi okuyup işaretleyecek.",
   },
   consent: {
     meta: "Başlamadan önce",
@@ -137,6 +147,7 @@ export const tr = {
     rejected: "Doğru değil olarak işaretlendi",
     edited: "Düzeltildi",
     later: "Özette kontrol edeceğim",
+    proceed: "Devam",
     sourceLabel: "Anlattığınız metin",
     none: "Anlattıklarınızdan ayrıca kontrol edilecek bir bilgi çıkmadı.",
   },
@@ -230,7 +241,9 @@ export const tr = {
   },
   readback: {
     meta: "Sesli okuma",
+    metaTyped: "Okuma ve onay",
     title: "Lütfen bu metni yüksek sesle okuyun",
+    titleTyped: "Lütfen bu metni okuyup kontrol edin",
     body: "Okumaya başlamadan önce düğmeye dokunun. Bitince tekrar dokunun.",
     start: "Okumaya başla",
     stop: "Okumayı bitirdim",
@@ -241,6 +254,7 @@ export const tr = {
     micDenied: "Mikrofona ulaşılamadı. Lütfen görevliye haber verin.",
     attestTitle: "Onay",
     attestReadAloud: "Yukarıdaki metni yüksek sesle okudum.",
+    attestReadTyped: "Yukarıdaki metni okudum ve doğru.",
     noVoiceBody: "Metni dikkatlice okuyun, sonra aşağıdaki kutuları işaretleyin.",
     attestContent: "Özetteki bilgiler doğrudur.",
     attestKvkk: "Aydınlatma metnini okudum ve anladım.",
@@ -275,7 +289,7 @@ export const tr = {
     visitTime: "Muayene saatiniz",
     location: "Muayene yeri",
     reset: (s: number) => `Bu ekran ${s} saniye sonra kapanacak.`,
-    finish: "Bitir",
+    finish: "Kapat",
   },
 } as const;
 

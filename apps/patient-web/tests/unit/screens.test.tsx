@@ -33,7 +33,7 @@ const cases: [string, RegExp][] = [
   ["confirm", /Anlattıklarınızdan şunları anladık/],
   ["question_1", /kolunuza, çenenize/],
   ["summary", /Doktorunuza iletilecek özet/],
-  ["readback", /yüksek sesle okuyun/],
+  ["readback", /okuyup kontrol edin/],
   ["done", /Teşekkür ederiz/],
 ];
 

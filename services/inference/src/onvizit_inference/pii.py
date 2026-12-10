@@ -25,7 +25,9 @@ def tr_lower(text: str) -> str:
 
 # Turkish letters (after Turkish lower-casing) and their ASCII base letters. ``ı`` has no Unicode
 # decomposition, so a plain NFKD/ASCII strip would drop it instead of folding it to ``i``.
-_FOLD = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"})
+_FOLD = str.maketrans(
+    {"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"}
+)
 
 
 def fold(text: str) -> tuple[str, list[int]]:

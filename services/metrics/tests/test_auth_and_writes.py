@@ -123,7 +123,28 @@ def test_gpu_warm_terminate_audited(client, auth, upstreams):
     assert client.post("/ops/v1/gpu/warm", headers=h).json()["data"] == {"state": "launching"}
     assert client.post("/ops/v1/gpu/terminate", headers=h).json()["data"] == {"state": "draining"}
     assert upstreams.audit.call_count == 2
-    assert upstreams.warm.calls.last.request.headers["authorization"] == h["Authorization"]
+    sent = upstreams.warm.calls.last.request.headers
+    assert sent["authorization"] == "Bearer internal-test-token"
+
+
+def test_inference_calls_match_the_inference_contract(client, auth, upstreams):
+    """Regression: the internal token went in X-Onvizit-Internal-Token and the user JWT in Authorization,
+    so inference (which reads only Authorization) answered 401; without a role header, 403."""
+    h = auth()
+    client.post("/ops/v1/gpu/terminate", headers=h)
+    sent = upstreams.terminate.calls.last.request.headers
+    assert sent["authorization"] == "Bearer internal-test-token"
+    assert sent["x-onvizit-actor-role"] == "metrics"
+    assert "x-onvizit-internal-token" not in sent
+    assert h["Authorization"].split()[1] not in str(dict(sent))
+    client.get("/ops/v1/gpu", headers=h)
+    status = next(c.request for c in upstreams.router.calls if c.request.url.path == "/internal/gpu/status")
+    assert status.headers["authorization"] == "Bearer internal-test-token"
+    # services/api keeps its contract: internal token header plus the ops user's JWT.
+    client.post("/ops/v1/gpu/warm", headers=h)
+    audit = upstreams.audit.calls.last.request.headers
+    assert audit["x-onvizit-internal-token"] == "internal-test-token"
+    assert audit["authorization"] == h["Authorization"]
 
 
 def test_gpu_refused_when_audit_fails(client, auth, upstreams):
@@ -144,7 +165,7 @@ def test_inference_error_passthrough(client, auth, upstreams):
 
 
 def test_approve_forwards_approver_token(client, upstreams, make_token):
-    tok = make_token(roles=("content_reviewer",), sub="u-ops-9", authenticator="cred-Z")
+    tok = make_token(roles=("content_reviewer",), sub="u-ops-9")
     r = client.post("/ops/v1/actions/act-0193-1/approve", headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200, r.text
     assert upstreams.approve.calls.last.request.headers["authorization"] == f"Bearer {tok}"
@@ -154,13 +175,30 @@ def test_approve_forwards_approver_token(client, upstreams, make_token):
     "kw,code",
     [
         ({"sub": "u-ops-1"}, "same_person"),
-        ({"authenticator": "cred-A"}, "same_authenticator"),
-        ({"authenticator": None}, "authenticator_unknown"),
+        ({"amr": ("pwd",)}, "webauthn_required"),
     ],
 )
 def test_approve_four_eyes_rules(client, auth, kw, code):
     r = client.post("/ops/v1/actions/act-0193-1/approve", headers=auth(**kw))
     assert r.status_code == 403 and r.json()["error"]["code"] == code
+
+
+def test_approve_without_authenticator_claim_is_resolved_by_the_api(client, upstreams, make_token):
+    """Regression: the ops realm has no authenticator_id mapper, so every approval failed with 403
+    authenticator_unknown. services/api resolves the WebAuthn credential via the Keycloak admin API."""
+    tok = make_token(roles=("platform_operator",), sub="u-ops-9", acr="webauthn", amr=("hwk",))
+    r = client.post("/ops/v1/actions/act-0193-1/approve", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200, r.text
+    assert upstreams.approve.call_count == 1
+    # The API's own same-authenticator refusal reaches the console unchanged.
+    upstreams.approve.mock(
+        return_value=httpx.Response(
+            403,
+            json={"error": {"code": "four_eyes_same_authenticator", "message_tr": "Farklı anahtar gerekli."}},
+        )
+    )
+    r = client.post("/ops/v1/actions/act-0193-1/approve", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "four_eyes_same_authenticator"
 
 
 def test_approve_expired_and_missing(client, auth):

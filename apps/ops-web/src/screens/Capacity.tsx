@@ -49,7 +49,7 @@ export function CapacityScreen() {
                     ariaLabel="Zamanında önvizit oranı (yüzde) ve kısa vadeli tahmin"
                     actual={actualPoints(f?.series ?? []).map((p) => ({ ...p, value: p.value * 100 }))}
                     forecast={(f?.forecast ?? []).map((p) => ({ ...p, value: p.value * 100, lower: p.lower * 100, upper: Math.min(100, p.upper * 100) }))}
-                    thresholds={f ? [{ value: f.objective * 100, label: `Hedef ${fmtPercent(f.objective, { digits: 1 })}`, style: "dashed", role: "ink" }] : []}
+                    thresholds={f ? [{ value: f.objective * 100, label: "Hedef", valueLabel: fmtPercent(f.objective, { digits: 1 }), style: "dashed", role: "ink" }] : []}
                     now={slo.status === "ready" ? slo.data.updated_at : undefined}
                     unit=""
                     height={220}

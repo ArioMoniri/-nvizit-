@@ -80,17 +80,72 @@ export function fatigueSentence(d: Fatigue): Sentence {
   return top ? [...base, `; en sık ${top.key} için.`] : [...base, "."];
 }
 
+export type CoverageRow = { department: string; coverage: number | null; ok: boolean };
+export type SafetyHealth = {
+  /** P-properties that failed in the deployed build. */
+  failed: string[];
+  /** P-properties without a result. */
+  unknown: string[];
+  /** One row per department seen anywhere in the payload, measured or not. */
+  coverage: CoverageRow[];
+  /** Departments in the data with no red-flag coverage measurement. */
+  missing: string[];
+  /** Every department measured and at target; null when nothing was measured. */
+  coverageComplete: boolean | null;
+  /** The release gate is only open when CI says so, coverage is complete and no property failed. */
+  gateOpen: boolean | null;
+  tone: "accent" | "orange" | "red";
+};
+
+/** Reconciles the gate, the coverage table and the P1–P15 results so no card claims more than the data shows. */
+export function safetyHealth(d: Safety): SafetyHealth {
+  const props = d.build?.properties ?? [];
+  const failed = props.filter((p) => p.status === "fail").map((p) => p.id);
+  const unknown = props.filter((p) => p.status === "unknown").map((p) => p.id);
+  const cov = d.red_flag_coverage;
+  const depts: string[] = [];
+  const add = (x: string | undefined | null) => {
+    if (x && !depts.includes(x)) depts.push(x);
+  };
+  cov.by_department.forEach((c) => add(c.department));
+  d.red_events_today.forEach((e) => add(e.department));
+  d.under_triage.forEach((u) => add(u.department));
+  const coverage = depts.map((department) => {
+    const c = cov.by_department.find((x) => x.department === department)?.coverage ?? null;
+    return { department, coverage: c, ok: c !== null && c >= cov.target };
+  });
+  const missing = coverage.filter((c) => c.coverage === null).map((c) => c.department);
+  const measured = cov.by_department.length > 0 || cov.gate_passed !== null;
+  const coverageComplete = measured ? coverage.length > 0 && coverage.every((c) => c.ok) : null;
+  const gateOpen = cov.gate_passed === null ? null : cov.gate_passed && coverageComplete === true && failed.length === 0;
+  const tone = failed.length || gateOpen === false ? "red" : unknown.length ? "orange" : "accent";
+  return { failed, unknown, coverage, missing, coverageComplete, gateOpen, tone };
+}
+
 export function safetySentence(d: Safety): Sentence {
+  const h = safetyHealth(d);
   const reds = d.red_events_today;
-  const gate = d.red_flag_coverage.gate_passed;
+  const failedText: Sentence = h.failed.length
+    ? [hl(`${fmtNumber(h.failed.length)} güvenlik özelliği kaldı (${h.failed.join(", ")})`, "red"), ". "]
+    : h.unknown.length
+      ? [hl(`${fmtNumber(h.unknown.length)} güvenlik özelliğinin sonucu yok`, "orange"), ". "]
+      : [];
   const gateText: Sentence =
-    gate === null ? [" Kırmızı bayrak kapsamı ölçülmedi."] : gate ? [" Kırmızı bayrak kapsamı %100."] : [" ", hl("Kırmızı bayrak kapsamı %100 değil", "red"), "."];
-  if (!reds.length) return ["Bugün KIRMIZI olay yok.", ...gateText];
+    h.coverageComplete === null
+      ? [" Kırmızı bayrak kapsamı ölçülmedi."]
+      : h.coverageComplete
+        ? [" Kırmızı bayrak kapsamı %100."]
+        : [
+            " ",
+            hl("Kırmızı bayrak kapsamı %100 değil", "red"),
+            h.missing.length ? `; ${fmtNumber(h.missing.length)} bölüm ölçülmedi.` : ".",
+          ];
+  if (!reds.length) return [...failedText, "Bugün KIRMIZI olay yok.", ...gateText];
   const times = reds.map((r) => r.time_to_staff_alert_ms).filter((v): v is number => typeof v === "number").sort((a, b) => a - b);
   const median = times.length ? times[Math.floor((times.length - 1) / 2)] : undefined;
   const count = hl(`${fmtNumber(reds.length)} KIRMIZI olay`, "red");
-  if (median === undefined) return ["Bugün ", count, " var; personel uyarı süresi kaydedilmedi.", ...gateText];
-  return ["Bugün ", count, "; personel uyarısı ortanca ", hl(fmtDuration(median)), " içinde gitti.", ...gateText];
+  if (median === undefined) return [...failedText, "Bugün ", count, " var; personel uyarı süresi kaydedilmedi.", ...gateText];
+  return [...failedText, "Bugün ", count, "; personel uyarısı ortanca ", hl(fmtDuration(median)), " içinde gitti.", ...gateText];
 }
 
 export function medlogSentence(d: Medlog): Sentence {

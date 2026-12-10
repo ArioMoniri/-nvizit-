@@ -79,7 +79,6 @@ def test_short_identifier_tokens_are_ignored():
     assert scrub("A ağrı", ["A"]).text == "A ağrı"
 
 
-
 @pytest.mark.parametrize(
     "text",
     [

@@ -101,8 +101,9 @@ export function fmtDeltaPoints(delta: number, opts: { digits?: number; unit?: st
   if (!Number.isFinite(delta)) return "—";
   const unit = opts.unit ?? "puan";
   const abs = Math.abs(delta);
-  const n = new Intl.NumberFormat(LOCALE, { useGrouping: false, maximumFractionDigits: opts.digits ?? 0 }).format(abs);
-  if (Number(n.replace(",", ".")) === 0) return "= değişmedi";
+  // Thousands grouped like every other figure on a dashboard: `▲ 3.800 ms`.
+  const n = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: opts.digits ?? 0 }).format(abs);
+  if (Number(n.replace(/\./g, "").replace(",", ".")) === 0) return "= değişmedi";
   return `${delta > 0 ? "▲" : "▼"} ${n}${NBSP}${unit}`;
 }
 
@@ -113,11 +114,11 @@ export function deltaTone(delta: number, meaning: DeltaMeaning): DeltaTone {
   return (meaning === "good-up") === up ? "good" : "bad";
 }
 
-/** Screen-reader sentence for a delta: `3 puan arttı`. */
+/** Screen-reader sentence for a change over time: `3 puan arttı`, `3.800 ms azaldı`. */
 export function describeDelta(delta: number, opts: { digits?: number; unit?: string } = {}): string {
   const unit = opts.unit ?? "puan";
   if (!Number.isFinite(delta) || delta === 0) return "değişmedi";
-  const n = new Intl.NumberFormat(LOCALE, { useGrouping: false, maximumFractionDigits: opts.digits ?? 0 }).format(Math.abs(delta));
+  const n = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: opts.digits ?? 0 }).format(Math.abs(delta));
   return `${n} ${unit} ${delta > 0 ? "arttı" : "azaldı"}`;
 }
 

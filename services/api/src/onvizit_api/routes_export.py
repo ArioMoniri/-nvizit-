@@ -14,8 +14,8 @@ from sqlalchemy import select
 from onvizit_api import audit, consent
 from onvizit_api.booth_service import BoothService, conflict, consent_required, not_found
 from onvizit_api.canonical import canonical_json, iso, sha256_hex, utcnow
-from onvizit_api.deps import principal, services, tx
-from onvizit_api.engine_adapter import department_code
+from onvizit_api.deps import principal, services, strong_ops_principal, tx
+from onvizit_api.engine_adapter import department_code, get, to_plain
 from onvizit_api.fhir import build_bundle
 from onvizit_api.ids import uuid7
 from onvizit_api.metrics import FHIR_EXPORTS
@@ -30,12 +30,29 @@ BREAK_GLASS_ROLE = "ops_break_glass"
 BREAK_GLASS_REASONS = frozenset({"emergency_care", "patient_safety", "legal_request"})
 
 
+def coded_answers(state: Any) -> dict[str, Any]:
+    """Coded values from the replayed state (answers, confirmed/edited facts, summary edits); vaulted
+    free text (txt_ references) is not coded."""
+    out: dict[str, Any] = {}
+    for item_id, entry in (to_plain(get(state, "answers")) or {}).items():
+        value = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
+        if isinstance(value, str) and parse_text_ref(value) is not None:
+            continue
+        if value in (None, "not_understood"):
+            continue
+        out[str(item_id)] = value
+    return out
+
+
 @router.get("/sessions/{session_id}/export/fhir")
 async def export_fhir(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
     who = await principal(request, "ops", INTEGRATION_ROLE, "platform_operator", BREAK_GLASS_ROLE)
     svc = services(request)
     booth = BoothService(svc)
     reason = request.headers.get("x-break-glass-reason")
+    if INTEGRATION_ROLE not in who.roles:
+        # people (break-glass or four-eyes grantees) must hold a WebAuthn login, like four-eyes requests
+        who = await strong_ops_principal(request, "platform_operator", BREAK_GLASS_ROLE)
     async with tx(request) as db:
         if INTEGRATION_ROLE in who.roles:
             basis = "service_account"
@@ -81,10 +98,7 @@ async def export_fhir(session_id: uuid.UUID, request: Request) -> dict[str, Any]
             raise conflict("not_signed")
         document = await svc.vault.get(db, signed.document_ref)
         identity = await svc.vault.get(db, uuid.UUID(loaded.events[0].payload["identity_ref"]))
-        coded: dict[str, Any] = {}
-        for e in loaded.events:
-            if e.type == "answer_recorded" and parse_text_ref(e.payload.get("value")) is None:
-                coded[e.payload["item_id"]] = e.payload.get("value")
+        coded = coded_answers(loaded.state)
         bundle = build_bundle(
             str(session_id),
             identity,

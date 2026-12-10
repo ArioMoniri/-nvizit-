@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { AnomalyBand, ForecastBand, Funnel, HeatMap, Histogram, Sparkline, StackedArea, Timeline } from "../src/charts";
+import { AnomalyBand, clampCumulativeForecast, ForecastBand, Funnel, HeatMap, heatColumnTicks, Histogram, Sparkline, StackedArea, Timeline } from "../src/charts";
+import { scaleBand } from "@visx/scale";
 import { expectNoAxeViolations } from "./axe";
 import * as fx from "./fixtures/data";
 
@@ -65,5 +66,68 @@ describe("charts", () => {
     expect(screen.getByRole("img", { name: "Son 7 gün" })).toBeTruthy();
     expect(screen.getByRole("img", { name: "Son 7 gün: veri yok" })).toBeTruthy();
     await expectNoAxeViolations(container);
+  });
+
+  it("HeatMap: the 'Şimdi' label never overlaps an hour tick (1280 and 1920 px layouts)", () => {
+    const hours = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+    // Card inner widths of the overview heat map at 1280 px and 1920 px viewports, plus narrow cases.
+    for (const width of [360, 520, 800, 1180, 1500]) {
+      const labelWidth = 56;
+      const x = scaleBand<string>({ domain: hours, range: [labelWidth, width - 4], padding: 0.14 });
+      const step = Math.max(1, Math.ceil(hours.length / Math.max(1, Math.floor((width - labelWidth) / 36))));
+      for (const now of hours) {
+        const ticks = heatColumnTicks(hours, now, (c) => (x(c) ?? 0) + x.bandwidth() / 2, step, { left: labelWidth, right: width - 4 });
+        const spans = ticks.map((t) => {
+          const w = t.label.length * 6.6;
+          return t.anchor === "start" ? [t.x, t.x + w] : t.anchor === "end" ? [t.x - w, t.x] : [t.x - w / 2, t.x + w / 2];
+        });
+        expect(ticks.filter((t) => t.now)).toHaveLength(1);
+        for (let i = 0; i < spans.length; i++) {
+          expect(spans[i]![0]).toBeGreaterThanOrEqual(labelWidth - 30);
+          expect(spans[i]![1]).toBeLessThanOrEqual(width);
+          for (let j = i + 1; j < spans.length; j++) {
+            const overlap = spans[i]![1] > spans[j]![0] && spans[j]![1] > spans[i]![0];
+            expect(overlap, `width ${width}, now ${now}: ${ticks[i]!.label} / ${ticks[j]!.label}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it("ForecastBand: a cumulative forecast never drops below today's actual", () => {
+    const actual = [{ value: 10 }, { value: 40 }];
+    const out = clampCumulativeForecast(actual, [
+      { t: 1, value: 30, lower: 20, upper: 45 },
+      { t: 2, value: 38, lower: 25, upper: 50 },
+      { t: 3, value: 55, lower: 44, upper: 70 },
+    ]);
+    expect(out.map((p) => p.value)).toEqual([40, 40, 55]);
+    for (const p of out) {
+      expect(p.lower).toBeGreaterThanOrEqual(40);
+      expect(p.lower).toBeLessThanOrEqual(p.value);
+      expect(p.upper).toBeGreaterThanOrEqual(p.value);
+    }
+    const { container } = render(
+      <ForecastBand ariaLabel="x" cumulative actual={[{ t: 0, value: 40 }]} forecast={[{ t: 3600_000, value: 12, lower: 5, upper: 20 }]} width={600} defaultView="table" />,
+    );
+    expect(container.querySelector("tbody")?.textContent).not.toContain("12");
+  });
+
+  it("ForecastBand threshold value is not repeated when given pre-formatted", () => {
+    const { container } = render(
+      <ForecastBand ariaLabel="x" actual={fx.forecastSeries().actual} forecast={[]} thresholds={[{ value: 99.5, label: "Hedef", valueLabel: "%99,5" }]} width={600} />,
+    );
+    expect(container.textContent).toContain("Hedef %99,5");
+    expect(container.textContent).not.toContain("%99,5 99,5");
+  });
+
+  it("Timeline has no duplicate time tick labels on short spans", () => {
+    const t0 = fx.NOW.getTime();
+    const { container } = render(
+      <Timeline ariaLabel="x" items={[{ id: "a", lane: "Kardiyoloji", label: "KIRMIZI", start: new Date(t0 - 4 * 60_000), end: new Date(t0 - 4 * 60_000 + 18_000) }]} now={fx.NOW} width={760} />,
+    );
+    const labels = [...container.querySelectorAll(".ov-chart__axis text, .visx-axis-tick text")].map((n) => n.textContent);
+    expect(labels.length).toBeGreaterThan(1);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });

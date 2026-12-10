@@ -17,7 +17,9 @@ import type { ScreenProps } from "@/booth/types";
  * P8 (second half) — readback: the patient reads `readback_text_tr` aloud while it is recorded
  * (only with voice_recording consent), then attestations + finger signature, then the signed receipt.
  */
-export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, consents }: ScreenProps) {
+export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents }: ScreenProps) {
+  // Read aloud (and recorded) only in voice mode with voice consent; typed mode reads and confirms.
+  const aloud = voiceAllowed && mode === "voice";
   const load = useCallback(() => api.summary(sessionId), [sessionId]);
   const { data, error, loading, reload } = useLoad<PatientSummary>(load);
   const rec = useRecorder();
@@ -29,7 +31,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
   const [signed, setSigned] = useState<SignatureResponse | null>(null);
 
   if (loading && !data) return <Skeleton variant="card" label={tr.common.loading} />;
-  if (error && !data) return <InlineError title={tr.common.errorGeneric} reason={error} onRetry={() => void reload()} retryLabel={tr.common.retry} />;
+  if (error && !data) return <InlineError title={error} onRetry={() => void reload()} retryLabel={tr.common.retry} />;
   if (!data) return null;
 
   const sendRecording = async (r: Recording | null = rec.result) => {
@@ -50,7 +52,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
 
   const stopAndSend = async () => sendRecording(await rec.stop());
 
-  const readDone = !voiceAllowed || upload.state === "done";
+  const readDone = !aloud || upload.state === "done";
   const allAttested = att.read_aloud && att.content_correct && att.kvkk_ack;
 
   const sign = async () => {
@@ -81,29 +83,36 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
         <div className="pw-success-hero">
           <SuccessMark label={tr.readback.signedTitle} showLabel={false} size={112} />
         </div>
-        <ScreenHead meta={tr.summary.meta} title={tr.readback.signedTitle} body={tr.readback.signedBody} id="signed-title" />
+        {/* The triage line already says where the summary went; do not repeat "iletildi" above it. */}
+        <ScreenHead meta={tr.summary.meta} title={tr.readback.signedTitle} body={data.triage.patient_text_tr ? undefined : tr.readback.signedBody} id="signed-title" />
         <Card variant="focal" padding="lg">
-          <p className="pw-lead" role="status">
-            {data.triage.patient_text_tr}
-          </p>
+          {data.triage.patient_text_tr ? (
+            <p className="pw-lead" role="status">
+              {data.triage.patient_text_tr}
+            </p>
+          ) : null}
           <dl className="pw-dl">
             <div>
               <dt>{tr.readback.hashLabel}</dt>
               <dd className="pw-code">{shortHash(data.document_hash)}</dd>
             </div>
-            <div>
-              <dt>{tr.consent.granted}</dt>
-              <dd>
-                <ul className="pw-consent-list">
-                  {consents.map((c) => (
-                    <li key={c}>{tr.consent.scopeNames[c]}</li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
+            {/* Consents live in this tab's sessionStorage; after a cookie resume in a new tab they are
+                unknown to the booth, so the row is left out rather than shown empty. */}
+            {consents.length > 0 ? (
+              <div>
+                <dt>{tr.consent.granted}</dt>
+                <dd>
+                  <ul className="pw-consent-list">
+                    {consents.map((c) => (
+                      <li key={c}>{tr.consent.scopeNames[c]}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </Card>
-        <div className="pw-actions">
+        <div className="pw-actions pw-actionbar">
           <Button variant="primary" size="booth" onClick={() => void refresh()}>
             {tr.readback.continue}
           </Button>
@@ -115,9 +124,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
   return (
     <section className="pw-panel pw-panel--wide" aria-labelledby="rb-title">
       <ScreenHead
-        meta={tr.readback.meta}
-        title={tr.readback.title}
-        body={voiceAllowed ? tr.readback.body : tr.readback.noVoiceBody}
+        meta={aloud ? tr.readback.meta : tr.readback.metaTyped}
+        title={aloud ? tr.readback.title : tr.readback.titleTyped}
+        body={aloud ? tr.readback.body : tr.readback.noVoiceBody}
         id="rb-title"
       />
       <Card variant="focal" padding="lg">
@@ -126,7 +135,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
         </p>
       </Card>
 
-      {voiceAllowed ? (
+      {aloud ? (
         <div className="pw-call pw-call--compact">
           <VoiceOrb
             size={88}
@@ -147,7 +156,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
                     : ""}
           </p>
           {upload.state === "error" ? (
-            <InlineError title={tr.common.errorGeneric} reason={upload.error ?? ""} onRetry={() => void sendRecording()} retryLabel={tr.common.retry} />
+            <InlineError title={upload.error ?? ""} onRetry={() => void sendRecording()} retryLabel={tr.common.retry} />
           ) : null}
           <div className="pw-row">
             {rec.status === "recording" ? (
@@ -177,7 +186,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
       <fieldset className="pw-fieldset" disabled={!readDone}>
         <legend className="pw-card-title">{tr.readback.attestTitle}</legend>
         <div className="pw-stack">
-          <Checkbox checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={tr.readback.attestReadAloud} />
+          <Checkbox checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={aloud ? tr.readback.attestReadAloud : tr.readback.attestReadTyped} />
           <Checkbox checked={att.content_correct} onChange={(e) => setAtt({ ...att, content_correct: e.target.checked })} label={tr.readback.attestContent} />
           <Checkbox checked={att.kvkk_ack} onChange={(e) => setAtt({ ...att, kvkk_ack: e.target.checked })} label={tr.readback.attestKvkk} />
         </div>
@@ -192,8 +201,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
         onChange={setSignature}
         height={220}
       />
-      {signError ? <InlineError title={tr.common.errorGeneric} reason={signError} onRetry={() => void sign()} retryLabel={tr.common.retry} /> : null}
-      <div className="pw-actions">
+      {signError ? <InlineError title={signError} onRetry={() => void sign()} retryLabel={tr.common.retry} /> : null}
+      <div className="pw-actions pw-actionbar">
         <Button variant="primary" size="booth" disabled={!readDone || !allAttested || !signature} loading={signing} onClick={() => void sign()}>
           {signing ? tr.readback.signing : tr.readback.sign}
         </Button>

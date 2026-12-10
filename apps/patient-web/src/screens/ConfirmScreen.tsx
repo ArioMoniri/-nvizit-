@@ -57,7 +57,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
     return (
       <section className="pw-panel" aria-labelledby="confirm-title">
         <ScreenHead meta={tr.confirm.meta} title={tr.confirm.title} body={tr.confirm.none} id="confirm-title" />
-        <div className="pw-actions">
+        <div className="pw-actions pw-actionbar">
           <Button variant="primary" size="booth" loading={busy} onClick={() => send(true)}>
             {tr.common.continue}
           </Button>
@@ -142,12 +142,13 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
           </figure>
         ) : null}
       </div>
-      <div className="pw-actions">
+      <div className="pw-actions pw-actionbar">
         <Button variant="ghost" size="lg" disabled={busy} onClick={() => send(false)}>
           {tr.confirm.later}
         </Button>
         <Button variant="primary" size="booth" loading={busy} onClick={() => send(true)}>
-          {tr.confirm.allCorrect}
+          {/* Once anything is marked wrong or fixed, "Hepsi doğru" is no longer true. */}
+          {Object.keys(decisions).length > 0 ? tr.confirm.proceed : tr.confirm.allCorrect}
         </Button>
       </div>
     </section>

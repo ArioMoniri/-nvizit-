@@ -261,7 +261,23 @@ describe("behaviour", () => {
     expect(onChange).toHaveBeenLastCalledWith(37.5);
   });
 
-  it("CompareTable colours by meaning, not direction", () => {
+  it("CompareTable can describe a difference to a reference instead of a change over time", () => {
+    const { container } = render(
+      <CompareTable
+        caption="p95"
+        meaning="good-down"
+        deltaUnit="ms"
+        describeDelta={(d) => `zaman aşımının ${Math.abs(d)} ms altında`}
+        rows={[{ id: "x", label: "X", value: 1200, display: "1.200 ms", delta: -3800 }]}
+      />,
+    );
+    const sr = container.querySelector(".ov-delta .ov-sr-only")?.textContent ?? "";
+    expect(sr).toContain("zaman aşımının 3800 ms altında");
+    expect(sr).not.toMatch(/azaldı|arttı/);
+    expect(container.querySelector(".ov-delta [aria-hidden]")?.textContent).toBe("▼ 3.800\u00a0ms");
+  });
+
+    it("CompareTable colours by meaning, not direction", () => {
     const { container } = render(<CompareTable caption="Bekleme" meaning="good-down" rows={[{ id: "x", label: "X", value: 1, display: "1", delta: 2 }]} />);
     expect(container.querySelector(".ov-delta")?.getAttribute("data-tone")).toBe("bad");
   });

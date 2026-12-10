@@ -31,7 +31,7 @@ PACK_ID = re.compile(r"^[a-z0-9_\-]{1,64}@[0-9A-Za-z.\-]{1,32}$")
 
 @router.get("/models")
 async def models_for_inference(request: Request) -> list[dict[str, Any]]:
-    require_internal(request)
+    require_internal(request, "inference")
     async with tx(request) as db:
         return await ops_service.list_models(db)
 
@@ -53,7 +53,7 @@ def _medlog_stages(body: MedlogBody) -> list[str]:
 
 @router.post("/medlog", status_code=201)
 async def post_medlog(body: MedlogBody, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "inference")
     stages = _medlog_stages(body)
     try:
         run_id = uuid.UUID(body.run_id)
@@ -90,14 +90,14 @@ async def post_medlog(body: MedlogBody, request: Request) -> dict[str, Any]:
 
 @router.get("/ops/funnel")
 async def ops_funnel(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return ops_service.envelope("event_store", await ops_service.funnel(db, range))
 
 
 @router.get("/ops/durations")
 async def ops_durations(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return ops_service.envelope("event_store", await ops_service.durations(db, range))
 
@@ -114,7 +114,7 @@ def _window(start: datetime | None, end: datetime | None) -> tuple[datetime, dat
 async def ops_fatigue(
     request: Request, start: datetime | None = None, end: datetime | None = None
 ) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     window = _window(start, end)
     async with tx(request) as db:
         return await ops_service.fatigue_view(db, *window)
@@ -127,7 +127,7 @@ async def ops_safety(
     end: datetime | None = None,
     today_start: datetime | None = None,
 ) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     s, e = _window(start, end)
     async with tx(request) as db:
         return await ops_service.safety_view(db, s, e, today_start or e - timedelta(days=1))
@@ -135,7 +135,7 @@ async def ops_safety(
 
 @router.get("/medlog/{run_id}")
 async def medlog_record(run_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         record = await ops_service.medlog_record(db, run_id)
     if record is None:
@@ -145,7 +145,7 @@ async def medlog_record(run_id: uuid.UUID, request: Request) -> dict[str, Any]:
 
 @router.get("/ops/red")
 async def ops_red(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return ops_service.envelope("event_store", await ops_service.red_events(db, range))
 
@@ -157,7 +157,7 @@ async def ops_medlog(
     lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"] | None = None,
     run_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return ops_service.envelope("medlog", await ops_service.medlog_stats(db, range, lane, run_id))
 
@@ -165,7 +165,7 @@ async def ops_medlog(
 @router.get("/ops/access")
 async def ops_access(request: Request) -> dict[str, Any]:
     """Ops realm accounts for the access review (Keycloak admin API); ids, roles and login times."""
-    require_internal(request)
+    require_internal(request, "ops")
     svc = services(request)
     try:
         accounts = await svc.credentials.accounts(svc.settings.ops_inactivity_days)
@@ -179,14 +179,14 @@ async def ops_access(request: Request) -> dict[str, Any]:
 
 @router.get("/ops/data-access")
 async def ops_data_access(request: Request, range: Range = "day") -> dict[str, Any]:  # noqa: A002
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return ops_service.envelope("event_store", await ops_service.access_log(db, range))
 
 
 @router.get("/ops/chains")
 async def ops_chains(request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         data = {
             "medlog": (await medlog.verify(db)).as_dict(),
@@ -198,21 +198,21 @@ async def ops_chains(request: Request) -> dict[str, Any]:
 
 @router.get("/ops/models")
 async def ops_models(request: Request) -> list[dict[str, Any]]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return await ops_service.list_models(db)
 
 
 @router.get("/ops/packs")
 async def ops_packs(request: Request) -> list[dict[str, Any]]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return await ops_service.packs_view(db, services(request).registry)
 
 
 @router.get("/ops/packs/{pack_id}/diff")
 async def ops_pack_diff(pack_id: str, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     diff = await ops_service.pack_diff(services(request).registry, pack_id)
     if diff is None:
         raise SafeError("not_found", "Paket bulunamadı.", status_code=404)
@@ -222,21 +222,21 @@ async def ops_pack_diff(pack_id: str, request: Request) -> dict[str, Any]:
 @router.get("/ops/voice/evals/hb-c10")
 async def ops_voice_eval(request: Request) -> dict[str, Any]:
     """HB-C10 STT evaluations are produced by the voice pipeline, not recorded by the API: empty."""
-    require_internal(request)
+    require_internal(request, "ops")
     return {}
 
 
 @router.get("/ops/voice/build-jobs")
 async def ops_voice_build_jobs(request: Request) -> list[dict[str, Any]]:
     """Clip build jobs run in services/inference; the API records none."""
-    require_internal(request)
+    require_internal(request, "ops")
     return []
 
 
 @router.post("/ops/audit", status_code=201)
 async def ops_audit(body: AuditBody, request: Request) -> dict[str, Any]:
     """Operator actions performed elsewhere (e.g. GPU warm/terminate via services/metrics)."""
-    require_internal(request)
+    require_internal(request, "ops")
     who = await principal(request, "ops", *OPS_ROLES)
     async with tx(request) as db:
         row = await audit.write(
@@ -254,7 +254,7 @@ async def ops_audit(body: AuditBody, request: Request) -> dict[str, Any]:
 
 @router.post("/ops/actions", status_code=202)
 async def ops_request_action(body: ActionBody, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     if body.kind == "model.update":
         who = await strong_ops_principal(request, *OPERATOR)
         if body.target not in MODEL_LANES:
@@ -273,7 +273,7 @@ async def ops_request_action(body: ActionBody, request: Request) -> dict[str, An
 
 @router.post("/ops/exports/{session_id}/request", status_code=202)
 async def ops_request_export(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     who = await strong_ops_principal(request, *OPERATOR)
     async with tx(request) as db:
         return await ops_service.request_action(
@@ -283,14 +283,14 @@ async def ops_request_export(session_id: uuid.UUID, request: Request) -> dict[st
 
 @router.get("/ops/actions/pending")
 async def ops_pending(request: Request) -> list[dict[str, Any]]:
-    require_internal(request)
+    require_internal(request, "ops")
     async with tx(request) as db:
         return await ops_service.pending_list(db)
 
 
 @router.post("/ops/actions/{action_id}/approve")
 async def ops_approve(action_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    require_internal(request)
+    require_internal(request, "ops")
     who = await strong_ops_principal(request, *APPROVERS)
     async with tx(request) as db:
         result = await ops_service.approve_action(

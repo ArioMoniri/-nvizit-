@@ -8,6 +8,11 @@ import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
 import { errorText } from "@/booth/errors";
 import { resetBooth } from "@/lib/reset";
 
+/** Protocol numbers are digits only; spaces (as read off a printout) are stripped. */
+export function normalizeProtocolNo(raw: string): string {
+  return raw.replace(/[\s\u00a0]/g, "");
+}
+
 /** P2 Kimlik — staff enters the patient's identifiers and starts one session. */
 export default function IdentityScreen({ booth, onStarted }: { booth: BoothContext; onStarted: (sessionId: string) => void }) {
   const [form, setForm] = useState({ first_name: "", last_name: "", protocol_no: "" });
@@ -16,18 +21,20 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
   const [error, setError] = useState<string | null>(null);
 
   const missing = (k: keyof typeof form) => (touched && !form[k].trim() ? tr.identity.required : null);
+  const protocol = normalizeProtocolNo(form.protocol_no);
+  const protocolError = missing("protocol_no") ?? (protocol && !/^\d+$/.test(protocol) ? tr.identity.protocolDigits : null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (!form.first_name.trim() || !form.last_name.trim() || !form.protocol_no.trim()) return;
+    if (!form.first_name.trim() || !form.last_name.trim() || !/^\d+$/.test(protocol)) return;
     setBusy(true);
     setError(null);
     try {
       const res = await api.startSession({
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
-        protocol_no: form.protocol_no.trim(),
+        protocol_no: protocol,
         language: "tr",
       });
       onStarted(res.session_id);
@@ -65,11 +72,14 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
           label={tr.identity.protocolNo}
           autoComplete="off"
           inputMode="numeric"
+          pattern="[0-9 ]*"
+          size="lg"
           value={form.protocol_no}
-          error={missing("protocol_no")}
+          error={protocolError}
           onChange={(e) => setForm({ ...form, protocol_no: e.target.value })}
         />
-        {error ? <InlineError title={tr.common.errorGeneric} reason={error} /> : null}
+        <p className="pw-notice pw-notice--info">{tr.identity.handOverNote}</p>
+        {error ? <InlineError title={error} /> : null}
         <div className="pw-actions">
           <Button type="button" variant="ghost" size="lg" onClick={() => void resetBooth()}>
             {tr.identity.signOut}

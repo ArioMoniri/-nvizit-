@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api.auth import Principal, bearer_token, forbidden, unauthorized
 from onvizit_api.canonical import sha256_hex, utcnow
+from onvizit_api.config import CALLER_ROLES
 from onvizit_api.container import Services
 from onvizit_api.keycloak_admin import CredentialLookupError
 from onvizit_api.metrics import BOOTH_COOKIES_EXPIRED
@@ -77,14 +78,40 @@ async def strong_ops_principal(request: Request, *roles: str) -> Principal:
     return replace(p, credential_id=found.credential_id)
 
 
-def require_internal(request: Request) -> None:
-    expected = services(request).settings.internal_token
-    given = request.headers.get("x-onvizit-internal-token") or request.headers.get("x-internal-token", "")
-    if not given:
-        scheme, _, value = request.headers.get("authorization", "").partition(" ")
-        given = value.strip() if scheme.lower() == "bearer" else ""
-    if not expected or not hmac.compare_digest(expected.encode(), given.encode()):
+def internal_caller(request: Request) -> str | None:
+    """Caller bound to the presented internal token (``X-Onvizit-Internal-Token``, ``X-Internal-Token`` or
+    ``Authorization: Bearer``), or None. ``"legacy"`` for the test/dev single shared token."""
+    settings = services(request).settings
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    candidates = [
+        request.headers.get("x-onvizit-internal-token", ""),
+        request.headers.get("x-internal-token", ""),
+        value.strip() if scheme.lower() == "bearer" else "",
+    ]
+    callers = settings.internal_callers
+    for given in filter(None, candidates):
+        for token, caller in callers.items():
+            if hmac.compare_digest(token.encode(), given.encode()):
+                return caller
+        if not callers and settings.internal_token:
+            if hmac.compare_digest(settings.internal_token.encode(), given.encode()):
+                return "legacy"
+    return None
+
+
+def require_internal(request: Request, *roles: str) -> str:
+    """The role is bound to the token (``CALLER_ROLES``). ``X-Onvizit-Actor-Role`` grants nothing: if sent it
+    must name the token's caller or its role."""
+    caller = internal_caller(request)
+    if caller is None:
         raise SafeError("unauthorized", "Oturum açmanız gerekiyor.", status_code=401)
+    if caller == "legacy":
+        return caller
+    role = CALLER_ROLES[caller]
+    asserted = request.headers.get("x-onvizit-actor-role")
+    if (asserted is not None and asserted not in {caller, role}) or (roles and role not in roles):
+        raise SafeError("forbidden", "Bu işlem için yetkiniz yok.", status_code=403)
+    return role
 
 
 def set_booth_cookie(response: Response, token: str, secure: bool, max_age_s: int) -> None:

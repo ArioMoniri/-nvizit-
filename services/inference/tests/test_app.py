@@ -82,9 +82,11 @@ def test_role_comes_from_the_per_caller_token_not_a_header(make_client, router):
     assert c.post("/internal/gpu/warm", headers={"X-Onvizit-Internal-Token": TOKEN}).status_code == 401
     out = {"Authorization": f"Bearer {OUTBOUND_TOKEN}"}
     assert c.post("/internal/gpu/warm", headers=out).status_code == 401
-    # /tts is open to the booth BFF (and the api), as are clips without a token.
+    # A role header naming another caller is refused even where the token's own caller is allowed.
     assert c.post("/tts", json={"text_tr": "x"}, headers=forged).status_code == 403
-    with pytest.raises(WebSocketDisconnect) as closed, c.websocket_connect("/internal/stt/s-9", headers=BFF_AUTH):
+    # STT is the api's relay only.
+    stt = c.websocket_connect("/internal/stt/s-9", headers=BFF_AUTH)
+    with pytest.raises(WebSocketDisconnect) as closed, stt:
         pass
     assert closed.value.code == 4403
 
@@ -96,4 +98,4 @@ def test_internal_tokens_parse_caller_pairs(monkeypatch):
     monkeypatch.setenv("ONVIZIT_INTERNAL_TOKEN", "own")
     s = load_settings()
     assert s.internal_tokens == {"api": "a1=", "booth_bff": "b2", "metrics": "m3"}
-    assert s.internal_token == "own"
+    assert s.internal_token == "own"  # noqa: S105

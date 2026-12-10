@@ -50,6 +50,12 @@ body {
   outline: none;
 }
 
+/* Wide monitors: use the room (heat map, tables) instead of a 1360 px column in the middle. */
+@media (min-width: 1600px) {
+  .ops-nav, .ops-main { max-width: 1760px; }
+  .ops-grid { grid-template-columns: minmax(0, 1fr) 380px; }
+}
+
 .ops-primary.ov-btn--primary { background: var(--c-text); color: var(--c-canvas); }
 .ops-primary.ov-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--c-text) 85%, var(--c-canvas)); }
 
@@ -76,6 +82,15 @@ body {
 .ops-table thead th { font: var(--t-meta); color: var(--c-text-2); }
 .ops-table td.num, .ops-table th.num { text-align: right; white-space: nowrap; }
 .ops-table code { font-size: 13px; }
+/* Wide tables scroll inside their card instead of overflowing it. */
+.ops-table-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ops-table-scroll:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; border-radius: 6px; }
+.ops-table--registry code { overflow-wrap: anywhere; }
+.ops-table--registry td:nth-child(3) { min-width: 12ch; }
+.ops-shortid { cursor: help; }
+.ops-confirm { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-control); background: var(--c-red-bg); display: grid; gap: 8px; }
+.ops-confirm__title { margin: 0; font: var(--t-card); color: var(--c-red-fg); }
+.ops-confirm .ops-sub { margin: 0; color: var(--c-text); }
 
 
 .ops-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
@@ -141,7 +156,7 @@ body {
 .ops-monlist__trend { display: inline-flex; align-items: center; gap: 8px; justify-self: end; }
 .ops-monlist__value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 48px; text-align: right; }
 .ops-monlist__badge { justify-self: end; }
-.ops-monitor-threshold { display: inline; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 12px; }
+.ops-monlist__nospark { display: inline-block; width: 64px; }
 .ops-budgetbar { height: 8px; border-radius: var(--r-pill); background: var(--c-hairline); overflow: hidden; margin: 6px 0 10px; }
 .ops-budgetbar > span { display: block; height: 100%; border-radius: inherit; background: var(--c-green); }
 .ops-budgetbar[data-tone="warning"] > span { background: var(--c-orange); }

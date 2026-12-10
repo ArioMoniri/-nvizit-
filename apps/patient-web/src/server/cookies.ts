@@ -3,12 +3,21 @@ import { cookies } from "next/headers";
 import { IDLE_MS, STAFF_MS } from "./env";
 import { seal, unseal } from "./seal";
 
-export const BOOTH_COOKIE = "__Host-onvizit_booth";
+/** The BFF's own sealed booth state (session id, idle window and the API booth token). */
+export const BOOTH_COOKIE = "__Host-onvizit_bff";
+/**
+ * services/api's booth cookie, holding the API's booth token as the API issued it. The BFF sends the
+ * token upstream from its sealed cookie; this copy exists for the STT WebSocket, which the edge
+ * routes from the browser straight to services/api (it authenticates this cookie itself).
+ */
+export const API_BOOTH_COOKIE = "__Host-onvizit_booth";
 export const STAFF_COOKIE = "__Host-onvizit_staff";
 export const OIDC_TX_COOKIE = "__Host-onvizit_oidc";
 
 export interface BoothCookie {
   sid: string;
+  /** services/api booth token (value of its `__Host-onvizit_booth` cookie). */
+  api_token: string;
   exp: number;
   resume_until: number;
 }
@@ -30,16 +39,25 @@ const base = { httpOnly: true, secure: true, sameSite: "strict" as const, path: 
 
 export async function readBooth(): Promise<BoothCookie | null> {
   const v = await unseal<BoothCookie>((await cookies()).get(BOOTH_COOKIE)?.value);
-  if (!v) return null;
+  if (!v || !v.api_token) return null;
   const now = Date.now();
   if (v.exp < now || v.resume_until < now) return null;
   return v;
 }
 
-export async function writeBooth(sid: string, resumeUntil: number): Promise<void> {
+/** Writes (or slides) the booth session: the sealed BFF state and the API's own cookie, same lifetime. */
+export async function writeBooth(sid: string, resumeUntil: number, apiToken: string): Promise<void> {
   const exp = Math.min(Date.now() + IDLE_MS, resumeUntil);
-  const value = await seal({ sid, exp, resume_until: resumeUntil } satisfies BoothCookie);
-  (await cookies()).set(BOOTH_COOKIE, value, { ...base, maxAge: Math.max(1, Math.floor((exp - Date.now()) / 1000)) });
+  const value = await seal({ sid, api_token: apiToken, exp, resume_until: resumeUntil } satisfies BoothCookie);
+  const maxAge = Math.max(1, Math.floor((exp - Date.now()) / 1000));
+  const jar = await cookies();
+  jar.set(BOOTH_COOKIE, value, { ...base, maxAge });
+  jar.set(API_BOOTH_COOKIE, apiToken, { ...base, maxAge });
+}
+
+export async function clearBooth(): Promise<void> {
+  const jar = await cookies();
+  for (const name of [BOOTH_COOKIE, API_BOOTH_COOKIE]) jar.delete({ name, path: "/", secure: true });
 }
 
 export async function readStaff(): Promise<StaffCookie | null> {
@@ -70,7 +88,7 @@ export async function writeTx(v: Omit<OidcTx, "exp">): Promise<void> {
 
 export async function clearAll(): Promise<void> {
   const jar = await cookies();
-  for (const name of [BOOTH_COOKIE, STAFF_COOKIE, OIDC_TX_COOKIE]) jar.delete({ name, path: "/", secure: true });
+  for (const name of [BOOTH_COOKIE, API_BOOTH_COOKIE, STAFF_COOKIE, OIDC_TX_COOKIE]) jar.delete({ name, path: "/", secure: true });
 }
 
 export async function clear(name: string): Promise<void> {

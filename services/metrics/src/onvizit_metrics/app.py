@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from . import __version__, catalogue, views
 from .auth import AuthError, JwksCache, Principal, authenticate
 from .config import Settings
-from .upstream import Internal, Loki, Prometheus, Tempo, UpstreamError
+from .upstream import INFERENCE_CALLER, Internal, Loki, Prometheus, Tempo, UpstreamError
 
 logger = logging.getLogger("onvizit.metrics")
 
@@ -79,7 +79,9 @@ def create_app(
         loki=Loki(http, settings.loki_url),
         tempo=Tempo(http, settings.tempo_url),
         api=Internal(http, settings.api_url, settings.internal_token, "api"),
-        inference=Internal(http, settings.inference_url, settings.internal_token, "inference"),
+        inference=Internal(
+            http, settings.inference_url, settings.internal_token, "inference", actor_role=INFERENCE_CALLER
+        ),
         http=http,
         now=now,
     )
@@ -320,12 +322,8 @@ def check_four_eyes(action: dict[str, Any], approver: Principal, at: datetime) -
         raise SafeError("forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403)
     if action.get("requested_by") == approver.sub:
         raise SafeError("same_person", "İşlemi isteyen kişi onaylayamaz.", status_code=403)
-    if not approver.authenticator:
-        raise SafeError("authenticator_unknown", "Güvenlik anahtarınız tanımlanamadı.", status_code=403)
-    if action.get("requested_authenticator") == approver.authenticator:
-        raise SafeError(
-            "same_authenticator", "Onay farklı bir güvenlik anahtarıyla verilmelidir.", status_code=403
-        )
+    # The WebAuthn credential is not in ops tokens (no Keycloak mapper): services/api resolves it through
+    # the Keycloak admin API and refuses the same authenticator (403 four_eyes_same_authenticator).
     requested = views.parse_ts(action.get("requested_at"))
     expires = views.parse_ts(action.get("expires_at"))
     deadlines = [d for d in (expires, requested + FOUR_EYES_WINDOW if requested else None) if d is not None]

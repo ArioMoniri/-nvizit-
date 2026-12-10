@@ -45,6 +45,7 @@ export function ModelsScreen() {
                     meaning="good-down"
                     columns={{ label: "Hat", value: "p95", delta: "Zaman aşımına göre" }}
                     deltaUnit="ms"
+                    describeDelta={headroomText}
                     rows={lanes.flatMap((l) =>
                       l.p95_ms === null
                         ? []
@@ -73,7 +74,8 @@ export function ModelsScreen() {
       <DataCard title="Model kaydı" meta="Hat başına sağlayıcı, uç nokta, model, zaman aşımı; değişiklik dört göz ister" state={models} skeleton="row">
         {(rows) =>
           rows.length ? (
-            <table className="ops-table">
+            <div className="ops-table-scroll" role="region" aria-label="Model kaydı tablosu" tabIndex={0}>
+            <table className="ops-table ops-table--registry">
               <caption className="ops-visually-hidden">Hatlara göre model ayarları ve sağlık</caption>
               <thead>
                 <tr>
@@ -114,6 +116,7 @@ export function ModelsScreen() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <p>Model kaydında hat bulunmuyor.</p>
           )
@@ -124,12 +127,21 @@ export function ModelsScreen() {
   );
 }
 
+/** Screen-reader text for p95 − timeout: a margin to a limit, not a change over time. */
+export function headroomText(delta: number): string {
+  const n = fmtNumber(Math.abs(delta));
+  if (delta === 0) return "zaman aşımına eşit";
+  return delta < 0 ? `zaman aşımının ${n} ms altında` : `zaman aşımını ${n} ms aşıyor`;
+}
+
 function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
   const now = useNow(1000);
   const [busy, setBusy] = useState<"warm" | "terminate" | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const act = async (kind: "warm" | "terminate") => {
+    setConfirming(false);
     setBusy(kind);
     setMessage(null);
     try {
@@ -183,15 +195,36 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                 <Button variant="secondary" onClick={() => act("warm")} disabled={busy !== null || st !== "cold"} loading={busy === "warm"}>
                   Başlat
                 </Button>
-                <Button
-                  variant="danger"
-                  onClick={() => act("terminate")}
-                  disabled={busy !== null || st === null || st === "cold" || st === "draining"}
-                  loading={busy === "terminate"}
-                >
-                  Kapat
-                </Button>
+                {confirming ? null : (
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      setMessage(null);
+                      setConfirming(true);
+                    }}
+                    disabled={busy !== null || st === null || st === "cold" || st === "draining"}
+                    loading={busy === "terminate"}
+                  >
+                    Kapat
+                  </Button>
+                )}
               </div>
+              {confirming ? (
+                <div className="ops-confirm" role="group" aria-labelledby="gpu-confirm-title">
+                  <p id="gpu-confirm-title" className="ops-confirm__title">
+                    GPU kapatılsın mı?
+                  </p>
+                  <p className="ops-sub">Açık istekler bitince örnek kapanır; yeniden başlatmak birkaç dakika sürer ve bu sürede yanıtlar azaltılmış modda verilir.</p>
+                  <div className="ops-actions">
+                    <Button variant="danger" onClick={() => act("terminate")} disabled={busy !== null}>
+                      Evet, kapat
+                    </Button>
+                    <Button variant="ghost" onClick={() => setConfirming(false)}>
+                      Vazgeç
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               {message ? (
                 <p role="status" className={message.ok ? "ops-ok" : "ops-bad"}>
                   {message.text}

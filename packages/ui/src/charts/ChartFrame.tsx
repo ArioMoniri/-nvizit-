@@ -138,6 +138,20 @@ export function timeTickFormat(spanMs: number) {
   return (d: Date | { valueOf(): number }) => fmt.format(new Date(d.valueOf()));
 }
 
+/**
+ * Time ticks whose labels are all different: at short spans the scale's sub-minute ticks would
+ * repeat "14:16" twice; a tick is kept only when its label differs from every kept one.
+ */
+export function uniqueTimeTicks(scale: { ticks: (n: number) => Date[] }, count: number, format: (d: Date) => string): Date[] {
+  const seen = new Set<string>();
+  return scale.ticks(count).filter((d) => {
+    const label = format(d);
+    if (seen.has(label)) return false;
+    seen.add(label);
+    return true;
+  });
+}
+
 export const numTick = (n: { valueOf(): number }) =>
   new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1, notation: Math.abs(n.valueOf()) >= 10000 ? "compact" : "standard" }).format(n.valueOf());
 

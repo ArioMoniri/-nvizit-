@@ -43,16 +43,13 @@ def settings() -> Settings:
         jwks_url=JWKS,
         webauthn_amr=frozenset({"webauthn", "hwk"}),
         webauthn_acr=frozenset({"webauthn"}),
-        authenticator_claim="authenticator_id",
         timezone=ZoneInfo("Europe/Istanbul"),
     )
 
 
 @pytest.fixture
 def make_token(signing_key):
-    def _make(
-        roles=("platform_operator",), sub="u-ops-2", amr=("webauthn",), authenticator="cred-B", **extra
-    ):
+    def _make(roles=("platform_operator",), sub="u-ops-2", amr=("webauthn",), **extra):
         now = int(NOW.timestamp()) if extra.pop("frozen", False) else int(time.time())
         claims = {
             "iss": ISSUER,
@@ -62,7 +59,6 @@ def make_token(signing_key):
             "exp": now + 600,
             "amr": list(amr),
             "realm_access": {"roles": list(roles)},
-            "authenticator_id": authenticator,
         }
         claims.update(extra)
         claims = {k: v for k, v in claims.items() if v is not None}

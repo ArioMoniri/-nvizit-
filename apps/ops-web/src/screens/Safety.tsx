@@ -6,8 +6,9 @@ import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { departmentLabel } from "@/lib/labels";
+import { ShortId } from "@/components/ShortId";
 import { metaLine } from "@/lib/meta";
-import { safetySentence } from "@/lib/sentence";
+import { safetyHealth, safetySentence } from "@/lib/sentence";
 import type { Safety } from "@/lib/types";
 import { useOps } from "@/lib/useOps";
 
@@ -30,7 +31,8 @@ export function SafetyScreen() {
   const safety = useOps<Safety>("safety", { range });
   const d = safety.status === "ready" ? safety.data.data : null;
   const agree = d ? agreementRate(d.agreement) : null;
-  const failing = d?.build?.properties.filter((p) => p.status !== "pass").length ?? null;
+  const health = d ? safetyHealth(d) : null;
+  const failing = d?.build ? health!.failed.length + health!.unknown.length : null;
 
   return (
     <Screen
@@ -47,6 +49,7 @@ export function SafetyScreen() {
                 state: "ready",
                 label: "Triyaj güvenliği",
                 icon: "alert",
+                tone: health?.tone,
                 sentence: safetySentence(d),
                 kpis: [
                   { label: "Şimdi", value: fmtNumber(d.red_events_today.length), context: "bugün KIRMIZI olay" },
@@ -77,18 +80,32 @@ export function SafetyScreen() {
         <>
           <KpiCard
             label="Kırmızı bayrak kapsamı"
-            value={d?.red_flag_coverage.gate_passed === null || !d ? "—" : d.red_flag_coverage.gate_passed ? "%100" : "Eksik"}
+            value={!health || health.coverageComplete === null ? "—" : health.coverageComplete ? "%100" : "Eksik"}
+            context={
+              health && health.missing.length
+                ? `${fmtNumber(health.missing.length)} bölüm ölçülmedi`
+                : health && health.failed.length
+                  ? `${health.failed.join(", ")} kaldı`
+                  : undefined
+            }
             status={
-              d && d.red_flag_coverage.gate_passed !== null ? (
-                <StatusBadge status={d.red_flag_coverage.gate_passed ? "ok" : "alarm"} label={d.red_flag_coverage.gate_passed ? "Kapı açık" : "Kapı kapalı"} size="sm" />
+              health && health.gateOpen !== null ? (
+                <StatusBadge status={health.gateOpen ? "ok" : "alarm"} label={health.gateOpen ? "Kapı açık" : "Kapı kapalı"} size="sm" />
               ) : undefined
             }
             href="#kapsam"
           />
           <KpiCard
             label="P1–P15"
-            value={failing === null ? "—" : failing === 0 ? "Hepsi geçti" : `${failing} sorun`}
+            value={failing === null ? "—" : failing === 0 ? "Hepsi geçti" : health!.failed.length ? `${fmtNumber(health!.failed.length)} kaldı` : `${fmtNumber(failing)} sonuçsuz`}
             context={d?.build?.build_id ? `derleme ${d.build.build_id}` : "derleme bilgisi yok"}
+            status={
+              health && health.failed.length ? (
+                <StatusBadge status="alarm" label={`Kaldı: ${health.failed.join(", ")}`} size="sm" />
+              ) : health && health.unknown.length ? (
+                <StatusBadge status="waiting" label="Sonuç bekleniyor" size="sm" />
+              ) : undefined
+            }
             href="#ozellikler"
           />
           <KpiCard label="Eksik triyaj uyarısı" value={d ? fmtNumber(d.under_triage.length) : "—"} context="kurallar < hemşire EK-4" href="#eksik-triyaj" />
@@ -113,7 +130,7 @@ export function SafetyScreen() {
                 {s.under_triage.map((u) => (
                   <tr key={u.session_id}>
                     <th scope="row">
-                      <code>{u.session_id}</code>
+                      <ShortId id={u.session_id} />
                     </th>
                     <td>{departmentLabel(u.department)}</td>
                     <td>{LEVEL_TR[u.rules_level] ?? u.rules_level}</td>
@@ -133,7 +150,7 @@ export function SafetyScreen() {
       <div className="ops-row">
         <DataCard id="kapsam" title="Kırmızı bayrak kapsamı" meta="Her bölümde %100 olmalı (P6)" state={safety} skeleton="row">
           {(s) =>
-            s.red_flag_coverage.by_department.length ? (
+            safetyHealth(s).coverage.length ? (
               <table className="ops-table">
                 <caption className="ops-visually-hidden">Bölümlere göre kırmızı bayrak kapsamı</caption>
                 <thead>
@@ -144,18 +161,15 @@ export function SafetyScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {s.red_flag_coverage.by_department.map((c) => {
-                    const ok = c.coverage !== null && c.coverage >= s.red_flag_coverage.target;
-                    return (
-                      <tr key={c.department}>
-                        <th scope="row">{departmentLabel(c.department)}</th>
-                        <td className="num">{c.coverage === null ? "—" : fmtPercent(c.coverage, { digits: 1 })}</td>
-                        <td>
-                          <StatusBadge status={ok ? "ok" : "alarm"} label={ok ? "Tam" : "Eksik"} size="sm" />
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {safetyHealth(s).coverage.map((c) => (
+                    <tr key={c.department}>
+                      <th scope="row">{departmentLabel(c.department)}</th>
+                      <td className="num">{c.coverage === null ? "—" : fmtPercent(c.coverage, { digits: 1 })}</td>
+                      <td>
+                        <StatusBadge status={c.ok ? "ok" : "alarm"} label={c.ok ? "Tam" : c.coverage === null ? "Ölçülmedi" : "Eksik"} size="sm" />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             ) : (
@@ -259,7 +273,7 @@ export function SafetyScreen() {
                 {s.red_events_today.map((e) => (
                   <tr key={e.session_id}>
                     <th scope="row">
-                      <code>{e.session_id}</code>
+                      <ShortId id={e.session_id} />
                     </th>
                     <td>{departmentLabel(e.department)}</td>
                     <td>

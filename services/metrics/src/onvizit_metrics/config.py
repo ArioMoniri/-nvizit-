@@ -29,7 +29,6 @@ class Settings:
     jwks_url: str
     webauthn_amr: frozenset[str]
     webauthn_acr: frozenset[str]
-    authenticator_claim: str
     timezone: ZoneInfo
     focal_slo: str = ""
     band_weeks: int = 8
@@ -52,7 +51,6 @@ class Settings:
             jwks_url=_env("OPS_JWKS_URL", f"{issuer}/protocol/openid-connect/certs"),
             webauthn_amr=_csv("OPS_WEBAUTHN_AMR", "webauthn,hwk,passkey"),
             webauthn_acr=_csv("OPS_WEBAUTHN_ACR", "webauthn,urn:onvizit:acr:webauthn"),
-            authenticator_claim=_env("OPS_AUTHENTICATOR_CLAIM", "authenticator_id"),
             timezone=ZoneInfo(_env("OPS_TIMEZONE", "Europe/Istanbul")),
             focal_slo=_env("OPS_FOCAL_SLO"),
             band_weeks=int(_env("OPS_BAND_WEEKS", "8")),

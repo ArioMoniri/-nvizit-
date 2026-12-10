@@ -1,5 +1,5 @@
 # Önvizit edge. Three audiences, three origins, no shared cookies:
-#   onvizit.<domain>  booth (patient-web BFF)      cookie __Host-onvizit_booth
+#   onvizit.<domain>  booth (patient-web BFF)      cookies __Host-onvizit_bff (sealed) + __Host-onvizit_booth (api token)
 #   ops.<domain>      ops console (ops-web BFF)    cookie __Host-onvizit_ops, noindex, never framed
 #   auth.<domain>     Keycloak public endpoints only (admin console is not routed)
 # `*.internal` names are the canonical hosts used by the Cloudflare quick tunnels (--http-host-header)
@@ -54,7 +54,8 @@ http://onvizit.{$ONVIZIT_DOMAIN}, http://onvizit.internal {
 	import structural_csp {$KC_HOSTNAME}
 	header Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
 	header X-Robots-Tag "noindex, nofollow"
-	# Realtime STT WebSocket goes straight to the api (it authenticates the booth cookie itself);
+	# Realtime STT WebSocket goes straight to the api (it authenticates its __Host-onvizit_booth cookie,
+	# which the BFF relays to the browser);
 	# everything else is the patient-web BFF.
 	@stt path_regexp stt ^/api/v1/sessions/[^/]+/stt$
 	handle @stt {

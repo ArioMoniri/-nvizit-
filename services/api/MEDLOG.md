@@ -17,7 +17,7 @@ the triage result writes MEDLOG records through `onvizit_api.medlog.write` (in-p
 | `model_id` | model identifier from the lane response (`rules-engine` for triage) |
 | `model_version` | model version (pack hash for triage) |
 | `input_ref` | `sha256:` hash of the anonymised, id-only input; never the raw prompt or text |
-| `output_ref` | hash or codes only (item ids, triage level and rule ids, `signed:<payload sha256>`) |
+| `output_ref` | hash or codes only (item ids, `signed:<payload sha256>`; triage: `LEVEL|red_rule|fired,rules` where `red_rule` is the RED rule that fired, empty unless RED) |
 | `schema_valid` | whether the response passed validation (eligible-set membership, catalogue membership, schema) |
 | `latency_ms` | wall-clock latency of the call |
 | `created_at` | UTC timestamp |

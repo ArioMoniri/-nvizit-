@@ -32,6 +32,11 @@ export type CompareTableProps = {
   /** Bar scale maximum; defaults to the largest value. */
   max?: number;
   deltaUnit?: string;
+  /**
+   * Screen-reader text for a delta. Defaults to a change over time (`3 puan arttı`); pass this when
+   * the delta is a difference to a reference instead (e.g. headroom to a timeout).
+   */
+  describeDelta?: (delta: number) => string;
   className?: string;
 };
 
@@ -43,6 +48,7 @@ export function CompareTable({
   columns = { label: "Birim", bar: "Oran", value: "Bu dönem", previous: "Önceki", delta: "Değişim" },
   max,
   deltaUnit = "puan",
+  describeDelta: describe,
   className,
 }: CompareTableProps) {
   if (!rows.length) {
@@ -100,7 +106,7 @@ export function CompareTable({
                   <span className="ov-delta" data-tone={tone}>
                     <span aria-hidden="true">{fmtDeltaPoints(r.delta, { unit: deltaUnit })}</span>
                     <span className="ov-sr-only">
-                      {describeDelta(r.delta, { unit: deltaUnit })}
+                      {describe ? describe(r.delta) : describeDelta(r.delta, { unit: deltaUnit })}
                       {tone === "good" ? ", olumlu" : tone === "bad" ? ", olumsuz" : ""}
                     </span>
                   </span>

@@ -5,8 +5,8 @@ import { Button } from "./Button";
 import { cx } from "../internal/cx";
 
 export type InlineErrorProps = {
-  /** Plain-language reason, e.g. "Veriler 14:20'den beri güncellenemedi." */
-  reason: ReactNode;
+  /** Plain-language reason, e.g. "Veriler 14:20'den beri güncellenemedi." Omit when the title says it all. */
+  reason?: ReactNode;
   title?: ReactNode;
   onRetry?: () => void;
   retryLabel?: string;
@@ -23,7 +23,7 @@ export function InlineError({ reason, title = "Yüklenemedi", onRetry, retryLabe
       </span>
       <div className="ov-inline-error__body">
         <p className="ov-inline-error__title">{title}</p>
-        <p className="ov-inline-error__reason">{reason}</p>
+        {reason != null && reason !== "" && reason !== title ? <p className="ov-inline-error__reason">{reason}</p> : null}
       </div>
       {onRetry ? (
         <Button variant="secondary" onClick={onRetry} loading={retrying} icon={<Icon name="retry" size={18} />}>

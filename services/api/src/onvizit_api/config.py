@@ -9,6 +9,14 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 NON_PRODUCTION = frozenset({"test", "dev"})
+# Internal callers and the role each token grants.
+CALLER_ROLES = {
+    "patient-web": "booth",
+    "booth_bff": "booth",
+    "metrics": "ops",
+    "inference": "inference",
+}
+INTERNAL_ROLES = frozenset(CALLER_ROLES.values())
 
 
 class Settings(BaseSettings):
@@ -24,6 +32,10 @@ class Settings(BaseSettings):
 
     inference_url: str = "http://inference:8000"
     inference_token: str = ""
+    # Inbound service-to-service auth, one token per caller: "inference=…,metrics=…,patient-web=…".
+    # The caller (and so its role) is bound to the token; no self-asserted role header is trusted.
+    internal_tokens: str = ""
+    # Legacy single shared token: test/dev only, and only when ONVIZIT_INTERNAL_TOKENS is not set.
     internal_token: str = ""
     rank_deadline_ms: int = 800
     lane_timeout_ms: int = 8000
@@ -69,11 +81,30 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _local_keys_only_outside_production(self) -> Settings:
+        callers = self.internal_callers  # validates the format and caller names
+        if self.internal_token and not callers and self.env not in NON_PRODUCTION:
+            raise ValueError(
+                "a shared internal token is only allowed in test/dev; set ONVIZIT_INTERNAL_TOKENS"
+            )
         if self.vault_backend == "local" and self.env not in NON_PRODUCTION:
             raise ValueError("local key material is only allowed in test/dev")
         if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
             raise ValueError("filesystem storage is only allowed in test/dev")
         return self
+
+    @property
+    def internal_callers(self) -> dict[str, str]:
+        """token → caller name, from ``ONVIZIT_INTERNAL_TOKENS`` (caller=token pairs, comma separated)."""
+        out: dict[str, str] = {}
+        for pair in filter(None, (p.strip() for p in self.internal_tokens.split(","))):
+            caller, sep, token = pair.partition("=")
+            caller, token = caller.strip(), token.strip()
+            if not sep or not token or caller not in CALLER_ROLES:
+                raise ValueError("ONVIZIT_INTERNAL_TOKENS must be caller=token pairs for known callers")
+            if token in out:
+                raise ValueError("each internal caller needs its own token")
+            out[token] = caller
+        return out
 
     @property
     def issuers(self) -> dict[str, str]:

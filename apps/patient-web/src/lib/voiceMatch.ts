@@ -55,3 +55,13 @@ export function parseDecimal(s: string): number | null {
 export function fmtNumber(n: number): string {
   return new Intl.NumberFormat("tr-TR", { useGrouping: false, maximumFractionDigits: 3 }).format(n);
 }
+
+/** Option codes that mean "none of these" (content packs use `none` for "Hiçbiri"): exclusive with every other option. */
+export const NONE_CODES: ReadonlySet<string> = new Set(["none"]);
+
+/** Multi-choice toggle: picking "Hiçbiri" clears the others; picking any other option clears "Hiçbiri". */
+export function toggleMulti(picked: readonly string[], code: string): string[] {
+  if (picked.includes(code)) return picked.filter((x) => x !== code);
+  if (NONE_CODES.has(code)) return [code];
+  return [...picked.filter((x) => !NONE_CODES.has(x)), code];
+}
