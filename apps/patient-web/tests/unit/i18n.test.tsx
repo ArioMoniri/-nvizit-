@@ -10,6 +10,7 @@ import { fmtDayMonth, fmtNumber, fmtTime } from "@/i18n/format";
 import { STAFF_KEYS, tr } from "@/i18n/tr";
 import { ApiError } from "@/lib/api";
 import { consentText, researchText, sha256Hex } from "@/lib/consentText";
+import { markIntroSeen } from "@/lib/intro";
 import { departmentName, redTexts, termsVersionFor } from "@/lib/localize";
 import { Department, RedScript, type BoothContext } from "@/lib/schemas";
 import { matchSpoken, parseDecimal } from "@/lib/voiceMatch";
@@ -92,6 +93,7 @@ describe("consent text hashing follows the displayed language", () => {
   });
 
   it("an English session posts the English text hash and a versioned terms id", async () => {
+    markIntroSeen(sid);
     const consent = { ...(await stateFixture("consent")), language: "en" };
     const calls = mockFetch({}, consent);
     render(<SessionRunner booth={booth} sessionId={sid} />);
@@ -181,6 +183,7 @@ describe("RTL and the document language", () => {
   });
 
   it("the consent screen shows the session language (fixed), in the patient's language", async () => {
+    markIntroSeen(sid);
     mockFetch({}, { ...(await stateFixture("consent")), language: "ru" });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     expect(await screen.findByRole("heading", { level: 1, name: DICTS.ru.consent.title })).toBeInTheDocument();

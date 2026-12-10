@@ -28,6 +28,8 @@ export const Question = z.object({
   kind: QuestionKind,
   text_tr: z.string(),
   help_tr: z.string().nullable().optional().default(null),
+  /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
+  why_tr: z.string().nullable().optional(),
   options: z.array(z.object({ code: z.string(), text_tr: z.string() })).default([]),
   unit: z.object({ code: z.string(), text_tr: z.string() }).nullable().optional().default(null),
   allow_skip: z.boolean().default(false),

@@ -70,6 +70,8 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
   const [partial, setPartial] = useState("");
   const [level, setLevel] = useState(0);
   const runId = useRef<string | null>(null);
+  /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const finals = useRef("");
   const teardown = useRef<(() => void) | null>(null);
   const recorder = useRef<{ stop: () => Promise<Blob | null> } | null>(null);
@@ -144,6 +146,7 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
+    analyserRef.current = analyser;
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     const sink = ctx.createGain();
     sink.gain.value = 0;
@@ -224,6 +227,7 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
 
     teardown.current = () => {
       cancelAnimationFrame(raf);
+      analyserRef.current = null;
       window.removeEventListener("pointerdown", wake, true);
       processor.onaudioprocess = null;
       stream.getTracks().forEach((track) => track.stop());
@@ -261,5 +265,5 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
   }, []);
 
   const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId };
+  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, analyser: analyserRef };
 }

@@ -12,6 +12,7 @@ export function Dialog({
   onClose,
   dismissible = true,
   role,
+  variant = "center",
 }: {
   open: boolean;
   title: string;
@@ -19,6 +20,8 @@ export function Dialog({
   onClose: () => void;
   dismissible?: boolean;
   role?: "dialog" | "alertdialog";
+  /** `sheet`: docked to the bottom edge (finish.css), for quick confirmations. */
+  variant?: "center" | "sheet";
 }) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const id = useId();
@@ -33,7 +36,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="pw-dialog glass-thick"
+      className={variant === "sheet" ? "pw-dialog fin-sheet glass-thick" : "pw-dialog glass-thick"}
       role={role}
       aria-labelledby={id}
       aria-modal={open ? true : undefined}

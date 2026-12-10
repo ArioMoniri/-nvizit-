@@ -15,7 +15,9 @@ async function sign(page: Page) {
 }
 
 async function attestAndSign(page: Page) {
-  // Typed mode: read and confirm, never "read aloud".
+  // Typed mode: read and confirm, never "read aloud". The pad opens only after "Evet, doğru".
+  await expect(page.getByRole("img", { name: "İmzanız" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await page.getByRole("checkbox", { name: "Yukarıdaki metni okudum ve doğru." }).check();
   await page.getByRole("checkbox", { name: "Özetteki bilgiler doğrudur." }).check();
   await page.getByRole("checkbox", { name: "Aydınlatma metnini okudum ve anladım." }).check();
@@ -47,6 +49,20 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await page.getByLabel("Soyad").fill("Kaya");
   await page.getByLabel("Protokol numarası").fill("20261210");
   await page.getByRole("button", { name: "Oturumu başlat" }).click();
+
+  // Intro (patient): three calm steps before consent; never the patient's name.
+  await expect(page.getByRole("heading", { level: 1, name: /Birlikte kısa bir ön görüşme yapacağız/ })).toBeVisible();
+  await expect(page.getByText("Adım 1 / 3")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  expect(await page.locator("main").innerText()).not.toMatch(/Deniz|Kaya/);
+  await expectNoAxeViolations(page, "Tanışma 1/3");
+  await page.getByRole("button", { name: "İleri" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Konuşarak ya da yazarak anlatın." })).toBeFocused();
+  await expectNoAxeViolations(page, "Tanışma 2/3");
+  await page.getByRole("button", { name: "İleri" }).click();
+  await expect(page.getByText("Adım 3 / 3")).toBeVisible();
+  await expectNoAxeViolations(page, "Tanışma 3/3");
+  await page.getByRole("button", { name: "Başlayalım" }).click();
 
   // P2 consent (patient)
   await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
@@ -247,6 +263,12 @@ test("staff call: alerts staff, shows the help sign, and a second call within a 
   await api.install(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Görevli çağır" }).click();
+  // A sheet asks first, so a stray tap calls nobody.
+  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
+  await expect(sheet).toBeVisible();
+  await expectNoAxeViolations(page, "Görevli çağır (onay)");
+  expect(api.posts("/staff-call")).toHaveLength(0);
+  await sheet.getByRole("button", { name: "Evet, çağır" }).click();
   await expect.poll(() => api.posts("/staff-call")).toEqual([{ reason: "patient_request" }]);
   const dialog = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
   await expect(dialog.getByText("Görevliye haber verdik, birazdan yanınızda olacak.")).toBeVisible();
@@ -255,13 +277,16 @@ test("staff call: alerts staff, shows the help sign, and a second call within a 
   await designShot(page, "chat-staffcall");
   await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
   await expect(dialog).toHaveCount(0);
-  // The header now says staff were called; asking again within a minute is rate limited (429).
-  await page.getByRole("button", { name: "Görevli çağrıldı" }).click();
+  // The header now says staff are on the way; telling them again within a minute is rate limited (429).
+  await page.getByRole("button", { name: "Görevli geliyor" }).click();
+  await expect(dialog.getByText("Görevliye zaten haber verdik, birazdan yanınızda olacak.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Bir daha haber ver" }).click();
+  await expect.poll(() => api.posts("/staff-call")).toHaveLength(2);
   await expect(dialog.getByText("Görevliye zaten haber verdik, birazdan yanınızda olacak.")).toBeVisible();
   await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
   // A reload resumes with the call in the session state.
   await page.reload();
-  await expect(page.getByRole("button", { name: "Görevli çağrıldı" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Görevli geliyor" })).toBeVisible();
 });
 
 test("“Düzelt” on a fact card: the question again inline, read back, PUT; a correction to a red flag raises RED", async ({ page }) => {
@@ -379,8 +404,6 @@ test("low vision: booth text is at least 18 px, chat bubbles 20 px, and 'Yazıy�
   const api = new FixtureApi({ resumeAt: "consent" });
   await api.install(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
-  await page.waitForTimeout(500);
   const smallest = () =>
     page.evaluate(() => {
       const out: { px: number; text: string }[] = [];
@@ -396,6 +419,14 @@ test("low vision: booth text is at least 18 px, chat bubbles 20 px, and 'Yazıy�
       }
       return out.sort((a, b) => a.px - b.px)[0];
     });
+  // The intro first, then consent: both keep every text at 18 px or more.
+  await expect(page.getByText("Adım 1 / 3")).toBeVisible();
+  await page.waitForTimeout(500);
+  const intro = await smallest();
+  expect(intro?.px, intro?.text).toBeGreaterThanOrEqual(18);
+  await page.getByRole("button", { name: "Hemen başla" }).click();
+  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+  await page.waitForTimeout(500);
   const min = await smallest();
   expect(min?.px, min?.text).toBeGreaterThanOrEqual(18);
 

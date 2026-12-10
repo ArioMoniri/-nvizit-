@@ -1,0 +1,314 @@
+/*
+ * Chat interview enhancements (chatx): recording capsule + waveform, morphing mic⇄send button, dashed
+ * example chips, short bubbles with the question in bold, shimmer "thinking" text, header eyebrow.
+ * Logical properties only (Arabic mirrors by itself); every animation sits in a no-preference block.
+ */
+
+/* ── Recording capsule: [✕ cancel] [● Dinliyorum… waveform 0:05] [✓ larger confirm] ── */
+.chatx-capsule {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-capsule__cancel {
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--c-ink-on) 45%, transparent);
+  background: transparent;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.chatx-capsule__mid {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.chatx-capsule__label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: 700 20px/1.2 var(--font-sans);
+}
+.chatx-capsule__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  background: var(--c-red);
+  box-shadow: 0 0 0 2px var(--c-ink-on);
+}
+.chatx-capsule__time {
+  flex: none;
+  margin-inline-start: auto;
+  font: 600 19px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+/* The confirm is about 1.5× the cancel, and calm (accent, not alarm red). */
+.chatx-capsule__stop[aria-pressed="true"] {
+  inline-size: 84px;
+  block-size: 84px;
+  background: var(--accent);
+  color: var(--accent-on);
+  box-shadow: 0 0 0 3px var(--c-ink-on);
+}
+.chatx-capsule .pw-mic__level {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.chatx-capsule__cancel:focus-visible,
+.chatx-capsule__stop:focus-visible,
+.chatx-morph:focus-visible,
+.chatx-why__summary:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 3px;
+}
+
+/* Waveform (Kokonut UI ai-voice technique, MIT): newest bar at the inline end, one hidden bar beyond it. */
+.chatx-wave {
+  flex: 1 1 auto;
+  min-inline-size: 64px;
+  max-inline-size: 232px;
+  block-size: 40px;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  color: var(--c-ink-on);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+}
+.chatx-wave__row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-inline-end: -8px;
+  will-change: transform;
+}
+.chatx-wave__bar {
+  flex: none;
+  inline-size: 5px;
+  block-size: 40px;
+  margin-inline-end: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  transform-origin: center;
+}
+
+/* ── One round button: mic while empty, send with text (icons cross-fade) ── */
+.chatx-morph {
+  position: relative;
+  flex: none;
+  inline-size: 80px;
+  block-size: 80px;
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-on);
+  cursor: pointer;
+}
+.chatx-morph[data-mode="send"] {
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-morph:disabled {
+  background: var(--c-surface-2);
+  color: var(--c-text-3);
+  cursor: default;
+}
+.chatx-morph__icon {
+  grid-area: 1 / 1;
+}
+.chatx-morph[data-mode="mic"] .chatx-morph__icon--send,
+.chatx-morph[data-mode="send"] .chatx-morph__icon--mic {
+  opacity: 0;
+  transform: scale(0.6);
+}
+/* Beside the send button the microphone stays reachable, smaller (still well over 48 px). */
+.pw-mic.chatx-mic--side {
+  width: 64px;
+  height: 64px;
+}
+@media (max-width: 760px) {
+  .chatx-morph {
+    inline-size: 72px;
+    block-size: 72px;
+  }
+  .chatx-capsule__stop[aria-pressed="true"] {
+    inline-size: 76px;
+    block-size: 76px;
+  }
+  .chatx-capsule__label {
+    font-size: 18px;
+  }
+}
+/* The text box grows with its text up to the cap (JS fallback in Composer). */
+.pw-composer__field {
+  field-sizing: content;
+}
+
+/* ── Example chips: dashed "you could say…", solid once chosen; wrap, never scroll ── */
+.pw-chip.chatx-chip {
+  min-block-size: 56px;
+  border-style: dashed;
+}
+.pw-chip.chatx-chip:active:not(:disabled),
+.pw-chip.chatx-chip[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--c-text);
+}
+
+/* ── Assistant bubbles: short parts, the asked sentence bold ── */
+.pw-chat__item--assistant > .chatx-part + .chatx-part {
+  margin-block-start: var(--s-2);
+}
+.pw-bubble--question .chatx-mixed {
+  font-weight: 500;
+}
+.pw-bubble__text .pw-bubble__text {
+  display: inline;
+}
+.chatx-ask,
+.pw-bubble__text.chatx-ask {
+  font-weight: 700;
+}
+.chatx-why {
+  margin-block-start: var(--s-2);
+}
+.chatx-why__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 48px;
+  padding-inline: var(--s-3);
+  border-radius: var(--r-pill);
+  font: 600 19px/1.2 var(--font-sans);
+  color: var(--accent-fg);
+  cursor: pointer;
+  list-style: none;
+}
+.chatx-why__summary::-webkit-details-marker {
+  display: none;
+}
+.chatx-why__body {
+  display: block;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-inner);
+  background: var(--c-surface-2);
+  font: 500 19px/1.45 var(--font-sans);
+  color: var(--c-text);
+}
+
+/* ── "Önvizit yazıyor" as text; the shimmer only darkens, so every frame stays above AA ── */
+.chatx-thinking {
+  display: inline-block;
+  font: 600 20px/1.4 var(--font-sans);
+  color: var(--c-text-2);
+}
+
+/* ── Header eyebrow: SECTION · n / N (the legend keeps the count for screen readers) ── */
+.chatx-eyebrow {
+  margin: 0 0 var(--s-1);
+  font: 700 var(--pw-fs-min)/1.2 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-text-2);
+  text-align: center;
+}
+.chatx-eyebrow__count {
+  font-variant-numeric: tabular-nums;
+}
+.pw-progress .pw-legend__count {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chatx-morph,
+  .chatx-morph__icon {
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
+  }
+  .pw-chip.chatx-chip {
+    animation: chatx-chip-in var(--dur-3) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+  .chatx-capsule {
+    animation: chatx-capsule-in 220ms var(--ease-out) both;
+  }
+  .chatx-capsule__dot {
+    animation: chatx-pulse 1600ms ease-in-out infinite;
+  }
+  .chatx-thinking {
+    color: transparent;
+    background: linear-gradient(90deg, var(--c-text-2) 35%, var(--c-text) 50%, var(--c-text-2) 65%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: chatx-shimmer 1800ms linear infinite;
+  }
+  [dir="rtl"] .chatx-thinking {
+    animation-direction: reverse;
+  }
+  @keyframes chatx-chip-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  @keyframes chatx-capsule-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes chatx-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @keyframes chatx-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .chatx-thinking {
+    color: CanvasText;
+    background: none;
+  }
+  .chatx-capsule {
+    border: 2px solid CanvasText;
+  }
+}
+@media (prefers-contrast: more) {
+  .pw-chip.chatx-chip {
+    border-style: solid;
+    border-color: var(--c-text);
+  }
+  .chatx-eyebrow,
+  .chatx-thinking {
+    color: var(--c-text);
+  }
+}

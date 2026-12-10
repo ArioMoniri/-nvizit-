@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import type { BoothContext } from "@/lib/schemas";
 import { CONSENTS_KEY } from "@/lib/consents";
+import { markIntroSeen } from "@/lib/intro";
 import { tr } from "@/i18n/tr";
 import { consentText, researchText } from "@/lib/consentText";
 import ctx from "../fixtures/context_session.json";
@@ -37,6 +38,7 @@ const cases: [string, RegExp][] = [
 
 describe("SessionRunner renders by SessionState.screen", () => {
   it.each(cases)("%s", async (name, heading) => {
+    markIntroSeen(sid); // the intro before consent has its own tests (intro.test.tsx)
     mockApi(await stateFixture(name), { "/summary": summary, "/done": { visit_time: null, location_tr: null } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
@@ -65,6 +67,7 @@ describe("SessionRunner renders by SessionState.screen", () => {
   });
 
   it("consent: health data processing is required; nothing is pre-checked", async () => {
+    markIntroSeen(sid);
     const calls = mockApi(await stateFixture("consent"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     const go = await screen.findByRole("button", { name: "Devam et" });

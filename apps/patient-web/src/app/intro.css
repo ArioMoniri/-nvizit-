@@ -1,0 +1,218 @@
+/*
+ * Patient intro (before consent). A quiet, CSS-only daypart sky under the existing `.pw-wash` blobs:
+ * zero bytes of imagery, light tints only. Text colours never change with the daypart; every stop is
+ * checked against them by tests/unit/introContrast.test.ts (AA, including under the blobs).
+ * Rule: secondary text is --c-text-2 at the lightest; the step label is indigo, never blue (the blue wash
+ * blob over a blue morning sky takes blue text under 4.5:1).
+ */
+
+/* Morning (05–11) is the base. --sky-1 top, --sky-3 bottom, --sky-2 the drifting glow, --sky-4 the low glow. */
+.pw-intro {
+  --sky-1: #E4F0FB;
+  --sky-2: #CFE3F7;
+  --sky-3: #F4F7FB;
+  --sky-4: #FBEFE6;
+  --eyebrow: var(--c-indigo-fg);
+}
+.pw-intro[data-daypart="day"] {
+  --sky-1: #EAF3F1;
+  --sky-2: #D9ECF0;
+  --sky-3: #F7F5EE;
+  --sky-4: #E8F1FA;
+}
+.pw-intro[data-daypart="evening"] {
+  --sky-1: #FCEBD3;
+  --sky-2: #F7DCCB;
+  --sky-3: #F1E2EE;
+  --sky-4: #FCE3D9;
+  --eyebrow: var(--c-indigo-fg);
+}
+.pw-intro[data-daypart="night"] {
+  --sky-1: #E7E2F6;
+  --sky-2: #E0DBF5;
+  --sky-3: #EFEAF7;
+  --sky-4: #E3E8F7;
+  --eyebrow: var(--c-indigo-fg);
+}
+
+/* The glow's position is a typed custom property so the gradient itself can drift (no repaint of layout). */
+@property --pw-sky-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 84%;
+}
+@property --pw-sky-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.pw-intro {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+/* Fixed behind the wash blobs (z -1) and above the shell's canvas. */
+.pw-intro__sky {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 60% at var(--pw-sky-x) var(--pw-sky-y), var(--sky-2), transparent 70%),
+    radial-gradient(60% 50% at 8% 100%, var(--sky-4), transparent 72%),
+    linear-gradient(180deg, var(--sky-1) 0%, var(--sky-3) 100%);
+  animation: pw-intro-sky 32s ease-in-out infinite alternate;
+}
+@keyframes pw-intro-sky {
+  to {
+    --pw-sky-x: 62%;
+    --pw-sky-y: 16%;
+  }
+}
+
+.pw-intro__panel {
+  width: min(1080px, 100%);
+  margin-top: 4vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+/* One step at a time: the new step fades and rises in (vertical only, so RTL needs nothing). */
+.pw-intro__stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-10);
+  min-block-size: 440px;
+  animation: pw-rise var(--dur-3) var(--ease-out) both;
+}
+.pw-intro__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-5);
+  text-align: start;
+}
+.pw-intro .pw-dotlabel {
+  color: var(--eyebrow);
+}
+.pw-intro .pw-dotlabel::before {
+  background: var(--eyebrow);
+}
+.pw-intro__title {
+  font-size: clamp(44px, 4.6vw, 60px);
+  line-height: 1.1;
+  max-width: 20ch;
+  white-space: pre-line;
+  text-wrap: balance;
+  scroll-margin-top: var(--s-10);
+}
+.pw-intro__title:focus {
+  outline: none;
+}
+.pw-intro__title:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+.pw-intro .pw-lead {
+  font-size: 24px;
+  max-width: 40ch;
+  text-wrap: pretty;
+}
+/* "Dinle": a glass pill (solid under reduced transparency / more contrast, via glass.css). */
+.pw-shell .pw-intro__listen {
+  min-height: 64px;
+  padding: 0 var(--s-6);
+  color: var(--c-text);
+}
+/* The speaker faces the reading direction. */
+[dir="rtl"] .pw-intro__listen svg {
+  transform: scaleX(-1);
+}
+.pw-intro__glyph {
+  inline-size: 280px;
+  block-size: 280px;
+  display: grid;
+  place-items: center;
+  color: var(--eyebrow);
+}
+.pw-intro__icon {
+  inline-size: 168px;
+  block-size: 168px;
+  padding: 44px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-surface) 55%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 40px rgba(17, 17, 26, 0.06);
+  animation: pw-intro-breathe 6s ease-in-out infinite;
+}
+@keyframes pw-intro-breathe {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+/* Page dots: decoration only (the step is said in words). The active one widens into a pill. */
+.pw-intro__dots {
+  display: flex;
+  gap: 10px;
+  padding-inline-start: var(--s-1);
+}
+.pw-intro__dot {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-text) 22%, transparent);
+  transition:
+    inline-size var(--dur-3) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+.pw-intro__dot[data-active="true"] {
+  inline-size: 32px;
+  background: var(--eyebrow);
+}
+
+/* Skip/Back at the start, the big next step at the end; logical order, so Arabic mirrors. */
+.pw-intro .pw-actionbar {
+  justify-content: space-between;
+}
+.pw-intro .pw-actionbar .ov-btn--ghost {
+  flex: 0 0 auto;
+}
+.pw-intro .pw-actionbar .pw-intro__next {
+  flex: 1 1 auto;
+  max-inline-size: 560px;
+}
+
+@media (max-width: 900px) {
+  .pw-intro__stage {
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: 0;
+  }
+  .pw-intro__glyph {
+    order: -1;
+    inline-size: 180px;
+    block-size: 180px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-intro__sky,
+  .pw-intro__stage,
+  .pw-intro__icon {
+    animation: none !important;
+  }
+  .pw-intro__dot {
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .pw-intro__sky {
+    background: var(--c-canvas);
+  }
+  .pw-intro__icon {
+    background: var(--c-surface);
+  }
+}
