@@ -37,8 +37,33 @@ from onvizit_inference.voice.storage import SHA_RE, ClipStore, FsClipStore, S3Cl
 from onvizit_inference.voice.stt import Connector, SttRelay, default_connector
 from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Voice
 
-GPU_TERMINATE_ROLES = frozenset({"platform_operator", "ops_admin"})
-GPU_WARM_ROLES = frozenset({"platform_operator", "ops_admin", "booth_bff", "api"})
+# Internal callers. Each holds its own token (ONVIZIT_INTERNAL_TOKENS); the caller is the role.
+# `metrics` acts for the ops console, which checks the operator role and audits before calling.
+LANE_CALLERS = frozenset({"api"})
+STATUS_CALLERS = frozenset({"api", "metrics"})
+GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
+GPU_TERMINATE_CALLERS = frozenset({"metrics"})
+TTS_CALLERS = frozenset({"api", "booth_bff"})
+ACTOR_ROLE_HEADER = "x-onvizit-actor-role"
+
+
+def internal_caller(tokens: dict[str, str], authorization: str) -> str | None:
+    """The caller whose token is presented as ``Authorization: Bearer <token>``, else None."""
+    scheme, _, presented = authorization.partition(" ")
+    presented = presented.strip()
+    if scheme.lower() != "bearer" or not presented:
+        return None
+    found = None
+    for caller, token in tokens.items():
+        # Compare against every configured token so timing does not reveal which caller matched.
+        if token and hmac.compare_digest(presented.encode(), token.encode()):
+            found = caller
+    return found
+
+
+def caller_allowed(caller: str, allowed: frozenset[str], asserted_role: str) -> bool:
+    """The token's caller must be allowed; a role header, if sent, must name that same caller."""
+    return caller in allowed and (not asserted_role or asserted_role == caller)
 
 
 class TtsRequest(BaseModel):
@@ -146,13 +171,19 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     )
     app.state.services = svc
 
-    def require_internal(authorization: str = Header(default="")) -> None:
-        token = settings.internal_token
-        presented = authorization.removeprefix("Bearer ").strip()
-        if not token or not hmac.compare_digest(presented.encode(), token.encode()):
-            raise HTTPException(status_code=401, detail="unauthorized")
+    def callers(allowed: frozenset[str]) -> list[Any]:
+        def check(
+            authorization: str = Header(default=""), x_onvizit_actor_role: str = Header(default="")
+        ) -> None:
+            caller = internal_caller(settings.internal_tokens, authorization)
+            if caller is None:
+                raise HTTPException(status_code=401, detail="unauthorized")
+            if not caller_allowed(caller, allowed, x_onvizit_actor_role):
+                raise HTTPException(status_code=403, detail="forbidden")
 
-    internal = [Depends(require_internal)]
+        return [Depends(check)]
+
+    internal = callers(LANE_CALLERS)
 
     def respond(outcome: LaneOutcome, background: BackgroundTasks) -> JSONResponse:
         background.add_task(svc.medlog.write, outcome.record)
@@ -201,31 +232,24 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await summarise(svc.deps, req), background)
 
-    @app.get("/internal/models", dependencies=internal)
+    @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))
     async def models() -> dict[str, Any]:
         lanes = await svc.registry.lanes()
         return {"lanes": [cfg.public() for cfg in lanes.values()], "gpu": svc.gpu.status()["state"]}
 
     # ---- GPU lifecycle
-    def role_in(allowed: frozenset[str]) -> Callable[[str], None]:
-        def check(x_onvizit_actor_role: str = Header(default="")) -> None:
-            if x_onvizit_actor_role not in allowed:
-                raise HTTPException(status_code=403, detail="forbidden")
-
-        return check
-
-    @app.get("/internal/gpu/status", dependencies=internal)
+    @app.get("/internal/gpu/status", dependencies=callers(STATUS_CALLERS))
     async def gpu_status() -> dict[str, object]:
         return svc.gpu.status()
 
-    @app.post("/internal/gpu/warm", dependencies=[*internal, Depends(role_in(GPU_WARM_ROLES))])
+    @app.post("/internal/gpu/warm", dependencies=callers(GPU_WARM_CALLERS))
     async def gpu_warm() -> JSONResponse:
         try:
             return JSONResponse(await svc.gpu.warm(), status_code=202)
         except GpuUnavailableError as exc:
             return _error(409, str(exc))
 
-    @app.post("/internal/gpu/terminate", dependencies=[*internal, Depends(role_in(GPU_TERMINATE_ROLES))])
+    @app.post("/internal/gpu/terminate", dependencies=callers(GPU_TERMINATE_CALLERS))
     async def gpu_terminate() -> JSONResponse:
         if not svc.gpu.enabled:
             return _error(409, "gpu_controller_disabled")
@@ -237,7 +261,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return svc.gpu.status()
 
     # ---- voice
-    @app.post("/tts", dependencies=internal)
+    @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")
         voice = Voice(
@@ -270,10 +294,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @app.websocket("/internal/stt/{session_id}")
     async def stt(websocket: WebSocket, session_id: str) -> None:
-        token = settings.internal_token
-        presented = websocket.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if not token or not hmac.compare_digest(presented.encode(), token.encode()):
+        caller = internal_caller(settings.internal_tokens, websocket.headers.get("authorization", ""))
+        if caller is None:
             await websocket.close(code=4401)
+            return
+        if not caller_allowed(caller, LANE_CALLERS, websocket.headers.get(ACTOR_ROLE_HEADER, "")):
+            await websocket.close(code=4403)
             return
         await svc.relay.serve(websocket, session_id)
 

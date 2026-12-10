@@ -194,7 +194,8 @@ class ProtocolEngineDouble:
         required = [i for i in items if ALL_ITEMS[i]["tier"] in ("T0", "T1")]
         red_now = answers.get("cp_present") == "yes" and answers.get("cp_rest") == "yes"
         level = "RED" if red_now else ("YELLOW" if answers.get("dyspnea") == "yes" else "GREEN")
-        rules = ["R_CP_REST"] if red_now else (["Y_DYSPNEA"] if level == "YELLOW" else [])
+        # like the real engine: the RED rule first, then other fired rules (here one that sorts before it)
+        rules = ["R_CP_REST", "A_CP_PRESENT"] if red_now else (["Y_DYSPNEA"] if level == "YELLOW" else [])
         pool = required if early else items
         eligible = [i for i in pool if i not in answers]
         stop = not [i for i in required if i not in answers] and not eligible

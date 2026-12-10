@@ -66,7 +66,7 @@ async def list_departments(request: Request) -> list[dict[str, str]]:
 
 @router.post("/sessions/{session_id}/red/acknowledge", response_model=SessionState)
 async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    await booth_guard(request, session_id)
+    """Staff action: the staff JWT is the credential (the booth cookie is not required)."""
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).acknowledge_red(db, session_id, staff.sub)

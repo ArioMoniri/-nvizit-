@@ -15,8 +15,14 @@ from onvizit_inference.config import Settings
 FIXTURES = Path(__file__).parent / "fixtures"
 API = "http://api.internal:8000"
 LLM = "https://llm.test.invalid/v1"
-TOKEN = "test-internal-token"  # noqa: S105
+# Per-caller internal tokens (ONVIZIT_INTERNAL_TOKENS): the caller, and so its role, comes from the token.
+TOKEN = "test-internal-token-api"  # noqa: S105
+BFF_TOKEN = "test-internal-token-booth-bff"  # noqa: S105
+METRICS_TOKEN = "test-internal-token-metrics"  # noqa: S105
+OUTBOUND_TOKEN = "test-internal-token-inference"  # noqa: S105
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+BFF_AUTH = {"Authorization": f"Bearer {BFF_TOKEN}"}
+METRICS_AUTH = {"Authorization": f"Bearer {METRICS_TOKEN}"}
 
 _DIGITS = {
     "0": "sıfır",
@@ -45,7 +51,8 @@ def load_fixture(name: str) -> Any:
 def settings(tmp_path: Path) -> Settings:
     return Settings(
         api_base_url=API,
-        internal_token=TOKEN,
+        internal_token=OUTBOUND_TOKEN,
+        internal_tokens={"api": TOKEN, "booth_bff": BFF_TOKEN, "metrics": METRICS_TOKEN},
         llm_base_url=LLM,
         llm_api_key="llm-key",
         elevenlabs_api_key="el-key",

@@ -271,10 +271,15 @@ async def test_red_flag_moves_to_red_and_logs_triage(client, staff_headers):
     assert red == [{"department": "kardiyoloji", "sessions": 1}]
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
     event = safety["red_events_today"][0]
-    assert event["department"] == "kardiyoloji" and event["rule_id"]
+    # review finding 5: the RED rule, not the alphabetically first fired rule
+    assert event["department"] == "kardiyoloji" and event["rule_id"] == "R_CP_REST"
     assert event["time_to_staff_alert_ms"] is None
     staff = {"X-Staff-Authorization": staff_headers["Authorization"]}
-    assert (await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff)).status_code == 200
+    # the staff token alone is enough (the BFF calls this from the staff side, without the booth cookie)
+    async with client_for(client._transport.app) as staff_client:
+        r = await staff_client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff)
+        assert r.status_code == 200, r.text
+        assert (await staff_client.post(f"/api/v1/sessions/{sid}/red/acknowledge")).status_code == 401
     event = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()["red_events_today"][0]
     assert event["time_to_staff_alert_ms"] >= 0 and set(event) == {
         "session_id",

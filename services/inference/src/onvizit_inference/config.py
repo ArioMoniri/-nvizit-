@@ -30,7 +30,7 @@ def _env_list(name: str, default: str = "") -> tuple[str, ...]:
 
 
 def _env_map(name: str) -> dict[str, str]:
-    """Parse ``key=value,key2=value2`` (used for region → filesystem name)."""
+    """Parse ``key=value,key2=value2`` (region → filesystem name; caller → internal token)."""
     out: dict[str, str] = {}
     for part in _env_list(name):
         key, sep, value = part.partition("=")
@@ -53,7 +53,11 @@ def _default_user_data_template() -> Path:
 class Settings:
     # services/api
     api_base_url: str = "http://api:8000"
+    # This service's own token, presented to services/api (MEDLOG writes, model registry).
     internal_token: str = ""
+    # Inbound: caller -> token (ONVIZIT_INTERNAL_TOKENS="api=…,booth_bff=…,metrics=…"). The caller name
+    # is the role; it is never taken from a request header.
+    internal_tokens: dict[str, str] = field(default_factory=dict)
     # LLM env fallback (used when the registry is unreachable or has no entry for a lane)
     llm_base_url: str = ""
     llm_api_key: str = ""
@@ -129,6 +133,7 @@ def load_settings() -> Settings:
     return Settings(
         api_base_url=_env("ONVIZIT_API_BASE_URL", "http://api:8000"),
         internal_token=_env("ONVIZIT_INTERNAL_TOKEN"),
+        internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
         llm_base_url=_env("ONVIZIT_LLM_BASE_URL"),
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
         llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),

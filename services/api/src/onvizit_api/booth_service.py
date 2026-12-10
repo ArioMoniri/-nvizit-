@@ -239,7 +239,10 @@ class BoothService:
             input_ref=f"sha256:{hash_obj({'session_id': str(loaded.session_id), 'seqs': answered})}",
             session_id=loaded.session_id,
         )
-        out = f"{after['level']}|{','.join(sorted(map(str, after['rules_fired'])))}"
+        fired = [str(r) for r in after["rules_fired"]]
+        # The engine lists the rule that raised RED first; record it explicitly: LEVEL|red_rule|all fired.
+        red_rule = fired[0] if after["level"] == "RED" and fired and get(loaded.state, "red") else ""
+        out = f"{after['level']}|{red_rule}|{','.join(sorted(fired))}"
         await medlog.write(db, MedlogEntry(stage="requested", **base))
         await medlog.write(db, MedlogEntry(stage="responded", output_ref=out, latency_ms=0, **base))
         await medlog.write(

@@ -499,13 +499,14 @@ async def safety_view(
                 .limit(1)
             )
         ).scalar_one_or_none()
-        rules = (r.output_ref or "").split("|", 1)[1].split(",")
+        parts = (r.output_ref or "").split("|")
+        red_rule = parts[1] if len(parts) == 3 else parts[1].split(",")[0]
         events.append(
             {
                 "session_id": str(r.session_id),
                 "at": iso(r.created_at),
                 "department": proj.department if proj else None,
-                "rule_id": rules[0] or None,
+                "rule_id": red_rule or None,
                 "time_to_staff_alert_ms": int((ack - r.created_at).total_seconds() * 1000) if ack else None,
             }
         )
