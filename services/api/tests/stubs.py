@@ -142,6 +142,8 @@ class InferenceDouble:
     plan_items: list[str] = field(default_factory=list)
     plan_status: int = 200
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
+    interpret_status: int = 200
+    interpret_out: dict[str, Any] = field(default_factory=lambda: {"candidates": []})
     voice_status: int = 200
     voice_code: str = "voice_anonymiser_unavailable"
     voice_audio: list[tuple[str, bytes]] = field(default_factory=list)
@@ -212,6 +214,8 @@ class InferenceDouble:
             return self._reply("extraction", body, self.extract_status, out, valid)
         if path == "/internal/plan":
             return self._reply("planner", body, self.plan_status, {"add_items": self.plan_items})
+        if path == "/internal/interpret":
+            return self._reply("extraction", body, self.interpret_status, dict(self.interpret_out))
         if path == "/internal/summarise":
             out = {"readback_text_tr": self.summary_text, "source": "llm"}
             return self._reply("summary", body, 200, out)

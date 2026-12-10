@@ -17,6 +17,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.understand import INTENTS, understand
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -978,9 +979,23 @@ class BoothService:
         spec = self.item_spec(loaded, item_id)
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
-        candidates: list[dict[str, Any]] = []
-        source = "none"
-        if await self.ai_allowed(db, session_id, "extraction"):
+        terms = item_terms_of(spec, question)
+        # 1. Deterministic understanding (no model, works with the GPU cold): an intent or candidates.
+        understood = understand(terms, text)
+        intent = understood.intent
+        candidates: list[dict[str, Any]] = [
+            {
+                "value": c.value,
+                "quote": c.quote,
+                "confirm_explicitly": red_flag,
+                "confidence": c.confidence,
+                "related": [{"item_id": i, "value": v} for i, v in c.related],
+            }
+            for c in understood.candidates
+        ]
+        source = "rules" if intent or candidates else "none"
+        # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
+        if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
             res = await self.s.inference.interpret(
                 session_id, spec, anonymise(text, idents), language, idents
@@ -988,25 +1003,40 @@ class BoothService:
             body = res.body or {}
             if res.ok and not body.get("degraded"):
                 await self.medlog_lane(db, loaded, res, True, f"item:{item_id}")
-                source = "llm"
-                candidates = [c for c in body.get("candidates") or [] if isinstance(c, dict)]
+                said = body.get("intent")
+                if said in LLM_INTENTS:
+                    intent, source = str(said), "llm"
+                else:
+                    candidates = [
+                        {**c, "confidence": "needs_check", "related": []}
+                        for c in body.get("candidates") or []
+                        if isinstance(c, dict)
+                    ]
+                    source = "llm" if candidates else "none"
             elif not res.ok:
                 await self.medlog_lane(db, loaded, res, False, None)
-        if source != "llm" or not candidates:
-            terms = item_terms_of(spec)
+        # 3. Model unavailable or empty: the looser keyword reading, always checked with the patient.
+        if source == "none":
             rules = [
-                {"value": c.value, "quote": c.quote, "confirm_explicitly": c.confirm_explicitly}
+                {
+                    "value": c.value,
+                    "quote": c.quote,
+                    "confirm_explicitly": c.confirm_explicitly,
+                    "confidence": "needs_check",
+                    "related": [],
+                }
                 for c in interpret_answer(terms, text)
             ]
             if rules:
                 candidates, source = rules, "rules"
         out = []
-        for c in candidates[:3]:
+        for c in [] if intent else candidates[:3]:
             value = c.get("value")
             shown = render_value(spec, question, value)
             if shown is None:
                 continue
-            coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"}
+            coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"} or value == "unknown"
+            confident = c.get("confidence") == "confident" and not red_flag
             out.append(
                 {
                     "code": value if coded else None,
@@ -1014,6 +1044,8 @@ class BoothService:
                     "label": shown,
                     "quote": str(c.get("quote") or ""),
                     "confirm_explicitly": bool(c.get("confirm_explicitly")) or red_flag,
+                    "confidence": "confident" if confident else "needs_check",
+                    "related": [r for r in c.get("related") or [] if self.related_ok(loaded, r)],
                 }
             )
         return {
@@ -1021,8 +1053,17 @@ class BoothService:
             "language": language,
             "candidates": out,
             "needs_confirmation": True,
-            "source": source if out else "none",
+            "intent": intent,
+            "source": source if out or intent else "none",
         }
+
+    def related_ok(self, loaded: Loaded, related: dict[str, Any]) -> bool:
+        """A related value is offered only for an item of this pack that it renders for."""
+        try:
+            spec = self.item_spec(loaded, related.get("item_id"))
+        except SafeError:
+            return False
+        return render_value(spec, {}, related.get("value")) is not None
 
     async def finish_early(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
@@ -1540,8 +1581,10 @@ def rendered_clips(manifest: str) -> frozenset[str] | None:
         return frozenset()
 
 
-def item_terms_of(spec: dict[str, Any]) -> ItemTerms:
-    """Catalogue spec (labels and options in every language) → answer-support terms."""
+def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) -> ItemTerms:
+    """Catalogue spec (labels and options in every language) → answer-support terms; the range
+    (``min``/``max``) comes from the question as asked."""
+    question = question or {}
     return ItemTerms(
         item_id=str(spec["item_id"]),
         kind=str(spec.get("kind") or "free_text"),
@@ -1553,7 +1596,17 @@ def item_terms_of(spec: dict[str, Any]) -> ItemTerms:
         },
         unit=(spec.get("unit") or {}).get("code"),
         red_flag=bool(spec.get("red_flag")),
+        min=_number_or_none(question.get("min")),
+        max=_number_or_none(question.get("max")),
     )
+
+
+def _number_or_none(v: Any) -> float | None:
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+# What the model lane may say instead of a value: an enum, never text shown to the patient.
+LLM_INTENTS = frozenset({*INTENTS, "off_topic"})
 
 
 _SHOWN_YES_NO = {
@@ -1568,6 +1621,8 @@ def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> 
     """A candidate value as the patient sees it, in the question's language; None if invalid."""
     kind = spec.get("kind")
     lang = str(question.get("language") or "tr")
+    if value == "unknown" and kind != "free_text" and spec.get("allow_unknown", True):
+        return _SHOWN_YES_NO.get(lang, _SHOWN_YES_NO["tr"])["unknown"]
     if kind == "yes_no":
         return _SHOWN_YES_NO.get(lang, _SHOWN_YES_NO["tr"]).get(str(value))
     if kind in {"single_choice", "multi_choice"}:

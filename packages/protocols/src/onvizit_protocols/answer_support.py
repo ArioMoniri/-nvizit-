@@ -190,6 +190,8 @@ class ItemTerms:
     options: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     unit: str | None = None
     red_flag: bool = False
+    min: float | None = None
+    max: float | None = None
 
 
 @dataclass(frozen=True)
@@ -424,4 +426,6 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         options={k: tuple(dict.fromkeys(v)) for k, v in options.items()},
         unit=unit,
         red_flag=bool(getattr(item, "red_flag", False)),
+        min=getattr(item, "min", None),
+        max=getattr(item, "max", None),
     )
