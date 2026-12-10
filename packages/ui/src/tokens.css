@@ -150,7 +150,7 @@
   --hit-booth: 72px;
 
   /* Type */
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Manrope", "Noto Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --t-title: 800 36px/1.1 var(--font-sans);
   --t-title-size: 36px;
   --t-title-tracking: -0.02em;
