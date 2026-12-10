@@ -13,10 +13,19 @@ the clinician and ops consoles like a quiet instrument panel.
 | `--ease-out` | `cubic-bezier(.2,.8,.2,1)` | default for anything entering or settling |
 | `--ease-in-out` | `cubic-bezier(.4,0,.2,1)` | loops (breathing orb, skeleton shimmer) |
 | `--ease-spring` | `cubic-bezier(.34,1.36,.64,1)` | one small overshoot for confirmations (thumb, check pop) |
-| `motion.spring` (JS) | stiffness 380, damping 34 | framer-motion (`motion/react`) shared-element slides; settles ≈ 380 ms |
+| `--ease-spring` at `--dur-3` | 420 ms | stands in for a physical spring (≈ stiffness 380 / damping 34) on question slides |
+
+## Implementation: CSS first, no animation runtime
+
+The package ships **no animation library**. Every transition is a CSS transition or `@keyframes` driven by
+`data-state` / `data-dir` attributes, so the booth's motion costs nothing beyond the component itself (the whole
+booth set — VoiceOrb, Typewriter, ChatBubble, ProgressHonest, AnswerButton, QuestionStage, AlarmTakeover,
+SuccessMark — is ≈ 5.5 kB gzip). Exit animations use an internal `usePresence` hook that keeps a closing node mounted
+for its exit duration, then unmounts it. Reduced motion collapses all `--dur-*` to 0 in CSS, so the same code path
+simply cuts.
 
 JS mirrors live in `tokens.motion` and `@onvizit/ui/motion` (`questionVariants`, `riseVariants`,
-`confirmTransition`, `usePrefersReducedMotion`).
+`confirmTransition`, `usePrefersReducedMotion`) as plain objects, for apps that bring their own animation library.
 
 ## Rules
 
@@ -35,8 +44,9 @@ JS mirrors live in `tokens.motion` and `@onvizit/ui/motion` (`questionVariants`,
 `QuestionStage` keyed by question id.
 1. 0 ms — selected answer confirms (see below).
 2. ~420 ms after the tap the app advances. Outgoing content: fade + slide 32 px against the direction, `--dur-2`, `--ease-out`.
-3. Incoming content: from 48 px in the direction of travel, scale .98 → 1, blur 2 px → 0, spring (≈ 380 ms), opacity over `--dur-2`.
-   The card frame itself does not move (shared-element feel); its height animates with layout spring.
+3. Incoming content: from 48 px in the direction of travel, scale .98 → 1, blur 2 px → 0, `--ease-spring` over `--dur-3`,
+   opacity over `--dur-2`. Both layers share one grid cell, so the card frame itself does not move (shared-element
+   feel); the leaving layer is `inert` and removed after 420 ms.
 4. Progress ring fills to the new value over `--dur-3`.
 5. Typewriter starts revealing the next prompt as words arrive (≈ 55 ms per word, faster when catching up).
 Back navigation mirrors the direction (`direction={-1}`). Reduced motion: 120 ms crossfade only.
@@ -65,5 +75,6 @@ without jitter. idle = 4.8 s breathing, thinking = slow sheen rotation + 1.8 s b
 ripples. The orb label (`aria-live="polite"`) states the mode in words.
 
 ### Data surfaces (clinician / ops)
-Skeleton shimmer 1.6 s while loading; content replaces it without a slide. KPI link cards lift 2 px on hover.
-Toasts enter with the spring from 16 px below; alarm toasts do not auto-dismiss. Charts do not animate on data refresh.
+Skeleton shimmer 1.6 s while loading; content replaces it without a slide. Drawer slides in from the right
+(`--dur-3`, `--ease-out`) and out in `--dur-2`; the command palette scales from .98 in `--dur-2` and leaves in 120 ms. KPI link cards lift 2 px on hover.
+Toasts enter from 16 px below with `--ease-spring`; alarm toasts do not auto-dismiss. Charts do not animate on data refresh.

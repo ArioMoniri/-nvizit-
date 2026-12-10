@@ -29,7 +29,25 @@ export default function RootLayout({ children }) {
 import { PageHeader, KpiCard, StatusBadge, SourceFooter } from "@onvizit/ui";
 import { AnomalyBand } from "@onvizit/ui/charts";
 import { fmtPercent, fmtClinical, fmtDeltaPoints } from "@onvizit/ui/format";
+
+// Per-component entries (smallest client bundles, never pull visx):
+import { VoiceOrb } from "@onvizit/ui/components/VoiceOrb";
+import { Histogram } from "@onvizit/ui/charts/Histogram";
 ```
+
+The barrel is side-effect free (`sideEffects: ["*.css"]`), so `@onvizit/ui` tree-shakes too; the booth should still
+prefer `@onvizit/ui/components/*`. There is no animation runtime (see MOTION.md). Costs (esbuild, min + gzip, React
+excluded; `pnpm size`): most components 0.4–2.4 kB, booth set ≈ 5.5 kB, `format` 1.4 kB; visx charts 11–31 kB each
+(HeatMap 10.7, Histogram 23.7, Timeline 26.0, AnomalyBand/ForecastBand/StackedArea ≈ 30), Sparkline 0.9 kB and Funnel
+2.6 kB without visx.
+
+## Page anatomy
+
+`GlassNav` (brand · context dropdown · tabs with white active pill · round icon buttons + avatar) → `PageHeader`
+(12 px meta, 34–40 px / 800 title, segmented range + one ink `Button`, module colour wash behind) → cards:
+`FocalCard` (coloured icon label + grey meta, one sentence headline with a `Highlight`, KPI trio, chart), `KpiCard`
+(icon label, big number + unit, `Delta`, bar sparkline), `Card` + `CardHeader` around `EventFeed`, `CompareTable`,
+charts → `SourceFooter` ("Kaynak: … · 14:20:05'te güncellendi"). See the `Patterns/Dashboard` story.
 
 Theme: `data-theme="light" | "dark"` on `<html>`, or leave unset to follow the OS. `data-motion="reduce"` forces reduced
 motion. Interactive components carry `"use client"`; `format` and `tokens` are server-safe.
@@ -52,8 +70,9 @@ motion. Interactive components carry `"use client"`; `format` and `tokens` are s
 | `pnpm test` | vitest + Testing Library + axe-core (zero violations), contrast and formatting tests |
 | `pnpm build` | tsup → `dist/` (ESM + d.ts + CSS + fonts), for CI/Storybook consumers |
 | `pnpm storybook` / `pnpm build-storybook` | Storybook 9 (react-vite), theme + module toolbar |
-| `pnpm test:visual` | Playwright screenshots of every story, light + dark, against `storybook-static` (`--trace off`) |
+| `pnpm test:visual` | Playwright screenshots of every story, light + dark, against `storybook-static` (`--trace off`; Chromium from `PLAYWRIGHT_BROWSERS_PATH`) |
 | `pnpm test:visual:update` | rewrite baselines in `tests/visual/__screenshots__` |
+| `pnpm size` | per-entry bundle cost table (esbuild, min + gzip) |
 
 Stories marked `no-visual` (live animations) are skipped by visual tests. Fixtures live in `tests/fixtures` and are
 never imported from `src/` components.
