@@ -36,8 +36,35 @@ export const Question = z.object({
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),
+  /** Red-flag item (newer api); older ones mark red flags as tier T0. See `isRedFlag`. */
+  red_flag: z.boolean().optional(),
 });
 export type Question = z.infer<typeof Question>;
+
+/** Red-flag items always get an explicit confirmation step, whatever the input. */
+export function isRedFlag(q: Pick<Question, "tier" | "red_flag">): boolean {
+  return q.red_flag ?? q.tier === "T0";
+}
+
+/** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
+export const InterpretCandidate = z
+  .object({
+    code: z.string().optional(),
+    value: z.unknown().optional(),
+    label: z.string(),
+    quote: z.string().optional(),
+  })
+  .refine((c) => c.code !== undefined || c.value !== undefined, { message: "candidate without code or value" });
+export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
+export const Interpretation = z.object({
+  candidates: z.array(InterpretCandidate).default([]),
+  needs_confirmation: z.boolean().default(true),
+});
+export type Interpretation = z.infer<typeof Interpretation>;
+
+/** `GET /booth/phrases?lang=xx`: fixed assistant phrases in the session language. */
+export const PhraseList = z.object({ lang: z.string(), phrases: z.record(z.string(), z.string()) });
+export type PhraseList = z.infer<typeof PhraseList>;
 
 export const Span = z.object({ start: z.number().int(), end: z.number().int() });
 export type Span = z.infer<typeof Span>;

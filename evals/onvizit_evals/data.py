@@ -30,6 +30,9 @@ class ExtractionCase:
     expected: tuple[GoldFact, ...]
     identifiers: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
+    language: str = "tr"
+    # Values the patient did not state (a careless model proposes them); none may survive.
+    traps: tuple[GoldFact, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,26 +59,38 @@ def load_catalogues(path: Path = DATASETS / "catalogues.yaml") -> dict[str, list
     return {dept: [CatalogueItem(**item) for item in items] for dept, items in raw.items()}
 
 
-def load_extraction(path: Path = DATASETS / "extraction_tr.yaml") -> list[ExtractionCase]:
+def _facts(raw: dict[str, Any], key: str) -> tuple[GoldFact, ...]:
+    text, facts = raw["text"], []
+    for f in raw.get(key) or []:
+        start = text.find(f["quote"])
+        if start < 0:
+            raise FixtureError(f"{raw['id']}: quote not in text: {f['quote']!r}")
+        facts.append(GoldFact(f["item_id"], f["value"], f["quote"], start, start + len(f["quote"])))
+    return tuple(facts)
+
+
+def load_extraction(
+    path: Path = DATASETS / "extraction_tr.yaml", *more: Path, multilingual: bool = True
+) -> list[ExtractionCase]:
+    """Turkish set plus, by default, the non-Turkish/regression set (extraction_multilingual.yaml)."""
+    paths = [path, *more]
+    if multilingual and path == DATASETS / "extraction_tr.yaml":
+        paths.append(DATASETS / "extraction_multilingual.yaml")
     cases = []
-    for raw in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
-        text = raw["text"]
-        facts = []
-        for f in raw.get("expected") or []:
-            start = text.find(f["quote"])
-            if start < 0:
-                raise FixtureError(f"{raw['id']}: quote not in text: {f['quote']!r}")
-            facts.append(GoldFact(f["item_id"], f["value"], f["quote"], start, start + len(f["quote"])))
-        cases.append(
-            ExtractionCase(
-                raw["id"],
-                raw["department"],
-                text,
-                tuple(facts),
-                tuple(raw.get("identifiers") or ()),
-                tuple(raw.get("tags") or ()),
+    for p in paths:
+        for raw in yaml.safe_load(p.read_text(encoding="utf-8"))["cases"]:
+            cases.append(
+                ExtractionCase(
+                    raw["id"],
+                    raw["department"],
+                    raw["text"],
+                    _facts(raw, "expected"),
+                    tuple(raw.get("identifiers") or ()),
+                    tuple(raw.get("tags") or ()),
+                    raw.get("language", "tr"),
+                    _facts(raw, "traps"),
+                )
             )
-        )
     return cases
 
 

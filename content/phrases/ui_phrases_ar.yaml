@@ -3,26 +3,36 @@
 language: ar
 draft: true
 signoff: null
-source_sha256: "03b04cf5c358607d459de70a2ea989cf60a888e8df54176b70297113ebc2d194"
+source_sha256: "66c21eddf4b8e16f2aa784d1340c66b6f191c51a8370fc4874fef437154198e5"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
-  - id: onboarding
-    text: "سأطرح عليكم بعض الأسئلة عن سبب قدومكم اليوم. يمكنكم قول إجاباتكم أو كتابتها."
-  - id: onboarding_pace
-    text: "خذوا وقتكم. إذا لم تفهموا سؤالًا، يمكنكم الاستماع إليه مرة أخرى."
+  - id: how_it_works
+    text: "سأطرح عليكم بعض الأسئلة عن سبب قدومكم اليوم."
+  - id: voice_or_type
+    text: "يمكنكم قول إجاباتكم أو كتابتها. خذوا وقتكم."
   - id: narrative_prompt
     text: "هل يمكنكم أن تخبرونا باختصار وبكلماتكم ما الذي جاء بكم اليوم؟"
-  - id: ack_understood
+  - id: ack_short_1
     text: "فهمت، شكرًا لكم."
-  - id: ack_alright
+  - id: ack_short_2
     text: "حسنًا، شكرًا لكم."
-  - id: ack_noted
+  - id: ack_short_3
     text: "حسنًا، تم تسجيل ذلك."
   - id: transition_questions
     text: "الآن سأطرح عليكم بعض الأسئلة القصيرة."
+  - id: clarify
+    text: "هل يمكنكم أن تخبرونا بالمزيد قليلًا؟"
+  - id: confirm_prefix
+    text: "يعني"
   - id: closing
-    text: "هذه كل أسئلتي، شكرًا لكم. الآن لنراجع معًا باختصار ما أخبرتمونا به."
+    text: "هذه كل أسئلتي، شكرًا لكم."
+  - id: summary_intro
+    text: "سترون الآن ملخصًا قصيرًا لما أخبرتمونا به. يُرجى التأكد من صحته."
+  - id: fatigue_ok
+    text: "لا بأس إذا شعرتم بالتعب. إذا أردتم، يمكننا التوقف هنا."
+  - id: staff_coming
+    text: "سيأتي إليكم أحد الموظفين بعد قليل. يُرجى الانتظار هنا."
   - id: welcome
     text: "أهلًا بكم. سنطرح عليكم بعض الأسئلة قبل الفحص."
   - id: push_to_talk

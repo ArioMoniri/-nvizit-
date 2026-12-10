@@ -21,6 +21,8 @@ const POST_PATHS = new Set([
   "research",
   "red/acknowledge",
 ]);
+/** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */
+const INTERPRET = /^answers\/[A-Za-z0-9_.-]+\/interpret$/;
 /** Calls that also need the signed-in staff member's JWT (`X-Staff-Authorization`). */
 const STAFF_PATHS = new Set(["red/acknowledge"]);
 
@@ -29,7 +31,7 @@ type Ctx = { params: Promise<{ id: string; rest: string[] }> };
 async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
   const { id, rest } = await ctx.params;
   const sub = rest.join("/");
-  if (!allowed.has(sub)) return bffError(404, "not_found", "Bulunamadı.", false);
+  if (!allowed.has(sub) && !(allowed === POST_PATHS && INTERPRET.test(sub))) return bffError(404, "not_found", "Bulunamadı.", false);
   const booth = await readBooth();
   if (!booth || booth.sid !== id) {
     return bffError(401, "session_expired", "Oturumunuz sona erdi. Lütfen görevliye haber verin.", false);

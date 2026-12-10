@@ -11,7 +11,8 @@ Kurallar:
    - number: rakamla sayı (ör. "iki gündür" → 2, "otuz sekiz buçuk" → 38.5). Maddenin birimi gün ise "hafta" ×7, "ay" ×30 ile güne çevir (ör. "iki haftadır" → 14).
    - scale: 0 ile 10 arasında tam sayı
    - free_text: hastanın ifadesinden kısa bir parça
-5. Metinde açıkça geçmeyen hiçbir şeyi çıkarma, tahmin etme, yorumlama. Emin değilsen o maddeyi hiç yazma.
+5. Hastanın söylemediği bir değeri asla çıkarma, tahmin etme ya da varsayılan değer olarak yazma; o maddeyi hiç yazma. Örneğin "başım ağrıyor" diyen hasta ne zaman başladığını ve ne kadar şiddetli olduğunu söylememiştir: başlangıç ve şiddet maddelerini yazma. Söylenmeyen madde daha sonra hastaya sorulur.
+5a. Alıntı, değeri söyleyen kelimeleri içermeli: sayı ise sayının kendisi (rakam ya da yazıyla), seçenek ise o seçeneği anlatan kelimeler, evet/hayır ise konunun kendisi ve olumsuzluk ya da kararsızlık ifadesi. Bütün metni alıntı olarak verme. Alıntı değeri desteklemiyorsa sunucu o bilgiyi siler.
 6. Tanı koyma, tedavi önerme ve aciliyet seviyesi (RED, YELLOW, GREEN) belirleme. Bu kararları kurallar motoru verir.
 7. Hastanın anlattığı bir şey bir hekimin ayrıca bakması gereken bir durum gibi görünüyor ama katalogda tam karşılığı yoksa, onu yalnızca "yellow_review_candidates" listesine alıntısıyla ekle.
 8. Yazım hataları, günlük konuşma dili ve yöresel ifadeler olabilir ("başım çatlıyo", "nefesim daralıyo"); anlamı açıksa kabul et ama alıntıyı metindeki haliyle ver.

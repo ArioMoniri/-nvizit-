@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { Department, LanguageList, type LanguageInfo } from "@/lib/schemas";
+import { Department, LanguageList, PhraseList, type LanguageInfo } from "@/lib/schemas";
 import { env } from "./env";
 import { callApi } from "./upstream";
 
@@ -45,4 +45,9 @@ export const FALLBACK_LANGUAGES: LanguageInfo[] = [{ code: "tr", name: "Türkçe
 export async function languages(): Promise<LanguageInfo[]> {
   const list = await cachedList("/booth/languages", LanguageList);
   return list && list.length > 0 ? list : FALLBACK_LANGUAGES;
+}
+
+/** Assistant phrases in one session language; null on an older api or any failure (the booth uses its dictionary). */
+export async function phrases(lang: string): Promise<PhraseList | null> {
+  return cachedList(`/booth/phrases?lang=${encodeURIComponent(lang)}`, PhraseList);
 }

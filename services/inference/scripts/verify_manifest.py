@@ -27,7 +27,6 @@ from pathlib import Path
 from onvizit_inference.clipbuild import UI_PHRASES, collect_texts, load_manifest, make_store, repo_root
 from onvizit_inference.config import load_settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
-from onvizit_inference.phrases import load_phrases
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, object_key
 
@@ -36,7 +35,13 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 
 def awaiting_review(packs: Path) -> dict[str, set[str]]:
     """Pack file stems and phrase texts whose wording is pending clinical re-signoff."""
-    phrases = {p.text for p in load_phrases("tr").phrases if p.pending_review}
+    from onvizit_protocols.phrases import PhraseFileError, load_phrases
+
+    try:
+        found = load_phrases(UI_PHRASES.parent, "tr").phrases
+    except PhraseFileError:
+        found = ()
+    phrases = {p.text for p in found if p.pending_review}
     try:
         from onvizit_protocols import PackRegistry
         from onvizit_protocols.signoff import read_signoff_record, wording_status

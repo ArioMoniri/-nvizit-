@@ -22,6 +22,8 @@ export type SignaturePadProps = {
   /** Keyboard alternative: type the full name instead of drawing. */
   typedLabel?: string;
   drawLabel?: string;
+  /** Instruction in typed mode. */
+  typedHint?: string;
   className?: string;
 };
 
@@ -39,6 +41,7 @@ export function SignaturePad({
   clearLabel = "Temizle",
   typedLabel = "Klavye ile imzala",
   drawLabel = "Çizerek imzala",
+  typedHint = "Adınızı ve soyadınızı yazın.",
   className,
 }: SignaturePadProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -133,7 +136,7 @@ export function SignaturePad({
         </div>
       </div>
       <p id={hintId} className="ov-field__hint">
-        {mode === "draw" ? hint : "Adınızı ve soyadınızı yazın."}
+        {mode === "draw" ? hint : typedHint}
       </p>
       <div className="ov-sig__surface" style={{ height }}>
         {mode === "draw" ? (

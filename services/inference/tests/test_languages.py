@@ -1,11 +1,10 @@
-"""Patient languages (tr, en, ar, ru): TTS, phrases, STT language, clip keys. No real audio, no
+"""Patient languages (tr, en, ar, ru): TTS, STT language, clip keys, clip build. No real audio, no
 ElevenLabs calls: every upstream is mocked."""
 
 from __future__ import annotations
 
 import json
 import re
-import shutil
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,7 +14,6 @@ import yaml
 from onvizit_inference import clipbuild
 from onvizit_inference.config import Settings, booth_languages, load_settings
 from onvizit_inference.hashing import clip_key
-from onvizit_inference.phrases import LANGUAGES, PHRASES_DIR, PhraseFileError, load_phrases
 
 from tests.conftest import AUTH, FIXTURES, spoken_double
 from tests.test_voice_stt import PCM, Upstream
@@ -74,65 +72,6 @@ def test_resolve_spoken_per_language_uses_protocols():
     assert not re.search(r"\d", resolve_spoken("ru")("3 дня"))
 
 
-# Booth phrases
-
-
-@pytest.mark.parametrize("lang", LANGUAGES)
-def test_phrase_files_are_complete_current_and_speakable(lang):
-    found = load_phrases(lang)
-    turkish = load_phrases("tr")
-    assert [p.id for p in found.phrases] == [p.id for p in turkish.phrases]
-    assert found.draft is (lang != "tr")  # translations are unsigned AI drafts
-    kinds = {p.kind for p in found.phrases}
-    assert {"greeting", "onboarding", "acknowledgement", "transition", "closing"} <= kinds
-    for p in found.phrases:
-        assert p.text.strip() and not re.search(r"[0-9٠-٩]", p.text), p.id
-        assert p.text.count("?") + p.text.count("؟") <= 1, p.id
-    if lang == "ru":
-        assert not any(
-            re.search(r"(?<![А-Яа-яЁё])(ты|тебя|тебе|твой)(?![А-Яа-яЁё])", p.text, re.I)
-            for p in found.phrases
-        )
-
-
-def test_turkish_phrases_include_the_assistant_lines():
-    texts = {p.id: p.text for p in load_phrases("tr").phrases}
-    assert texts["ack_understood"] == "Anladım, teşekkürler."
-    assert "konuşabilir" in texts["onboarding"] or "söyleyebilir" in texts["onboarding"]
-    assert all(p.pending_review for p in load_phrases("tr").phrases if p.id in {"greeting", "closing"})
-
-
-def test_stale_or_mismatched_translation_is_refused(tmp_path):
-    for name in ("ui_phrases_tr.yaml", "ui_phrases_en.yaml"):
-        shutil.copy(PHRASES_DIR / name, tmp_path / name)
-    load_phrases("en", tmp_path)
-    tr = (tmp_path / "ui_phrases_tr.yaml").read_text(encoding="utf-8")
-    (tmp_path / "ui_phrases_tr.yaml").write_text(tr.replace("Merhaba,", "Selam,"), encoding="utf-8")
-    with pytest.raises(PhraseFileError, match="stale"):
-        load_phrases("en", tmp_path)
-    with pytest.raises(PhraseFileError, match="missing"):
-        load_phrases("ru", tmp_path)
-    with pytest.raises(PhraseFileError):
-        load_phrases("de", tmp_path)
-
-
-def test_phrases_endpoint_returns_text_and_clip_url_or_null(make_client, router):
-    router.post(TTS_URL).mock(return_value=audio())
-    client = make_client(booth_languages=("tr", "ru"))
-    body = client.get("/phrases/ru").json()
-    assert body["language"] == "ru" and body["reviewed"] is False
-    greeting = next(p for p in body["phrases"] if p["id"] == "greeting")
-    assert greeting["text"] == "Здравствуйте, добро пожаловать." and greeting["clip_url"] is None
-    assert greeting["kind"] == "greeting"
-    # once the clip exists (on-demand TTS), the phrase points at it
-    url = client.post("/tts", json={"text_tr": greeting["text"], "language": "ru"}, headers=AUTH).json()
-    again = client.get("/phrases/ru").json()
-    assert next(p for p in again["phrases"] if p["id"] == "greeting")["clip_url"] == url["clip_url"]
-    assert client.get("/phrases/tr").json()["reviewed"] is True
-    assert client.get("/phrases/en").status_code == 404
-    assert client.get("/phrases/xx").status_code == 404
-
-
 # STT language follows the session
 
 
@@ -167,7 +106,7 @@ def test_clipbuild_collects_translations_with_language_keys():
     texts = clipbuild.collect_localized(packs, ["en", "ar"])
     langs = {lang for lang, _ in texts}
     assert langs == {"en", "ar"}
-    assert ("en", "Hello, welcome.") in texts
+    assert ("en", "Hello, welcome.") in texts and ("ar", "يعني") in texts
     doc = yaml.safe_load((packs / "i18n" / "en" / "kardiyoloji.yaml").read_text(encoding="utf-8"))
     assert ("en", doc["items"]["chest_pain_present"]["text"]) in texts
     assert clipbuild.collect_localized(packs, ["tr"]) == {}
@@ -203,6 +142,7 @@ def test_verify_manifest_only_warns_for_wording_awaiting_review():
     spec.loader.exec_module(module)
     awaiting = module.awaiting_review(REPO / "content" / "packs")
     assert "Anladım, teşekkürler." in awaiting["phrases"]
+    assert "Hoş geldiniz. Muayene öncesi birkaç soru soracağız." not in awaiting["phrases"]
     assert module.awaiting_review(FIXTURES / "packs")["files"] == set()
 
 

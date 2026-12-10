@@ -1,6 +1,8 @@
 """Extraction lane: narrative → candidate facts for patient confirmation (P1, P2).
 
 * The narrative is anonymised before it leaves the service (``pii.scrub``).
+* A value is kept only if its quote holds the words that state it (``answer_support.supports``):
+  "basim agriyo" yields the complaint, never an onset or a severity the patient did not say.
 * Output is JSON-schema constrained: ``item_id`` is an enum over the catalogue.
 * The model returns a verbatim ``quote`` per fact (models count characters badly); the server
   locates the quote in the text it sent, maps it back to the original text and emits character
@@ -17,6 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from onvizit_protocols.answer_support import supports
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
@@ -218,6 +221,10 @@ def validate_output(
         if norm is None:
             drop("value_invalid")
             continue
+        support = supports(item.terms(), norm[0], str(raw.get("quote")), scrubbed.text)
+        if support is None:
+            drop("value_unsupported")
+            continue
         seen.add(item.item_id)
         fact = {
             "fact_id": uuid7(),
@@ -227,6 +234,8 @@ def validate_output(
             "value": norm[0],
             "spans": [span],
             "source_text_ref": "narrative",
+            # Ask "Yani … doğru mu?" with yes/no rather than a plain confirm.
+            "confirm_explicitly": support.confirm_explicitly or item.red_flag,
         }
         if language != "tr" and item.kind == "free_text":
             fact |= machine_translated(norm[1], raw.get("value_tr"), language)

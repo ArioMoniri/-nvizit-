@@ -1,33 +1,33 @@
 # Fixed booth phrases that are spoken aloud (pre-rendered by clipbuild, else on-demand TTS). Patient
-# copy: B1, "siz" form, no diagnosis or treatment language. Owned by the inference service; packs carry
-# their own text_tr. Served by GET /phrases/{language}; ui_phrases_{en,ar,ru}.yaml are translations keyed
-# by id. ``review: pending`` marks wording not yet clinically reviewed; it has no pre-rendered clip.
+# copy: B1, "siz" form, no diagnosis or treatment language. Packs carry their own text_tr. Served by
+# services/api GET /api/v1/booth/phrases?lang=; ui_phrases_{en,ar,ru}.yaml are translations keyed by id.
+# ``review: pending`` marks wording not yet clinically reviewed; it has no pre-rendered clip yet.
 phrases:
   - id: greeting
     kind: greeting
     review: pending
     text_tr: "Merhaba, hoş geldiniz."
-  - id: onboarding
+  - id: how_it_works
     kind: onboarding
     review: pending
-    text_tr: "Bugün neden geldiğinizle ilgili size birkaç soru soracağım. Cevaplarınızı söyleyebilir ya da yazabilirsiniz."
-  - id: onboarding_pace
+    text_tr: "Bugün neden geldiğinizle ilgili size birkaç soru soracağım."
+  - id: voice_or_type
     kind: onboarding
     review: pending
-    text_tr: "Acele etmeyin. Bir soruyu anlamazsanız tekrar dinleyebilirsiniz."
+    text_tr: "Cevaplarınızı söyleyebilir ya da yazabilirsiniz. Acele etmeyin."
   - id: narrative_prompt
     kind: transition
     review: pending
     text_tr: "Sizi bugün buraya getiren şikâyeti kendi sözlerinizle kısaca anlatır mısınız?"
-  - id: ack_understood
+  - id: ack_short_1
     kind: acknowledgement
     review: pending
     text_tr: "Anladım, teşekkürler."
-  - id: ack_alright
+  - id: ack_short_2
     kind: acknowledgement
     review: pending
     text_tr: "Peki, teşekkür ederim."
-  - id: ack_noted
+  - id: ack_short_3
     kind: acknowledgement
     review: pending
     text_tr: "Tamam, not aldım."
@@ -35,10 +35,30 @@ phrases:
     kind: transition
     review: pending
     text_tr: "Şimdi size birkaç kısa soru soracağım."
+  - id: clarify
+    kind: clarify
+    review: pending
+    text_tr: "Biraz daha anlatabilir misiniz?"
+  - id: confirm_prefix
+    kind: confirm
+    review: pending
+    text_tr: "Yani"
   - id: closing
     kind: closing
     review: pending
-    text_tr: "Sorularım bu kadar, teşekkür ederim. Şimdi söylediklerinizi birlikte kısaca gözden geçirelim."
+    text_tr: "Sorularım bu kadar, teşekkür ederim."
+  - id: summary_intro
+    kind: closing
+    review: pending
+    text_tr: "Şimdi söylediklerinizin kısa bir özetini göreceksiniz. Lütfen doğru olup olmadığına bakın."
+  - id: fatigue_ok
+    kind: instruction
+    review: pending
+    text_tr: "Yorulduysanız sorun değil. İsterseniz burada bitirebiliriz."
+  - id: staff_coming
+    kind: staff
+    review: pending
+    text_tr: "Bir görevli birazdan yanınıza gelecek. Lütfen burada bekleyin."
   - id: welcome
     kind: greeting
     text_tr: "Hoş geldiniz. Muayene öncesi birkaç soru soracağız."

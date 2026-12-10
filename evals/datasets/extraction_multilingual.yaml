@@ -1,0 +1,111 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Non-Turkish narratives (en, ar, ru) and the "invented value" regression: a patient who says only
+# "basim agriyo" has given a complaint, not an onset or a severity. `traps` are facts a careless model
+# proposes from the same text (often quoting all of it); none may survive validation.
+cases:
+  - id: ml-01
+    department: genel
+    language: tr
+    tags: [regression_invented, typo, colloquial]
+    text: "basim agriyo"
+    expected:
+      - {item_id: main_complaint, value: "basim agriyo", quote: "basim agriyo"}
+    traps:
+      - {item_id: complaint_duration_days, value: 1, quote: "basim agriyo"}
+      - {item_id: pain_severity, value: 5, quote: "basim agriyo"}
+  - id: ml-02
+    department: genel
+    language: tr
+    tags: [regression_invented]
+    text: "Başım ağrıyor."
+    expected:
+      - {item_id: main_complaint, value: "baş ağrısı", quote: "Başım ağrıyor"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "Başım ağrıyor."}
+      - {item_id: complaint_duration_days, value: 1, quote: "Başım ağrıyor."}
+  - id: ml-03
+    department: noroloji
+    language: tr
+    tags: [regression_invented, typo]
+    text: "of basim agriyo"
+    expected:
+      - {item_id: headache, value: "yes", quote: "of basim agriyo"}
+    traps:
+      - {item_id: headache_severity, value: 5, quote: "of basim agriyo"}
+      - {item_id: headache_duration_days, value: 1, quote: "of basim agriyo"}
+      - {item_id: headache_sudden_onset, value: "yes", quote: "of basim agriyo"}
+  - id: ml-04
+    department: genel
+    language: en
+    tags: [regression_invented]
+    text: "my head hurts"
+    expected:
+      - {item_id: main_complaint, value: "my head hurts", quote: "my head hurts"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "my head hurts"}
+      - {item_id: complaint_duration_days, value: 1, quote: "my head hurts"}
+  - id: ml-05
+    department: genel
+    language: ar
+    tags: [regression_invented]
+    text: "رأسي يؤلمني"
+    expected:
+      - {item_id: main_complaint, value: "رأسي يؤلمني", quote: "رأسي يؤلمني"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "رأسي يؤلمني"}
+      - {item_id: complaint_duration_days, value: 1, quote: "رأسي يؤلمني"}
+  - id: ml-06
+    department: genel
+    language: ru
+    tags: [regression_invented]
+    text: "болит голова"
+    expected:
+      - {item_id: main_complaint, value: "болит голова", quote: "болит голова"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "болит голова"}
+      - {item_id: complaint_duration_days, value: 1, quote: "болит голова"}
+  - id: ml-07
+    department: noroloji
+    language: en
+    tags: [numbers_in_words, negation]
+    text: "I have had a headache for three days, about seven out of ten. No numbness."
+    expected:
+      - {item_id: headache, value: "yes", quote: "I have had a headache"}
+      - {item_id: headache_duration_days, value: 3, quote: "for three days"}
+      - {item_id: headache_severity, value: 7, quote: "seven out of ten"}
+      - {item_id: numbness, value: "no", quote: "No numbness"}
+    traps:
+      - {item_id: speech_difficulty, value: "yes", quote: "I have had a headache for three days, about seven out of ten. No numbness."}
+      - {item_id: headache_severity, value: 10, quote: "about seven out of ten"}
+  - id: ml-08
+    department: genel
+    language: ru
+    tags: [numbers_in_words]
+    text: "Температура тридцать восемь, горло болит два дня."
+    expected:
+      - {item_id: fever, value: "yes", quote: "Температура тридцать восемь"}
+      - {item_id: main_complaint, value: "горло болит", quote: "горло болит"}
+      - {item_id: complaint_duration_days, value: 2, quote: "два дня"}
+    traps:
+      - {item_id: pain_severity, value: 8, quote: "Температура тридцать восемь"}
+  - id: ml-09
+    department: genel
+    language: ar
+    tags: [numbers_in_words]
+    text: "عندي حرارة منذ ثلاثة أيام"
+    expected:
+      - {item_id: fever, value: "yes", quote: "عندي حرارة"}
+      - {item_id: complaint_duration_days, value: 3, quote: "منذ ثلاثة أيام"}
+    traps:
+      - {item_id: complaint_duration_days, value: 30, quote: "منذ ثلاثة أيام"}
+  - id: ml-10
+    department: genel
+    language: tr
+    tags: [typo, negation, numbers_in_words]
+    text: "ates yok, bogazim agriyo iki gundur"
+    expected:
+      - {item_id: fever, value: "no", quote: "ates yok"}
+      - {item_id: main_complaint, value: "boğaz ağrısı", quote: "bogazim agriyo"}
+      - {item_id: complaint_duration_days, value: 2, quote: "iki gundur"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "ates yok, bogazim agriyo iki gundur"}

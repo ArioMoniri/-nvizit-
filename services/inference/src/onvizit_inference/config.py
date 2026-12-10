@@ -75,7 +75,7 @@ class Settings:
     tts_seed: int = 20260101
     stt_model_id: str = "scribe_v2_realtime"
     stt_language: str = "tr"
-    # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts, /phrases and STT accept these.
+    # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts and STT accept these.
     booth_languages: tuple[str, ...] = ("tr",)
     # Research voice anonymiser (ElevenLabs Speech-to-Speech). Empty voice id = the TTS voice.
     research_voice_id: str = ""

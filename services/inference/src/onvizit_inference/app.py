@@ -26,13 +26,13 @@ from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.extract import ExtractRequest, extract
+from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
-from onvizit_inference.phrases import PhraseFileError, cached_phrases
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.registry import LLM_LANES, ModelRegistry
 from onvizit_inference.voice.anonymise import (
@@ -270,6 +270,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def plan_ep(req: PlanRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await plan(svc.deps, req), background)
 
+    @app.post("/internal/interpret", dependencies=internal)
+    async def interpret_ep(req: InterpretRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await interpret(svc.deps, req), background)
+
     @app.post("/internal/extract", dependencies=internal)
     async def extract_ep(req: ExtractRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await extract(svc.deps, req), background)
@@ -324,37 +328,6 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             status = 422 if exc.code in {"numeral_after_normalisation", "language_unavailable"} else 502
             return _error(status, exc.code, retryable=status == 502)
         return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3"})
-
-    @app.get("/phrases/{language}")
-    async def phrases(language: str) -> JSONResponse:
-        """Fixed booth phrases in one language. ``clip_url`` is null when no clip is stored yet: the
-        client then asks ``POST /tts {text_tr: text, language}``. No patient data; no token needed."""
-        if language not in settings.booth_languages:
-            return _error(404, "language_unavailable")
-        try:
-            found = cached_phrases(language)
-        except PhraseFileError:
-            return _error(503, "phrases_unavailable", retryable=False)
-        items = []
-        for p in found.phrases:
-            try:
-                sha: str | None = svc.clips.key_for(p.text, language)
-            except TtsError:
-                sha = None
-            stored = sha is not None and await svc.store.exists(sha)
-            items.append(
-                {
-                    "id": p.id,
-                    "kind": p.kind,
-                    "text": p.text,
-                    "clip_sha256": sha,
-                    "clip_url": f"{settings.clip_url_prefix}{sha}.mp3" if stored else None,
-                }
-            )
-        return JSONResponse(
-            {"language": language, "reviewed": not found.draft, "phrases": items},
-            headers={"Cache-Control": "no-cache"},
-        )
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:

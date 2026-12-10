@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.extract import locate, normalise_value, validate_output
 from onvizit_inference.pii import scrub
@@ -173,3 +174,128 @@ def test_validate_output_handles_malformed_shapes():
     assert v.review == [] and v.schema_valid is False
     v = validate_output({"facts": [{"item_id": "chest_pain", "value": "yes", "quote": 5}]}, cat, s)
     assert v.dropped == {"bad_quote": 1}
+
+
+# Regression: a value the patient did not say is never proposed (found live: "basim agriyo" came back
+# with onset "Bugün" and severity 5/10, quoting the whole narrative).
+INTAKE_CATALOGUE = [
+    {"item_id": "chief_complaint", "label_tr": "Ana şikâyet", "kind": "free_text"},
+    {
+        "item_id": "onset",
+        "label_tr": "Başlangıç zamanı",
+        "label_texts": ["When it started", "وقت البدء", "Когда началось"],
+        "kind": "single_choice",
+        "options": [
+            {"code": "today", "text_tr": "Bugün", "texts": ["Today", "اليوم", "Сегодня"]},
+            {"code": "few_days", "text_tr": "Birkaç gün önce", "texts": ["A few days ago"]},
+            {"code": "weeks", "text_tr": "Birkaç hafta önce", "texts": ["A few weeks ago"]},
+        ],
+    },
+    {"item_id": "severity", "label_tr": "Şikâyetin şiddeti", "kind": "scale"},
+    {"item_id": "headache", "label_tr": "Baş ağrısı", "label_texts": ["Headache"], "kind": "yes_no"},
+]
+
+
+def invented(narrative: str) -> str:
+    return json.dumps(
+        {
+            "facts": [
+                {"item_id": "chief_complaint", "value": narrative, "quote": narrative},
+                {"item_id": "onset", "value": "today", "quote": narrative},
+                {"item_id": "severity", "value": 5, "quote": narrative},
+            ],
+            "yellow_review_candidates": [],
+        },
+        ensure_ascii=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("narrative", "language"),
+    [
+        ("basim agriyo", "tr"),
+        ("Başım ağrıyor", "tr"),
+        ("my head hurts", "en"),
+        ("رأسي يؤلمني", "ar"),
+        ("болит голова", "ru"),
+    ],
+)
+def test_invented_onset_and_severity_are_dropped(client, router, narrative, language):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(invented(narrative)))
+    body = extract_body(text=narrative, catalogue=INTAKE_CATALOGUE, identifiers=[], language=language)
+    resp = client.post("/internal/extract", json=body, headers=AUTH)
+    assert resp.status_code == 200
+    facts = resp.json()["facts"]
+    assert [f["item_id"] for f in facts] == ["chief_complaint"]
+    assert facts[0]["value"] == narrative
+    metrics = client.get("/metrics").text
+    assert 'onvizit_inference_extraction_dropped_total{reason="value_unsupported"} 2.0' in metrics
+
+
+def test_stated_values_survive_and_whole_narrative_yes_needs_explicit_confirmation(client, router):
+    text = "bugün başladı, ağrım 6"
+    out = {
+        "facts": [
+            {"item_id": "onset", "value": "today", "quote": "bugün başladı"},
+            {"item_id": "severity", "value": 6, "quote": "ağrım 6"},
+            {"item_id": "headache", "value": "yes", "quote": "başım ağrıyor"},
+        ],
+        "yellow_review_candidates": [],
+    }
+    router.post(f"{LLM}/chat/completions").mock(
+        return_value=chat_response(json.dumps(out, ensure_ascii=False))
+    )
+    body = extract_body(text=text, catalogue=INTAKE_CATALOGUE, identifiers=[])
+    facts = {
+        f["item_id"]: f for f in client.post("/internal/extract", json=body, headers=AUTH).json()["facts"]
+    }
+    assert facts["onset"]["value"] == "today" and facts["severity"]["value"] == 6
+    assert "headache" not in facts  # quote not in the text
+    router.post(f"{LLM}/chat/completions").mock(
+        return_value=chat_response(
+            json.dumps(
+                {
+                    "facts": [{"item_id": "headache", "value": "yes", "quote": "başım ağrıyor"}],
+                    "yellow_review_candidates": [],
+                },
+                ensure_ascii=False,
+            )
+        )
+    )
+    body = extract_body(text="başım ağrıyor", catalogue=INTAKE_CATALOGUE, identifiers=[])
+    (fact,) = client.post("/internal/extract", json=body, headers=AUTH).json()["facts"]
+    assert fact["item_id"] == "headache" and fact["confirm_explicitly"] is True
+
+
+def test_non_turkish_free_text_carries_turkish_machine_translation(client, router):
+    out = {
+        "facts": [
+            {
+                "item_id": "chief_complaint",
+                "value": "my head hurts",
+                "quote": "my head hurts",
+                "value_tr": "Başım ağrıyor",
+            }
+        ],
+        "yellow_review_candidates": [],
+    }
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(json.dumps(out)))
+    body = extract_body(text="my head hurts", catalogue=INTAKE_CATALOGUE, identifiers=[], language="en")
+    resp = client.post("/internal/extract", json=body, headers=AUTH)
+    (fact,) = resp.json()["facts"]
+    assert fact["value_tr"] == "Başım ağrıyor" and fact["value_original"] == "my head hurts"
+    assert fact["value_machine_translated"] is True and fact["original_language"] == "en"
+    sent = json.loads(llm_bodies(router)[0]["messages"][1]["content"])
+    assert sent["dil"] == "en"
+    assert "Hastanın söylemediği bir değeri asla" in llm_bodies(router)[0]["messages"][0]["content"]
+
+
+def test_untranslated_free_text_is_shown_but_not_marked_translated():
+    from onvizit_inference.lanes.extract import machine_translated
+
+    assert machine_translated("болит", None, "ru") == {
+        "value_tr": "болит",
+        "value_original": "болит",
+        "original_language": "ru",
+        "value_machine_translated": False,
+    }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 
@@ -54,6 +55,40 @@ def oracle(request: httpx.Request) -> httpx.Response:
             "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
         },
     )
+
+
+def inventor(request: httpx.Request) -> httpx.Response:
+    """A careless model: the gold facts plus every trap (values the patient never stated)."""
+    user = json.loads(json.loads(request.content)["messages"][1]["content"])
+    case = next(c for c in load_extraction() if c.text == user["metin"])
+    facts = [*case.expected, *case.traps]
+    content = json.dumps(
+        {
+            "facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in facts],
+            "yellow_review_candidates": [],
+        },
+        ensure_ascii=False,
+    )
+    return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": content}}]})
+
+
+def test_invented_values_never_reach_the_patient():
+    from onvizit_evals.runner import eval_settings, make_client, make_deps, run_extraction
+
+    cases = [c for c in load_extraction() if c.traps]
+
+    async def run():
+        settings = eval_settings(ENV["base"], ENV["key"], ENV["model"])
+        async with make_client(settings) as client:
+            return await run_extraction(make_deps(settings, client), cases)
+
+    with respx.mock() as router:
+        router.post(f"{BASE}/chat/completions").mock(side_effect=inventor)
+        score, details = asyncio.run(run())
+    assert score.item.precision == 1.0 and score.item.recall == 1.0
+    traps = {(c.id, t.item_id, json.dumps(t.value)) for c in cases for t in c.traps}
+    kept = {(d["id"], f["item_id"], json.dumps(f["value"])) for d in details for f in d["facts"]}
+    assert not traps & kept
 
 
 def test_baseline_evaluation_with_oracle(tmp_path):

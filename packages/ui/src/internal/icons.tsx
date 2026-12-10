@@ -19,7 +19,11 @@ export type IconName =
   | "spark"
   | "hospital"
   | "inbox"
-  | "arrow-right";
+  | "arrow-right"
+  | "arrow-up"
+  | "stop"
+  | "speaker"
+  | "speaker-off";
 
 const paths: Record<IconName, string> = {
   check: "M5 12.5l4.2 4.2L19 7",
@@ -41,6 +45,10 @@ const paths: Record<IconName, string> = {
   hospital: "M4 21V7l8-4 8 4v14M10 21v-5h4v5M12 8v5M9.5 10.5h5",
   inbox: "M3 13l3-8h12l3 8v6H3zM3 13h5l1 2h6l1-2h5",
   "arrow-right": "M5 12h14M13 6l6 6-6 6",
+  "arrow-up": "M12 19V5M6 11l6-6 6 6",
+  stop: "M7 7h10v10H7z",
+  speaker: "M4 10v4h4l5 4V6L8 10H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
+  "speaker-off": "M4 10v4h4l5 4V6L8 10H4zM17 9.5l5 5M22 9.5l-5 5",
 };
 
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

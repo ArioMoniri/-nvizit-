@@ -65,6 +65,7 @@ def build_row(
         "screen": screen,
         "department": department_code(state),
         "booked_department": first.payload.get("booked_department"),
+        "language": first.payload.get("language") or "tr",
         "mode": get(state, "mode"),
         "triage_level": triage["level"],
         "red": bool(get(state, "red")) or triage["level"] == "RED" or bool(previous and previous.red),

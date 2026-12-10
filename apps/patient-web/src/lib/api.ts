@@ -5,8 +5,10 @@ import {
   BoothContext,
   DoneInfo,
   IntakeRecordingResponse,
+  Interpretation,
   LanguageList,
   PatientSummary,
+  PhraseList,
   ReadbackResponse,
   ResearchResponse,
   SessionState,
@@ -105,6 +107,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
 
     /** Enabled session languages, in order (staff picks one on P2). */
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
+    /** Assistant phrases in `lang`; 404 on an older api (the dictionary is used then). */
+    phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
@@ -123,6 +127,9 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
+    /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
+    interpret: (id: string, item_id: string, text: string) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post({ text })),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
@@ -153,7 +160,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     research: (id: string, b: { consent: boolean; terms_version?: string; text_sha256?: string }) =>
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
-    tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),
+    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
+    tts: (text: string, language: Lang) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr: text, language })),
     sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
   };
 }

@@ -11,18 +11,20 @@ export type ChatBubbleProps = {
   at?: Date | string | number;
   /** Shows the three-dot "preparing" indicator instead of content. */
   pending?: boolean;
+  /** Accessible name of the typing indicator; default Turkish "<speaker> yazıyor". */
+  pendingLabel?: string;
   className?: string;
 };
 
-/** One conversational turn. Assistant on the left, patient on the right in the accent tint. */
-export function ChatBubble({ role, children, speaker, at, pending, className }: ChatBubbleProps) {
+/** One conversational turn. Assistant on the start side, patient on the end side (mirrors in RTL). */
+export function ChatBubble({ role, children, speaker, at, pending, pendingLabel, className }: ChatBubbleProps) {
   const who = speaker ?? (role === "assistant" ? "Önvizit" : "Siz");
   return (
     <div className={cx("ov-bubble", `ov-bubble--${role}`, className)}>
       <span className="ov-sr-only">{who}: </span>
       <div className="ov-bubble__body">
         {pending ? (
-          <span className="ov-dots" role="status" aria-label={`${who} yazıyor`}>
+          <span className="ov-dots" role="status" aria-label={pendingLabel ?? `${who} yazıyor`}>
             <span />
             <span />
             <span />

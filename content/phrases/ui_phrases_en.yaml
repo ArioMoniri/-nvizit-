@@ -3,26 +3,36 @@
 language: en
 draft: true
 signoff: null
-source_sha256: "03b04cf5c358607d459de70a2ea989cf60a888e8df54176b70297113ebc2d194"
+source_sha256: "66c21eddf4b8e16f2aa784d1340c66b6f191c51a8370fc4874fef437154198e5"
 phrases:
   - id: greeting
     text: "Hello, welcome."
-  - id: onboarding
-    text: "I will ask you a few questions about why you came today. You can say your answers or type them."
-  - id: onboarding_pace
-    text: "Take your time. If you do not understand a question, you can listen to it again."
+  - id: how_it_works
+    text: "I will ask you a few questions about why you came today."
+  - id: voice_or_type
+    text: "You can say your answers or type them. Take your time."
   - id: narrative_prompt
     text: "In your own words, could you briefly tell me what brings you here today?"
-  - id: ack_understood
+  - id: ack_short_1
     text: "I understand, thank you."
-  - id: ack_alright
+  - id: ack_short_2
     text: "Alright, thank you."
-  - id: ack_noted
+  - id: ack_short_3
     text: "Okay, I have noted that."
   - id: transition_questions
     text: "Now I will ask you a few short questions."
+  - id: clarify
+    text: "Could you tell me a little more?"
+  - id: confirm_prefix
+    text: "So"
   - id: closing
-    text: "That is all my questions, thank you. Now let us briefly go over what you told me together."
+    text: "That is all my questions, thank you."
+  - id: summary_intro
+    text: "Now you will see a short summary of what you told me. Please check that it is correct."
+  - id: fatigue_ok
+    text: "It is fine if you are tired. If you like, we can stop here."
+  - id: staff_coming
+    text: "A staff member will come to you shortly. Please wait here."
   - id: welcome
     text: "Welcome. We will ask you a few questions before your examination."
   - id: push_to_talk

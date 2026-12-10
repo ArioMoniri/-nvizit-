@@ -1,11 +1,11 @@
 """Clip build: pre-render every scripted Turkish text to an mp3 clip and record it in the manifest.
 
 Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts) plus the
-fixed booth phrases in ``ui_phrases_tr.yaml`` and any ``--phrases`` files. Each text is normalised
-with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
-``--languages en,ar,ru`` adds the translations (content/packs/i18n/<lang>/, ui_phrases_<lang>.yaml),
-normalised with ``to_spoken(text, lang)`` and keyed by sha256("<lang>:" + spoken). Missing
-non-Turkish clips are not an error: the booth falls back to on-demand TTS.
+fixed booth phrases in content/phrases/ui_phrases_tr.yaml and any ``--phrases`` files. Each text is
+normalised with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
+``--languages en,ar,ru`` adds the translations (content/packs/i18n/<lang>/ and
+content/phrases/ui_phrases_<lang>.yaml), normalised with ``to_spoken(text, lang)`` and keyed by
+sha256("<lang>:" + spoken). Missing non-Turkish clips are not an error: the booth falls back to on-demand TTS.
 
 The ElevenLabs account is pay-as-you-go, so the build is explicit about spend:
 already-rendered keys are skipped, the character total is printed first, ``--dry-run`` stops there,
@@ -32,16 +32,15 @@ from typing import Any
 
 import httpx
 import yaml
+from onvizit_protocols.phrases import load_phrases, phrases_dir_for
 
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
 from onvizit_inference.hashing import clip_key, sha256_bytes
-from onvizit_inference.phrases import load_phrases
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
 from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
 
-UI_PHRASES = Path(__file__).with_name("ui_phrases_tr.yaml")
 # A Turkish text, or (language, text) for a translation.
 TextKey = str | tuple[str, str]
 DEFAULT_MAX_CHARS = 60000
@@ -53,6 +52,9 @@ def repo_root() -> Path:
         if (parent / "content").is_dir() and (parent / "services").is_dir():
             return parent
     return Path.cwd()
+
+
+UI_PHRASES = repo_root() / "content" / "phrases" / "ui_phrases_tr.yaml"
 
 
 def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
@@ -102,7 +104,7 @@ def collect_localized(packs_dir: Path, languages: Iterable[str]) -> dict[TextKey
             _walk_translation(
                 yaml.safe_load(path.read_text(encoding="utf-8")), f"{lang}/{path.name}", out, lang
             )
-        for phrase in load_phrases(lang).phrases:
+        for phrase in load_phrases(phrases_dir_for(packs_dir), lang).phrases:
             out.setdefault((lang, phrase.text), []).append(f"ui_phrases_{lang}.yaml:{phrase.id}")
     return out
 

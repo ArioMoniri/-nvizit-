@@ -23,6 +23,27 @@ export type NumberUnitFieldProps = {
   name?: string;
   required?: boolean;
   className?: string;
+  /** Validation messages; Turkish defaults (`NUMBER_MESSAGES_TR`). */
+  messages?: Partial<NumberUnitMessages>;
+};
+
+/** Texts the field shows; `fmt` numbers are already formatted (decimal comma, no grouping). */
+export type NumberUnitMessages = {
+  invalid: string;
+  ambiguous: (suggestion: string) => string;
+  between: (min: string, max: string) => string;
+  atLeast: (min: string) => string;
+  atMost: (max: string) => string;
+  use: (suggestion: string) => string;
+};
+
+export const NUMBER_MESSAGES_TR: NumberUnitMessages = {
+  invalid: "Lütfen yalnızca sayı girin (örneğin 37,5).",
+  ambiguous: (s) => `Ondalık için virgül kullanın. ${s} mi demek istediniz?`,
+  between: (min, max) => `Değer ${min} ile ${max} arasında olmalı.`,
+  atLeast: (min) => `Değer en az ${min} olmalı.`,
+  atMost: (max) => `Değer en fazla ${max} olmalı.`,
+  use: (s) => `${s} kullan`,
 };
 
 const toText = (n: number | null, digits: number) =>
@@ -63,7 +84,8 @@ export function parseClinicalNumber(raw: string): number | null {
 /** Clinical number entry: no digit grouping shown, decimal comma, number + unit kept on one line.
  *  Invalid, ambiguous or out-of-range text reports `null` (and `onValidityChange(false)`) so the
  *  parent never keeps a stale value behind a visible error. */
-export function NumberUnitField({ label, unit, value, onChange, onValidityChange, min, max, digits = 1, hint, error, size = "md", id, name, required, className }: NumberUnitFieldProps) {
+export function NumberUnitField({ label, unit, value, onChange, onValidityChange, min, max, digits = 1, hint, error, size = "md", id, name, required, className, messages }: NumberUnitFieldProps) {
+  const m = { ...NUMBER_MESSAGES_TR, ...messages };
   const autoId = useId();
   const fieldId = id ?? autoId;
   const [text, setText] = useState(() => toText(value, digits));
@@ -95,13 +117,13 @@ export function NumberUnitField({ label, unit, value, onChange, onValidityChange
       setLocalError(null);
       emit(null, !required);
     } else if (r.kind === "invalid") {
-      setLocalError("Lütfen yalnızca sayı girin (örneğin 37,5).");
+      setLocalError(m.invalid);
       emit(null, false);
     } else if (r.kind === "ambiguous") {
-      setLocalError(`Ondalık için virgül kullanın. ${toText(r.suggestion, digits)} mi demek istediniz?`);
+      setLocalError(m.ambiguous(toText(r.suggestion, digits)));
       emit(null, false);
     } else if ((min !== undefined && r.value < min) || (max !== undefined && r.value > max)) {
-      setLocalError(rangeMessage(min, max, digits));
+      setLocalError(rangeMessage(m, min, max, digits));
       emit(null, false);
     } else {
       setLocalError(null);
@@ -132,16 +154,16 @@ export function NumberUnitField({ label, unit, value, onChange, onValidityChange
       </div>
       {suggestion !== null && !error ? (
         <button type="button" className="ov-numunit__suggest" onClick={() => commit(toText(suggestion, Math.max(digits, 3)))}>
-          {`${toText(suggestion, Math.max(digits, 3))} kullan`}
+          {m.use(toText(suggestion, Math.max(digits, 3)))}
         </button>
       ) : null}
     </FieldShell>
   );
 }
 
-function rangeMessage(min: number | undefined, max: number | undefined, digits: number): string {
+function rangeMessage(m: NumberUnitMessages, min: number | undefined, max: number | undefined, digits: number): string {
   const f = (n: number) => toText(n, digits);
-  if (min !== undefined && max !== undefined) return `Değer ${f(min)} ile ${f(max)} arasında olmalı.`;
-  if (min !== undefined) return `Değer en az ${f(min)} olmalı.`;
-  return `Değer en fazla ${f(max ?? 0)} olmalı.`;
+  if (min !== undefined && max !== undefined) return m.between(f(min), f(max));
+  if (min !== undefined) return m.atLeast(f(min));
+  return m.atMost(f(max ?? 0));
 }

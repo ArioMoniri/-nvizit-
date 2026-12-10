@@ -980,6 +980,7 @@ class BoothService:
                 sha256=sha256_hex(audio),
                 bytes=len(audio),
                 created_at=utcnow(),
+                language=self.language_of(loaded),
             )
         )
         await db.flush()

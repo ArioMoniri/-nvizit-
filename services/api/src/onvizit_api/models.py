@@ -50,6 +50,7 @@ class SessionProjection(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resume_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
 
 
 class VaultRecord(Base):
@@ -152,6 +153,7 @@ class IntakeRecording(Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
 
 
 class ResearchRecord(Base):
@@ -162,6 +164,7 @@ class ResearchRecord(Base):
     withdrawal_code_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     object_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[date] = mapped_column(Date, nullable=False)
+    language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
 
 
 class SignedDocument(Base):

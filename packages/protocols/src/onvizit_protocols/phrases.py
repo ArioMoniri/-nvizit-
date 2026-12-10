@@ -1,4 +1,4 @@
-"""Fixed booth phrases in every patient language (ui_phrases_<lang>.yaml), keyed by id.
+"""Fixed booth phrases in every patient language (content/phrases/ui_phrases_<lang>.yaml), keyed by id.
 
 Turkish is the source. A translation file is used only while its ``source_sha256`` matches the Turkish
 phrases; a stale or incomplete file is refused, so a patient never hears an outdated translation.
@@ -11,11 +11,11 @@ import json
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 LANGUAGES = ("tr", "en", "ar", "ru")
-PHRASES_DIR = Path(__file__).parent
 
 
 class PhraseFileError(ValueError):
@@ -38,7 +38,7 @@ class PhraseSet:
     phrases: tuple[Phrase, ...]
 
 
-def _read(path: Path) -> dict:
+def _read(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise PhraseFileError(f"missing {path.name}")
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -54,7 +54,7 @@ def source_sha256(turkish: list[dict]) -> str:
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-def load_phrases(language: str, directory: Path = PHRASES_DIR) -> PhraseSet:
+def load_phrases(directory: Path, language: str) -> PhraseSet:
     if language not in LANGUAGES:
         raise PhraseFileError(f"unknown language {language!r}")
     turkish = _read(directory / "ui_phrases_tr.yaml")["phrases"]
@@ -82,5 +82,10 @@ def load_phrases(language: str, directory: Path = PHRASES_DIR) -> PhraseSet:
 
 
 @cache
-def cached_phrases(language: str) -> PhraseSet:
-    return load_phrases(language)
+def cached_phrases(directory: Path, language: str) -> PhraseSet:
+    return load_phrases(directory, language)
+
+
+def phrases_dir_for(packs_dir: Path) -> Path:
+    """content/phrases beside content/packs."""
+    return packs_dir.parent / "phrases"
