@@ -1,0 +1,35 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "question",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 3,
+    "estimated_total": 12,
+    "fraction": 0.25
+  },
+  "time_left_s": 360,
+  "mode": "typed",
+  "question": {
+    "item_id": "cp_radiation_arm",
+    "kind": "yes_no",
+    "text_tr": "Ağrı kolunuza, çenenize ya da sırtınıza yayılıyor mu?",
+    "help_tr": null,
+    "options": [],
+    "unit": null,
+    "allow_skip": false,
+    "allow_unknown": true,
+    "tier": "T0",
+    "clip_url": null,
+    "group_id": null
+  },
+  "red": null,
+  "pending_confirmations": [],
+  "can_finish_early": true
+}

@@ -1,0 +1,38 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "question",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 4,
+    "estimated_total": 12,
+    "fraction": 0.33
+  },
+  "time_left_s": 300,
+  "mode": "typed",
+  "question": {
+    "item_id": "med_aspirin_dose",
+    "kind": "number",
+    "text_tr": "Bugün kaç miligram aspirin aldınız?",
+    "help_tr": "Almadıysanız 0 yazın.",
+    "options": [],
+    "unit": {
+      "code": "mg",
+      "text_tr": "miligram"
+    },
+    "allow_skip": true,
+    "allow_unknown": true,
+    "tier": "T2",
+    "clip_url": null,
+    "group_id": null
+  },
+  "red": null,
+  "pending_confirmations": [],
+  "can_finish_early": true
+}

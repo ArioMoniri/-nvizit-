@@ -1,5 +1,4 @@
 "use client";
-import { Button } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
 
@@ -15,9 +14,10 @@ export default function SignInScreen({ notice }: { notice: string | null }) {
             {notice}
           </p>
         ) : null}
-        <Button variant="primary" size="booth" onClick={() => window.location.assign("/bff/auth/login")}>
-          {tr.signin.button}
-        </Button>
+        {/* A plain link: the BFF answers with a redirect to the staff identity provider. */}
+        <a className="ov-btn ov-btn--primary ov-btn--booth" href="/bff/auth/login">
+          <span className="ov-btn__label">{tr.signin.button}</span>
+        </a>
       </section>
     </Shell>
   );

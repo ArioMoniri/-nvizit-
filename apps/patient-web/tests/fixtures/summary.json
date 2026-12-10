@@ -1,0 +1,93 @@
+{
+  "sections": [
+    {
+      "section_id": "complaint",
+      "title_tr": "Şikâyetiniz",
+      "items": [
+        {
+          "item_id": "chest_pain",
+          "label_tr": "Göğüs ağrısı",
+          "value_tr": "Var, 2 gündür",
+          "status": "answered",
+          "evidence": [
+            {
+              "kind": "narrative_span",
+              "ref": "narrative:0-44"
+            }
+          ]
+        },
+        {
+          "item_id": "exertional",
+          "label_tr": "Eforla artma",
+          "value_tr": "Merdiven çıkınca artıyor",
+          "status": "answered",
+          "evidence": []
+        },
+        {
+          "item_id": "cp_radiation_arm",
+          "label_tr": "Kola, çeneye ya da sırta yayılma",
+          "value_tr": "Hayır",
+          "status": "answered",
+          "evidence": [
+            {
+              "kind": "answer",
+              "ref": "cp_radiation_arm"
+            }
+          ]
+        }
+      ],
+      "approved": false,
+      "clip_url": null
+    },
+    {
+      "section_id": "medications",
+      "title_tr": "İlaçlarınız",
+      "items": [
+        {
+          "item_id": "med_aspirin_dose",
+          "label_tr": "Bugün alınan aspirin",
+          "value_tr": "100 miligram",
+          "status": "answered",
+          "evidence": []
+        },
+        {
+          "item_id": "med_other",
+          "label_tr": "Diğer düzenli ilaçlar",
+          "value_tr": "",
+          "status": "not_asked",
+          "evidence": []
+        }
+      ],
+      "approved": false,
+      "clip_url": null
+    },
+    {
+      "section_id": "other",
+      "title_tr": "Eşlik eden durumlar",
+      "items": [
+        {
+          "item_id": "assoc_symptoms",
+          "label_tr": "Ağrıyla birlikte olanlar",
+          "value_tr": "Terleme",
+          "status": "answered",
+          "evidence": []
+        },
+        {
+          "item_id": "smoking",
+          "label_tr": "Sigara",
+          "value_tr": "",
+          "status": "skipped",
+          "evidence": []
+        }
+      ],
+      "approved": false,
+      "clip_url": null
+    }
+  ],
+  "readback_text_tr": "İki gündür göğsümde baskı gibi bir ağrı var. Ağrı merdiven çıkınca artıyor ve dinlenince geçiyor. Ağrı koluma, çeneme ya da sırtıma yayılmıyor. Bugün 100 miligram aspirin aldım. Ağrıyla birlikte terleme oluyor.",
+  "triage": {
+    "level": "YELLOW",
+    "patient_text_tr": "Özetiniz doktorunuza öncelikli olarak iletildi. Lütfen bekleme alanında kalın."
+  },
+  "document_hash": "9f2c4a7be1d03856c2a9e4f17b0d6c3a8e5f1b2d4c6a8e0f1a3b5c7d9e1f2a3b"
+}

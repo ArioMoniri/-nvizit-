@@ -1,9 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Button } from "@onvizit/ui";
+import { AnswerButton, Button } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { ScreenHead } from "@/components/Shell";
-import { AnswerButton } from "@/components/AnswerButton";
 import type { ScreenProps } from "@/booth/types";
 
 /** P3 Bölüm — confirm the booked department or pick another. */
@@ -26,7 +25,7 @@ export default function DepartmentScreen({ sessionId, state, booth, act, busy }:
             <AnswerButton disabled={busy} onClick={() => choose(booked.code)}>
               {tr.department.confirm}
             </AnswerButton>
-            <AnswerButton tone="quiet" disabled={busy || others.length === 0} onClick={() => setChanging(true)}>
+            <AnswerButton className="pw-answer--quiet" disabled={busy || others.length === 0} onClick={() => setChanging(true)}>
               {tr.department.change}
             </AnswerButton>
           </div>

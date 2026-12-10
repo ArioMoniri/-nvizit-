@@ -9,7 +9,7 @@ export function bffError(status: number, code: string, message_tr: string, retry
   return NextResponse.json({ error: { code, message_tr, retryable } }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-/** Forward a request to services/api with the booth device credential. Never logs bodies. */
+/** Forward a request to services/api (`path` is relative to API_BASE_URL, i.e. after /api/v1) with the booth device credential. Never logs bodies. */
 export async function forward(
   req: Request,
   path: string,

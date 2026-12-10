@@ -1,0 +1,52 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "question",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 5,
+    "estimated_total": 13,
+    "fraction": 0.38
+  },
+  "time_left_s": 240,
+  "mode": "typed",
+  "question": {
+    "item_id": "assoc_symptoms",
+    "kind": "multi_choice",
+    "text_tr": "Ağrıyla birlikte bunlardan hangileri oluyor?",
+    "help_tr": null,
+    "options": [
+      {
+        "code": "sweat",
+        "text_tr": "Terleme"
+      },
+      {
+        "code": "nausea",
+        "text_tr": "Bulantı"
+      },
+      {
+        "code": "palpitation",
+        "text_tr": "Çarpıntı"
+      },
+      {
+        "code": "none",
+        "text_tr": "Hiçbiri"
+      }
+    ],
+    "unit": null,
+    "allow_skip": true,
+    "allow_unknown": true,
+    "tier": "T2",
+    "clip_url": null,
+    "group_id": "assoc"
+  },
+  "red": null,
+  "pending_confirmations": [],
+  "can_finish_early": true
+}

@@ -1,11 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Button, Card } from "@onvizit/ui";
+import { Button, Card, TextField } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { ExtractedFact } from "@/lib/schemas";
 import { highlight } from "@/lib/highlight";
 import { ScreenHead } from "@/components/Shell";
-import { TextField } from "@/components/Fields";
 import { NARRATIVE_KEY } from "@/lib/reset";
 import type { ScreenProps } from "@/booth/types";
 
@@ -35,12 +34,13 @@ export default function ConfirmScreen({ sessionId, state, act, busy }: ScreenPro
   const focusFact = facts.find((f) => f.fact_id === focus);
   const runs = useMemo(() => highlight(narrative, allSpans, focusFact?.spans ?? []), [narrative, allSpans, focusFact]);
 
-  const payload = (confirmRest: boolean) =>
-    facts.flatMap((f) => {
+  type Payload = { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown };
+  const payload = (confirmRest: boolean): Payload[] =>
+    facts.flatMap((f): Payload[] => {
       const d = decisions[f.fact_id];
-      if (d?.decision === "reject") return [{ fact_id: f.fact_id, decision: "reject" as const }];
-      if (d?.decision === "edit") return [{ fact_id: f.fact_id, decision: "edit" as const, value: { text: d.text } }];
-      return confirmRest ? [{ fact_id: f.fact_id, decision: "confirm" as const }] : [];
+      if (d?.decision === "reject") return [{ fact_id: f.fact_id, decision: "reject" }];
+      if (d?.decision === "edit") return [{ fact_id: f.fact_id, decision: "edit", value: { text: d.text } }];
+      return confirmRest ? [{ fact_id: f.fact_id, decision: "confirm" }] : [];
     });
 
   const send = (confirmRest: boolean) => void act((api) => api.confirmations(sessionId, payload(confirmRest)));
@@ -83,7 +83,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy }: ScreenPro
                         setEditing(null);
                       }}
                     >
-                      <TextField label={tr.confirm.editLabel(f.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+                      <TextField size="lg" label={tr.confirm.editLabel(f.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
                       <div className="pw-row">
                         <Button variant="ghost" size="lg" onClick={() => setEditing(null)}>
                           {tr.common.cancel}

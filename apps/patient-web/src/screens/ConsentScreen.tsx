@@ -1,11 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Button } from "@onvizit/ui";
+import { Button, Checkbox } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
 import { ScreenHead } from "@/components/Shell";
-import { Checkbox } from "@/components/Fields";
 import type { ScreenProps } from "@/booth/types";
 
 /**
@@ -43,19 +42,11 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         </Button>
       </div>
       <div className="pw-stack">
-        <Checkbox checked={health} onChange={setHealth} hint={tr.consent.scopeHealthHint} required>
-          {tr.consent.scopeHealth}
-        </Checkbox>
-        <Checkbox checked={ai} onChange={setAi} hint={tr.consent.scopeAiHint}>
-          {tr.consent.scopeAi}
-        </Checkbox>
-        <Checkbox checked={voice} onChange={setVoice} hint={tr.consent.scopeVoiceHint}>
-          {tr.consent.scopeVoice}
-        </Checkbox>
+        <Checkbox checked={health} onChange={(e) => setHealth(e.target.checked)} label={tr.consent.scopeHealth} description={tr.consent.scopeHealthHint} required />
+        <Checkbox checked={ai} onChange={(e) => setAi(e.target.checked)} label={tr.consent.scopeAi} description={tr.consent.scopeAiHint} />
+        <Checkbox checked={voice} onChange={(e) => setVoice(e.target.checked)} label={tr.consent.scopeVoice} description={tr.consent.scopeVoiceHint} />
         {booth.features.research_enabled ? (
-          <Checkbox checked={research} onChange={setResearch} hint={tr.consent.scopeResearchHint}>
-            {tr.consent.scopeResearch}
-          </Checkbox>
+          <Checkbox checked={research} onChange={(e) => setResearch(e.target.checked)} label={tr.consent.scopeResearch} description={tr.consent.scopeResearchHint} />
         ) : null}
       </div>
       <div className="pw-actions">

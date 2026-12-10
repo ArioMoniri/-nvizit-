@@ -12,16 +12,21 @@ function required(name: string): string {
   return v;
 }
 
+/** Names match infra/compose/apps.yml (service `patient-web`). */
 export const env = {
-  apiBaseUrl: () => required("API_BASE_URL").replace(/\/+$/, ""),
+  /** services/api base including `/api/v1` (e.g. http://api:8000/api/v1); a bare origin gets `/api/v1` appended. */
+  apiBaseUrl: () => {
+    const base = required("API_BASE_URL").replace(/\/+$/, "");
+    return base.endsWith("/api/v1") ? base : `${base}/api/v1`;
+  },
   publicOrigin: () => required("PUBLIC_ORIGIN").replace(/\/+$/, ""),
-  cookieSecret: () => required("BOOTH_COOKIE_SECRET"),
-  staffIssuer: () => required("STAFF_OIDC_ISSUER"),
-  staffClientId: () => required("STAFF_OIDC_CLIENT_ID"),
-  staffClientSecret: () => required("STAFF_OIDC_CLIENT_SECRET"),
-  boothIssuer: () => required("BOOTH_OIDC_ISSUER"),
-  boothClientId: () => required("BOOTH_OIDC_CLIENT_ID"),
-  boothClientSecret: () => required("BOOTH_OIDC_CLIENT_SECRET"),
+  cookieSecret: () => required("SESSION_SECRET"),
+  staffIssuer: () => required("STAFF_ISSUER"),
+  staffClientId: () => required("STAFF_CLIENT_ID"),
+  staffClientSecret: () => required("STAFF_CLIENT_SECRET"),
+  boothIssuer: () => required("BOOTH_ISSUER"),
+  boothClientId: () => required("BOOTH_CLIENT_ID"),
+  boothClientSecret: () => required("BOOTH_CLIENT_SECRET"),
   inferenceBaseUrl: () => (process.env.INFERENCE_BASE_URL ?? "").replace(/\/+$/, ""),
   internalToken: () => process.env.INTERNAL_TOKEN ?? "",
   researchEnabled: () => process.env.RESEARCH_ENABLED === "true",

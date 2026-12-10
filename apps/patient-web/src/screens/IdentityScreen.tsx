@@ -1,11 +1,10 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { Button, InlineError } from "@onvizit/ui";
+import { Button, InlineError, TextField } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
 import type { BoothContext } from "@/lib/schemas";
 import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
-import { TextField } from "@/components/Fields";
 import { errorText } from "@/booth/errors";
 import { resetBooth } from "@/lib/reset";
 
@@ -48,6 +47,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
             autoComplete="off"
             autoCapitalize="words"
             value={form.first_name}
+            size="lg"
             error={missing("first_name")}
             onChange={(e) => setForm({ ...form, first_name: e.target.value })}
           />
@@ -56,6 +56,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
             autoComplete="off"
             autoCapitalize="words"
             value={form.last_name}
+            size="lg"
             error={missing("last_name")}
             onChange={(e) => setForm({ ...form, last_name: e.target.value })}
           />

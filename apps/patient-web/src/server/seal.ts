@@ -1,7 +1,7 @@
 import "server-only";
 import { env } from "./env";
 
-/** AES-256-GCM sealed cookie values. Key = SHA-256(BOOTH_COOKIE_SECRET). */
+/** AES-256-GCM sealed cookie values. Key = SHA-256(SESSION_SECRET). */
 let keyPromise: Promise<CryptoKey> | null = null;
 
 function key(): Promise<CryptoKey> {

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test -c playwright.config.ts --trace off"
   },
   "dependencies": {
     "@onvizit/ui": "workspace:*",

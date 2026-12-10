@@ -1,16 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@onvizit/ui";
+import { AnswerButton, Button, ChatBubble, NumberUnitField, ProgressHonest, QuestionStage, TextField, Typewriter, VoiceOrb } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { Question } from "@/lib/schemas";
 import { fmtNumber, matchSpoken, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
-import { AnswerButton } from "@/components/AnswerButton";
-import { ChatBubble } from "@/components/ChatBubble";
 import { Dialog } from "@/components/Dialog";
-import { NumberUnitField, TextArea } from "@/components/Fields";
-import { ProgressHonest } from "@/components/ProgressHonest";
-import { Typewriter } from "@/components/Typewriter";
-import { VoiceOrb } from "@/components/VoiceOrb";
 import { useClip } from "@/hooks/useClip";
 import { useStt } from "@/hooks/useStt";
 import type { ScreenProps } from "@/booth/types";
@@ -29,21 +23,26 @@ export default function QuestionScreen(props: ScreenProps) {
         <div className="pw-chat__history" aria-label={tr.question.history} role="list">
           {history.slice(-3).map((t, i) => (
             <div role="listitem" key={`${t.item_id}-${i}`} className="pw-chat__turn">
-              <ChatBubble from="assistant" compact>
+              <ChatBubble role="assistant" className="pw-bubble--compact">
                 {t.question}
               </ChatBubble>
-              <ChatBubble from="patient" compact>
+              <ChatBubble role="patient" className="pw-bubble--compact">
                 {t.answer}
               </ChatBubble>
             </div>
           ))}
         </div>
       ) : null}
-      <QuestionTurn key={q.item_id} {...props} q={q} />
+      <QuestionStage stepKey={q.item_id}>
+        <QuestionTurn key={q.item_id} {...props} q={q} />
+      </QuestionStage>
       <ProgressHonest
-        fraction={state.progress.fraction}
-        label={tr.question.progress(state.progress.answered, state.progress.estimated_total)}
-        detail={minutes != null ? tr.question.timeLeft(minutes) : undefined}
+        variant="bar"
+        value={state.progress.fraction}
+        resetKey={state.session_id}
+        label={tr.question.progressLabel}
+        valueText={tr.question.progress(state.progress.answered, state.progress.estimated_total)}
+        caption={minutes != null ? tr.question.timeLeft(minutes) : undefined}
       />
     </section>
   );
@@ -85,12 +84,10 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
 
   return (
     <div className="pw-turn">
-      <ChatBubble from="assistant">
-        {voice ? <Typewriter as="h1" id="q-text" className="pw-question" text={q.text_tr} announce /> : (
-          <h1 id="q-text" className="pw-question" aria-live="polite">
-            {q.text_tr}
-          </h1>
-        )}
+      <ChatBubble role="assistant" className="pw-bubble--question">
+        <h1 id="q-text" className="pw-question" tabIndex={-1}>
+          {voice ? <Typewriter as="span" size="display" text={q.text_tr} /> : <span aria-live="polite">{q.text_tr}</span>}
+        </h1>
         {q.help_tr ? <p className="pw-question__help">{q.help_tr}</p> : null}
         {q.clip_url ? (
           <Button variant="ghost" size="lg" onClick={() => (clip.playing ? clip.stop() : clip.play(q.clip_url ?? ""))}>
@@ -103,15 +100,16 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
         <div className="pw-voicebar">
           <VoiceOrb
             size={72}
+            showLabel={false}
             level={stt.level}
-            state={clip.playing ? "speaking" : stt.status === "listening" ? "listening" : stt.status === "connecting" ? "connecting" : "idle"}
-            label={stt.status === "listening" ? tr.narrative.listening : tr.question.voiceHint}
+            state={clip.playing ? "speaking" : stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle"}
+            labels={{ listening: tr.narrative.listening, idle: tr.question.voiceHint }}
           />
           <div className="pw-voicebar__text" aria-live="polite">
             {spoken ? (
               <>
                 <span className="pw-meta">{tr.question.youSaid}</span>
-                <Typewriter text={spoken} />
+                <Typewriter text={spoken} size="body" streaming={stt.status === "listening"} />
                 {suggestion ? <span className="pw-voicebar__hint">{tr.question.heardMatch}</span> : null}
               </>
             ) : (
@@ -163,7 +161,7 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
 
 function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: boolean; submit: Submit; suggestion: string | null; spoken: string }) {
   const unknownBtn = q.allow_unknown ? (
-    <AnswerButton tone="quiet" disabled={busy} suggested={suggestion === "unknown"} onClick={() => submit("unknown", tr.question.unknown)}>
+    <AnswerButton className="pw-answer--quiet" disabled={busy} data-suggested={suggestion === "unknown" || undefined} onClick={() => submit("unknown", tr.question.unknown)}>
       {tr.question.unknown}
     </AnswerButton>
   ) : null;
@@ -177,12 +175,12 @@ function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: b
       return (
         <div className="pw-answers pw-answers--2" role="group" aria-labelledby="q-text">
           {opts.map((o) => (
-            <AnswerButton key={o.v} disabled={busy} suggested={suggestion === o.v} onClick={() => submit(o.v, o.l)}>
+            <AnswerButton key={o.v} disabled={busy} data-suggested={suggestion === o.v || undefined} onClick={() => submit(o.v, o.l)}>
               {o.l}
             </AnswerButton>
           ))}
           {unknownBtn}
-          <AnswerButton tone="quiet" disabled={busy} suggested={suggestion === "not_understood"} onClick={() => submit("not_understood", tr.question.notUnderstood)}>
+          <AnswerButton className="pw-answer--quiet" disabled={busy} data-suggested={suggestion === "not_understood" || undefined} onClick={() => submit("not_understood", tr.question.notUnderstood)}>
             {tr.question.notUnderstood}
           </AnswerButton>
         </div>
@@ -198,7 +196,7 @@ function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: b
             <AnswerButton
               key={o.code}
               disabled={busy}
-              suggested={suggestion === o.code}
+              data-suggested={suggestion === o.code || undefined}
               onClick={() => submit(q.kind === "scale" && q.options.length === 0 ? Number(o.code) : o.code, o.text_tr)}
             >
               {o.text_tr}
@@ -226,7 +224,7 @@ function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boole
       <p className="pw-meta">{tr.question.chooseAll}</p>
       <div className="pw-answers pw-answers--2" role="group" aria-labelledby="q-text">
         {q.options.map((o) => (
-          <AnswerButton key={o.code} toggle selected={picked.includes(o.code)} disabled={busy} onClick={() => toggle(o.code)}>
+          <AnswerButton key={o.code} selected={picked.includes(o.code)} disabled={busy} onClick={() => toggle(o.code)}>
             {o.text_tr}
           </AnswerButton>
         ))}
@@ -242,19 +240,19 @@ function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boole
 }
 
 function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; busy: boolean; submit: Submit; spoken: string; unknownBtn: React.ReactNode }) {
-  const [raw, setRaw] = useState("");
+  const [value, setValue] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const heard = spokenNumber(spoken);
   const [prevHeard, setPrevHeard] = useState<string | null>(null);
   if (heard !== prevHeard) {
     setPrevHeard(heard);
-    if (heard) setRaw(heard);
+    if (heard) setValue(parseDecimal(heard));
   }
-  const n = parseDecimal(raw);
-  const unit = q.unit?.text_tr ?? null;
-  const shown = n != null ? `${fmtNumber(n)}${unit ? ` ${unit}` : ""}` : "";
+  const unit = q.unit?.text_tr ?? "";
+  const valid = value != null && Number.isFinite(value);
+  const shown = valid ? `${fmtNumber(value)}${unit ? `\u00a0${unit}` : ""}` : "";
 
-  if (confirming && n != null) {
+  if (confirming && valid) {
     return (
       <div className="pw-confirm-card" role="group" aria-labelledby="num-confirm">
         <p className="pw-meta" id="num-confirm">
@@ -264,10 +262,10 @@ function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; bu
           <span className="pw-nowrap">{shown}</span>
         </p>
         <div className="pw-answers pw-answers--2">
-          <AnswerButton disabled={busy} onClick={() => submit(n, shown)}>
+          <AnswerButton disabled={busy} onClick={() => submit(value, shown)}>
             {tr.question.confirmYes}
           </AnswerButton>
-          <AnswerButton tone="quiet" disabled={busy} onClick={() => setConfirming(false)}>
+          <AnswerButton className="pw-answer--quiet" disabled={busy} onClick={() => setConfirming(false)}>
             {tr.question.confirmNo}
           </AnswerButton>
         </div>
@@ -276,10 +274,10 @@ function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; bu
   }
   return (
     <div className="pw-stack">
-      <NumberUnitField label={tr.question.numberLabel} value={raw} onChange={setRaw} unit={unit} />
+      <NumberUnitField size="lg" label={tr.question.numberLabel} value={value} onChange={setValue} unit={unit} digits={3} />
       <div className="pw-answers pw-answers--2">
         {unknownBtn}
-        <Button variant="primary" size="booth" disabled={n == null || busy} onClick={() => setConfirming(true)}>
+        <Button variant="primary" size="booth" disabled={!valid || busy} onClick={() => setConfirming(true)}>
           {tr.common.continue}
         </Button>
       </div>
@@ -296,7 +294,7 @@ function FreeText({ busy, submit, spoken, unknownBtn }: { q: Question; busy: boo
   }
   return (
     <div className="pw-stack">
-      <TextArea label={tr.question.textLabel} rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      <TextField multiline size="lg" label={tr.question.textLabel} rows={3} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="pw-answers pw-answers--2">
         {unknownBtn}
         <Button variant="primary" size="booth" disabled={!text.trim()} loading={busy} onClick={() => submit(text.trim(), text.trim())}>

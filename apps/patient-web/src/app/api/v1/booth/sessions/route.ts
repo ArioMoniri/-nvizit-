@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const staff = await readStaff();
   if (!staff) return bffError(401, "staff_signin_required", "Görevli girişi gerekli.", false);
-  const res = await forward(req, "/api/v1/booth/sessions", { "X-Staff-Authorization": `Bearer ${staff.access_token}` });
+  const res = await forward(req, "/booth/sessions", { "X-Staff-Authorization": `Bearer ${staff.access_token}` });
   if (!res.ok) return res;
   const json: unknown = await res.json();
   const parsed = StartSessionResponse.safeParse(json);

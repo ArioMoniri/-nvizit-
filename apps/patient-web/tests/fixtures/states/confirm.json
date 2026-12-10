@@ -1,0 +1,73 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "confirm",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 0,
+    "estimated_total": 12,
+    "fraction": 0.15
+  },
+  "time_left_s": 420,
+  "mode": "typed",
+  "question": null,
+  "red": null,
+  "pending_confirmations": [
+    {
+      "fact_id": "0193a1b2-0001-7000-8000-000000000001",
+      "item_id": "chest_pain",
+      "label_tr": "Göğüs ağrısı",
+      "value_tr": "Var, 2 gündür",
+      "value": {
+        "present": true,
+        "duration_days": 2
+      },
+      "spans": [
+        {
+          "start": 0,
+          "end": 43
+        }
+      ],
+      "source_text_ref": "narrative"
+    },
+    {
+      "fact_id": "0193a1b2-0001-7000-8000-000000000002",
+      "item_id": "exertional",
+      "label_tr": "Eforla artma",
+      "value_tr": "Merdiven çıkınca artıyor",
+      "value": {
+        "present": true
+      },
+      "spans": [
+        {
+          "start": 45,
+          "end": 69
+        }
+      ],
+      "source_text_ref": "narrative"
+    },
+    {
+      "fact_id": "0193a1b2-0001-7000-8000-000000000003",
+      "item_id": "rest_relief",
+      "label_tr": "Dinlenince geçme",
+      "value_tr": "Geçiyor",
+      "value": {
+        "present": true
+      },
+      "spans": [
+        {
+          "start": 71,
+          "end": 89
+        }
+      ],
+      "source_text_ref": "narrative"
+    }
+  ],
+  "can_finish_early": false
+}

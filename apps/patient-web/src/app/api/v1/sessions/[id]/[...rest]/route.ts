@@ -29,7 +29,7 @@ async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
   if (!booth || booth.sid !== id) {
     return bffError(401, "session_expired", "Oturumunuz sona erdi. Lütfen görevliye haber verin.", false);
   }
-  const res = await forward(req, `/api/v1/sessions/${encodeURIComponent(id)}/${sub}`);
+  const res = await forward(req, `/sessions/${encodeURIComponent(id)}/${sub}`);
   // Sliding idle window: any activity keeps the booth session alive for 10 more minutes.
   if (res.status < 500) await writeBooth(booth.sid, booth.resume_until);
   return res;

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openMic, readLevel } from "./audioLevel";
 
+export type Recording = { blob: Blob; durationMs: number };
 export type RecorderStatus = "idle" | "recording" | "done" | "denied" | "error";
 
 /** MediaRecorder (webm/opus) with a live level for the VoiceOrb. */
@@ -9,7 +10,7 @@ export function useRecorder() {
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [level, setLevel] = useState(0);
   const [result, setResult] = useState<{ blob: Blob; durationMs: number } | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
+  const stopRef = useRef<(() => Promise<Recording | null>) | null>(null);
 
   const start = useCallback(async () => {
     if (stopRef.current) return;
@@ -51,24 +52,33 @@ export function useRecorder() {
     rec.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
+    let resolveStop: (r: Recording) => void = () => undefined;
+    const stopped = new Promise<Recording>((res) => {
+      resolveStop = res;
+    });
     rec.onstop = () => {
       cancelAnimationFrame(raf);
       stream.getTracks().forEach((t) => t.stop());
       void ctx.close();
       setLevel(0);
-      setResult({ blob: new Blob(chunks, { type: "audio/webm" }), durationMs: performance.now() - startedAt });
+      const r = { blob: new Blob(chunks, { type: "audio/webm" }), durationMs: performance.now() - startedAt };
+      setResult(r);
       setStatus("done");
+      resolveStop(r);
     };
     rec.start(1000);
     setStatus("recording");
     stopRef.current = () => {
       if (rec.state !== "inactive") rec.stop();
+      return stopped;
     };
   }, []);
 
-  const stop = useCallback(() => {
-    stopRef.current?.();
+  /** Stops recording; resolves with the finished recording (null when nothing was recording). */
+  const stop = useCallback(async (): Promise<Recording | null> => {
+    const fn = stopRef.current;
     stopRef.current = null;
+    return fn ? fn() : null;
   }, []);
 
   const discard = useCallback(() => {
@@ -76,7 +86,7 @@ export function useRecorder() {
     setStatus("idle");
   }, []);
 
-  useEffect(() => () => stopRef.current?.(), []);
+  useEffect(() => () => void stopRef.current?.(), []);
 
   return { status, level, result, start, stop, discard };
 }
