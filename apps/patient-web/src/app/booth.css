@@ -1377,7 +1377,15 @@ textarea,
   z-index: 4;
   margin-top: var(--s-2);
   padding: var(--s-4) 0 var(--s-5);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--c-canvas) 0%, transparent), var(--c-canvas) 28%);
+  /* The buttons float over the content (no band over the wash); gaps stay tappable underneath. */
+  pointer-events: none;
+}
+.pw-actionbar > * {
+  pointer-events: auto;
+}
+.pw-actionbar .ov-btn--booth,
+.pw-actionbar .ov-btn--lg {
+  box-shadow: var(--shadow-float);
 }
 
 .pw-done__countdown {
@@ -1386,4 +1394,7 @@ textarea,
 .pw-notice--info {
   background: var(--c-teal-bg);
   color: var(--c-text);
+}
+.pw-actionbar .ov-btn--ghost {
+  background: var(--c-surface);
 }
