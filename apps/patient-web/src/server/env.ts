@@ -29,7 +29,8 @@ export const env = {
   boothClientSecret: () => required("BOOTH_CLIENT_SECRET"),
   inferenceBaseUrl: () => (process.env.INFERENCE_BASE_URL ?? "").replace(/\/+$/, ""),
   internalToken: () => process.env.INTERNAL_TOKEN ?? "",
-  researchEnabled: () => process.env.RESEARCH_ENABLED === "true",
+  // Same rule as the api's research_available: switched on AND an ethics approval reference set.
+  researchEnabled: () => process.env.RESEARCH_ENABLED === "true" && (process.env.ETHICS_APPROVAL_REF ?? "").trim() !== "",
   termsVersion: () => process.env.TERMS_VERSION ?? "kvkk-aydinlatma-v1",
   departments: (): Department[] => {
     const raw = process.env.BOOTH_DEPARTMENTS;

@@ -76,8 +76,7 @@
       "frontchannelLogout": true,
       "fullScopeAllowed": true,
       "redirectUris": [
-        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_PATIENT}/api/auth/callback/*",
-        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_PATIENT}/auth/callback"
+        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_PATIENT}/bff/auth/callback"
       ],
       "webOrigins": [
         "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_PATIENT}"

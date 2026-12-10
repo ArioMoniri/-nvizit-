@@ -16,6 +16,9 @@ import sys
 import urllib.parse
 import urllib.request
 
+# Must match redirectUri() in apps/{patient,ops}-web/src/server/oidc.ts and the realm files.
+CALLBACK_PATH = "/bff/auth/callback"
+
 
 def call(method: str, url: str, token: str | None = None, body: object = None, form: dict | None = None):
     headers = {"Accept": "application/json"}
@@ -58,7 +61,7 @@ def main(args: list[str]) -> int:
             return 1
         c = clients[0]
         c["rootUrl"] = origin
-        c["redirectUris"] = [f"{origin}/api/auth/callback/*", f"{origin}/auth/callback"]
+        c["redirectUris"] = [f"{origin}{CALLBACK_PATH}"]
         c["webOrigins"] = [origin]
         c.setdefault("attributes", {})["post.logout.redirect.uris"] = f"{origin}/*"
         call("PUT", f"{base}/admin/realms/{realm}/clients/{c['id']}", tok, body=c)

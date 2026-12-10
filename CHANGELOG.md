@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- Research is switched on per deployment: `ONVIZIT_RESEARCH_ENABLED` + `ONVIZIT_ETHICS_APPROVAL_REF`
+  reach both the api and the booth (the booth offers research only when both are set, like the api).
 - Liquid glass design: translucent material (`packages/ui/src/glass.css`) with solid fallbacks for
   reduced transparency, more contrast and no backdrop-filter. Booth: glass cards, floating bars, glass
   answer chips with a check ring, section progress bars; the RED takeover stays solid. Ops: glass
@@ -12,6 +14,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Research audio defaults to the stock gender-neutral ElevenLabs voice "River".
 
 ### Fixed
+- Staff and ops sign-in failed with "invalid redirect_uri": Keycloak allowed `/auth/callback` and
+  `/api/auth/callback/*`, the apps send `/bff/auth/callback`. Realms and the pod origin sync now use
+  the real path; `scripts/ci/check_oidc_callbacks.py` keeps them in step.
+- A booth BFF unit test fixture had a fixed `resume_until` and started failing once that time passed.
 - Database migrations never ran on deploy: the api served on an empty schema (first session would
   fail). Compose now runs `python -m onvizit_api.migrate` before uvicorn; k8s runs it as an api
   initContainer.
