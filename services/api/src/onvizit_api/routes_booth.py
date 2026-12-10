@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
-from onvizit_api import consent, research
+from onvizit_api import consent, languages, research
 from onvizit_api.booth_service import BoothService, conflict
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -33,8 +33,12 @@ from onvizit_api.schemas import (
     DoneResult,
     FinishEarlyBody,
     IntakeRecordingResult,
+    InterpretBody,
+    InterpretResult,
+    Language,
     ModeBody,
     NarrativeBody,
+    Phrases,
     ReadbackResult,
     ResearchBody,
     ResearchResult,
@@ -61,8 +65,28 @@ def cookie_age(request: Request) -> int:
 
 
 @router.get("/booth/departments", response_model=list[Department])
-async def list_departments(request: Request) -> list[dict[str, str]]:
+async def list_departments(request: Request) -> list[dict[str, Any]]:
     return departments_list(services(request).registry)
+
+
+@router.get("/booth/languages", response_model=list[Language])
+async def list_languages(request: Request) -> list[dict[str, Any]]:
+    """Patient languages offered now, in the order tr, en, ar, ru."""
+    svc = services(request)
+    return languages.listing(svc.registry, svc.settings)
+
+
+@router.get("/booth/phrases", response_model=Phrases)
+async def booth_phrases(request: Request, lang: str = "tr") -> dict[str, Any]:
+    """Assistant phrases for the chat-style booth, ``{id: text}`` in ``lang`` (spoken via POST /tts)."""
+    svc = services(request)
+    if lang not in languages.enabled(svc.registry, svc.settings):
+        raise SafeError("language_unavailable", "Bu dil şu anda kullanılamıyor.", status_code=422)
+    try:
+        found = languages.phrases(svc.settings, lang)
+    except (OSError, ValueError):
+        raise SafeError("phrases_unavailable", "Metinler şu anda yüklenemedi.", status_code=503) from None
+    return {"lang": lang, "phrases": found}
 
 
 @router.post("/sessions/{session_id}/red/acknowledge", response_model=SessionState)
@@ -178,6 +202,16 @@ async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request)
         return await booth(request).answer(
             db, session_id, body.item_id, body.value, body.mode, body.client_ts, body.skipped
         )
+
+
+@router.post("/sessions/{session_id}/answers/{item_id}/interpret", response_model=InterpretResult)
+async def interpret_answer(
+    session_id: uuid.UUID, item_id: str, body: InterpretBody, request: Request
+) -> dict[str, Any]:
+    """Free-text answer → candidate codes/values to confirm. Nothing is recorded here."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).interpret(db, session_id, item_id, body.text)
 
 
 @router.post("/sessions/{session_id}/finish-early", response_model=SessionState)

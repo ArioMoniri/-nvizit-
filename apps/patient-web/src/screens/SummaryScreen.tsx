@@ -11,7 +11,7 @@ import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
 
 /** P8 Özetiniz — patient-view summary; approve all at once or fix any item inline. */
-export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
+export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenProps) {
   const { t } = useI18n();
   const load = useCallback(() => api.summary(sessionId), [sessionId]);
   const { data, setData, error, loading, reload } = useLoad<PatientSummary>(load);
@@ -43,7 +43,7 @@ export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
 
   return (
     <section className="pw-panel pw-panel--wide" aria-labelledby="sum-title">
-      <ScreenHead meta={t.summary.meta} title={t.summary.title} body={t.summary.body} id="sum-title" />
+      <ScreenHead meta={t.summary.meta} title={t.summary.title} body={`${(phrases ?? t.chat.phrases).summary_intro} ${t.summary.fixHint}`} id="sum-title" />
       {clips.length > 0 ? (
         <div className="pw-row">
           <Button variant="secondary" size="lg" onClick={() => (clip.playing ? clip.stop() : clip.play(clips))}>

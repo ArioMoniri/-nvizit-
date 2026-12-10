@@ -83,6 +83,8 @@ export const tr = {
     more: "Diğer seçenekler",
     chooseAll: "Birden fazlasını seçebilirsiniz. Bitince “Tamam”a dokunun.",
     numberHint: "Sayıyı yazabilir ya da söyleyebilirsiniz.",
+    noted: (label: string) => `Not aldım: ${label}`,
+    notedPlain: "Not aldım",
     numberRange: (min: string, max: string) => `Bu soru için ${min} ile ${max} arasında bir sayı bekliyorum. Bir daha bakar mısınız?`,
     composer: {
       label: "Mesajınız",

@@ -93,6 +93,14 @@ async def get_projection(db: AsyncSession, session_id: uuid.UUID) -> SessionProj
     ).scalar_one_or_none()
 
 
+async def session_language(db: AsyncSession, session_id: uuid.UUID) -> str:
+    """The session's patient language; Turkish when unknown."""
+    found = await db.execute(
+        select(SessionProjection.language).where(SessionProjection.session_id == session_id)
+    )
+    return found.scalar_one_or_none() or "tr"
+
+
 async def upsert(db: AsyncSession, row: dict[str, Any]) -> None:
     stmt = insert(SessionProjection).values(**row)
     stmt = stmt.on_conflict_do_update(

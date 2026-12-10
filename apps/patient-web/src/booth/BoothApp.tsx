@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { Button, InlineError, ModeSwitch, Skeleton, usePrefersReducedMotion } from "@onvizit/ui";
+import { Button, InlineError, Skeleton } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { AUTONYMS, dirOf, toLang, type Lang } from "@/i18n";
 import { I18nProvider, useI18n } from "@/i18n/context";
@@ -13,10 +13,12 @@ import { LanguageSelect, Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
-import { beatDelay, CALL_SCREENS, milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
+import { milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
+import { CHAT_SCREENS } from "@/chat/model";
+import { usePhrases } from "@/chat/usePhrases";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText } from "./errors";
-import type { ScreenProps, Turn } from "./types";
+import type { ScreenProps } from "./types";
 
 /** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
 function Loading() {
@@ -26,16 +28,12 @@ function Loading() {
 const loading = () => <Loading />;
 
 // Route-level code splitting: each screen is its own chunk, loaded when the server asks for it.
-// The live-call bar ships with the first conversation screen, not with the idle P1 screen.
-const CallBar = dynamic(() => import("@/components/CallBar").then((m) => m.CallBar));
+// The conversation (department → questions) is one page, kept mounted across those screens.
 const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading });
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
-const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {
+const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
+const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
-  department: dynamic(() => import("@/screens/DepartmentScreen"), { loading }),
-  narrative: dynamic(() => import("@/screens/NarrativeScreen"), { loading }),
-  confirm: dynamic(() => import("@/screens/ConfirmScreen"), { loading }),
-  question: dynamic(() => import("@/screens/QuestionScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
   readback: dynamic(() => import("@/screens/ReadbackScreen"), { loading }),
@@ -45,9 +43,6 @@ const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {
 
 /** Mic level (0..1) above which the patient is taken to be speaking, for the idle timer. */
 const SPEECH_LEVEL = 0.08;
-
-/** Screens where the patient answers; the Sesli ⇄ Yazılı switch is shown on these. */
-const PATIENT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "summary", "readback", "research"]);
 
 const SIGNIN_NOTICES: Record<string, string> = {
   failed: tr.signin.failed,
@@ -157,17 +152,9 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<Turn[]>([]);
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
   const [presence] = useState(createPresenceStore);
-  const reduced = usePrefersReducedMotion();
-  const reducedRef = useRef(reduced);
-  const screenRef = useRef<Screen | null>(null);
-  useEffect(() => {
-    reducedRef.current = reduced;
-    screenRef.current = state?.screen ?? null;
-  });
   // Section milestones: celebrated once on the forward step that completes a section.
   const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
   if (state && state.screen !== moment.screen) {
@@ -211,15 +198,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
         setBusy(true);
         setActError(null);
         try {
-          const started = performance.now();
-          const next = await call(api);
-          // A short "thinking" beat before the next question, only if the network was faster
-          // than that. RED is never delayed.
-          if (next.screen === "question" && screenRef.current && CALL_SCREENS.has(screenRef.current)) {
-            const wait = beatDelay(performance.now() - started, reducedRef.current);
-            if (wait > 0) await new Promise((r) => window.setTimeout(r, wait));
-          }
-          setState(next);
+          // RED replaces the conversation at once: no delay of any kind on the way there.
+          setState(await call(api));
           setGranted(readConsents() ?? []);
           setRetry(null);
           return true;
@@ -243,8 +223,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     return [...new Set<ConsentScope>([...server, ...granted.filter((c) => c === "research")])];
   }, [state, granted]);
   const voiceAllowed = consents.includes("voice_recording");
-  const serverMode: Mode = state?.mode ?? "typed";
-  const mode: Mode = voiceAllowed ? serverMode : "typed";
+  const mode: Mode = voiceAllowed ? (state?.mode ?? "typed") : "typed";
 
   // Without voice consent the session must run typed; tell the server once if it thinks otherwise.
   const modeSynced = useRef(false);
@@ -257,6 +236,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const screen = state?.screen;
   // The language is fixed when the session starts (no change-language endpoint).
   const sessionLang = state ? toLang(state.language) : null;
+  const phrases = usePhrases(sessionLang);
   useEffect(() => {
     if (sessionLang) onLanguage(sessionLang);
   }, [sessionLang, onLanguage]);
@@ -272,8 +252,6 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     return busyRef.current || p.state === "speaking" || p.state === "thinking" || (p.state === "listening" && p.level > SPEECH_LEVEL);
   }, [presence]);
   const idle = useIdle(!!state && screen !== "red" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
-
-  const pushTurn = useCallback((t: Turn) => setHistory((h) => [...h, t]), []);
 
   if (loadError && !state) {
     return (
@@ -294,42 +272,9 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     );
   }
 
-  const Current = SCREENS[screen];
-  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, history, pushTurn, presence };
-
-  if (screen === "red") return <Current {...props} />;
-
-  // Voice mode is hidden entirely without voice_recording consent.
-  const right =
-    screen === "consent" ? (
-      // Shown, not changeable: the language was chosen by staff when the session started.
-      <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
-    ) : PATIENT_SCREENS.has(screen) && voiceAllowed ? (
-      <ModeSwitch
-        value={mode === "voice" ? "voice" : "text"}
-        labels={{ voice: t.mode.voice, text: t.mode.typed, group: t.mode.label }}
-        onChange={(m) => {
-          const next: Mode = m === "voice" ? "voice" : "typed";
-          if (next !== mode && !busy) void act((a) => a.mode(sessionId, next));
-        }}
-      />
-    ) : undefined;
-
-  return (
-    <Shell right={right} wash={CALL_SCREENS.has(screen) ? "call" : "calm"} textToggle>
-      <Milestone kind={moment.kind} id={moment.id} />
-      {CALL_SCREENS.has(screen) ? (
-        <div className="pw-call-layout">
-          <CallBar screen={screen} state={state} store={presence} busy={busy} />
-          <div className="pw-screen" data-screen={screen} key={screen}>
-            <Current {...props} />
-          </div>
-        </div>
-      ) : (
-        <div className="pw-screen" data-screen={screen} key={screen}>
-          <Current {...props} />
-        </div>
-      )}
+  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, phrases, presence };
+  const overlays = (
+    <>
       {actError ? (
         // One message, one live region (InlineError is the role="alert").
         <div className="pw-toast">
@@ -337,6 +282,27 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
         </div>
       ) : null}
       <IdleWarning idle={idle} />
+    </>
+  );
+
+  // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
+  if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
+  const Current = SCREENS[screen as keyof typeof SCREENS];
+  if (screen === "red") return <Current {...props} />;
+
+  const right =
+    screen === "consent" ? (
+      // Shown, not changeable: the language was chosen by staff when the session started.
+      <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
+    ) : undefined;
+
+  return (
+    <Shell right={right} textToggle>
+      <Milestone kind={moment.kind} id={moment.id} />
+      <div className="pw-screen" data-screen={screen} key={screen}>
+        <Current {...props} />
+      </div>
+      {overlays}
     </Shell>
   );
 }

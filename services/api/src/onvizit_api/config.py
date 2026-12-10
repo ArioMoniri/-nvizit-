@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
     db_pool: Literal["queue", "null"] = "queue"
     packs_dir: str = "content/packs"
+    # Booth assistant phrases; empty means content/phrases beside packs_dir.
+    phrases_dir: str = ""
+    # Patient languages offered (tr always). Non-tr needs complete translations of every pack.
+    booth_languages: str = "tr"
+    # Serve AI-draft (unsigned) translations. Refused in production.
+    allow_unreviewed_translations: bool = False
+    # content/clips/manifest.json: when set, a clip URL is given only for rendered clips; otherwise the
+    # booth uses on-demand TTS. Empty: Turkish clips are assumed rendered, other languages are not.
+    clips_manifest: str = ""
 
     inference_url: str = "http://inference:8000"
     inference_token: str = ""
@@ -89,6 +98,11 @@ class Settings(BaseSettings):
             raise ValueError("local key material is only allowed in test/dev")
         if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
             raise ValueError("filesystem storage is only allowed in test/dev")
+        if self.allow_unreviewed_translations and self.env == "production":
+            raise ValueError("ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS is refused in production")
+        from onvizit_api.languages import configured
+
+        configured(self.booth_languages)  # unknown codes fail startup
         return self
 
     @property

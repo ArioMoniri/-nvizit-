@@ -81,14 +81,29 @@ def triage_of(state: Any) -> dict[str, Any]:
     }
 
 
-def departments_list(registry: RegistryFacade) -> list[dict[str, str]]:
-    out = []
+def departments_list(registry: RegistryFacade) -> list[dict[str, Any]]:
+    from onvizit_api.languages import department_names
+
+    out: list[dict[str, Any]] = []
     for d in registry.departments() or []:
         if isinstance(d, str):
-            out.append({"code": d, "name_tr": d})
+            code, name = d, d
         else:
             code = get(d, "code")
-            out.append({"code": code, "name_tr": get(d, "name_tr", code)})
+            name = get(d, "name_tr", code)
+        out.append({"code": code, "name_tr": name, "names": department_names(registry, code)})
+    return out
+
+
+def _localized_packs(registry: RegistryFacade, department: str) -> list[Any]:
+    """Complete translations of a department pack (evidence words in every language)."""
+    localized, status = getattr(registry, "localized", None), getattr(registry, "language_status", None)
+    if not callable(localized) or not callable(status):
+        return []
+    out = []
+    for lang in ("en", "ar", "ru"):
+        if status(lang).complete:
+            out.append(localized(department, lang))
     return out
 
 
@@ -101,15 +116,23 @@ def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]
     if not callable(pack_fn):
         return [{"item_id": i} for i in fallback_ids]
     items = get(pack_fn(department), "items") or {}
+    locs = _localized_packs(registry, department)
     out = []
     for item_id, item in items.items():
         unit = get(item, "unit")
         spec = {
             "item_id": item_id,
             "label_tr": get(item, "label_tr") or "",
+            "label_texts": [t for t in (loc.labels.get(item_id) for loc in locs) if t],
             "kind": get(item, "kind"),
             "options": [
-                {"code": get(o, "code"), "text_tr": get(o, "text_tr") or ""}
+                {
+                    "code": get(o, "code"),
+                    "text_tr": get(o, "text_tr") or "",
+                    "texts": [
+                        t for t in ((loc.options.get(item_id) or {}).get(get(o, "code")) for loc in locs) if t
+                    ],
+                }
                 for o in get(item, "options") or []
             ],
             "unit": None

@@ -193,6 +193,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         clearLabel={t.readback.clearSignature}
         typedLabel={t.readback.typedSignature}
         drawLabel={t.readback.drawSignature}
+        typedHint={t.readback.typedSignatureHint}
         onChange={setSignature}
         height={220}
       />

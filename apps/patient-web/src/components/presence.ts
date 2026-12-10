@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 
 export type PresenceState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -20,8 +20,8 @@ export interface PresenceStore {
 const IDLE: PresenceSignal = { state: "idle", level: 0 };
 
 /**
- * A tiny external store for the assistant presence. Screens publish (mic level ticks ~16×/s)
- * and only the presence widget re-renders, not the whole screen tree.
+ * A tiny external store for the assistant presence (speaking, listening, mic level). The composer
+ * publishes it without re-rendering the page; the idle timer reads it to tell speech from silence.
  */
 export function createPresenceStore(): PresenceStore {
   let value = IDLE;
@@ -38,10 +38,6 @@ export function createPresenceStore(): PresenceStore {
       return () => subs.delete(fn);
     },
   };
-}
-
-export function usePresence(store: PresenceStore): PresenceSignal {
-  return useSyncExternalStore(store.subscribe, store.get, () => IDLE);
 }
 
 /** Publishes this screen's presence; resets to idle when the screen goes away. */

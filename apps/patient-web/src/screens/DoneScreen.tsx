@@ -55,7 +55,7 @@ function SummaryDocument({ summary }: { summary: PatientSummary }) {
 }
 
 /** P10 Bitti — the patient's own summary, visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
-export default function DoneScreen({ sessionId }: ScreenProps) {
+export default function DoneScreen({ sessionId, phrases }: ScreenProps) {
   const { t, lang } = useI18n();
   const load = useCallback(() => loadDone(sessionId), [sessionId]);
   const { data: loaded } = useLoad(load);
@@ -98,7 +98,7 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
         </Card>
       ) : null}
       {loaded?.summary && loaded.summary.sections.length > 0 ? <SummaryDocument summary={loaded.summary} /> : null}
-      <p className="pw-lead">{t.done.closing}</p>
+      <p className="pw-lead">{`${(phrases ?? t.chat.phrases).closing} ${t.done.wait}`}</p>
       <p className="pw-meta pw-done__countdown" aria-hidden="true">
         {t.done.reset(left)}
       </p>

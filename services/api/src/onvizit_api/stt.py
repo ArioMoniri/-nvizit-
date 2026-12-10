@@ -20,6 +20,7 @@ from websockets.exceptions import WebSocketException
 from onvizit_api import consent
 from onvizit_api.deps import COOKIE_NAME, check_booth_cookie, services
 from onvizit_api.metrics import CONSENT_DENIED, INFERENCE_CALLS
+from onvizit_api.projections import session_language
 
 router = APIRouter(prefix="/api/v1", tags=["voice"])
 logger = logging.getLogger("onvizit.stt")
@@ -32,9 +33,11 @@ def connect_upstream(url: str, headers: dict[str, str]) -> Any:
     return ws_connect(url, additional_headers=headers, max_size=2**20, open_timeout=5)
 
 
-def upstream_url(base: str, session_id: uuid.UUID) -> str:
+def upstream_url(base: str, session_id: uuid.UUID, language: str = "tr") -> str:
     scheme, rest = base.split("://", 1)
-    return f"{'wss' if scheme == 'https' else 'ws'}://{rest.rstrip('/')}/internal/stt/{session_id}"
+    host = f"{'wss' if scheme == 'https' else 'ws'}://{rest.rstrip('/')}"
+    # The relay transcribes in the session language (the browser does not send one).
+    return f"{host}/internal/stt/{session_id}?language={language}"
 
 
 async def _client_to_upstream(ws: WebSocket, upstream: Any) -> None:
@@ -66,6 +69,7 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
         return
     async with svc.sessionmaker() as db:
         scopes = await consent.current_scopes(db, session_id)
+        language = await session_language(db, session_id)
     for scope in (consent.HEALTH_DATA, consent.VOICE, consent.AI_CROSS_BORDER):
         if scope not in scopes:
             CONSENT_DENIED.labels(scope=scope).inc()
@@ -73,7 +77,7 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
             await websocket.close(code=CLOSE_CONSENT)
             return
     await websocket.accept()
-    url = upstream_url(svc.settings.inference_url, session_id)
+    url = upstream_url(svc.settings.inference_url, session_id, language)
     headers = {"Authorization": f"Bearer {svc.settings.inference_token}"}
     outcome = "ok"
     try:

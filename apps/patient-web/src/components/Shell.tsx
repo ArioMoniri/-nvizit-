@@ -3,40 +3,46 @@ import { useRef, type ReactNode } from "react";
 import { useI18n } from "@/i18n/context";
 import { useLargeText } from "@/lib/textSize";
 
-export type Wash = "ambient" | "calm" | "call";
+export type Wash = "ambient" | "calm";
 
 /**
- * Booth frame: platform mark, one right-side control slot, a single focal main region, and a
- * soft colour-blob wash behind everything. `ambient` drifts slowly (idle P1); the others are still.
+ * Booth frame: platform mark, a centre slot and a right-side control slot, a single focal main region,
+ * and a soft colour-blob wash behind everything. `ambient` drifts slowly (idle P1); `calm` is still.
+ * `layout="chat"` fixes the frame to the viewport: glass header, scrolling transcript, docked composer.
  */
 export function Shell({
   right,
+  center,
   children,
   tone = "default",
   wash = "calm",
   textToggle = false,
+  layout = "page",
 }: {
   right?: ReactNode;
+  center?: ReactNode;
   children: ReactNode;
   tone?: "default" | "alarm";
   wash?: Wash;
   /** Show the "Yazıyı büyüt" toggle (patient screens). */
   textToggle?: boolean;
+  layout?: "page" | "chat";
 }) {
   const [large] = useLargeText();
   const { t } = useI18n();
   return (
-    <div className="pw-shell ambient" data-tone={tone} data-text={large ? "large" : undefined}>
+    <div className="pw-shell ambient" data-tone={tone} data-text={large ? "large" : undefined} data-layout={layout}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
         <span className="pw-wash__blob pw-wash__blob--a" />
         <span className="pw-wash__blob pw-wash__blob--b" />
         <span className="pw-wash__blob pw-wash__blob--c" />
       </div>
-      <header className="pw-top">
+      <header className={layout === "chat" ? "pw-top pw-top--chat glass-chrome" : "pw-top"}>
         <span className="pw-brand glass-pill">
           <span className="pw-brand__mark" aria-hidden="true" />
           {t.platform}
         </span>
+        {center ? <div className="pw-top__center">{center}</div> : null}
         {right || textToggle ? (
           <div className="pw-top__right">
             {textToggle ? <TextSizeToggle /> : null}
