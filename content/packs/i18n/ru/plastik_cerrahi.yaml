@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of plastik_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: plastik_cerrahi
+language: ru
+source_sha256: a9e0c3017c875e28183eb2cf74c5b12258f3545039c26badfe9f8231e491c9a3
+draft: true
+signoff: null
+department_name: Пластическая, реконструктивная и эстетическая хирургия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

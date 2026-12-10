@@ -1,0 +1,67 @@
+# DRAFT machine translation (ar) of ortopedi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: ortopedi
+language: ar
+source_sha256: 79220791639889aaf03ce12f50df48750d4cda39ecc5280322a259c6457d94e3
+draft: true
+signoff: null
+department_name: جراحة العظام والكسور
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+groups:
+  g_daily_limits: صعوبة في الأعمال اليومية
+modules:
+  injury: الإصابة
+  back_pain: ألم أسفل الظهر
+items:
+  pain_location:
+    label: مكان الألم
+    text: وأين يقع الألم أو الشكوى بالضبط؟
+    options:
+      back: أسفل الظهر
+      neck: الرقبة
+      shoulder: الكتف
+      knee: الركبة
+      hip: الورك
+      hand_wrist: اليد أو الرسغ
+      foot_ankle: القدم أو الكاحل
+      other: مكان آخر
+  recent_injury:
+    label: إصابة حديثة
+    text: هل بدأت هذه الشكوى بعد سقوط أو ارتطام أو حادث؟
+  limb_cold_numb:
+    label: برودة أو فقدان إحساس في الطرف المصاب
+    text: هل الذراع أو الساق المصابة باردة أو شاحبة أو فاقدة للإحساس؟
+  cannot_bear_weight:
+    label: عدم القدرة على الوقوف عليها أو استخدامها
+    text: هل تستطيعون الوقوف على الساق المصابة أو استخدام الذراع المصابة؟
+  bladder_bowel_change:
+    label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
+    text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
+    clarify: منذ أن بدأ ألم الظهر، هل وجدتم صعوبة في حبس البول أو البراز؟
+  leg_weakness:
+    label: ضعف أو خدر في الساقين
+    text: هل تشعرون بضعف أو خدر في ساقيكم؟
+  hot_swollen_joint:
+    label: مفصل ساخن ومتورّم
+    text: هل مكان الألم متورّم ومحمرّ وساخن عند اللمس؟
+  night_pain:
+    label: ألم ليلي
+    text: هل يوقظكم الألم من النوم ليلًا؟
+  morning_stiffness:
+    label: تيبّس الصباح
+    text: عندما تستيقظون صباحًا، هل تبقى مفاصلكم متيبّسة أكثر من نصف ساعة؟
+  daily_limits:
+    label: صعوبة في الأعمال اليومية
+    text: أيّ الأعمال اليومية تجدون صعوبة في القيام بها؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      walking: المشي
+      stairs: صعود الدرج
+      dressing: ارتداء الملابس
+      lifting: رفع الأشياء
+      none: لا شيء مما سبق
+red_scripts:
+  s_red_ortho: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

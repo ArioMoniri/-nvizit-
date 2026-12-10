@@ -14,9 +14,9 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  RED: "Lütfen hemen görevliye haber verin."
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 groups:
   - {id: g_pain_character, title_tr: "Ağrının özellikleri", multi_select: true}
   - {id: g_heart_history, title_tr: "Önceki sağlık durumları", multi_select: true}
@@ -28,7 +28,7 @@ items:
     tier: T0
     section: complaint
     label_tr: "Göğüs ağrısı"
-    text_tr: "Göğsünüzde ağrı, baskı veya sıkışma hissi var mı?"
+    text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma gibi bir his var mı?"
   - id: cp_rest_20min
     kind: yes_no
     tier: T0
@@ -36,8 +36,8 @@ items:
     module: chest_pain
     section: warning_signs
     label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı"
-    text_tr: "Göğüs ağrınız dinlenirken oldu ve 20 dakikadan uzun sürdü mü?"
-    help_tr: "Otururken veya yatarken başlayan ve geçmeyen ağrıyı düşünün."
+    text_tr: "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?"
+    help_tr: "Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün."
   - id: cp_sweat_breath
     kind: yes_no
     tier: T0
@@ -45,23 +45,23 @@ items:
     module: chest_pain
     section: warning_signs
     label_tr: "Göğüs ağrısıyla terleme veya nefes darlığı"
-    text_tr: "Göğüs ağrınızla birlikte soğuk terleme veya nefes darlığı oldu mu?"
+    text_tr: "Göğüs ağrınızla birlikte soğuk ter ya da nefes darlığı oldu mu?"
   - id: syncope
     kind: yes_no
     tier: T0
     red_flag: true
     section: warning_signs
     label_tr: "Bayılma"
-    text_tr: "Son günlerde bayıldınız mı veya kısa bir süre kendinizi kaybettiniz mi?"
+    text_tr: "Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu?"
   - id: cp_trigger
     kind: single_choice
     tier: T1
     module: chest_pain
     section: details
     label_tr: "Ağrının başladığı durum"
-    text_tr: "Göğüs ağrınız daha çok ne zaman oluyor?"
+    text_tr: "Peki, göğüs ağrınız daha çok ne zaman geliyor?"
     options:
-      - {code: exertion, text_tr: "Yürürken veya merdiven çıkarken"}
+      - {code: exertion, text_tr: "Yürürken ya da merdiven çıkarken"}
       - {code: rest, text_tr: "Dinlenirken"}
       - {code: both, text_tr: "Her ikisinde de"}
       - {code: other, text_tr: "Başka bir durumda"}
@@ -70,13 +70,13 @@ items:
     tier: T1
     section: complaint
     label_tr: "Çarpıntı"
-    text_tr: "Kalbinizin çok hızlı veya düzensiz attığını hissediyor musunuz?"
+    text_tr: "Kalbinizin çok hızlı ya da düzensiz attığını hissettiğiniz oluyor mu?"
   - id: exertional_dyspnea
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Eforla nefes darlığı"
-    text_tr: "Yürürken veya merdiven çıkarken nefesiniz eskisinden daha çabuk daralıyor mu?"
+    text_tr: "Yürürken ya da merdiven çıkarken eskisinden daha çabuk nefes nefese kalıyor musunuz?"
   - id: cp_character
     kind: multi_choice
     tier: T2
@@ -84,7 +84,7 @@ items:
     group_id: g_pain_character
     section: details
     label_tr: "Ağrının özellikleri"
-    text_tr: "Ağrınızı hangileri anlatıyor? Birden fazla seçebilirsiniz."
+    text_tr: "Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz."
     options:
       - {code: pressure, text_tr: "Baskı veya sıkışma"}
       - {code: stabbing, text_tr: "Batma"}
@@ -96,7 +96,7 @@ items:
     module: chest_pain
     section: details
     label_tr: "Ağrının yayılması"
-    text_tr: "Ağrınız başka bir yere yayılıyor mu?"
+    text_tr: "Ağrı başka bir yere de vuruyor mu?"
     options:
       - {code: arm, text_tr: "Kola"}
       - {code: jaw, text_tr: "Çeneye veya boyna"}
@@ -107,14 +107,14 @@ items:
     tier: T2
     section: details
     label_tr: "Bacaklarda şişlik"
-    text_tr: "Ayak bileklerinizde veya bacaklarınızda şişlik var mı?"
+    text_tr: "Ayak bileklerinizde ya da bacaklarınızda şişlik fark ettiniz mi?"
   - id: heart_history
     kind: multi_choice
     tier: T2
     group_id: g_heart_history
     section: history
     label_tr: "Önceki sağlık durumları"
-    text_tr: "Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz."
+    text_tr: "Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
     options:
       - {code: hypertension, text_tr: "Yüksek tansiyon"}
       - {code: diabetes, text_tr: "Şeker hastalığı"}
@@ -170,4 +170,4 @@ yellow_rules:
         - {item: syncope, eq: "unknown"}
 red_scripts:
   - id: s_red_cardiac
-    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of hematoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: hematoloji
+language: ru
+source_sha256: e49ac13391319749bde610a72754df128d41278492f57f7a41bfd4c9440f6ccd
+draft: true
+signoff: null
+department_name: Гематология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

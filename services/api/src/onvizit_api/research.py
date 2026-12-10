@@ -127,7 +127,9 @@ async def build_record(
         for item_id, ref in free_text_refs(loaded.state).items()
     }
     summary = await booth.summary(db, loaded.session_id, loaded)
-    return {
+    language = booth.language_of(loaded)
+    readback = str(summary.get("readback_text_tr") or "")
+    out = {
         "schema": RECORD_SCHEMA,
         "research_id": str(job.research_id),
         "created_at": utcnow().date().isoformat(),
@@ -138,8 +140,12 @@ async def build_record(
         "terms_version": job.terms_version,
         "transcript": {"narrative": narrative, "free_text_answers": answers},
         "coded_answers": coded_answers(loaded.state),
-        "summary_text_tr": anonymise(str(summary.get("readback_text_tr") or ""), idents),
+        # Narrative, free-text answers, audio and the read-back are in this language.
+        "language": language,
     }
+    # The patient's read-back: ``summary_text_tr`` for Turkish sessions, ``summary_text`` otherwise.
+    out["summary_text_tr" if language == "tr" else "summary_text"] = anonymise(readback, idents)
+    return out
 
 
 async def _convert_audio(
@@ -185,6 +191,7 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, 
             return
         loaded = await booth.load(db, job.session_id)
         record = await build_record(booth, db, loaded, job)
+        language = record["language"]
         clips = [(r.object_key, r.content_type) for r in await intake_for_session(db, job.session_id)]
     audio, reason = await _convert_audio(booth, research_id, clips)
     record["audio"] = audio if reason is None else {"omitted": reason}
@@ -204,6 +211,7 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, 
                 withdrawal_code_sha256=code_hash,
                 object_keys=keys,
                 created_at=utcnow().date(),
+                language=language,
             )
         )
         await audit.write(
@@ -214,7 +222,7 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, 
             action="research.record_stored",
             target_type="research_record",
             target_id=str(research_id),
-            details={"audio_clips": len(audio), "audio_omitted": reason},
+            details={"audio_clips": len(audio), "audio_omitted": reason, "language": language},
         )
     RESEARCH_RECORDS.labels(outcome="stored" if audio else "omitted_audio").inc()
 

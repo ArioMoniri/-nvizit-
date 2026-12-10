@@ -6,22 +6,28 @@ pack_id: common
 version: "0.1.0"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
-  - {id: warning_signs, title_tr: "Önemli belirtiler"}
+  - {id: pain, title_tr: "Ağrınız"}
   - {id: history, title_tr: "Sağlık bilgileriniz"}
   - {id: medications, title_tr: "İlaçlarınız ve alerjileriniz"}
+  - {id: warning_signs, title_tr: "Önemli belirtiler"}
   - {id: details, title_tr: "Ayrıntılar"}
 modules:
   - {id: pregnancy, title_tr: "Gebelik"}
-  - {id: allergy_detail, title_tr: "Alerji ayrıntısı"}
-  - {id: medicine_detail, title_tr: "İlaç ayrıntısı"}
+  - {id: allergy_detail, title_tr: "Alerjileriniz hakkında"}
+  - {id: medicine_detail, title_tr: "İlaçlarınız hakkında"}
+  - {id: onset_detail, title_tr: "Başlangıç zamanı"}
+  - {id: pain, title_tr: "Ağrınız hakkında"}
+  - {id: chronic_detail, title_tr: "Uzun süreli hastalıklarınız"}
+  - {id: surgery_detail, title_tr: "Geçirdiğiniz ameliyatlar"}
+  - {id: obstetric, title_tr: "Gebelik bilgileri"}
 items:
   - id: chief_complaint
     kind: free_text
     tier: T0
     section: complaint
     label_tr: "Ana şikâyet"
-    text_tr: "Bugün hastaneye hangi şikâyetle geldiniz? Kısaca yazın veya söyleyin."
-    help_tr: "Sizi en çok rahatsız eden şeyi kendi sözlerinizle anlatın."
+    text_tr: "Sizi bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
+    help_tr: "Sizi en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
     allow_unknown: false
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: onset
@@ -29,18 +35,18 @@ items:
     tier: T0
     section: complaint
     label_tr: "Başlangıç zamanı"
-    text_tr: "Bu şikâyet ne zaman başladı?"
+    text_tr: "Peki, bu şikâyet ne zaman başladı?"
     options:
       - {code: today, text_tr: "Bugün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
       - {code: weeks, text_tr: "Birkaç hafta önce"}
-      - {code: months, text_tr: "Birkaç ay veya daha önce"}
+      - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}
   - id: severity
     kind: scale
     tier: T0
     section: complaint
     label_tr: "Şikâyetin şiddeti"
-    text_tr: "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 dayanılmaz demektir."
+    text_tr: "Şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
     min: 0
     max: 10
   - id: age_years
@@ -68,21 +74,21 @@ items:
     module: pregnancy
     section: history
     label_tr: "Gebelik olasılığı"
-    text_tr: "Şu anda hamile olma olasılığınız var mı?"
-    help_tr: "Bu bilgi, size yapılacak tetkiklerin güvenli seçilmesi için sorulur."
+    text_tr: "Şu anda hamile olma ihtimaliniz var mı?"
+    help_tr: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
   - id: allergies
     kind: yes_no
     tier: T0
     section: medications
     label_tr: "Alerji"
-    text_tr: "Herhangi bir ilaca, yiyeceğe veya başka bir şeye alerjiniz var mı?"
+    text_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
   - id: allergy_list
     kind: free_text
     tier: T1
     module: allergy_detail
     section: medications
     label_tr: "Alerjiler"
-    text_tr: "Neye alerjiniz var? Lütfen yazın veya söyleyin."
+    text_tr: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
     cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: current_medicines
@@ -90,15 +96,15 @@ items:
     tier: T0
     section: medications
     label_tr: "Düzenli kullanılan ilaç"
-    text_tr: "Düzenli olarak kullandığınız bir ilaç var mı?"
+    text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?"
   - id: medicine_list
     kind: free_text
     tier: T1
     module: medicine_detail
     section: medications
     label_tr: "Kullanılan ilaçlar"
-    text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladıklarınızı yazın veya söyleyin."
-    help_tr: "İlaç kutusu yanınızdaysa adını oradan okuyabilirsiniz."
+    text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladığınız kadarını söylemeniz yeterli."
+    help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: severe_bleeding
@@ -108,6 +114,262 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+  - id: onset_unit
+    kind: single_choice
+    tier: T1
+    module: onset_detail
+    section: complaint
+    label_tr: "Başlangıç süresinin birimi"
+    text_tr: "Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi?"
+    options:
+      - {code: gun, text_tr: "Gün"}
+      - {code: hafta, text_tr: "Hafta"}
+      - {code: ay, text_tr: "Ay"}
+      - {code: yil, text_tr: "Yıl"}
+  - id: onset_amount
+    kind: number
+    tier: T1
+    module: onset_detail
+    section: complaint
+    label_tr: "Başlayalı geçen süre"
+    text_tr: "Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli."
+    min: 1
+    max: 100
+  - id: pain_present
+    kind: yes_no
+    tier: T1
+    section: pain
+    label_tr: "Ağrı"
+    text_tr: "Şu anda vücudunuzun herhangi bir yerinde ağrı var mı?"
+  - id: pain_score
+    kind: scale
+    tier: T1
+    module: pain
+    section: pain
+    label_tr: "Ağrı puanı"
+    text_tr: "Ağrınıza 0 ile 10 arasında kaç puan verirsiniz? 0 hiç ağrı yok, 10 ise dayanılmaz demek."
+    min: 0
+    max: 10
+  - id: pain_frequency
+    kind: single_choice
+    tier: T1
+    module: pain
+    section: pain
+    label_tr: "Ağrının sıklığı"
+    text_tr: "Ağrınız sürekli mi, yoksa gelip gidiyor mu?"
+    options:
+      - {code: aralikli, text_tr: "Gelip gidiyor"}
+      - {code: surekli, text_tr: "Sürekli"}
+  - id: pain_sites
+    kind: multi_choice
+    tier: T1
+    module: pain
+    section: pain
+    label_tr: "Ağrının yeri"
+    text_tr: "Ağrınız nerede? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: bas, text_tr: "Baş"}
+      - {code: boyun, text_tr: "Boyun"}
+      - {code: sirt, text_tr: "Sırt"}
+      - {code: gogus, text_tr: "Göğüs"}
+      - {code: bel, text_tr: "Bel"}
+      - {code: karin, text_tr: "Karın"}
+      - {code: sag_kol, text_tr: "Sağ kol"}
+      - {code: sol_kol, text_tr: "Sol kol"}
+      - {code: sag_bacak, text_tr: "Sağ bacak"}
+      - {code: sol_bacak, text_tr: "Sol bacak"}
+      - {code: tum_vucut, text_tr: "Tüm vücut"}
+      - {code: ameliyat_yeri, text_tr: "Ameliyat yeri"}
+      - {code: diger, text_tr: "Diğer"}
+  - id: pain_qualities
+    kind: multi_choice
+    tier: T1
+    module: pain
+    section: pain
+    label_tr: "Ağrının niteliği"
+    text_tr: "Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: kunt, text_tr: "Künt"}
+      - {code: yanici, text_tr: "Yanıcı"}
+      - {code: batici, text_tr: "Batıcı"}
+      - {code: derin, text_tr: "Derin"}
+      - {code: keskin, text_tr: "Keskin"}
+      - {code: yayilan, text_tr: "Yayılan"}
+      - {code: hassasiyet, text_tr: "Hassasiyet"}
+      - {code: dolgunluk, text_tr: "Dolgunluk"}
+      - {code: zonklayici, text_tr: "Zonklayıcı"}
+      - {code: saplanici, text_tr: "Saplanıcı"}
+      - {code: sikistirici, text_tr: "Sıkıştırıcı"}
+      - {code: diger, text_tr: "Diğer"}
+  - id: chronic_illness
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Bilinen uzun süreli hastalık"
+    text_tr: "Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı?"
+  - id: chronic_illness_list
+    kind: free_text
+    tier: T1
+    module: chronic_detail
+    section: history
+    label_tr: "Uzun süreli hastalıklar"
+    text_tr: "Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli."
+    allow_skip: true
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+  - id: diabetes
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Diyabet (şeker hastalığı)"
+    text_tr: "Size daha önce şeker hastalığı olduğu söylendi mi?"
+  - id: hypertension
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Yüksek tansiyon"
+    text_tr: "Size daha önce yüksek tansiyonunuz olduğu söylendi mi?"
+  - id: previous_surgery
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Geçirilmiş ameliyat"
+    text_tr: "Daha önce ameliyat oldunuz mu?"
+  - id: surgery_list
+    kind: free_text
+    tier: T1
+    module: surgery_detail
+    section: history
+    label_tr: "Geçirilen ameliyatlar"
+    text_tr: "Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli."
+    allow_skip: true
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+  - id: fall_risk
+    kind: multi_choice
+    tier: T2
+    section: history
+    label_tr: "Düşme riski"
+    text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: yurume_guclugu, text_tr: "Yürürken zorlanıyorum"}
+      - {code: gorme_guclugu, text_tr: "Görmekte zorlanıyorum"}
+      - {code: yardimci_cihaz, text_tr: "Baston, yürüteç ya da tekerlekli sandalye kullanıyorum"}
+      - {code: dusme_oykusu, text_tr: "Son bir yıl içinde düştüm"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
+  - id: blood_group
+    kind: single_choice
+    tier: T2
+    section: history
+    label_tr: "Kan grubu"
+    text_tr: "Kan grubunuzu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz."
+    options:
+      - {code: a_rh_pozitif, text_tr: "A Rh pozitif"}
+      - {code: a_rh_negatif, text_tr: "A Rh negatif"}
+      - {code: b_rh_pozitif, text_tr: "B Rh pozitif"}
+      - {code: b_rh_negatif, text_tr: "B Rh negatif"}
+      - {code: ab_rh_pozitif, text_tr: "AB Rh pozitif"}
+      - {code: ab_rh_negatif, text_tr: "AB Rh negatif"}
+      - {code: sifir_rh_pozitif, text_tr: "Sıfır Rh pozitif"}
+      - {code: sifir_rh_negatif, text_tr: "Sıfır Rh negatif"}
+      - {code: bilmiyorum, text_tr: "Bilmiyorum"}
+  - id: height_cm
+    kind: number
+    tier: T2
+    section: history
+    label_tr: "Boy (beyan)"
+    text_tr: "Boyunuz yaklaşık kaç santimetre?"
+    unit: {code: cm, text_tr: "santimetre"}
+    min: 30
+    max: 250
+  - id: weight_kg
+    kind: number
+    tier: T2
+    section: history
+    label_tr: "Kilo (beyan)"
+    text_tr: "Kilonuz yaklaşık kaç kilogram?"
+    unit: {code: kg, text_tr: "kilogram"}
+    min: 1
+    max: 350
+  - id: lmp_days_ago
+    kind: number
+    tier: T1
+    module: obstetric
+    section: history
+    label_tr: "Son adet kanamasından bu yana"
+    text_tr: "Son adet kanamanız yaklaşık kaç gün önce başladı?"
+    unit: {code: gun, text_tr: "gün"}
+    min: 0
+    max: 320
+  - id: gravida
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Gebelik sayısı (gravida)"
+    text_tr: "Şimdiye kadar toplam kaç kez hamile kaldınız? Şu anki gebelik varsa onu da sayın."
+    min: 0
+    max: 30
+  - id: parite
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Doğum sayısı (parite)"
+    text_tr: "Kaç kez doğum yaptınız?"
+    min: 0
+    max: 30
+  - id: abortus
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Düşük sayısı (abortus)"
+    text_tr: "Kaç kez düşük yaptınız?"
+    min: 0
+    max: 30
+  - id: dc_count
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Küretaj sayısı (D&C)"
+    text_tr: "Kaç kez küretaj oldunuz?"
+    min: 0
+    max: 30
+  - id: ectopic_count
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Dış gebelik sayısı"
+    text_tr: "Kaç kez dış gebelik geçirdiniz?"
+    min: 0
+    max: 30
+  - id: living_children
+    kind: number
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Yaşayan çocuk sayısı"
+    text_tr: "Kaç yaşayan çocuğunuz var?"
+    min: 0
+    max: 30
+  - id: father_blood_group
+    kind: single_choice
+    tier: T2
+    module: obstetric
+    section: history
+    label_tr: "Bebeğin babasının kan grubu"
+    text_tr: "Bebeğin babasının kan grubunu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz."
+    options:
+      - {code: a_rh_pozitif, text_tr: "A Rh pozitif"}
+      - {code: a_rh_negatif, text_tr: "A Rh negatif"}
+      - {code: b_rh_pozitif, text_tr: "B Rh pozitif"}
+      - {code: b_rh_negatif, text_tr: "B Rh negatif"}
+      - {code: ab_rh_pozitif, text_tr: "AB Rh pozitif"}
+      - {code: ab_rh_negatif, text_tr: "AB Rh negatif"}
+      - {code: sifir_rh_pozitif, text_tr: "Sıfır Rh pozitif"}
+      - {code: sifir_rh_negatif, text_tr: "Sıfır Rh negatif"}
+      - {code: bilmiyorum, text_tr: "Bilmiyorum"}
 triggers:
   - id: t_pregnancy
     when:
@@ -125,11 +387,37 @@ triggers:
   - id: t_medicine_detail
     when: {item: current_medicines, eq: "yes"}
     activate_modules: [medicine_detail]
+  - id: t_onset_detail
+    when: {item: onset, in: [few_days, weeks, months]}
+    activate_modules: [onset_detail]
+  - id: t_pain
+    when: {item: pain_present, eq: "yes"}
+    activate_modules: [pain]
+  - id: t_chronic_detail
+    when: {item: chronic_illness, eq: "yes"}
+    activate_modules: [chronic_detail]
+  - id: t_surgery_detail
+    when: {item: previous_surgery, eq: "yes"}
+    activate_modules: [surgery_detail]
+  - id: t_obstetric
+    when: {item: pregnancy, eq: "yes"}
+    activate_modules: [obstetric]
 precedence:
   - {before: sex, after: pregnancy}
   - {before: age_years, after: pregnancy}
   - {before: allergies, after: allergy_list}
   - {before: current_medicines, after: medicine_list}
+  - {before: onset, after: onset_unit}
+  - {before: onset_unit, after: onset_amount}
+  - {before: pain_present, after: pain_score}
+  - {before: pain_score, after: pain_frequency}
+  - {before: pain_frequency, after: pain_sites}
+  - {before: pain_sites, after: pain_qualities}
+  - {before: chronic_illness, after: chronic_illness_list}
+  - {before: previous_surgery, after: surgery_list}
+  - {before: pregnancy, after: lmp_days_ago}
+  - {before: lmp_days_ago, after: gravida}
+  - {before: height_cm, after: weight_kg}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda kanayan ve kanaması durmayan bir yeriniz var mı?"
@@ -148,4 +436,4 @@ yellow_rules:
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
 red_scripts:
   - id: s_red_bleeding
-    text_tr: "Lütfen hemen görevliye haber verin. Size hemen yardım edilecek."
+    text_tr: "Lütfen hemen görevliye haber verin. Merak etmeyin, size hemen yardım edeceğiz."

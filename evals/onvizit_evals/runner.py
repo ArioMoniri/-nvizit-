@@ -65,6 +65,7 @@ async def run_extraction(
             catalogue=catalogues[case.department],
             identifiers=list(case.identifiers),
             ai_processing_cross_border=True,
+            language=case.language,
         )
         t0 = time.perf_counter()
         outcome = await extract(deps, req, prompt)

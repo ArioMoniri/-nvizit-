@@ -1,0 +1,13 @@
+# DRAFT machine translation (en) of plastik_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: plastik_cerrahi
+language: en
+source_sha256: a9e0c3017c875e28183eb2cf74c5b12258f3545039c26badfe9f8231e491c9a3
+draft: true
+signoff: null
+department_name: Plastic, Reconstructive and Aesthetic Surgery
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.

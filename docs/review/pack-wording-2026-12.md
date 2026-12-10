@@ -1,0 +1,191 @@
+# Pack wording review, December 2026
+
+**Status: awaiting clinical re-signoff.** The patient-facing Turkish wording was rewritten to sound like a
+kind, experienced triage nurse (short spoken Turkish, `siz` form, B1). Item ids, option codes, rules and every
+number are unchanged; only text changed. The packs below are listed as *pending* in
+[content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md) until the clinical owner signs the new hashes.
+Production refuses to start with pending packs; staging and dev start and log a warning.
+
+How to sign: read every row, then move the pack hashes from the *Pending re-signoff* table to the
+*Signed pack hashes* table in SIGNOFF.md and add a revision row (same PR).
+
+Item labels and section titles are not changed. RED scripts keep their fixed opening
+"Lütfen hemen görevliye haber verin".
+
+| Pack | Line | Old | New |
+| --- | --- | --- | --- |
+| `common.yaml` | 23 | Bugün hastaneye hangi şikâyetle geldiniz? Kısaca yazın veya söyleyin. | Sizi bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz. |
+| `common.yaml` | 24 | Sizi en çok rahatsız eden şeyi kendi sözlerinizle anlatın. | Sizi en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin. |
+| `common.yaml` | 32 | Bu şikâyet ne zaman başladı? | Peki, bu şikâyet ne zaman başladı? |
+| `common.yaml` | 37 | Birkaç ay veya daha önce | Birkaç ay önce ya da daha da önce |
+| `common.yaml` | 43 | Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 dayanılmaz demektir. | Şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek. |
+| `common.yaml` | 71 | Şu anda hamile olma olasılığınız var mı? | Şu anda hamile olma ihtimaliniz var mı? |
+| `common.yaml` | 72 | Bu bilgi, size yapılacak tetkiklerin güvenli seçilmesi için sorulur. | Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz. |
+| `common.yaml` | 78 | Herhangi bir ilaca, yiyeceğe veya başka bir şeye alerjiniz var mı? | Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı? |
+| `common.yaml` | 85 | Neye alerjiniz var? Lütfen yazın veya söyleyin. | Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz. |
+| `common.yaml` | 93 | Düzenli olarak kullandığınız bir ilaç var mı? | Her gün ya da düzenli kullandığınız bir ilaç var mı? |
+| `common.yaml` | 100 | Hangi ilaçları kullanıyorsunuz? Hatırladıklarınızı yazın veya söyleyin. | Hangi ilaçları kullanıyorsunuz? Hatırladığınız kadarını söylemeniz yeterli. |
+| `common.yaml` | 101 | İlaç kutusu yanınızdaysa adını oradan okuyabilirsiniz. | Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz. |
+| `common.yaml` | 151 | Lütfen hemen görevliye haber verin. Size hemen yardım edilecek. | Lütfen hemen görevliye haber verin. Merak etmeyin, size hemen yardım edeceğiz. |
+| `common.yaml` | 15 | Alerji ayrıntısı | Alerjileriniz hakkında |
+| `common.yaml` | 16 | İlaç ayrıntısı | İlaçlarınız hakkında |
+| `dahiliye.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `dahiliye.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `dahiliye.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `dahiliye.yaml` | 21 | Sindirim şikâyetleri | Mide ve bağırsak şikâyetleri |
+| `dahiliye.yaml` | 79 | Sindirim şikâyetleri | Mide ve bağırsak şikâyetleri |
+| `dahiliye.yaml` | 39 | Ateşiniz var mı veya son günlerde ateşiniz oldu mu? | Ateşiniz var mı, ya da son günlerde ateşlendiniz mi? |
+| `dahiliye.yaml` | 46 | Ölçtüyseniz ateşiniz en fazla kaç derece oldu? | Ölçtüyseniz, ateşiniz en yüksek kaç dereceydi? |
+| `dahiliye.yaml` | 56 | Ateşiniz kaç gündür var? | Ateşiniz kaç gündür sürüyor? |
+| `dahiliye.yaml` | 73 | Karın ağrınız aniden başladı ve çok mu şiddetli? | Karın ağrınız birden başladı ve çok mu şiddetli? |
+| `dahiliye.yaml` | 80 | Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz. | Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz. |
+| `dahiliye.yaml` | 92 | Son aylarda istemeden kilo verdiniz mi? | Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi? |
+| `dahiliye.yaml` | 98 | Son zamanlarda kendinizi her zamankinden daha yorgun hissediyor musunuz? | Son zamanlarda kendinizi her zamankinden yorgun hissediyor musunuz? |
+| `dahiliye.yaml` | 104 | İdrara çıkarken yanma veya sık idrara çıkma oluyor mu? | Tuvalete çıkarken yanma oluyor mu, ya da çok sık mı tuvalete gidiyorsunuz? |
+| `dahiliye.yaml` | 111 | Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz. | Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz. |
+| `dahiliye.yaml` | 149 | Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin. | Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin. |
+| `genel.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `genel.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `genel.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `genel.yaml` | 36 | Ateşiniz var mı veya son günlerde ateşiniz oldu mu? | Ateşiniz var mı, ya da son günlerde ateşlendiniz mi? |
+| `genel.yaml` | 43 | Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz. | Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz. |
+| `genel.yaml` | 29 | Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi veya yaşamınıza son vermeyi düşündüğünüz oldu mu? | Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüz oldu mu? |
+| `genel.yaml` | 30 | Yanıtınız yalnızca sizinle ilgilenecek sağlık ekibiyle paylaşılır. İsterseniz bu soruyu görevliyle de konuşabilirsiniz. | Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz. |
+| `genel.yaml` | 55 | Doktorunuzun size daha önce söylediği uzun süreli bir sağlık sorununuz var mı? | Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı? |
+| `gogus_hastaliklari.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `gogus_hastaliklari.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `gogus_hastaliklari.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `gogus_hastaliklari.yaml` | 71 | Ateşiniz var mı veya son günlerde ateşiniz oldu mu? | Ateşiniz var mı, ya da son günlerde ateşlendiniz mi? |
+| `gogus_hastaliklari.yaml` | 99 | Son aylarda istemeden kilo verdiniz mi? | Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi? |
+| `gogus_hastaliklari.yaml` | 143 | Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin. | Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin. |
+| `gogus_hastaliklari.yaml` | 21 | Maruz kalınan şeyler | Ortamdaki toz ve maddeler |
+| `gogus_hastaliklari.yaml` | 105 | Maruz kalınan şeyler | Ortamdaki toz ve maddeler |
+| `gogus_hastaliklari.yaml` | 51 | Öksürüğünüz kaç haftadır var? | Öksürüğünüz kaç haftadır sürüyor? |
+| `gogus_hastaliklari.yaml` | 61 | Öksürürken çıkan balgamınız ne renk? | Öksürünce balgam çıkıyorsa, rengi nasıl? |
+| `gogus_hastaliklari.yaml` | 64 | Beyaz veya renksiz | Beyaz ya da renksiz |
+| `gogus_hastaliklari.yaml` | 65 | Sarı veya yeşil | Sarı ya da yeşil |
+| `gogus_hastaliklari.yaml` | 77 | Yürürken veya merdiven çıkarken nefesiniz daralıyor mu? | Yürürken ya da merdiven çıkarken nefesiniz daralıyor mu? |
+| `gogus_hastaliklari.yaml` | 93 | Geceleri çok terleyip uyandığınız oluyor mu? | Geceleri ter içinde uyandığınız oluyor mu? |
+| `gogus_hastaliklari.yaml` | 106 | İşinizde veya evinizde bunlardan hangilerine sık maruz kalıyorsunuz? Birden fazla seçebilirsiniz. | İşte ya da evde bunlardan hangileriyle sık sık karşılaşıyorsunuz? Birden fazlasını seçebilirsiniz. |
+| `kardiyoloji.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `kardiyoloji.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `kardiyoloji.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `kardiyoloji.yaml` | 117 | Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz. | Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz. |
+| `kardiyoloji.yaml` | 173 | Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin. | Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin. |
+| `kardiyoloji.yaml` | 31 | Göğsünüzde ağrı, baskı veya sıkışma hissi var mı? | Göğsünüzde ağrı, baskı ya da sıkışma gibi bir his var mı? |
+| `kardiyoloji.yaml` | 39 | Göğüs ağrınız dinlenirken oldu ve 20 dakikadan uzun sürdü mü? | Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü? |
+| `kardiyoloji.yaml` | 40 | Otururken veya yatarken başlayan ve geçmeyen ağrıyı düşünün. | Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün. |
+| `kardiyoloji.yaml` | 48 | Göğüs ağrınızla birlikte soğuk terleme veya nefes darlığı oldu mu? | Göğüs ağrınızla birlikte soğuk ter ya da nefes darlığı oldu mu? |
+| `kardiyoloji.yaml` | 55 | Son günlerde bayıldınız mı veya kısa bir süre kendinizi kaybettiniz mi? | Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu? |
+| `kardiyoloji.yaml` | 62 | Göğüs ağrınız daha çok ne zaman oluyor? | Peki, göğüs ağrınız daha çok ne zaman geliyor? |
+| `kardiyoloji.yaml` | 64 | Yürürken veya merdiven çıkarken | Yürürken ya da merdiven çıkarken |
+| `kardiyoloji.yaml` | 73 | Kalbinizin çok hızlı veya düzensiz attığını hissediyor musunuz? | Kalbinizin çok hızlı ya da düzensiz attığını hissettiğiniz oluyor mu? |
+| `kardiyoloji.yaml` | 79 | Yürürken veya merdiven çıkarken nefesiniz eskisinden daha çabuk daralıyor mu? | Yürürken ya da merdiven çıkarken eskisinden daha çabuk nefes nefese kalıyor musunuz? |
+| `kardiyoloji.yaml` | 87 | Ağrınızı hangileri anlatıyor? Birden fazla seçebilirsiniz. | Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz. |
+| `kardiyoloji.yaml` | 99 | Ağrınız başka bir yere yayılıyor mu? | Ağrı başka bir yere de vuruyor mu? |
+| `kardiyoloji.yaml` | 110 | Ayak bileklerinizde veya bacaklarınızda şişlik var mı? | Ayak bileklerinizde ya da bacaklarınızda şişlik fark ettiniz mi? |
+| `noroloji.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `noroloji.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `noroloji.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `noroloji.yaml` | 143 | Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin. | Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin. |
+| `noroloji.yaml` | 31 | Yüzünüzde, kolunuzda veya bacağınızda tek tarafta aniden güçsüzlük ya da uyuşma oldu mu? | Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu? |
+| `noroloji.yaml` | 38 | Aniden konuşmakta veya size söyleneni anlamakta zorlandınız mı? | Birden konuşmakta ya da size söyleneni anlamakta zorlandığınız oldu mu? |
+| `noroloji.yaml` | 52 | Bu baş ağrısı aniden mi başladı ve hayatınızda yaşadığınız en şiddetli baş ağrısı mı? | Bu baş ağrısı birden başladı ve şimdiye kadar yaşadığınız en şiddetli baş ağrısı mı? |
+| `noroloji.yaml` | 59 | Baş ağrınız ne sıklıkla oluyor? | Baş ağrınız ne kadar sık oluyor? |
+| `noroloji.yaml` | 70 | Görmenizde yeni bir bulanıklık, çift görme veya kayıp oldu mu? | Gözlerinizde yeni başlayan bulanıklık, çift görme ya da görme kaybı oldu mu? |
+| `noroloji.yaml` | 76 | Yakın zamanda kasılma nöbeti geçirdiniz mi? | Yakın zamanda kasılma nöbeti geçirdiğiniz oldu mu? |
+| `noroloji.yaml` | 82 | Başınız dönüyor mu veya dengenizi kaybettiğiniz oluyor mu? | Başınız dönüyor mu, ya da dengenizi kaybettiğiniz oluyor mu? |
+| `noroloji.yaml` | 90 | Baş ağrınızla ilgili hangileri doğru? Birden fazla seçebilirsiniz. | Baş ağrınız için hangileri doğru? Birden fazlasını seçebilirsiniz. |
+| `noroloji.yaml` | 101 | Ellerinizde veya ayaklarınızda sık sık karıncalanma oluyor mu? | Ellerinizde ya da ayaklarınızda sık sık karıncalanma oluyor mu? |
+| `noroloji.yaml` | 107 | Son zamanlarda unutkanlığınız arttı mı? | Son zamanlarda eskisinden daha çok şey unuttuğunuzu fark ettiniz mi? |
+| `ortopedi.yaml` | 17 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `ortopedi.yaml` | 18 | Teşekkür ederiz. Lütfen sıranızı bekleyin. | Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız. |
+| `ortopedi.yaml` | 19 | Lütfen hemen görevliye haber verin. | Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız. |
+| `ortopedi.yaml` | 142 | Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin. | Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin. |
+| `ortopedi.yaml` | 31 | Ağrınız veya şikâyetiniz en çok nerede? | Peki, ağrınız ya da şikâyetiniz tam olarak nerede? |
+| `ortopedi.yaml` | 46 | Şikâyetiniz bir düşme, çarpma veya kaza sonrasında mı başladı? | Bu şikâyet bir düşme, çarpma ya da kazadan sonra mı başladı? |
+| `ortopedi.yaml` | 54 | Yaralanan kol veya bacağınızda soğukluk, solukluk ya da his kaybı var mı? | Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı var mı? |
+| `ortopedi.yaml` | 61 | Yaralanan bacağınıza basabiliyor veya kolunuzu kullanabiliyor musunuz? | Yaralanan bacağınıza basabiliyor ya da kolunuzu kullanabiliyor musunuz? |
+| `ortopedi.yaml` | 69 | Bel ağrınızla birlikte idrarınızı veya dışkınızı tutmakta yeni bir sorun başladı mı? | Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı? |
+| `ortopedi.yaml` | 76 | Bacaklarınızda güçsüzlük veya uyuşma var mı? | Bacaklarınızda güçsüzlük ya da uyuşma var mı? |
+| `ortopedi.yaml` | 82 | Ağrıyan yerde şişlik, kızarıklık ve sıcaklık var mı? | Ağrıyan yer şiş, kızarık ve dokununca sıcak mı? |
+| `ortopedi.yaml` | 94 | Sabahları eklemlerinizde yarım saatten uzun süren bir tutukluk oluyor mu? | Sabah kalktığınızda eklemleriniz yarım saatten uzun süre tutuk mu kalıyor? |
+| `ortopedi.yaml` | 101 | Hangi işleri yaparken zorlanıyorsunuz? Birden fazla seçebilirsiniz. | Günlük işlerden hangilerini yaparken zorlanıyorsunuz? Birden fazlasını seçebilirsiniz. |
+
+## Revision 4: full department list and new questions
+
+**Status: awaiting clinical re-signoff.** Nothing in this section is signed. Every new number (budgets,
+age gates, input costs) carries the unsigned marker `TODO: requires clinical sign-off` and every pack
+hash is in the *Pending re-signoff* table of SIGNOFF.md. Production refuses to start until they are
+signed; staging and dev start and log a warning. The en/ar/ru texts are AI drafts like the rest.
+
+### Departments
+
+The booth lists every department below, by Turkish name in Turkish alphabetical order, with Genel last.
+Unknown department codes still resolve to `genel`.
+
+| Code | Name | Department-specific content |
+| --- | --- | --- |
+| `beyin_cerrahisi` | Beyin ve Sinir Cerrahisi | Red flags: sudden one-sided weakness or numbness; new bladder/bowel control problem with back pain |
+| `pediatri` | Çocuk Sağlığı ve Hastalıkları (Pediatri) | Own child core (`common_cocuk.yaml`), asked to the companion about "çocuğunuz". Red flags: fever in a baby under three months (age gated), very sleepy or hard to wake, breathing difficulty, dehydration signs, seizure, bleeding that does not stop. Pregnancy question only from age 12 |
+| `dahiliye` | Dahiliye (İç Hastalıkları) | Unchanged items; name now "Dahiliye (İç Hastalıkları)" |
+| `dermatoloji` | Dermatoloji | Red flags: rash with sores or blisters in mouth, eyes or genital area; sudden swelling of face, lips or tongue |
+| `dis_hekimligi` | Diş Hekimliği / Ağız ve Diş Sağlığı | Red flag: face or neck swelling with difficulty swallowing or breathing |
+| `endokrinoloji` | Endokrinoloji ve Metabolizma | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `enfeksiyon_hastaliklari` | Enfeksiyon Hastalıkları | Fever question; red flags with fever: neck stiffness, non-fading purplish rash |
+| `fiziksel_tip_rehabilitasyon` | Fiziksel Tıp ve Rehabilitasyon | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `gastroenteroloji` | Gastroenteroloji | Red flags: blood in vomit or stool / black stool; sudden very severe abdominal pain |
+| `genel` | Genel | Generic content moved unchanged to `common_genel.yaml` (self-harm screening, fever, general complaints); `chronic_illness` and `previous_surgery` moved to `common.yaml` |
+| `genel_cerrahi` | Genel Cerrahi | Red flags: very severe abdominal pain with a board-hard abdomen; vomiting blood or coffee-ground vomit |
+| `gogus_hastaliklari` | Göğüs Hastalıkları | Unchanged |
+| `goz_hastaliklari` | Göz Hastalıkları | Red flags: sudden loss of vision; painful red eye with change in vision; chemical in the eye |
+| `hematoloji` | Hematoloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `kadin_dogum` | Kadın Hastalıkları ve Doğum | Obstetric history asked for women; when pregnant, red flags: vaginal bleeding, very severe abdominal pain, clearly reduced fetal movements, fluid leakage |
+| `kalp_damar_cerrahisi` | Kalp ve Damar Cerrahisi | Red flags: sudden limb pain with coldness, pallor or numbness; sudden tearing chest or back pain |
+| `kardiyoloji` | Kardiyoloji | Unchanged |
+| `kulak_burun_bogaz` | Kulak Burun Boğaz | Red flags: difficulty breathing or stridor; cannot swallow saliva / drooling |
+| `nefroloji` | Nefroloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `noroloji` | Nöroloji | Unchanged |
+| `ortopedi` | Ortopedi ve Travmatoloji | Unchanged items; name now "Ortopedi ve Travmatoloji" |
+| `plastik_cerrahi` | Plastik Rekonstrüktif ve Estetik Cerrahi | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `psikiyatri` | Psikiyatri | Self-harm screening (from `common_genel`) plus a harm-to-others red flag |
+| `romatoloji` | Romatoloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `tibbi_onkoloji` | Tıbbi Onkoloji | Chemotherapy in the last month; if yes or unknown, red flag: fever or shivering |
+| `uroloji` | Üroloji | Red flags: cannot pass urine; sudden testicular pain (asked when sex is erkek or not stated) |
+
+Departments marked "bölüme özgü soru eklenmedi, klinik içerik gerekli" ask the common core plus the
+generic content of Genel (`common_genel.yaml`). Every department RED script starts with
+"Lütfen hemen görevliye haber verin".
+
+### New common questions (`common.yaml`, every adult department)
+
+Section order of the patient read-back: Şikâyetiniz, Ağrınız, Sağlık bilgileriniz, İlaçlarınız ve
+alerjileriniz, Önemli belirtiler, Ayrıntılar.
+
+| Item | Asked when | Text |
+| --- | --- | --- |
+| `onset_unit` | onset is not "Bugün" | Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi? |
+| `onset_amount` | same | Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli. (read back as "3 gün önce") |
+| `pain_present` | always (T1) | Şu anda vücudunuzun herhangi bir yerinde ağrı var mı? |
+| `pain_score` | pain yes | Ağrınıza 0 ile 10 arasında kaç puan verirsiniz? 0 hiç ağrı yok, 10 ise dayanılmaz demek. |
+| `pain_frequency` | pain yes | Ağrınız sürekli mi, yoksa gelip gidiyor mu? (`aralikli`, `surekli`) |
+| `pain_sites` | pain yes | Ağrınız nerede? Birden fazlasını seçebilirsiniz. (baş … diğer, exam-form codes) |
+| `pain_qualities` | pain yes | Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz. (künt … diğer, exam-form codes) |
+| `chronic_illness`, `chronic_illness_list` | always / if yes | moved from genel; list: Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli. |
+| `diabetes` | always (T1) | Size daha önce şeker hastalığı olduğu söylendi mi? |
+| `hypertension` | always (T1) | Size daha önce yüksek tansiyonunuz olduğu söylendi mi? |
+| `previous_surgery`, `surgery_list` | always / if yes | moved from genel (now T1); list: Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli. |
+| `fall_risk` | always (T2) | Bunlardan sizin için geçerli olan var mı? (walking, seeing, walking aid, fall in the last year, none) |
+| `blood_group` | always (T2) | Kan grubunuzu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz. (A/B/AB/0, Rh+/−, Bilmiyorum) |
+| `height_cm`, `weight_kg` | always (T2) | Boyunuz / Kilonuz yaklaşık kaç …? (read back with BMI, "beyan") |
+| `lmp_days_ago` | pregnancy yes, or women in kadin_dogum | Son adet kanamanız yaklaşık kaç gün önce başladı? (read back as "N hafta, N gün önce") |
+| `gravida`, `parite`, `abortus`, `dc_count`, `ectopic_count`, `living_children` | same | number questions |
+| `father_blood_group` | same | Bebeğin babasının kan grubunu biliyor musunuz? |
+
+Fall-risk answers are recorded like any other answer; they do not change triage and raise no flag.
+
+### Numbers awaiting sign-off
+
+Budgets of the 20 new department packs (copied from Genel: 600 s, 0.6, 30 questions, 20/15/12 s),
+free-text costs of `chronic_illness_list`, `surgery_list` and the child core, the child age gates
+(pregnancy from 12, infant module under 1 year) and the child high-severity threshold (8).

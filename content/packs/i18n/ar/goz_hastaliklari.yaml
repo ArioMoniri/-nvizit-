@@ -1,0 +1,25 @@
+# DRAFT machine translation (ar) of goz_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: goz_hastaliklari
+language: ar
+source_sha256: 1f70f79444f535f940d5430078643fda191a350859069a8c70738254de8cbf1c
+draft: true
+signoff: null
+department_name: طب العيون
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  sudden_vision_loss:
+    label: فقدان مفاجئ للبصر
+    text: هل فقدتم البصر فجأة في عين واحدة أو في العينين؟
+  painful_red_eye_vision:
+    label: عين حمراء مؤلمة مع تغيّر في الرؤية
+    text: مع الألم والاحمرار في العين، هل تغيّرت رؤيتكم؟
+  chemical_eye_injury:
+    label: دخول مادة كيميائية إلى العين
+    text: هل دخلت إلى عينكم مادة كيميائية، مثل المبيّض أو مزيل الكلس؟
+red_scripts:
+  s_red_goz_hastaliklari: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

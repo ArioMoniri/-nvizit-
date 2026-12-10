@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { highlight } from "@/lib/highlight";
 import { shortHash } from "@/lib/hash";
 import { matchSpoken, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
-import type { Question } from "@/lib/schemas";
+import { Interpretation, PatientSummary, SessionState, type Question } from "@/lib/schemas";
 
 const q = (over: Partial<Question>): Question => ({
   item_id: "x",
@@ -19,20 +18,6 @@ const q = (over: Partial<Question>): Question => ({
   min: null,
   max: null,
   ...over,
-});
-
-describe("highlight", () => {
-  it("marks spans and the active one", () => {
-    const runs = highlight("abc def ghi", [{ start: 4, end: 7 }], [{ start: 4, end: 7 }]);
-    expect(runs).toEqual([
-      { t: "abc ", mark: false, active: false },
-      { t: "def", mark: true, active: true },
-      { t: " ghi", mark: false, active: false },
-    ]);
-  });
-  it("clamps spans outside the text", () => {
-    expect(highlight("ab", [{ start: -3, end: 99 }], []).map((r) => r.t)).toEqual(["ab"]);
-  });
 });
 
 describe("shortHash", () => {
@@ -87,5 +72,63 @@ describe("multi-choice 'Hiçbiri'", () => {
     expect(toggleMulti(["sweat"], "nausea")).toEqual(["sweat", "nausea"]);
     expect(toggleMulti(["sweat", "nausea"], "sweat")).toEqual(["nausea"]);
     expect(toggleMulti(["none"], "none")).toEqual([]);
+  });
+});
+
+describe("schemas parse the api's real shapes (services/api schemas.py)", () => {
+  it("state: red with staff_text_tr, question with clip_sha256 and language, staff_call, department names with nulls", () => {
+    const st = SessionState.parse({
+      session_id: "s",
+      language: "en",
+      screen: "question",
+      department: { code: "kardiyoloji", name_tr: "Kardiyoloji", names: { en: "Cardiology", ar: null, ru: null } },
+      booked_department: null,
+      progress: { answered: 3, estimated_total: 10, fraction: 0.3 },
+      time_left_s: null,
+      mode: "typed",
+      question: {
+        item_id: "q", language: "en", kind: "yes_no", text_tr: "Any chest pain?", help_tr: null, options: [], unit: null,
+        allow_skip: false, allow_unknown: true, tier: "T0", clip_url: null, clip_sha256: null, group_id: null, min: null, max: null,
+      },
+      red: { script_id: "r", language: "en", text: "Please stay seated.", text_tr: "Please stay seated.", staff_text_tr: "Lütfen oturun.", clip_url: null },
+      pending_confirmations: [],
+      can_finish_early: true,
+      consents: ["health_data_processing"],
+      staff_call: { at: "2026-12-10T09:00:00Z", reason: "patient_request" },
+    });
+    expect(st.staff_call?.reason).toBe("patient_request");
+    expect(st.red?.staff_text_tr).toBe("Lütfen oturun.");
+    expect(st.question?.language).toBe("en");
+    expect(SessionState.parse({ ...st, staff_call: null }).staff_call).toBeNull();
+  });
+
+  it("interpret: null code or value is fine; a candidate with neither is dropped, not fatal", () => {
+    const r = Interpretation.parse({
+      item_id: "q",
+      language: "tr",
+      candidates: [
+        { code: "no", value: null, label: "Hayır", quote: "yok", confirm_explicitly: true },
+        { code: null, value: 100, label: "100 mg", quote: "yüz", confirm_explicitly: false },
+        { code: null, value: null, label: "?", quote: "", confirm_explicitly: false },
+      ],
+      needs_confirmation: true,
+      source: "rules",
+    });
+    expect(r.candidates.map((c) => c.label)).toEqual(["Hayır", "100 mg"]);
+  });
+
+  it("summary: item source/confirmed and the unconfirmed list", () => {
+    const s = PatientSummary.parse({
+      sections: [{ section_id: "complaint", title_tr: "Şikâyet", approved: false, clip_url: null, items: [
+        { item_id: "a", label_tr: "Ağrı", value_tr: "Var", status: "answered", evidence: [], source: "narrative", confirmed: true },
+      ] }],
+      readback_text_tr: "…",
+      triage: { level: "GREEN", patient_text_tr: "…" },
+      language: "tr",
+      unconfirmed: ["b"],
+      document_hash: "h",
+    });
+    expect(s.unconfirmed).toEqual(["b"]);
+    expect(s.sections[0]!.items[0]).toMatchObject({ source: "narrative", confirmed: true });
   });
 });

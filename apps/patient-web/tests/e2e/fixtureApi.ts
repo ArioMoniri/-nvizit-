@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page, Route } from "@playwright/test";
+import { ar } from "../../src/i18n/ar";
+import { en } from "../../src/i18n/en";
+import { ru } from "../../src/i18n/ru";
+import { tr } from "../../src/i18n/tr";
 
 /**
  * Recorded-fixture booth API. Intercepts the browser's same-origin calls (`/bff/*`, `/api/v1/*`)
@@ -27,6 +31,58 @@ export interface Scenario {
   mode?: "voice" | "typed";
   /** Booth has research switched on (enables intake audio recording). */
   research?: boolean;
+  /** Session language of a resumed session (a started one takes the start-session body's). */
+  language?: Lang;
+  /** Languages `GET /booth/languages` lists; null answers 404 like an older api. */
+  languages?: Json[] | null;
+  /** The api has no `GET /booth/phrases`, interpret, corrections or staff call (older api): the booth falls back. */
+  legacy?: boolean;
+  /** Correcting an answer to "yes" raises RED (a correction can raise RED, never clear it). */
+  redOnCorrectionYes?: boolean;
+}
+
+const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
+/** Screens on which `PUT /answers/{item_id}` is allowed (services/api). */
+const CORRECTABLE = new Set(["narrative", "confirm", "question", "red"]);
+
+const DICTS = { tr, en, ar, ru } as const;
+
+/**
+ * Stand-in for the api's interpret endpoint: whole-word yes/no words, digits and option names. Like
+ * the real one it only proposes; the booth reads every candidate back before anything is submitted.
+ */
+function interpret(q: Json, text: string, lang: Lang): Json[] {
+  const d = DICTS[lang];
+  const said = ` ${text.toLocaleLowerCase(lang).replace(/[.,!?]/g, " ")} `;
+  const has = (w: string) => said.includes(` ${w.toLocaleLowerCase(lang)} `);
+  const quote = text;
+  if (q.kind === "yes_no") {
+    if (d.voice.unknown.some(has)) return [{ code: "unknown", label: d.chat.unknown, quote }];
+    if (d.voice.no.some(has)) return [{ code: "no", label: d.chat.no, quote }];
+    if (d.voice.yes.some(has)) return [{ code: "yes", label: d.chat.yes, quote }];
+    return [];
+  }
+  if (q.kind === "number") {
+    const n = /\d+(?:[.,]\d+)?/.exec(text)?.[0];
+    return n ? [{ value: Number(n.replace(",", ".")), label: `${n} ${(q.unit as Json | null)?.text_tr ?? ""}`.trim(), quote }] : [];
+  }
+  const options = (q.options as { code: string; text_tr: string }[] | undefined) ?? [];
+  return options.filter((o) => has(o.text_tr)).map((o) => ({ code: o.code, label: o.text_tr, quote }));
+}
+
+export type Lang = "tr" | "en" | "ar" | "ru";
+
+export const ALL_LANGUAGES: Json[] = [
+  { code: "tr", name: "Türkçe", dir: "ltr", reviewed: true },
+  { code: "en", name: "English", dir: "ltr", reviewed: false },
+  { code: "ar", name: "العربية", dir: "rtl", reviewed: false },
+  { code: "ru", name: "Русский", dir: "ltr", reviewed: false },
+];
+
+interface Overlay {
+  department_names: Record<string, string>;
+  questions: Record<string, Json>;
+  red: Json;
 }
 
 export class FixtureApi {
@@ -35,19 +91,41 @@ export class FixtureApi {
   summary = load<Json>("summary.json");
   readonly calls: Recorded[] = [];
   private mode: "voice" | "typed";
+  language: Lang;
+  /** Items with an answer (a correction needs one: `409 not_answered`). */
+  readonly answered = new Set<string>();
+  /** The latest `POST /staff-call` (one per minute, else `429 rate_limited`). */
+  staffCall: { at: string; reason: string } | null = null;
 
   constructor(private readonly scenario: Scenario = {}) {
     this.mode = scenario.mode ?? "typed";
+    this.language = scenario.language ?? "tr";
     this.phase = scenario.resumeAt ? "session" : "signed_out";
     this.current = scenario.resumeAt ?? "consent";
   }
 
+  /** The scripted state in the session language, the way the multi-language api serves it. */
   state(): Json {
-    return { ...load<Json>(`states/${this.current}.json`), mode: this.mode };
+    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
+    // The api sends the patient's script and a Turkish copy for staff.
+    if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
+    if (this.language === "tr") return s;
+    const o = load<Overlay>(`i18n/${this.language}.json`);
+    const dept = (d: unknown) => (d ? { ...(d as Json), names: { [this.language]: o.department_names[(d as Json).code as string] } } : d);
+    s.department = dept(s.department);
+    s.booked_department = dept(s.booked_department);
+    const q = s.question as Json | null;
+    if (q) s.question = { ...q, ...o.questions[q.item_id as string] };
+    if (s.red) s.red = { ...(s.red as Json), ...o.red };
+    return s;
   }
 
   posts(path: string): unknown[] {
     return this.calls.filter((c) => c.method === "POST" && c.path.endsWith(path)).map((c) => c.body);
+  }
+
+  puts(path: string): unknown[] {
+    return this.calls.filter((c) => c.method === "PUT" && c.path.endsWith(path)).map((c) => c.body);
   }
 
   async install(page: Page): Promise<void> {
@@ -66,7 +144,7 @@ export class FixtureApi {
     const method = req.method();
     let body: unknown = null;
     const ct = req.headers()["content-type"] ?? "";
-    if (method === "POST" && ct.includes("application/json")) body = req.postDataJSON();
+    if ((method === "POST" || method === "PUT") && ct.includes("application/json")) body = req.postDataJSON();
     this.calls.push({ method, path, body });
 
     if (path === "/bff/context") {
@@ -85,16 +163,53 @@ export class FixtureApi {
       this.current = "consent";
       return this.json(route, { ok: true });
     }
+    if (path === "/api/v1/booth/languages") {
+      const list = this.scenario.languages === undefined ? ALL_LANGUAGES : this.scenario.languages;
+      if (!list) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      return this.json(route, list);
+    }
+    if (path === "/api/v1/booth/phrases") {
+      const lang = url.searchParams.get("lang") as Lang | null;
+      if (this.scenario.legacy || !lang || !(lang in DICTS)) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      return this.json(route, { lang, phrases: DICTS[lang].chat.phrases });
+    }
+    if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
+    if (path.startsWith("/api/v1/clips/")) return route.fulfill({ status: 404, body: "" });
     if (path === "/api/v1/booth/sessions") {
+      const lang = (body as Json | null)?.language;
+      this.language = lang === "en" || lang === "ar" || lang === "ru" ? lang : "tr";
       this.phase = "session";
       this.current = "consent";
-      return this.json(route, load("start_session.json"), 201);
+      return this.json(route, { ...load<Json>("start_session.json"), state: this.state() }, 201);
     }
 
     const m = path.match(/^\/api\/v1\/sessions\/[^/]+\/(.+)$/);
     if (!m) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
-    const sub = m[1];
+    const sub = m[1]!;
     const b = (body ?? {}) as Json;
+    if (method === "POST" && /^answers\/[^/]+\/interpret$/.test(sub)) {
+      if (this.scenario.legacy) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      const q = (this.state().question ?? {}) as Json;
+      // Like services/api: only the current question (`409 question_mismatch`).
+      if (sub.split("/")[1] !== q.item_id) return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
+      return this.json(route, { candidates: interpret(q, String(b.text ?? ""), this.language), needs_confirmation: true });
+    }
+    if (method === "PUT" && /^answers\/[^/]+$/.test(sub)) {
+      if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
+      const item = decodeURIComponent(sub.slice("answers/".length));
+      const screen = String(load<Json>(`states/${this.current}.json`).screen);
+      if (!CORRECTABLE.has(screen)) return this.json(route, { error: { code: "invalid_screen", message_tr: "Bu adım şu an yapılamaz.", retryable: false } }, 409);
+      if (!this.answered.has(item)) return this.json(route, { error: { code: "not_answered", message_tr: "Bu soru henüz yanıtlanmadı.", retryable: false } }, 409);
+      if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red";
+      return this.json(route, this.state());
+    }
+    if (method === "POST" && sub === "staff-call") {
+      if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
+      if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)
+        return this.json(route, { error: { code: "rate_limited", message_tr: "Lütfen biraz bekleyip yeniden deneyin.", retryable: true } }, 429);
+      this.staffCall = { at: new Date().toISOString(), reason: String(b.reason ?? "patient_request") };
+      return this.json(route, { status: "accepted", called_at: this.staffCall.at }, 202);
+    }
     switch (`${method} ${sub}`) {
       case "GET state":
         return this.json(route, this.state());
@@ -114,6 +229,7 @@ export class FixtureApi {
         this.mode = b.mode === "voice" ? "voice" : "typed";
         return this.json(route, this.state());
       case "POST answers":
+        if (typeof b.item_id === "string" && !b.skipped) this.answered.add(b.item_id);
         if (this.current === "question_1") this.current = this.scenario.redOnFirstYes && b.value === "yes" ? "red" : "question_2";
         else if (this.current === "question_2") this.current = "question_3";
         else if (this.current === "question_3") this.current = "summary";

@@ -58,6 +58,8 @@ export interface ApiCall {
   body?: ArrayBuffer;
   /** services/api booth token, sent as the `__Host-onvizit_booth` cookie the API checks on /sessions/{id}/*. */
   boothToken?: string;
+  /** Upstream timeout; default 30 s. */
+  timeoutMs?: number;
 }
 
 /** Call services/api (`path` is relative to API_BASE_URL, i.e. after /api/v1) with the booth device credential. Never logs bodies. */
@@ -77,7 +79,7 @@ export async function callApi(path: string, call: ApiCall): Promise<ApiResult> {
       headers,
       body: call.body,
       cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(call.timeoutMs ?? 30_000),
     });
   } catch {
     return { res: bffError(502, "upstream_unreachable", "Bağlantı kurulamadı. Lütfen tekrar deneyin.", true), boothCookie: undefined };

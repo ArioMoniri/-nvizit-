@@ -1,0 +1,266 @@
+"""Patient-language translations of the Turkish packs.
+
+Turkish packs are the source of truth: rules, red flags and triage read item ids and answer codes
+only, never text, so a session behaves the same in every language. A translation file maps ids to
+text for one exact Turkish pack (``source_sha256``); any edit to that pack makes it stale.
+
+Files: ``content/packs/i18n/<lang>/<pack_id>.yaml``. A translation is a draft (``draft: true``,
+``signoff: null``) until a native-speaking clinician signs it (``signoff: {by, role, at}``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import unicodedata
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+import yaml
+from pydantic import Field, model_validator
+
+from .compiler import CompiledPack, clip_sha256
+from .dsl import Ident, PackSpec, SignOff, TriageTexts, _Strict
+from .spoken_i18n import to_spoken
+
+__all__ = [
+    "LANGUAGES",
+    "LANGUAGE_NAMES",
+    "RED_OPENING",
+    "RTL_LANGUAGES",
+    "TRANSLATED_LANGUAGES",
+    "ItemTranslation",
+    "LanguageStatus",
+    "LocalClip",
+    "LocalizedPack",
+    "PackTranslation",
+    "load_translation",
+    "localize",
+    "localized_clip",
+    "source_sha256",
+    "translation_problems",
+]
+
+LANGUAGES = ("tr", "en", "ar", "ru")
+TRANSLATED_LANGUAGES = ("en", "ar", "ru")
+LANGUAGE_NAMES = {"tr": "Türkçe", "en": "English", "ar": "العربية", "ru": "Русский"}
+RTL_LANGUAGES = frozenset({"ar"})
+#: Fixed opening of every RED script and RED triage text, one phrase per language.
+RED_OPENING = {
+    "tr": "Lütfen hemen görevliye haber verin",
+    "en": "Please tell a staff member right away",
+    "ar": "يُرجى إبلاغ أحد الموظفين فورًا",
+    "ru": "Пожалуйста, сразу сообщите сотруднику",
+}
+
+Text = Annotated[str, Field(min_length=1, max_length=600)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class ItemTranslation(_Strict):
+    label: Text
+    text: Text
+    help: Text | None = None
+    clarify: Text | None = None
+    options: dict[str, Text] = Field(default_factory=dict)
+    unit: Text | None = None
+
+
+class PackTranslation(_Strict):
+    translation_version: Literal[1]
+    pack_id: Ident
+    language: Literal["en", "ar", "ru"]
+    source_sha256: Sha256
+    draft: bool
+    signoff: SignOff | None = None
+    department_name: Text | None = None
+    triage_texts: TriageTexts | None = None
+    sections: dict[str, Text] = Field(default_factory=dict)
+    groups: dict[str, Text] = Field(default_factory=dict)
+    modules: dict[str, Text] = Field(default_factory=dict)
+    items: dict[str, ItemTranslation] = Field(default_factory=dict)
+    red_scripts: dict[str, Text] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _draft_iff_unsigned(self) -> Self:
+        if self.draft != (self.signoff is None):
+            raise ValueError("an unsigned translation must say draft: true; a signed one draft: false")
+        return self
+
+    @property
+    def reviewed(self) -> bool:
+        return self.signoff is not None
+
+
+def source_sha256(spec: PackSpec) -> str:
+    """sha256 of the canonical Turkish pack a translation is valid for (any edit changes it)."""
+    body = spec.model_dump(mode="json", by_alias=True, exclude_none=True)
+    canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_translation(path: Path) -> PackTranslation:
+    return PackTranslation.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def _diff(where: str, want: Iterable[str], have: Iterable[str]) -> list[str]:
+    want_s, have_s = set(want), set(have)
+    out = [f"{where}: missing '{k}'" for k in sorted(want_s - have_s)]
+    return out + [f"{where}: unknown '{k}'" for k in sorted(have_s - want_s)]
+
+
+def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
+    """Why ``tr`` is not a complete, current translation of ``spec`` (empty when it is)."""
+    where = f"{tr.language}/{tr.pack_id}"
+    problems: list[str] = []
+    if tr.pack_id != spec.pack_id:
+        problems.append(f"{where}: translates '{tr.pack_id}', not '{spec.pack_id}'")
+    if tr.source_sha256 != source_sha256(spec):
+        problems.append(f"{where}: stale (the Turkish pack changed since it was translated)")
+    if spec.kind == "department":
+        if tr.department_name is None:
+            problems.append(f"{where}: missing department_name")
+        if tr.triage_texts is None:
+            problems.append(f"{where}: missing triage_texts")
+    elif tr.department_name is not None or tr.triage_texts is not None:
+        problems.append(f"{where}: a common pack has no department_name or triage_texts")
+    problems += _diff(f"{where} sections", (s.id for s in spec.sections), tr.sections)
+    problems += _diff(f"{where} groups", (g.id for g in spec.groups), tr.groups)
+    problems += _diff(f"{where} modules", (m.id for m in spec.modules), tr.modules)
+    problems += _diff(f"{where} items", (i.id for i in spec.items), tr.items)
+    problems += _diff(f"{where} red_scripts", (s.id for s in spec.red_scripts), tr.red_scripts)
+    clarified = {c.item_id for c in spec.clarify_templates}
+    for item in spec.items:
+        t = tr.items.get(item.id)
+        if t is None:
+            continue
+        iw = f"{where} item '{item.id}'"
+        problems += _diff(f"{iw} options", (o.code for o in item.options), t.options)
+        for name, has_tr, has_t in (
+            ("help", item.help_tr is not None, t.help is not None),
+            ("unit", item.unit is not None, t.unit is not None),
+            ("clarify", item.id in clarified, t.clarify is not None),
+        ):
+            if has_tr != has_t:
+                problems.append(f"{iw}: {name} {'missing' if has_tr else 'not in the Turkish pack'}")
+    return problems
+
+
+@dataclass(frozen=True)
+class LanguageStatus:
+    """Whether a language can be offered: every pack has a complete, current translation."""
+
+    code: str
+    complete: bool
+    reviewed: bool
+    problems: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LocalClip:
+    """Patient text in one language and the key of its TTS clip (language is part of the key)."""
+
+    text: str
+    spoken: str
+    sha256: str
+    language: str
+
+
+def localized_clip(text: str, language: str) -> LocalClip:
+    spoken = " ".join(to_spoken(unicodedata.normalize("NFC", text), language).split())
+    return LocalClip(text=text, spoken=spoken, sha256=clip_sha256(spoken, language), language=language)
+
+
+@dataclass(frozen=True)
+class LocalizedPack:
+    """Every patient-facing text of one compiled department pack in one language."""
+
+    language: str
+    reviewed: bool
+    department_name: str
+    triage_texts: Mapping[str, str]
+    sections: Mapping[str, str]
+    groups: Mapping[str, str]
+    modules: Mapping[str, str]
+    labels: Mapping[str, str]
+    help: Mapping[str, str]
+    units: Mapping[str, str]
+    options: Mapping[str, Mapping[str, str]]
+    red_scripts: Mapping[str, str]
+    clips: Mapping[str, LocalClip] = field(repr=False)
+
+
+def _turkish(pack: CompiledPack) -> LocalizedPack:
+    clips = {
+        k: LocalClip(text=c.text_tr, spoken=c.spoken_tr, sha256=c.sha256, language="tr")
+        for k, c in pack.clips.items()
+    }
+    items = pack.items.values()
+    return LocalizedPack(
+        language="tr",
+        reviewed=True,
+        department_name=pack.name_tr,
+        triage_texts=pack.triage_texts.model_dump(),
+        sections={s.id: s.title_tr for s in pack.sections},
+        groups={k: g.title_tr for k, g in pack.groups.items()},
+        modules={k: m.title_tr for k, m in pack.modules.items()},
+        labels={i.id: i.label_tr for i in items},
+        help={i.id: i.help_tr for i in items if i.help_tr},
+        units={i.id: i.unit.text_tr for i in items if i.unit},
+        options={i.id: {o.code: o.text_tr for o in i.options} for i in items},
+        red_scripts=dict(pack.red_scripts),
+        clips=clips,
+    )
+
+
+def localize(pack: CompiledPack, translations: list[PackTranslation], language: str) -> LocalizedPack:
+    """The localized view of ``pack``; ``translations`` cover the pack and every include."""
+    if language == "tr":
+        return _turkish(pack)
+    sections: dict[str, str] = {}
+    groups: dict[str, str] = {}
+    modules: dict[str, str] = {}
+    all_items: dict[str, ItemTranslation] = {}
+    scripts: dict[str, str] = {}
+    triage: TriageTexts | None = None
+    department_name = None
+    for t in translations:
+        sections.update(t.sections)
+        groups.update(t.groups)
+        modules.update(t.modules)
+        all_items.update(t.items)
+        scripts.update(t.red_scripts)
+        if t.triage_texts is not None:
+            triage, department_name = t.triage_texts, t.department_name
+    if triage is None or department_name is None:
+        raise KeyError(f"{pack.pack_id}: no department translation for '{language}'")
+    items = {i: all_items[i] for i in pack.item_order}
+    clips: dict[str, LocalClip] = {}
+    for item_id, t in items.items():
+        clips[f"item:{item_id}:text"] = localized_clip(t.text, language)
+        if t.help:
+            clips[f"item:{item_id}:help"] = localized_clip(t.help, language)
+        for code in (o.code for o in pack.items[item_id].options):
+            clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
+        if t.clarify:
+            clips[f"clarify:{item_id}"] = localized_clip(t.clarify, language)
+    red = {sid: scripts[sid] for sid in pack.red_scripts}
+    for sid, text in red.items():
+        clips[f"red:{sid}"] = localized_clip(text, language)
+    return LocalizedPack(
+        language=language,
+        reviewed=all(t.reviewed for t in translations),
+        department_name=department_name,
+        triage_texts=triage.model_dump(),
+        sections={s.id: sections[s.id] for s in pack.sections},
+        groups={g: groups[g] for g in pack.groups},
+        modules={m: modules[m] for m in pack.modules},
+        labels={i: t.label for i, t in items.items()},
+        help={i: t.help for i, t in items.items() if t.help},
+        units={i: t.unit for i, t in items.items() if t.unit},
+        options={i: dict(t.options) for i, t in items.items()},
+        red_scripts=red,
+        clips=clips,
+    )

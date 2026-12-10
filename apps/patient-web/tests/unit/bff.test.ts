@@ -56,11 +56,22 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 
 const boothCookieOf = (h: IncomingMessage["headers"]) => /(?:^|;\s*)__Host-onvizit_booth=([^;]+)/.exec(h.cookie ?? "")?.[1];
 
+/** What the api stand-in answers on its catalog routes: a body, or an HTTP status to fail with. */
+const catalog: { departments: unknown; languages: unknown; phrases: unknown } = { departments: [], languages: [], phrases: 404 };
+
 /** services/api booth routes: issues `__Host-onvizit_booth` and requires it on /sessions/{id}/*. */
 function api(req: IncomingMessage, res: ServerResponse) {
   const path = req.url ?? "";
   apiSeen.push({ method: req.method ?? "", path, headers: req.headers });
   if (req.headers.authorization !== "Bearer booth-device-token") return send(res, 401, { error: { code: "unauthorized" } });
+  if (req.method === "GET" && (path === "/api/v1/booth/departments" || path === "/api/v1/booth/languages")) {
+    const body = path.endsWith("departments") ? catalog.departments : catalog.languages;
+    return typeof body === "number" ? send(res, body, { error: { code: "unavailable" } }) : send(res, 200, body);
+  }
+  if (req.method === "GET" && path.startsWith("/api/v1/booth/phrases?")) {
+    const body = catalog.phrases;
+    return typeof body === "number" ? send(res, body, { error: { code: "not_found" } }) : send(res, 200, body);
+  }
   if (req.method === "POST" && path === "/api/v1/booth/sessions") {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
     // resume_until is relative to now: a fixed instant would expire the booth cookie once it passes.
@@ -81,6 +92,11 @@ function api(req: IncomingMessage, res: ServerResponse) {
   if (m[2] === "recordings/intake" && req.method === "POST") {
     if (req.headers["content-type"] !== "audio/webm") return send(res, 415, { error: { code: "unsupported_media_type" } });
     return send(res, 201, { recording_id: "rec-1" });
+  }
+  if (/^answers\/[^/]+$/.test(m[2]!) && req.method === "PUT") return send(res, 200, startSession.state);
+  if (m[2] === "staff-call" && req.method === "POST") return send(res, 202, { status: "accepted", called_at: "2026-12-10T09:00:00Z" });
+  if (/^answers\/[^/]+\/interpret$/.test(m[2]!) && req.method === "POST") {
+    return send(res, 200, { candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
   }
   if (m[2] === "done") {
     return send(res, 200, { visit_time: null, location_tr: null }, {
@@ -124,7 +140,11 @@ afterAll(() => {
   apiServer.close();
   infServer.close();
 });
-beforeEach(() => {
+beforeEach(async () => {
+  (await import("@/server/catalog")).clearCatalogCache();
+  catalog.departments = [];
+  catalog.languages = [];
+  delete process.env.BOOTH_DEPARTMENTS;
   jar.clear();
   apiSeen.length = 0;
   infSeen.length = 0;
@@ -247,5 +267,100 @@ describe("finding 5: staff sign-in on a RED takeover records red/acknowledge", (
     const ok = await call();
     expect(ok.status).toBe(200);
     expect(apiSeen.at(-1)!.headers["x-staff-authorization"]).toBe("Bearer staff-jwt");
+  });
+});
+
+describe("catalog: departments and languages come from services/api", () => {
+  const cardio = { code: "kardiyoloji", name_tr: "Kardiyoloji", names: { en: "Cardiology" } };
+
+  it("/bff/context lists the api's departments (localized names kept) and caches them", async () => {
+    catalog.departments = [cardio];
+    process.env.BOOTH_DEPARTMENTS = JSON.stringify([{ code: "env", name_tr: "Env" }]);
+    const { GET } = await import("@/app/bff/context/route");
+    const first = await (await GET()).json();
+    expect(first.departments).toEqual([cardio]);
+    catalog.departments = [];
+    const second = await (await GET()).json();
+    expect(second.departments).toEqual([cardio]); // cached, the api was asked once
+    expect(apiSeen.filter((x) => x.path === "/api/v1/booth/departments")).toHaveLength(1);
+    expect(apiSeen[0]!.headers.authorization).toBe("Bearer booth-device-token");
+  });
+
+  it("falls back to BOOTH_DEPARTMENTS only when the api call fails", async () => {
+    catalog.departments = 503;
+    process.env.BOOTH_DEPARTMENTS = JSON.stringify([{ code: "dahiliye", name_tr: "Dahiliye" }]);
+    const { GET } = await import("@/app/bff/context/route");
+    expect((await (await GET()).json()).departments).toEqual([{ code: "dahiliye", name_tr: "Dahiliye" }]);
+  });
+
+  it("GET /api/v1/booth/languages needs staff or a patient session, and answers Turkish only on an older api", async () => {
+    const route = await import("@/app/api/v1/booth/languages/route");
+    expect((await route.GET()).status).toBe(401);
+    await signInStaff();
+    catalog.languages = 404;
+    expect(await (await route.GET()).json()).toEqual([{ code: "tr", name: "Türkçe", dir: "ltr", reviewed: true }]);
+    (await import("@/server/catalog")).clearCatalogCache();
+    const list = [
+      { code: "tr", name: "Türkçe", dir: "ltr", reviewed: true },
+      { code: "ar", name: "العربية", dir: "rtl", reviewed: false },
+    ];
+    catalog.languages = list;
+    expect(await (await route.GET()).json()).toEqual(list);
+  });
+
+  it("GET /api/v1/booth/phrases needs a patient session, passes the language, and is 404 on an older api", async () => {
+    const route = await import("@/app/api/v1/booth/phrases/route");
+    const get = (lang: string) => route.GET(new Request(`https://onvizit.test/api/v1/booth/phrases?lang=${lang}`));
+    expect((await get("tr")).status).toBe(401);
+    await startPatientSession();
+    catalog.phrases = 404;
+    expect((await get("tr")).status).toBe(404);
+    expect((await get("xx")).status).toBe(404);
+    (await import("@/server/catalog")).clearCatalogCache();
+    catalog.phrases = { lang: "ar", phrases: { greeting: "مرحبًا" } };
+    expect(await (await get("ar")).json()).toEqual({ lang: "ar", phrases: { greeting: "مرحبًا" } });
+    expect(apiSeen.at(-1)!.path).toBe("/api/v1/booth/phrases?lang=ar");
+    catalog.phrases = 404;
+  });
+});
+
+describe("interpret: the patient's own words, through the BFF with the booth cookie", () => {
+  it("POST /sessions/{id}/answers/{item}/interpret is relayed; other answer sub-paths are not", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const url = `/api/v1/sessions/${SID}/answers/cp_radiation_arm/interpret`;
+    const res = await route.POST(post(url, { text: "yok" }), ctx({ id: SID, rest: ["answers", "cp_radiation_arm", "interpret"] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
+    const bad = await route.POST(post(`/api/v1/sessions/${SID}/answers/x/delete`, {}), ctx({ id: SID, rest: ["answers", "x", "delete"] }));
+    expect(bad.status).toBe(404);
+  });
+});
+
+describe("corrections and staff calls go through the BFF with the booth cookie", () => {
+  it("PUT /sessions/{id}/answers/{item} is relayed; PUT elsewhere is not", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const put = (url: string, body: unknown) =>
+      new Request(`https://onvizit.test${url}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const body = { value: "yes", mode: "typed", client_ts: "2026-12-10T09:00:00Z" };
+    const res = await route.PUT(put(`/api/v1/sessions/${SID}/answers/cp_radiation_arm`, body), ctx({ id: SID, rest: ["answers", "cp_radiation_arm"] }));
+    expect(res.status).toBe(200);
+    expect(apiSeen.at(-1)).toMatchObject({ method: "PUT", path: `/api/v1/sessions/${SID}/answers/cp_radiation_arm` });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
+    const bad = await route.PUT(put(`/api/v1/sessions/${SID}/consent`, {}), ctx({ id: SID, rest: ["consent"] }));
+    expect(bad.status).toBe(404);
+    const viaPost = await route.POST(post(`/api/v1/sessions/${SID}/answers/cp_radiation_arm`, body), ctx({ id: SID, rest: ["answers", "cp_radiation_arm"] }));
+    expect(viaPost.status).toBe(404);
+  });
+
+  it("POST /sessions/{id}/staff-call is relayed with its 202", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const res = await route.POST(post(`/api/v1/sessions/${SID}/staff-call`, { reason: "patient_request" }), ctx({ id: SID, rest: ["staff-call"] }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ status: "accepted", called_at: "2026-12-10T09:00:00Z" });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
   });
 });

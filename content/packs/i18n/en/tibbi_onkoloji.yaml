@@ -1,0 +1,24 @@
+# DRAFT machine translation (en) of tibbi_onkoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: tibbi_onkoloji
+language: en
+source_sha256: 3c20d824e65fee204333b7de65ce3266ca3c30144e9e8b8b9eb2c0bdc7496fdf
+draft: true
+signoff: null
+department_name: Medical Oncology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  after_chemo: After chemotherapy
+items:
+  recent_chemotherapy:
+    label: Chemotherapy in the last month
+    text: Have you had chemotherapy in the last month?
+  fever_after_chemo:
+    label: Fever or shivering after chemotherapy
+    text: Do you have a fever right now, or are you shivering with cold?
+red_scripts:
+  s_red_tibbi_onkoloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

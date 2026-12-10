@@ -1,14 +1,19 @@
 import { z } from "zod";
+import type { Lang } from "@/i18n";
 import {
   ApiErrorBody,
   BoothContext,
   DoneInfo,
   IntakeRecordingResponse,
+  Interpretation,
+  LanguageList,
   PatientSummary,
+  PhraseList,
   ReadbackResponse,
   ResearchResponse,
   SessionState,
   SignatureResponse,
+  StaffCallAccepted,
   StartSessionResponse,
   TtsResponse,
   type Attestation,
@@ -29,14 +34,23 @@ export class ApiError extends Error {
   readonly code: string;
   readonly retryable: boolean;
   readonly messageTr: string | null;
+  /** The patient's text in the session language (`message`, non-Turkish sessions) and its language. */
+  readonly patient: { text: string; language: string } | null;
 
-  constructor(status: number, code: string, messageTr: string | null, retryable: boolean) {
+  constructor(
+    status: number,
+    code: string,
+    messageTr: string | null,
+    retryable: boolean,
+    patient: { text: string; language: string } | null = null,
+  ) {
     super(code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.messageTr = messageTr;
     this.retryable = retryable;
+    this.patient = patient;
   }
 }
 
@@ -52,7 +66,8 @@ async function parseError(res: Response): Promise<ApiError> {
   const parsed = ApiErrorBody.safeParse(body);
   if (parsed.success) {
     const e = parsed.data.error;
-    return new ApiError(res.status, e.code, e.message_tr, e.retryable);
+    const patient = e.message && e.language ? { text: e.message, language: e.language } : null;
+    return new ApiError(res.status, e.code, e.message_tr, e.retryable, patient);
   }
   return new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429);
 }
@@ -101,7 +116,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** BFF: clears booth cookies (P10 reset, idle timeout, RED acknowledged). */
     reset: () => request(fetcher, "/bff/reset", z.object({ ok: z.literal(true) }), { method: "POST" }),
 
-    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: "tr" }) =>
+    /** Enabled session languages, in order (staff picks one on P2). */
+    languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
+    /** Assistant phrases in `lang`; 404 on an older api (the dictionary is used then). */
+    phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
+    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
     consent: (
@@ -119,6 +138,14 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
+    /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
+    correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}`, SessionState, { method: "PUT", body: JSON.stringify(b) }),
+    /** "Görevli çağır": alerts staff (202), or `429 rate_limited` when they were called in the last minute. */
+    staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
+    /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
+    interpret: (id: string, item_id: string, text: string) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post({ text })),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
@@ -149,7 +176,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     research: (id: string, b: { consent: boolean; terms_version?: string; text_sha256?: string }) =>
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
-    tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),
+    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
+    tts: (text: string, language: Lang) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr: text, language })),
     sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
   };
 }

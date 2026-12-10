@@ -24,6 +24,21 @@ class P15Machine(SessionMachine):
         assert ENGINE.replay(shuffled) == self.state
         assert ENGINE.patient_summary(again) == ENGINE.patient_summary(self.state)
 
+    @precondition(lambda self: self.pack is not None)
+    @invariant()
+    def triage_is_language_blind(self) -> None:
+        """Triage, flow and answers depend on ids and codes only: the same log in another session
+        language yields the same clinical state."""
+        for lang in ("en", "ar", "ru"):
+            events = json.loads(json.dumps(self.events))
+            events[0]["language"] = lang
+            other = ENGINE.replay(events)
+            assert other.language == lang
+            for field in ("screen", "triage", "eligible", "active_items", "answers", "skipped", "stop"):
+                assert getattr(other, field) == getattr(self.state, field), (lang, field)
+            assert (other.red or {}).get("script_id") == (self.state.red or {}).get("script_id")
+            assert (other.question or {}).get("item_id") == (self.state.question or {}).get("item_id")
+
     @precondition(lambda self: len(self.events) > 1)
     @invariant()
     def chain_detects_tampering(self) -> None:

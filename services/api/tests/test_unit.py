@@ -282,8 +282,8 @@ def test_to_plain_and_accessors():
             return ["kbb", {"code": "kardiyoloji", "name_tr": "Kardiyoloji"}]
 
     assert departments_list(Reg()) == [
-        {"code": "kbb", "name_tr": "kbb"},
-        {"code": "kardiyoloji", "name_tr": "Kardiyoloji"},
+        {"code": "kardiyoloji", "name_tr": "Kardiyoloji", "names": {"en": None, "ar": None, "ru": None}},
+        {"code": "kbb", "name_tr": "kbb", "names": {"en": None, "ar": None, "ru": None}},
     ]
 
 
@@ -471,3 +471,21 @@ def test_anonymise_folds_turkish_diacritics_and_respects_word_boundaries():
     text = "Alışkanlık yok, kalbim çarpıyor, Ali geldi; canım yanıyor."
     out = anonymise(text, ["Ali", "Can", "Al"])
     assert out == "Alışkanlık yok, kalbim çarpıyor, [AD] geldi; canım yanıyor."
+
+
+def test_departments_sorted_by_turkish_name_with_genel_last() -> None:
+    from onvizit_api.engine_adapter import departments_list
+
+    class Reg:
+        def departments(self):
+            names = {
+                "genel": "Genel", "uroloji": "Üroloji", "goz": "Göz Hastalıkları", "cocuk": "Çocuk Sağlığı",
+                "dis": "Diş Hekimliği", "ic": "İç", "gogus": "Göğüs Hastalıkları", "cerrahi": "Cerrahi",
+                "genel_cerrahi": "Genel Cerrahi",
+            }  # fmt: skip
+            return [{"code": c, "name_tr": n} for c, n in names.items()]
+
+    assert [d["name_tr"] for d in departments_list(Reg())] == [
+        "Cerrahi", "Çocuk Sağlığı", "Diş Hekimliği", "Genel Cerrahi", "Göğüs Hastalıkları",
+        "Göz Hastalıkları", "İç", "Üroloji", "Genel",
+    ]  # fmt: skip

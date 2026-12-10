@@ -1,0 +1,13 @@
+# DRAFT machine translation (ar) of nefroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: nefroloji
+language: ar
+source_sha256: e7018ad955c52ea3da68ee184830d0387472118b0a23148e21b4187426bc4d18
+draft: true
+signoff: null
+department_name: أمراض الكلى
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from . import events as ev
 from .compiler import CompiledPack
 from .frontier import Frontier, FrontierInput, apply_plan, apply_rank, compute_frontier
+from .i18n import LocalizedPack
 from .registry import PackRegistry
 from .summary import build_patient_summary, render_value
 from .triage import TriageResult, evaluate
@@ -140,6 +141,14 @@ class SessionEngine:
         self.registry = registry
 
     # ----------------------------------------------------------------- validation helpers
+    def _localized(self, department: str, language: str) -> LocalizedPack:
+        """Patient texts in the session language; Turkish if that language is not (or no longer)
+        complete. Only text changes: rules and triage never read it."""
+        try:
+            return self.registry.localized(department, language)
+        except KeyError:
+            return self.registry.localized(department, "tr")
+
     def _pack(self, state: EngineState) -> CompiledPack:
         if state.department is None:
             raise ValueError("session has no department yet")
@@ -418,13 +427,16 @@ class SessionEngine:
         item = pack.items[item_id]
         clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify
         text_key = f"clarify:{item_id}" if clarified else f"item:{item_id}:text"
+        loc = self._localized(pack.department_code, acc.language)
+        # Same keys in every language: ``*_tr`` fields carry the session language's text.
         return {
             "item_id": item.id,
             "kind": item.kind,
-            "text_tr": pack.clips[text_key].text_tr,
-            "help_tr": item.help_tr,
-            "options": [{"code": o.code, "text_tr": o.text_tr} for o in item.options],
-            "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": item.unit.text_tr},
+            "language": loc.language,
+            "text_tr": loc.clips[text_key].text,
+            "help_tr": loc.help.get(item.id),
+            "options": [{"code": o.code, "text_tr": loc.options[item.id][o.code]} for o in item.options],
+            "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": loc.units[item.id]},
             "allow_skip": item.allow_skip and not item.red_flag,
             "allow_unknown": item.allow_unknown,
             "tier": item.tier,
@@ -432,7 +444,7 @@ class SessionEngine:
             "min": item.min,
             "max": item.max,
             "clarified": clarified,
-            "clip_sha256": pack.clips[text_key].sha256,
+            "clip_sha256": loc.clips[text_key].sha256,
         }
 
     def _project(self, acc: _Acc, frontier: Frontier | None) -> EngineState:
@@ -452,9 +464,17 @@ class SessionEngine:
             if acc.red is not None:
                 level = "RED"
                 fired = list(dict.fromkeys([acc.red[0], *fired]))
-                clip = pack.clips[f"red:{acc.red[1]}"]
-                red = {"script_id": acc.red[1], "text_tr": clip.text_tr, "clip_sha256": clip.sha256}
+                loc = self._localized(pack.department_code, acc.language)
+                clip = loc.clips[f"red:{acc.red[1]}"]
+                red = {
+                    "script_id": acc.red[1],
+                    "language": loc.language,
+                    "text_tr": clip.text,  # shown and spoken to the patient, session language
+                    "clip_sha256": clip.sha256,
+                    "staff_text_tr": pack.red_scripts[acc.red[1]],  # Turkish, for staff
+                }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
+            loc = self._localized(pack.department_code, acc.language)
             for fid in self._pending(acc):
                 f = acc.facts[fid]
                 item = pack.items[f.item_id]
@@ -462,8 +482,8 @@ class SessionEngine:
                     {
                         "fact_id": fid,
                         "item_id": f.item_id,
-                        "label_tr": item.label_tr,
-                        "value_tr": render_value(item, f.value),
+                        "label_tr": loc.labels[f.item_id],
+                        "value_tr": render_value(item, f.value, loc),
                         "value": f.value,
                         "spans": f.spans,
                         "source_text_ref": "narrative",
@@ -538,7 +558,9 @@ class SessionEngine:
         already = frozenset(state.active_items) | frozenset(state.answers) | frozenset(state.skipped)
         return apply_plan(pack, already, add_items)
 
-    def patient_summary(self, state: EngineState) -> dict[str, Any]:
+    def patient_summary(self, state: EngineState, language: str | None = None) -> dict[str, Any]:
+        """Patient-view summary in ``language`` (default: the session language). Pass ``"tr"`` for
+        the hospital's Turkish record of the same answers."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -547,4 +569,5 @@ class SessionEngine:
             state.skipped,
             set(state.approved_sections),
             state.triage["level"],
+            self._localized(pack.department_code, language or state.language),
         )

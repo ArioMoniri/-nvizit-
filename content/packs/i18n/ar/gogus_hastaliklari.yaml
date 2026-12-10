@@ -1,0 +1,68 @@
+# DRAFT machine translation (ar) of gogus_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gogus_hastaliklari
+language: ar
+source_sha256: b32be9a527fde2ff80bc0081fa656199aed65027e109d4674d24ead9cf1ad8d6
+draft: true
+signoff: null
+department_name: الأمراض الصدرية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+groups:
+  g_exposure: الغبار والمواد في محيطكم
+modules:
+  cough: السعال
+items:
+  breathless_at_rest:
+    label: ضيق شديد في التنفس أثناء الراحة
+    text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
+    clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
+  coughing_blood:
+    label: خروج دم مع السعال
+    text: هل خرج دم من فمكم أثناء السعال؟
+  cough_present:
+    label: السعال
+    text: هل لديكم سعال؟
+  cough_weeks:
+    label: مدة السعال
+    text: منذ كم أسبوعًا لديكم السعال؟
+    unit: أسبوع
+  sputum:
+    label: البلغم
+    text: إذا كان يخرج بلغم عند السعال، فما لونه؟
+    options:
+      none: لا يخرج بلغم
+      clear: أبيض أو بلا لون
+      coloured: أصفر أو أخضر
+  fever:
+    label: الحمّى
+    text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+  exertional_dyspnea:
+    label: ضيق التنفس عند المجهود
+    text: هل يضيق نفسكم عند المشي أو صعود الدرج؟
+  smoking:
+    label: التدخين
+    text: هل تدخنون؟
+    options:
+      current: نعم، أدخن
+      former: كنت أدخن سابقًا
+      never: لم أدخن أبدًا
+  night_sweats:
+    label: التعرّق الليلي
+    text: هل يحدث أن تستيقظوا ليلًا وأنتم غارقون في العرق؟
+  weight_loss:
+    label: فقدان الوزن دون قصد
+    text: هل فقدتم وزنًا في الأشهر القليلة الماضية دون أن تحاولوا ذلك؟
+  exposure:
+    label: الغبار والمواد في محيطكم
+    text: أيٌّ من هذه تتعرضون له كثيرًا في العمل أو في البيت؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      dust: الغبار
+      chemicals: مواد كيميائية
+      animals: طيور أو حيوانات أخرى
+      none: لا شيء مما سبق
+red_scripts:
+  s_red_chest: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

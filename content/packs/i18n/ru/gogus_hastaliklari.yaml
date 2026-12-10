@@ -1,0 +1,68 @@
+# DRAFT machine translation (ru) of gogus_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gogus_hastaliklari
+language: ru
+source_sha256: b32be9a527fde2ff80bc0081fa656199aed65027e109d4674d24ead9cf1ad8d6
+draft: true
+signoff: null
+department_name: Пульмонология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_exposure: Пыль и вещества вокруг Вас
+modules:
+  cough: Кашель
+items:
+  breathless_at_rest:
+    label: Сильная одышка в покое
+    text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
+    clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
+  coughing_blood:
+    label: Кровь при кашле
+    text: Была ли у Вас кровь изо рта при кашле?
+  cough_present:
+    label: Кашель
+    text: Есть ли у Вас кашель?
+  cough_weeks:
+    label: Сколько длится кашель
+    text: Сколько недель у Вас кашель?
+    unit: недель
+  sputum:
+    label: Мокрота
+    text: Если при кашле отходит мокрота, какого она цвета?
+    options:
+      none: Мокрота не отходит
+      clear: Белая или прозрачная
+      coloured: Жёлтая или зелёная
+  fever:
+    label: Температура
+    text: Есть ли у Вас температура, или была ли она в последние дни?
+  exertional_dyspnea:
+    label: Одышка при нагрузке
+    text: Бывает ли у Вас одышка при ходьбе или подъёме по лестнице?
+  smoking:
+    label: Курение
+    text: Вы курите?
+    options:
+      current: Да, курю
+      former: Раньше курил(а)
+      never: Никогда не курил(а)
+  night_sweats:
+    label: Ночная потливость
+    text: Бывает ли, что Вы просыпаетесь ночью весь в поту?
+  weight_loss:
+    label: Потеря веса без причины
+    text: За последние несколько месяцев Вы похудели, не стараясь этого?
+  exposure:
+    label: Пыль и вещества вокруг Вас
+    text: С чем из этого Вы часто сталкиваетесь на работе или дома? Можно выбрать несколько вариантов.
+    options:
+      dust: Пыль
+      chemicals: Химические вещества
+      animals: Птицы или другие животные
+      none: Ничего из этого
+red_scripts:
+  s_red_chest: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

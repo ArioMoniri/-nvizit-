@@ -15,7 +15,8 @@ class StartSession(Strict):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     protocol_no: str = Field(min_length=1, max_length=64)
-    language: Literal["tr"] = "tr"
+    # Patient language; must be offered (GET /booth/languages) or 422 language_unavailable.
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
     booked_department: str | None = Field(default=None, max_length=64)
     mode: Literal["voice", "typed"] = "typed"
 
@@ -23,6 +24,40 @@ class StartSession(Strict):
 class Department(BaseModel):
     code: str | None
     name_tr: str | None
+    # Department name in en/ar/ru (null where no translation is loaded).
+    names: dict[str, str | None] = {}
+
+
+class Language(BaseModel):
+    code: str
+    name: str
+    dir: Literal["ltr", "rtl"]
+    reviewed: bool
+
+
+class Phrases(BaseModel):
+    lang: str
+    phrases: dict[str, str]
+
+
+class InterpretBody(Strict):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class InterpretCandidate(BaseModel):
+    code: str | None = None  # single/multi choice and yes_no ("yes" | "no" | "unknown")
+    value: Any = None  # number, scale or free text
+    label: str  # the value as shown to the patient, in the session language
+    quote: str  # the patient's words that support it
+    confirm_explicitly: bool  # ask "Yani … doğru mu?" with Evet/Hayır
+
+
+class InterpretResult(BaseModel):
+    item_id: str
+    language: str
+    candidates: list[InterpretCandidate]
+    needs_confirmation: Literal[True] = True
+    source: Literal["llm", "rules", "none"]
 
 
 class Progress(BaseModel):
@@ -33,6 +68,7 @@ class Progress(BaseModel):
 
 class SessionState(BaseModel):
     session_id: str
+    language: str = "tr"
     screen: str
     department: Department | None
     booked_department: Department | None
@@ -44,6 +80,7 @@ class SessionState(BaseModel):
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
     consents: list[str] = []
+    staff_call: dict[str, Any] | None = None
 
 
 class SessionCreated(BaseModel):
@@ -92,6 +129,21 @@ class AnswerBody(Strict):
     mode: Literal["voice", "typed"]
     client_ts: str = Field(min_length=1, max_length=64)
     skipped: bool = False
+
+
+class CorrectAnswerBody(Strict):
+    value: Any = None
+    mode: Literal["voice", "typed"]
+    client_ts: str = Field(min_length=1, max_length=64)
+
+
+class StaffCallBody(Strict):
+    reason: Literal["patient_request"]
+
+
+class StaffCallAccepted(BaseModel):
+    status: Literal["accepted"]
+    called_at: str
 
 
 class FinishEarlyBody(Strict):

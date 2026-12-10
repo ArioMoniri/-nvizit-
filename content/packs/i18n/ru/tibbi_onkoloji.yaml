@@ -1,0 +1,24 @@
+# DRAFT machine translation (ru) of tibbi_onkoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: tibbi_onkoloji
+language: ru
+source_sha256: 3c20d824e65fee204333b7de65ce3266ca3c30144e9e8b8b9eb2c0bdc7496fdf
+draft: true
+signoff: null
+department_name: Медицинская онкология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  after_chemo: После химиотерапии
+items:
+  recent_chemotherapy:
+    label: Химиотерапия за последний месяц
+    text: Вы получали химиотерапию за последний месяц?
+  fever_after_chemo:
+    label: Температура или озноб после химиотерапии
+    text: Есть ли у Вас сейчас температура, или Вас знобит?
+red_scripts:
+  s_red_tibbi_onkoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

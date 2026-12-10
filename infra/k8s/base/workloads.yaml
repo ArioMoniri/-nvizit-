@@ -80,6 +80,8 @@ spec:
           value: onvizit-api
         - name: ONVIZIT_PACKS_DIR
           value: /app/content/packs
+        - name: ONVIZIT_PHRASES_DIR
+          value: /app/content/phrases
         - name: OTEL_SERVICE_NAME
           value: api
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
@@ -132,6 +134,8 @@ spec:
           value: onvizit-api
         - name: ONVIZIT_PACKS_DIR
           value: /app/content/packs
+        - name: ONVIZIT_PHRASES_DIR
+          value: /app/content/phrases
         - name: OTEL_SERVICE_NAME
           value: api
         - name: OTEL_EXPORTER_OTLP_ENDPOINT

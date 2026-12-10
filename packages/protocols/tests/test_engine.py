@@ -136,10 +136,13 @@ def test_red_answer_moves_to_red_on_same_turn(engine: SessionEngine, registry: P
     log.answer("cp_rest_20", "yes")
     s = engine.replay(log.events)
     assert s.screen == "red"
+    turkish = registry.pack("test_kardiyo").red_scripts["s_red_cardiac"]
     assert s.red == {
         "script_id": "s_red_cardiac",
-        "text_tr": registry.pack("test_kardiyo").red_scripts["s_red_cardiac"],
+        "language": "tr",
+        "text_tr": turkish,
         "clip_sha256": registry.pack("test_kardiyo").clips["red:s_red_cardiac"].sha256,
+        "staff_text_tr": turkish,
     }
     assert s.triage["level"] == "RED" and "r_cp_rest" in s.triage["rules_fired"]
     assert s.question is None and s.stop

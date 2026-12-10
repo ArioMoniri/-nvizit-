@@ -1,0 +1,68 @@
+# DRAFT machine translation (en) of gogus_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gogus_hastaliklari
+language: en
+source_sha256: b32be9a527fde2ff80bc0081fa656199aed65027e109d4674d24ead9cf1ad8d6
+draft: true
+signoff: null
+department_name: Chest Diseases
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+groups:
+  g_exposure: Dust and substances around you
+modules:
+  cough: Cough
+items:
+  breathless_at_rest:
+    label: Severe breathlessness at rest
+    text: Right now, is it very hard to breathe even while sitting?
+    clarify: Even when you sit completely still, is breathing very hard for you?
+  coughing_blood:
+    label: Coughing up blood
+    text: Have you coughed up blood?
+  cough_present:
+    label: Cough
+    text: Do you have a cough?
+  cough_weeks:
+    label: How long the cough has lasted
+    text: For how many weeks have you had the cough?
+    unit: weeks
+  sputum:
+    label: Phlegm
+    text: If you cough up phlegm, what colour is it?
+    options:
+      none: No phlegm
+      clear: White or clear
+      coloured: Yellow or green
+  fever:
+    label: Fever
+    text: Do you have a fever, or have you had one in the last few days?
+  exertional_dyspnea:
+    label: Breathlessness on effort
+    text: Do you get short of breath when you walk or climb stairs?
+  smoking:
+    label: Smoking
+    text: Do you smoke?
+    options:
+      current: Yes, I smoke
+      former: I used to smoke
+      never: I have never smoked
+  night_sweats:
+    label: Night sweats
+    text: Do you ever wake up at night soaked in sweat?
+  weight_loss:
+    label: Weight loss without trying
+    text: In the last few months, have you lost weight without trying?
+  exposure:
+    label: Dust and substances around you
+    text: Which of these are you often around at work or at home? You can choose more than one.
+    options:
+      dust: Dust
+      chemicals: Chemicals
+      animals: Birds or other animals
+      none: None of these
+red_scripts:
+  s_red_chest: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

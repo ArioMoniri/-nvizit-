@@ -1,0 +1,65 @@
+# DRAFT machine translation (ru) of noroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: noroloji
+language: ru
+source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
+draft: true
+signoff: null
+department_name: Неврология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+groups:
+  g_headache_features: Характер головной боли
+modules:
+  headache: Головная боль
+items:
+  sudden_one_side_weakness:
+    label: Внезапная слабость или онемение с одной стороны
+    text: Была ли у Вас внезапная слабость или онемение с одной стороны лица, руки или ноги?
+    clarify: С одной стороны тела, например в одной руке, у Вас вдруг пропала сила или чувствительность?
+  sudden_speech_difficulty:
+    label: Внезапные трудности с речью
+    text: Было ли так, что Вам вдруг стало трудно говорить или понимать, что Вам говорят?
+  headache_present:
+    label: Головная боль
+    text: У Вас болит голова?
+  worst_headache:
+    label: Внезапная, самая сильная в жизни головная боль
+    text: Эта головная боль началась внезапно и она самая сильная из всех, что у Вас были?
+    clarify: Это головная боль, которая началась внезапно и хуже которой у Вас ещё не было?
+  headache_frequency:
+    label: Как часто болит голова
+    text: Как часто у Вас болит голова?
+    options:
+      first_time: Впервые
+      monthly: Несколько раз в месяц
+      weekly: Несколько раз в неделю
+      daily: Каждый день
+  vision_change:
+    label: Изменение зрения
+    text: Появились ли у Вас недавно нечёткость зрения, двоение или потеря зрения?
+  seizure:
+    label: Судорожный приступ
+    text: Были ли у Вас недавно судороги?
+  dizziness:
+    label: Головокружение
+    text: Бывает ли у Вас головокружение или потеря равновесия?
+  headache_features:
+    label: Характер головной боли
+    text: Что из этого верно для Вашей головной боли? Можно выбрать несколько вариантов.
+    options:
+      throbbing: Пульсирующая боль
+      light: Мне мешает свет
+      nausea: Меня тошнит
+      none: Ничего из этого
+  numbness_tingling:
+    label: Покалывание
+    text: Часто ли у Вас бывает покалывание в руках или ногах?
+  memory_change:
+    label: Забывчивость
+    text: В последнее время Вы замечаете, что стали забывать больше, чем раньше?
+red_scripts:
+  s_red_neuro: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

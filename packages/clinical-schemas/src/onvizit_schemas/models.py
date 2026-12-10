@@ -9,6 +9,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
+    "NOT_ASKED",
     "NOT_ASKED_TR",
     "Evidence",
     "ItemStatus",
@@ -26,6 +27,9 @@ TriageLevel = Literal["GREEN", "YELLOW", "RED"]
 
 #: The only value text an unasked item may show: "not asked", never a negative.
 NOT_ASKED_TR = "Sorulmadı"
+#: The same "not asked" text in every patient language (draft translations: see content/packs/README.md).
+NOT_ASKED = {"tr": NOT_ASKED_TR, "en": "Not asked", "ar": "لم يُطرح هذا السؤال", "ru": "Не спрашивали"}
+_NOT_ASKED_TEXTS = frozenset(NOT_ASKED.values())
 
 
 def canonical_json(obj: Any) -> str:
@@ -53,8 +57,8 @@ class SummaryItem(_Model):
 
     @model_validator(mode="after")
     def _not_asked_is_not_negative(self) -> Self:
-        if self.status == "not_asked" and (self.evidence or self.value_tr != NOT_ASKED_TR):
-            raise ValueError(f"a not_asked item shows '{NOT_ASKED_TR}' and carries no evidence")
+        if self.status == "not_asked" and (self.evidence or self.value_tr not in _NOT_ASKED_TEXTS):
+            raise ValueError("a not_asked item shows the 'not asked' text and carries no evidence")
         return self
 
 

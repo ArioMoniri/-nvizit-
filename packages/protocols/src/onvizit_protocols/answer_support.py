@@ -1,0 +1,427 @@
+"""Does the patient's own text support a proposed answer? Deterministic, any of tr/en/ar/ru.
+
+BLUF: an AI-proposed or keyword-matched value is shown to the patient only if the words they said
+contain evidence for that exact value. A number must appear (digits or words), a choice must appear
+(its option text or a listed synonym), a yes/no must mention the item and, for "no"/"unknown", a
+negation or uncertainty. When in doubt the value is dropped: an unstated item is asked later.
+
+``interpret_answer`` is the no-LLM fallback for free-text answers to one scripted question: it
+returns candidate codes/values with the words that support them. Nothing here sets an answer; the
+patient confirms, and triage runs only on confirmed codes.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from .spoken import int_to_words_tr
+from .spoken_i18n import int_to_words
+
+__all__ = [
+    "Candidate",
+    "ItemTerms",
+    "Support",
+    "fold",
+    "interpret_answer",
+    "item_terms",
+    "supports",
+]
+
+_TR_UPPER = str.maketrans({"I": "ı", "İ": "i"})
+_FOLD = str.maketrans(
+    {
+        "ı": "i",
+        "ё": "е",
+        "أ": "ا",
+        "إ": "ا",
+        "آ": "ا",
+        "ٱ": "ا",
+        "ة": "ه",
+        "ى": "ي",
+        "ـ": None,
+        "’": "'",
+    }
+)
+_ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+
+# Short Turkish endings after a short word ("iki-dir", "gün-dür", "on-dan"), folded.
+_SUFFIXES = frozenset(
+    "dir dur tir tur den dan ten tan de da te ta ye ya e a i u yi yu si su ler lar im in um un m n "
+    "imiz iniz umuz unuz imden indan imde inde umda unda imi ini umu unu ime ine uma una".split()
+)
+_DERIVED = frozenset("li lu lik luk siz suz si su i u".split())
+_STOP = frozenset(
+    (
+        # tr
+        "ve veya ya da de ile bir birkac daha cok once mi mu ne bu su icin gibi olan sonra kadar "
+        "sizin siz hic her en icinde uzerinde "
+        # en
+        "the a an and or of in on at to for with your you do have has did is are was ago more than few "
+        "several earlier before any some it my me i "
+        # ru
+        "и или в на с у вас вы не ещё еще раньше назад несколько чем более по к о от за "
+        # ar
+        "و او في من على عن مع قبل منذ بعض عده لديكم هل ان او ما"
+    ).split()
+)
+_NEGATION = re.compile(
+    r"^(yok|degil|hayir|olmad\w*|olmuyor|hic|asla|no|not|never|none|nope|dont|didnt|doesnt|havent|hasnt|isnt|"
+    r"нет|не|ни|никогда|لا|ليس|ليست|لم|لن|ما)$"
+    r"|^\w{2,}m[ai](d|y|z|yor)\w*$"  # Turkish negative verb: bayıl-ma-dım, ağrı-mı-yor
+)
+_UNCERTAIN = re.compile(
+    r"^(bilmiyorum|bilmem|emin|sanmiyorum|galiba|belki|herhalde|sanirim|unsure|maybe|perhaps|"
+    r"possibly|probably|знаю|наверное|может|возможно|ربما|اعرف|متاكد)$"
+)
+_AFFIRM = re.compile(r"^(evet|var|oldu|oluyor|yes|yeah|yep|да|есть|бывает|نعم|اجل|بلى|يوجد)$")
+
+_WEEK = ("hafta", "week", "недел", "اسبوع", "اسابيع")
+_MONTH = ("ay", "month", "месяц", "شهر", "اشهر")
+_HALF = ("bucuk", "half", "половин", "نصف")
+_YESTERDAY = ("dun", "yesterday", "вчера", "امس")
+
+# Extra words that support an option beyond its own text, by item id and option code (all languages).
+SYNONYMS: Mapping[str, Mapping[str, Sequence[str]]] = {
+    "onset": {
+        "today": (
+            "bu sabah",
+            "bu gece",
+            "az once",
+            "sabahtan beri",
+            "this morning",
+            "tonight",
+            "сегодня",
+            "утром",
+            "اليوم",
+            "هذا الصباح",
+        ),
+        "few_days": ("dun", "dunden", "yesterday", "вчера", "امس", "ايام", "дня", "дней"),
+        "weeks": ("hafta", "week", "недел", "اسبوع"),
+        "months": ("month", "месяц", "شهر", "اشهر", "yil", "year", "год", "سنه"),
+    },
+}
+# Pain words shared by the chest-pain character items (pack ``cp_character``, eval ``chest_pain_character``).
+_PAIN = {
+    "pressure": (
+        "sikisma",
+        "agirlik",
+        "basi",
+        "pressure",
+        "tight",
+        "heavy",
+        "давит",
+        "сжима",
+        "тяжест",
+        "ضغط",
+        "ثقل",
+    ),
+    "stabbing": ("bicak", "saplan", "sharp", "stabbing", "колющ", "острая", "طعن", "وخز"),
+    "burning": ("burning", "жжение", "жжет", "حرقه", "حرقان"),
+}
+SYNONYMS = {
+    **SYNONYMS,
+    "cp_character": _PAIN,
+    "chest_pain_character": {"pressing": _PAIN["pressure"], **_PAIN},
+}
+
+
+def fold(text: str) -> str:
+    """Case-, diacritic- and script-variant-insensitive form: "Başım ağrıyo" → "basim agriyo"."""
+    text = unicodedata.normalize("NFKD", text.translate(_TR_UPPER).translate(_ARABIC_INDIC).lower())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return text.translate(_FOLD)
+
+
+def _tokens(text: str) -> list[str]:
+    out = []
+    for tok in _TOKEN.findall(fold(text)):
+        if len(tok) > 4 and tok.startswith("ال"):
+            tok = tok[2:]
+        out.append(tok)
+    return out
+
+
+def _content(text: str) -> list[str]:
+    return [t for t in _tokens(text) if t not in _STOP and (len(t) >= 2 or t.isdigit())]
+
+
+def _token_match(term: str, word: str) -> bool:
+    if term == word:
+        return True
+    if term.isdigit() or word.isdigit():
+        return False
+    if len(term) <= 3:
+        return word.startswith(term) and word[len(term) :] in _SUFFIXES
+    if len(word) >= 4 and word[:4] == term[:4]:
+        return True
+    if len(word) >= 3 and term.startswith(word) and term[len(word) :] in _DERIVED:
+        return True  # the root of the term: "kan" for "kanlı"
+    # Turkish drops a vowel before a suffix (göğüs → göğsüm, omuz → omzum): same start, same consonants.
+    skeleton = _consonants(term)
+    return (
+        len(skeleton) >= 2
+        and word[:1] == term[:1]
+        and _consonants(word)[: min(3, len(skeleton))] == skeleton[:3]
+    )
+
+
+def _consonants(word: str) -> str:
+    return re.sub(r"[aeiouаеиоуыэюяاوي]", "", word)
+
+
+def _has(term_tokens: Iterable[str], words: Sequence[str]) -> bool:
+    """Every token of the term occurs in ``words``."""
+    toks = list(term_tokens)
+    return bool(toks) and all(any(_token_match(t, w) for w in words) for t in toks)
+
+
+@dataclass(frozen=True)
+class ItemTerms:
+    """What the patient might say about one item, in every available language."""
+
+    item_id: str
+    kind: str
+    labels: tuple[str, ...] = ()
+    options: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    unit: str | None = None
+    red_flag: bool = False
+
+
+@dataclass(frozen=True)
+class Support:
+    # The quote is the whole narrative: keep only with an explicit "Yani … doğru mu?" confirmation.
+    confirm_explicitly: bool = False
+
+
+@dataclass(frozen=True)
+class Candidate:
+    value: Any  # option code, list of codes, number, "yes"/"no"/"unknown" or free text
+    quote: str
+    confirm_explicitly: bool = False
+
+
+_TOP = 200
+
+
+def _numbers_in(words: Sequence[str], top: int = _TOP) -> list[tuple[int, int, int]]:
+    """(start, end, n) for each number said; "otuz sekiz" is 38, not also 8."""
+    found: list[tuple[int, int, int]] = []
+    for n in range(0, top + 1):
+        found += [(a, b, n) for a, b in _number_spans(n, words)]
+    return sorted(f for f in found if not any(o != f and o[0] <= f[0] and f[1] <= o[1] for o in found))
+
+
+def _number_forms(n: int) -> list[list[str]]:
+    forms = [[str(n)]]
+    words = [int_to_words_tr(n)]
+    for lang in ("en", "ru", "ar"):
+        words.append(int_to_words(n, lang))
+    for w in words:
+        toks = [t for t in _tokens(w.replace("-", " ")) if t not in {"and", "و"}]
+        if toks:
+            forms.append(toks)
+    return forms
+
+
+def _number_spans(n: int, words: Sequence[str]) -> list[tuple[int, int]]:
+    spans = []
+    for form in _number_forms(n):
+        size = len(form)
+        for i in range(len(words) - size + 1):
+            pairs = zip(form, words[i : i + size], strict=True)
+            if all(_num_token(f, w, j == size - 1) for j, (f, w) in enumerate(pairs)):
+                spans.append((i, i + size))
+    return spans
+
+
+def _num_token(form: str, word: str, last: bool = True) -> bool:
+    if not last:  # inside a compound ("on yedi"), words carry no suffix: "ondan yedi" is not 17
+        return word == form
+    if form.isdigit():
+        return word == form or (word.startswith(form) and not word[len(form) :][:1].isdigit())
+    if len(form) <= 3:
+        return _token_match(form, word)
+    k = max(3, len(form) - 1)
+    return word[:k] == form[:k]
+
+
+def _supports_number(value: Any, kind: str, unit: str | None, words: Sequence[str]) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    whole = int(value)
+    said = {n for _, _, n in _numbers_in(words)}
+    if kind == "scale":
+        said = _scale_scores(said, words)
+    if value != whole and kind != "number":
+        return False
+    if value != whole and whole in said and any(_has([h], words) for h in _HALF):
+        return True
+    if value == whole and (whole in said or (whole > _TOP and _number_spans(whole, words))):
+        return True
+    if kind == "number" and unit in {"day", "days", "gun"}:
+        if value == 1 and any(_has([y], words) for y in _YESTERDAY):
+            return True
+        half = any(_has([h], words) for h in _HALF)
+        for factor, unit_words in ((7, _WEEK), (30, _MONTH)):
+            count = value / factor
+            said_count = (count == int(count) and int(count) in said) or (
+                count - 0.5 == int(count - 0.5) and int(count) in said and half
+            )
+            if said_count and any(_has([u], words) for u in unit_words):
+                return True
+    return False
+
+
+# "seven out of ten", "ondan yedi", "7/10": the ten is the scale, not the score.
+_OUT_OF_TEN = re.compile(r"(\d+ 10$|^10 \d+|out of ten|ondan|on uzerinden|из десяти|من عشره)")
+
+
+def _scale_scores(said: set[int], words: Sequence[str]) -> set[int]:
+    if 10 in said and len(said) > 1 and _OUT_OF_TEN.search(" ".join(words)):
+        return said - {10}
+    return said
+
+
+def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
+    """Token lists that point at ``code``: the words of its texts not shared with sibling options,
+    plus listed synonyms."""
+    others: set[str] = set()
+    for other, texts in item.options.items():
+        if other != code:
+            for t in texts:
+                others.update(_content(t))
+    terms = []
+    for text in item.options.get(code, ()):
+        toks = _content(text)
+        own = [t for t in toks if t not in others]
+        terms += [[t] for t in own] if own else ([toks] if toks else [])
+    terms += [_content(s) for s in SYNONYMS.get(item.item_id, {}).get(code, ())]
+    return [t for t in terms if t]
+
+
+def _option_supported(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
+    return any(_has(term, words) for term in _option_terms(item, code))
+
+
+def _relevant(item: ItemTerms, words: Sequence[str]) -> bool:
+    for label in item.labels:
+        # Every word of the label: "karnım ağrıyor" is not about "Baş ağrısı".
+        if _has([t for t in _content(label) if len(t) >= 3], words):
+            return True
+    return False
+
+
+def _whole(quote: str, narrative: str | None) -> bool:
+    return narrative is not None and _tokens(quote) == _tokens(narrative)
+
+
+def supports(item: ItemTerms, value: Any, quote: str, narrative: str | None = None) -> Support | None:
+    """``Support`` when the quote holds evidence for ``value``; ``None`` means drop the value."""
+    words = _tokens(quote)
+    if not words:
+        return None
+    if item.kind in {"number", "scale"}:
+        return Support() if _supports_number(value, item.kind, item.unit, words) else None
+    if item.kind == "single_choice":
+        ok = isinstance(value, str) and value in item.options and _option_supported(item, value, words)
+        return Support() if ok else None
+    if item.kind == "multi_choice":
+        codes = value if isinstance(value, list) else [c.strip() for c in str(value).split(",")]
+        ok = bool(codes) and all(c in item.options and _option_supported(item, c, words) for c in codes)
+        return Support() if ok else None
+    if item.kind == "yes_no":
+        return _supports_yes_no(item, value, words, _whole(quote, narrative))
+    # free_text: a short summary of the patient's words; it must share a word with them (or be a
+    # "none" answer to a negated quote).
+    text = _content(str(value))
+    if any(_has([t], words) for t in text if len(t) >= 2):
+        return Support()
+    if text and all(_NEGATION.match(t) for t in text) and any(_NEGATION.match(w) for w in words):
+        return Support()
+    return None
+
+
+def _supports_yes_no(item: ItemTerms, value: Any, words: Sequence[str], whole: bool) -> Support | None:
+    """Drop a whole-narrative quote that never mentions the item; anything short of
+    topic + matching polarity + a focused quote is kept only for an explicit yes/no confirmation."""
+    negated = any(_NEGATION.match(w) for w in words)
+    uncertain = any(_UNCERTAIN.match(w) for w in words)
+    relevant = _relevant(item, words)
+    if value not in {"yes", "no", "unknown"}:
+        return None
+    if whole and not relevant:
+        return None
+    polarity = {"yes": not negated and not uncertain, "no": negated and not uncertain, "unknown": uncertain}
+    return Support(confirm_explicitly=whole or not relevant or not polarity[value])
+
+
+def _quote_of(text: str, start: int, end: int) -> str:
+    """Original words ``start``..``end`` (token indices) of ``text``."""
+    spans = [m.span() for m in _TOKEN.finditer(text)]
+    if not spans or start >= len(spans):
+        return text.strip()
+    return text[spans[start][0] : spans[min(end, len(spans)) - 1][1]]
+
+
+def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
+    """No-LLM reading of a free-text answer to one question: candidates for the patient to confirm."""
+    words = _tokens(text)
+    if not words:
+        return []
+    explicit = item.red_flag
+    if item.kind == "free_text":
+        return [Candidate(text.strip(), text.strip(), explicit)]
+    if item.kind in {"number", "scale"}:
+        top = 10 if item.kind == "scale" else _TOP
+        found = _numbers_in(words)
+        allowed = {n for _, _, n in found}
+        if item.kind == "scale":
+            allowed = _scale_scores(allowed, words)
+        out, seen = [], set()
+        for a, b, n in found:
+            if n > top or n not in allowed:
+                continue
+            if n not in seen:
+                seen.add(n)
+                out.append(Candidate(n, _quote_of(text, a, b), explicit))
+        return out
+    if item.kind in {"single_choice", "multi_choice"}:
+        return [
+            Candidate(code, text.strip(), explicit)
+            for code in item.options
+            if _option_supported(item, code, words)
+        ]
+    if item.kind == "yes_no":
+        if any(_UNCERTAIN.match(w) for w in words):
+            return [Candidate("unknown", text.strip(), True)]
+        if any(_NEGATION.match(w) for w in words):
+            return [Candidate("no", text.strip(), True)]
+        if any(_AFFIRM.match(w) for w in words) or _relevant(item, words):
+            return [Candidate("yes", text.strip(), True)]
+    return []
+
+
+def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:
+    """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
+    item = pack.items[item_id]
+    labels = [item.label_tr]
+    options: dict[str, list[str]] = {o.code: [o.text_tr] for o in item.options or ()}
+    for loc in localized:
+        if item_id in loc.labels:
+            labels.append(loc.labels[item_id])
+        for code, text in (loc.options.get(item_id) or {}).items():
+            options.setdefault(code, []).append(text)
+    unit = item.unit.code if getattr(item, "unit", None) else None
+    return ItemTerms(
+        item_id=item_id,
+        kind=item.kind,
+        labels=tuple(dict.fromkeys(labels)),
+        options={k: tuple(dict.fromkeys(v)) for k, v in options.items()},
+        unit=unit,
+        red_flag=bool(getattr(item, "red_flag", False)),
+    )

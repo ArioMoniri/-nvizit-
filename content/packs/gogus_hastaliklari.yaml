@@ -14,11 +14,11 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  RED: "Lütfen hemen görevliye haber verin."
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 groups:
-  - {id: g_exposure, title_tr: "Maruz kalınan şeyler", multi_select: true}
+  - {id: g_exposure, title_tr: "Ortamdaki toz ve maddeler", multi_select: true}
 modules:
   - {id: cough, title_tr: "Öksürük"}
 items:
@@ -48,7 +48,7 @@ items:
     module: cough
     section: details
     label_tr: "Öksürüğün süresi"
-    text_tr: "Öksürüğünüz kaç haftadır var?"
+    text_tr: "Öksürüğünüz kaç haftadır sürüyor?"
     unit: {code: hafta, text_tr: "hafta"}
     min: 0
     max: 520
@@ -58,23 +58,23 @@ items:
     module: cough
     section: details
     label_tr: "Balgam"
-    text_tr: "Öksürürken çıkan balgamınız ne renk?"
+    text_tr: "Öksürünce balgam çıkıyorsa, rengi nasıl?"
     options:
       - {code: none, text_tr: "Balgam çıkmıyor"}
-      - {code: clear, text_tr: "Beyaz veya renksiz"}
-      - {code: coloured, text_tr: "Sarı veya yeşil"}
+      - {code: clear, text_tr: "Beyaz ya da renksiz"}
+      - {code: coloured, text_tr: "Sarı ya da yeşil"}
   - id: fever
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Ateş"
-    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+    text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
   - id: exertional_dyspnea
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Eforla nefes darlığı"
-    text_tr: "Yürürken veya merdiven çıkarken nefesiniz daralıyor mu?"
+    text_tr: "Yürürken ya da merdiven çıkarken nefesiniz daralıyor mu?"
   - id: smoking
     kind: single_choice
     tier: T1
@@ -90,20 +90,20 @@ items:
     tier: T2
     section: details
     label_tr: "Gece terlemesi"
-    text_tr: "Geceleri çok terleyip uyandığınız oluyor mu?"
+    text_tr: "Geceleri ter içinde uyandığınız oluyor mu?"
   - id: weight_loss
     kind: yes_no
     tier: T2
     section: details
     label_tr: "İstemeden kilo kaybı"
-    text_tr: "Son aylarda istemeden kilo verdiniz mi?"
+    text_tr: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
   - id: exposure
     kind: multi_choice
     tier: T2
     group_id: g_exposure
     section: history
-    label_tr: "Maruz kalınan şeyler"
-    text_tr: "İşinizde veya evinizde bunlardan hangilerine sık maruz kalıyorsunuz? Birden fazla seçebilirsiniz."
+    label_tr: "Ortamdaki toz ve maddeler"
+    text_tr: "İşte ya da evde bunlardan hangileriyle sık sık karşılaşıyorsunuz? Birden fazlasını seçebilirsiniz."
     options:
       - {code: dust, text_tr: "Toz"}
       - {code: chemicals, text_tr: "Kimyasal maddeler"}
@@ -140,4 +140,4 @@ yellow_rules:
         - {item: coughing_blood, eq: "unknown"}
 red_scripts:
   - id: s_red_chest
-    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

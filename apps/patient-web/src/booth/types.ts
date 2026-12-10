@@ -1,12 +1,7 @@
 import type { Api } from "@/lib/api";
 import type { PresenceStore } from "@/components/presence";
+import type { Phrases } from "@/chat/model";
 import type { BoothContext, ConsentScope, Mode, SessionState } from "@/lib/schemas";
-
-export interface Turn {
-  item_id: string;
-  question: string;
-  answer: string;
-}
 
 export interface ScreenProps {
   sessionId: string;
@@ -17,12 +12,12 @@ export interface ScreenProps {
   /** Re-reads SessionState (after calls that do not return one, e.g. /signature). */
   refresh: () => Promise<void>;
   busy: boolean;
-  /** Effective answer mode: always "typed" when voice_recording consent was not granted. */
+  /** Server answer mode: "voice" once the patient has spoken; always "typed" without voice_recording consent. */
   mode: Mode;
   voiceAllowed: boolean;
   consents: ConsentScope[];
-  history: Turn[];
-  pushTurn: (t: Turn) => void;
-  /** Assistant presence of the live-call layout (P4/P5/P6). Screens publish orb state + level. */
+  /** Assistant phrases in the session language (api, else dictionary); null while loading. */
+  phrases: Phrases | null;
+  /** Assistant presence (speaking/listening), read by the idle timer. */
   presence?: PresenceStore;
 }

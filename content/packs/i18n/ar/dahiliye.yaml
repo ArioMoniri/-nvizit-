@@ -1,0 +1,70 @@
+# DRAFT machine translation (ar) of dahiliye.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dahiliye
+language: ar
+source_sha256: 2fa50289b0ac2e0a7d3c839abf76f8688454ecaab3621b4f47036b0448619dbb
+draft: true
+signoff: null
+department_name: الأمراض الباطنية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+groups:
+  g_digestive: شكاوى المعدة والأمعاء
+  g_chronic: حالات صحية سابقة
+modules:
+  fever: الحمّى
+  abdominal: ألم البطن
+items:
+  blood_vomit_stool:
+    label: دم في القيء أو البراز
+    text: هل رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز؟
+    clarify: هل خرج دم عندما تقيأتم، أو رأيتم في المرحاض دمًا أو برازًا أسود تمامًا؟
+  fever_present:
+    label: الحمّى
+    text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+  fever_max:
+    label: أعلى درجة حرارة
+    text: إذا قستم الحرارة، فكم كانت أعلى درجة؟
+    unit: درجة
+  fever_days:
+    label: مدة الحمّى
+    text: منذ كم يومًا لديكم الحمّى؟
+    unit: يوم
+  abdominal_pain:
+    label: ألم البطن
+    text: هل تشعرون بألم في البطن؟
+  abd_sudden_severe:
+    label: ألم بطن مفاجئ وشديد جدًا
+    text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟
+  digestive_symptoms:
+    label: شكاوى المعدة والأمعاء
+    text: أيٌّ من هذه لديكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      nausea: غثيان
+      vomiting: قيء
+      diarrhoea: إسهال
+      constipation: إمساك
+      none: لا شيء مما سبق
+  weight_loss:
+    label: فقدان الوزن دون قصد
+    text: هل فقدتم وزنًا في الأشهر القليلة الماضية دون أن تحاولوا ذلك؟
+  fatigue:
+    label: التعب
+    text: هل تشعرون مؤخرًا بتعب أكثر من المعتاد؟
+  urination_change:
+    label: تغيّر في التبوّل
+    text: هل تشعرون بحرقة عند التبوّل، أو تذهبون إلى الحمّام كثيرًا جدًا؟
+  chronic_conditions:
+    label: حالات صحية سابقة
+    text: أيٌّ من هذه قيل لكم سابقًا إنها لديكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      diabetes: داء السكري
+      hypertension: ارتفاع ضغط الدم
+      kidney: مرض الكلى
+      liver: مرض الكبد
+      none: لا شيء مما سبق
+red_scripts:
+  s_red_internal: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

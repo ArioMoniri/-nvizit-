@@ -14,9 +14,9 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  RED: "Lütfen hemen görevliye haber verin."
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 groups:
   - {id: g_headache_features, title_tr: "Baş ağrısının özellikleri", multi_select: true}
 modules:
@@ -28,14 +28,14 @@ items:
     red_flag: true
     section: warning_signs
     label_tr: "Tek tarafta ani güçsüzlük veya uyuşma"
-    text_tr: "Yüzünüzde, kolunuzda veya bacağınızda tek tarafta aniden güçsüzlük ya da uyuşma oldu mu?"
+    text_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
   - id: sudden_speech_difficulty
     kind: yes_no
     tier: T0
     red_flag: true
     section: warning_signs
     label_tr: "Ani konuşma güçlüğü"
-    text_tr: "Aniden konuşmakta veya size söyleneni anlamakta zorlandınız mı?"
+    text_tr: "Birden konuşmakta ya da size söyleneni anlamakta zorlandığınız oldu mu?"
   - id: headache_present
     kind: yes_no
     tier: T0
@@ -49,14 +49,14 @@ items:
     module: headache
     section: warning_signs
     label_tr: "Hayatının en şiddetli, ani baş ağrısı"
-    text_tr: "Bu baş ağrısı aniden mi başladı ve hayatınızda yaşadığınız en şiddetli baş ağrısı mı?"
+    text_tr: "Bu baş ağrısı birden başladı ve şimdiye kadar yaşadığınız en şiddetli baş ağrısı mı?"
   - id: headache_frequency
     kind: single_choice
     tier: T1
     module: headache
     section: details
     label_tr: "Baş ağrısının sıklığı"
-    text_tr: "Baş ağrınız ne sıklıkla oluyor?"
+    text_tr: "Baş ağrınız ne kadar sık oluyor?"
     options:
       - {code: first_time, text_tr: "İlk kez oluyor"}
       - {code: monthly, text_tr: "Ayda birkaç kez"}
@@ -67,19 +67,19 @@ items:
     tier: T1
     section: complaint
     label_tr: "Görme değişikliği"
-    text_tr: "Görmenizde yeni bir bulanıklık, çift görme veya kayıp oldu mu?"
+    text_tr: "Gözlerinizde yeni başlayan bulanıklık, çift görme ya da görme kaybı oldu mu?"
   - id: seizure
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Nöbet"
-    text_tr: "Yakın zamanda kasılma nöbeti geçirdiniz mi?"
+    text_tr: "Yakın zamanda kasılma nöbeti geçirdiğiniz oldu mu?"
   - id: dizziness
     kind: yes_no
     tier: T1
     section: complaint
     label_tr: "Baş dönmesi"
-    text_tr: "Başınız dönüyor mu veya dengenizi kaybettiğiniz oluyor mu?"
+    text_tr: "Başınız dönüyor mu, ya da dengenizi kaybettiğiniz oluyor mu?"
   - id: headache_features
     kind: multi_choice
     tier: T2
@@ -87,7 +87,7 @@ items:
     group_id: g_headache_features
     section: details
     label_tr: "Baş ağrısının özellikleri"
-    text_tr: "Baş ağrınızla ilgili hangileri doğru? Birden fazla seçebilirsiniz."
+    text_tr: "Baş ağrınız için hangileri doğru? Birden fazlasını seçebilirsiniz."
     options:
       - {code: throbbing, text_tr: "Zonklayarak ağrıyor"}
       - {code: light, text_tr: "Işık beni rahatsız ediyor"}
@@ -98,13 +98,13 @@ items:
     tier: T2
     section: details
     label_tr: "Karıncalanma"
-    text_tr: "Ellerinizde veya ayaklarınızda sık sık karıncalanma oluyor mu?"
+    text_tr: "Ellerinizde ya da ayaklarınızda sık sık karıncalanma oluyor mu?"
   - id: memory_change
     kind: yes_no
     tier: T2
     section: details
     label_tr: "Unutkanlık"
-    text_tr: "Son zamanlarda unutkanlığınız arttı mı?"
+    text_tr: "Son zamanlarda eskisinden daha çok şey unuttuğunuzu fark ettiniz mi?"
 triggers:
   - id: t_headache
     when: {item: headache_present, eq: "yes"}
@@ -140,4 +140,4 @@ yellow_rules:
         - {item: worst_headache, eq: "unknown"}
 red_scripts:
   - id: s_red_neuro
-    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

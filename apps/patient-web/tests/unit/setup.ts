@@ -23,3 +23,16 @@ if (browser && !HTMLDialogElement.prototype.showModal) {
     this.removeAttribute("open");
   };
 }
+
+// The assistant "types" instantly in tests, and nothing is actually played.
+if (browser) {
+  const { chatTiming } = await import("@/chat/timing");
+  chatTiming.typingMs = 0;
+  chatTiming.reducedTypingMs = 0;
+  HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
+    setTimeout(() => this.dispatchEvent(new Event("ended")), 0);
+    return Promise.resolve();
+  };
+  HTMLMediaElement.prototype.pause = function pause() {};
+  Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+}

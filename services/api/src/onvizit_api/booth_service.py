@@ -5,19 +5,23 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import logging
 import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, medlog, research
-from onvizit_api.anonymise import anonymise, fold_tr
+from onvizit_api import audit, consent, eventstore, languages, medlog, research
+from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (
@@ -36,6 +40,7 @@ from onvizit_api.inference import LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
+    ANSWER_CORRECTIONS,
     ANSWERS,
     CONSENT_DENIED,
     FINISH_EARLY,
@@ -48,6 +53,7 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED,
     SESSIONS_STARTED_TOTAL,
     SIGNATURES,
+    STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
@@ -117,6 +123,24 @@ class Loaded:
 
 
 class BoothService:
+    @staticmethod
+    def language_of(loaded: Loaded) -> str:
+        """Session language (set at start, never changes)."""
+        lang = get(loaded.state, "language") or (
+            loaded.events[0].payload.get("language") if loaded.events else None
+        )
+        return str(lang or "tr")
+
+    def clip_url_for(self, sha256: Any, language: str) -> str | None:
+        """Clip URL when the clip is pre-rendered; None tells the booth to use on-demand TTS."""
+        url = clip_url(sha256)
+        if url is None:
+            return None
+        rendered = rendered_clips(self.s.settings.clips_manifest)
+        if rendered is None:
+            return url if language == "tr" else None
+        return url if sha256 in rendered else None
+
     def __init__(self, services: Services) -> None:
         self.s = services
 
@@ -152,6 +176,13 @@ class BoothService:
         if len(get(loaded.state, "rejected_events") or []) > rejected_before:
             logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
             raise conflict("invalid_transition")
+
+    def require_terms_language(self, loaded: Loaded, terms_version: str | None) -> None:
+        """Non-Turkish sessions consent to ``<base>:<lang>`` (the text shown in their language)."""
+        lang = self.language_of(loaded)
+        suffix = (terms_version or "").rpartition(":")[2] if ":" in (terms_version or "") else "tr"
+        if suffix in languages.ORDER and suffix != lang or suffix not in languages.ORDER and lang != "tr":
+            raise invalid("consent_language_mismatch", "Onay metninin dili oturum diliyle uyuşmuyor.")
 
     def require_screen(self, loaded: Loaded, *screens: str) -> None:
         if get(loaded.state, "screen") not in screens:
@@ -337,13 +368,18 @@ class BoothService:
         dept = department_code(state)
         names = {d["code"]: d for d in departments_list(self.s.registry)}
         if get(state, "department_name_tr") and dept:
-            names[dept] = {"code": dept, "name_tr": get(state, "department_name_tr")}
+            names[dept] = {**names.get(dept, {}), "code": dept, "name_tr": get(state, "department_name_tr")}
+        language = self.language_of(loaded)
         booked = loaded.events[0].payload.get("department_booked")
         screen = get(state, "screen") or "consent"
         question = to_plain(get(state, "question"))
-        pending = [await self.render_fact(db, f) for f in to_plain(get(state, "pending_confirmations")) or []]
+        pending = [
+            await self.render_fact(db, f, self.language_of(loaded))
+            for f in to_plain(get(state, "pending_confirmations")) or []
+        ]
         return {
             "session_id": str(loaded.session_id),
+            "language": language,
             "screen": screen,
             "department": names.get(dept, {"code": dept, "name_tr": dept}) if dept else None,
             "booked_department": names.get(booked, {"code": booked, "name_tr": booked}) if booked else None,
@@ -354,20 +390,22 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question) if question else None,
-            "red": self.render_red(to_plain(get(state, "red"))),
+            "question": self.render_question(question, language) if question else None,
+            "red": self.render_red(to_plain(get(state, "red")), language),
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(await consent.current_scopes(db, loaded.session_id)),
+            "staff_call": last_staff_call(loaded),
         }
 
-    @staticmethod
-    def render_question(q: dict[str, Any]) -> dict[str, Any]:
+    def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
+        """Patient texts (``text_tr``, ``help_tr``, options, unit) are in the session language."""
         return {
             "item_id": q.get("item_id"),
+            "language": q.get("language") or language,
             "kind": q.get("kind"),
             "text_tr": q.get("text_tr"),
             "help_tr": q.get("help_tr"),
@@ -376,30 +414,48 @@ class BoothService:
             "allow_skip": bool(q.get("allow_skip", False)),
             "allow_unknown": bool(q.get("allow_unknown", True)),
             "tier": q.get("tier"),
-            "clip_url": q.get("clip_url") or clip_url(q.get("clip_sha256")),
+            "clip_url": q.get("clip_url") or self.clip_url_for(q.get("clip_sha256"), language),
+            "clip_sha256": q.get("clip_sha256"),
             "group_id": q.get("group_id"),
             "min": q.get("min"),
             "max": q.get("max"),
         }
 
-    @staticmethod
-    def render_red(red: dict[str, Any] | None) -> dict[str, Any] | None:
+    def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
+        """``text``/``text_tr``: the RED script in the session language (spoken to the patient);
+        ``staff_text_tr``: the same script in Turkish for staff."""
         if not red:
             return None
+        patient = red.get("text_tr")
         return {
             "script_id": red.get("script_id"),
-            "text_tr": red.get("text_tr"),
-            "clip_url": red.get("clip_url") or clip_url(red.get("clip_sha256")),
+            "language": red.get("language") or language,
+            "text": patient,
+            "text_tr": patient,
+            "staff_text_tr": red.get("staff_text_tr") or patient,
+            "clip_url": red.get("clip_url") or self.clip_url_for(red.get("clip_sha256"), language),
         }
 
-    async def render_fact(self, db: AsyncSession, fact: dict[str, Any]) -> dict[str, Any]:
+    async def render_fact(
+        self, db: AsyncSession, fact: dict[str, Any], language: str = "tr"
+    ) -> dict[str, Any]:
         display: dict[str, Any] = {}
         ref = parse_text_ref(fact.get("display_ref"))
         if ref is not None:
             display = await self.s.vault.get(db, ref)
+        if language != "tr":
+            # The engine renders the fact in the session language; free text shows the patient's words.
+            display = {
+                "confirm_explicitly": display.get("confirm_explicitly", False),
+                "label_tr": fact.get("label_tr") or display.get("label_tr"),
+                "value_tr": display.get("value_original") or fact.get("value_tr") or display.get("value_tr"),
+            }
         return {
             "fact_id": fact.get("fact_id"),
             "item_id": fact.get("item_id"),
+            "confirm_explicitly": bool(
+                display.get("confirm_explicitly", fact.get("confirm_explicitly", False))
+            ),
             "label_tr": display.get("label_tr", fact.get("label_tr")),
             "value_tr": display.get("value_tr", fact.get("value_tr")),
             "value": fact.get("value", {}),
@@ -420,6 +476,13 @@ class BoothService:
         booked_department: str | None,
         mode: str = "typed",
     ) -> tuple[uuid.UUID, datetime, dict[str, Any]]:
+        if language not in languages.enabled(self.s.registry, self.s.settings):
+            raise SafeError(
+                "language_unavailable",
+                "Bu dil şu anda kullanılamıyor.",
+                status_code=422,
+                ids={"language": language},
+            )
         await research.purge_intake(db, self.s.storage)
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
@@ -472,6 +535,7 @@ class BoothService:
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "consent")
+        self.require_terms_language(loaded, terms_version)
         wanted = list(dict.fromkeys(scopes))
         unknown = [s for s in wanted if s not in consent.BOOTH_SCOPES]
         if unknown:
@@ -574,7 +638,9 @@ class BoothService:
         else:
             idents = await self.known_identifiers(db, loaded)
             safe_text = anonymise(text, idents)
-            res = await self.s.inference.extract(session_id, safe_text, dept, specs, idents)
+            res = await self.s.inference.extract(
+                session_id, safe_text, dept, specs, idents, self.language_of(loaded)
+            )
             run_id = str(res.run_id)
             if not res.ok:
                 skipped = "lane_unavailable"
@@ -623,7 +689,19 @@ class BoothService:
                 for s in f.get("spans") or []
                 if isinstance(s, dict) and isinstance(s.get("start"), int) and isinstance(s.get("end"), int)
             ]
-            display = {"label_tr": str(f.get("label_tr") or ""), "value_tr": str(f.get("value_tr") or "")}
+            display: dict[str, Any] = {
+                "label_tr": str(f.get("label_tr") or ""),
+                "value_tr": str(f.get("value_tr") or ""),
+                "confirm_explicitly": bool(f.get("confirm_explicitly", False)),
+            }
+            if f.get("original_language"):
+                # Free text from a non-Turkish narrative: the patient's own words, with the Turkish
+                # machine translation kept alongside and flagged.
+                display |= {
+                    "value_original": str(f.get("value_original") or ""),
+                    "original_language": str(f["original_language"]),
+                    "value_machine_translated": bool(f.get("value_machine_translated", False)),
+                }
             display_ref = text_ref(await self.s.vault.put(db, session_id, "fact_display", display))
             value = f.get("value")
             facts.append(
@@ -774,6 +852,87 @@ class BoothService:
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         return await self.finish(db, loaded, *before)
 
+    async def correct_answer(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        value: Any,
+        mode: str,
+        client_ts: str,
+    ) -> dict[str, Any]:
+        """Replace an answer the patient already confirmed, mid-interview, and re-run the engine.
+        Triage re-evaluates; a RED already raised stays latched until staff acknowledge it."""
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        for e in loaded.events:
+            if (
+                e.type == "summary_edited"
+                and e.payload.get("item_id") == item_id
+                and e.payload.get("client_ts") == client_ts
+            ):
+                return await self.render_state(db, loaded)
+        if mode == "voice":
+            await self.require_scope(db, session_id, consent.VOICE)
+        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red"}:
+            raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        if item_id not in answers:
+            raise conflict("not_answered", "Bu soru henüz yanıtlanmadı.")
+        spec = self.item_spec(loaded, item_id)
+        if isinstance(value, dict):
+            stored = await self.typed_edit_value(db, session_id, spec, value)
+        else:
+            raw = (
+                text_to_value(spec, value)
+                if isinstance(value, str) and spec.get("kind") != "free_text"
+                else value
+            )
+            stored = await self._validate_answer(db, session_id, spec, raw, False)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        # The engine's answer-replacing event; RED stays latched (engine invariant).
+        await self.append(
+            db,
+            loaded,
+            "summary_edited",
+            {"item_id": item_id, "value": stored, "via": "correction", "mode": mode, "client_ts": client_ts},
+        )
+        ANSWER_CORRECTIONS.inc()
+        return await self.finish(db, loaded, *before)
+
+    async def call_staff(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        """The patient asks for a staff member: a non-RED staff alert on the RED path (session state
+        for the booth takeover, the ops safety view, a metric), rate limited per session."""
+        loaded = await self.load_open(db, session_id)
+        previous = last_staff_call(loaded)
+        now = utcnow()
+        if previous is not None:
+            elapsed = (now - datetime.fromisoformat(previous["at"].replace("Z", "+00:00"))).total_seconds()
+            if elapsed < self.s.settings.staff_call_interval_s:
+                STAFF_CALLS.labels(outcome="rate_limited").inc()
+                raise SafeError(
+                    "rate_limited",
+                    "Lütfen biraz bekleyip yeniden deneyin.",
+                    status_code=429,
+                    retryable=True,
+                )
+        event = await eventstore.append(
+            db, session_id, "staff_called", {"reason": reason, "screen": get(loaded.state, "screen")}
+        )
+        loaded.events.append(event)
+        STAFF_CALLS.labels(outcome="raised").inc()
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub="booth",
+            actor_realm="booth",
+            action="staff.called",
+            target_type="session",
+            target_id=str(session_id),
+            details={"reason": reason, "seq": event.seq, "severity": "staff_call"},
+        )
+        return {"status": "accepted", "called_at": iso(event.at)}
+
     async def _validate_answer(
         self, db: AsyncSession, session_id: uuid.UUID, q: dict[str, Any], value: Any, skipped: bool
     ) -> Any:
@@ -803,6 +962,68 @@ class BoothService:
             return await self.s.vault.put_text(db, session_id, "answer_text", value)
         return value
 
+    async def interpret(
+        self, db: AsyncSession, session_id: uuid.UUID, item_id: str, text: str
+    ) -> dict[str, Any]:
+        """Free-text answer → candidate values for the patient to confirm. Records nothing: the
+        confirmed value comes back through ``POST /answers`` and only that reaches triage."""
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        if get(loaded.state, "screen") != "question" or item_id not in {
+            loaded.current_question(),
+            loaded.outstanding_question(),
+        }:
+            raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+        language = self.language_of(loaded)
+        spec = self.item_spec(loaded, item_id)
+        question = to_plain(get(loaded.state, "question")) or {}
+        red_flag = bool(spec.get("red_flag"))
+        candidates: list[dict[str, Any]] = []
+        source = "none"
+        if await self.ai_allowed(db, session_id, "extraction"):
+            idents = await self.known_identifiers(db, loaded)
+            res = await self.s.inference.interpret(
+                session_id, spec, anonymise(text, idents), language, idents
+            )
+            body = res.body or {}
+            if res.ok and not body.get("degraded"):
+                await self.medlog_lane(db, loaded, res, True, f"item:{item_id}")
+                source = "llm"
+                candidates = [c for c in body.get("candidates") or [] if isinstance(c, dict)]
+            elif not res.ok:
+                await self.medlog_lane(db, loaded, res, False, None)
+        if source != "llm" or not candidates:
+            terms = item_terms_of(spec)
+            rules = [
+                {"value": c.value, "quote": c.quote, "confirm_explicitly": c.confirm_explicitly}
+                for c in interpret_answer(terms, text)
+            ]
+            if rules:
+                candidates, source = rules, "rules"
+        out = []
+        for c in candidates[:3]:
+            value = c.get("value")
+            shown = render_value(spec, question, value)
+            if shown is None:
+                continue
+            coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"}
+            out.append(
+                {
+                    "code": value if coded else None,
+                    "value": None if coded else value,
+                    "label": shown,
+                    "quote": str(c.get("quote") or ""),
+                    "confirm_explicitly": bool(c.get("confirm_explicitly")) or red_flag,
+                }
+            )
+        return {
+            "item_id": item_id,
+            "language": language,
+            "candidates": out,
+            "needs_confirmation": True,
+            "source": source if out else "none",
+        }
+
     async def finish_early(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "question")
@@ -816,17 +1037,49 @@ class BoothService:
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
     ) -> dict[str, Any]:
+        """The patient's own read-back summary in the session language (what they read and sign).
+        Every answered item records its source and confirmation (data integrity, inside the hash)."""
         loaded = loaded or await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
-        raw = to_plain(self.s.engine.patient_summary(loaded.state)) or {}
-        raw.pop("document_hash", None)
-        base = await self.s.vault.resolve_refs(db, raw)
+        language = self.language_of(loaded)
+        base = await self._summary_view(db, loaded, language)
+        await self._provenance(db, loaded, base)
         if not base.get("readback_text_tr"):
-            base["readback_text_tr"] = await self._readback_text(db, loaded, base)
-        base.setdefault("sections", [])
-        base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
+            # The summary lane writes Turkish only; other languages read the deterministic text.
+            base["readback_text_tr"] = (
+                await self._readback_text(db, loaded, base)
+                if language == "tr"
+                else deterministic_readback(base)
+            )
+        base["language"] = language
         base["document_hash"] = document_hash(base)
         return base
+
+    async def _summary_view(self, db: AsyncSession, loaded: Loaded, language: str) -> dict[str, Any]:
+        try:
+            raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
+        except TypeError:  # an engine without languages renders Turkish
+            raw = self.s.engine.patient_summary(loaded.state)
+        raw = to_plain(raw) or {}
+        raw.pop("document_hash", None)
+        base = await self.s.vault.resolve_refs(db, raw)
+        base.setdefault("sections", [])
+        base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
+        return base
+
+    async def _provenance(self, db: AsyncSession, loaded: Loaded, summary: dict[str, Any]) -> None:
+        """Where each answered fact came from (``narrative`` or ``answer``) and whether the patient
+        confirmed it; facts still awaiting confirmation are listed by item id. Not a clinician view."""
+        for section in summary.get("sections") or []:
+            for item in section.get("items") or []:
+                if item.get("status") not in {"answered", "unknown"}:
+                    continue
+                evidence = [e for e in item.get("evidence") or [] if isinstance(e, dict)]
+                narrative = any(e.get("kind") in ("narrative_span", "audio_segment") for e in evidence)
+                item["source"] = "narrative" if narrative else "answer"
+                item["confirmed"] = True  # the engine records an answer only after confirmation
+        pending = to_plain(get(loaded.state, "pending_confirmations")) or []
+        summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
 
     async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
         key = document_hash(base)
@@ -925,6 +1178,7 @@ class BoothService:
         digest = sha256_hex(audio)
         key = f"readback/{session_id}/{recording_id}.webm"
         await self.s.storage.put(key, audio, "audio/webm")
+        # The patient reads the readback in the session language; STT ran in that language.
         match = transcript_match(summary.get("readback_text_tr", ""), transcript or "")
         db.add(
             Recording(
@@ -980,6 +1234,7 @@ class BoothService:
                 sha256=sha256_hex(audio),
                 bytes=len(audio),
                 created_at=utcnow(),
+                language=self.language_of(loaded),
             )
         )
         await db.flush()
@@ -1020,10 +1275,14 @@ class BoothService:
         doc_id = uuid7()
         signed_at = utcnow()
         image_hash = sha256_hex(png)
+        language = self.language_of(loaded)
         document = {
-            "schema": "onvizit.signed_document.v1",
+            # v2: records the session language of the read-back the patient read and signed.
+            "schema": "onvizit.signed_document.v2",
             "signed_document_id": str(doc_id),
             "session_id": str(session_id),
+            "language": language,
+            "readback_text": summary.get("readback_text_tr"),
             "document_hash": document_hash,
             "summary": summary,
             "triage": triage_of(loaded.state),
@@ -1117,6 +1376,7 @@ class BoothService:
         if agree:
             if not text_sha256 or not _HEX64.match(text_sha256):
                 raise invalid("consent_text_hash_required")
+            self.require_terms_language(loaded, terms_version)
             code = consent.new_withdrawal_code()
             await consent.record(
                 db,
@@ -1187,13 +1447,23 @@ class BoothService:
         return {"visit_time": None, "location_tr": None}
 
 
-_YES_WORDS = {"evet", "var", "yes", "oldu", "olur"}
-_NO_WORDS = {"hayir", "hayır", "yok", "no", "olmadi", "olmadı"}
-_UNKNOWN_WORDS = {"bilmiyorum", "emin degilim", "emin değilim", "unknown"}
+_YES_WORDS = {"evet", "var", "yes", "oldu", "olur", "yeah", "да", "есть", "نعم", "أجل"}
+_NO_WORDS = {"hayir", "hayır", "yok", "no", "olmadi", "olmadı", "нет", "لا"}
+_UNKNOWN_WORDS = {
+    "bilmiyorum",
+    "emin degilim",
+    "emin değilim",
+    "unknown",
+    "i don't know",
+    "i do not know",
+    "not sure",
+    "не знаю",
+    "لا أعرف",
+}
 
 
 def _fold(text: str) -> str:
-    return " ".join(fold_tr(text).split())
+    return " ".join(fold(text).replace("’", "'").split())
 
 
 def text_to_value(spec: dict[str, Any], text: str) -> Any:
@@ -1210,7 +1480,11 @@ def text_to_value(spec: dict[str, Any], text: str) -> Any:
             return "no"
         return text
     options = {
-        _fold(str(o.get("text_tr") or "")): o.get("code") for o in spec.get("options") or [] if o.get("code")
+        _fold(str(t)): o.get("code")
+        for o in spec.get("options") or []
+        if o.get("code")
+        for t in [o.get("text_tr") or "", *(o.get("texts") or [])]
+        if t
     }
     codes = {str(o.get("code")) for o in spec.get("options") or []}
     if kind == "single_choice":
@@ -1254,8 +1528,77 @@ def document_hash(summary: dict[str, Any]) -> str:
     return hash_obj(basis)
 
 
+@cache
+def rendered_clips(manifest: str) -> frozenset[str] | None:
+    """Clip keys in content/clips/manifest.json; None when no manifest is configured."""
+    if not manifest:
+        return None
+    try:
+        return frozenset(json.loads(Path(manifest).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        logger.warning("clips_manifest_unreadable")
+        return frozenset()
+
+
+def item_terms_of(spec: dict[str, Any]) -> ItemTerms:
+    """Catalogue spec (labels and options in every language) → answer-support terms."""
+    return ItemTerms(
+        item_id=str(spec["item_id"]),
+        kind=str(spec.get("kind") or "free_text"),
+        labels=tuple(t for t in [spec.get("label_tr"), *(spec.get("label_texts") or [])] if t),
+        options={
+            str(o["code"]): tuple(t for t in [o.get("text_tr"), *(o.get("texts") or [])] if t)
+            for o in spec.get("options") or []
+            if o.get("code")
+        },
+        unit=(spec.get("unit") or {}).get("code"),
+        red_flag=bool(spec.get("red_flag")),
+    )
+
+
+_SHOWN_YES_NO = {
+    "tr": {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"},
+    "en": {"yes": "Yes", "no": "No", "unknown": "I don't know"},
+    "ar": {"yes": "نعم", "no": "لا", "unknown": "لا أعرف"},
+    "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
+}
+
+
+def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> str | None:
+    """A candidate value as the patient sees it, in the question's language; None if invalid."""
+    kind = spec.get("kind")
+    lang = str(question.get("language") or "tr")
+    if kind == "yes_no":
+        return _SHOWN_YES_NO.get(lang, _SHOWN_YES_NO["tr"]).get(str(value))
+    if kind in {"single_choice", "multi_choice"}:
+        shown = {
+            str(o.get("code")): str(o.get("text_tr") or o.get("code"))
+            for o in question.get("options") or spec.get("options") or []
+        }
+        codes = value if isinstance(value, list) else [value]
+        if not codes or any(str(c) not in shown for c in codes):
+            return None
+        return ", ".join(shown[str(c)] for c in codes)
+    if kind in {"number", "scale"}:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        unit = question.get("unit") or {}
+        unit_text = unit.get("text_tr") if isinstance(unit, dict) else None
+        number = f"{value:g}"
+        return f"{number} {unit_text}" if unit_text else number
+    return str(value).strip() or None
+
+
 def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
+
+
+def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
+    """The latest patient call for staff: ``{"at", "reason"}`` (None when never called)."""
+    for e in reversed(loaded.events):
+        if e.type == "staff_called":
+            return {"at": iso(e.at), "reason": e.payload.get("reason")}
+    return None
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:
@@ -1278,13 +1621,14 @@ def anonymise_obj(obj: Any, idents: list[str]) -> Any:
     return obj
 
 
-_WORD = re.compile(r"[\wçğıöşüÇĞİÖŞÜ]+")
+_WORD = re.compile(r"[^\W_]+")
 
 
 def transcript_match(expected: str, heard: str) -> float:
-    """Token recall of the read-back text in the STT transcript (0.0 when no transcript is supplied)."""
-    want = [w.casefold() for w in _WORD.findall(expected)]
-    got = {w.casefold() for w in _WORD.findall(heard)}
+    """Token recall of the read-back text in the STT transcript (0.0 when no transcript is supplied).
+    Any script: case, diacritics and Arabic vowel marks are folded first."""
+    want = _WORD.findall(fold(expected))
+    got = set(_WORD.findall(fold(heard)))
     if not want or not got:
         return 0.0
     return round(sum(1 for w in want if w in got) / len(want), 4)

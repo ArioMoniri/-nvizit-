@@ -1,0 +1,22 @@
+# DRAFT machine translation (en) of dermatoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dermatoloji
+language: en
+source_sha256: 527f740367c64a52f12b65c528616a76941f80502fa51b6afa823c34f2ecaa55
+draft: true
+signoff: null
+department_name: Dermatology (Skin)
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  rash_with_mouth_eye_sores:
+    label: Rash with sores in the mouth or eyes
+    text: Along with the rash on your skin, do you have sores or blisters in your mouth, eyes or private parts?
+  sudden_face_swelling:
+    label: Sudden swelling of the face, lips or tongue
+    text: Do you have swelling of your face, lips or tongue that started suddenly?
+red_scripts:
+  s_red_dermatoloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

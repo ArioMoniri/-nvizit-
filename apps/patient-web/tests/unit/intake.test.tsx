@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import type { BoothContext } from "@/lib/schemas";
 import ctx from "../fixtures/context_session.json";
 
 /**
- * Intake recording: with voice_recording consent each spoken utterance (narrative, voice answer) is
- * recorded from the STT microphone stream and uploaded to /recordings/intake, best effort.
+ * The composer's microphone: tap to talk, the live words fill the composer, typing and speaking mix in one
+ * message. With voice_recording consent and research on, each spoken message's audio is uploaded to
+ * /recordings/intake, best effort.
  */
 
-// Raw intake audio is only kept for research, so recording needs research on as well as voice consent.
 const booth = { ...(ctx as BoothContext), features: { research_enabled: true } };
 const noResearch = { ...booth, features: { research_enabled: false } };
 const sid = booth.session_id ?? "";
@@ -45,8 +45,11 @@ class FakeRecorder {
 }
 
 class FakeSocket {
+  static CONNECTING = 0;
   static OPEN = 1;
+  static CLOSED = 3;
   readyState = 0;
+  sent: unknown[] = [];
   binaryType = "";
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -59,7 +62,9 @@ class FakeSocket {
       this.onopen?.();
     });
   }
-  send() {}
+  send(data: unknown) {
+    this.sent.push(data);
+  }
   close() {
     this.readyState = 3;
   }
@@ -102,6 +107,8 @@ afterEach(() => {
 
 type Call = { url: string; method: string; body: unknown };
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
 function mockApi(state: Record<string, unknown>, opts: { intakeStatus?: number; next?: Record<string, unknown> } = {}) {
   const calls: Call[] = [];
   let current = state;
@@ -110,101 +117,182 @@ function mockApi(state: Record<string, unknown>, opts: { intakeStatus?: number; 
     calls.push({ url, method: init?.method ?? "GET", body: init?.body ?? null });
     if (url.endsWith("/recordings/intake")) {
       const status = opts.intakeStatus ?? 201;
-      const body = status === 201 ? { recording_id: "rec-1" } : { error: { code: "consent_required", message_tr: "Onay gerekli.", retryable: false } };
-      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      return json(status === 201 ? { recording_id: "rec-1" } : { error: { code: "consent_required", message_tr: "Onay gerekli.", retryable: false } }, status);
     }
-    if (init?.method === "POST" && opts.next) current = opts.next;
-    return new Response(JSON.stringify(current), { status: 200, headers: { "content-type": "application/json" } });
+    if (url.endsWith("/interpret") || url.includes("/booth/phrases") || url.endsWith("/tts")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+    if (init?.method === "POST" && opts.next && /\/(answers|narrative)$/.test(url)) current = opts.next;
+    return json(current);
   });
   return calls;
 }
 
 const intakePosts = (calls: Call[]) => calls.filter((c) => c.url.endsWith("/recordings/intake"));
+const posted = (calls: Call[], path: string) => calls.filter((c) => c.url.endsWith(path)).map((c) => JSON.parse(c.body as string));
 
 async function narrative(voice: boolean) {
   const s = await stateFixture("narrative");
-  s.mode = voice ? "voice" : "typed";
   s.consents = voice ? ["health_data_processing", "voice_recording"] : ["health_data_processing"];
   return s;
+}
+
+const mic = () => screen.findByRole("button", { name: "Konuşarak cevap ver" });
+const stopMic = () => screen.findByRole("button", { name: "Konuşmayı bitir" });
+const send = () => screen.getByRole("button", { name: "Gönder" });
+
+async function speak(text: string) {
+  await userEvent.click(await mic());
+  await waitFor(() => expect(sockets.at(-1)?.readyState).toBe(1));
+  await stopMic();
+  act(() => sockets.at(-1)!.say(text));
+  await userEvent.click(await stopMic());
 }
 
 describe("intake recording", () => {
   it("records nothing when research is off, even with voice consent", async () => {
     const calls = mockApi(await narrative(true));
     render(<SessionRunner booth={noResearch} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
-    await waitFor(() => expect(sockets).toHaveLength(1));
+    await speak("İki gündür göğsümde ağrı var");
     expect(recorders).toHaveLength(0);
-    sockets[0]!.say("İki gündür göğsümde ağrı var");
-    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
-    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true));
+    await userEvent.click(send());
+    await waitFor(() => expect(posted(calls, "/narrative")).toHaveLength(1));
     expect(intakePosts(calls)).toHaveLength(0);
   });
 
-  it("narrative by voice: records the mic stream and uploads it once the narrative is sent", async () => {
+  it("narrative by voice: records the mic stream and uploads it once the message is sent", async () => {
     const calls = mockApi(await narrative(true));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await userEvent.click(await mic());
     await waitFor(() => expect(sockets).toHaveLength(1));
     expect(recorders).toHaveLength(1);
     expect(recorders[0]!.state).toBe("recording");
-    sockets[0]!.say("İki gündür göğsümde ağrı var");
-    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
-    expect(intakePosts(calls)).toHaveLength(0); // not before the narrative is submitted
+    act(() => sockets[0]!.say("İki gündür göğsümde ağrı var"));
+    await userEvent.click(await stopMic());
+    expect(intakePosts(calls)).toHaveLength(0); // not before the message is sent
     expect(tracks[0]!.stop).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
+    await userEvent.click(send());
     await waitFor(() => expect(intakePosts(calls)).toHaveLength(1));
     const [post] = intakePosts(calls);
     expect(post!.method).toBe("POST");
     expect(post!.body).toBeInstanceOf(Blob);
-    expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true);
+    expect(posted(calls, "/narrative")[0]).toEqual({ text: "İki gündür göğsümde ağrı var", source: "voice", stt_run_id: "run-1" });
   });
 
   it("a failed upload never blocks or shows an error", async () => {
     const calls = mockApi(await narrative(true), { intakeStatus: 403 });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
-    await waitFor(() => expect(sockets).toHaveLength(1));
-    sockets[0]!.say("Başım ağrıyor");
-    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
-    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
+    await speak("Başım ağrıyor");
+    await userEvent.click(send());
     await waitFor(() => expect(intakePosts(calls)).toHaveLength(1));
-    expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true);
+    expect(posted(calls, "/narrative")).toHaveLength(1);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("without voice_recording consent: typed narrative, no recorder, no upload", async () => {
+  it("without voice_recording consent: no microphone, typed narrative, no upload", async () => {
     const calls = mockApi(await narrative(false));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.type(await screen.findByLabelText("Durumunuzu yazın"), "Başım ağrıyor");
-    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "Başım ağrıyor");
+    expect(screen.queryByRole("button", { name: "Konuşarak cevap ver" })).toBeNull();
+    await userEvent.click(send());
+    await waitFor(() => expect(posted(calls, "/narrative")).toEqual([{ text: "Başım ağrıyor", source: "typed", stt_run_id: null }]));
     expect(recorders).toHaveLength(0);
     expect(intakePosts(calls)).toHaveLength(0);
   });
 
-  it("question by voice: a spoken answer is uploaded; a tapped answer with no speech is not", async () => {
+  it("question by voice: a spoken answer is uploaded; a tapped chip is not", async () => {
     const q1 = await stateFixture("question_1");
-    q1.mode = "voice";
     q1.consents = ["health_data_processing", "voice_recording"];
     delete (q1.question as Record<string, unknown>).clip_url;
-    const q2 = await stateFixture("question_3");
-    Object.assign(q2, { mode: "voice", consents: q1.consents });
-    delete (q2.question as Record<string, unknown>).clip_url;
-    const calls = mockApi(q1, { next: q2 });
+    const q3 = await stateFixture("question_3");
+    Object.assign(q3, { consents: q1.consents });
+    const calls = mockApi(q1, { next: q3 });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1, name: /kolunuza/ });
-    await waitFor(() => expect(sockets).toHaveLength(1));
-    sockets[0]!.say("hayır");
-    await userEvent.click(screen.getByRole("button", { name: "Hayır" }));
-    await waitFor(() => expect(intakePosts(calls)).toHaveLength(1));
-
-    await screen.findByRole("heading", { level: 1, name: /hangileri/ });
-    await userEvent.click(screen.getByRole("button", { name: "Atla" }));
-    await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(2));
+    await screen.findByText(/kolunuza, çenenize/, { selector: ".pw-bubble__text" });
+    await speak("hayır");
+    await userEvent.click(send());
+    // Red-flag item: read back first, then the confirmed answer is posted.
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    await waitFor(() => expect(posted(calls, "/answers")).toHaveLength(1));
+    expect(posted(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice" });
     expect(intakePosts(calls)).toHaveLength(1);
-    expect(recorders.length).toBeGreaterThan(1); // it did record, but nothing was spoken
+
+    await screen.findByText(/hangileri/, { selector: ".pw-bubble__text" });
+    await userEvent.click(await screen.findByRole("button", { name: "Bu soruyu geçeyim" }));
+    await waitFor(() => expect(posted(calls, "/answers")).toHaveLength(2));
+    expect(intakePosts(calls)).toHaveLength(1);
+  });
+});
+
+describe("the composer: voice and typing together", () => {
+  it("typed words and dictated words make one message, sent as mixed voice", async () => {
+    const calls = mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "Başım");
+    await speak("iki gündür ağrıyor");
+    const box = screen.getByRole("textbox", { name: "Mesajınız" });
+    expect(box).toHaveValue("Başım iki gündür ağrıyor");
+    expect(screen.getByText("Söylediklerinizi kontrol edin, sonra gönderin.")).toBeInTheDocument();
+    await userEvent.type(box, " ve midem bulanıyor");
+    await userEvent.click(send());
+    await waitFor(() => expect(posted(calls, "/narrative")).toHaveLength(1));
+    expect(posted(calls, "/narrative")[0]).toEqual({ text: "Başım iki gündür ağrıyor ve midem bulanıyor", source: "voice", stt_run_id: "run-1" });
+  });
+
+  it("“Sil” throws the dictated words away", async () => {
+    const calls = mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await speak("yanlış kelimeler");
+    await userEvent.click(screen.getByRole("button", { name: "Sil" }));
+    expect(screen.getByRole("textbox", { name: "Mesajınız" })).toHaveValue("");
+    expect(posted(calls, "/narrative")).toHaveLength(0);
+  });
+
+  it("shows the live words while recording, partial words soft", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await mic());
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0]!.say("Başım"));
+    act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ type: "partial", text: "ağrıyor", words: [], stt_run_id: "r" }) }));
+    const live = await screen.findByRole("textbox", { name: "Mesajınız" });
+    expect(live).toHaveAttribute("aria-readonly", "true");
+    expect(live.querySelector(".is-final")).toHaveTextContent("Başım");
+    expect(live.querySelector(".is-partial")).toHaveTextContent("ağrıyor");
+  });
+
+  it("stop asks the server to commit the last words, and their late final still reaches the text box", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await mic());
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0]!.say("Başım"));
+    await userEvent.click(await stopMic());
+    expect(sockets[0]!.sent).toContainEqual(JSON.stringify({ type: "end" }));
+    act(() => sockets[0]!.say("ağrıyor"));
+    expect(await screen.findByRole("textbox", { name: "Mesajınız" })).toHaveValue("Başım ağrıyor");
+  });
+
+  it("a partial pending at stop is replaced by its late final, not repeated", async () => {
+    mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await mic());
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ type: "partial", text: "Başım ağrıyor", words: [], stt_run_id: "r" }) }));
+    await userEvent.click(await stopMic());
+    act(() => sockets[0]!.say("Başım ağrıyor iki gündür"));
+    expect(await screen.findByRole("textbox", { name: "Mesajınız" })).toHaveValue("Başım ağrıyor iki gündür");
+  });
+
+  it("an STT error ends listening, says so gently, and typing still works", async () => {
+    const calls = mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await mic());
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    await stopMic();
+    act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ type: "error", code: "no_api_key", stt_run_id: "r" }) }));
+    expect(await screen.findByText("Sesinizi şu an yazıya çeviremiyorum. Yazarak devam edebilirsiniz.")).toBeInTheDocument();
     expect(tracks[0]!.stop).toHaveBeenCalled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "Başım ağrıyor");
+    await userEvent.click(send());
+    await waitFor(() => expect(posted(calls, "/narrative")).toHaveLength(1));
   });
 });

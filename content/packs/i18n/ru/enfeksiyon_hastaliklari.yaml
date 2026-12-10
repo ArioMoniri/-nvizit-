@@ -1,0 +1,27 @@
+# DRAFT machine translation (ru) of enfeksiyon_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: enfeksiyon_hastaliklari
+language: ru
+source_sha256: 841e05a19beddbb536a6e8c78fa088a99863d9c7a587ae81603f098ba6967d60
+draft: true
+signoff: null
+department_name: Инфекционные болезни
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  fever_signs: Признаки вместе с температурой
+items:
+  fever_present:
+    label: Температура
+    text: Есть ли у Вас температура, или была ли она в последние дни?
+  fever_stiff_neck:
+    label: Температура с напряжением шеи
+    text: Вместе с температурой есть ли напряжение шеи, так что трудно наклонить голову вперёд?
+  fever_non_fading_rash:
+    label: Температура с багровой сыпью, которая не бледнеет
+    text: Вместе с температурой есть ли багровая сыпь, которая не бледнеет при надавливании?
+red_scripts:
+  s_red_enfeksiyon_hastaliklari: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

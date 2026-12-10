@@ -65,6 +65,7 @@ def build_row(
         "screen": screen,
         "department": department_code(state),
         "booked_department": first.payload.get("booked_department"),
+        "language": first.payload.get("language") or "tr",
         "mode": get(state, "mode"),
         "triage_level": triage["level"],
         "red": bool(get(state, "red")) or triage["level"] == "RED" or bool(previous and previous.red),
@@ -90,6 +91,14 @@ async def get_projection(db: AsyncSession, session_id: uuid.UUID) -> SessionProj
     return (
         await db.execute(select(SessionProjection).where(SessionProjection.session_id == session_id))
     ).scalar_one_or_none()
+
+
+async def session_language(db: AsyncSession, session_id: uuid.UUID) -> str:
+    """The session's patient language; Turkish when unknown."""
+    found = await db.execute(
+        select(SessionProjection.language).where(SessionProjection.session_id == session_id)
+    )
+    return found.scalar_one_or_none() or "tr"
 
 
 async def upsert(db: AsyncSession, row: dict[str, Any]) -> None:

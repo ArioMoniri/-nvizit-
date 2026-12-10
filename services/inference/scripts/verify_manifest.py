@@ -9,6 +9,11 @@ Checks (P11/P12):
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
+
+A missing clip is also only a warning for wording that is awaiting clinical review: texts of packs
+listed under *Pending re-signoff* in SIGNOFF.md (production refuses to serve those packs) and booth
+phrases marked ``review: pending``. Clips are rendered after sign-off; until then the booth uses
+on-demand TTS. Translations (en/ar/ru) are not gated here for the same reason.
 """
 
 from __future__ import annotations
@@ -28,6 +33,34 @@ from onvizit_inference.voice.storage import ClipStore, object_key
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
+def awaiting_review(packs: Path) -> dict[str, set[str]]:
+    """Pack file stems and phrase texts whose wording is pending clinical re-signoff."""
+    from onvizit_protocols.phrases import PhraseFileError, load_phrases
+
+    try:
+        found = load_phrases(UI_PHRASES.parent, "tr").phrases
+    except PhraseFileError:
+        found = ()
+    phrases = {p.text for p in found if p.pending_review}
+    try:
+        from onvizit_protocols import PackRegistry
+        from onvizit_protocols.signoff import read_signoff_record, wording_status
+
+        registry = PackRegistry.load(packs)
+        hashes = {d.code: registry.pack_hash(d.code) for d in registry.departments()}
+    except (ImportError, ValueError, OSError):
+        return {"files": set(), "phrases": phrases}
+    status = wording_status(hashes, read_signoff_record(packs / "SIGNOFF.md"))
+    # A pending pack hash covers every pack file it is built from (its includes).
+    files = {
+        source
+        for code, state in status.items()
+        if state == "pending"
+        for source in getattr(registry.pack(code), "source_pack_ids", (code, "common"))
+    }
+    return {"files": files, "phrases": phrases}
+
+
 async def verify(
     packs: Path,
     manifest_path: Path,
@@ -43,6 +76,7 @@ async def verify(
     problems: list[str] = []
     warnings: list[str] = []
     manifest = load_manifest(manifest_path)
+    awaiting = awaiting_review(packs)
     for text, sources in collect_texts(packs, [UI_PHRASES, *phrase_files]).items():
         normalised = " ".join(spoken(text).split())
         if any(ch.isdigit() for ch in normalised):
@@ -51,7 +85,13 @@ async def verify(
         sha = clip_key(normalised)
         entry = manifest.get(sha)
         if entry is None:
-            (warnings if allow_missing else problems).append(f"{sources[0]}: no clip for {sha[:12]}")
+            pending = text in awaiting["phrases"] or all(
+                src.split(".yaml", 1)[0] in awaiting["files"] for src in sources
+            )
+            note = " (awaiting clinical review)" if pending else ""
+            (warnings if allow_missing or pending else problems).append(
+                f"{sources[0]}: no clip for {sha[:12]}{note}"
+            )
         elif entry.get("voice_id") != voice_id or entry.get("model_id") != model_id:
             (warnings if allow_missing else problems).append(
                 f"{sources[0]}: clip {sha[:12]} has another voice/model"

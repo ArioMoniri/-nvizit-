@@ -1,0 +1,22 @@
+# DRAFT machine translation (ar) of gastroenteroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gastroenteroloji
+language: ar
+source_sha256: e533e4c1a09b4873f53b950d18d8f7fe1fd188236307c0255e16bf29dbfd4f49
+draft: true
+signoff: null
+department_name: أمراض الجهاز الهضمي
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  blood_vomit_stool:
+    label: دم في القيء أو البراز
+    text: هل رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز؟
+  abd_sudden_severe:
+    label: ألم بطن مفاجئ وشديد جدًا
+    text: هل لديكم ألم شديد جدًا في البطن بدأ فجأة؟
+red_scripts:
+  s_red_gastroenteroloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

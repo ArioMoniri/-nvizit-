@@ -9,7 +9,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import boto3
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
@@ -26,6 +26,7 @@ from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.extract import ExtractRequest, extract
+from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
@@ -76,7 +77,9 @@ def caller_allowed(caller: str, allowed: frozenset[str], asserted_role: str) -> 
 
 
 class TtsRequest(BaseModel):
+    # The text in ``language`` (the field name predates other languages).
     text_tr: str = Field(min_length=1, max_length=2000)
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
 
 
 class ActivityRequest(BaseModel):
@@ -151,11 +154,13 @@ def build_services(
             clip_store = S3ClipStore(s3, settings.clip_bucket, settings.clip_prefix)
         else:
             clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+    others = [lang for lang in settings.booth_languages if lang != "tr"]
     clips = ClipService(
         ElevenLabsTts(http, settings.elevenlabs_base_url, settings.elevenlabs_api_key),
         clip_store,
         spoken or resolve_spoken(),
         metrics,
+        {lang: spoken or resolve_spoken(lang) for lang in others},
     )
     relay = SttRelay(
         ws_url=settings.elevenlabs_ws_url,
@@ -265,6 +270,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def plan_ep(req: PlanRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await plan(svc.deps, req), background)
 
+    @app.post("/internal/interpret", dependencies=internal)
+    async def interpret_ep(req: InterpretRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await interpret(svc.deps, req), background)
+
     @app.post("/internal/extract", dependencies=internal)
     async def extract_ep(req: ExtractRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await extract(svc.deps, req), background)
@@ -311,10 +320,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             output_format=settings.tts_output_format,
             seed=settings.tts_seed,
         )
+        if req.language not in settings.booth_languages:
+            return _error(422, "language_unavailable")
         try:
-            sha, _ = await svc.clips.ensure(req.text_tr, voice)
+            sha, _ = await svc.clips.ensure(req.text_tr, voice, req.language)
         except TtsError as exc:
-            status = 422 if exc.code == "numeral_after_normalisation" else 502
+            status = 422 if exc.code in {"numeral_after_normalisation", "language_unavailable"} else 502
             return _error(status, exc.code, retryable=status == 502)
         return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3"})
 
@@ -393,7 +404,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if not caller_allowed(caller, LANE_CALLERS, websocket.headers.get(ACTOR_ROLE_HEADER, "")):
             await websocket.close(code=4403)
             return
-        await svc.relay.serve(websocket, session_id)
+        # STT language follows the session language (?language=, sent by services/api).
+        language = websocket.query_params.get("language") or settings.stt_language
+        if language not in settings.booth_languages:
+            await websocket.close(code=4422)
+            return
+        await svc.relay.serve(websocket, session_id, language)
 
     return app
 

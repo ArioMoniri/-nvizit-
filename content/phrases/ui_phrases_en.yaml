@@ -1,0 +1,63 @@
+# DRAFT machine translation of ui_phrases_tr.yaml. Not reviewed by a native-speaking clinician: do not
+# set signoff until one has. source_sha256 is the hash of the Turkish phrases this was translated from.
+language: en
+draft: true
+signoff: null
+source_sha256: "66c21eddf4b8e16f2aa784d1340c66b6f191c51a8370fc4874fef437154198e5"
+phrases:
+  - id: greeting
+    text: "Hello, welcome."
+  - id: how_it_works
+    text: "I will ask you a few questions about why you came today."
+  - id: voice_or_type
+    text: "You can say your answers or type them. Take your time."
+  - id: narrative_prompt
+    text: "In your own words, could you briefly tell me what brings you here today?"
+  - id: ack_short_1
+    text: "I understand, thank you."
+  - id: ack_short_2
+    text: "Alright, thank you."
+  - id: ack_short_3
+    text: "Okay, I have noted that."
+  - id: transition_questions
+    text: "Now I will ask you a few short questions."
+  - id: clarify
+    text: "Could you tell me a little more?"
+  - id: confirm_prefix
+    text: "So"
+  - id: closing
+    text: "That is all my questions, thank you."
+  - id: summary_intro
+    text: "Now you will see a short summary of what you told me. Please check that it is correct."
+  - id: fatigue_ok
+    text: "It is fine if you are tired. If you like, we can stop here."
+  - id: staff_coming
+    text: "A staff member will come to you shortly. Please wait here."
+  - id: welcome
+    text: "Welcome. We will ask you a few questions before your examination."
+  - id: push_to_talk
+    text: "To speak, press the button and say your answer."
+  - id: not_heard
+    text: "I could not hear you. Could you say it again, please?"
+  - id: confirm_transcript
+    text: "You can see what you said on the screen. If it is correct, please confirm."
+  - id: type_instead
+    text: "If you prefer, you can also type your answer."
+  - id: dont_know
+    text: "If you do not know the answer, you can say I don't know."
+  - id: answers_saved
+    text: "Thank you. We have saved your answers."
+  - id: review_intro
+    text: "Now we will go over your information together."
+  - id: review_check
+    text: "Please check whether this information is correct."
+  - id: read_aloud
+    text: "Please read the summary aloud."
+  - id: sign
+    text: "Please sign on the screen."
+  - id: done
+    text: "You are all done. Please go to the waiting area."
+  - id: fatigue
+    text: "If you are tired, you can take a break or finish."
+  - id: few_more
+    text: "There are a few more important questions."

@@ -3,7 +3,7 @@ dsl_version: 2
 kind: department
 pack_id: dahiliye
 version: "0.1.0"
-department: {code: dahiliye, name_tr: "Dahiliye"}
+department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 includes: [common]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -14,11 +14,11 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
-  RED: "Lütfen hemen görevliye haber verin."
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 groups:
-  - {id: g_digestive, title_tr: "Sindirim şikâyetleri", multi_select: true}
+  - {id: g_digestive, title_tr: "Mide ve bağırsak şikâyetleri", multi_select: true}
   - {id: g_chronic, title_tr: "Önceki sağlık durumları", multi_select: true}
 modules:
   - {id: fever, title_tr: "Ateş"}
@@ -36,14 +36,14 @@ items:
     tier: T0
     section: complaint
     label_tr: "Ateş"
-    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+    text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
   - id: fever_max
     kind: number
     tier: T1
     module: fever
     section: details
     label_tr: "En yüksek ateş"
-    text_tr: "Ölçtüyseniz ateşiniz en fazla kaç derece oldu?"
+    text_tr: "Ölçtüyseniz, ateşiniz en yüksek kaç dereceydi?"
     unit: {code: celsius, text_tr: "derece"}
     min: 34
     max: 43
@@ -53,7 +53,7 @@ items:
     module: fever
     section: details
     label_tr: "Ateşin süresi"
-    text_tr: "Ateşiniz kaç gündür var?"
+    text_tr: "Ateşiniz kaç gündür sürüyor?"
     unit: {code: gun, text_tr: "gün"}
     min: 0
     max: 365
@@ -70,14 +70,14 @@ items:
     module: abdominal
     section: warning_signs
     label_tr: "Ani ve çok şiddetli karın ağrısı"
-    text_tr: "Karın ağrınız aniden başladı ve çok mu şiddetli?"
+    text_tr: "Karın ağrınız birden başladı ve çok mu şiddetli?"
   - id: digestive_symptoms
     kind: multi_choice
     tier: T2
     group_id: g_digestive
     section: details
-    label_tr: "Sindirim şikâyetleri"
-    text_tr: "Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz."
+    label_tr: "Mide ve bağırsak şikâyetleri"
+    text_tr: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
     options:
       - {code: nausea, text_tr: "Bulantı"}
       - {code: vomiting, text_tr: "Kusma"}
@@ -89,26 +89,26 @@ items:
     tier: T2
     section: details
     label_tr: "İstemeden kilo kaybı"
-    text_tr: "Son aylarda istemeden kilo verdiniz mi?"
+    text_tr: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
   - id: fatigue
     kind: yes_no
     tier: T2
     section: details
     label_tr: "Halsizlik"
-    text_tr: "Son zamanlarda kendinizi her zamankinden daha yorgun hissediyor musunuz?"
+    text_tr: "Son zamanlarda kendinizi her zamankinden yorgun hissediyor musunuz?"
   - id: urination_change
     kind: yes_no
     tier: T2
     section: details
     label_tr: "İdrarda değişiklik"
-    text_tr: "İdrara çıkarken yanma veya sık idrara çıkma oluyor mu?"
+    text_tr: "Tuvalete çıkarken yanma oluyor mu, ya da çok sık mı tuvalete gidiyorsunuz?"
   - id: chronic_conditions
     kind: multi_choice
     tier: T1
     group_id: g_chronic
     section: history
     label_tr: "Önceki sağlık durumları"
-    text_tr: "Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz."
+    text_tr: "Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
     options:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
       - {code: hypertension, text_tr: "Yüksek tansiyon"}
@@ -146,4 +146,4 @@ yellow_rules:
         - {item: abd_sudden_severe, eq: "unknown"}
 red_scripts:
   - id: s_red_internal
-    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

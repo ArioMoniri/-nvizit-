@@ -1,0 +1,22 @@
+# DRAFT machine translation (ar) of genel_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel_cerrahi
+language: ar
+source_sha256: a69e90471f1b1389f441fb60a2d7c99b1fcb28785349f293331cce1ec1fd558d
+draft: true
+signoff: null
+department_name: الجراحة العامة
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  severe_pain_rigid_abdomen:
+    label: ألم شديد في البطن مع تصلّبه
+    text: هل لديكم ألم شديد جدًا في البطن، وهل بطنكم صلب كاللوح؟
+  vomiting_blood:
+    label: تقيؤ الدم
+    text: هل تقيأتم دمًا، أو كان القيء داكنًا مثل تفل القهوة؟
+red_scripts:
+  s_red_genel_cerrahi: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

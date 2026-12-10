@@ -1,0 +1,20 @@
+{
+  "department_names": { "kardiyoloji": "Кардиология", "dahiliye": "Терапия", "noroloji": "Неврология" },
+  "questions": {
+    "cp_radiation_arm": { "text_tr": "Отдаёт ли боль в руку, челюсть или спину?" },
+    "med_aspirin_dose": { "text_tr": "Сколько миллиграммов аспирина Вы приняли сегодня?", "help_tr": "Если не принимали, напишите 0.", "unit": { "code": "mg", "text_tr": "мг" } },
+    "assoc_symptoms": {
+      "text_tr": "Что из этого бывает вместе с болью?",
+      "options": [
+        { "code": "sweat", "text_tr": "Потливость" },
+        { "code": "nausea", "text_tr": "Тошнота" },
+        { "code": "palpitation", "text_tr": "Сердцебиение" },
+        { "code": "none", "text_tr": "Ничего из этого" }
+      ]
+    }
+  },
+  "red": {
+    "text": "Ваше состояние может требовать немедленного внимания. Пожалуйста, оставайтесь на месте. Медицинский работник скоро подойдёт к Вам.",
+    "text_tr": "Anlattığınız durum hemen ilgilenilmesi gereken bir durum olabilir. Lütfen yerinizden kalkmayın. Bir sağlık çalışanı birazdan yanınızda olacak."
+  }
+}

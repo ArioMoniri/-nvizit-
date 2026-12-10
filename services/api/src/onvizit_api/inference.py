@@ -163,6 +163,7 @@ class InferenceClient:
         department: str,
         catalogue: list[dict[str, Any]],
         identifiers: list[str],
+        language: str = "tr",
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
         never part of the MEDLOG input hash or any log line."""
@@ -173,6 +174,7 @@ class InferenceClient:
             "catalogue": catalogue,
             "identifiers": [i for i in identifiers if i][:10],
             "ai_processing_cross_border": True,
+            "language": language,
         }
         return await self.call(
             "extraction",
@@ -180,6 +182,31 @@ class InferenceClient:
             body,
             self.lane_timeout_ms,
             {"text_sha256": hash_obj(text), "department": department},
+        )
+
+    async def interpret(
+        self,
+        session_id: uuid.UUID,
+        item: dict[str, Any],
+        text: str,
+        language: str,
+        identifiers: list[str],
+    ) -> LaneResult:
+        """One free-text answer → candidate values (``text`` already anonymised)."""
+        body = {
+            "session_id": str(session_id),
+            "item": item,
+            "text": text,
+            "language": language,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "extraction",
+            "/internal/interpret",
+            body,
+            self.lane_timeout_ms,
+            {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
         )
 
     async def summarise(

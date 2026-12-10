@@ -1,0 +1,22 @@
+# DRAFT machine translation (en) of kalp_damar_cerrahisi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kalp_damar_cerrahisi
+language: en
+source_sha256: a49d23c54da5aabc6a4cc9a88be02bf3669b4a4ee715e11d5a66d43ac65bca16
+draft: true
+signoff: null
+department_name: Cardiovascular Surgery
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  cold_painful_limb:
+    label: Sudden pain with a cold arm or leg
+    text: Do you have sudden pain in an arm or leg, together with coldness, paleness or numbness?
+  tearing_chest_back_pain:
+    label: Sudden tearing pain in the chest or back
+    text: Do you have very strong, tearing pain in your chest or back that started suddenly?
+red_scripts:
+  s_red_kalp_damar_cerrahisi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

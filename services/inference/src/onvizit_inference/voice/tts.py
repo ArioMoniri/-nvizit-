@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import httpx
@@ -67,23 +68,38 @@ class ElevenLabsTts:
 
 
 class ClipService:
-    def __init__(self, tts: ElevenLabsTts, store: ClipStore, spoken: SpokenFn, metrics: Metrics) -> None:
+    def __init__(
+        self,
+        tts: ElevenLabsTts,
+        store: ClipStore,
+        spoken: SpokenFn,
+        metrics: Metrics,
+        spoken_by_language: Mapping[str, SpokenFn] | None = None,
+    ) -> None:
         self.tts = tts
         self.store = store
         self.spoken = spoken
+        self.spoken_by_language = dict(spoken_by_language or {})
         self.metrics = metrics
         self._locks: dict[str, asyncio.Lock] = {}
 
-    def spoken_text(self, text_tr: str) -> str:
-        spoken = normalise_for_hash(self.spoken(text_tr))
+    def spoken_text(self, text_tr: str, language: str = "tr") -> str:
+        fn = self.spoken if language == "tr" else self.spoken_by_language.get(language)
+        if fn is None:
+            raise TtsError("language_unavailable")
+        spoken = normalise_for_hash(fn(text_tr))
         if _DIGIT.search(spoken):
             raise TtsError("numeral_after_normalisation")
         return spoken
 
-    async def ensure(self, text_tr: str, voice: Voice) -> tuple[str, bool]:
-        """Returns (sha256 key, cache_hit). Synthesises and stores on a miss."""
-        spoken = self.spoken_text(text_tr)
-        sha = clip_key(spoken)
+    def key_for(self, text: str, language: str = "tr") -> str:
+        return clip_key(self.spoken_text(text, language), language)
+
+    async def ensure(self, text_tr: str, voice: Voice, language: str = "tr") -> tuple[str, bool]:
+        """Returns (sha256 key, cache_hit). Synthesises and stores on a miss. ``text_tr`` is the text
+        in ``language`` (the field name predates other languages)."""
+        spoken = self.spoken_text(text_tr, language)
+        sha = clip_key(spoken, language)
         lock = self._locks.setdefault(sha, asyncio.Lock())
         async with lock:
             if await self.store.exists(sha):

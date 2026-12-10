@@ -1,0 +1,22 @@
+# DRAFT machine translation (ru) of kulak_burun_bogaz.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kulak_burun_bogaz
+language: ru
+source_sha256: 889399f6538c9b06c39e7e249bba05727b2206244f897e8d405b8ecf8a308009
+draft: true
+signoff: null
+department_name: Оториноларингология (ЛОР)
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  breathing_difficulty_noisy:
+    label: Затруднённое или шумное дыхание
+    text: Вам трудно дышать, или при вдохе слышен свистящий звук?
+  cannot_swallow_saliva:
+    label: Не получается проглотить слюну
+    text: Вам трудно проглотить слюну, или она вытекает изо рта?
+red_scripts:
+  s_red_kulak_burun_bogaz: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

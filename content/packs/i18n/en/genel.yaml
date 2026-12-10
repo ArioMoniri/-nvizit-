@@ -1,0 +1,13 @@
+# DRAFT machine translation (en) of genel.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel
+language: en
+source_sha256: e9f69a4c21711acc5ea4ef92e463d7efbc4e955b025ce6cde752ead6f65e6204
+draft: true
+signoff: null
+department_name: General
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.

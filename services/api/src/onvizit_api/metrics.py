@@ -25,6 +25,8 @@ SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions start
 ANSWERS = Counter("onvizit_api_answers", "Answers recorded", ["mode", "skipped"])
 RED_TRIGGERS = Counter("onvizit_api_red_triggers", "Sessions that moved to the RED screen", ["department"])
 FINISH_EARLY = Counter("onvizit_api_finish_early", "Finish-early requests")
+STAFF_CALLS = Counter("onvizit_api_staff_calls", "Patient calls for a staff member", ["outcome"])
+ANSWER_CORRECTIONS = Counter("onvizit_api_answer_corrections", "Confirmed answers corrected mid-interview")
 INFERENCE_CALLS = Counter("onvizit_api_inference_calls", "Inference lane calls", ["lane", "outcome"])
 INFERENCE_LATENCY = Histogram(
     "onvizit_api_inference_latency_seconds",

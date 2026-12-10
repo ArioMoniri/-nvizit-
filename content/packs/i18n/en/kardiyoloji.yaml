@@ -1,0 +1,85 @@
+# DRAFT machine translation (en) of kardiyoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kardiyoloji
+language: en
+source_sha256: 95ebb1f2148ce33287934ae8636724263593f37656b21e8f28106f4f35cb9321
+draft: true
+signoff: null
+department_name: Cardiology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+groups:
+  g_pain_character: What the pain is like
+  g_heart_history: Earlier health conditions
+modules:
+  chest_pain: Chest pain
+items:
+  chest_pain_present:
+    label: Chest pain
+    text: Do you have pain, pressure or a tight feeling in your chest?
+  cp_rest_20min:
+    label: Chest pain at rest for more than twenty minutes
+    text: Did your chest pain start while you were resting and last more than twenty minutes?
+    help: Think of pain that started while you were sitting or lying down and just would not go away.
+    clarify: Have you had chest pain that started while you were keeping still and lasted more than twenty minutes?
+  cp_sweat_breath:
+    label: Chest pain with sweating or breathlessness
+    text: Along with the chest pain, did you have a cold sweat or shortness of breath?
+  syncope:
+    label: Fainting
+    text: In the last few days, have you fainted or passed out for a short time?
+    clarify: In the last few days, have you suddenly fallen down and lost consciousness?
+  cp_trigger:
+    label: When the pain comes on
+    text: And when does the chest pain usually come on?
+    options:
+      exertion: When walking or climbing stairs
+      rest: When resting
+      both: Both
+      other: At another time
+  palpitations:
+    label: Palpitations
+    text: Do you ever feel your heart beating very fast or unevenly?
+  exertional_dyspnea:
+    label: Breathlessness on effort
+    text: When you walk or climb stairs, do you get out of breath sooner than before?
+  cp_character:
+    label: What the pain is like
+    text: Which of these best describe your pain? You can choose more than one.
+    options:
+      pressure: Pressure or tightness
+      stabbing: Stabbing
+      burning: Burning
+      other: Another feeling
+  cp_radiation:
+    label: Where the pain spreads
+    text: Does the pain spread anywhere else?
+    options:
+      arm: To the arm
+      jaw: To the jaw or neck
+      back: To the back
+      none: It does not spread
+  leg_swelling:
+    label: Swollen legs
+    text: Have you noticed swelling in your ankles or legs?
+  heart_history:
+    label: Earlier health conditions
+    text: Which of these have you been told about before? You can choose more than one.
+    options:
+      hypertension: High blood pressure
+      diabetes: Diabetes
+      heart_attack: Heart attack
+      rhythm: Heart rhythm problem
+      none: None of these
+  smoking:
+    label: Smoking
+    text: Do you smoke?
+    options:
+      current: Yes, I smoke
+      former: I used to smoke
+      never: I have never smoked
+red_scripts:
+  s_red_cardiac: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

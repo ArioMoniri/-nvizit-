@@ -1,0 +1,65 @@
+# DRAFT machine translation (ar) of noroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: noroloji
+language: ar
+source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
+draft: true
+signoff: null
+department_name: طب الأعصاب
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+groups:
+  g_headache_features: طبيعة الصداع
+modules:
+  headache: الصداع
+items:
+  sudden_one_side_weakness:
+    label: ضعف أو خدر مفاجئ في جانب واحد
+    text: هل شعرتم فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق؟
+    clarify: هل فقدتم فجأة القوة أو الإحساس في جانب واحد من الجسم، مثلًا في إحدى الذراعين؟
+  sudden_speech_difficulty:
+    label: صعوبة مفاجئة في الكلام
+    text: هل وجدتم فجأة صعوبة في الكلام أو في فهم ما يُقال لكم؟
+  headache_present:
+    label: الصداع
+    text: هل تشعرون بصداع؟
+  worst_headache:
+    label: صداع مفاجئ هو الأشد في الحياة
+    text: هل بدأ هذا الصداع فجأة، وهل هو أشد صداع مررتم به في حياتكم؟
+    clarify: هل هذا صداع بدأ فجأة وهو الأسوأ الذي مررتم به حتى الآن؟
+  headache_frequency:
+    label: تكرار الصداع
+    text: كم مرة يأتيكم الصداع؟
+    options:
+      first_time: هذه أول مرة
+      monthly: بضع مرات في الشهر
+      weekly: بضع مرات في الأسبوع
+      daily: كل يوم
+  vision_change:
+    label: تغيّر في النظر
+    text: هل حدث لكم مؤخرًا تشوّش في الرؤية أو رؤية مزدوجة أو فقدان للبصر؟
+  seizure:
+    label: نوبة تشنج
+    text: هل أصابتكم مؤخرًا نوبة تشنج؟
+  dizziness:
+    label: الدوخة
+    text: هل تشعرون بدوخة، أو يحدث أن تفقدوا توازنكم؟
+  headache_features:
+    label: طبيعة الصداع
+    text: أيٌّ من هذه ينطبق على صداعكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      throbbing: ألم نابض
+      light: الضوء يزعجني
+      nausea: أشعر بالغثيان
+      none: لا شيء مما سبق
+  numbness_tingling:
+    label: التنميل
+    text: هل تشعرون كثيرًا بتنميل في يديكم أو قدميكم؟
+  memory_change:
+    label: النسيان
+    text: هل لاحظتم مؤخرًا أنكم تنسون الأشياء أكثر من قبل؟
+red_scripts:
+  s_red_neuro: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

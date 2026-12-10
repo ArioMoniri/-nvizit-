@@ -1,0 +1,50 @@
+# Generic questions of the general department (self-harm screening and general complaints).
+# Included by genel, psikiyatri and the departments without department-specific questions yet.
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: common
+pack_id: common_genel
+version: "0.1.0"
+groups:
+  - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
+items:
+  - id: self_harm_thoughts
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Kendine zarar verme düşüncesi"
+    text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüz oldu mu?"
+    help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."
+  - id: fever
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
+  - id: general_symptoms
+    kind: multi_choice
+    tier: T2
+    group_id: g_general_symptoms
+    section: details
+    label_tr: "Genel şikâyetler"
+    text_tr: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: fatigue, text_tr: "Halsizlik"}
+      - {code: weight_change, text_tr: "İstemeden kilo değişikliği"}
+      - {code: sleep, text_tr: "Uyku sorunu"}
+      - {code: appetite, text_tr: "İştah değişikliği"}
+      - {code: none, text_tr: "Hiçbiri"}
+clarify_templates:
+  - item_id: self_harm_thoughts
+    text_tr: "Son zamanlarda canınıza kıymayı veya kendinizi incitmeyi düşündünüz mü?"
+red_rules:
+  - id: r_self_harm_thoughts
+    when: {item: self_harm_thoughts, eq: "yes"}
+    script_id: s_red_self_harm
+yellow_rules:
+  - id: y_self_harm_unknown
+    when: {item: self_harm_thoughts, eq: "unknown"}
+red_scripts:
+  - id: s_red_self_harm
+    text_tr: "Bunu bizimle paylaştığınız için teşekkür ederiz. Lütfen hemen görevliye haber verin. Size yardımcı olacak biri hemen yanınıza gelecek. Yalnız değilsiniz."

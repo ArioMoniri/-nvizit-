@@ -1,0 +1,31 @@
+# DRAFT machine translation (en) of kadin_dogum.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kadin_dogum
+language: en
+source_sha256: 5976b3af9762a93e776a56d907f70480e3051c811bd2ff005b129712ff3a5804
+draft: true
+signoff: null
+department_name: Obstetrics and Gynaecology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  obstetric_warning: Important signs in pregnancy
+items:
+  preg_vaginal_bleeding:
+    label: Vaginal bleeding in pregnancy
+    text: Do you have any bleeding from the vagina right now?
+  preg_severe_abdominal_pain:
+    label: Severe tummy pain in pregnancy
+    text: Do you have very strong pain in your tummy?
+  preg_reduced_movements:
+    label: Baby moving less
+    text: Is your baby moving clearly less than usual?
+    help: If you cannot feel your baby move yet, you can answer I don't know.
+  preg_fluid_leak:
+    label: Fluid leaking in pregnancy
+    text: Is a watery fluid coming from your vagina?
+red_scripts:
+  s_red_kadin_dogum: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

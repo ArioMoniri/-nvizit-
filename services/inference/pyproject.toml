@@ -13,11 +13,11 @@ dependencies = [
   "boto3>=1.35",
   "pyyaml>=6.0",
   "tzdata>=2024.1",
+  # Spoken-form normalisers, booth phrases and the answer-support check (P1, P12).
+  "onvizit-protocols",
 ]
 
 [project.optional-dependencies]
-# The protocols package provides to_spoken_tr; it is a workspace member built concurrently.
-protocols = ["onvizit-protocols"]
 # GEPA prompt optimisation (evals/gepa). Not needed at runtime.
 gepa = ["dspy>=3.0"]
 

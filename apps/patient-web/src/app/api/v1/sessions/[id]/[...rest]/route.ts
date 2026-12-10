@@ -20,16 +20,21 @@ const POST_PATHS = new Set([
   "signature",
   "research",
   "red/acknowledge",
+  "staff-call",
 ]);
+/** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */
+const INTERPRET = /^answers\/[A-Za-z0-9_.-]+\/interpret$/;
+/** A correction of one confirmed answer: `PUT answers/{item_id}`. */
+const CORRECTION = /^answers\/[A-Za-z0-9_.-]+$/;
 /** Calls that also need the signed-in staff member's JWT (`X-Staff-Authorization`). */
 const STAFF_PATHS = new Set(["red/acknowledge"]);
 
 type Ctx = { params: Promise<{ id: string; rest: string[] }> };
 
-async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
+async function handle(req: Request, ctx: Ctx, allowed: (sub: string) => boolean) {
   const { id, rest } = await ctx.params;
   const sub = rest.join("/");
-  if (!allowed.has(sub)) return bffError(404, "not_found", "Bulunamadı.", false);
+  if (!allowed(sub)) return bffError(404, "not_found", "Bulunamadı.", false);
   const booth = await readBooth();
   if (!booth || booth.sid !== id) {
     return bffError(401, "session_expired", "Oturumunuz sona erdi. Lütfen görevliye haber verin.", false);
@@ -47,9 +52,13 @@ async function handle(req: Request, ctx: Ctx, allowed: Set<string>) {
 }
 
 export function GET(req: Request, ctx: Ctx) {
-  return handle(req, ctx, GET_PATHS);
+  return handle(req, ctx, (sub) => GET_PATHS.has(sub));
 }
 
 export function POST(req: Request, ctx: Ctx) {
-  return handle(req, ctx, POST_PATHS);
+  return handle(req, ctx, (sub) => POST_PATHS.has(sub) || INTERPRET.test(sub));
+}
+
+export function PUT(req: Request, ctx: Ctx) {
+  return handle(req, ctx, (sub) => CORRECTION.test(sub));
 }

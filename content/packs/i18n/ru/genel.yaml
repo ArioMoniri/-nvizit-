@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of genel.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel
+language: ru
+source_sha256: e9f69a4c21711acc5ea4ef92e463d7efbc4e955b025ce6cde752ead6f65e6204
+draft: true
+signoff: null
+department_name: Общий приём
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

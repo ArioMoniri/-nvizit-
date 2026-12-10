@@ -1,0 +1,24 @@
+# DRAFT machine translation (ar) of uroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: uroloji
+language: ar
+source_sha256: 1f5a63ac952ad454869e829f4af2178566356458e618b597fd494227695aa9ce
+draft: true
+signoff: null
+department_name: المسالك البولية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  testis: شكاوى الخصية
+items:
+  urinary_retention:
+    label: عدم القدرة على التبول
+    text: هل تحتاجون إلى التبول الآن ولكن لا تستطيعون التبول إطلاقًا؟
+  sudden_testicular_pain:
+    label: ألم مفاجئ في الخصية
+    text: هل لديكم ألم شديد بدأ فجأة في إحدى الخصيتين؟
+red_scripts:
+  s_red_uroloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -69,10 +69,8 @@ async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, infer
     inference.rank_status = 500
     async with client_for(real_app) as client:
         depts = (await client.get("/api/v1/booth/departments")).json()
-        assert {
-            "code": "kardiyoloji",
-            "name_tr": depts[[d["code"] for d in depts].index("kardiyoloji")]["name_tr"],
-        } in depts
+        cardio = depts[[d["code"] for d in depts].index("kardiyoloji")]
+        assert cardio["name_tr"] and cardio["names"]["en"] == "Cardiology"
         sid = await start(client, staff_headers, booked_department="kardiyoloji")
         state = await give_consent(client, sid)
         assert state["screen"] == "department", state

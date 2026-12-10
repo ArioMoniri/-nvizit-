@@ -84,3 +84,28 @@ def test_split_is_deterministic_and_disjoint():
     train, val = a
     assert not train & val and train | val == set(ids)
     assert 0.25 < len(val) / len(ids) < 0.55
+
+
+def test_multilingual_set_covers_every_language_and_the_invented_value_regression():
+    cases = [c for c in load_extraction() if c.id.startswith("ml-")]
+    assert {c.language for c in cases} == {"tr", "en", "ar", "ru"}
+    assert sum("regression_invented" in c.tags for c in cases) >= 5
+    assert all(c.traps for c in cases)
+    assert next(c for c in cases if c.text == "basim agriyo").expected[0].item_id == "main_complaint"
+
+
+def test_gold_facts_are_supported_and_traps_are_not():
+    """The answer-support check keeps every gold fact and drops every trap (no LLM involved)."""
+    from onvizit_protocols.answer_support import supports
+
+    catalogues = load_catalogues()
+    for case in load_extraction():
+        items = {i.item_id: i for i in catalogues[case.department]}
+        for fact in case.expected:
+            item = items[fact.item_id]
+            value = normalise_value(item, fact.value)[0]
+            assert supports(item.terms(), value, fact.quote, case.text) is not None, (case.id, fact.item_id)
+        for trap in case.traps:
+            item = items[trap.item_id]
+            value = normalise_value(item, trap.value)[0]
+            assert supports(item.terms(), value, trap.quote, case.text) is None, (case.id, trap.item_id)

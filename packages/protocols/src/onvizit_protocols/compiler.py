@@ -26,7 +26,7 @@ from .dsl import (
     Trigger,
     YellowRule,
 )
-from .spoken import to_spoken_tr
+from .spoken_i18n import to_spoken
 
 __all__ = [
     "ClipText",
@@ -89,6 +89,8 @@ class CompiledPack:
     red_scripts: Mapping[str, str]
     hash: str
     clips: Mapping[str, ClipText]
+    #: Pack ids this department pack is built from (includes first, then itself).
+    source_pack_ids: tuple[str, ...] = ()
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -103,13 +105,16 @@ class CompiledPack:
         return float(signed.value)
 
 
-def normalise_clip_text(text: str) -> str:
+def normalise_clip_text(text: str, language: str = "tr") -> str:
     """NFC, numerals expanded to words, whitespace collapsed: the text a clip is synthesised from."""
-    return _WS.sub(" ", to_spoken_tr(unicodedata.normalize("NFC", text))).strip()
+    return _WS.sub(" ", to_spoken(unicodedata.normalize("NFC", text), language)).strip()
 
 
-def clip_sha256(spoken: str) -> str:
-    return hashlib.sha256(spoken.encode("utf-8")).hexdigest()
+def clip_sha256(spoken: str, language: str = "tr") -> str:
+    """Clip key. Turkish keys are sha256(spoken) (the signed manifest predates other languages);
+    every other language is domain-separated: sha256("<lang>:" + spoken)."""
+    data = spoken if language == "tr" else f"{language}:{spoken}"
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
 def _clip(text: str) -> ClipText:
@@ -357,5 +362,6 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         red_scripts=script_text,
         hash=_canonical_hash(parts, spec),
         clips=clips,
+        source_pack_ids=tuple(p.pack_id for p in parts),
         _unsigned=_collect_unsigned(spec, parts),
     )

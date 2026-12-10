@@ -1,34 +1,40 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { Button, InlineError, ModeSwitch, Skeleton, usePrefersReducedMotion } from "@onvizit/ui";
+import { Button, InlineError, Skeleton } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
+import { AUTONYMS, dirOf, toLang, type Lang } from "@/i18n";
+import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
 import { resetBooth } from "@/lib/reset";
-import { Shell } from "@/components/Shell";
+import { LanguageSelect, Shell } from "@/components/Shell";
+import { StaffCall } from "@/components/StaffCall";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
-import { beatDelay, CALL_SCREENS, milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
+import { milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
+import { CHAT_SCREENS } from "@/chat/model";
+import { usePhrases } from "@/chat/usePhrases";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText } from "./errors";
-import type { ScreenProps, Turn } from "./types";
+import type { ScreenProps } from "./types";
 
-const loading = () => <Skeleton variant="card" label={tr.common.loading} />;
+/** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
+function Loading() {
+  const { t } = useI18n();
+  return <Skeleton variant="card" label={t.common.loading} />;
+}
+const loading = () => <Loading />;
 
 // Route-level code splitting: each screen is its own chunk, loaded when the server asks for it.
-// The live-call bar ships with the first conversation screen, not with the idle P1 screen.
-const CallBar = dynamic(() => import("@/components/CallBar").then((m) => m.CallBar));
+// The conversation (department → questions) is one page, kept mounted across those screens.
 const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading });
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
-const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {
+const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
+const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
-  department: dynamic(() => import("@/screens/DepartmentScreen"), { loading }),
-  narrative: dynamic(() => import("@/screens/NarrativeScreen"), { loading }),
-  confirm: dynamic(() => import("@/screens/ConfirmScreen"), { loading }),
-  question: dynamic(() => import("@/screens/QuestionScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
   readback: dynamic(() => import("@/screens/ReadbackScreen"), { loading }),
@@ -38,9 +44,6 @@ const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {
 
 /** Mic level (0..1) above which the patient is taken to be speaking, for the idle timer. */
 const SPEECH_LEVEL = 0.08;
-
-/** Screens where the patient answers; the Sesli ⇄ Yazılı switch is shown on these. */
-const PATIENT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "summary", "readback", "research"]);
 
 const SIGNIN_NOTICES: Record<string, string> = {
   failed: tr.signin.failed,
@@ -78,29 +81,34 @@ export function BoothApp() {
 
   if (error) {
     return (
+      <I18nProvider lang="tr">
       <Shell>
         <div className="pw-panel">
           <InlineError title={error} onRetry={() => void loadContext()} retryLabel={tr.common.retry} />
         </div>
       </Shell>
+      </I18nProvider>
     );
   }
-  if (!booth) {
-    return (
-      <Shell>
-        <div className="pw-panel">
-          <Skeleton variant="card" label={tr.common.loading} />
-        </div>
-      </Shell>
-    );
-  }
-  if (booth.session_id) return <SessionRunner booth={booth} sessionId={booth.session_id} />;
-  if (!booth.staff) return <SignInScreen notice={notice} />;
+  if (booth?.session_id) return <SessionRunner booth={booth} sessionId={booth.session_id} />;
+  // Staff screens (P1, P2) are Turkish whatever the patient's language.
   return (
-    <>
-      <IdentityScreen booth={booth} onStarted={(id) => setBooth({ ...booth, staff: null, session_id: id })} />
-      <IdleWarning idle={idle} who="staff" />
-    </>
+    <I18nProvider lang="tr">
+      {!booth ? (
+        <Shell>
+          <div className="pw-panel">
+            <Skeleton variant="card" label={tr.common.loading} />
+          </div>
+        </Shell>
+      ) : !booth.staff ? (
+        <SignInScreen notice={notice} />
+      ) : (
+        <>
+          <IdentityScreen booth={booth} onStarted={(id) => setBooth({ ...booth, staff: null, session_id: id })} />
+          <IdleWarning idle={idle} who="staff" />
+        </>
+      )}
+    </I18nProvider>
   );
 }
 
@@ -110,17 +118,18 @@ export function BoothApp() {
  * yeni hasta" ends it exactly like the timeout does.
  */
 export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "patient" | "staff" }) {
+  const { t } = useI18n();
   const left = idle.secondsLeft ?? 0;
   const staff = who === "staff";
   return (
-    <Dialog open={idle.secondsLeft != null} title={staff ? tr.idle.staffTitle : tr.idle.title} onClose={() => undefined} dismissible={false} role="alertdialog">
-      <p className="pw-lead">{staff ? tr.idle.staffBody(left) : tr.idle.body(left)}</p>
+    <Dialog open={idle.secondsLeft != null} title={staff ? tr.staff.idleTitle : t.idle.title} onClose={() => undefined} dismissible={false} role="alertdialog">
+      <p className="pw-lead">{staff ? tr.staff.idleBody(left) : t.idle.body(left)}</p>
       <div className="pw-actions">
         <Button variant={staff ? "ghost" : "secondary"} size="booth" onClick={() => void resetBooth()}>
-          {staff ? tr.idle.staffLock : tr.idle.notMe}
+          {staff ? tr.staff.idleLock : t.idle.notMe}
         </Button>
         <Button variant="primary" size="booth" onClick={idle.stay}>
-          {staff ? tr.idle.staffStay : tr.idle.stay}
+          {staff ? tr.staff.idleStay : t.idle.stay}
         </Button>
       </div>
     </Dialog>
@@ -129,21 +138,24 @@ export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "pati
 
 /** Renders whatever `SessionState.screen` says. Every answer is a POST; the server decides what comes next. */
 export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessionId: string }) {
+  const [lang, setLang] = useState<Lang>("tr");
+  return (
+    <I18nProvider lang={lang}>
+      <SessionView booth={booth} sessionId={sessionId} onLanguage={setLang} />
+    </I18nProvider>
+  );
+}
+
+/** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
+function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void }) {
+  const { t, lang } = useI18n();
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<Turn[]>([]);
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
   const [presence] = useState(createPresenceStore);
-  const reduced = usePrefersReducedMotion();
-  const reducedRef = useRef(reduced);
-  const screenRef = useRef<Screen | null>(null);
-  useEffect(() => {
-    reducedRef.current = reduced;
-    screenRef.current = state?.screen ?? null;
-  });
   // Section milestones: celebrated once on the forward step that completes a section.
   const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
   if (state && state.screen !== moment.screen) {
@@ -151,12 +163,16 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     setMoment({ screen: state.screen, kind, id: kind ? moment.id + 1 : moment.id });
   }
 
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  });
   const handleError = useCallback((e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
       void resetBooth();
       return;
     }
-    setActError(errorText(e));
+    setActError(errorText(e, tRef.current));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -166,14 +182,14 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
       setLoadError(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) void resetBooth();
-      else setLoadError(errorText(e));
+      else setLoadError(errorText(e, tRef.current));
     }
   }, [sessionId]);
 
   useEffect(() => {
     api.state(sessionId).then(setState, (e: unknown) => {
       if (e instanceof ApiError && e.status === 401) void resetBooth();
-      else setLoadError(errorText(e));
+      else setLoadError(errorText(e, tRef.current));
     });
   }, [sessionId]);
 
@@ -183,15 +199,8 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
         setBusy(true);
         setActError(null);
         try {
-          const started = performance.now();
-          const next = await call(api);
-          // A short "thinking" beat before the next question, only if the network was faster
-          // than that. RED is never delayed.
-          if (next.screen === "question" && screenRef.current && CALL_SCREENS.has(screenRef.current)) {
-            const wait = beatDelay(performance.now() - started, reducedRef.current);
-            if (wait > 0) await new Promise((r) => window.setTimeout(r, wait));
-          }
-          setState(next);
+          // RED replaces the conversation at once: no delay of any kind on the way there.
+          setState(await call(api));
           setGranted(readConsents() ?? []);
           setRetry(null);
           return true;
@@ -215,8 +224,7 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     return [...new Set<ConsentScope>([...server, ...granted.filter((c) => c === "research")])];
   }, [state, granted]);
   const voiceAllowed = consents.includes("voice_recording");
-  const serverMode: Mode = state?.mode ?? "typed";
-  const mode: Mode = voiceAllowed ? serverMode : "typed";
+  const mode: Mode = voiceAllowed ? (state?.mode ?? "typed") : "typed";
 
   // Without voice consent the session must run typed; tell the server once if it thinks otherwise.
   const modeSynced = useRef(false);
@@ -227,6 +235,12 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   }, [state, voiceAllowed, sessionId]);
 
   const screen = state?.screen;
+  // The language is fixed when the session starts (no change-language endpoint).
+  const sessionLang = state ? toLang(state.language) : null;
+  const phrases = usePhrases(sessionLang);
+  useEffect(() => {
+    if (sessionLang) onLanguage(sessionLang);
+  }, [sessionLang, onLanguage]);
   // RED stays until staff acknowledges; it never times out on its own. Done has its own countdown.
   // Speaking, listening or waiting for the server counts as activity, not as idle.
   const busyRef = useRef(busy);
@@ -240,13 +254,11 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   }, [presence]);
   const idle = useIdle(!!state && screen !== "red" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
 
-  const pushTurn = useCallback((t: Turn) => setHistory((h) => [...h, t]), []);
-
   if (loadError && !state) {
     return (
       <Shell>
         <div className="pw-panel">
-          <InlineError title={loadError} onRetry={() => void refresh()} retryLabel={tr.common.retry} />
+          <InlineError title={loadError} onRetry={() => void refresh()} retryLabel={t.common.retry} />
         </div>
       </Shell>
     );
@@ -255,52 +267,47 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     return (
       <Shell>
         <div className="pw-panel">
-          <Skeleton variant="card" label={tr.common.loading} />
+          <Skeleton variant="card" label={t.common.loading} />
         </div>
       </Shell>
     );
   }
 
-  const Current = SCREENS[screen];
-  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, history, pushTurn, presence };
-
-  if (screen === "red") return <Current {...props} />;
-
-  // Voice mode is hidden entirely without voice_recording consent.
-  const right =
-    PATIENT_SCREENS.has(screen) && voiceAllowed ? (
-      <ModeSwitch
-        value={mode === "voice" ? "voice" : "text"}
-        labels={{ voice: tr.mode.voice, text: tr.mode.typed, group: tr.mode.label }}
-        onChange={(m) => {
-          const next: Mode = m === "voice" ? "voice" : "typed";
-          if (next !== mode && !busy) void act((a) => a.mode(sessionId, next));
-        }}
-      />
-    ) : undefined;
-
-  return (
-    <Shell right={right} wash={CALL_SCREENS.has(screen) ? "call" : "calm"} textToggle>
-      <Milestone kind={moment.kind} id={moment.id} />
-      {CALL_SCREENS.has(screen) ? (
-        <div className="pw-call-layout">
-          <CallBar screen={screen} state={state} store={presence} busy={busy} />
-          <div className="pw-screen" data-screen={screen} key={screen}>
-            <Current {...props} />
-          </div>
-        </div>
-      ) : (
-        <div className="pw-screen" data-screen={screen} key={screen}>
-          <Current {...props} />
-        </div>
-      )}
+  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, phrases, presence };
+  const overlays = (
+    <>
       {actError ? (
         // One message, one live region (InlineError is the role="alert").
         <div className="pw-toast">
-          <InlineError title={actError} onRetry={retry ? () => void retry() : undefined} retryLabel={tr.common.retry} />
+          <InlineError title={actError} onRetry={retry ? () => void retry() : undefined} retryLabel={t.common.retry} />
         </div>
       ) : null}
       <IdleWarning idle={idle} />
+    </>
+  );
+
+  // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
+  if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
+  const Current = SCREENS[screen as keyof typeof SCREENS];
+  if (screen === "red") return <Current {...props} />;
+
+  const right = (
+    <>
+      {screen === "consent" ? (
+        // Shown, not changeable: the language was chosen by staff when the session started.
+        <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
+      ) : null}
+      <StaffCall sessionId={sessionId} called={state.staff_call} />
+    </>
+  );
+
+  return (
+    <Shell right={right} textToggle>
+      <Milestone kind={moment.kind} id={moment.id} />
+      <div className="pw-screen" data-screen={screen} key={screen}>
+        <Current {...props} />
+      </div>
+      {overlays}
     </Shell>
   );
 }

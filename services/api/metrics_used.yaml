@@ -45,6 +45,16 @@ metrics:
     help: "Finish-early requests"
     labels: []
     service: api
+  - name: onvizit_api_staff_calls_total
+    type: counter
+    help: "Patient calls for a staff member"
+    labels: [outcome]
+    service: api
+  - name: onvizit_api_answer_corrections_total
+    type: counter
+    help: "Confirmed answers corrected mid-interview"
+    labels: []
+    service: api
   - name: onvizit_api_inference_calls_total
     type: counter
     help: "Inference lane calls"

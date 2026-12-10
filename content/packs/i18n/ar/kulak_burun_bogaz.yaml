@@ -1,0 +1,22 @@
+# DRAFT machine translation (ar) of kulak_burun_bogaz.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kulak_burun_bogaz
+language: ar
+source_sha256: 889399f6538c9b06c39e7e249bba05727b2206244f897e8d405b8ecf8a308009
+draft: true
+signoff: null
+department_name: الأنف والأذن والحنجرة
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  breathing_difficulty_noisy:
+    label: صعوبة في التنفس أو صوت صفير
+    text: هل تجدون صعوبة في التنفس، أو يصدر صوت يشبه الصفير عند الشهيق؟
+  cannot_swallow_saliva:
+    label: عدم القدرة على بلع اللعاب
+    text: هل تجدون صعوبة في بلع لعابكم، أو يسيل من فمكم؟
+red_scripts:
+  s_red_kulak_burun_bogaz: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

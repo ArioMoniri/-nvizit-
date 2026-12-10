@@ -1,0 +1,24 @@
+# DRAFT machine translation (en) of uroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: uroloji
+language: en
+source_sha256: 1f5a63ac952ad454869e829f4af2178566356458e618b597fd494227695aa9ce
+draft: true
+signoff: null
+department_name: Urology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  testis: Testicle complaints
+items:
+  urinary_retention:
+    label: Cannot pass urine
+    text: Right now, do you need to pass urine but cannot pass any at all?
+  sudden_testicular_pain:
+    label: Sudden pain in a testicle
+    text: Do you have strong pain in one of your testicles that started suddenly?
+red_scripts:
+  s_red_uroloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

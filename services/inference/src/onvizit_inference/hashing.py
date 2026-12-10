@@ -32,5 +32,8 @@ def normalise_for_hash(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
-def clip_key(spoken_text: str) -> str:
-    return sha256_text(normalise_for_hash(spoken_text))
+def clip_key(spoken_text: str, language: str = "tr") -> str:
+    """Turkish keys are sha256(spoken) (the signed manifest predates other languages); other languages
+    are domain-separated, sha256("<lang>:" + spoken). Matches onvizit_protocols.clip_sha256."""
+    spoken = normalise_for_hash(spoken_text)
+    return sha256_text(spoken if language == "tr" else f"{language}:{spoken}")

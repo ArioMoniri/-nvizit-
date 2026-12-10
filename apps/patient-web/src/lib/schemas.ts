@@ -4,19 +4,24 @@ import { z } from "zod";
 
 export const Department = z.object({
   code: z.string(),
+  /** Turkish name: staff screens and the fallback for patients. */
   name_tr: z.string(),
+  /** Names in other session languages (`{ en, ar, ru }`); null for a language without a translation. */
+  names: z.record(z.string(), z.string().nullable()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 
-export const QuestionKind = z.enum([
-  "yes_no",
-  "single_choice",
-  "multi_choice",
-  "free_text",
-  "number",
-  "scale",
-]);
+export const QUESTION_KINDS = ["yes_no", "single_choice", "multi_choice", "free_text", "number", "scale", "date", "duration"] as const;
+/**
+ * `date` answers an ISO day ("2026-11-28"); `duration` is an onset ("3 gün önce"), answered through
+ * interpret. A kind this booth does not know yet is asked as free text rather than breaking the session.
+ */
+export const QuestionKind = z.enum(QUESTION_KINDS).catch("free_text");
 export type QuestionKind = z.infer<typeof QuestionKind>;
+
+/** Typical answers the pack suggests; without `value` the label is read through interpret, like spoken words. */
+export const QuestionExample = z.object({ label: z.string(), value: z.unknown().optional() });
+export type QuestionExample = z.infer<typeof QuestionExample>;
 
 export const Question = z.object({
   item_id: z.string(),
@@ -29,12 +34,58 @@ export const Question = z.object({
   allow_unknown: z.boolean().default(true),
   tier: z.enum(["T0", "T1", "T2"]),
   clip_url: z.string().nullable().optional().default(null),
+  /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
+  clip_sha256: z.string().nullable().optional(),
+  /** Language of the patient texts (the session language). */
+  language: z.string().optional(),
   group_id: z.string().nullable().optional().default(null),
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),
+  /** Red-flag item (newer api); older ones mark red flags as tier T0. See `isRedFlag`. */
+  red_flag: z.boolean().optional(),
+  examples: z.array(QuestionExample).optional(),
+  /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
+  widget: z.string().optional(),
 });
 export type Question = z.infer<typeof Question>;
+
+/** Red-flag items always get an explicit confirmation step, whatever the input. */
+export function isRedFlag(q: Pick<Question, "tier" | "red_flag">): boolean {
+  return q.red_flag ?? q.tier === "T0";
+}
+
+/** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
+export const InterpretCandidate = z
+  .object({
+    code: z.string().nullable().optional(),
+    value: z.unknown().optional(),
+    label: z.string(),
+    quote: z.string().optional(),
+    /** Ask an explicit yes/no before using it (always true for red-flag items). */
+    confirm_explicitly: z.boolean().optional(),
+  })
+  .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
+export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
+export const Interpretation = z.object({
+  item_id: z.string().optional(),
+  language: z.string().optional(),
+  /** Candidates the booth cannot use (no code or value) are dropped, not fatal. */
+  candidates: z
+    .array(z.unknown())
+    .default([])
+    .transform((list) => list.flatMap((c) => {
+      const r = InterpretCandidate.safeParse(c);
+      return r.success ? [r.data] : [];
+    })),
+  source: z.string().optional(),
+  needs_confirmation: z.boolean().default(true),
+});
+export type Interpretation = z.infer<typeof Interpretation>;
+
+/** `GET /booth/phrases?lang=xx`: fixed assistant phrases in the session language. */
+export const PhraseList = z.object({ lang: z.string(), phrases: z.record(z.string(), z.string()) });
+export type PhraseList = z.infer<typeof PhraseList>;
 
 export const Span = z.object({ start: z.number().int(), end: z.number().int() });
 export type Span = z.infer<typeof Span>;
@@ -67,12 +118,28 @@ export type Screen = z.infer<typeof Screen>;
 export const Mode = z.enum(["voice", "typed"]);
 export type Mode = z.infer<typeof Mode>;
 
-export const RedScript = z.object({
-  script_id: z.string(),
-  text_tr: z.string(),
-  clip_url: z.string().nullable().optional().default(null),
-});
+/**
+ * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
+ * session language (`text`, or `text_tr` like every other patient field) plus a Turkish copy for staff
+ * (`text_tr` beside `text`, or `staff_text_tr`). See `redTexts`.
+ */
+export const RedScript = z
+  .object({
+    script_id: z.string(),
+    text: z.string().optional(),
+    text_tr: z.string().optional(),
+    staff_text_tr: z.string().optional(),
+    language: z.string().optional(),
+    clip_url: z.string().nullable().optional().default(null),
+  })
+  .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
+
+/** The patient's latest "Görevli çağır" (`POST /staff-call`); shown as "called" in the header. */
+export const StaffCallInfo = z.object({ at: z.string(), reason: z.string() });
+export type StaffCallInfo = z.infer<typeof StaffCallInfo>;
+export const StaffCallAccepted = z.object({ status: z.literal("accepted"), called_at: z.string() });
+export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
 
 export const SessionState = z.object({
   session_id: z.string(),
@@ -86,12 +153,15 @@ export const SessionState = z.object({
   }),
   time_left_s: z.number().nullable().optional().default(null),
   mode: Mode,
+  /** Session language (BCP 47 primary tag); absent on an older api, which is Turkish only. */
+  language: z.string().optional().default("tr"),
   question: Question.nullable().optional().default(null),
   red: RedScript.nullable().optional().default(null),
   pending_confirmations: z.array(ExtractedFact).default([]),
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
+  staff_call: StaffCallInfo.nullable().optional().default(null),
 });
 export type SessionState = z.infer<typeof SessionState>;
 
@@ -111,6 +181,9 @@ export const SummaryItem = z.object({
   value_tr: z.string(),
   status: SummaryItemStatus,
   evidence: z.array(z.object({ kind: z.string(), ref: z.string() })).default([]),
+  /** Where the answer came from (answered and unknown items). */
+  source: z.enum(["narrative", "answer"]).optional(),
+  confirmed: z.boolean().optional(),
 });
 export type SummaryItem = z.infer<typeof SummaryItem>;
 
@@ -130,6 +203,9 @@ export const PatientSummary = z.object({
   sections: z.array(SummarySection),
   readback_text_tr: z.string(),
   triage: z.object({ level: TriageLevel, patient_text_tr: z.string() }),
+  language: z.string().optional(),
+  /** Facts still awaiting the patient's confirmation. */
+  unconfirmed: z.array(z.string()).default([]),
   document_hash: z.string(),
 });
 export type PatientSummary = z.infer<typeof PatientSummary>;
@@ -175,9 +251,22 @@ export const ApiErrorBody = z.object({
   error: z.object({
     code: z.string(),
     message_tr: z.string(),
+    /** Patient text in the session language (non-Turkish sessions, patient routes). */
+    message: z.string().optional(),
+    language: z.string().optional(),
     retryable: z.boolean(),
   }),
 });
+
+/** `GET /booth/languages`: enabled session languages, in order; `name` is the language's own name. */
+export const LanguageInfo = z.object({
+  code: z.string(),
+  name: z.string(),
+  dir: z.enum(["ltr", "rtl"]).default("ltr"),
+  reviewed: z.boolean().default(true),
+});
+export type LanguageInfo = z.infer<typeof LanguageInfo>;
+export const LanguageList = z.array(LanguageInfo);
 
 /** BFF-only: who is at the booth right now. Not part of services/api. */
 export const BoothContext = z.object({

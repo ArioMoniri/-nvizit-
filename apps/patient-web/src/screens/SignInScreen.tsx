@@ -1,7 +1,7 @@
 "use client";
 import { VoiceOrb } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
-import { LanguageSelect, Shell } from "@/components/Shell";
+import { Shell } from "@/components/Shell";
 
 const HIGHLIGHT = "kısa bir ön görüşme";
 
@@ -10,7 +10,7 @@ export default function SignInScreen({ notice }: { notice: string | null }) {
   const [before, after] = tr.signin.body.split(HIGHLIGHT);
   const steps = [tr.welcome.step1, tr.welcome.step2, tr.welcome.step3];
   return (
-    <Shell right={<LanguageSelect />} wash="ambient">
+    <Shell wash="ambient">
       <section className="pw-welcome" aria-labelledby="welcome-title">
         <div className="pw-welcome__orb" aria-hidden="true">
           <VoiceOrb size={280} state="idle" showLabel={false} />

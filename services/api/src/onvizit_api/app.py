@@ -12,7 +12,7 @@ import httpx
 from fastapi import FastAPI
 from onvizit_obs import health_router, install_exception_handlers, install_http_metrics, setup_telemetry
 
-from onvizit_api import __version__
+from onvizit_api import __version__, errors_i18n
 from onvizit_api.auth import TokenValidator
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
@@ -66,7 +66,10 @@ def build_storage(settings: Settings) -> ObjectStorage:
 def build_protocol_engine(settings: Settings) -> tuple[EngineFacade, RegistryFacade]:
     from onvizit_protocols import PackRegistry, SessionEngine
 
+    from onvizit_api.languages import check_startup
+
     registry = PackRegistry.load(Path(settings.packs_dir))
+    check_startup(registry, settings)  # refuses unsafe language/wording configurations
     return SessionEngine(registry), registry
 
 
@@ -135,6 +138,7 @@ def create_app(
     app = FastAPI(title="Önvizit API", version=__version__, lifespan=lifespan)
     app.state.services = services
     install_exception_handlers(app)
+    errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
 

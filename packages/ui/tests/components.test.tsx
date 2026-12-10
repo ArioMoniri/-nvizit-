@@ -231,6 +231,22 @@ describe("behaviour", () => {
     expect(screen.getByRole("alert").textContent).toContain("arasında");
   });
 
+  it("NumberUnitField takes localized messages from the app", () => {
+    render(
+      <NumberUnitField label="Fever" unit="°C" value={null} onChange={() => undefined} min={34} max={43} messages={{ between: (a, b) => `Between ${a} and ${b}, please.` }} />,
+    );
+    fireEvent.change(screen.getByLabelText("Fever"), { target: { value: "50" } });
+    expect(screen.getByRole("alert").textContent).toBe("Between 34 and 43, please.");
+  });
+
+  it("SignaturePad and ChatBubble take their remaining texts as props", () => {
+    render(<SignaturePad label="Signature" onChange={() => undefined} typedLabel="Sign with keyboard" typedHint="Type your full name." />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign with keyboard" }));
+    expect(screen.getByText("Type your full name.")).toBeTruthy();
+    render(<ChatBubble role="assistant" speaker="Önvizit" pending pendingLabel="Önvizit is typing" />);
+    expect(screen.getByRole("status", { name: "Önvizit is typing" })).toBeTruthy();
+  });
+
   it("NumberUnitField reports invalid (null) instead of keeping the last valid value", () => {
     const onChange = vi.fn();
     const onValidity = vi.fn();

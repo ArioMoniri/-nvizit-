@@ -1672,6 +1672,7 @@ dependencies = [
     { name = "boto3" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "onvizit-protocols" },
     { name = "prometheus-client" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -1683,9 +1684,6 @@ dependencies = [
 [package.optional-dependencies]
 gepa = [
     { name = "dspy" },
-]
-protocols = [
-    { name = "onvizit-protocols" },
 ]
 
 [package.dev-dependencies]
@@ -1702,7 +1700,7 @@ requires-dist = [
     { name = "dspy", marker = "extra == 'gepa'", specifier = ">=3.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "onvizit-protocols", marker = "extra == 'protocols'", editable = "packages/protocols" },
+    { name = "onvizit-protocols", editable = "packages/protocols" },
     { name = "prometheus-client", specifier = ">=0.20" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1710,7 +1708,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
     { name = "websockets", specifier = ">=14" },
 ]
-provides-extras = ["protocols", "gepa"]
+provides-extras = ["gepa"]
 
 [package.metadata.requires-dev]
 dev = [

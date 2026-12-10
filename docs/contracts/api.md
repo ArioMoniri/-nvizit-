@@ -1,6 +1,8 @@
 # API contract v1
 
 All JSON. Base path `/api/v1`. Errors: `{"error": {"code": "string", "message_tr": "string", "retryable": bool}}`.
+On patient routes (`/sessions/{id}/…` except `red/acknowledge`) of a non-Turkish session the error also carries
+`"message"` (the patient text in the session language) and `"language"`; `message_tr` stays Turkish for staff.
 Timestamps ISO-8601 UTC. Ids are UUIDv7 strings. The browser never sees model names, prompts or raw scores.
 
 ## Booth (patient-web) — origin `onvizit.<domain>`
@@ -15,15 +17,31 @@ WebSocket, which the edge routes from the browser straight to `services/api`, ca
 checks. When the API destroys its cookie (`done`, `health_data_processing` withdrawn, `401 session_idle`,
 `booth_cookie_invalid`) the BFF clears both.
 
-### `GET /booth/departments` → `[ { "code": "string", "name_tr": "string" } ]`
-From the loaded `PackRegistry`. No authentication (no personal data).
+### `GET /booth/departments` → `[ { "code": "string", "name_tr": "string", "names": { "en": "string|null", "ar": "string|null", "ru": "string|null" } } ]`
+From the loaded `PackRegistry`: the full outpatient list (26 departments), sorted by `name_tr` in Turkish
+alphabetical order with `genel` last. `names` is null for a language without a complete translation. Unknown
+codes resolve to `genel`. No authentication (no personal data).
+
+### `GET /booth/languages` → `[ { "code": "tr|en|ar|ru", "name": "Türkçe", "dir": "ltr|rtl", "reviewed": true } ]`
+Languages the booth offers now: Turkish always; another language only when `ONVIZIT_BOOTH_LANGUAGES` lists it
+and every pack has a complete, current translation (unsigned AI drafts also need
+`ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS=true`, refused in production). `reviewed: false` marks a draft.
+No authentication.
+
+### `GET /booth/phrases?lang=xx` → `{ "lang": "xx", "phrases": { "<key>": "text" } }`
+Booth assistant phrases from `content/phrases/ui_phrases_<lang>.yaml`. Keys include `greeting`, `how_it_works`,
+`voice_or_type`, `narrative_prompt`, `ack_short_1`..`ack_short_3`, `transition_questions`, `clarify`,
+`confirm_prefix` ("Yani"), `closing`, `summary_intro`, `fatigue_ok`, `staff_coming` and the older ids. A language
+not offered → `422 language_unavailable`; missing phrase files → `503 phrases_unavailable`. No authentication.
 
 ### `POST /booth/sessions`
 Staff starts a session. Staff JWT (realm `staff`, role `booth_staff`, audience `onvizit-api`) in `X-Staff-Authorization: Bearer <jwt>`
 (sent by the booth BFF) or, if absent, `Authorization: Bearer <jwt>`.
 ```json
-{ "first_name": "string", "last_name": "string", "protocol_no": "string", "language": "tr", "booked_department": "code|null", "mode": "typed|voice (default typed)" }
+{ "first_name": "string", "last_name": "string", "protocol_no": "string", "language": "tr|en|ar|ru (default tr)", "booked_department": "code|null", "mode": "typed|voice (default typed)" }
 ```
+A language the booth does not offer → `422 language_unavailable` ("Bu dil şu anda kullanılamıyor."). The
+session language never changes; triage runs on item ids and codes only and is identical in every language.
 → `201 { "session_id": "uuid", "resume_until": "ts", "state": SessionState }`
 Identifiers are stored encrypted (column-level, key from OpenBao). Never logged.
 Sets `__Host-onvizit_booth` (Secure, HttpOnly, SameSite=Strict, Path=/). Every `/sessions/{id}/…` call below
@@ -45,13 +63,20 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "time_left_s": 240,
   "mode": "voice|typed",
   "question": Question | null,
-  "red": { "script_id": "string", "text_tr": "string", "clip_url": "string|null" } | null,
+  "language": "tr|en|ar|ru",
+  "red": { "script_id": "string", "language": "tr|en|ar|ru", "text": "patient text (session language)",
+           "text_tr": "same as text (key kept)", "staff_text_tr": "Turkish text for staff",
+           "clip_url": "string|null" } | null,
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
-  "consents": ["health_data_processing", "voice_recording"]
+  "consents": ["health_data_processing", "voice_recording"],
+  "staff_call": { "at": "ts", "reason": "patient_request" } | null
 }
 ```
-`progress.fraction` never decreases within a session (server clamps).
+`progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
+`help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
+names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
+`red.staff_text_tr`.
 
 `Question`:
 ```json
@@ -66,9 +91,13 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "allow_unknown": true,
   "tier": "T0|T1|T2",
   "clip_url": "/api/v1/clips/<sha256>.mp3 | null",
+  "clip_sha256": "sha256 of the spoken text; other languages hash \"<lang>:<spoken>\"",
+  "language": "tr|en|ar|ru",
   "group_id": "string|null"
 }
 ```
+`clip_url` is null when no rendered clip exists for the text (always, for a non-Turkish session without
+`ONVIZIT_CLIPS_MANIFEST`); the booth then calls `POST /tts` with the text and the session language.
 `yes_no` answers are `"yes"|"no"|"unknown"|"not_understood"`. `multi_choice` is never used for red-flag items.
 
 ### `POST /sessions/{id}/consent`
@@ -78,6 +107,8 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "text_sha256": { "<scope>": "sha256 hex of the consent text shown for that scope" } }
 ```
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
+A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
+language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
 
 | Scope | Required | Effect when absent |
 |---|---|---|
@@ -121,6 +152,36 @@ free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false }` → `SessionState`
 Idempotent on `(session_id, item_id, client_ts)`.
 
+### `PUT /sessions/{id}/answers/{item_id}`
+`{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
+The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
+`question`, `red`). `value` as for `POST /answers`, or `{ "value": … }` / `{ "text": … }` as for confirmation
+edits. Replaces the answer (engine event `summary_edited`, `via: "correction"`) and re-runs the deterministic
+engine, so eligibility and triage re-evaluate. A correction can raise RED; it never clears it: once RED, the
+session stays on `red` until staff acknowledge (`POST /red/acknowledge`). `409 not_answered` for an item without
+an answer, `409 invalid_screen` elsewhere, `422 invalid_answer` for a bad value. Idempotent on
+`(session_id, item_id, client_ts)`. Metric `onvizit_api_answer_corrections_total`.
+
+### `POST /sessions/{id}/staff-call`
+`{ "reason": "patient_request" }` → `202 { "status": "accepted", "called_at": "ts" }`
+The patient asks for a staff member. Booth cookie required. Raised on the RED path at a lower severity: an
+API-only `staff_called` event (not replayed by the engine; the interview and triage are unchanged),
+`SessionState.staff_call = { "at": "ts", "reason": "patient_request" }` for the booth takeover UI, an entry in
+the ops safety view (`staff_calls_today`, `severity: "staff_call"`, next to `red_events_today`), an
+`admin_audit.v1` record and the metric `onvizit_api_staff_calls_total{outcome="raised|rate_limited"}`. Rate
+limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) seconds, else
+`429 rate_limited` (retryable).
+
+### `POST /sessions/{id}/answers/{item_id}/interpret`
+`{ "text": "string (≤ 2000)" }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
+"value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool } ],
+"needs_confirmation": true, "source": "llm|rules|none" }`
+Maps a free spoken or typed answer to candidate values of the current question; records nothing. The patient
+confirms one and the booth sends it through `POST /answers`, so only confirmed codes reach triage. The model
+lane must quote the patient's words supporting each value and never infers a value the patient did not say;
+unsupported candidates are dropped and a deterministic matcher is the fallback. Red-flag items always have
+`confirm_explicitly: true` (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
+
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
 
@@ -135,11 +196,19 @@ Idempotent on `(session_id, item_id, client_ts)`.
         { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped", "evidence": [ { "kind": "answer|narrative_span", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
-  "readback_text_tr": "plain patient-view paragraph to be read aloud",
+  "readback_text_tr": "plain patient-view paragraph to be read aloud, in the session language",
   "triage": { "level": "GREEN|YELLOW|RED", "patient_text_tr": "string" },
+  "language": "tr|en|ar|ru",
+  "unconfirmed": ["item_id"],
   "document_hash": "sha256"
 }
 ```
+Answered and `unknown` items also carry `"source": "narrative|answer"` and `"confirmed": true` (data integrity;
+`unconfirmed` lists facts still awaiting the patient's confirmation). All of it is inside `document_hash`.
+Explicit "Hayır" answers are read back ("Göğüs ağrısı: Hayır."). Sections run complaint, pain, past history,
+medicines and allergies, then the remaining answers. Composite values read as the patient would say them
+("3 gün önce", "6 hafta, 2 gün önce", weight with BMI marked "beyan"). There is no separate clinician or Turkish
+copy: a non-Turkish patient reads and signs the read-back in their own language.
 Unasked T2 items render with status `not_asked`, never as negatives. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
@@ -171,8 +240,9 @@ Only on `screen = readback` (every summary section approved; `409 invalid_screen
   "signature_png_b64": "string", "signed_at_client": "ts" }
 ```
 → `{ "signed_document_id": "uuid", "server_signature": "ed25519 base64", "key_id": "string" }`
-The server signs canonical JSON of {summary, triage, readback recording hash (null when attested by checkbox),
-signature image hash, attestations, consents (scope, terms version, text hash), pack hash, timestamps}.
+The server signs canonical JSON (`schema: onvizit.signed_document.v2`) of {language, readback_text (the read-back
+in the session language that the patient signed), summary, triage, readback recording hash (null when attested by
+checkbox), signature image hash, attestations, consents (scope, terms version, text hash), pack hash, timestamps}.
 All three attestations are required. `document_hash` covers summary content, not per-section approval flags.
 
 ### `POST /sessions/{id}/recordings/intake`
@@ -226,10 +296,14 @@ record's objects and row (`data_access.v1` `research.record_withdrawn`).
 - `WS /sessions/{id}/stt` — authenticated by the `__Host-onvizit_booth` cookie (Caddy routes it to `services/api`,
   which relays to `services/inference` `WS /internal/stt/{session_id}`); requires `health_data_processing`,
   `voice_recording` and `ai_processing_cross_border` (close codes `4401` no/invalid cookie, `4403` consent,
-  `4502` upstream unavailable). Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0 } ], "stt_run_id": "uuid" }`.
+  `4502` upstream unavailable). The API passes the session language upstream
+  (`/internal/stt/{session_id}?language=<lang>`); inference closes `4422` for a language it does not offer. Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0 } ], "stt_run_id": "uuid" }`.
 - `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
   Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
-- `POST /tts` `{ "text_tr": "string" }` → `{ "clip_url": "string" }` (dynamic text; normalised by the number expander first; cached by hash).
+- `POST /tts` `{ "text_tr": "string", "language": "tr|en|ar|ru (default tr)" }` → `{ "clip_url": "string" }`
+  (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
+  expander first; cached per language by `sha256("<lang>:<spoken>")`, Turkish by `sha256(spoken)`;
+  `422 language_unavailable` for a language not in the inference `ONVIZIT_BOOTH_LANGUAGES`).
   Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.
 
 ## Signed documents — realm `ops`
@@ -313,7 +387,13 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
   `"ai_processing_cross_border": true` (sent only when that consent is granted; lanes refuse without it).
   - `POST /internal/rank` `{ "session_id", "eligible": ["item_id"], "context": {...ids and codes only...}, "deadline_ms": 800 }` → `{ "item_id": "one of eligible", "run_id" }` or 504 → caller uses static order.
   - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
-  - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "catalogue": [item specs], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
+  - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "language", "catalogue": [item specs with label/option texts per language], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`.
+    Facts carry codes, the patient's supporting quote and `confirm_explicitly`; a value its quote does not
+    support is dropped (`value_unsupported`). Free text from a non-Turkish narrative keeps the patient's words
+    (`value_original`, `original_language`) with a Turkish machine translation (`value_tr`) flagged
+    `value_machine_translated`.
+  - `POST /internal/interpret` `{ "session_id", "item": item spec, "text" (anonymised), "language", "identifiers" }` →
+    `{ "candidates": [ { "value", "quote", "confirm_explicitly" } ], "run_id" }` or `{ "degraded": true }`.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `POST /internal/voice/anonymise` (caller `api` only; research consent checked by the API) — raw body is the

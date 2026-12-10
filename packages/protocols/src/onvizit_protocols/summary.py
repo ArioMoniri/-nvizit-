@@ -5,39 +5,101 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
-from onvizit_schemas import NOT_ASKED_TR, PatientSummary
+from onvizit_schemas import NOT_ASKED, PatientSummary
 
 from .compiler import CompiledPack
 from .dsl import Item
+from .i18n import LocalizedPack
 
-__all__ = ["build_patient_summary", "item_status", "render_value"]
+__all__ = ["YES_NO_TEXT", "build_patient_summary", "composed_value", "item_status", "render_value"]
 
-_YES_NO_TR = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
-_SKIPPED_TR = "Boş bırakıldı"
+#: Read-back words per patient language (non-Turkish entries are drafts, see content/packs/README.md).
+YES_NO_TEXT = {
+    "tr": {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"},
+    "en": {"yes": "Yes", "no": "No", "unknown": "I don't know"},
+    "ar": {"yes": "نعم", "no": "لا", "unknown": "لا أعرف"},
+    "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
+}
+SKIPPED_TEXT = {"tr": "Boş bırakıldı", "en": "Left blank", "ar": "تُرك دون إجابة", "ru": "Без ответа"}
+_DECIMAL_COMMA = frozenset({"tr", "ru"})
 
 
-def _number_tr(v: float) -> str:
+def _number(v: float, language: str) -> str:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
-    return str(v).replace(".", ",")
+    return str(v).replace(".", ",") if language in _DECIMAL_COMMA else str(v)
 
 
-def render_value(item: Item, value: Any) -> str:
-    """Patient-readable Turkish rendering of a confirmed value, from pack text only."""
+def render_value(item: Item, value: Any, localized: LocalizedPack | None = None) -> str:
+    """Patient-readable rendering of a confirmed value, from pack (or pack translation) text only."""
+    lang = localized.language if localized is not None else "tr"
+    words = YES_NO_TEXT[lang]
     if value == "unknown":
-        return _YES_NO_TR["unknown"]
+        return words["unknown"]
     if item.kind == "yes_no":
-        return _YES_NO_TR[value]
-    options = {o.code: o.text_tr for o in item.options}
+        return words[value]
+    options = (
+        localized.options[item.id] if localized is not None else {o.code: o.text_tr for o in item.options}
+    )
     if item.kind == "single_choice":
         return options[value]
     if item.kind == "multi_choice":
         return ", ".join(options[v] for v in value)
     if item.kind == "scale":
-        return f"{_number_tr(value)} / {_number_tr(item.max)}" if item.max is not None else _number_tr(value)
+        if item.max is None:
+            return _number(value, lang)
+        return f"{_number(value, lang)} / {_number(item.max, lang)}"
     if item.kind == "number":
-        return f"{_number_tr(value)} {item.unit.text_tr}" if item.unit else _number_tr(value)
+        unit = (localized.units.get(item.id) if localized is not None else None) or (
+            item.unit.text_tr if item.unit else None
+        )
+        return f"{_number(value, lang)} {unit}" if unit else _number(value, lang)
     return str(value)
+
+
+#: "N <unit> ago" per language for the onset amount; unit codes are those of ``onset_unit``.
+_AGO = {
+    "tr": {"gun": "{n} gün önce", "hafta": "{n} hafta önce", "ay": "{n} ay önce", "yil": "{n} yıl önce"},
+    "en": {"gun": "{n} days ago", "hafta": "{n} weeks ago", "ay": "{n} months ago", "yil": "{n} years ago"},
+    "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
+    "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
+}
+_WEEKS_DAYS = {
+    "tr": "{w} hafta, {d} gün önce",
+    "en": "{w} weeks and {d} days ago",
+    "ar": "قبل {w} أسبوع و{d} يوم",
+    "ru": "{w} нед. {d} дн. назад",
+}
+_BMI = {
+    "tr": "VKİ {b}, beyan",
+    "en": "BMI {b}, as told",
+    "ar": "مؤشر كتلة الجسم {b}، حسب القول",
+    "ru": "ИМТ {b}, со слов",
+}
+
+
+def _value(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> Any:
+    v = answers.get(item_id, {}).get("value")
+    return None if v in (None, "unknown") else v
+
+
+def composed_value(
+    item_id: str, rendered: str, answers: Mapping[str, Mapping[str, Any]], language: str
+) -> str:
+    """Values read together with another answer: "3 gün önce", "6 hafta, 2 gün önce", weight with BMI."""
+    if item_id == "onset_amount" and (n := _value(answers, "onset_amount")) is not None:
+        unit = _value(answers, "onset_unit")
+        if unit in _AGO[language]:
+            return _AGO[language][unit].format(n=_number(n, language))
+    if item_id == "lmp_days_ago" and (n := _value(answers, "lmp_days_ago")) is not None:
+        days = int(n)
+        return _WEEKS_DAYS[language].format(w=days // 7, d=days % 7)
+    if item_id == "weight_kg":
+        weight, height = _value(answers, "weight_kg"), _value(answers, "height_cm")
+        if weight is not None and height:
+            bmi = round(float(weight) / (float(height) / 100) ** 2, 1)
+            return f"{rendered} ({_BMI[language].format(b=_number(bmi, language))})"
+    return rendered
 
 
 def item_status(item_id: str, answers: Mapping[str, Mapping[str, Any]], skipped: Collection[str]) -> str:
@@ -60,8 +122,13 @@ def build_patient_summary(
     skipped: Collection[str],
     approved: Collection[str],
     level: str,
+    localized: LocalizedPack | None = None,
 ) -> dict[str, Any]:
-    """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``."""
+    """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
+
+    With ``localized`` every text (labels, values, titles, read-back, triage text) is in that
+    language under the same keys; statuses, ids and evidence are language independent."""
+    lang = localized.language if localized is not None else "tr"
     shown = _shown_items(pack, active, answers, skipped)
     sections: list[dict[str, Any]] = []
     readback: list[str] = []
@@ -70,16 +137,19 @@ def build_patient_summary(
         for item_id in (i for i in shown if pack.items[i].section == section.id):
             item = pack.items[item_id]
             status = item_status(item_id, answers, skipped)
+            label = localized.labels[item_id] if localized is not None else item.label_tr
             if status in {"answered", "unknown"}:
-                value_tr = render_value(item, answers[item_id]["value"])
-                readback.append(f"{item.label_tr}: {value_tr}.")
+                value_tr = composed_value(
+                    item_id, render_value(item, answers[item_id]["value"], localized), answers, lang
+                )
+                readback.append(f"{label}: {value_tr}.")
             else:
-                value_tr = _SKIPPED_TR if status == "skipped" else NOT_ASKED_TR
+                value_tr = SKIPPED_TEXT[lang] if status == "skipped" else NOT_ASKED[lang]
             evidence = list(answers[item_id]["evidence"]) if item_id in answers else []
             items.append(
                 {
                     "item_id": item_id,
-                    "label_tr": item.label_tr,
+                    "label_tr": label,
                     "value_tr": value_tr,
                     "status": status,
                     "evidence": evidence,
@@ -89,7 +159,7 @@ def build_patient_summary(
             sections.append(
                 {
                     "section_id": section.id,
-                    "title_tr": section.title_tr,
+                    "title_tr": localized.sections[section.id] if localized is not None else section.title_tr,
                     "items": items,
                     "approved": section.id in approved,
                 }
@@ -98,7 +168,12 @@ def build_patient_summary(
         {
             "sections": sections,
             "readback_text_tr": " ".join(readback),
-            "triage": {"level": level, "patient_text_tr": getattr(pack.triage_texts, level)},
+            "triage": {
+                "level": level,
+                "patient_text_tr": localized.triage_texts[level]
+                if localized is not None
+                else getattr(pack.triage_texts, level),
+            },
         }
     )
     return model.model_dump(

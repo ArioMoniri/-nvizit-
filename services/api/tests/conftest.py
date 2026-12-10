@@ -5,6 +5,7 @@ import base64
 import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -99,6 +100,7 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         oidc_staff_issuer=f"{ISSUER_BASE}/staff",
         keycloak_admin_client_id="onvizit-api-admin",
         keycloak_admin_client_secret="kc-secret",  # noqa: S106
+        phrases_dir=str(Path(__file__).resolve().parents[3] / "content" / "phrases"),
     )
     values.update(overrides)
     return Settings(**values)

@@ -1,0 +1,13 @@
+# DRAFT machine translation (en) of endokrinoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: endokrinoloji
+language: en
+source_sha256: 8f984281b8bfcc35958a00d7cca8634078c5486575eae064bbb20936cbda5541
+draft: true
+signoff: null
+department_name: Endocrinology and Metabolism
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.

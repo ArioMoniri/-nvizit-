@@ -20,11 +20,14 @@ from tests.stubs import InferenceDouble, network
 pytestmark = pytest.mark.integration
 
 
+NO_NAMES = {"en": None, "ar": None, "ru": None}
+
+
 async def test_departments_listing(client):
     r = await client.get("/api/v1/booth/departments")
     assert r.json() == [
-        {"code": "kardiyoloji", "name_tr": "Kardiyoloji"},
-        {"code": "noroloji", "name_tr": "Nöroloji"},
+        {"code": "kardiyoloji", "name_tr": "Kardiyoloji", "names": NO_NAMES},
+        {"code": "noroloji", "name_tr": "Nöroloji", "names": NO_NAMES},
     ]
 
 
@@ -191,5 +194,6 @@ def test_upstream_url():
     from onvizit_api.stt import upstream_url
 
     sid = uuid.UUID(int=1)
-    assert upstream_url("https://inf:8000/", sid) == f"wss://inf:8000/internal/stt/{sid}"
-    assert upstream_url("http://inf", sid) == f"ws://inf/internal/stt/{sid}"
+    assert upstream_url("https://inf:8000/", sid) == f"wss://inf:8000/internal/stt/{sid}?language=tr"
+    assert upstream_url("http://inf", sid, "ar") == f"ws://inf/internal/stt/{sid}?language=ar"
+    assert upstream_url("http://inf", sid) == f"ws://inf/internal/stt/{sid}?language=tr"

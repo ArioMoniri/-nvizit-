@@ -1,0 +1,25 @@
+# DRAFT machine translation (en) of goz_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: goz_hastaliklari
+language: en
+source_sha256: 1f70f79444f535f940d5430078643fda191a350859069a8c70738254de8cbf1c
+draft: true
+signoff: null
+department_name: Eye Clinic (Ophthalmology)
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  sudden_vision_loss:
+    label: Sudden loss of sight
+    text: Have you suddenly lost sight in one or both eyes?
+  painful_red_eye_vision:
+    label: Painful red eye with a change in sight
+    text: Along with pain and redness in your eye, has your sight changed?
+  chemical_eye_injury:
+    label: Chemical in the eye
+    text: Has a chemical, for example bleach or a limescale remover, got into your eye?
+red_scripts:
+  s_red_goz_hastaliklari: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

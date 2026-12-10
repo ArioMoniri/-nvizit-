@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of romatoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: romatoloji
+language: ru
+source_sha256: e13a3b4bc0cfb2400a2d243bb87aadc4aeca28f957da4c5e5b484f77e07052af
+draft: true
+signoff: null
+department_name: Ревматология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

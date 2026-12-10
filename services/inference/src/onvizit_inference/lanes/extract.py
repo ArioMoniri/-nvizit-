@@ -1,6 +1,8 @@
 """Extraction lane: narrative → candidate facts for patient confirmation (P1, P2).
 
 * The narrative is anonymised before it leaves the service (``pii.scrub``).
+* A value is kept only if its quote holds the words that state it (``answer_support.supports``):
+  "basim agriyo" yields the complaint, never an onset or a severity the patient did not say.
 * Output is JSON-schema constrained: ``item_id`` is an enum over the catalogue.
 * The model returns a verbatim ``quote`` per fact (models count characters badly); the server
   locates the quote in the text it sent, maps it back to the original text and emits character
@@ -15,8 +17,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
+from onvizit_protocols.answer_support import supports
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
@@ -41,6 +44,8 @@ class ExtractRequest(BaseModel):
     # Never stored or logged.
     identifiers: list[str] = Field(default_factory=list, max_length=10, repr=False)
     ai_processing_cross_border: bool = False
+    # Session language of the narrative. Values stay codes; free text gets a Turkish machine translation.
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
 
 
 def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
@@ -56,6 +61,7 @@ def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
                         "item_id": {"type": "string", "enum": item_ids},
                         "value": {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}]},
                         "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE},
+                        "value_tr": {"type": "string", "maxLength": 200},
                     },
                     "required": ["item_id", "value", "quote"],
                     "additionalProperties": False,
@@ -145,6 +151,18 @@ def normalise_value(item: CatalogueItem, value: Any) -> tuple[Any, str] | None:
     return (text, text) if 0 < len(text) <= 200 else None
 
 
+def machine_translated(original: str, translated: Any, language: str) -> dict[str, Any]:
+    """Free text from a non-Turkish narrative: Turkish for clinicians, the patient's words alongside.
+    Without a usable translation the original is shown, still marked as not Turkish."""
+    text = translated.strip() if isinstance(translated, str) else ""
+    return {
+        "value_tr": text if 0 < len(text) <= 200 else original,
+        "value_original": original,
+        "original_language": language,
+        "value_machine_translated": bool(text) and len(text) <= 200,
+    }
+
+
 @dataclass
 class Validated:
     facts: list[dict[str, Any]]
@@ -168,7 +186,10 @@ def _span(scrubbed: ScrubResult, quote: Any) -> tuple[dict[str, int] | None, str
 
 
 def validate_output(
-    parsed: dict[str, Any] | None, catalogue: list[CatalogueItem], scrubbed: ScrubResult
+    parsed: dict[str, Any] | None,
+    catalogue: list[CatalogueItem],
+    scrubbed: ScrubResult,
+    language: str = "tr",
 ) -> Validated:
     dropped: dict[str, int] = {}
 
@@ -182,7 +203,7 @@ def validate_output(
     facts: list[dict[str, Any]] = []
     seen: set[str] = set()
     for raw in parsed["facts"][:MAX_FACTS]:
-        if not isinstance(raw, dict) or set(raw) - {"item_id", "value", "quote"}:
+        if not isinstance(raw, dict) or set(raw) - {"item_id", "value", "quote", "value_tr"}:
             schema_valid = False
         item = by_id.get(raw.get("item_id")) if isinstance(raw, dict) else None
         if item is None:
@@ -200,18 +221,25 @@ def validate_output(
         if norm is None:
             drop("value_invalid")
             continue
+        support = supports(item.terms(), norm[0], str(raw.get("quote")), scrubbed.text)
+        if support is None:
+            drop("value_unsupported")
+            continue
         seen.add(item.item_id)
-        facts.append(
-            {
-                "fact_id": uuid7(),
-                "item_id": item.item_id,
-                "label_tr": item.label_tr,
-                "value_tr": norm[1],
-                "value": norm[0],
-                "spans": [span],
-                "source_text_ref": "narrative",
-            }
-        )
+        fact = {
+            "fact_id": uuid7(),
+            "item_id": item.item_id,
+            "label_tr": item.label_tr,
+            "value_tr": norm[1],
+            "value": norm[0],
+            "spans": [span],
+            "source_text_ref": "narrative",
+            # Ask "Yani … doğru mu?" with yes/no rather than a plain confirm.
+            "confirm_explicitly": support.confirm_explicitly or item.red_flag,
+        }
+        if language != "tr" and item.kind == "free_text":
+            fact |= machine_translated(norm[1], raw.get("value_tr"), language)
+        facts.append(fact)
     review: list[dict[str, Any]] = []
     raw_review = parsed.get("yellow_review_candidates", [])
     if not isinstance(raw_review, list):
@@ -238,9 +266,11 @@ def validate_output(
 
 
 def build_messages(
-    system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem]
+    system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem], language: str = "tr"
 ) -> list[dict[str, str]]:
     user = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue], "metin": text}
+    if language != "tr":
+        user["dil"] = language
     return [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
@@ -259,6 +289,7 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
         "text": scrubbed.text,
         "department": req.department,
         "catalogue": [c.item_id for c in req.catalogue],
+        "language": req.language,
     }
     empty = {"facts": [], "yellow_review_candidates": []}
 
@@ -295,14 +326,14 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
     try:
         result = await deps.llm.chat(
             resolved,
-            build_messages(prompt.text, scrubbed.text, req.department, req.catalogue),
+            build_messages(prompt.text, scrubbed.text, req.department, req.catalogue, req.language),
             structured={"json": extraction_schema(item_ids)},
             max_tokens=1500,
         )
     except LlmError as exc:
         outcome = "timeout" if exc.code == "timeout" else "error"
         return done({**empty, "degraded": True}, outcome, True, resolved)
-    validated = validate_output(parse_json_object(result.text), req.catalogue, scrubbed)
+    validated = validate_output(parse_json_object(result.text), req.catalogue, scrubbed, req.language)
     for reason, count in validated.dropped.items():
         deps.metrics.extraction_dropped.labels(reason=reason).inc(count)
     body = {"facts": validated.facts, "yellow_review_candidates": validated.review}
