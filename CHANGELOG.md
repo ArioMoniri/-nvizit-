@@ -13,6 +13,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Background rank planner (`ONVIZIT_RANK_PLANNER=on|off`, default **off**; production turns it on after
+  the live eval): the ranker.v2 hidden differential moves off the 800 ms question path. New inference
+  endpoint `POST /internal/rank/plan` (prompt `rank_plan.v1`, deadline `ONVIZIT_RANK_PLAN_DEADLINE_MS`,
+  default 15 s) returns up to five short hypothesis labels and a score `{item_id, value 0..1,
+  discriminates}` for every eligible item; the model writes a compact index form (one-digit values, no
+  prose, `max_tokens` 100 + 24 per item, measured against the longest valid output with the fake model)
+  after a fixed prompt prefix for vLLM prefix caching. services/api fires it without waiting after each
+  answer, reply facts, the end of the narrative and confirmations, caches it in memory per session event
+  version, and at question time picks the highest-scored item of the frontier slice deterministically
+  (`onvizit_protocols.rank_plan.plan_pick`) when the plan is for the current version or the previous
+  step with all its items still eligible; otherwise ranker v1 as before, then static order. The pick is
+  recorded as `chosen_by: "ranker_plan"` with the plan in `ranker_reasoning` (replay never recomputes
+  it, P15); hypotheses never reach logs, metrics, the summary or the UI (P1). New counter
+  `onvizit_api_rank_plan_total{outcome}`. Evals: planner mode (`run_ranker_plan`; `python -m
+  onvizit_evals.evaluate --ranker-only` reports v1 and `ranker_plan` accuracy, informative rate, plan
+  latency p50/p95 and completion tokens side by side).
 - Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
   spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
   var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit
