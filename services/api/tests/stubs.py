@@ -203,7 +203,11 @@ class InferenceDouble:
         if path == "/internal/rank":
             if self.rank_delay_s:
                 await asyncio.sleep(self.rank_delay_s)
-            item = self.rank_item if self.rank_item is not None else (body["eligible"] or [None])[-1]
+            pool = body["eligible"]
+            groups = [c.get("precedence", 0) for c in body.get("candidates") or []]
+            if groups:  # ranker.v2: orders within the first precedence group only
+                pool = [c["item_id"] for c in body["candidates"] if c.get("precedence", 0) == min(groups)]
+            item = self.rank_item if self.rank_item is not None else (pool or [None])[-1]
             out = {"item_id": item}
             if self.rank_reasoning is not None:
                 out["reasoning"] = self.rank_reasoning

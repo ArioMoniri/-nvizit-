@@ -13,6 +13,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Narrative-first interview (backend and protocol): the narrative takes several patient turns
+  (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
+  extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
+  on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
+  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
+  mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
+  asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after
+  the narrative: red flags and required T0 first, then gaps in the same section or module as what the
+  patient described, then the rest; `Question.context` gives the signed label of the related fact for a
+  templated lead-in. Fatigue counts only questions actually asked. P2/P3/P6/P10/P13/P15 hold (state
+  machine extended with narrative turns and reply facts).
+- Ranker v2 wiring in services/api: the rank request carries `candidates` (`item_id`, signed `label_tr`,
+  `precedence` 0/1/2 from the engine's follow-up groups) and a context of signed labels and coded values
+  (`answers`, `facts`, `asked`; free text never sent). The engine accepts a pick only inside its first
+  group, else static order (also on non-200 or a missed deadline). The ranker's `reasoning` is stored only
+  as `ranker_reasoning` in the `question_presented` event (ignored by replay); never logged, measured,
+  summarised or shown.
+- Question-quality review (proposal, nothing signed or changed in the packs):
+  `docs/review/question-quality-2026-12.md`: item-by-item findings for genel/common, dahiliye,
+  kardiyoloji and ortopedi, the onset merge into one free-duration item, a fatigue cap of 15, and warmer
+  narrative opening and continuation prompts.
 - LLM lane accuracy (offline; live re-run pending): extraction prompt `extraction.v3` (questions,
   conditionals and other people's symptoms are not facts, no unmentioned items, rash ≠ allergy,
   vomiting ≠ nausea, generic `pain`, main complaint in the patient's words, free-text values in proper

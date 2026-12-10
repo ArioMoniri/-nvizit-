@@ -226,32 +226,38 @@ async def narrated_pain(client, staff_headers, inference) -> tuple[str, dict[str
     return sid, state
 
 
-async def test_ranker_gets_the_candidate_slice_and_signed_context(real_app, staff_headers, inference):
-    inference.rank_reasoning = {"hypotheses": [{"name": "migren", "p": 0.4}]}
+async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_headers, inference):
+    inference.rank_reasoning = {"hypotheses": [{"label": "migren", "why_item_ids": ["pain_present"]}]}
     async with client_for(real_app) as client:
         sid, state = await narrated_pain(client, staff_headers, inference)
         body = [b for p, b in inference.calls if p == "/internal/rank"][-1]
         candidates = body["candidates"]
-        assert [c["id"] for c in candidates] == body["eligible"]
-        assert {c["precedence"] for c in candidates} == {0}  # red flags and required T0 first
-        assert all(c["label"] for c in candidates)
+        assert [c["item_id"] for c in candidates] == body["eligible"]
+        groups = [c["precedence"] for c in candidates]
+        assert groups == sorted(groups) and groups[0] == 0  # red flags and required T0 first
+        assert 1 in groups  # the gaps the narrative touched come next
+        assert all(c["label_tr"] for c in candidates)
         context = body["context"]
-        assert {"answers", "facts", "asked"} <= set(context)
-        answers = {a["id"]: a for a in context["answers"]}
-        assert answers["pain_present"] == {"id": "pain_present", "label": "Ağrı", "value": "yes"}
+        answers = {a["item_id"]: a for a in context["answers"]}
+        assert answers["pain_present"] == {"item_id": "pain_present", "label_tr": "Ağrı", "value": "yes"}
         assert answers["chief_complaint"]["value"] is None  # free text never goes to the ranker
-        assert "Başım" not in str(body)
-        # The pick is the ranker's (the double picks the last candidate) and its reasoning is kept in
-        # the question_presented event only.
-        assert state["question"]["item_id"] == candidates[-1]["id"]
+        assert {f["item_id"] for f in context["facts"]} == {"pain_present", "chief_complaint"}
+        assert context["asked"] == []
+        assert "Başım" not in json.dumps(body, ensure_ascii=False)
+        # The pick is the ranker's (inside the first group) and its reasoning is kept in the
+        # question_presented event only.
+        first = [c["item_id"] for c in candidates if c["precedence"] == 0]
+        assert state["question"]["item_id"] == first[-1]
         payloads = await presented_payloads(real_app, sid)
         assert payloads[-1]["chosen_by"] == "ranker"
         assert payloads[-1]["ranker_reasoning"] == inference.rank_reasoning
-        assert "migren" not in json.dumps(state)
+        assert "migren" not in json.dumps(state, ensure_ascii=False)
         assert "migren" not in (await client.get(f"/api/v1/sessions/{sid}")).text
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).text
+        assert "migren" not in summary
 
 
-async def test_later_slices_carry_the_narrative_precedence(real_app, staff_headers, inference):
+async def test_related_gaps_follow_once_required_items_are_done(real_app, staff_headers, inference):
     inference.rank_status = 500
     async with client_for(real_app) as client:
         sid, state = await narrated_pain(client, staff_headers, inference)
@@ -259,7 +265,7 @@ async def test_later_slices_carry_the_narrative_precedence(real_app, staff_heade
         n = 0
         while state["screen"] == "question" and n < 60:
             body = [b for p, b in inference.calls if p == "/internal/rank"][-1]
-            if any(c["precedence"] == 1 for c in body.get("candidates") or []):
+            if body["candidates"][0]["precedence"] == 1:
                 break
             n += 1
             q = state["question"]
@@ -269,8 +275,9 @@ async def test_later_slices_carry_the_narrative_precedence(real_app, staff_heade
             )
             state = r.json()
         body = [b for p, b in inference.calls if p == "/internal/rank"][-1]
-        assert {c["precedence"] for c in body["candidates"]} == {1}
-        assert all(c["id"] for c in body["candidates"])
+        related = [c["item_id"] for c in body["candidates"] if c["precedence"] == 1]
+        assert related and state["question"]["item_id"] in related
+        assert state["question"]["context"] is not None
 
 
 @pytest.mark.parametrize("failure", ["status", "deadline"])
@@ -283,7 +290,16 @@ async def test_ranker_failure_falls_back_to_the_follow_up_order(real_app, staff_
     async with client_for(real_app) as client:
         sid, state = await narrated_pain(client, staff_headers, inference)
         body = [b for p, b in inference.calls if p == "/internal/rank"][-1]
-        assert state["question"]["item_id"] == body["candidates"][0]["id"]
+        assert state["question"]["item_id"] == body["eligible"][0]
         payloads = await presented_payloads(real_app, sid)
         assert payloads[-1]["chosen_by"] == "static"
         assert "ranker_reasoning" not in payloads[-1]
+
+
+def test_reasoning_is_bounded() -> None:
+    from onvizit_api.booth_service import bounded_reasoning
+
+    assert bounded_reasoning({"hypotheses": ["a"]}) == {"hypotheses": ["a"]}
+    big = {"hypotheses": ["a"], "candidates": [{"item_id": "x" * 100}] * 400}
+    assert bounded_reasoning(big) == {"hypotheses": ["a"], "truncated": True}
+    assert bounded_reasoning(object()) is None and bounded_reasoning(["y" * 20000]) is None

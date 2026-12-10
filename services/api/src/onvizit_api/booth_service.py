@@ -289,16 +289,17 @@ class BoothService:
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
-        # The ranker chooses inside the engine's ordered slice: red flags and required T0 first, then
-        # the gaps related to what the patient described, then the rest.
+        # The pick must come from the engine's ordered slice: red flags and required T0 first, then the
+        # gaps related to what the patient described, then the rest. The ranker sees every eligible
+        # item with its precedence and orders within the first group.
         candidates = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible] or eligible
         ranked: str | None = None
         run_id: str | None = None
         reasoning: Any = None
         reason = "no_consent"
         if await self.ai_allowed(db, loaded.session_id, "ranker"):
-            specs, context = self.rank_inputs(loaded, candidates)
-            res = await self.s.inference.rank(loaded.session_id, candidates, context, specs)
+            specs, context = self.rank_inputs(loaded, eligible, candidates)
+            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
             candidate = (res.body or {}).get("item_id")
             valid = isinstance(candidate, str) and candidate in candidates
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
@@ -329,14 +330,19 @@ class BoothService:
         await self.append(db, loaded, "question_presented", payload)
 
     def rank_inputs(
-        self, loaded: Loaded, candidates: list[str]
+        self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        """What the ranker sees: the candidate slice with signed labels and follow-up precedence (0 red
-        flag or required T0, 1 related to the narrative, 2 the rest), and a context of signed labels
-        and coded values only (free text is never sent)."""
+        """What the ranker (ranker.v2 request) sees: every eligible item in follow-up order with its
+        signed label and precedence (0 red flag or required T0, 1 related to the narrative, 2 the
+        rest; the engine's slice shares one precedence, its lowest), and a context of signed labels and
+        coded values only. Free text never goes to the ranker."""
         dept = department_code(loaded.state) or ""
-        specs = {c["item_id"]: c for c in catalogue(self.s.registry, dept, candidates)} if dept else {}
-        precedence = to_plain(get(loaded.state, "precedence")) or {}
+        specs = {c["item_id"]: c for c in catalogue(self.s.registry, dept, eligible)} if dept else {}
+        groups = {str(k): int(v) for k, v in (to_plain(get(loaded.state, "precedence")) or {}).items()}
+        head = min((groups.get(i, 0) for i in slice_ids), default=0)
+
+        def precedence(item_id: str) -> int:
+            return head if item_id in slice_ids else max(groups.get(item_id, 2), head + 1)
 
         def label(item_id: str) -> str:
             return str((specs.get(item_id) or {}).get("label_tr") or item_id)
@@ -345,14 +351,30 @@ class BoothService:
             kind = (specs.get(item_id) or {}).get("kind")
             return None if kind in (None, "free_text") else value
 
+        def value_of(answer: Any) -> Any:
+            return answer.get("value") if isinstance(answer, dict) else answer
+
         answers = to_plain(get(loaded.state, "answers")) or {}
         pending = {
             str(f.get("item_id")): f.get("value")
             for f in to_plain(get(loaded.state, "pending_confirmations")) or []
         }
-        covered = (to_plain(get(loaded.state, "narrative")) or {}).get("covered") or []
+        facts = []
+        for c in (to_plain(get(loaded.state, "narrative")) or {}).get("covered") or []:
+            if not isinstance(c, dict):
+                continue
+            item_id = str(c.get("item_id"))
+            raw = pending.get(item_id) if c.get("status") == "pending" else value_of(answers.get(item_id))
+            facts.append(
+                {
+                    "item_id": item_id,
+                    "label_tr": label(item_id),
+                    "value": coded(item_id, raw),
+                    "status": c.get("status"),
+                }
+            )
         candidate_specs = [
-            {"id": i, "label": label(i), "precedence": int(precedence.get(i, 2))} for i in candidates
+            {"item_id": i, "label_tr": label(i), "precedence": precedence(i)} for i in eligible
         ]
         context = {
             "department": dept or None,
@@ -360,19 +382,10 @@ class BoothService:
             "mode": get(loaded.state, "mode"),
             "triage_level": triage_of(loaded.state)["level"],
             "answers": [
-                {"id": i, "label": label(i), "value": coded(i, a.get("value") if isinstance(a, dict) else a)}
+                {"item_id": i, "label_tr": label(i), "value": coded(i, value_of(a))}
                 for i, a in answers.items()
             ],
-            "facts": [
-                {
-                    "id": str(c.get("item_id")),
-                    "label": label(str(c.get("item_id"))),
-                    "status": c.get("status"),
-                    "value": coded(str(c.get("item_id")), pending.get(str(c.get("item_id")))),
-                }
-                for c in covered
-                if isinstance(c, dict)
-            ],
+            "facts": facts,
             "asked": [e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"],
         }
         return candidate_specs, context
@@ -1718,19 +1731,23 @@ def narrative_limits(settings: Any) -> dict[str, int] | None:
     return _policy(path, settings.env)
 
 
-_REASONING_MAX = 4000
+_REASONING_MAX = 16000
 
 
 def bounded_reasoning(raw: Any) -> Any:
     """The ranker's reasoning as stored in the event: JSON only, at most ``_REASONING_MAX`` characters
-    once serialised; anything else is dropped."""
+    once serialised (an oversized v2 reasoning keeps its hypotheses only); anything else is dropped."""
     if raw is None or not isinstance(raw, str | list | dict):
         return None
     try:
         text = json.dumps(raw, ensure_ascii=False)
     except (TypeError, ValueError):
         return None
-    return raw if len(text) <= _REASONING_MAX else None
+    if len(text) <= _REASONING_MAX:
+        return raw
+    if isinstance(raw, dict) and "hypotheses" in raw:
+        return bounded_reasoning({"hypotheses": raw["hypotheses"], "truncated": True})
+    return None
 
 
 def render_narrative(raw: Any, screen: str) -> dict[str, Any]:
