@@ -52,7 +52,7 @@ export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
       ) : null}
       <div className="pw-sections">
         {data.sections.map((s) => (
-          <Card key={s.section_id} as="section" padding="md" aria-labelledby={`sec-${s.section_id}`} className="pw-section">
+          <Card key={s.section_id} as="section" padding="md" aria-labelledby={`sec-${s.section_id}`} className="pw-section glass-thick">
             <div className="pw-section__head">
               <h2 id={`sec-${s.section_id}`} className="pw-card-title">
                 {s.title_tr}
@@ -110,7 +110,7 @@ export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
           </Card>
         ))}
       </div>
-      <div className="pw-actions pw-actionbar">
+      <div className="pw-actions pw-actionbar glass-pill">
         <Button
           variant="primary"
           size="booth"

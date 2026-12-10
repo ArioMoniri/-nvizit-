@@ -33,7 +33,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="pw-dialog"
+      className="pw-dialog glass-thick"
       role={role}
       aria-labelledby={id}
       aria-modal={open ? true : undefined}

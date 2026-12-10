@@ -109,7 +109,7 @@ function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, 
 
   return (
     <div className="pw-turn" data-answered={chosen ? "" : undefined}>
-      <div className="pw-qcard">
+      <div className="pw-qcard glass-thick">
         <p className="pw-dotlabel">{tr.question.meta}</p>
         <h1 id="q-text" className="pw-question" tabIndex={-1}>
           {voice ? (
@@ -135,7 +135,7 @@ function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, 
       </div>
 
       {voice ? (
-        <div className="pw-voicebar" data-live={stt.status === "listening" || undefined}>
+        <div className="pw-voicebar glass" data-live={stt.status === "listening" || undefined}>
           <span className="pw-voicebar__dot" aria-hidden="true" />
           <div className="pw-voicebar__text">
             {spoken ? (
@@ -162,7 +162,7 @@ function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, 
           </Button>
         ) : null}
         {state.can_finish_early ? (
-          <Button variant="secondary" size="lg" disabled={busy} onClick={() => setTired(true)}>
+          <Button variant="secondary" size="lg" className="glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
             {tr.common.tired}
           </Button>
         ) : null}
@@ -266,7 +266,7 @@ function MultiChoice({ q, busy, submit, unknownBtn }: { q: Question; busy: boole
         ))}
         {unknownBtn}
       </div>
-      <div className="pw-actions pw-actionbar">
+      <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="primary" size="booth" disabled={picked.length === 0} loading={busy} onClick={() => submit(picked, labels.join(", "))}>
           {tr.question.done}
         </Button>
@@ -297,7 +297,7 @@ function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; bu
 
   if (confirming && valid) {
     return (
-      <div className="pw-confirm-card" role="group" aria-labelledby="num-confirm">
+      <div className="pw-confirm-card glass-thick" role="group" aria-labelledby="num-confirm">
         <p className="pw-meta" id="num-confirm">
           {tr.question.confirmTitle}
         </p>
@@ -318,7 +318,7 @@ function NumberAnswer({ q, busy, submit, spoken, unknownBtn }: { q: Question; bu
   return (
     <div className="pw-stack">
       <NumberUnitField size="lg" label={tr.question.numberLabel} value={value} onChange={setValue} onValidityChange={setFieldValid} unit={unit} digits={3} min={min} max={max} />
-      <div className="pw-answers pw-answers--2 pw-actionbar">
+      <div className="pw-answers pw-answers--2 pw-actionbar glass-pill">
         {unknownBtn}
         <Button variant="primary" size="booth" disabled={!valid || busy} onClick={() => setConfirming(true)}>
           {tr.common.continue}

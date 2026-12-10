@@ -15,7 +15,10 @@ export type AnswerButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-/** Large booth answer (min 72 px). Selection confirms with a single gentle scale beat and a check (CSS only). */
+/**
+ * Large booth answer chip (min 72 px) on the liquid glass material. Selection fills it with the
+ * accent and shows a check (state never by colour alone), with a single gentle scale beat (CSS only).
+ */
 export const AnswerButton = forwardRef<HTMLButtonElement, AnswerButtonProps>(function AnswerButton(
   { selected = false, description, leading, shortcut, className, children, type = "button", ...rest },
   ref,
@@ -25,7 +28,7 @@ export const AnswerButton = forwardRef<HTMLButtonElement, AnswerButtonProps>(fun
       ref={ref}
       type={type}
       aria-pressed={selected}
-      className={cx("ov-answer", selected && "is-selected", className)}
+      className={cx("ov-answer", "glass", selected && "is-selected", className)}
       {...rest}
     >
       {leading ? <span className="ov-answer__leading">{leading}</span> : null}

@@ -32,7 +32,7 @@ async function loadDone(sessionId: string): Promise<{ summary: PatientSummary | 
 /** Read-only signed summary in large text. The summary is only shown here; it is sent nowhere. */
 function SummaryDocument({ summary }: { summary: PatientSummary }) {
   return (
-    <section className="pw-done__summary" aria-labelledby="done-summary">
+    <section className="pw-done__summary glass-thick" aria-labelledby="done-summary">
       <h2 id="done-summary" className="pw-card-title">
         {tr.done.summaryTitle}
       </h2>
@@ -76,7 +76,7 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
       </div>
       <ScreenHead title={tr.done.title} body={tr.done.body} id="done-title" />
       {data && (data.visit_time || data.location_tr) ? (
-        <Card variant="focal" padding="lg">
+        <Card variant="focal" padding="lg" className="pw-done__visit glass-thick">
           <dl className="pw-dl">
             {data.visit_time ? (
               <div>

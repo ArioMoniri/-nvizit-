@@ -422,24 +422,37 @@
 @keyframes ov-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-green) 45%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
 
 /* ---------- AnswerButton ---------- */
+/* A glass chip (the component adds `.glass`): the rules below that set background/border come
+   after glass.css in specificity only where they must win (selected state). */
 .ov-answer {
   display: flex; align-items: center; gap: var(--s-4); width: 100%; min-height: var(--hit-booth);
-  padding: var(--s-4) var(--s-5); text-align: left;
-  border-radius: 22px; corner-shape: squircle; border: 2px solid var(--c-hairline);
+  padding: var(--s-4) var(--s-5) var(--s-4) var(--s-6); text-align: left;
+  border-radius: 24px; corner-shape: squircle; border: 1px solid var(--c-hairline);
   background: var(--c-surface); color: var(--c-text); box-shadow: var(--shadow-card);
   font: var(--t-booth); cursor: pointer;
-  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
 }
-.ov-answer:hover { border-color: color-mix(in srgb, var(--c-blue) 50%, var(--c-hairline)); }
-.ov-answer:active { transform: scale(0.985); transition-duration: var(--dur-1); }
-.ov-answer.is-selected { border-color: var(--c-blue); background: var(--c-blue-bg); animation: ov-beat calc(var(--dur-2) * 1.4) var(--ease-out) 1; }
+.ov-answer.glass { border-radius: 24px; }
+.ov-answer:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--c-hairline)); }
+.ov-answer:active:not(:disabled) { transform: scale(0.985); transition-duration: var(--dur-1); }
+.ov-answer:disabled { cursor: not-allowed; }
+.ov-answer.is-selected,
+.ov-answer.glass.is-selected {
+  border-color: var(--accent); background: var(--accent); color: var(--accent-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 24px color-mix(in srgb, var(--accent) 28%, transparent);
+  animation: ov-beat calc(var(--dur-2) * 1.4) var(--ease-out) 1;
+}
 @keyframes ov-beat { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.02); } }
 .ov-answer__leading { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border-radius: 12px; background: var(--c-surface-2); color: var(--c-text-2); font: 800 17px/1 var(--font-sans); }
 .ov-answer__text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .ov-answer__label { font-weight: 700; }
 .ov-answer__desc { font: 500 15px/1.4 var(--font-sans); color: var(--c-text-2); }
+.ov-answer.is-selected .ov-answer__desc { color: var(--accent-on); }
+.ov-answer.is-selected .ov-answer__leading { background: var(--accent-on); color: var(--accent); }
+/* Empty ring when unchosen, a filled check when chosen: the state reads without colour. */
 .ov-answer__mark { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; flex: none; }
-.ov-answer.is-selected .ov-answer__mark { background: var(--c-blue); color: var(--c-blue-on); animation: ov-pop var(--dur-2) var(--ease-spring) both; }
+.ov-answer__mark:empty { border: 2px solid var(--c-hairline-strong); }
+.ov-answer.is-selected .ov-answer__mark { background: var(--accent-on); color: var(--accent); border: 0; animation: ov-pop var(--dur-2) var(--ease-spring) both; }
 
 /* ---------- VoiceOrb ---------- */
 .ov-orb { display: inline-flex; flex-direction: column; align-items: center; gap: var(--s-4); --orb-a: var(--c-blue); --orb-b: var(--c-teal); }

@@ -39,7 +39,7 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
     return (
       <section className="pw-panel" aria-labelledby="res-done">
         <ScreenHead meta={tr.research.meta} title={tr.research.withdrawalTitle} body={tr.research.withdrawalBody} id="res-done" />
-        <Card variant="focal" padding="lg">
+        <Card variant="focal" padding="lg" className="glass-thick">
           <p className="pw-code pw-code--xl">{code}</p>
         </Card>
         <div className="pw-actions">
@@ -54,7 +54,7 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
   return (
     <section className="pw-panel" aria-labelledby="res-title">
       <ScreenHead meta={tr.research.meta} title={tr.research.title} body={tr.research.body} id="res-title" />
-      <Card padding="lg">
+      <Card padding="lg" className="glass-thick">
         <h2 className="pw-card-title">{tr.research.detailsTitle}</h2>
         <ul className="pw-research-list">
           {tr.research.details.map((d) => (
@@ -62,9 +62,9 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
           ))}
         </ul>
       </Card>
-      <Checkbox checked={agree} onChange={(e) => setAgree(e.target.checked)} label={tr.research.consent} />
+      <Checkbox className="pw-choice glass" checked={agree} onChange={(e) => setAgree(e.target.checked)} label={tr.research.consent} />
       {error ? <InlineError title={error} /> : null}
-      <div className="pw-actions pw-actionbar">
+      <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="ghost" size="lg" loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {tr.research.decline}
         </Button>

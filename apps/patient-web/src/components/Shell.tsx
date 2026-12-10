@@ -25,14 +25,14 @@ export function Shell({
 }) {
   const [large] = useLargeText();
   return (
-    <div className="pw-shell" data-tone={tone} data-text={large ? "large" : undefined}>
+    <div className="pw-shell ambient" data-tone={tone} data-text={large ? "large" : undefined}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
         <span className="pw-wash__blob pw-wash__blob--a" />
         <span className="pw-wash__blob pw-wash__blob--b" />
         <span className="pw-wash__blob pw-wash__blob--c" />
       </div>
       <header className="pw-top">
-        <span className="pw-brand">
+        <span className="pw-brand glass-pill">
           <span className="pw-brand__mark" aria-hidden="true" />
           {tr.platform}
         </span>
@@ -54,7 +54,7 @@ export function Shell({
 export function TextSizeToggle() {
   const [large, setLarge] = useLargeText();
   return (
-    <button type="button" className="pw-textsize" aria-pressed={large} onClick={() => setLarge(!large)}>
+    <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={large} onClick={() => setLarge(!large)}>
       <span className="pw-textsize__glyph" aria-hidden="true">
         A+
       </span>
@@ -67,7 +67,7 @@ export function TextSizeToggle() {
 export function LanguageSelect({ value = "tr", onChange }: { value?: "tr"; onChange?: (v: "tr") => void }) {
   const langs = [{ code: "tr" as const, label: tr.language.tr }];
   return (
-    <div className="pw-lang" role="radiogroup" aria-label={tr.language.label}>
+    <div className="pw-lang glass-pill" role="radiogroup" aria-label={tr.language.label}>
       {langs.map((l) => (
         <button key={l.code} type="button" role="radio" aria-checked={value === l.code} className={value === l.code ? "is-on" : undefined} onClick={() => onChange?.(l.code)}>
           {l.label}

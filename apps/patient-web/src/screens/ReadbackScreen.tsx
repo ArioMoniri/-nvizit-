@@ -79,7 +79,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         </div>
         {/* One message under the title: the pack's triage line when there is one, else the stored note. */}
         <ScreenHead meta={tr.summary.meta} title={tr.readback.signedTitle} body={data.triage.patient_text_tr ? undefined : tr.readback.signedBody} id="signed-title" />
-        <Card variant="focal" padding="lg">
+        <Card variant="focal" padding="lg" className="glass-thick">
           {data.triage.patient_text_tr ? (
             <p className="pw-lead" role="status">
               {data.triage.patient_text_tr}
@@ -106,7 +106,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
             ) : null}
           </dl>
         </Card>
-        <div className="pw-actions pw-actionbar">
+        <div className="pw-actions pw-actionbar glass-pill">
           <Button variant="primary" size="booth" onClick={() => void refresh()}>
             {tr.readback.continue}
           </Button>
@@ -123,7 +123,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         body={aloud ? tr.readback.body : tr.readback.noVoiceBody}
         id="rb-title"
       />
-      <Card variant="focal" padding="lg">
+      <Card variant="focal" padding="lg" className="glass-thick">
         <p className="pw-readback-text" lang="tr">
           {data.readback_text_tr}
         </p>
@@ -180,9 +180,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
       <fieldset className="pw-fieldset" disabled={!readDone}>
         <legend className="pw-card-title">{tr.readback.attestTitle}</legend>
         <div className="pw-stack">
-          <Checkbox checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={aloud ? tr.readback.attestReadAloud : tr.readback.attestReadTyped} />
-          <Checkbox checked={att.content_correct} onChange={(e) => setAtt({ ...att, content_correct: e.target.checked })} label={tr.readback.attestContent} />
-          <Checkbox checked={att.kvkk_ack} onChange={(e) => setAtt({ ...att, kvkk_ack: e.target.checked })} label={tr.readback.attestKvkk} />
+          <Checkbox className="pw-choice glass" checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={aloud ? tr.readback.attestReadAloud : tr.readback.attestReadTyped} />
+          <Checkbox className="pw-choice glass" checked={att.content_correct} onChange={(e) => setAtt({ ...att, content_correct: e.target.checked })} label={tr.readback.attestContent} />
+          <Checkbox className="pw-choice glass" checked={att.kvkk_ack} onChange={(e) => setAtt({ ...att, kvkk_ack: e.target.checked })} label={tr.readback.attestKvkk} />
         </div>
       </fieldset>
 
@@ -196,7 +196,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         height={220}
       />
       {signError ? <InlineError title={signError} onRetry={() => void sign()} retryLabel={tr.common.retry} /> : null}
-      <div className="pw-actions pw-actionbar">
+      <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="primary" size="booth" disabled={!readDone || !allAttested || !signature} loading={signing} onClick={() => void sign()}>
           {signing ? tr.readback.signing : tr.readback.sign}
         </Button>
