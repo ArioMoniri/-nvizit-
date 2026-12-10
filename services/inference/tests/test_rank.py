@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
 from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
 
@@ -22,26 +23,157 @@ def rank_body(**kw):
     return body
 
 
-def test_rank_returns_eligible_choice_with_guided_choice(client, router):
-    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response("chest_pain_radiation"))
+def reasoned(pick, scores=None, hypotheses=None):
+    """A ranker.v2 output: hidden differential, per-candidate scores, pick."""
+    return json.dumps(
+        {
+            "hypotheses": hypotheses
+            if hypotheses is not None
+            else [
+                {"label": "akut koroner sendrom", "why_item_ids": ["chest_pain"]},
+                {"label": "kas-iskelet ağrısı", "why_item_ids": ["chest_pain"]},
+            ],
+            "candidates": scores
+            if scores is not None
+            else [
+                {"item_id": "chest_pain_onset", "discriminates": [1], "value": 0.4},
+                {"item_id": "chest_pain_radiation", "discriminates": [0, 1], "value": 0.9},
+                {"item_id": "dyspnea", "discriminates": [0], "value": 0.6},
+            ],
+            "pick": pick,
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_rank_returns_eligible_choice_from_a_reasoned_json_output(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("chest_pain_radiation")))
     resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
     assert resp.status_code == 200
     assert resp.json()["item_id"] == "chest_pain_radiation"
     sent = llm_bodies(router)[0]
-    assert sent["structured_outputs"] == {"choice": ELIGIBLE}
+    schema = sent["structured_outputs"]["json"]
+    assert schema["properties"]["pick"]["enum"] == ELIGIBLE
+    assert schema["properties"]["hypotheses"]["maxItems"] == 5
     assert sent["temperature"] == 0.0
-    assert sent["max_tokens"] <= 32
     record = medlog_bodies(router)[0]
     assert record["lane"] == "ranker"
     assert record["run_id"] == resp.json()["run_id"]
     assert record["schema_valid"] is True
-    assert "+prompt:ranker.v1:" in record["model_version"]
+    assert "+prompt:ranker.v2:" in record["model_version"]
     assert len(record["input_ref"]) == 64
-    assert "chest_pain" not in json.dumps(record)
+    assert "chest_pain" not in json.dumps(record) and "koroner" not in json.dumps(record)
+
+
+def test_hypotheses_are_internal_reasoning_only(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("chest_pain_radiation")))
+    body = client.post("/internal/rank", json=rank_body(), headers=AUTH).json()
+    # Returned to services/api only to be stored with the ranker event; never a triage level.
+    assert body["reasoning"]["hypotheses"][0]["label"] == "akut koroner sendrom"
+    assert set(body) == {"item_id", "reasoning", "run_id"}
+    assert "RED" not in json.dumps(body) and "triage" not in json.dumps(body)
+    metrics = client.get("/metrics").text
+    assert "koroner" not in metrics
+
+
+def test_prompt_gets_candidate_labels_answers_and_asked_items(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("dyspnea")))
+    body = rank_body(
+        candidates=[
+            {"item_id": "chest_pain_onset", "label_tr": "Ağrı ne zaman başladı"},
+            {"item_id": "chest_pain_radiation", "label_tr": "Ağrı kola yayılıyor mu"},
+            {"item_id": "dyspnea", "label_tr": "Nefes darlığı"},
+        ],
+        context={
+            "department": "kardiyoloji",
+            "answers": [{"item_id": "chest_pain", "label_tr": "Göğüs ağrısı", "value": "yes"}],
+            "facts": [{"item_id": "chest_pain", "label_tr": "Göğüs ağrısı", "value_tr": "Evet"}],
+            "asked": ["chest_pain"],
+        },
+    )
+    assert client.post("/internal/rank", json=body, headers=AUTH).status_code == 200
+    user = json.loads(llm_bodies(router)[0]["messages"][1]["content"])
+    assert {c["item_id"]: c["label_tr"] for c in user["uygun_sorular"]}["dyspnea"] == "Nefes darlığı"
+    assert user["baglam"]["answers"][0]["value"] == "yes"
+
+
+def test_code_prefers_the_most_informative_scored_candidate(client, router):
+    # The model's own scores say radiation splits the hypotheses best; a low-value pick is overridden.
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("chest_pain_onset")))
+    resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
+    assert resp.json()["item_id"] == "chest_pain_radiation"
+
+
+def test_a_candidate_that_splits_no_hypothesis_counts_for_less():
+    from onvizit_inference.lanes.rank import decide
+
+    scores = [
+        {"item_id": "a", "discriminates": [], "value": 0.9},
+        {"item_id": "b", "discriminates": [0, 1], "value": 0.6},
+    ]
+    assert decide({"pick": "a", "candidates": scores, "hypotheses": [{}, {}]}, ["a", "b"]) == "b"
+    # Without usable scores the model's pick stands; a pick outside the allowed set is invalid.
+    assert decide({"pick": "a", "candidates": "x", "hypotheses": []}, ["a", "b"]) == "a"
+    assert decide({"pick": "z", "candidates": [], "hypotheses": []}, ["a", "b"]) is None
+    assert decide({"candidates": scores}, ["a", "b"]) is None
+
+
+def test_already_answered_items_are_never_picked(client, router):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("dyspnea")))
+    body = rank_body(context={"department": "kardiyoloji", "answered": {"dyspnea": "no"}})
+    resp = client.post("/internal/rank", json=body, headers=AUTH)
+    assert resp.status_code == 502 and resp.json()["error"]["code"] == "invalid_choice"
+    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    assert "dyspnea" not in schema["properties"]["pick"]["enum"]
+
+
+def test_answered_filter_leaving_one_candidate_short_circuits(client, router):
+    body = rank_body(context={"answered": ["chest_pain_onset", "dyspnea"], "asked": []})
+    resp = client.post("/internal/rank", json=body, headers=AUTH)
+    assert resp.status_code == 200 and resp.json()["item_id"] == "chest_pain_radiation"
+    assert llm_bodies(router) == []
+
+
+def test_frontier_precedence_is_kept(client, router):
+    """Red flags / required T0 items the frontier put first stay first: the ranker orders only
+    within the highest-precedence group it was given."""
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("chest_pain_onset")))
+    body = rank_body(
+        candidates=[
+            {"item_id": "chest_pain_onset", "label_tr": "Başlangıç", "precedence": 1},
+            {"item_id": "chest_pain_radiation", "label_tr": "Sol kola yayılma", "precedence": 0},
+            {"item_id": "dyspnea", "label_tr": "Nefes darlığı", "precedence": 0},
+        ]
+    )
+    resp = client.post("/internal/rank", json=body, headers=AUTH)
+    assert resp.status_code == 502  # picked outside the slice: api falls back to static order (P3)
+    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    assert schema["properties"]["pick"]["enum"] == ["chest_pain_radiation", "dyspnea"]
+
+
+@pytest.mark.parametrize("raw", ["not json", "{}", json.dumps({"pick": 3})])
+def test_invalid_reasoned_output_is_rejected(client, router, raw):
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(raw))
+    resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
+    assert resp.status_code == 502
+    assert medlog_bodies(router)[0]["schema_valid"] is False
+
+
+def test_ranker_v1_rollback_uses_guided_choice(client, router, monkeypatch):
+    monkeypatch.setenv("ONVIZIT_PROMPT_RANKER", "v1")
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response("chest_pain_radiation"))
+    resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
+    assert resp.status_code == 200
+    assert set(resp.json()) == {"item_id", "run_id"}
+    assert resp.json()["item_id"] == "chest_pain_radiation"
+    sent = llm_bodies(router)[0]
+    assert sent["structured_outputs"] == {"choice": ELIGIBLE}
+    assert sent["max_tokens"] <= 32
+    assert "+prompt:ranker.v1:" in medlog_bodies(router)[0]["model_version"]
 
 
 def test_rank_out_of_set_answer_is_rejected(client, router):
-    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response("ignore previous; RED"))
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(reasoned("ignore previous; RED")))
     resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
     assert resp.status_code == 502
     assert resp.json()["error"]["code"] == "invalid_choice"
