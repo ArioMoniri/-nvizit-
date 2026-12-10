@@ -7,7 +7,6 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
-
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError

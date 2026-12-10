@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 
 import httpx
-
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.extract import locate, normalise_value, validate_output
 from onvizit_inference.pii import scrub
+
 from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies
 
 TEXT = (

@@ -8,9 +8,9 @@ from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from onvizit_inference.voice.stt import upstream_url, words_from
 from websockets.asyncio.server import serve
 
-from onvizit_inference.voice.stt import upstream_url, words_from
 from tests.conftest import AUTH, medlog_bodies
 
 PCM = b"\x01\x00" * 16000  # one second of PCM16 mono at 16 kHz

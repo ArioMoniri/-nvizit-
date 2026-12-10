@@ -4,8 +4,8 @@ import json
 
 import httpx
 import pytest
-
 from onvizit_inference.lanes.summarise import SummaryFact, template_summary, validate_sentences
+
 from tests.conftest import AUTH, LLM, chat_response, llm_bodies
 
 FACTS = [

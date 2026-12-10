@@ -7,11 +7,11 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
-
 from onvizit_inference import clipbuild
 from onvizit_inference.config import Settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.storage import FsClipStore
+
 from tests.conftest import FIXTURES, spoken_double
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))

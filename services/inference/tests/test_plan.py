@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 
 import httpx
-
 from onvizit_inference.lanes.plan import validate_additions
+
 from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies
 
 

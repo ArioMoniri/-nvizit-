@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from onvizit_inference.pii import scrub, tr_lower
 
 

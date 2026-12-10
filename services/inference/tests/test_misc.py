@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from onvizit_inference import prompts
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.gpu.profiles import (

@@ -9,7 +9,6 @@ import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
-
 from onvizit_inference.app import create_app
 from onvizit_inference.config import Settings
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import httpx
 import pytest
 import respx
-
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressDeniedError, EgressPolicy, guarded_client
 
