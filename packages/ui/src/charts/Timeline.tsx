@@ -37,8 +37,8 @@ export function Timeline({ items, now, domain, laneWidth = 64, ...base }: Timeli
   });
   const lanes = Array.from(new Set(rows.map((r) => r.lane)));
   const legend = Array.from(
-    new Map(rows.filter((r) => r.statusLabel).map((r) => [r.statusLabel!, { label: r.statusLabel!, role: statusStyle[r.status ?? "action"].role ?? "blue", shape: "dot-swatch" as const }])).values(),
-  ).map((l) => ({ label: l.label, role: l.role, shape: "swatch" as const }));
+    new Map(rows.filter((r) => r.statusLabel).map((r) => [r.statusLabel!, { label: r.statusLabel!, role: statusStyle[r.status ?? "action"].role ?? "blue", shape: "swatch" as const }])).values(),
+  );
   const h = base.height ?? Math.max(120, lanes.length * 30 + 52);
   return (
     <ChartFrame

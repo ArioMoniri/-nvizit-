@@ -178,16 +178,15 @@ metadata:
     app.kubernetes.io/part-of: onvizit
     onvizit.io/tier: app
 spec:
-  replicas: 2
+  # Exactly one replica: inference hosts the GPU lifecycle controller (one managed GPU instance,
+  # one cost ledger). No HPA and no PDB; Recreate so two controllers never overlap in a rollout.
+  replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
       app.kubernetes.io/name: inference
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
   template:
     metadata:
       labels:
@@ -304,17 +303,6 @@ spec:
   - name: http
     port: 8000
     targetPort: http
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: inference
-  namespace: onvizit
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: inference
 ---
 apiVersion: v1
 kind: ServiceAccount

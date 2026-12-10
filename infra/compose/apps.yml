@@ -82,8 +82,11 @@ services:
       <<: *py-health
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
 
+  # Exactly one inference container: it hosts the GPU lifecycle controller (one managed GPU, one cost
+  # ledger). Never scale it (no `--scale inference=N`); k8s pins replicas: 1 with no HPA as well.
   inference:
     profiles: [apps]
+    deploy: { replicas: 1 }
     build: { context: ., dockerfile: services/inference/Dockerfile }
     image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-inference:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening

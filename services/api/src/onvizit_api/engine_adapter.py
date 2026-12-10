@@ -92,3 +92,34 @@ def departments_list(registry: RegistryFacade) -> list[dict[str, str]]:
             code = get(d, "code")
             out.append({"code": code, "name_tr": get(d, "name_tr", code)})
     return out
+
+
+def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]) -> list[dict[str, Any]]:
+    """Item specs (ids, labels, kinds, option codes) of a department pack, for the AI lanes.
+
+    Uses ``registry.pack(dept).items`` when the registry exposes compiled packs; otherwise ids only.
+    """
+    pack_fn = getattr(registry, "pack", None)
+    if not callable(pack_fn):
+        return [{"item_id": i} for i in fallback_ids]
+    items = get(pack_fn(department), "items") or {}
+    out = []
+    for item_id, item in items.items():
+        unit = get(item, "unit")
+        out.append(
+            {
+                "item_id": item_id,
+                "label_tr": get(item, "label_tr") or "",
+                "kind": get(item, "kind"),
+                "options": [
+                    {"code": get(o, "code"), "text_tr": get(o, "text_tr") or ""}
+                    for o in get(item, "options") or []
+                ],
+                "unit": None
+                if unit is None
+                else {"code": get(unit, "code"), "text_tr": get(unit, "text_tr") or ""},
+                "red_flag": bool(get(item, "red_flag", False)),
+                "tier": get(item, "tier"),
+            }
+        )
+    return out

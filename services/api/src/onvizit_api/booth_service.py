@@ -173,6 +173,8 @@ class BoothService:
     async def medlog_lane(
         self, db: AsyncSession, loaded: Loaded, res: LaneResult, valid: bool, output_ref: str | None
     ) -> None:
+        if res.remote_run:
+            return
         base = dict(
             run_id=res.run_id,
             lane=res.lane,

@@ -130,11 +130,19 @@ class InferenceClient:
             "ai_processing_cross_border": True,
         }
         return await self.call(
-            "ranker", "/internal/rank", body, self.rank_deadline_ms, {"eligible": eligible, "context": context}
+            "ranker",
+            "/internal/rank",
+            body,
+            self.rank_deadline_ms,
+            {"eligible": eligible, "context": context},
         )
 
     async def plan(
-        self, session_id: uuid.UUID, department: str, catalogue: list[dict[str, Any]], planned: list[str],
+        self,
+        session_id: uuid.UUID,
+        department: str,
+        catalogue: list[dict[str, Any]],
+        planned: list[str],
         context: dict[str, Any],
     ) -> LaneResult:
         body = {
@@ -148,7 +156,11 @@ class InferenceClient:
         return await self.call("planner", "/internal/plan", body, self.lane_timeout_ms, body)
 
     async def extract(
-        self, session_id: uuid.UUID, text: str, department: str, catalogue: list[dict[str, Any]],
+        self,
+        session_id: uuid.UUID,
+        text: str,
+        department: str,
+        catalogue: list[dict[str, Any]],
         identifiers: list[str],
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
@@ -162,12 +174,16 @@ class InferenceClient:
             "ai_processing_cross_border": True,
         }
         return await self.call(
-            "extraction", "/internal/extract", body, self.lane_timeout_ms,
+            "extraction",
+            "/internal/extract",
+            body,
+            self.lane_timeout_ms,
             {"text_sha256": hash_obj(text), "department": department},
         )
 
-    async def summarise(self, session_id: uuid.UUID, facts: list[dict[str, str]], department: str | None
-                        ) -> LaneResult:
+    async def summarise(
+        self, session_id: uuid.UUID, facts: list[dict[str, str]], department: str | None
+    ) -> LaneResult:
         body = {
             "session_id": str(session_id),
             "facts": facts,

@@ -33,7 +33,7 @@ replacements:
       - select: { kind: Ingress, name: ops-web }
         fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
 patches:
-  # Staging runs one replica per workload; autoscaling still allows bursts.
+  # Staging runs one replica per workload; autoscaling still allows bursts (inference has no HPA).
   - target: { kind: Deployment }
     patch: |-
       - op: replace
