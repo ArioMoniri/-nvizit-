@@ -4,7 +4,7 @@ import { Button, Card, SuccessMark } from "@onvizit/ui";
 import { fmtDate, fmtTime } from "@onvizit/ui/format";
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
-import type { DoneInfo } from "@/lib/schemas";
+import type { DoneInfo, PatientSummary } from "@/lib/schemas";
 import { resetBooth } from "@/lib/reset";
 import { ScreenHead } from "@/components/Shell";
 import { useLoad } from "@/hooks/useLoad";
@@ -19,10 +19,45 @@ export function doneAnnouncement(left: number): number {
   return [DONE_RESET_S, ...DONE_ANNOUNCE_AT].filter((m) => m >= left).at(-1) ?? left;
 }
 
-/** P10 Bitti — visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
+/**
+ * Summary first: GET /done closes the session and ends the booth cookie, after which /summary is refused.
+ * Either part may fail; the screen still thanks the patient and resets.
+ */
+async function loadDone(sessionId: string): Promise<{ summary: PatientSummary | null; info: DoneInfo | null }> {
+  const summary = await api.summary(sessionId).catch(() => null);
+  const info = await api.done(sessionId).catch(() => null);
+  return { summary, info };
+}
+
+/** Read-only signed summary in large text. The summary is only shown here; it is sent nowhere. */
+function SummaryDocument({ summary }: { summary: PatientSummary }) {
+  return (
+    <section className="pw-done__summary" aria-labelledby="done-summary">
+      <h2 id="done-summary" className="pw-card-title">
+        {tr.done.summaryTitle}
+      </h2>
+      {summary.sections.map((s) => (
+        <Card key={s.section_id} padding="md" className="pw-section">
+          <h3 className="pw-card-title">{s.title_tr}</h3>
+          <dl className="pw-dl pw-done__items">
+            {s.items.map((it) => (
+              <div key={it.item_id}>
+                <dt>{it.label_tr}</dt>
+                <dd>{it.status === "answered" ? it.value_tr : tr.summary.status[it.status]}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+/** P10 Bitti — the patient's own summary, visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
 export default function DoneScreen({ sessionId }: ScreenProps) {
-  const load = useCallback(() => api.done(sessionId), [sessionId]);
-  const { data } = useLoad<DoneInfo>(load);
+  const load = useCallback(() => loadDone(sessionId), [sessionId]);
+  const { data: loaded } = useLoad(load);
+  const data = loaded?.info ?? null;
   const [left, setLeft] = useState(DONE_RESET_S);
 
   useEffect(() => {
@@ -60,6 +95,8 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
           </dl>
         </Card>
       ) : null}
+      {loaded?.summary && loaded.summary.sections.length > 0 ? <SummaryDocument summary={loaded.summary} /> : null}
+      <p className="pw-lead">{tr.done.closing}</p>
       <p className="pw-meta pw-done__countdown" aria-hidden="true">
         {tr.done.reset(left)}
       </p>

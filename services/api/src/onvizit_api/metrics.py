@@ -46,5 +46,7 @@ PENDING_ACTIONS = Counter("onvizit_api_pending_actions", "Four-eyes actions", ["
 INTAKE_RECORDINGS = Counter(
     "onvizit_api_intake_recordings", "Raw intake audio clips stored, deleted or purged", ["outcome"]
 )
-RESEARCH_RECORDS = Counter("onvizit_api_research_records", "Anonymised research records by outcome", ["outcome"])
+RESEARCH_RECORDS = Counter(
+    "onvizit_api_research_records", "Anonymised research records by outcome", ["outcome"]
+)
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])

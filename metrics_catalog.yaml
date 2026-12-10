@@ -477,11 +477,6 @@ metrics:
     help: Red-flag coverage at stop, per department (A4; must be 1).
     labels: [department]
     emitted_by: [api]
-  - name: onvizit_clinician_reviews_total
-    type: counter
-    help: Clinician review actions on notes (A5).
-    labels: [action]
-    emitted_by: [api]
 
 # Third-party metrics referenced by SLOs, alerts or dashboards. Not emitted by Önvizit code.
 external:

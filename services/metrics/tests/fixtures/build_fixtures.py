@@ -290,10 +290,6 @@ def main() -> None:
         "prometheus/patient_confirmations.json",
         vector([({"result": "confirm"}, 300.0), ({"result": "reject"}, 20.0), ({"result": "edit"}, 30.0)]),
     )
-    dump(
-        "prometheus/clinician_reviews.json",
-        vector([({"action": "accept"}, 80.0), ({"action": "edit"}, 15.0), ({"action": "reject"}, 5.0)]),
-    )
     dump("prometheus/tts_cache.json", vector([({"cache": "hit"}, 1296.0), ({"cache": "miss"}, 17.0)]))
     dump("prometheus/clip_mismatches.json", vector([({}, 0.0)]))
     dump(

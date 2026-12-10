@@ -11,7 +11,7 @@ const dir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const load = <T = unknown>(name: string): T => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as T;
 
 type Json = Record<string, unknown>;
-type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red" | "summary" | "readback" | "done";
+type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red" | "summary" | "readback" | "research" | "done";
 
 export interface Recorded {
   method: string;
@@ -132,6 +132,11 @@ export class FixtureApi {
         return this.json(route, this.state());
       case "POST readback":
         return this.json(route, { recording_id: "0193a1b2-0003-7000-8000-000000000001", transcript_match: 0.94 });
+      case "POST recordings/intake":
+        return this.json(route, { recording_id: `0193a1b2-0005-7000-8000-${String(this.posts("/recordings/intake").length).padStart(12, "0")}` }, 201);
+      case "POST research":
+        this.current = "done";
+        return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
       case "POST signature":
         this.current = "done";
         return this.json(route, load("signature.json"));

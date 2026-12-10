@@ -14,8 +14,8 @@ budget:
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
-  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
-  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  GREEN: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Lütfen sıranızı bekleyin."
   RED: "Lütfen hemen görevliye haber verin."
 groups:
   - {id: g_daily_limits, title_tr: "Günlük işlerde zorluk", multi_select: true}

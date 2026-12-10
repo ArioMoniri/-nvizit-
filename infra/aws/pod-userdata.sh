@@ -72,7 +72,10 @@ report() {
       --tags "Key=onvizit:tunnel,Value=${tunnel:-none}" "Key=onvizit:status,Value=$status" "Key=onvizit:git_sha,Value=${sha:-none}" "Key=onvizit:ref,Value=$ONVIZIT_REF" \
              "Key=onvizit:unhealthy,Value=$(jq -r '[to_entries[] | select(.value != "healthy" and .value != "running" and .value != "completed") | .key] | join(" ") | .[0:250]' <<< "$health")" \
       || log "report: ec2:CreateTags not permitted or failed"
-    [[ $status == healthy ]] && { aws ec2 create-tags --region "$region" --resources "$iid" --tags Key=onvizit:error,Value=none > /dev/null 2>&1 || true; }
+    # Must not be a bare `[[ ]] &&` as the last statement: a non-healthy status would fail the function.
+    if [[ $status == healthy ]]; then
+      aws ec2 create-tags --region "$region" --resources "$iid" --tags Key=onvizit:error,Value=none > /dev/null 2>&1 || true
+    fi
   fi
 }
 

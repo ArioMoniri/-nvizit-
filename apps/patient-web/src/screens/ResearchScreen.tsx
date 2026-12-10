@@ -3,23 +3,14 @@ import { useState } from "react";
 import { Button, Card, Checkbox, InlineError } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
-import { RECORDING_KEY } from "@/lib/reset";
 import { researchText, sha256Hex } from "@/lib/consentText";
 import { ScreenHead } from "@/components/Shell";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
 
-function readRecordingId(): string | null {
-  try {
-    return window.sessionStorage.getItem(RECORDING_KEY);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * P9 Araştırma — only reached when the server returns screen=research (flag on + ethics approval).
- * Separate consent, fixed reading passage, withdrawal code.
+ * Separate consent (what is kept: anonymised transcript + voice-anonymised audio), withdrawal code.
  */
 export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProps) {
   const [agree, setAgree] = useState(false);
@@ -27,17 +18,15 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
 
-  const send = async (consent: boolean) => {
-    setBusy(consent ? "join" : "decline");
+  const send = async (join: boolean) => {
+    setBusy(join ? "join" : "decline");
     setError(null);
     try {
-      const res = await api.research(sessionId, {
-        consent,
-        recording_id: consent ? readRecordingId() : null,
-        terms_version: consent ? booth.terms_version : null,
-        text_sha256: consent ? await sha256Hex(researchText()) : null,
-      });
-      if (consent) setCode(res.withdrawal_code);
+      const res = await api.research(
+        sessionId,
+        join ? { consent: true, terms_version: booth.terms_version, text_sha256: await sha256Hex(researchText()) } : { consent: false },
+      );
+      if (join && res.withdrawal_code) setCode(res.withdrawal_code);
       else await refresh();
     } catch (e) {
       setError(errorText(e));
@@ -66,8 +55,12 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
     <section className="pw-panel" aria-labelledby="res-title">
       <ScreenHead meta={tr.research.meta} title={tr.research.title} body={tr.research.body} id="res-title" />
       <Card padding="lg">
-        <h2 className="pw-card-title">{tr.research.passageTitle}</h2>
-        <p className="pw-readback-text">{tr.research.passage}</p>
+        <h2 className="pw-card-title">{tr.research.detailsTitle}</h2>
+        <ul className="pw-research-list">
+          {tr.research.details.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
       </Card>
       <Checkbox checked={agree} onChange={(e) => setAgree(e.target.checked)} label={tr.research.consent} />
       {error ? <InlineError title={error} /> : null}

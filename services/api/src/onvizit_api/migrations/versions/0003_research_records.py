@@ -5,8 +5,11 @@ and pending ``export.fhir`` four-eyes actions go away.
 
 intake_recordings: raw voice captured during the conversation. Temporary: deleted when the patient
 answers the research question, and purged after 24 h.
+
 research_records: one row per anonymised research record. No session id by design; the withdrawal
 code hash is the only link back to the patient.
+
+MEDLOG gains the ``voice_anonymise`` lane (voice conversion of research audio in services/inference).
 
 Revision ID: 0003
 Revises: 0002
@@ -21,7 +24,13 @@ branch_labels = None
 depends_on = None
 
 
+LANES_V2 = "'ranker', 'planner', 'extraction', 'summary', 'stt', 'triage'"
+LANES_V3 = f"{LANES_V2}, 'voice_anonymise'"
+
+
 def upgrade() -> None:
+    op.execute("ALTER TABLE medlog DROP CONSTRAINT medlog_lane_check")
+    op.execute(f"ALTER TABLE medlog ADD CONSTRAINT medlog_lane_check CHECK (lane IN ({LANES_V3}))")
     op.execute("DROP TABLE export_grants")
     op.execute(
         "UPDATE pending_actions SET status = 'expired', decided_at = now() "
@@ -55,6 +64,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # NOT VALID: write-once MEDLOG rows of the voice_anonymise lane stay
+    op.execute("ALTER TABLE medlog DROP CONSTRAINT medlog_lane_check")
+    op.execute(f"ALTER TABLE medlog ADD CONSTRAINT medlog_lane_check CHECK (lane IN ({LANES_V2})) NOT VALID")
     op.execute("DROP TABLE research_records")
     op.execute("DROP TABLE intake_recordings")
     op.execute(

@@ -14,7 +14,7 @@ import { useOps } from "@/lib/useOps";
 const LANES = ["all", "ranker", "planner", "extraction", "stt", "triage"] as const;
 type LaneFilter = (typeof LANES)[number];
 const RUN_ID = /^[A-Za-z0-9-]{8,64}$/;
-const DECISION_TR: Record<string, string> = { confirm: "Onay", reject: "Ret", edit: "Düzeltme", accept: "Kabul" };
+const DECISION_TR: Record<string, string> = { confirm: "Onay", reject: "Ret", edit: "Düzeltme" };
 
 const rate = (v: number | null | undefined) => (v === null || v === undefined ? "—" : fmtPercent(v, { digits: 1 }));
 
@@ -69,7 +69,6 @@ export function MedlogScreen() {
                 kpis: [
                   { label: "Şimdi", value: calls === null ? "—" : fmtNumber(calls), context: "model çağrısı" },
                   { label: "Hasta onayı", value: rate(d.patient_confirmations.rates.confirm), context: "çıkarılan bilgiler" },
-                  { label: "Klinisyen düzeltmesi", value: rate(d.clinician_reviews.rates.edit), context: "özet maddeleri" },
                 ],
                 chart: (
                   <CompareTable
@@ -88,20 +87,12 @@ export function MedlogScreen() {
             : { state: "loading" }
       }
       side={
-        <>
-          <KpiCard
-            label="Hasta ret oranı"
-            value={rate(d?.patient_confirmations.rates.reject)}
-            context={d?.patient_confirmations.total ? `${fmtNumber(d.patient_confirmations.total)} karar` : "karar yok"}
-            href="#kararlar"
-          />
-          <KpiCard
-            label="Klinisyen ret oranı"
-            value={rate(d?.clinician_reviews.rates.reject)}
-            context={d?.clinician_reviews.total ? `${fmtNumber(d.clinician_reviews.total)} inceleme` : "inceleme yok"}
-            href="#kararlar"
-          />
-        </>
+        <KpiCard
+          label="Hasta ret oranı"
+          value={rate(d?.patient_confirmations.rates.reject)}
+          context={d?.patient_confirmations.total ? `${fmtNumber(d.patient_confirmations.total)} karar` : "karar yok"}
+          href="#kararlar"
+        />
       }
     >
       <SegmentedControl<LaneFilter>
@@ -186,28 +177,17 @@ export function MedlogScreen() {
           )
         ) : null}
       </Card>
-      <DataCard id="kararlar" title="Hasta ve klinisyen kararları" meta="Onay · ret · düzeltme oranları" state={medlog} skeleton="row">
+      <DataCard id="kararlar" title="Hasta kararları" meta="Onay · ret · düzeltme oranları" state={medlog} skeleton="row">
         {(m) => (
-          <div className="ops-row">
-            <CompareTable
-              caption="Hasta kararları (çıkarılan bilgiler)"
-              meaning="neutral"
-              max={1}
-              columns={{ label: "Karar", value: "Oran", delta: "Değişim" }}
-              rows={Object.entries(m.patient_confirmations.rates).flatMap(([k, v]) =>
-                v === null ? [] : [{ id: k, label: DECISION_TR[k] ?? k, value: v, display: rate(v) }],
-              )}
-            />
-            <CompareTable
-              caption="Klinisyen kararları (özet)"
-              meaning="neutral"
-              max={1}
-              columns={{ label: "Karar", value: "Oran", delta: "Değişim" }}
-              rows={Object.entries(m.clinician_reviews.rates).flatMap(([k, v]) =>
-                v === null ? [] : [{ id: k, label: DECISION_TR[k] ?? k, value: v, display: rate(v) }],
-              )}
-            />
-          </div>
+          <CompareTable
+            caption="Hasta kararları (çıkarılan bilgiler)"
+            meaning="neutral"
+            max={1}
+            columns={{ label: "Karar", value: "Oran", delta: "Değişim" }}
+            rows={Object.entries(m.patient_confirmations.rates).flatMap(([k, v]) =>
+              v === null ? [] : [{ id: k, label: DECISION_TR[k] ?? k, value: v, display: rate(v) }],
+            )}
+          />
         )}
       </DataCard>
     </Screen>

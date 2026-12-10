@@ -13,7 +13,7 @@ the triage result writes MEDLOG records through `onvizit_api.medlog.write` (in-p
 | Field | Meaning |
 |---|---|
 | `run_id` | UUIDv7 of one lane call; the api sends it in the request body and inference echoes it |
-| `lane` | `ranker`, `planner`, `extraction`, `summary`, `stt`, `triage` |
+| `lane` | `ranker`, `planner`, `extraction`, `summary`, `stt`, `triage`, `voice_anonymise` |
 | `model_id` | model identifier from the lane response (`rules-engine` for triage) |
 | `model_version` | model version (pack hash for triage) |
 | `input_ref` | `sha256:` hash of the anonymised, id-only input; never the raw prompt or text |
@@ -49,3 +49,6 @@ rejects UPDATE/DELETE/TRUNCATE). `onvizit-audit-verify` checks this chain togeth
   `validated` stage has arrived waits in `medlog_pending_judgements` (migration 0002) and is chained as soon
   as `validated` lands; that table is a queue, not part of the record.
 - `triage` (rules engine) is written entirely by the API.
+- `voice_anonymise` (research audio voice conversion) is written by `services/inference` with no
+  `session_id`; the API does not link it to a session or a research record, so research data stays
+  unlinkable to the visit (migration 0003 adds the lane to the CHECK constraint).

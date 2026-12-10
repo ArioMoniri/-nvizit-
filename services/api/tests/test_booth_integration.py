@@ -1,5 +1,4 @@
-"""Booth BFF integration: departments, X-Staff-Authorization, RED acknowledgement, research recording,
-STT relay."""
+"""Booth BFF integration: departments, X-Staff-Authorization, RED acknowledgement, STT relay."""
 
 from __future__ import annotations
 
@@ -13,9 +12,9 @@ from starlette.websockets import WebSocketDisconnect
 
 from onvizit_api.app import create_app
 from onvizit_api.consent import HEALTH_DATA
-from tests.conftest import INTERNAL, client_for, make_settings
+from tests.conftest import INTERNAL, make_settings
 from tests.engine_double import ProtocolEngineDouble, RegistryDouble
-from tests.flows import TEXT_HASH, to_questions, to_signed
+from tests.flows import TEXT_HASH, to_questions
 from tests.stubs import InferenceDouble, network
 
 pytestmark = pytest.mark.integration
@@ -73,38 +72,6 @@ async def test_red_acknowledgement(client, staff_headers, issuer, raw_dsn):
     assert [(a["action"], a["actor_sub"]) for a in audits] == [("red.acknowledged", "nurse-1")]
     chains = (await client.get("/internal/ops/chains", headers=INTERNAL)).json()["data"]
     assert all(v["ok"] for v in chains.values())
-
-
-async def test_research_accepts_readback_recording(app_factory, staff_headers):
-    app = app_factory(research_enabled=True, ethics_approval_ref="ETK-1")
-    async with client_for(app) as client:
-        sid, _ = await to_signed(client, staff_headers)
-        r = await client.post(
-            f"/api/v1/sessions/{sid}/research",
-            json={
-                "consent": True,
-                "recording_id": "not-a-uuid",
-                "terms_version": "r1",
-                "text_sha256": TEXT_HASH,
-            },
-        )
-        assert r.status_code == 422 and r.json()["error"]["code"] == "unknown_recording"
-        async with app.state.services.sessionmaker() as db:
-            from sqlalchemy import select
-
-            from onvizit_api.models import Recording
-
-            rec = (await db.execute(select(Recording))).scalars().one()
-        r = await client.post(
-            f"/api/v1/sessions/{sid}/research",
-            json={
-                "consent": True,
-                "recording_id": str(rec.id),
-                "terms_version": "r1",
-                "text_sha256": TEXT_HASH,
-            },
-        )
-        assert r.status_code == 200 and r.json()["withdrawal_code"]
 
 
 class UpstreamDouble:

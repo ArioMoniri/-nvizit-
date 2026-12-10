@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from eventlog import Log
-from onvizit_schemas import PatientSummary, PreVisitNote
+from onvizit_schemas import PatientSummary
 from pydantic import ValidationError
 
 from onvizit_protocols import EngineState, EventError, PackRegistry, SessionEngine
@@ -393,26 +393,21 @@ def test_department_locked_after_narrative(engine: SessionEngine) -> None:
     assert s.rejected_events[-1]["reason"] == "department_locked"
 
 
-def test_clinician_note(engine: SessionEngine, registry: PackRegistry) -> None:
+def test_finished_state_and_summary(engine: SessionEngine) -> None:
     log = Log().start()
     log.add("finish_early_requested", reason="tired")
     s = run_through(engine, log)
-    note = engine.clinician_note(s)
-    assert isinstance(note, PreVisitNote)
-    assert note.pack_hash == registry.pack_hash("test_kardiyo")
-    assert note.not_asked == ["exercise_tolerance"]
-    assert note.triage.level == "GREEN"
-    assert note.timings.questions_answered == 7
-    assert note.timings.started_at == log.events[0]["at"]
-    assert note.timings.completed_at is not None and note.timings.duration_s is not None
-    assert note.generated_from_seq == len(log.events)
-    sev = next(i for sec in note.sections for i in sec.items if i.item_id == "severity")
-    assert sev.value == 4 and sev.kind == "scale" and sev.evidence[0].kind == "answer"
+    summary = PatientSummary.model_validate(engine.patient_summary(s))
+    not_asked = [i.item_id for sec in summary.sections for i in sec.items if i.status == "not_asked"]
+    assert not_asked == ["exercise_tolerance"]
+    assert summary.triage.level == "GREEN"
+    assert s.questions_answered == 7
+    assert s.started_at == log.events[0]["at"]
+    assert s.stopped_at is not None and s.last_seq == len(log.events)
+    assert s.answers["severity"]["value"] == 4 and s.answers["severity"]["evidence"][0]["kind"] == "answer"
 
 
-def test_clinician_note_requires_department(engine: SessionEngine) -> None:
-    with pytest.raises(ValueError, match="department"):
-        engine.clinician_note(engine.replay([]))
+def test_summary_requires_department(engine: SessionEngine) -> None:
     with pytest.raises(ValueError, match="department"):
         engine.patient_summary(engine.replay([]))
 

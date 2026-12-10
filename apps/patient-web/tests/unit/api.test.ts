@@ -41,14 +41,14 @@ describe("api client", () => {
     await expect(api.state("x")).rejects.toMatchObject({ code: "network", retryable: true });
   });
 
-  it("research: sends agree (+ terms/text hash), never a recording_id", async () => {
+  it("research: sends consent (+ terms/text hash), never a recording_id", async () => {
     const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => ok({ withdrawal_code: "ABCD-EFGH-IJKL" }));
     const api = createApi(f as unknown as typeof fetch);
-    await api.research("s1", { agree: true, terms_version: "v1", text_sha256: "a".repeat(64) });
-    await api.research("s1", { agree: false });
+    await api.research("s1", { consent: true, terms_version: "v1", text_sha256: "a".repeat(64) });
+    await api.research("s1", { consent: false });
     const [join, decline] = f.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
-    expect(join).toEqual({ agree: true, terms_version: "v1", text_sha256: "a".repeat(64) });
-    expect(decline).toEqual({ agree: false });
+    expect(join).toEqual({ consent: true, terms_version: "v1", text_sha256: "a".repeat(64) });
+    expect(decline).toEqual({ consent: false });
   });
 
   it("intake recording: raw audio body to /recordings/intake", async () => {

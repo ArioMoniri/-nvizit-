@@ -150,7 +150,7 @@ export const SignatureResponse = z.object({
 });
 export type SignatureResponse = z.infer<typeof SignatureResponse>;
 
-export const ResearchResponse = z.object({ withdrawal_code: z.string() });
+export const ResearchResponse = z.object({ withdrawal_code: z.string().nullable() });
 export type ResearchResponse = z.infer<typeof ResearchResponse>;
 
 export const DoneInfo = z.object({

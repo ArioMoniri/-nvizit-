@@ -51,10 +51,6 @@ internal:
 
 # URIs that appear in source as identifiers or attributions and are never fetched.
 identifiers:
-  - host: terminology.hl7.org
-    reason: FHIR CodeSystem URIs.
-  - host: hl7.org
-    reason: FHIR structure/extension URIs.
   - host: www.w3.org
     reason: XML/SVG namespace URIs.
   - host: scripts.sil.org

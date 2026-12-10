@@ -7,13 +7,17 @@ import { LiveTranscript } from "@/components/LiveTranscript";
 import { usePublishPresence } from "@/components/presence";
 import { useStt } from "@/hooks/useStt";
 import { NARRATIVE_KEY } from "@/lib/reset";
+import { uploadIntake } from "@/lib/intake";
 import type { ScreenProps } from "@/booth/types";
 
 export const NARRATIVE_SECONDS = 90;
 
 /** P4 Anlatın — ~90 s open narrative, live transcript (voice) or a text box (typed). */
-export default function NarrativeScreen({ sessionId, act, busy, mode, presence }: ScreenProps) {
-  const stt = useStt(sessionId);
+export default function NarrativeScreen({ sessionId, act, busy, mode, voiceAllowed, presence }: ScreenProps) {
+  // Record what is spoken only with voice_recording consent.
+  const stt = useStt(sessionId, { record: voiceAllowed });
+  // Audio of each listening segment, uploaded only once the narrative is sent as voice.
+  const segments = useRef<Promise<Blob | null>[]>([]);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(NARRATIVE_SECONDS);
@@ -24,7 +28,9 @@ export default function NarrativeScreen({ sessionId, act, busy, mode, presence }
   const { stop: sttStop } = stt;
 
   const finishListening = () => {
-    setText(sttStop().text);
+    const r = sttStop();
+    segments.current.push(r.audio);
+    setText(r.text);
     setEditing(true);
   };
   const finishRef = useRef(finishListening);
@@ -46,7 +52,13 @@ export default function NarrativeScreen({ sessionId, act, busy, mode, presence }
   }, [stt.status]);
 
   const submit = () => {
-    const value = (live ? stt.stop().text : text).trim();
+    let value = text;
+    if (live) {
+      const r = stt.stop();
+      segments.current.push(r.audio);
+      value = r.text;
+    }
+    value = value.trim();
     if (!value) {
       setEmpty(true);
       return;
@@ -57,6 +69,7 @@ export default function NarrativeScreen({ sessionId, act, busy, mode, presence }
       // storage unavailable; P6 then shows facts without the transcript
     }
     const usedVoice = mode === "voice" && !!stt.sttRunId.current;
+    if (usedVoice && voiceAllowed) for (const a of segments.current.splice(0)) void uploadIntake(sessionId, a);
     void act((api) =>
       api.narrative(sessionId, { text: value, source: usedVoice ? "voice" : "typed", stt_run_id: usedVoice ? stt.sttRunId.current : null }),
     );

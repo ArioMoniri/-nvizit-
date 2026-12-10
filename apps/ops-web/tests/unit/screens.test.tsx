@@ -285,6 +285,7 @@ describe("A5 MEDLOG", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aç" }));
     expect((await screen.findAllByText("kardiyo.gogus_agrisi.sure", { selector: "code" })).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain("Hasta göğüs");
+    expect(document.body.textContent).not.toMatch(/klinisyen/i);
   });
 });
 

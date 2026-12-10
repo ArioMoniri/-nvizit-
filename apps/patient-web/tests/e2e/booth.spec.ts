@@ -20,7 +20,7 @@ async function attestAndSign(page: Page) {
   await page.getByRole("checkbox", { name: "Özetteki bilgiler doğrudur." }).check();
   await page.getByRole("checkbox", { name: "Aydınlatma metnini okudum ve anladım." }).check();
   await sign(page);
-  await page.getByRole("button", { name: "İmzala ve gönder" }).click();
+  await page.getByRole("button", { name: "İmzala", exact: true }).click();
 }
 
 test("typed full flow: sign-in → identity → consent → narrative → confirm → questions → summary → sign → done", async ({ page }) => {
@@ -52,7 +52,7 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await page.getByRole("button", { name: "Tamamını oku" }).click();
   await expect(page.getByText(/yurt dışındaki bir yapay zekâ hizmetinde/).first()).toBeVisible();
   await expectNoAxeViolations(page, "P2 Onay");
-  await page.getByRole("checkbox", { name: "Sağlık bilgilerimin muayenem için işlenmesini onaylıyorum." }).check();
+  await page.getByRole("checkbox", { name: "Sağlık bilgilerimin ön görüşme özetim için işlenmesini onaylıyorum." }).check();
   await page.getByRole("checkbox", { name: "Akıllı asistanın kullanılmasını onaylıyorum." }).check();
   await proceed.click();
   await expect.poll(() => api.posts("/consent")[0]).toEqual({
@@ -81,6 +81,8 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expectNoAxeViolations(page, "P4 Anlatın");
   await page.getByRole("button", { name: "Gönder" }).click();
   await expect.poll(() => api.posts("/narrative")[0]).toEqual({ text: narrativeText, source: "typed", stt_run_id: null });
+  // No voice consent, typed answer: nothing is recorded or uploaded.
+  expect(api.posts("/recordings/intake")).toHaveLength(0);
 
   // P6 confirm: one compact checklist, source spans highlighted, one tap
   await expect(page.getByRole("heading", { name: "Anlattıklarınızdan şunları anladık" })).toBeVisible();
@@ -132,7 +134,7 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat"] });
 
   // P8 summary: the "Sorular tamam" milestone never covers the title.
-  await expect(page.getByRole("heading", { name: "Doktorunuza iletilecek özet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();
   const toast = page.locator(".pw-milestone");
   await expect(toast).toBeVisible();
   const [tb, hb] = [await toast.boundingBox(), await page.getByRole("heading", { level: 1 }).boundingBox()];
@@ -157,9 +159,9 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
 
   await expect(page.getByRole("heading", { name: "Özetiniz imzalandı" })).toBeVisible();
   await expect(page.getByText("9F2C-4A7B")).toBeVisible();
-  await expect(page.getByText("Özetiniz doktorunuza öncelikli olarak iletildi.")).toBeVisible();
-  // Said once, not "iletildi … öncelikli olarak iletildi".
-  expect(await page.locator("main").innerText()).not.toMatch(/Özetiniz doktorunuza iletildi\./);
+  await expect(page.getByText("Teşekkür ederiz. Lütfen bekleme alanında kalın.")).toBeVisible();
+  // The summary goes nowhere: no "sent to your doctor" claim.
+  expect(await page.locator("main").innerText()).not.toMatch(/doktor|iletil/i);
   await expect(page.getByText("Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)")).toBeVisible();
   await expectNoAxeViolations(page, "P8 İmzalandı");
   await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
@@ -168,9 +170,16 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
 
   // P10 done → reset
   await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
-  await expect(page.getByText("Doktorunuz özetinizi görecek.")).toBeVisible();
+  await expect(page.getByText("Ön görüşmeniz tamamlandı. Özetinizi aşağıda okuyabilirsiniz.")).toBeVisible();
   await expect(page.getByText("Kardiyoloji Polikliniği, 2. kat, 214 numaralı oda")).toBeVisible();
+  // P10 shows the patient's own summary, read-only.
+  const doc = page.getByRole("region", { name: "Ön görüşme özetiniz" });
+  await expect(doc.getByText("Göğüs ağrısı")).toBeVisible();
+  await expect(doc.getByRole("button")).toHaveCount(0);
+  expect(await page.locator("main").innerText()).not.toMatch(/doktor|iletil/i);
   await expectNoAxeViolations(page, "P10 Bitti");
+  await shot(page, "p10-done");
+  expect(api.posts("/recordings/intake")).toHaveLength(0);
   await page.getByRole("button", { name: "Kapat" }).click();
   await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible();
   expect(api.calls.some((c) => c.path === "/bff/reset")).toBe(true);
@@ -208,14 +217,14 @@ test("finish early: 'Yoruldum, bitir' asks once, then the server decides what re
   await expectNoAxeViolations(page, "P5 Yoruldum");
   await dialog.getByRole("button", { name: "Evet, bitirelim" }).click();
   await expect.poll(() => api.posts("/finish-early")[0]).toEqual({ reason: "tired" });
-  await expect(page.getByRole("heading", { name: "Doktorunuza iletilecek özet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();
 });
 
 test("summary: edit an item inline, approve, sign", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "summary" });
   await api.install(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Doktorunuza iletilecek özet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();
   await page.getByRole("button", { name: /^Diğer düzenli ilaçlar/ }).click();
   await page.getByLabel("Diğer düzenli ilaçlar için yeni bilgi").fill("Tansiyon ilacı, sabah bir tane");
   await expectNoAxeViolations(page, "P8 Düzenleme");
@@ -273,7 +282,7 @@ test("primary action stays on screen at 1280×900 (sticky action bar)", async ({
   await api.install(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
-  const sign = page.getByRole("button", { name: "İmzala ve gönder" });
+  const sign = page.getByRole("button", { name: "İmzala", exact: true });
   await expect(sign).toBeInViewport();
   const box = await sign.boundingBox();
   expect(box && box.y + box.height).toBeLessThanOrEqual(900);
@@ -312,11 +321,29 @@ test("low vision: booth text is at least 18 px and 'Yazıyı büyüt' scales it 
   // Persists for the session (reload resumes with it on) and is gone after reset.
   await page.reload();
   await expect(page.getByRole("button", { name: "Yazıyı büyüt" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("checkbox", { name: "Sağlık bilgilerimin muayenem için işlenmesini onaylıyorum." }).check();
+  await page.getByRole("checkbox", { name: "Sağlık bilgilerimin ön görüşme özetim için işlenmesini onaylıyorum." }).check();
   await page.getByRole("button", { name: "Devam et" }).click();
   await page.getByRole("button", { name: "Evet, bu bölüm" }).click();
   await expect(page.getByRole("heading", { name: /kendi sözlerinizle/ })).toBeVisible();
   const bar = await page.getByRole("complementary", { name: "Önvizit asistanı" }).boundingBox();
   expect(bar && bar.height).toBeLessThanOrEqual(900 * 0.2);
   await shot(page, "p4-large-text");
+});
+
+test("research: separate opt-in, anonymised copy, withdrawal code; no recording id is sent", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "research" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Bilimsel araştırmaya katılmak ister misiniz?" })).toBeVisible();
+  await expect(page.getByText("Ses kaydınız, tanınmamanız için yapay bir sese dönüştürülür.")).toBeVisible();
+  const agree = page.getByRole("checkbox", { name: "Kimliğim gizlenmiş bir kopyanın araştırma için saklanmasını kabul ediyorum." });
+  await expect(agree).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Katılıyorum" })).toBeDisabled();
+  await expectNoAxeViolations(page, "P9 Araştırma");
+  await agree.check();
+  await page.getByRole("button", { name: "Katılıyorum" }).click();
+  await expect(page.getByText("K7QM-2XRP-9DTA")).toBeVisible();
+  expect(api.posts("/research")[0]).toEqual({ consent: true, terms_version: "kvkk-aydinlatma-v1", text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  await page.getByRole("button", { name: "Devam" }).click();
+  await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
 });

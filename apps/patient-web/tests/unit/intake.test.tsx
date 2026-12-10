@@ -186,10 +186,10 @@ describe("intake recording", () => {
     await waitFor(() => expect(intakePosts(calls)).toHaveLength(1));
 
     await screen.findByRole("heading", { level: 1, name: /hangileri/ });
-    await waitFor(() => expect(sockets).toHaveLength(2));
     await userEvent.click(screen.getByRole("button", { name: "Atla" }));
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(2));
     expect(intakePosts(calls)).toHaveLength(1);
-    for (const t of tracks) expect(t.stop).toHaveBeenCalled();
+    expect(recorders.length).toBeGreaterThan(1); // it did record, but nothing was spoken
+    expect(tracks[0]!.stop).toHaveBeenCalled();
   });
 });

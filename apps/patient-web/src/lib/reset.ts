@@ -1,7 +1,6 @@
 import { api } from "./api";
 
 export const NARRATIVE_KEY = "onvizit.narrative";
-export const RECORDING_KEY = "onvizit.readback_recording";
 
 /** End of a patient's turn at the booth: drop every cookie and client-side trace, reload to P1. */
 export async function resetBooth(): Promise<void> {

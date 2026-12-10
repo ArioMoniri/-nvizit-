@@ -46,4 +46,6 @@ test("voice narrative: live transcript over the STT socket, then editable text",
   expect(posted.source).toBe("voice");
   expect(posted.stt_run_id).toBe(runId);
   expect(posted.text.startsWith("İki gündür göğsümde")).toBe(true);
+  // With voice_recording consent the spoken narrative's audio is uploaded as an intake recording.
+  await expect.poll(() => api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/recordings/intake")).length).toBe(1);
 });

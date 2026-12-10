@@ -1,15 +1,13 @@
 """A small deterministic stand-in for ``onvizit_protocols.SessionEngine`` (tests only).
 
 Implements the facade the API codes against: replay / static_next / choose_next / merge_plan /
-patient_summary / clinician_note, over a tiny cardiology pack.
+patient_summary, over a tiny cardiology pack.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
-
-from pydantic import BaseModel
 
 ITEMS: dict[str, dict[str, Any]] = {
     "cp_present": {"kind": "yes_no", "tier": "T0", "text_tr": "Göğsünüzde ağrı var mı?", "red_flag": True},
@@ -98,11 +96,6 @@ class RegistryDouble:
             for item_id, spec in ALL_ITEMS.items()
         }
         return {"department_code": dept, "version": "1.0.0", "items": items}
-
-
-class NoteDouble(BaseModel):
-    session_items: dict[str, Any]
-    triage_level: str
 
 
 def _question(item_id: str) -> dict[str, Any]:
@@ -286,8 +279,5 @@ class ProtocolEngineDouble:
                     "clip_url": None,
                 }
             ],
-            "triage": {"level": state.triage["level"], "patient_text_tr": "Bilgileriniz hekime iletilecek."},
+            "triage": {"level": state.triage["level"], "patient_text_tr": "Yanıtlarınız kaydedildi."},
         }
-
-    def clinician_note(self, state: DoubleState) -> NoteDouble:
-        return NoteDouble(session_items=dict(state.answers), triage_level=state.triage["level"])

@@ -16,6 +16,11 @@ pytestmark = pytest.mark.integration
 ISSUER = IssuerDouble()
 
 
+@schemathesis.serializer("audio/webm", "audio/ogg")
+def _raw_audio(ctx, value):
+    return value if isinstance(value, bytes) else str(value).encode()
+
+
 @pytest.fixture
 def api_schema(db_url, tmp_path):
     app = create_app(
@@ -43,8 +48,6 @@ def test_no_server_errors(case):
             "/internal/ops/audit",
             "/internal/ops/actions",
             "/internal/ops/packs",
-            "/internal/ops/exports",
-            "/api/v1/sessions/{session_id}/export",
             "/api/v1/signed-documents",
         )
     ):

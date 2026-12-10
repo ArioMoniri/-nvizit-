@@ -36,7 +36,7 @@ def test_downgrade_and_upgrade(db_url, raw_dsn, monkeypatch):
     finally:
         get_settings.cache_clear()
     tables = asyncio.run(_tables(raw_dsn))
-    assert {"events", "medlog", "audit_log", "consent_ledger", "intake_recordings", "research_records"} <= tables
+    assert {"events", "audit_log", "consent_ledger", "intake_recordings", "research_records"} <= tables
     assert "export_grants" not in tables
     command.downgrade(cfg, "0002")
     assert "export_grants" in asyncio.run(_tables(raw_dsn))

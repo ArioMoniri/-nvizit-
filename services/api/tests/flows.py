@@ -95,6 +95,10 @@ async def answer_all(
 
 async def to_signed(client: httpx.AsyncClient, staff_headers: dict[str, str]) -> tuple[str, dict[str, Any]]:
     sid, state = await to_questions(client, staff_headers)
+    return sid, await sign_from_questions(client, sid, state)
+
+
+async def sign_from_questions(client: httpx.AsyncClient, sid: str, state: dict[str, Any]) -> dict[str, Any]:
     state = await answer_all(client, sid, state)
     assert state["screen"] == "summary"
     summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
@@ -123,4 +127,4 @@ async def to_signed(client: httpx.AsyncClient, staff_headers: dict[str, str]) ->
         },
     )
     assert r.status_code == 200, r.text
-    return sid, r.json()
+    return r.json()

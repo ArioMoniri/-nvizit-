@@ -441,7 +441,7 @@ async def safety_view(
     db: AsyncSession, start: datetime, end: datetime, today_start: datetime
 ) -> dict[str, Any]:
     """RED events since ``today_start`` from rules-triage MEDLOG records. EK-4 grades are not captured
-    by the booth, so ``under_triage`` and ``agreement`` stay empty until a HIS feed provides them."""
+    by the booth and there is no hospital link, so ``under_triage`` and ``agreement`` stay empty."""
     red_rows = (
         await db.execute(
             select(MedlogRecord)

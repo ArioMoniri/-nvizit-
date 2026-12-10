@@ -1,7 +1,7 @@
 [project]
 name = "onvizit-schemas"
 version = "0.1.0"
-description = "Önvizit clinical schemas: PreVisitNote, patient summary, FHIR R4 mappers"
+description = "Önvizit clinical schemas: patient-view summary"
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2.7"]
 

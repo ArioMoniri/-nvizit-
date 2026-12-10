@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import type { BoothContext } from "@/lib/schemas";
 import { CONSENTS_KEY } from "@/lib/consents";
+import { tr } from "@/i18n/tr";
+import { consentText, researchText } from "@/lib/consentText";
 import ctx from "../fixtures/context_session.json";
 import summary from "../fixtures/summary.json";
 
@@ -32,7 +34,7 @@ const cases: [string, RegExp][] = [
   ["narrative", /kendi sözlerinizle/],
   ["confirm", /Anlattıklarınızdan şunları anladık/],
   ["question_1", /kolunuza, çenenize/],
-  ["summary", /Doktorunuza iletilecek özet/],
+  ["summary", /Ön görüşme özetiniz/],
   ["readback", /okuyup kontrol edin/],
   ["done", /Teşekkür ederiz/],
 ];
@@ -131,7 +133,68 @@ describe("live-call layout", () => {
     unmount();
     mockApi(await stateFixture("summary"), { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1, name: /Doktorunuza/ });
+    await screen.findByRole("heading", { level: 1, name: /Ön görüşme özetiniz/ });
     expect(screen.queryByRole("complementary", { name: "Önvizit asistanı" })).toBeNull();
+  });
+});
+
+describe("the summary goes nowhere: it is only shown to the patient", () => {
+  it("no booth copy says the summary is sent to a doctor or another system", () => {
+    const all = JSON.stringify(tr);
+    expect(all).not.toMatch(/doktorunuza ilet|doktorunuz özetinizi|hekime ilet|özetiniz.*iletil/i);
+    expect(all).not.toMatch(/İmzala ve gönder/);
+  });
+
+  it("consent texts match what is done with the data", () => {
+    expect(consentText("health_data_processing")).toMatch(/size gösterilir/);
+    expect(consentText("health_data_processing")).toMatch(/başka bir sisteme gönderilmez/);
+    expect(consentText("ai_processing_cross_border")).toMatch(/yurt dışında/);
+    expect(consentText("voice_recording")).toMatch(/geçici/);
+    expect(consentText("voice_recording")).toMatch(/oturum bitince silinir/);
+    const research = researchText();
+    expect(research).toMatch(/yapay bir sese/);
+    expect(research).toMatch(/kimliğinizle ilişkilendirilmez/i);
+    expect(research).toMatch(/kod/);
+    expect(research).toMatch(/bakımınızı etkilemez/);
+  });
+
+  it("research: posts consent with the text hash, never a recording id", async () => {
+    const st = await stateFixture("done");
+    const research = { ...st, screen: "research" };
+    const calls = mockApi(research, { "/research": { withdrawal_code: "ABCD-EFGH-IJKL" } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: tr.research.title });
+    const join = screen.getByRole("button", { name: tr.research.join });
+    expect(join).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: tr.research.consent })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(join);
+    expect(await screen.findByText("ABCD-EFGH-IJKL")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({
+      consent: true,
+      terms_version: "kvkk-aydinlatma-v1",
+      text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it("research: declining posts consent=false only", async () => {
+    const st = await stateFixture("done");
+    const calls = mockApi({ ...st, screen: "research" }, { "/research": { withdrawal_code: null } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: tr.research.decline }));
+    expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({ consent: false });
+  });
+
+  it("done: shows the summary read-only, loaded before /done closes the session", async () => {
+    const calls = mockApi(await stateFixture("done"), { "/summary": summary, "/done": { visit_time: null, location_tr: null } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: /Teşekkür/ });
+    const doc = await screen.findByRole("region", { name: tr.done.summaryTitle });
+    expect(within(doc).getByText("Göğüs ağrısı")).toBeInTheDocument();
+    expect(within(doc).getByText("Var, 2 gündür")).toBeInTheDocument();
+    expect(within(doc).queryByRole("button")).toBeNull(); // read-only
+    const order = calls.map((c) => c.url).filter((u) => u.endsWith("/summary") || u.endsWith("/done"));
+    expect(order).toEqual([`/api/v1/sessions/${sid}/summary`, `/api/v1/sessions/${sid}/done`]);
+    expect(document.body.textContent).not.toMatch(/doktorunuz/i);
   });
 });

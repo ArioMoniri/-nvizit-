@@ -49,7 +49,6 @@ const ROLES: Record<string, string> = {
   content_author: "İçerik yazarı",
   content_reviewer: "İçerik denetçisi",
   auditor: "Denetçi",
-  clinician: "Klinisyen",
 };
 
 const DIMENSIONS: Record<string, string> = {

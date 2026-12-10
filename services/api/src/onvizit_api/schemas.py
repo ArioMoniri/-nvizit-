@@ -132,9 +132,12 @@ class SignatureResult(BaseModel):
 
 class ResearchBody(Strict):
     consent: bool
-    recording_id: str | None = Field(default=None, max_length=64)
     terms_version: str | None = Field(default=None, max_length=64)
     text_sha256: str | None = Field(default=None, max_length=64)
+
+
+class IntakeRecordingResult(BaseModel):
+    recording_id: str
 
 
 class ResearchResult(BaseModel):

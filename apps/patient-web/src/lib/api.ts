@@ -146,7 +146,7 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
         // The API takes audio/webm or audio/ogg; drop codec parameters.
         headers: { "Content-Type": audio.type.startsWith("audio/ogg") ? "audio/ogg" : "audio/webm" },
       }),
-    research: (id: string, b: { agree: boolean; terms_version?: string; text_sha256?: string }) =>
+    research: (id: string, b: { consent: boolean; terms_version?: string; text_sha256?: string }) =>
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),

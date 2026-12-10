@@ -114,7 +114,6 @@ export type Medlog = {
   range: RangeName;
   lanes: Array<{ lane: string; calls: number; schema_valid_rate: number | null; outcomes: Array<{ outcome: string; count: number }> }>;
   patient_confirmations: { total: number | null; rates: Record<string, number | null> };
-  clinician_reviews: { total: number | null; rates: Record<string, number | null> };
   record: Record<string, unknown> | null;
 };
 

@@ -247,7 +247,7 @@ def test_medlog_record_ids_only(client, auth):
     assert lanes["ranker"]["calls"] == 923
     assert lanes["ranker"]["schema_valid_rate"] == pytest.approx(1 - 2 / 923)
     assert d["data"]["patient_confirmations"]["rates"]["reject"] == pytest.approx(20 / 350)
-    assert d["data"]["clinician_reviews"]["rates"]["edit"] == pytest.approx(0.15)
+    assert "clinician_reviews" not in d["data"]
     only = client.get("/ops/v1/medlog?lane=extraction", headers=auth()).json()["data"]
     assert [r["lane"] for r in only["lanes"]] == ["extraction"] and only["record"] is None
 

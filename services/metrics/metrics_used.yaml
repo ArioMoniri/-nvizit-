@@ -26,7 +26,6 @@ metrics:
   - {name: onvizit_stt_real_time_factor, type: histogram, labels: []}
   - {name: onvizit_stt_confidence, type: histogram, labels: []}
   - {name: onvizit_red_flag_coverage_ratio, type: gauge, labels: [department]}
-  - {name: onvizit_clinician_reviews_total, type: counter, labels: [action]}
   - {name: onvizit_inference_gpu_seconds_total, type: counter, labels: []}
   - {name: onvizit_inference_gpu_state, type: gauge, labels: [state]}
   - {name: onvizit_inference_degraded_total, type: counter, labels: [lane]}

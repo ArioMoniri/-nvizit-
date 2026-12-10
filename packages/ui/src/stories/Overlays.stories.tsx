@@ -16,7 +16,7 @@ export const DrawerStory: StoryObj = {
       <div style={{ padding: 24, minHeight: 480 }}>
         <Button onClick={() => setOpen(true)}>Ayrıntıyı aç</Button>
         <Drawer open={open} onClose={() => setOpen(false)} title="Görüşme 9C1D" description="Dahiliye · 14:02" footer={<Button onClick={() => setOpen(false)}>Kapat</Button>}>
-          <p>Görüşme özeti hekime iletildi. Hekim onayı bekleniyor.</p>
+          <p>Görüşme özeti imzalandı ve güvenle saklandı.</p>
         </Drawer>
       </div>
     );
