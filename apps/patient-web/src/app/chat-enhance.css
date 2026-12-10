@@ -651,3 +651,84 @@
     color: HighlightText;
   }
 }
+
+/* ── Composer row (P7): [+] [quiet field pill] [mic/send]; helpers open above the row ── */
+.pw-composer .pw-composer__field {
+  min-block-size: 64px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+}
+.pw-composer .pw-composer__field::placeholder {
+  /* Never text-3 for anything the patient must read. */
+  color: var(--c-text-2);
+  font-weight: 500;
+}
+.pw-composer[data-roomy] .pw-composer__field {
+  border-radius: var(--r-card);
+}
+.chatx-morph[data-mode="mic"] {
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.pw-plus {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 50%;
+  border: 1px solid var(--c-hairline-strong);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+}
+.pw-plus[aria-expanded="true"] {
+  background: var(--c-surface-2);
+}
+.pw-plus:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.pw-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  padding: var(--s-3);
+  border-radius: 16px;
+  background: var(--c-surface-2);
+}
+.pw-helpers .pw-textsize {
+  min-block-size: 56px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-helpers {
+    animation: pw-helpers-in var(--dur-2, 200ms) var(--ease-out, ease-out);
+  }
+}
+@keyframes pw-helpers-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-contrast: more) {
+  .pw-composer .pw-composer__field,
+  .pw-plus {
+    border-color: var(--c-text);
+  }
+  .pw-helpers {
+    outline: 1px solid var(--c-hairline-strong);
+  }
+}
+@media (forced-colors: active) {
+  .pw-composer .pw-composer__field,
+  .pw-plus,
+  .pw-helpers {
+    border: 1px solid CanvasText;
+  }
+}

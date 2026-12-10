@@ -64,7 +64,8 @@ describe("P1 answer tray inside the question card", () => {
     expect(hint).toHaveTextContent(tr.chat.chooseAll);
     const escape = tray.querySelector(".chatx-answers__escape") as HTMLElement;
     expect(within(escape).getByRole("button", { name: tr.chatx.somethingElse })).toBeInTheDocument();
-    expect(within(escape).getByRole("button", { name: tr.chat.skip })).toBeInTheDocument();
+    // "Bu soruyu geçeyim" moved to the composer's "+" (P7).
+    expect(within(escape).queryByRole("button", { name: tr.chat.skip })).toBeNull();
     expect(within(escape).queryByRole("button", { name: "Terleme" })).toBeNull();
   });
 
@@ -350,5 +351,69 @@ describe("P9 yes/no and severity as tray variants", () => {
     const word = rule(sheet, ".chatx-answers .pw-scale__word");
     expect(word).toMatch(/18px/);
     expect(word).toMatch(/var\(--c-text-2\)/);
+  });
+});
+
+describe("P7 composer: [+] [field] [mic]; header keeps only staff call and 'Yoruldum'", () => {
+  it("the header has no text size or speaker; '+' opens text size, read aloud and skip; Escape closes and refocuses '+'", async () => {
+    mockApi(await stateFixture("question_2"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
+    expect(within(header).queryByRole("button", { name: tr.chat.speaker })).toBeNull();
+    const plus = screen.getByRole("button", { name: tr.booth2.helpers });
+    expect(plus).toHaveAttribute("aria-expanded", "false");
+    // The "+" is at the inline start of the row (before the text box in DOM order).
+    const row = plus.closest(".pw-composer__row") as HTMLElement;
+    expect(row.firstElementChild).toBe(plus);
+    await userEvent.click(plus);
+    expect(plus).toHaveAttribute("aria-expanded", "true");
+    const helpers = screen.getByRole("group", { name: tr.booth2.helpers });
+    expect(plus).toHaveAttribute("aria-controls", helpers.id);
+    expect(within(helpers).getByRole("group", { name: tr.textSize.group })).toBeInTheDocument();
+    expect(within(helpers).getByRole("button", { name: tr.chat.speaker })).toBeInTheDocument();
+    expect(within(helpers).getByRole("button", { name: tr.chat.skip })).toBeInTheDocument();
+    within(helpers).getByRole("button", { name: tr.chat.speaker }).focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: tr.booth2.helpers })).toBeNull();
+    expect(plus).toHaveFocus();
+  });
+
+  it("'Bu soruyu geçeyim' from '+' sends a skipped answer and closes the helpers; no skip where the question has none", async () => {
+    const calls = mockApi(await stateFixture("question_2"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
+    await userEvent.click(screen.getByRole("button", { name: tr.booth2.helpers }));
+    await userEvent.click(screen.getByRole("button", { name: tr.chat.skip }));
+    const answers = calls.filter((c) => c.method === "POST" && c.url.endsWith("/answers"));
+    expect(answers).toHaveLength(1);
+    expect(JSON.parse(String(answers[0]!.body))).toMatchObject({ item_id: "med_aspirin_dose", skipped: true });
+    expect(screen.queryByRole("group", { name: tr.booth2.helpers })).toBeNull();
+    vi.restoreAllMocks();
+    mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findAllByText(/kolunuza/, { selector: ".pw-bubble__text" });
+    await userEvent.click(screen.getAllByRole("button", { name: tr.booth2.helpers }).at(-1)!);
+    const helpers = screen.getAllByRole("group", { name: tr.booth2.helpers }).at(-1)!;
+    expect(within(helpers).queryByRole("button", { name: tr.chat.skip })).toBeNull();
+  });
+
+  it("with voice consent the mic is visible at rest (ink fill); the field is a quiet pill with a text-2 placeholder", async () => {
+    const q = await stateFixture("question_2");
+    q.consents = ["health_data_processing", "voice_recording"];
+    mockApi(q);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
+    expect(screen.getByRole("button", { name: tr.chat.composer.mic })).toBeVisible();
+    const sheet = css("src/app/chat-enhance.css");
+    expect(rule(sheet, ".pw-composer .pw-composer__field::placeholder")).toContain("var(--c-text-2)");
+    expect(rule(sheet, ".chatx-morph[data-mode=\"mic\"]")).toContain("var(--c-ink)");
+    const field = rule(sheet, ".pw-composer .pw-composer__field");
+    expect(field).toContain("var(--c-surface-2)");
+    expect(field).toContain("var(--r-pill)");
+    expect(rule(sheet, ".pw-plus")).toMatch(/inline-size: 64px/);
+    expect(sheet).not.toMatch(/dashed/);
   });
 });

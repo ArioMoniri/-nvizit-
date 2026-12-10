@@ -364,6 +364,7 @@ export const ru: Dict = {
      * `intents` are whole short replies read locally when the api sends no `intent`.
      */
     /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    helpers: "Другие настройки",
     narrativeCue: "Рассказывайте столько, сколько хотите.",
     narrativeMore: "Хотите добавить что-нибудь ещё?",
     narrativeMoreYes: "Да, расскажу",

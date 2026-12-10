@@ -215,6 +215,7 @@ describe("intake recording", () => {
     expect(intakePosts(calls)).toHaveLength(1);
 
     await screen.findByText(/hangileri/, { selector: ".pw-bubble__text" });
+    await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
     await userEvent.click(await screen.findByRole("button", { name: "Bu soruyu geçeyim" }));
     await waitFor(() => expect(posted(calls, "/answers")).toHaveLength(2));
     expect(intakePosts(calls)).toHaveLength(1);

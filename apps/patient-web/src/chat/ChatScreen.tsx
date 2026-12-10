@@ -15,7 +15,8 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./
 import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Pending, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { askParts, splitTurn } from "./turns";
-import { ChatProgress, SpeakerToggle } from "./ChatHeader";
+import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
+import { TextSizeToggle } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
 import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
@@ -410,7 +411,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onSkip={tap(c.skip, () => void submit(a.q, null, c.skip, "typed", true))} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} />;
       default:
         return null;
     }
@@ -418,6 +419,8 @@ export default function ChatScreen({
 
   const typing = !copy || chat.queue.length > 0 || chat.waiting;
   const lastSaid = [...chat.msgs].reverse().find((m) => m.from === "assistant");
+  // "Soruyu geç" lives in the composer's "+" (P7): only for the question being asked, never while correcting.
+  const skippable = chat.ask?.kind === "question" && chat.ask.q.allow_skip && !chat.fixing ? chat.ask.q : null;
   // The answers sit inside the card that asks (one target); a separate row only if the last word was the patient's.
   const lastMsg = chat.msgs.at(-1);
   const attach = chips && lastMsg?.from === "assistant" ? lastMsg.id : null;
@@ -425,11 +428,10 @@ export default function ChatScreen({
   return (
     <Shell
       layout="chat"
-      textToggle
       center={<ChatProgress state={state} />}
       right={
         <>
-          <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} speaking={speech.speaking != null} onStop={speech.stop} />
+          {speech.speaking != null ? <StopSpeaking onStop={speech.stop} /> : null}
           <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} />
           {state.can_finish_early ? (
             <button type="button" className="pw-textsize glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
@@ -493,6 +495,27 @@ export default function ChatScreen({
           onRecording={onRecording}
           handle={composer}
           roomy={chat.ask?.kind === "narrative"}
+          helpers={(close) => (
+            <>
+              <TextSizeToggle />
+              <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} />
+              {skippable ? (
+                <button
+                  type="button"
+                  className="pw-textsize glass-pill glass-interactive"
+                  disabled={busy || chat.waiting}
+                  onClick={() => {
+                    close();
+                    hush();
+                    void submit(skippable, null, t.chat.skip, "typed", true);
+                  }}
+                >
+                  <Icon name="arrow-right" size={24} />
+                  {t.chat.skip}
+                </button>
+              ) : null}
+            </>
+          )}
         />
       </section>
       {children}
@@ -844,18 +867,16 @@ function QuestionChips({
   fixing,
   onCancel,
   onPick,
-  onSkip,
   onToggle,
   onMore,
   onDone,
   onOther,
 }: {
   ask: { q: Question; picked: string[]; more: boolean };
-  /** Correcting an earlier answer: no skipping, and a way back ("Vazgeç"). */
+  /** Correcting an earlier answer: a way back ("Vazgeç"). Skipping lives in the composer's "+". */
   fixing?: boolean;
   onCancel?: () => void;
   onPick: (c: Chip) => void;
-  onSkip: () => void;
   onToggle: (code: string) => void;
   onMore: () => void;
   onDone: (labels: string) => void;
@@ -901,11 +922,6 @@ function QuestionChips({
       {hasMore ? (
         <ChipButton quiet i={n++} onClick={onMore}>
           {t.chat.more}
-        </ChipButton>
-      ) : null}
-      {q.allow_skip && !fixing ? (
-        <ChipButton quiet i={n++} onClick={onSkip}>
-          {t.chat.skip}
         </ChipButton>
       ) : null}
       {fixing && onCancel ? (

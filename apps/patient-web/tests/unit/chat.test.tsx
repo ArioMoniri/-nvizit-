@@ -490,12 +490,14 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ value: "unknown" }));
   });
 
-  it("header: progress by section, speaker, staff call and the tired button", async () => {
+  it("header: progress by section and staff call; text size and speaker sit in the composer's '+'", async () => {
     mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular · 4/12");
     expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
     expect(screen.getByRole("button", { name: "Yazıyı büyüt" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sesli okuma" })).toHaveAttribute("aria-pressed", "false");
   });

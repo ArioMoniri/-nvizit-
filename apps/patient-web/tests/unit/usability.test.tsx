@@ -204,6 +204,7 @@ describe("low vision: Yazıyı büyüt", () => {
   it("toggles a larger text size that persists for the session", async () => {
     mockApi(await stateFixture("question_1"));
     const { container, unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Diğer seçenekler" }));
     const toggle = await screen.findByRole("button", { name: "Yazıyı büyüt" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle);
@@ -211,6 +212,7 @@ describe("low vision: Yazıyı büyüt", () => {
     expect(container.querySelector(".pw-shell")).toHaveAttribute("data-text", "large");
     unmount();
     const again = render(<SessionRunner booth={booth} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Diğer seçenekler" }));
     expect(await screen.findByRole("button", { name: "Yazıyı büyüt" })).toHaveAttribute("aria-pressed", "true");
     expect(again.container.querySelector(".pw-shell")).toHaveAttribute("data-text", "large");
   });
@@ -219,6 +221,7 @@ describe("low vision: Yazıyı büyüt", () => {
     window.sessionStorage.clear();
     mockApi(await stateFixture("question_1"));
     const { container } = render(<SessionRunner booth={booth} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Diğer seçenekler" }));
     const group = await screen.findByRole("group", { name: "Yazı boyutu" });
     const less = within(group).getByRole("button", { name: "Yazıyı küçült" });
     const more = within(group).getByRole("button", { name: "Yazıyı büyüt" });

@@ -57,7 +57,9 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   await expect(said(page, /^Merhaba, hoş geldiniz/)).toBeVisible();
   await expect(said(page, /İsterseniz konuşun, isterseniz yazın/)).toBeVisible();
   await expect(said(page, /Randevunuz Kardiyoloji/)).toBeVisible();
+  await page.getByRole("button", { name: "Diğer seçenekler" }).click();
   await expect(page.getByRole("button", { name: "Sesli okuma" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await expect.poll(() => api.posts("/api/v1/tts").length).toBeGreaterThan(2);
   expect(api.posts("/api/v1/tts")[0]).toMatchObject({ language: "tr" });
   await expect(page.getByRole("button", { name: "Konuşarak cevap ver" })).toBeVisible();

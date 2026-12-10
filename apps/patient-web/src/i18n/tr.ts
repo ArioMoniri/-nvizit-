@@ -412,6 +412,7 @@ export const tr = {
      * `intents` are whole short replies read locally when the api sends no `intent`.
      */
     /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    helpers: "Diğer seçenekler",
     narrativeCue: "Dilediğiniz kadar anlatabilirsiniz.",
     narrativeMore: "Başka eklemek istediğiniz bir şey var mı?",
     narrativeMoreYes: "Evet, anlatayım",

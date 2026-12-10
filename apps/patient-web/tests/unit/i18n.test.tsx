@@ -166,6 +166,7 @@ describe("RTL and the document language", () => {
     await waitFor(() => expect(document.documentElement.dir).toBe("rtl"));
     expect(document.documentElement.lang).toBe("ar");
     expect(screen.getByRole("button", { name: "نعم" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "خيارات أخرى" }));
     expect(await screen.findByRole("button", { name: "تكبير النص" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "لا أعرف" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "رسالتك" })).toHaveAttribute("placeholder", "اكتب هنا");

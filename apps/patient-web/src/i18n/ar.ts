@@ -365,6 +365,7 @@ export const ar: Dict = {
      * `intents` are whole short replies read locally when the api sends no `intent`.
      */
     /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    helpers: "خيارات أخرى",
     narrativeCue: "يمكنك أن تتحدث بقدر ما تشاء.",
     narrativeMore: "هل هناك شيء آخر تود إضافته؟",
     narrativeMoreYes: "نعم، سأحكي",

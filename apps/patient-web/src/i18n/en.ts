@@ -364,6 +364,7 @@ export const en: Dict = {
      * `intents` are whole short replies read locally when the api sends no `intent`.
      */
     /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    helpers: "More options",
     narrativeCue: "Take as long as you like.",
     narrativeMore: "Is there anything else you would like to add?",
     narrativeMoreYes: "Yes, let me tell you",

@@ -97,6 +97,7 @@ test("'A− | A+': küçült is disabled at the default, büyüt at the maximum;
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "Diğer seçenekler" }).click();
   const group = page.getByRole("group", { name: "Yazı boyutu" });
   const less = group.getByRole("button", { name: "Yazıyı küçült" });
   const more = group.getByRole("button", { name: "Yazıyı büyüt" });
@@ -113,4 +114,44 @@ test("'A− | A+': küçült is disabled at the default, büyüt at the maximum;
   await less.click();
   await expect(less).toHaveAttribute("aria-disabled", "true");
   await expect(page.locator(".pw-shell")).not.toHaveAttribute("data-text", "large");
+});
+
+test("P7 composer: [+] [field] [mic]; '+' holds text size, read aloud and skip; header keeps 'Görevli çağır'; RTL mirrors", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_2" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
+  const header = page.locator("header");
+  await expect(header.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Yazıyı büyüt" })).toHaveCount(0);
+  const plus = page.getByRole("button", { name: "Diğer seçenekler" });
+  const field = composer(page);
+  const [p, f] = [(await plus.boundingBox())!, (await field.boundingBox())!];
+  expect(p.x).toBeLessThan(f.x);
+  expect(p.width).toBeGreaterThanOrEqual(48);
+  await plus.click();
+  const helpers = page.getByRole("group", { name: "Diğer seçenekler" });
+  await expect(helpers.getByRole("button", { name: "Sesli okuma" })).toBeVisible();
+  await expect(helpers.getByRole("button", { name: "Bu soruyu geçeyim" })).toBeVisible();
+  for (const b of await helpers.getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  // The placeholder is text-2, never the faint text-3.
+  expect(await field.evaluate((el) => getComputedStyle(el, "::placeholder").color)).toBe("rgb(72, 72, 74)");
+  await expectNoAxeViolations(page, "Besteci: + yardımcılar");
+  await designShot(page, "chat-composer-helpers");
+  await helpers.getByRole("button", { name: "Bu soruyu geçeyim" }).click();
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "med_aspirin_dose", skipped: true });
+  await expect(helpers).toHaveCount(0);
+});
+
+test("P7 in Arabic: '+' at the inline start (right), the send/mic at the inline end (left)", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_2", language: "ar" });
+  await api.install(page);
+  await page.goto("/");
+  const plus = page.getByRole("button", { name: "خيارات أخرى" });
+  await expect(plus).toBeVisible();
+  const field = page.getByRole("textbox", { name: "رسالتك" });
+  const [p, f] = [(await plus.boundingBox())!, (await field.boundingBox())!];
+  expect(p.x).toBeGreaterThan(f.x + f.width - 1);
+  await plus.click();
+  await expectNoAxeViolations(page, "Besteci (ar)");
 });
