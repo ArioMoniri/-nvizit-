@@ -30,6 +30,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Inference no longer crashes at startup when the Lambda API is unreachable; the GPU loop retries the
   reconcile and launches nothing until stray instances are known.
 - GlitchTip worker: v5 removed `run-worker.sh`; it now runs `run-celery-with-beat.sh`.
+- Pod bootstrap: the template's 100 GB volume was never mounted, so builds hit ENOSPC on the 8 GB root.
+  It is now formatted once and bound under `/var/lib/docker` and `/var/lib/containerd`.
 - Pod bootstrap: Docker Hub pulls go through `mirror.gcr.io` (anonymous rate limit), with retries; the
   failure tag names the service that did not become healthy.
 

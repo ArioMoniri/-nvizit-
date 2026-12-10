@@ -76,7 +76,7 @@ report() {
 }
 
 on_error() {
-  local last; last=$(grep -v 'onvizit-pod\[.*\]: \(status=\|report:\)' "$LOG" 2>/dev/null | tail -n 1)
+  local last; last=$(grep -v -e 'onvizit-pod\[.*\]: \(status=\|report:\)' -e '^[[:space:]]*$' "$LOG" 2>/dev/null | tail -n 1)
   log "failed at line $1"
   report failed || true
   # No console access: put the failing line and the last log line on the instance as a tag (<=255 chars).
@@ -89,6 +89,41 @@ on_error() {
 trap 'on_error $LINENO' ERR
 
 # ---------------------------------------------------------------------------------------------------
+prepare_data_disk() {
+  # The launch template attaches an unformatted 100 GB gp3 volume; the AMI root is 8 GB, too small for
+  # images and build caches. Format it once (label onvizit-data) and bind it under Docker and containerd.
+  local data=/srv/onvizit-data dev root_disk d
+  if ! blkid -L onvizit-data > /dev/null 2>&1; then
+    root_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
+    dev=""
+    for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+      [[ $d == "/dev/$root_disk" ]] && continue
+      [[ -z "$(lsblk -no FSTYPE "$d" | tr -d '[:space:]')" && $(lsblk -no NAME "$d" | wc -l) -eq 1 ]] || continue
+      dev=$d; break
+    done
+    [[ -n $dev ]] || { log "no spare data disk; using the root disk"; return 0; }
+    log "formatting $dev as onvizit-data"
+    mkfs.ext4 -q -L onvizit-data "$dev"
+  fi
+  mkdir -p "$data"
+  grep -q 'LABEL=onvizit-data' /etc/fstab \
+    || echo "LABEL=onvizit-data $data ext4 defaults,nofail,noatime 0 2" >> /etc/fstab
+  mountpoint -q "$data" || mount "$data"
+  for d in docker containerd; do
+    grep -q " /var/lib/$d none bind" /etc/fstab && mountpoint -q "/var/lib/$d" && continue
+    systemctl stop docker.socket docker containerd 2>/dev/null || true
+    mkdir -p "$data/$d" "/var/lib/$d"
+    # Existing content (a box that ran before this fix) moves to the data disk.
+    if [[ -n "$(ls -A "/var/lib/$d" 2>/dev/null)" ]] && ! mountpoint -q "/var/lib/$d"; then
+      cp -a "/var/lib/$d/." "$data/$d/" && rm -rf "/var/lib/${d:?}/"*
+    fi
+    grep -q " /var/lib/$d none bind" /etc/fstab \
+      || echo "$data/$d /var/lib/$d none bind,nofail,x-systemd.requires-mounts-for=$data 0 0" >> /etc/fstab
+    mountpoint -q "/var/lib/$d" || mount "/var/lib/$d"
+  done
+  log "data disk: $(df -h --output=size,avail "$data" | tail -n 1 | tr -s ' ')"
+}
+
 install_packages() {
   log "installing base packages"
   apt-get update -q
@@ -331,6 +366,7 @@ bring_up() {
 case "$MODE" in
   firstboot)
     log "first boot: ref=$ONVIZIT_REF env=$ONVIZIT_ENV"
+    prepare_data_disk
     install_packages
     harden_host
     checkout
@@ -340,6 +376,8 @@ case "$MODE" in
     bring_up
     ;;
   boot)
+    prepare_data_disk
+    systemctl start docker
     harden_host
     [[ -f $BASE/env ]] && { cd "$SRC"; cp "$BASE/env" .env; }
     bring_up

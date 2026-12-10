@@ -112,5 +112,5 @@ unreadable. On Kubernetes, use the hospital's S3 (or AWS S3 in eu-central-1) ins
 
 ## Troubleshooting without console access
 
-The account cannot read the instance console. Read the tags instead: `onvizit:status`,
+The account cannot read the instance console. The instance profile allows SSM Run Command (`aws ssm send-command`, document `AWS-RunShellScript`) for read-only checks such as `tail /var/log/onvizit-pod.log`. Otherwise read the tags: `onvizit:status`,
 `onvizit:unhealthy` (services not healthy) and `onvizit:error` (failing line and last log line).
