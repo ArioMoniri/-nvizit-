@@ -79,6 +79,7 @@ class GpuController:
         self.windows = parse_schedule(settings.gpu_schedule) if settings.gpu_schedule else ()
         self.state = store.load()
         self._lock = asyncio.Lock()
+        self.reconciled = cloud is None
         self.metrics.set_gpu_state(self.state.state)
 
     # ------------------------------------------------------------------ public API
@@ -168,11 +169,24 @@ class GpuController:
             elif self.state.tls_host and self.state.state in {"loading", "ready"}:
                 self.policy.allow_dynamic(self.state.tls_host)
             self.store.save(self.state)
+            self.reconciled = True
+
+    async def try_reconcile(self) -> bool:
+        """Best-effort reconcile: a Lambda outage must not stop inference from starting (static fallback)."""
+        try:
+            await self.reconcile()
+        except (httpx.HTTPError, LambdaApiError) as exc:
+            self.state.last_error = type(exc).__name__
+            log.warning("gpu reconcile failed; will retry", extra={"error_type": type(exc).__name__})
+            return False
+        return True
 
     async def run(self) -> None:
         while True:
             try:
-                await self.tick()
+                # Never launch before strays are known: retry the reconcile until it succeeds.
+                if self.reconciled or await self.try_reconcile():
+                    await self.tick()
             except (httpx.HTTPError, LambdaApiError) as exc:
                 self.state.last_error = type(exc).__name__
                 log.warning("gpu tick failed", extra={"error_type": type(exc).__name__})

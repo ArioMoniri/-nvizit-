@@ -101,3 +101,16 @@ Grants only what a proper deployment needs, scoped to eu-central-1 and to resour
 
 Nothing in the policy allows IAM user/role creation, VPC changes or access to resources not tagged/named
 for Önvizit. Replace the account wildcard (`*`) in ARNs with the account id when attaching it.
+
+## Storage on the box
+
+The API only accepts S3 outside dev/test. The prod profile runs SeaweedFS (`objects`) as an S3 endpoint
+on the compose network with SSE-S3 enabled; `objects-init` creates the `onvizit-recordings` bucket.
+Credentials and key material (`OBJECT_STORE_*`) are generated into `.env` on first boot. Back up the
+`objects-data` volume together with Postgres; losing `OBJECT_STORE_SSE_KEY` makes stored recordings
+unreadable. On Kubernetes, use the hospital's S3 (or AWS S3 in eu-central-1) instead.
+
+## Troubleshooting without console access
+
+The account cannot read the instance console. Read the tags instead: `onvizit:status`,
+`onvizit:unhealthy` (services not healthy) and `onvizit:error` (failing line and last log line).

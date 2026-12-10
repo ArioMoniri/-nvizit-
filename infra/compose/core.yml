@@ -70,6 +70,7 @@ services:
       KC_STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
       KC_OPS_CLIENT_SECRET: ${KC_OPS_CLIENT_SECRET:?}
       KC_OPS_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
+      KC_OPS_HIS_CLIENT_SECRET: ${KC_OPS_HIS_CLIENT_SECRET:?}
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
     ports:
@@ -203,7 +204,7 @@ services:
     image: glitchtip/glitchtip:v5.1
     restart: unless-stopped
     logging: *logging
-    command: ./bin/run-worker.sh
+    command: ./bin/run-celery-with-beat.sh  # v5 dropped run-worker.sh; one worker also runs beat
     environment: *glitchtip-env
     depends_on:
       glitchtip-migrate: { condition: service_completed_successfully }

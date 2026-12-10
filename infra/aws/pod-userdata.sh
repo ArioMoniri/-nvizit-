@@ -76,13 +76,14 @@ report() {
 }
 
 on_error() {
+  local last; last=$(grep -v 'onvizit-pod\[.*\]: \(status=\|report:\)' "$LOG" 2>/dev/null | tail -n 1)
   log "failed at line $1"
   report failed || true
   # No console access: put the failing line and the last log line on the instance as a tag (<=255 chars).
   local iid region detail
   iid=$(imds meta-data/instance-id || echo unknown)
   region=$(imds meta-data/placement/region || echo eu-central-1)
-  detail=$(printf 'line %s: %s' "$1" "$(tail -n 2 "$LOG" 2>/dev/null | head -n 1)" | tr -cd '[:alnum:] .,:=/_+-' | cut -c1-250)
+  detail=$(printf 'line %s: %s' "$1" "$last" | tr -cd '[:alnum:] .,:=/_+-' | cut -c1-250)
   aws ec2 create-tags --region "$region" --resources "$iid" --tags "Key=onvizit:error,Value=${detail:-unknown}" || true
 }
 trap 'on_error $LINENO' ERR
@@ -104,6 +105,7 @@ install_packages() {
     apt-get update -q
     apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   fi
+  configure_docker
   systemctl enable --now docker
   if ! command -v aws > /dev/null; then
     log "installing AWS CLI v2"
@@ -113,6 +115,28 @@ install_packages() {
     "$tmp/aws/install" --update
     rm -rf "$tmp"
   fi
+}
+
+configure_docker() {
+  # Docker Hub limits anonymous pulls per IP (shared on EC2); a stack start pulls ~16 images plus build
+  # bases. Pull through Google's public Docker Hub mirror; dockerd falls back to Hub for a miss.
+  mkdir -p /etc/docker
+  local want='{"registry-mirrors":["https://mirror.gcr.io"],"log-driver":"local","log-opts":{"max-size":"20m","max-file":"5"}}'
+  if [[ "$(cat /etc/docker/daemon.json 2>/dev/null)" != "$want" ]]; then
+    echo "$want" > /etc/docker/daemon.json
+    systemctl restart docker 2>/dev/null || true
+  fi
+}
+
+retry() { # retry N CMD...  (backoff 15s, 30s, 60s, ...)
+  local n=$1 i delay=15; shift
+  for i in $(seq 1 "$n"); do
+    "$@" && return 0
+    (( i == n )) && break
+    log "attempt $i/$n failed: $*; retrying in ${delay}s"
+    sleep "$delay"; delay=$(( delay * 2 ))
+  done
+  return 1
 }
 
 harden_host() {
@@ -151,7 +175,6 @@ write_env() {
   setenv ONVIZIT_IMAGE_PREFIX "$ONVIZIT_IMAGE_PREFIX"
   setenv ONVIZIT_IMAGE_TAG "sha-$sha"
   setenv ONVIZIT_PUBLIC_SCHEME https
-  setenv ONVIZIT_STORAGE_BACKEND filesystem
   setenv CADDY_HOST_PORT 8080
   [[ -n $CLOUDFLARE_TUNNEL_TOKEN ]] && setenv CLOUDFLARE_TUNNEL_TOKEN "$CLOUDFLARE_TUNNEL_TOKEN"
   chmod 600 .env
@@ -204,11 +227,13 @@ compose_up() {
     log "using released images from $ONVIZIT_IMAGE_PREFIX"
   else
     log "no released images for this commit; building on the box"
-    "${COMPOSE[@]}" build --quiet api inference metrics patient-web ops-web
+    retry 3 "${COMPOSE[@]}" build --pull api inference metrics patient-web ops-web
   fi
+  retry 4 "${COMPOSE[@]}" pull --quiet --ignore-buildable
   local scale=()
   [[ -z $CLOUDFLARE_TUNNEL_TOKEN ]] && scale=(--scale cloudflared=0)
-  "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 1200 "${scale[@]}"
+  "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 1200 "${scale[@]}" \
+    || { log "stack did not become healthy: $("${COMPOSE[@]}" ps -a --format '{{.Service}}={{.State}}/{{.Health}}' | grep -v 'running/healthy' | tr '\n' ' ')"; return 1; }
 }
 
 sync_keycloak_origins() {

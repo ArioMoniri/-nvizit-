@@ -66,6 +66,14 @@
       {
         "name": "auditor",
         "description": "Read-only access to audit, MEDLOG and access views."
+      },
+      {
+        "name": "his_integration",
+        "description": "Hospital information system: fetches signed pre-visit documents. Service accounts only, never a person."
+      },
+      {
+        "name": "ops_break_glass",
+        "description": "Emergency export of a signed document without four-eyes; needs WebAuthn and a reason, always audited."
       }
     ]
   },
@@ -183,6 +191,38 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "fullScopeAllowed": false
+    },
+    {
+      "clientId": "onvizit-his",
+      "name": "Hospital information system",
+      "description": "Service account the HIS uses to export signed documents (role his_integration).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_OPS_HIS_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-onvizit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "onvizit-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "authenticationFlows": [
@@ -380,6 +420,22 @@
           "view-events"
         ]
       }
+    },
+    {
+      "username": "service-account-onvizit-his",
+      "enabled": true,
+      "serviceAccountClientId": "onvizit-his",
+      "realmRoles": [
+        "his_integration"
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "onvizit-his",
+      "roles": [
+        "his_integration"
+      ]
     }
   ]
 }

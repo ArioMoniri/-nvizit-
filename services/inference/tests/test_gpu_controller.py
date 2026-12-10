@@ -471,3 +471,37 @@ async def test_run_loop_survives_api_errors(tmp_path, lam):
     with pytest.raises(RuntimeError):
         await ctl.run()
     assert ctl.state.last_error == "LambdaApiError"
+
+
+async def test_reconcile_failure_is_retried_by_the_loop_before_any_tick(tmp_path, lam):
+    """A Lambda outage at startup must not crash inference; strays are cleaned once the API is back."""
+    d, router = lam
+    d.instances = {"stray": {"id": "stray", "name": "onvizit-llm-old", "status": "active"}}
+    ctl, clock, _ = make_controller(tmp_path, router)
+    down = {"on": True}
+    router.get(f"{BASE}/instances").mock(
+        side_effect=lambda req: (
+            httpx.Response(503, json={"error": {"code": "global/unavailable"}})
+            if down["on"]
+            else httpx.Response(200, json={"data": list(d.instances.values())})
+        )
+    )
+
+    assert await ctl.try_reconcile() is False
+    assert ctl.state.last_error == "LambdaApiError"
+    await ctl.warm()  # demand while unreconciled: no launch until strays are known
+    calls = {"n": 0}
+
+    async def recover_then_stop(s):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            assert d.launch_bodies == [], "launched while strays were unknown"
+            down["on"] = False
+            return
+        raise RuntimeError("stop")
+
+    ctl.sleep = recover_then_stop
+    with pytest.raises(RuntimeError):
+        await ctl.run()
+    assert d.terminated == ["stray"]
+    assert ctl.reconciled

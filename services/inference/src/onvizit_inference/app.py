@@ -153,7 +153,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         loop_task: asyncio.Task[None] | None = None
         if svc.gpu.enabled:
-            await svc.gpu.reconcile()
+            await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback
             if run_gpu_loop:
                 loop_task = asyncio.create_task(svc.gpu.run())
         try:

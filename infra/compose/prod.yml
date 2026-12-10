@@ -5,6 +5,8 @@
 # openbao-init, key material in a root-only host directory), Keycloak runs `start` (optimised, proxy
 # headers, strict hostname), no host ports except Caddy on loopback. App images are pulled from
 # GHCR (release.yml) or built on the box, as chosen by infra/aws/pod-userdata.sh.
+# Object storage is S3 (the API refuses filesystem storage outside dev/test): on the box that is a
+# SeaweedFS S3 gateway with SSE-S3 and per-identity credentials, data in the objects-data volume.
 
 services:
   openbao:
@@ -45,6 +47,58 @@ services:
     environment:
       KC_HOSTNAME_STRICT: "true"
 
+  objects:
+    image: chrislusf/seaweedfs:4.57
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/bin/sh", "-c"]
+    # Credentials file is written at start from env (never in git, never on a host path).
+    command:
+      - >-
+        umask 077 &&
+        printf '{"identities":[{"name":"onvizit-api","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Read:onvizit-recordings","Write:onvizit-recordings","List:onvizit-recordings"]}]}'
+        "$$OBJECT_STORE_ACCESS_KEY" "$$OBJECT_STORE_SECRET_KEY" > /tmp/s3.json &&
+        unset OBJECT_STORE_SECRET_KEY &&
+        exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024
+    environment:
+      OBJECT_STORE_ACCESS_KEY: onvizit-api
+      OBJECT_STORE_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:?}
+      WEED_S3_SSE_KEY: ${OBJECT_STORE_SSE_KEY:?}
+      WEED_S3_SSE_KEK_PASSPHRASE: ${OBJECT_STORE_KEK_PASSPHRASE:?}
+    volumes:
+      - objects-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  objects-init:
+    image: chrislusf/seaweedfs:4.57
+    entrypoint: ["/bin/sh", "-c"]
+    # Idempotent: an existing bucket is fine.
+    command:
+      - >-
+        echo "s3.bucket.create -name onvizit-recordings" | weed shell -master=objects:9333 2>&1
+        | grep -qE "created bucket|already exists"
+    depends_on:
+      objects: { condition: service_healthy }
+
+  api:
+    environment:
+      ONVIZIT_STORAGE_BACKEND: s3
+      ONVIZIT_STORAGE_BUCKET: onvizit-recordings
+      ONVIZIT_S3_ENDPOINT_URL: http://objects:8333
+      AWS_ACCESS_KEY_ID: onvizit-api
+      AWS_SECRET_ACCESS_KEY: ${OBJECT_STORE_SECRET_KEY:?}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    depends_on:
+      objects-init: { condition: service_completed_successfully }
+
   postgres:
     ports: !reset []
   unleash:
@@ -64,3 +118,4 @@ services:
 
 volumes:
   openbao-data:
+  objects-data:

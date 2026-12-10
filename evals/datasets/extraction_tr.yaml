@@ -525,3 +525,56 @@ cases:
       - {item_id: main_complaint, value: "boğaz ağrısı ve ses kısıklığı", quote: "boğazım ağrıyor ve sesim kısık"}
       - {item_id: pain, value: "yes", quote: "boğazım ağrıyor"}
       - {item_id: complaint_duration_days, value: 10.5, quote: "Bir buçuk haftadır"}
+  # ---------------------------------------------------------------- negatives (nothing to extract)
+  # Each of these tempts a false positive: another person's symptom, a hypothetical, a question,
+  # a symptom the patient only fears, or admin talk. Precision on these is what keeps P high.
+  - id: neg-01
+    department: kardiyoloji
+    tags: [negative, other_person]
+    text: "Babamın kalp krizi geçirdiğini anlatmak istedim, o yüzden biraz endişeliyim."
+    expected: []
+  - id: neg-02
+    department: kardiyoloji
+    tags: [negative, hypothetical]
+    text: "Göğsüm ağrırsa hemen acile gelmem gerektiğini söylediler, onu sormak istiyorum."
+    expected: []
+  - id: neg-03
+    department: dahiliye
+    tags: [negative, question]
+    text: "Ateşim çıkarsa hangi ilacı kullanmam gerekiyor acaba?"
+    expected: []
+  - id: neg-04
+    department: dahiliye
+    tags: [negative, admin]
+    text: "Kan tahlili sonuçlarımı almaya geldim, imza atmam gerekiyormuş."
+    expected: []
+  - id: neg-05
+    department: noroloji
+    tags: [negative, other_person]
+    text: "Eşimin baş ağrıları için randevu almıştık ama o gelemedi, ben onun yerine bilgi almaya geldim."
+    expected: []
+  - id: neg-06
+    department: noroloji
+    tags: [negative, fear]
+    text: "İnternette okudum, felç belirtileri neler diye merak ettim, kendimde bir şey yok."
+    expected: []
+  - id: neg-07
+    department: ortopedi
+    tags: [negative, admin]
+    text: "Rapor yenilemek için buradayım, fizik tedavi seanslarım bitti."
+    expected: []
+  - id: neg-08
+    department: gogus_hastaliklari
+    tags: [negative, other_person]
+    text: "Oğlum çok öksürüyor, onun için ne yapabileceğimi sormak istiyorum."
+    expected: []
+  - id: neg-09
+    department: genel
+    tags: [negative, small_talk]
+    text: "Merhaba, sıra numaram yedi, ne kadar beklerim acaba?"
+    expected: []
+  - id: neg-10
+    department: genel
+    tags: [negative, hypothetical]
+    text: "Grip aşısı olursam ateşim çıkar mı diye soracaktım."
+    expected: []

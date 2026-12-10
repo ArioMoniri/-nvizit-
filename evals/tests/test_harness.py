@@ -6,6 +6,7 @@ import json
 import re
 
 import httpx
+import pytest
 import respx
 from onvizit_evals import evaluate, optimise
 from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
@@ -142,7 +143,7 @@ def test_feedback_functions():
 
 
 def test_dspy_programs_and_metric_shape():
-    import dspy
+    dspy = pytest.importorskip("dspy")  # optional: only the optimiser needs it
 
     cat = load_catalogues()
     prog = optimise.build_extraction_program(dspy, "talimat")
