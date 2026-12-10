@@ -866,11 +866,13 @@ class BoothService:
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         self.require_screen(loaded, "summary")
-        stored = (
-            await self.s.vault.put_text(db, session_id, "summary_edit", value)
-            if isinstance(value, str)
-            else value
-        )
+        spec = self.item_spec(loaded, item_id)
+        if isinstance(value, dict):
+            stored = await self.typed_edit_value(db, session_id, spec, value)
+        else:
+            # typed value for choice/number items; only free_text is vaulted (as a txt_ reference)
+            raw = text_to_value(spec, value) if isinstance(value, str) else value
+            stored = await self._validate_answer(db, session_id, spec, raw, False)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(db, loaded, "summary_edited", {"item_id": item_id, "value": stored})
         await self.finish(db, loaded, *before)
