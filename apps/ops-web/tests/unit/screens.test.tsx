@@ -207,8 +207,10 @@ describe("short session ids", () => {
 });
 
 describe("A4 Güvenlik: failed property and incomplete coverage", () => {
-  function withSafety(mut: (d: Record<string, any>) => void) {
-    const env = envelope<Record<string, any>>("safety-day");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fixture surgery on recorded JSON
+  type Loose = Record<string, any>;
+  function withSafety(mut: (d: Loose) => void) {
+    const env = envelope<Loose>("safety-day");
     mut(env.data);
     serve("ops", { "safety-day": () => new Response(JSON.stringify(env), { status: 200, headers: { "Content-Type": "application/json" } }) });
   }

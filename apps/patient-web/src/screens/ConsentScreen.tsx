@@ -57,7 +57,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
           <Checkbox checked={research} onChange={(e) => setResearch(e.target.checked)} label={tr.consent.scopeResearch} description={tr.consent.scopeResearchHint} />
         ) : null}
       </div>
-      <div className="pw-actions">
+      <div className="pw-actions pw-actionbar">
         <Button variant="primary" size="booth" disabled={!health} loading={busy} onClick={submit}>
           {tr.consent.accept}
         </Button>

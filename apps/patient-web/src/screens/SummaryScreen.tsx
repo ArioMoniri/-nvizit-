@@ -110,7 +110,7 @@ export default function SummaryScreen({ sessionId, act, busy }: ScreenProps) {
           </Card>
         ))}
       </div>
-      <div className="pw-actions">
+      <div className="pw-actions pw-actionbar">
         <Button
           variant="primary"
           size="booth"

@@ -62,7 +62,7 @@ describe("sentences from recorded data", () => {
     expect(sentenceText(safetySentence(data<Safety>("safety-day")))).toBe(
       "1 güvenlik özelliği kaldı (P15). Bugün 1 KIRMIZI olay; personel uyarısı ortanca 18\u00a0sn içinde gitti. Kırmızı bayrak kapsamı %100.",
     );
-    expect(sentenceText(safetySentence(data<Safety>("safety-day", "ops-empty")))).toBe("Bugün KIRMIZI olay yok. Kırmızı bayrak kapsamı ölçülmedi.");
+    expect(sentenceText(safetySentence(data<Safety>("safety-day", "ops-empty")))).toBe("15 güvenlik özelliğinin sonucu yok. Bugün KIRMIZI olay yok. Kırmızı bayrak kapsamı ölçülmedi.");
     expect(sentenceText(medlogSentence(data<Medlog>("medlog-day")))).toMatch(/^Bugün 1\.075 model çağrısı kaydedildi; şemaya uygunluk %\d+,\d\.$/);
     expect(sentenceText(medlogSentence(data<Medlog>("medlog-day", "ops-empty")))).toBe("Bugün MEDLOG kaydı yok.");
     expect(sentenceText(packsSentence(data<Pack[]>("packs")))).toBe("1 bölümde etkin paket var; 1 paket kanaryada.");
@@ -109,5 +109,17 @@ describe("labels and countdown", () => {
     expect(countdown("2026-12-09T11:27:00Z", now)).toEqual({ text: "06:55", expired: false });
     expect(countdown("2026-12-09T11:00:00Z", now)).toEqual({ text: "süre doldu", expired: true });
     expect(countdown(null, now).text).toBe("—");
+  });
+});
+
+describe("monitor thresholds", () => {
+  it("are shown in tr-TR with human labels only", async () => {
+    const { monitorThreshold } = await import("@/lib/status");
+    expect(monitorThreshold(">= 99.50%")).toBe("≥ %99,5");
+    expect(monitorThreshold(">= 99.00%")).toBe("≥ %99");
+    expect(monitorThreshold("histogram_quantile(0.95, sum(rate(x[5m])) by (le)) > 0.8")).toBe("> 0,8");
+    expect(monitorThreshold("x > 1")).toBe("> 1");
+    expect(monitorThreshold("up == 0")).toBe("= 0");
+    expect(monitorThreshold("absent(up)")).toBeNull();
   });
 });

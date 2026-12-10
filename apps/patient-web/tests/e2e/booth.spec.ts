@@ -13,7 +13,8 @@ async function sign(page: Page) {
 }
 
 async function attestAndSign(page: Page) {
-  await page.getByRole("checkbox", { name: "Yukarıdaki metni yüksek sesle okudum." }).check();
+  // Typed mode: read and confirm, never "read aloud".
+  await page.getByRole("checkbox", { name: "Yukarıdaki metni okudum ve doğru." }).check();
   await page.getByRole("checkbox", { name: "Özetteki bilgiler doğrudur." }).check();
   await page.getByRole("checkbox", { name: "Aydınlatma metnini okudum ve anladım." }).check();
   await sign(page);
@@ -86,7 +87,9 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByText("Doğru değil olarak işaretlendi")).toBeVisible();
   await expectNoAxeViolations(page, "P6 Doğrulama");
   await shot(page, "p6-confirm");
-  await page.getByRole("button", { name: "Hepsi doğru" }).click();
+  // Something was marked wrong: "Hepsi doğru" would no longer be true.
+  await expect(page.getByRole("button", { name: "Hepsi doğru" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Devam", exact: true }).click();
   await expect.poll(() => api.posts("/confirmations").length).toBe(1);
   const decisions = (api.posts("/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision);
   expect(decisions).toEqual(["confirm", "confirm", "reject"]);
@@ -126,8 +129,12 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await page.getByRole("button", { name: "Tamam" }).click();
   await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat"] });
 
-  // P8 summary
+  // P8 summary: the "Sorular tamam" milestone never covers the title.
   await expect(page.getByRole("heading", { name: "Doktorunuza iletilecek özet" })).toBeVisible();
+  const toast = page.locator(".pw-milestone");
+  await expect(toast).toBeVisible();
+  const [tb, hb] = [await toast.boundingBox(), await page.getByRole("heading", { level: 1 }).boundingBox()];
+  expect(tb && hb && (tb.y + tb.height <= hb.y || hb.y + hb.height <= tb.y || tb.x + tb.width <= hb.x || hb.x + hb.width <= tb.x)).toBe(true);
   await expect(page.getByText("Sorulmadı")).toBeVisible();
   await expectNoAxeViolations(page, "P8 Özetiniz");
   await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
@@ -136,7 +143,8 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect.poll(() => api.posts("/summary/approve")[0]).toEqual({ section_ids: "all", document_hash: (api.summary.document_hash as string) });
 
   // P8 readback without voice consent: attestation + signature
-  await expect(page.getByRole("heading", { name: "Lütfen bu metni yüksek sesle okuyun" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
+  await expect(page.getByText(/yüksek sesle/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Okumaya başla" })).toHaveCount(0);
   await expectNoAxeViolations(page, "P8 Okuma ve imza");
   await attestAndSign(page);
@@ -148,6 +156,8 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByRole("heading", { name: "Özetiniz imzalandı" })).toBeVisible();
   await expect(page.getByText("9F2C-4A7B")).toBeVisible();
   await expect(page.getByText("Özetiniz doktorunuza öncelikli olarak iletildi.")).toBeVisible();
+  // Said once, not "iletildi … öncelikli olarak iletildi".
+  expect(await page.locator("main").innerText()).not.toMatch(/Özetiniz doktorunuza iletildi\./);
   await expect(page.getByText("Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)")).toBeVisible();
   await expectNoAxeViolations(page, "P8 İmzalandı");
   await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
@@ -159,7 +169,7 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByText("Doktorunuz özetinizi görecek.")).toBeVisible();
   await expect(page.getByText("Kardiyoloji Polikliniği, 2. kat, 214 numaralı oda")).toBeVisible();
   await expectNoAxeViolations(page, "P10 Bitti");
-  await page.getByRole("button", { name: "Bitir" }).click();
+  await page.getByRole("button", { name: "Kapat" }).click();
   await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible();
   expect(api.calls.some((c) => c.path === "/bff/reset")).toBe(true);
   expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
@@ -213,8 +223,98 @@ test("summary: edit an item inline, approve, sign", async ({ page }) => {
   await page.getByRole("button", { name: "Hepsi doğru, onaylıyorum" }).click();
   // Approval carries the hash of the edited document.
   await expect.poll(() => api.posts("/summary/approve")[0]).toEqual({ section_ids: "all", document_hash: "4b1e0c9d7a2f5e8b3c6d9a0f1e4b7c2d5a8f0e3b6c9d2a5f8e1b4c7d0a3f6e9b" });
-  await expect(page.getByRole("heading", { name: "Lütfen bu metni yüksek sesle okuyun" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
   await attestAndSign(page);
   await expect(page.getByRole("heading", { name: "Özetiniz imzalandı" })).toBeVisible();
   await expect(page.getByText("4B1E-0C9D")).toBeVisible();
+});
+
+test("abandoned session: the idle prompt needs an explicit answer and 'Ben değilim' starts over", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1" });
+  await api.install(page);
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /kolunuza/ })).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.clock.fastForward(31_000);
+  const prompt = page.getByRole("alertdialog", { name: "Hâlâ burada mısınız?" });
+  await expect(prompt).toBeVisible();
+  await expectNoAxeViolations(page, "Hareketsizlik uyarısı");
+  // Escape and a tap on the backdrop do not dismiss it.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(10, 450);
+  await page.clock.fastForward(1_000);
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Devam ediyorum" }).click();
+  await expect(prompt).toHaveCount(0);
+  await page.clock.fastForward(91_000);
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Ben değilim / yeni hasta" }).click();
+  await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible();
+  expect(api.calls.some((c) => c.path === "/bff/reset")).toBe(true);
+});
+
+test("abandoned session: on expiry the booth resets to the start screen", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_2" });
+  await api.install(page);
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /aspirin/ })).toBeVisible();
+  await page.clock.fastForward(125_000);
+  await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible();
+  expect(api.calls.some((c) => c.path === "/bff/reset")).toBe(true);
+});
+
+test("primary action stays on screen at 1280×900 (sticky action bar)", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "readback" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
+  const sign = page.getByRole("button", { name: "İmzala ve gönder" });
+  await expect(sign).toBeInViewport();
+  const box = await sign.boundingBox();
+  expect(box && box.y + box.height).toBeLessThanOrEqual(900);
+});
+
+test("low vision: booth text is at least 18 px and 'Yazıyı büyüt' scales it without the call bar taking over", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "consent" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+  await page.waitForTimeout(500);
+  const smallest = () =>
+    page.evaluate(() => {
+      const out: { px: number; text: string }[] = [];
+      const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement;
+        if (!el || !n.textContent?.trim()) continue;
+        if (el.closest(".pw-sr-only, .ov-sr-only, [aria-hidden='true']")) continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const z = Number(getComputedStyle(el.closest(".pw-screen") ?? el).zoom || 1);
+        out.push({ px: parseFloat(getComputedStyle(el).fontSize) * z, text: n.textContent.trim().slice(0, 40) });
+      }
+      return out.sort((a, b) => a.px - b.px)[0];
+    });
+  const min = await smallest();
+  expect(min?.px, min?.text).toBeGreaterThanOrEqual(18);
+
+  const toggle = page.getByRole("button", { name: "Yazıyı büyüt" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const big = await smallest();
+  expect(big?.px).toBeGreaterThanOrEqual(22);
+  await expectNoAxeViolations(page, "P2 Onay (büyük yazı)");
+  // Persists for the session (reload resumes with it on) and is gone after reset.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Yazıyı büyüt" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("checkbox", { name: "Sağlık bilgilerimin muayenem için işlenmesini onaylıyorum." }).check();
+  await page.getByRole("button", { name: "Devam et" }).click();
+  await page.getByRole("button", { name: "Evet, bu bölüm" }).click();
+  await expect(page.getByRole("heading", { name: /kendi sözlerinizle/ })).toBeVisible();
+  const bar = await page.getByRole("complementary", { name: "Önvizit asistanı" }).boundingBox();
+  expect(bar && bar.height).toBeLessThanOrEqual(900 * 0.2);
+  await shot(page, "p4-large-text");
 });

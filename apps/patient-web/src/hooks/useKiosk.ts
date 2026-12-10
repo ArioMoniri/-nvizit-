@@ -77,11 +77,7 @@ export function useIdle(
   }, []);
 
   useEffect(() => {
-    if (!enabled) {
-      warning.current = false;
-      setSecondsLeft(null);
-      return;
-    }
+    if (!enabled) return;
     lastInput.current = Date.now();
     const mark = () => {
       if (warning.current) return;
@@ -103,8 +99,10 @@ export function useIdle(
     return () => {
       window.clearInterval(timer);
       events.forEach((e) => document.removeEventListener(e, mark));
+      warning.current = false;
+      setSecondsLeft(null);
     };
   }, [enabled, timeoutMs, warnMs]);
 
-  return { secondsLeft, stay };
+  return { secondsLeft: enabled ? secondsLeft : null, stay };
 }

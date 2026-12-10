@@ -71,7 +71,7 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
       </Card>
       <Checkbox checked={agree} onChange={(e) => setAgree(e.target.checked)} label={tr.research.consent} />
       {error ? <InlineError title={error} /> : null}
-      <div className="pw-actions">
+      <div className="pw-actions pw-actionbar">
         <Button variant="ghost" size="lg" loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {tr.research.decline}
         </Button>

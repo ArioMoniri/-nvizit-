@@ -80,7 +80,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
         />
         <p className="pw-notice pw-notice--info">{tr.identity.handOverNote}</p>
         {error ? <InlineError title={error} /> : null}
-        <div className="pw-actions">
+        <div className="pw-actions pw-actionbar">
           <Button type="button" variant="ghost" size="lg" onClick={() => void resetBooth()}>
             {tr.identity.signOut}
           </Button>
