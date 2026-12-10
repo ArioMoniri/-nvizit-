@@ -96,13 +96,23 @@ class Loaded:
         return any(e.type == "signed" for e in self.events)
 
     def outstanding_question(self) -> str | None:
+        """The last presented item while it is unanswered *and still eligible*. Finish-early, the
+        time cap or a red-flag rule can shrink the eligible set under a presented item; it is then no
+        longer outstanding and the next item must be presented."""
         presented: str | None = None
         for e in self.events:
             if e.type == "question_presented":
                 presented = e.payload.get("item_id")
             elif e.type == "answer_recorded" and e.payload.get("item_id") == presented:
                 presented = None
+        if presented is not None and presented not in eligible_ids(self.state):
+            return None
         return presented
+
+    def current_question(self) -> str | None:
+        """The item the engine shows (state.question), which is what the patient answers."""
+        question = to_plain(get(self.state, "question")) or {}
+        return question.get("item_id") or self.outstanding_question()
 
 
 class BoothService:
@@ -663,7 +673,8 @@ class BoothService:
         for d in decisions:
             payload: dict[str, Any] = {"fact_id": d["fact_id"], "decision": d["decision"]}
             if d["decision"] == "edit":
-                payload["value"] = d.get("value") or {}
+                spec = self.item_spec(loaded, pending[d["fact_id"]].get("item_id"))
+                payload["value"] = await self.typed_edit_value(db, session_id, spec, d.get("value") or {})
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
             if fact_run and d["decision"] in ("reject", "edit"):
@@ -677,6 +688,26 @@ class BoothService:
                     f"fact:{d['fact_id']}:{d['decision']}",
                 )
         return await self.finish(db, loaded, *before)
+
+    def item_spec(self, loaded: Loaded, item_id: Any) -> dict[str, Any]:
+        dept = department_code(loaded.state)
+        for spec in catalogue(self.s.registry, dept, []) if dept else []:
+            if spec["item_id"] == item_id:
+                return {**spec, "allow_unknown": spec.get("allow_unknown", True)}
+        raise invalid("invalid_answer")
+
+    async def typed_edit_value(
+        self, db: AsyncSession, session_id: uuid.UUID, spec: dict[str, Any], body: dict[str, Any]
+    ) -> Any:
+        """``{"value": typed}`` or ``{"text": "..."}`` (what the patient typed) → the engine's typed
+        value for the item kind: yes/no, an option code, a list of codes, a number or vaulted free text."""
+        if "value" in body:
+            raw = body["value"]
+        elif isinstance(body.get("text"), str):
+            raw = text_to_value(spec, body["text"])
+        else:
+            raise invalid("invalid_answer")
+        return await self._validate_answer(db, session_id, spec, raw, False)
 
     @staticmethod
     def _fact_run(loaded: Loaded, fact_id: str) -> str | None:
@@ -708,7 +739,10 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if loaded.outstanding_question() != item_id:
+        if get(loaded.state, "screen") != "question" or item_id not in {
+            loaded.current_question(),
+            loaded.outstanding_question(),
+        }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
         stored = await self._validate_answer(db, session_id, question, value, skipped)
@@ -1107,6 +1141,47 @@ class BoothService:
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         return {"visit_time": None, "location_tr": None}
+
+
+_YES_WORDS = {"evet", "var", "yes", "oldu", "olur"}
+_NO_WORDS = {"hayir", "hayır", "yok", "no", "olmadi", "olmadı"}
+_UNKNOWN_WORDS = {"bilmiyorum", "emin degilim", "emin değilim", "unknown"}
+
+
+def _fold(text: str) -> str:
+    return " ".join(fold_tr(text).split())
+
+
+def text_to_value(spec: dict[str, Any], text: str) -> Any:
+    """Map typed text to a value of the item's kind; unmappable text is returned unchanged and then
+    refused by answer validation (422)."""
+    kind = spec.get("kind")
+    folded = _fold(text)
+    if folded in {_fold(w) for w in _UNKNOWN_WORDS} and kind != "free_text":
+        return "unknown"
+    if kind == "yes_no":
+        if folded in {_fold(w) for w in _YES_WORDS}:
+            return "yes"
+        if folded in {_fold(w) for w in _NO_WORDS}:
+            return "no"
+        return text
+    options = {
+        _fold(str(o.get("text_tr") or "")): o.get("code") for o in spec.get("options") or [] if o.get("code")
+    }
+    codes = {str(o.get("code")) for o in spec.get("options") or []}
+    if kind == "single_choice":
+        return text if text in codes else options.get(folded, text)
+    if kind == "multi_choice":
+        parts = [p.strip() for p in text.split(",") if p.strip()]
+        mapped = [p if p in codes else options.get(_fold(p)) for p in parts]
+        return mapped if mapped and all(mapped) else text
+    if kind in ("number", "scale"):
+        try:
+            number = float(text.replace(",", ".").strip())
+        except ValueError:
+            return text
+        return int(number) if number.is_integer() else number
+    return text
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:

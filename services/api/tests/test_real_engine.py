@@ -145,3 +145,71 @@ async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inferenc
         assert state["red"]["text_tr"]
         replayed = real_app.state.services.engine.replay
         del replayed
+
+
+async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, staff_headers, inference):
+    """Review finding 1: ranker picks a T2 item, the patient finishes early, the engine now shows a T0
+    red-flag item. The API must present and accept the engine's question (no 409 question_mismatch)."""
+    inference.rank_item = "digestive_symptoms"
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Midem bulanıyor.", "source": "typed"}
+            )
+        ).json()
+        n = 0
+        while state["screen"] == "question" and state["question"]["item_id"] != "digestive_symptoms":
+            n += 1
+            assert n < 40
+            q = state["question"]
+            state = (
+                await client.post(
+                    f"/api/v1/sessions/{sid}/answers",
+                    json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"a{n}"},
+                )
+            ).json()
+        assert state["question"]["item_id"] == "digestive_symptoms"
+        inference.rank_item = None
+        state = (await client.post(f"/api/v1/sessions/{sid}/finish-early", json={"reason": "tired"})).json()
+        assert state["screen"] == "question", state
+        q = state["question"]
+        assert q["item_id"] != "digestive_symptoms"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": "after"},
+        )
+        assert r.status_code == 200, r.text
+        state = await drive(client, sid, r.json())
+        assert state["screen"] == "summary"
+
+
+async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, inference):
+    """Review finding 2: an edited fact reaches the engine as a typed value for the item kind."""
+    fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
+    inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsüm ağrıyor", "source": "typed"}
+            )
+        ).json()
+        assert state["screen"] == "confirm"
+        fid = state["pending_confirmations"][0]["fact_id"]
+        bad = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "belki"}}]}
+        assert (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=bad)).status_code == 422
+        edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}]}
+        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
+        assert r.status_code == 200, r.text
+        assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "question"
+        state = await drive(client, sid, r.json())
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
+        assert items["chest_pain_present"]["status"] == "answered"
+        assert items["chest_pain_present"]["value_tr"] == "Hayır"
