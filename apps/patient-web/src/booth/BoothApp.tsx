@@ -8,6 +8,7 @@ import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
+import { introSeen } from "@/lib/intro";
 import { resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
@@ -33,6 +34,7 @@ const loading = () => <Loading />;
 const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading });
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
 const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
+const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
 const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
@@ -156,6 +158,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
   const [presence] = useState(createPresenceStore);
+  // Client-only "how it works" step before consent, once per session (no server screen).
+  const [introDone, setIntroDone] = useState(() => typeof window !== "undefined" && introSeen(sessionId));
   // Section milestones: celebrated once on the forward step that completes a section.
   const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
   if (state && state.screen !== moment.screen) {
@@ -300,6 +304,15 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       <StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} />
     </>
   );
+
+  if (screen === "consent" && !introDone) {
+    return (
+      <Shell right={right} textToggle wash="ambient">
+        <IntroScreen sessionId={sessionId} onDone={() => setIntroDone(true)} />
+        {overlays}
+      </Shell>
+    );
+  }
 
   return (
     <Shell right={right} textToggle>

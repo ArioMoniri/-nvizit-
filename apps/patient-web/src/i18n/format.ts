@@ -5,7 +5,8 @@ export function intlLocale(lang: Lang): string {
   return `${lang === "tr" ? "tr-TR" : lang}-u-nu-latn`;
 }
 
-const TIME_ZONE = "Europe/Istanbul";
+/** Hospital time: booth clocks read Istanbul time, whatever the tablet is set to. */
+export const TIME_ZONE = "Europe/Istanbul";
 
 /** Clinical number: no grouping, up to 3 decimals, session-language decimal mark. */
 export function fmtNumber(n: number, lang: Lang = "tr"): string {

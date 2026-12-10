@@ -34,6 +34,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "Görevli geliyor" pill stays until the session moves to another screen. Same `POST /staff-call`.
 - Follow-up: the existing typed-name signature ("Klavye ile imzala") still needs a compliance decision;
   no new typed alternative was added.
+- Patient intro before consent (booth): three short steps in the patient's language on how the talk
+  goes, greeting by the hospital clock (never by name), a quiet CSS-only daypart tint, "Dinle" reads
+  each step aloud through the booth's own TTS on tap only, "Hemen başla" skips. Shown once per session.
 
 ### Changed
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).

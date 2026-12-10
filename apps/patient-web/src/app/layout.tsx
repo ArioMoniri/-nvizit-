@@ -5,6 +5,7 @@ import "@onvizit/ui/tokens.css";
 import "./booth.css";
 import "./chat-enhance.css";
 import "./finish.css";
+import "./intro.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
