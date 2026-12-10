@@ -2,9 +2,8 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
-
 from onvizit_obs.errors import SafeError, install_exception_handlers
+from pydantic import BaseModel
 
 
 class Body(BaseModel):

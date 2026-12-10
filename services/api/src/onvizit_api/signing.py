@@ -64,6 +64,8 @@ class OpenBaoTransitSigner:
         prefix, name, version = key_id.split(":", 2)
         if prefix != "openbao" or name != self._key or not version.startswith("v"):
             raise KeyError(key_id)
-        resp = await asyncio.to_thread(self._client.secrets.transit.read_key, name=self._key, mount_point=self._mount)
+        resp = await asyncio.to_thread(
+            self._client.secrets.transit.read_key, name=self._key, mount_point=self._mount
+        )
         raw = resp["data"]["keys"][version[1:]]["public_key"]
         return Ed25519PublicKey.from_public_bytes(base64.b64decode(raw))

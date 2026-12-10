@@ -1,6 +1,5 @@
 """FastAPI application for /ops/v1."""
 
-
 import csv
 import io
 import logging

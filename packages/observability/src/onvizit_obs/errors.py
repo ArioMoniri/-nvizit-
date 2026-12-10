@@ -74,7 +74,9 @@ async def _http_error_handler(_: Request, exc: Exception) -> JSONResponse:
     code, message = _HTTP_CODES.get(exc.status_code, (f"http_{exc.status_code}", "İstek tamamlanamadı."))
     retryable = exc.status_code >= 500 or exc.status_code == 429
     return JSONResponse(
-        error_body(code, message, retryable), status_code=exc.status_code, headers=getattr(exc, "headers", None)
+        error_body(code, message, retryable),
+        status_code=exc.status_code,
+        headers=getattr(exc, "headers", None),
     )
 
 
@@ -97,7 +99,8 @@ async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
         safe_traceback(type(exc), exc.__traceback__),
     )
     return JSONResponse(
-        error_body("internal_error", "Beklenmeyen bir sorun oluştu.", True, error_id=error_id), status_code=500
+        error_body("internal_error", "Beklenmeyen bir sorun oluştu.", True, error_id=error_id),
+        status_code=500,
     )
 
 

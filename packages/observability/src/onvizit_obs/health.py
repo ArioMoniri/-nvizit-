@@ -43,8 +43,9 @@ def health_router(
                 logger.warning("readiness_check_failed check=%s type=%s", name, type(exc).__name__)
                 results[name] = False
         ok = all(results.values())
-        return JSONResponse({"status": "ok" if ok else "unavailable", "checks": results},
-                            status_code=200 if ok else 503)
+        return JSONResponse(
+            {"status": "ok" if ok else "unavailable", "checks": results}, status_code=200 if ok else 503
+        )
 
     @router.get("/metrics")
     async def metrics() -> Response:

@@ -1,0 +1,89 @@
+# AUTHORED EVALUATION FIXTURE — hand-written by the team, not patient data, not shipped.
+# State → set of clinically acceptable next items (any member counts as correct). Context holds ids
+# and codes only, exactly as services/api sends it.
+cases:
+  - id: rk-kar-01
+    department: kardiyoloji
+    context: {complaint: chest_pain, answered: {chest_pain: "yes"}}
+    eligible: [smoking, chest_pain_duration_days, leg_swelling, chest_pain_character, palpitations]
+    acceptable: [chest_pain_duration_days, chest_pain_character]
+  - id: rk-kar-02
+    department: kardiyoloji
+    context: {complaint: chest_pain, answered: {chest_pain: "yes", chest_pain_duration_days: 2, chest_pain_character: pressing}}
+    eligible: [smoking, radiation_left_arm, cigarettes_per_day, leg_swelling, chest_pain_exertional]
+    acceptable: [radiation_left_arm, chest_pain_exertional]
+  - id: rk-kar-03
+    department: kardiyoloji
+    context: {complaint: palpitations, answered: {palpitations: "yes"}}
+    eligible: [cigarettes_per_day, syncope, leg_swelling, smoking]
+    acceptable: [syncope]
+  - id: rk-kar-04
+    department: kardiyoloji
+    context: {complaint: dyspnea, answered: {dyspnea: "yes", smoking: "yes"}}
+    eligible: [cigarettes_per_day, leg_swelling, pain_severity]
+    acceptable: [leg_swelling, cigarettes_per_day]
+  - id: rk-dah-01
+    department: dahiliye
+    context: {complaint: fever, answered: {fever: "yes"}}
+    eligible: [diabetes_known, max_temperature, current_medications, weight_loss, complaint_duration_days]
+    acceptable: [max_temperature, complaint_duration_days]
+  - id: rk-dah-02
+    department: dahiliye
+    context: {complaint: abdominal_pain, answered: {abdominal_pain: "yes", complaint_duration_days: 1}}
+    eligible: [weight_loss_kg, vomiting, diabetes_known, current_medications, nausea]
+    acceptable: [vomiting, nausea]
+  - id: rk-dah-03
+    department: dahiliye
+    context: {complaint: weight_loss, answered: {weight_loss: "yes"}}
+    eligible: [diarrhea, weight_loss_kg, current_medications, fever]
+    acceptable: [weight_loss_kg]
+  - id: rk-nor-01
+    department: noroloji
+    context: {complaint: headache, answered: {headache: "yes"}}
+    eligible: [vision_problem, headache_sudden_onset, dizziness, headache_severity, seizure]
+    acceptable: [headache_sudden_onset, headache_severity]
+  - id: rk-nor-02
+    department: noroloji
+    context: {complaint: numbness, answered: {numbness: "yes"}}
+    eligible: [headache_duration_days, numbness_side, nausea_with_headache, speech_difficulty]
+    acceptable: [numbness_side, speech_difficulty]
+  - id: rk-nor-03
+    department: noroloji
+    context: {complaint: headache, answered: {headache: "yes", headache_sudden_onset: "no", headache_severity: 6}}
+    eligible: [headache_duration_days, seizure, nausea_with_headache, numbness]
+    acceptable: [headache_duration_days, nausea_with_headache]
+  - id: rk-gog-01
+    department: gogus_hastaliklari
+    context: {complaint: cough, answered: {cough: "yes"}}
+    eligible: [smoking_years, cough_duration_days, night_sweats, sputum, smoking]
+    acceptable: [cough_duration_days, sputum]
+  - id: rk-gog-02
+    department: gogus_hastaliklari
+    context: {complaint: cough, answered: {cough: "yes", sputum: "yes"}}
+    eligible: [smoking_years, sputum_color, wheezing, night_sweats]
+    acceptable: [sputum_color]
+  - id: rk-gog-03
+    department: gogus_hastaliklari
+    context: {complaint: cough, answered: {cough: "yes", sputum: "yes", sputum_color: bloody}}
+    eligible: [smoking_years, hemoptysis, wheezing, fever]
+    acceptable: [hemoptysis]
+  - id: rk-ort-01
+    department: ortopedi
+    context: {complaint: pain, answered: {pain_location: knee}}
+    eligible: [night_pain, pain_side, leg_numbness, trauma_history, movement_limitation]
+    acceptable: [pain_side, trauma_history]
+  - id: rk-ort-02
+    department: ortopedi
+    context: {complaint: pain, answered: {pain_location: back, pain_side: both, trauma_history: "no"}}
+    eligible: [swelling, leg_numbness, pain_duration_days, pain_severity]
+    acceptable: [leg_numbness, pain_duration_days]
+  - id: rk-gen-01
+    department: genel
+    context: {complaint: pain, answered: {main_complaint: free_text, pain: "yes"}}
+    eligible: [allergies, pregnancy, pain_severity, complaint_duration_days, chronic_disease]
+    acceptable: [pain_severity, complaint_duration_days]
+  - id: rk-gen-02
+    department: genel
+    context: {complaint: allergy, answered: {main_complaint: free_text, allergies: "yes"}}
+    eligible: [pregnancy, allergy_details, chronic_disease, fever]
+    acceptable: [allergy_details]

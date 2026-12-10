@@ -90,7 +90,9 @@ class ModelRegistry:
         *,
         managed_endpoint: Callable[[], tuple[str, str] | None] = lambda: None,
         monotonic: Callable[[], float] = time.monotonic,
+        remote: bool = True,
     ) -> None:
+        self.remote = remote
         self.settings = settings
         self.client = client
         self.metrics = metrics
@@ -101,6 +103,8 @@ class ModelRegistry:
         self._fetched_at = -1e18
 
     async def lanes(self) -> dict[str, LaneConfig]:
+        if not self.remote:
+            return dict(self._fallback)
         if self._cache is not None and self.monotonic() - self._fetched_at < self.settings.registry_ttl_s:
             return self._cache
         url = self.settings.api_base_url.rstrip("/") + "/internal/models"

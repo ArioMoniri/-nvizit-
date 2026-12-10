@@ -1,0 +1,173 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: kardiyoloji
+version: "0.1.0"
+department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_pain_character, title_tr: "Ağrının özellikleri", multi_select: true}
+  - {id: g_heart_history, title_tr: "Önceki sağlık durumları", multi_select: true}
+modules:
+  - {id: chest_pain, title_tr: "Göğüs ağrısı"}
+items:
+  - id: chest_pain_present
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Göğüs ağrısı"
+    text_tr: "Göğsünüzde ağrı, baskı veya sıkışma hissi var mı?"
+  - id: cp_rest_20min
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: chest_pain
+    section: warning_signs
+    label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı"
+    text_tr: "Göğüs ağrınız dinlenirken oldu ve 20 dakikadan uzun sürdü mü?"
+    help_tr: "Otururken veya yatarken başlayan ve geçmeyen ağrıyı düşünün."
+  - id: cp_sweat_breath
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: chest_pain
+    section: warning_signs
+    label_tr: "Göğüs ağrısıyla terleme veya nefes darlığı"
+    text_tr: "Göğüs ağrınızla birlikte soğuk terleme veya nefes darlığı oldu mu?"
+  - id: syncope
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Bayılma"
+    text_tr: "Son günlerde bayıldınız mı veya kısa bir süre kendinizi kaybettiniz mi?"
+  - id: cp_trigger
+    kind: single_choice
+    tier: T1
+    module: chest_pain
+    section: details
+    label_tr: "Ağrının başladığı durum"
+    text_tr: "Göğüs ağrınız daha çok ne zaman oluyor?"
+    options:
+      - {code: exertion, text_tr: "Yürürken veya merdiven çıkarken"}
+      - {code: rest, text_tr: "Dinlenirken"}
+      - {code: both, text_tr: "Her ikisinde de"}
+      - {code: other, text_tr: "Başka bir durumda"}
+  - id: palpitations
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çarpıntı"
+    text_tr: "Kalbinizin çok hızlı veya düzensiz attığını hissediyor musunuz?"
+  - id: exertional_dyspnea
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Eforla nefes darlığı"
+    text_tr: "Yürürken veya merdiven çıkarken nefesiniz eskisinden daha çabuk daralıyor mu?"
+  - id: cp_character
+    kind: multi_choice
+    tier: T2
+    module: chest_pain
+    group_id: g_pain_character
+    section: details
+    label_tr: "Ağrının özellikleri"
+    text_tr: "Ağrınızı hangileri anlatıyor? Birden fazla seçebilirsiniz."
+    options:
+      - {code: pressure, text_tr: "Baskı veya sıkışma"}
+      - {code: stabbing, text_tr: "Batma"}
+      - {code: burning, text_tr: "Yanma"}
+      - {code: other, text_tr: "Başka bir his"}
+  - id: cp_radiation
+    kind: single_choice
+    tier: T2
+    module: chest_pain
+    section: details
+    label_tr: "Ağrının yayılması"
+    text_tr: "Ağrınız başka bir yere yayılıyor mu?"
+    options:
+      - {code: arm, text_tr: "Kola"}
+      - {code: jaw, text_tr: "Çeneye veya boyna"}
+      - {code: back, text_tr: "Sırta"}
+      - {code: none, text_tr: "Yayılmıyor"}
+  - id: leg_swelling
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Bacaklarda şişlik"
+    text_tr: "Ayak bileklerinizde veya bacaklarınızda şişlik var mı?"
+  - id: heart_history
+    kind: multi_choice
+    tier: T2
+    group_id: g_heart_history
+    section: history
+    label_tr: "Önceki sağlık durumları"
+    text_tr: "Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz."
+    options:
+      - {code: hypertension, text_tr: "Yüksek tansiyon"}
+      - {code: diabetes, text_tr: "Şeker hastalığı"}
+      - {code: heart_attack, text_tr: "Kalp krizi"}
+      - {code: rhythm, text_tr: "Kalp ritmi sorunu"}
+      - {code: none, text_tr: "Hiçbiri"}
+  - id: smoking
+    kind: single_choice
+    tier: T2
+    section: history
+    label_tr: "Sigara"
+    text_tr: "Sigara içiyor musunuz?"
+    options:
+      - {code: current, text_tr: "Evet, içiyorum"}
+      - {code: former, text_tr: "Eskiden içerdim"}
+      - {code: never, text_tr: "Hiç içmedim"}
+triggers:
+  - id: t_chest_pain
+    when: {item: chest_pain_present, eq: "yes"}
+    activate_modules: [chest_pain]
+precedence:
+  - {before: cp_rest_20min, after: cp_trigger}
+  - {before: cp_sweat_breath, after: cp_trigger}
+  - {before: cp_trigger, after: cp_character}
+clarify_templates:
+  - item_id: cp_rest_20min
+    text_tr: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"
+  - item_id: syncope
+    text_tr: "Son günlerde birden yere düşüp kendinizi kaybettiğiniz oldu mu?"
+red_rules:
+  - id: r_cp_rest_20min
+    when: {item: cp_rest_20min, eq: "yes"}
+    script_id: s_red_cardiac
+  - id: r_cp_sweat_breath
+    when: {item: cp_sweat_breath, eq: "yes"}
+    script_id: s_red_cardiac
+  - id: r_syncope
+    when: {item: syncope, eq: "yes"}
+    script_id: s_red_cardiac
+yellow_rules:
+  - id: y_palpitations_dyspnea
+    when:
+      all:
+        - {item: palpitations, eq: "yes"}
+        - {item: exertional_dyspnea, eq: "yes"}
+  - id: y_chest_pain_exertion
+    when: {item: cp_trigger, in: [exertion, both]}
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: cp_rest_20min, eq: "unknown"}
+        - {item: cp_sweat_breath, eq: "unknown"}
+        - {item: syncope, eq: "unknown"}
+red_scripts:
+  - id: s_red_cardiac
+    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."

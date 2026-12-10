@@ -1,0 +1,76 @@
+# Metrics emitted by services/inference. Every name must also appear in metrics_catalog.yaml at the repo root.
+# Labels are lane names, outcome codes and states only: never ids, text, hosts or model output.
+service: onvizit-inference
+metrics:
+  - name: onvizit_inference_lane_latency_seconds
+    type: histogram
+    labels: [lane, outcome]
+    help: Wall time of a lane call inside the inference service
+  - name: onvizit_inference_lane_calls_total
+    type: counter
+    labels: [lane, schema_valid]
+    help: Lane calls by schema validity (schema_valid ratio = true / all)
+  - name: onvizit_inference_fallback_total
+    type: counter
+    labels: [lane, reason]
+    help: Lane calls answered by a fallback (static order, template, empty result)
+  - name: onvizit_inference_degraded_total
+    type: counter
+    labels: [lane]
+    help: Lane calls answered in degraded mode because the GPU was not ready
+  - name: onvizit_inference_extraction_dropped_total
+    type: counter
+    labels: [reason]
+    help: Extracted facts dropped by validation
+  - name: onvizit_inference_pii_redactions_total
+    type: counter
+    labels: []
+    help: Identifier occurrences removed before text was sent to an LLM
+  - name: onvizit_inference_medlog_write_failures_total
+    type: counter
+    labels: []
+    help: MEDLOG records that could not be written to services/api
+  - name: onvizit_inference_registry_fetch_failures_total
+    type: counter
+    labels: []
+    help: Failed fetches of the lane registry from services/api
+  - name: onvizit_inference_egress_denied_total
+    type: counter
+    labels: []
+    help: Outbound requests refused by the egress allow-list
+  - name: onvizit_inference_stt_rtf
+    type: histogram
+    labels: []
+    help: Realtime factor per committed STT segment (finalisation time / audio duration)
+  - name: onvizit_inference_stt_sessions_total
+    type: counter
+    labels: [outcome]
+    help: STT relay sessions by outcome
+  - name: onvizit_inference_clip_cache_total
+    type: counter
+    labels: [result]
+    help: TTS clip lookups by result (hit, miss, not_found)
+  - name: onvizit_inference_tts_characters_total
+    type: counter
+    labels: []
+    help: Characters sent to ElevenLabs TTS (billing driver)
+  - name: onvizit_inference_gpu_state
+    type: gauge
+    labels: [state]
+    help: Managed GPU lifecycle state (1 for the current state)
+  - name: onvizit_inference_gpu_seconds_total
+    type: counter
+    labels: []
+    help: Billed seconds of the managed GPU instance (launch to terminate)
+  - name: onvizit_inference_gpu_cost_usd_today
+    type: gauge
+    labels: []
+    help: Estimated GPU spend today in USD (Europe/Istanbul day)
+  - name: onvizit_inference_gpu_launches_total
+    type: counter
+    labels: [outcome]
+    help: GPU launch attempts by outcome
+  - name: onvizit_inference_gpu_cold_start_seconds
+    type: histogram
+    labels: []
+    help: Time from launch request to vLLM ready

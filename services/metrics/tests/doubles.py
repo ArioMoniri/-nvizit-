@@ -32,43 +32,47 @@ def _has(*parts: str) -> Callable[[str], bool]:
 
 
 INSTANT_RULES: list[Rule] = [
-    (_has("onvizit_question_time_seconds_bucket"), "question_time_buckets"),
-    (_has("onvizit_intakes_completed_total", "by (department)"), "intakes_by_department"),
-    (_has("onvizit_intakes_completed_total"), "intakes_total"),
+    (_has("onvizit_question_dwell_seconds_bucket"), "question_time_buckets"),
+    (_has("onvizit_sessions_completed_total", "by (department)"), "intakes_by_department"),
+    (_has("onvizit_sessions_completed_total"), "intakes_total"),
+    (_has("onvizit_sessions_started_total", "by (department)"), "started_by_department"),
+    (_has("onvizit_sessions_started_total"), "sessions_started_total"),
+    (_has("onvizit_session_screen_transitions_total"), "screen_transitions"),
+    (_has("onvizit_finish_early_total"), "finish_early"),
     (_has("onvizit_sessions_active"), "active_sessions"),
-    (_has("onvizit_intakes_on_time_total[28d]"), "slo_good"),
-    (_has("onvizit_intakes_on_time_total"), "slo_good_1h"),
-    (_has("onvizit_intakes_due_total[28d]"), "slo_total"),
-    (_has("onvizit_intakes_due_total"), "slo_total_1h"),
+    (lambda q: q == "slo:objective:ratio", "slo_objective"),
+    (lambda q: q == "slo:sli_error:ratio_rate28d", "slo_error_28d"),
+    (lambda q: q == "slo:sli_error:ratio_rate1h", "slo_error_1h"),
+    (lambda q: q == "slo:sli_error:ratio_rate6h", "slo_error_6h"),
+    (lambda q: q == "slo:error_budget_remaining:ratio", "slo_budget"),
     (_has("onvizit_stt_real_time_factor_bucket"), "stt_rtf_buckets"),
-    (_has("onvizit_ranker_fallback_total", "by (reason)"), "ranker_fallback_reason"),
-    (_has("onvizit_ranker_fallback_total"), "ranker_fallback_rate"),
-    (_has("histogram_quantile", "onvizit_lane_latency_seconds_bucket"), "lane_latency_now"),
-    (_has("onvizit_lane_requests_total{status=\"ok\"}[15m]"), "lane_success"),
-    (_has("onvizit_intake_duration_seconds_bucket"), "intake_duration_buckets"),
-    (_has("onvizit_funnel_step_total", "department"), "funnel_by_department"),
-    (_has("onvizit_funnel_step_total"), "funnel"),
+    (_has("onvizit_ranker_decisions_total", "by (result)"), "ranker_fallback_reason"),
+    (_has("onvizit_ranker_decisions_total"), "ranker_fallback_rate"),
+    (_has("histogram_quantile", "onvizit_inference_lane_duration_seconds_bucket"), "lane_latency_now"),
+    (_has('onvizit_inference_lane_requests_total{result="ok"}[15m]'), "lane_success"),
+    (_has("onvizit_inference_lane_requests_total"), "lane_results"),
+    (_has("onvizit_session_duration_seconds_bucket"), "intake_duration_buckets"),
     (_has("onvizit_red_flag_coverage_ratio"), "red_flag_coverage"),
     (_has("onvizit_medlog_records_total"), "medlog_by_lane"),
-    (_has("onvizit_patient_confirmations_total"), "patient_confirmations"),
+    (_has("onvizit_extraction_decisions_total"), "patient_confirmations"),
     (_has("onvizit_clinician_reviews_total"), "clinician_reviews"),
-    (_has("onvizit_clip_catalogue_coverage_ratio"), "clip_coverage"),
-    (_has("onvizit_clip_hash_match_ratio"), "clip_hash_match"),
-    (_has("onvizit_stt_latency_seconds_bucket"), "stt_latency_buckets"),
+    (_has("onvizit_tts_requests_total"), "tts_cache"),
+    (_has("onvizit_clip_manifest_mismatches_total"), "clip_mismatches"),
+    (_has("onvizit_stt_first_partial_seconds_bucket"), "stt_latency_buckets"),
     (_has("onvizit_stt_confidence_bucket"), "stt_confidence_buckets"),
     (_has("onvizit_inference_gpu_seconds_total"), "gpu_seconds"),
     (_has("onvizit_inference_degraded_total"), "degraded_total"),
 ]
 
 RANGE_RULES: list[Rule] = [
-    (_has("onvizit_intakes_completed_total"), "intakes_range"),
+    (_has("onvizit_sessions_completed_total"), "intakes_range"),
     (_has("onvizit_sessions_started_total"), "sessions_by_mode"),
-    (_has("onvizit_turn_latency_seconds_bucket"), "turn_latency_p95"),
+    (_has("onvizit_http_request_duration_seconds_bucket"), "turn_latency_p95"),
     (_has("ALERTS{"), "alert_series"),
-    (_has("onvizit_intakes_on_time_total"), "slo_ratio_range"),
+    (_has("slo:sli_error:ratio_rate"), "slo_good_series"),
     (_has("onvizit_stt_real_time_factor_bucket"), "stt_rtf_p95"),
-    (_has("onvizit_lane_latency_seconds_bucket"), "lane_latency_range"),
-    (_has("onvizit_ranker_fallback_total"), "ranker_fallback_range"),
+    (_has("onvizit_inference_lane_duration_seconds_bucket"), "lane_latency_range"),
+    (_has("onvizit_ranker_decisions_total"), "ranker_fallback_range"),
 ]
 
 
@@ -83,29 +87,46 @@ class Upstreams:
         router.get(f"{PROM}/api/v1/query").mock(side_effect=self._instant)
         router.get(f"{PROM}/api/v1/query_range").mock(side_effect=self._range)
         router.get(f"{PROM}/api/v1/rules").mock(side_effect=lambda r: self._file("prometheus/rules.json"))
-        router.get(f"{LOKI}/loki/api/v1/query_range").mock(side_effect=lambda r: self._file("loki/ops_events.json"))
+        router.get(f"{LOKI}/loki/api/v1/query_range").mock(
+            side_effect=lambda r: self._file("loki/ops_events.json")
+        )
         router.get(f"{TEMPO}/api/search").mock(side_effect=lambda r: self._file("tempo/search.json"))
         router.get(BUILD_INFO).mock(side_effect=lambda r: self._file("api/build_info.json"))
         for path, name in {
-            "/internal/ops/fatigue": "fatigue", "/internal/ops/safety": "safety", "/internal/ops/packs": "packs",
-            "/internal/ops/models": "models", "/internal/ops/access": "access",
-            "/internal/ops/actions/pending": "actions_pending", "/internal/ops/voice/evals/hb-c10": "voice_eval",
+            "/internal/ops/fatigue": "fatigue",
+            "/internal/ops/safety": "safety",
+            "/internal/ops/packs": "packs",
+            "/internal/ops/models": "models",
+            "/internal/ops/access": "access",
+            "/internal/ops/actions/pending": "actions_pending",
+            "/internal/ops/voice/evals/hb-c10": "voice_eval",
             "/internal/ops/voice/build-jobs": "build_jobs",
         }.items():
             router.get(f"{API}{path}").mock(side_effect=lambda r, n=name: self._file(f"api/{n}.json"))
         router.get(url__regex=rf"{API}/internal/ops/packs/[^/]+/diff").mock(
-            side_effect=lambda r: self._file("api/pack_diff.json"))
-        router.get(url__regex=rf"{API}/internal/medlog/.+").mock(side_effect=lambda r: self._file("api/medlog_record.json"))
-        router.get(f"{INFERENCE}/internal/gpu/status").mock(side_effect=lambda r: self._file("api/gpu_status.json"))
-        self.audit = router.post(f"{API}/internal/ops/audit").mock(return_value=httpx.Response(201, json={"ok": True}))
+            side_effect=lambda r: self._file("api/pack_diff.json")
+        )
+        router.get(url__regex=rf"{API}/internal/medlog/.+").mock(
+            side_effect=lambda r: self._file("api/medlog_record.json")
+        )
+        router.get(f"{INFERENCE}/internal/gpu/status").mock(
+            side_effect=lambda r: self._file("api/gpu_status.json")
+        )
+        self.audit = router.post(f"{API}/internal/ops/audit").mock(
+            return_value=httpx.Response(201, json={"ok": True})
+        )
         self.actions = router.post(f"{API}/internal/ops/actions").mock(
-            return_value=httpx.Response(201, json={"action_id": "act-new", "state": "pending"}))
+            return_value=httpx.Response(201, json={"action_id": "act-new", "state": "pending"})
+        )
         self.approve = router.post(url__regex=rf"{API}/internal/ops/actions/[^/]+/approve").mock(
-            return_value=httpx.Response(200, json={"action_id": "act-0193-1", "state": "approved"}))
+            return_value=httpx.Response(200, json={"action_id": "act-0193-1", "state": "approved"})
+        )
         self.warm = router.post(f"{INFERENCE}/internal/gpu/warm").mock(
-            return_value=httpx.Response(202, json={"state": "launching"}))
+            return_value=httpx.Response(202, json={"state": "launching"})
+        )
         self.terminate = router.post(f"{INFERENCE}/internal/gpu/terminate").mock(
-            return_value=httpx.Response(202, json={"state": "draining"}))
+            return_value=httpx.Response(202, json={"state": "draining"})
+        )
 
     def _file(self, rel: str) -> httpx.Response:
         body = fixture(rel)

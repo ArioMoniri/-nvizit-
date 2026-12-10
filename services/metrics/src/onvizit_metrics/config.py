@@ -31,6 +31,7 @@ class Settings:
     webauthn_acr: frozenset[str]
     authenticator_claim: str
     timezone: ZoneInfo
+    focal_slo: str = ""
     band_weeks: int = 8
     band_k: float = 3.0
     request_timeout_s: float = 8.0
@@ -53,6 +54,7 @@ class Settings:
             webauthn_acr=_csv("OPS_WEBAUTHN_ACR", "webauthn,urn:onvizit:acr:webauthn"),
             authenticator_claim=_env("OPS_AUTHENTICATOR_CLAIM", "authenticator_id"),
             timezone=ZoneInfo(_env("OPS_TIMEZONE", "Europe/Istanbul")),
+            focal_slo=_env("OPS_FOCAL_SLO"),
             band_weeks=int(_env("OPS_BAND_WEEKS", "8")),
             band_k=float(_env("OPS_BAND_K", "3")),
             request_timeout_s=float(_env("OPS_UPSTREAM_TIMEOUT_S", "8")),

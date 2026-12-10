@@ -18,15 +18,15 @@ scrape_configs:
   - job_name: api
     static_configs: [{ targets: ["api:8000"] }]
   - job_name: inference
-    static_configs: [{ targets: ["inference:8001"] }]
+    static_configs: [{ targets: ["inference:8000"] }]
   - job_name: metrics
-    static_configs: [{ targets: ["metrics:8002"] }]
+    static_configs: [{ targets: ["metrics:8000"] }]
   - job_name: patient-web
     metrics_path: /metrics
     static_configs: [{ targets: ["patient-web:3000"] }]
   - job_name: ops-web
     metrics_path: /metrics
-    static_configs: [{ targets: ["ops-web:3002"] }]
+    static_configs: [{ targets: ["ops-web:3000"] }]
 
   # Platform components.
   - job_name: prometheus
@@ -55,19 +55,19 @@ scrape_configs:
     static_configs:
       - targets: ["http://api:8000/healthz"]
         labels: { target_service: api, probe: healthz }
-      - targets: ["http://inference:8001/healthz"]
+      - targets: ["http://inference:8000/healthz"]
         labels: { target_service: inference, probe: healthz }
-      - targets: ["http://metrics:8002/healthz"]
+      - targets: ["http://metrics:8000/healthz"]
         labels: { target_service: metrics, probe: healthz }
       - targets: ["http://patient-web:3000/healthz"]
         labels: { target_service: patient-web, probe: healthz }
-      - targets: ["http://ops-web:3002/healthz"]
+      - targets: ["http://ops-web:3000/healthz"]
         labels: { target_service: ops-web, probe: healthz }
       - targets: ["http://api:8000/readyz"]
         labels: { target_service: api, probe: readyz }
-      - targets: ["http://inference:8001/readyz"]
+      - targets: ["http://inference:8000/readyz"]
         labels: { target_service: inference, probe: readyz }
-      - targets: ["http://metrics:8002/readyz"]
+      - targets: ["http://metrics:8000/readyz"]
         labels: { target_service: metrics, probe: readyz }
       - targets: ["http://keycloak:9000/health/ready"]
         labels: { target_service: keycloak, probe: healthz }

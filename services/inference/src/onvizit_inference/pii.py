@@ -27,7 +27,7 @@ _PHONE = re.compile(
     r"(?<![\d/])(?:\+?90[\s\-.]?)?\(?0?\s?[2-5]\d{2}\)?[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}(?![\d/])"
 )
 _WORD_CHARS = r"0-9a-zçğıöşüâîû"
-_LONG_NUMBER = re.compile(r"(?<![\d.,])\d{7,}(?![\d.,])")
+_LONG_NUMBER = re.compile(r"(?<!\d)(?<![.,]\d)\d{7,}(?!\d|[.,]\d)")
 _UP = "A-ZÇĞİÖŞÜ"
 _LETTER = "A-Za-zÇĞİÖŞÜçğıöşüâîû"
 _ADDRESS_KEYWORD = (

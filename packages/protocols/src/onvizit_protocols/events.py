@@ -1,0 +1,169 @@
+"""Session event schema as appended by ``services/api`` and replayed by :class:`SessionEngine`.
+
+Fields may sit at the top level of the event dict or inside a ``payload`` object. Unknown extra
+fields are ignored; malformed known fields raise :class:`EventError`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Annotated, Any, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, TypeAdapter
+from pydantic import ValidationError as _ValidationError
+
+__all__ = ["Event", "EventError", "parse_event"]
+
+
+class EventError(ValueError):
+    """An event dict does not match the event schema."""
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    seq: StrictInt
+    at: AwareDatetime
+
+
+class Span(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    start: StrictInt
+    end: StrictInt
+
+
+class Fact(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    fact_id: StrictStr
+    item_id: StrictStr
+    value: Any
+    spans: list[Span] = Field(default_factory=list)
+
+
+class SessionStarted(_Base):
+    type: Literal["session_started"]
+    department_booked: StrictStr | None = None
+    language: StrictStr = "tr"
+
+
+class ConsentGiven(_Base):
+    type: Literal["consent_given"]
+    scopes: list[StrictStr]
+    terms_version: StrictStr
+
+
+class DepartmentSet(_Base):
+    type: Literal["department_set"]
+    code: StrictStr
+
+
+class ModeSet(_Base):
+    type: Literal["mode_set"]
+    mode: StrictStr
+
+
+class NarrativeSubmitted(_Base):
+    type: Literal["narrative_submitted"]
+    text_ref: StrictStr
+    source: StrictStr
+
+
+class FactsExtracted(_Base):
+    type: Literal["facts_extracted"]
+    facts: list[Fact]
+    yellow_review: list[Any] = Field(default_factory=list)
+
+
+class FactDecided(_Base):
+    type: Literal["fact_decided"]
+    fact_id: StrictStr
+    decision: Literal["confirm", "reject", "edit"]
+    value: Any = None
+
+
+class QuestionPresented(_Base):
+    type: Literal["question_presented"]
+    item_id: StrictStr
+    chosen_by: StrictStr = "static"
+
+
+class AnswerRecorded(_Base):
+    type: Literal["answer_recorded"]
+    item_id: StrictStr
+    value: Any = None
+    skipped: StrictBool = False
+
+
+class PlanMerged(_Base):
+    type: Literal["plan_merged"]
+    added: list[StrictStr]
+
+
+class FinishEarlyRequested(_Base):
+    type: Literal["finish_early_requested"]
+    reason: StrictStr | None = None
+
+
+class SummaryEdited(_Base):
+    type: Literal["summary_edited"]
+    item_id: StrictStr
+    value: Any
+
+
+class SummaryApproved(_Base):
+    type: Literal["summary_approved"]
+    section_ids: list[StrictStr] | Literal["all"]
+    document_hash: StrictStr | None = None
+
+
+class ReadbackRecorded(_Base):
+    type: Literal["readback_recorded"]
+    recording_id: StrictStr
+
+
+class Signed(_Base):
+    type: Literal["signed"]
+    signed_document_id: StrictStr
+
+
+class ResearchConsented(_Base):
+    type: Literal["research_consented"]
+
+
+class SessionClosed(_Base):
+    type: Literal["session_closed"]
+
+
+Event = Annotated[
+    SessionStarted
+    | ConsentGiven
+    | DepartmentSet
+    | ModeSet
+    | NarrativeSubmitted
+    | FactsExtracted
+    | FactDecided
+    | QuestionPresented
+    | AnswerRecorded
+    | PlanMerged
+    | FinishEarlyRequested
+    | SummaryEdited
+    | SummaryApproved
+    | ReadbackRecorded
+    | Signed
+    | ResearchConsented
+    | SessionClosed,
+    Field(discriminator="type"),
+]
+_ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)
+
+
+def parse_event(raw: Mapping[str, Any]) -> Event:
+    body = dict(raw)
+    payload = body.pop("payload", None)
+    if isinstance(payload, Mapping):
+        body = {**payload, **body}
+    try:
+        return _ADAPTER.validate_python(body)
+    except _ValidationError as exc:
+        seq = raw.get("seq")
+        raise EventError(f"malformed event seq={seq!r}: {exc.error_count()} error(s)") from exc

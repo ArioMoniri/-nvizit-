@@ -167,6 +167,56 @@
      1796814000,
      "0"
     ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye",
+     "le": "300"
+    },
+    "value": [
+     1796814000,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye",
+     "le": "600"
+    },
+    "value": [
+     1796814000,
+     "3"
+    ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye",
+     "le": "900"
+    },
+    "value": [
+     1796814000,
+     "6"
+    ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye",
+     "le": "1200"
+    },
+    "value": [
+     1796814000,
+     "9"
+    ]
+   },
+   {
+    "metric": {
+     "department": "dahiliye",
+     "le": "+Inf"
+    },
+    "value": [
+     1796814000,
+     "10"
+    ]
    }
   ]
  }

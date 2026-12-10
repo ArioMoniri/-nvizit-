@@ -67,11 +67,18 @@ def record_body(r: MedlogRecord) -> dict[str, Any]:
 
 def _same(row: MedlogRecord, e: MedlogEntry) -> bool:
     return (row.lane, row.model_id, row.model_version, row.input_ref, row.output_ref, row.schema_valid) == (
-        e.lane, e.model_id, e.model_version, e.input_ref, e.output_ref, e.schema_valid,
+        e.lane,
+        e.model_id,
+        e.model_version,
+        e.input_ref,
+        e.output_ref,
+        e.schema_valid,
     )
 
 
-async def write(db: AsyncSession, entry: MedlogEntry, at: datetime | None = None) -> tuple[MedlogRecord, bool]:
+async def write(
+    db: AsyncSession, entry: MedlogEntry, at: datetime | None = None
+) -> tuple[MedlogRecord, bool]:
     """Write one lifecycle stage. Returns (record, created). Identical re-writes are idempotent."""
     if entry.lane not in LANES or entry.stage not in STAGES:
         raise ValueError("unknown lane or stage")
@@ -90,13 +97,24 @@ async def write(db: AsyncSession, entry: MedlogEntry, at: datetime | None = None
         raise MedlogConflict("run already judged")
     if existing and next(iter(existing.values())).lane != entry.lane:
         raise MedlogConflict("lane differs from earlier stages")
-    last = (await db.execute(select(MedlogRecord).order_by(MedlogRecord.id.desc()).limit(1))).scalar_one_or_none()
+    last = (
+        await db.execute(select(MedlogRecord).order_by(MedlogRecord.id.desc()).limit(1))
+    ).scalar_one_or_none()
     prev = last.hash if last else GENESIS_HASH
     row = MedlogRecord(
-        run_id=entry.run_id, session_id=entry.session_id, stage=entry.stage, lane=entry.lane,
-        model_id=entry.model_id, model_version=entry.model_version, input_ref=entry.input_ref,
-        output_ref=entry.output_ref, schema_valid=entry.schema_valid, latency_ms=entry.latency_ms,
-        created_at=at or utcnow(), prev_hash=prev, hash="",
+        run_id=entry.run_id,
+        session_id=entry.session_id,
+        stage=entry.stage,
+        lane=entry.lane,
+        model_id=entry.model_id,
+        model_version=entry.model_version,
+        input_ref=entry.input_ref,
+        output_ref=entry.output_ref,
+        schema_valid=entry.schema_valid,
+        latency_ms=entry.latency_ms,
+        created_at=at or utcnow(),
+        prev_hash=prev,
+        hash="",
     )
     row.hash = chain_hash(prev, record_body(row))
     db.add(row)

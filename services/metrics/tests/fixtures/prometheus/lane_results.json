@@ -1,0 +1,58 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "lane": "ranker",
+     "result": "ok"
+    },
+    "value": [
+     1796814000,
+     "900"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "ranker",
+     "result": "deadline"
+    },
+    "value": [
+     1796814000,
+     "21"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "ranker",
+     "result": "rejected"
+    },
+    "value": [
+     1796814000,
+     "2"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "extraction",
+     "result": "ok"
+    },
+    "value": [
+     1796814000,
+     "140"
+    ]
+   },
+   {
+    "metric": {
+     "lane": "extraction",
+     "result": "rejected"
+    },
+    "value": [
+     1796814000,
+     "12"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,201 @@
+/** Shapes returned by services/metrics under /ops/v1. Nullable fields stay null when there is no data. */
+
+export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog";
+export type Envelope<T> = { source: Source; updated_at: string; data: T };
+export type RangeName = "day" | "week" | "month" | "6m";
+
+export type Point = { t: string; value: number };
+export type BandPoint = {
+  t: string;
+  value: number | null;
+  expected: number | null;
+  lower: number | null;
+  upper: number | null;
+  outlier: boolean;
+};
+export type ForecastPt = { t: string; value: number; lower: number; upper: number };
+export type HistBin = { lower: number; upper: number | null; count: number };
+export type Hist = { bins: HistBin[]; p50: number | null; p95: number | null; p99: number | null };
+
+export type Overview = {
+  range: RangeName;
+  start: string;
+  end: string;
+  step_s: number;
+  completed: { now: number | null; usual: number | null; target: number | null };
+  departments: string[];
+  by_department: Array<{ department: string; count: number; previous: number | null }>;
+  active_sessions: number | null;
+  intakes: BandPoint[];
+  forecast: ForecastPt[];
+  sessions_by_mode: Array<{ t: string } & Record<string, number | string>>;
+  turn_latency_heatmap: Array<{ day: string; hour: number; p95_ms: number }>;
+  question_time: Hist;
+};
+
+export type OpsEvent = {
+  at: string;
+  event: string;
+  level: "info" | "warning" | "alarm";
+  text_tr: string | null;
+  department: string | null;
+  service: string | null;
+  ref: Record<string, string>;
+};
+
+export type MonitorState = "ok" | "warning" | "alarm" | "unknown";
+export type Monitor = {
+  id: string;
+  name: string;
+  kind: "slo" | "alert";
+  threshold: string;
+  value: number | null;
+  state: MonitorState;
+  summary?: string | null;
+  severity?: string | null;
+  series: Point[];
+};
+
+export type SloRow = {
+  id: string;
+  service: string;
+  slo: string;
+  objective: number;
+  value: number | null;
+  error_budget_left: number | null;
+  burn_rate_1h: number | null;
+  burn_rate_6h: number | null;
+  state: MonitorState;
+};
+export type Slo = {
+  range: RangeName;
+  focal: (SloRow & { series: Point[]; forecast: ForecastPt[] }) | null;
+  focal_id: string;
+  slos: SloRow[];
+  stt_rtf: { p50: number | null; p95: number | null; target_max: number; series: Point[] };
+  lanes: Array<{ lane: string; p95_ms: number | null; budget_ms: number | null; series: Point[] }>;
+  ranker_fallback: { rate: number | null; series: Point[]; by_reason: Array<{ reason: string; count: number }> };
+  slow_traces: Array<{ trace_id: string; root: string | null; service: string | null; duration_ms: number | null; start: string | null }>;
+};
+
+export type Load = {
+  range: RangeName;
+  completion: Array<{ department: string; mode: string; count: number; median_s: number | null; p90_s: number | null }>;
+};
+export type Funnel = {
+  range: RangeName;
+  steps: Array<{ step: string; count: number }>;
+  by_department: Array<{ department: string; opened: number; approved: number | null; completion_rate: number | null }>;
+  finish_early: number | null;
+};
+export type Fatigue = {
+  range: RangeName;
+  per_turn: Array<{ turn: number; fatigue_mean: number; n: number }>;
+  finish_early: { rate: number; count: number; sessions: number } | null;
+  where: Array<{ dimension: string; key: string; count: number; rate: number }>;
+  value_per_minute: Array<{ dimension: string; key: string; value: number; usual: number | null }>;
+};
+
+export type Safety = {
+  range: RangeName;
+  red_events_today: Array<{ session_id: string; at: string; department?: string; rule_id?: string; time_to_staff_alert_ms?: number }>;
+  under_triage: Array<{ session_id: string; at: string; rules_level: string; ek4_grade: string; department?: string }>;
+  agreement: Array<{ rules_level: string; ek4_grade: string; count: number }>;
+  red_flag_coverage: { by_department: Array<{ department: string; coverage: number | null }>; gate_passed: boolean | null; target: number };
+  build: {
+    build_id: string | null;
+    commit: string | null;
+    deployed_at: string | null;
+    properties: Array<{ id: string; status: "pass" | "fail" | "unknown"; run_url: string | null }>;
+  } | null;
+};
+
+export type Medlog = {
+  range: RangeName;
+  lanes: Array<{ lane: string; calls: number; schema_valid_rate: number | null; outcomes: Array<{ outcome: string; count: number }> }>;
+  patient_confirmations: { total: number | null; rates: Record<string, number | null> };
+  clinician_reviews: { total: number | null; rates: Record<string, number | null> };
+  record: Record<string, unknown> | null;
+};
+
+export type PipelineStage = { stage: string; status: string; at: string | null };
+export type Pack = {
+  pack_id: string;
+  department: string;
+  version: string;
+  hash: string;
+  signer: string;
+  canary_percent: number;
+  state: string;
+  pipeline: PipelineStage[];
+};
+export type PackDiff = {
+  from_version?: string;
+  to_version?: string;
+  changes?: Array<{ path: string; kind: "added" | "removed" | "changed"; before: string | null; after: string | null }>;
+};
+
+export type Voice = {
+  range: RangeName;
+  clips: { coverage: number | null; requests: number | null; hash_mismatches: number | null };
+  stt_latency: Hist;
+  stt_confidence: Hist;
+  hb_c10: { eval_id?: string; model?: string; wer?: number; threshold_wer?: number; passed?: boolean; at?: string } | null;
+  build_jobs: Array<{
+    job_id: string;
+    status: string;
+    started_at: string | null;
+    finished_at: string | null;
+    clips: number | null;
+    egress_deny_proof: { checked_at: string; denied: boolean; probe_host: string; evidence_ref: string } | null;
+  }>;
+};
+
+export type ModelLane = {
+  lane: string;
+  provider: string | null;
+  endpoint: string | null;
+  model: string | null;
+  timeout_ms: number | null;
+  enabled: boolean | null;
+  success_ratio: number | null;
+  p95_ms: number | null;
+};
+
+export type GpuState = "cold" | "launching" | "loading" | "ready" | "draining";
+export type Gpu = {
+  status: {
+    state: GpuState | null;
+    since: string | null;
+    instance_type: string | null;
+    region: string | null;
+    hourly_cents: number | null;
+    last_used_at: string | null;
+    idle_terminate_at: string | null;
+  } | null;
+  today_hours: number | null;
+  today_cost_usd: number | null;
+  degraded_today: number | null;
+};
+
+export type Account = {
+  account_id: string;
+  username: string | null;
+  roles: string[];
+  last_login_at: string | null;
+  disabled: boolean;
+  inactivity_disable_at: string | null;
+};
+export type Access = { realms: Array<{ realm: string; accounts: Account[] }>; inactivity_days: number | null };
+
+export type PendingAction = {
+  action_id: string;
+  kind: string;
+  target: string;
+  summary_tr?: string | null;
+  requested_by: string;
+  requested_by_name?: string | null;
+  requested_authenticator?: string | null;
+  requested_at: string;
+  expires_at: string;
+};

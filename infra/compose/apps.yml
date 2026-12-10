@@ -1,0 +1,234 @@
+# Önvizit application services (profile "apps") and the Caddy reverse proxy.
+# Images are built from Dockerfiles owned by the service teams; containers run hardened: read-only root
+# filesystem, all capabilities dropped, no-new-privileges, tmpfs for /tmp. Only Caddy publishes a port.
+# Port convention: Python services listen on 8000, Next.js apps on 3000 (each in its own container).
+# Env names follow each service's config module (services/*/src/*/config.py, apps/*/src/**/env.ts).
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  restart: unless-stopped
+  logging: *logging
+
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${ONVIZIT_ENV:-dev}
+  SENTRY_DSN: ${GLITCHTIP_DSN:-}
+  UNLEASH_URL: http://unleash:4242/api
+  UNLEASH_API_TOKEN: ${UNLEASH_BACKEND_TOKEN:?}
+
+x-py-health: &py-health
+  interval: 10s
+  timeout: 3s
+  retries: 30
+  start_period: 20s
+
+x-node-health: &node-health
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  interval: 10s
+  timeout: 3s
+  retries: 30
+  start_period: 20s
+
+services:
+  api:
+    profiles: [apps]
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/api:${ONVIZIT_IMAGE_TAG:-dev}
+    <<: *hardening
+    entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
+    command: ["uvicorn", "onvizit_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: api
+      ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
+      ONVIZIT_COMMIT: ${ONVIZIT_GIT_SHA:-}
+      ONVIZIT_DATABASE_URL: postgresql+asyncpg://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
+      ONVIZIT_PACKS_DIR: /app/content/packs
+      ONVIZIT_INFERENCE_URL: http://inference:8000
+      ONVIZIT_INFERENCE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      ONVIZIT_VAULT_BACKEND: openbao
+      ONVIZIT_OPENBAO_ADDR: http://openbao:8200
+      ONVIZIT_OPENBAO_PII_KEY: pii-data
+      ONVIZIT_OPENBAO_SIGN_KEY: doc-signing
+      ONVIZIT_STORAGE_BACKEND: ${ONVIZIT_STORAGE_BACKEND:-filesystem}
+      ONVIZIT_STORAGE_ROOT: /var/lib/onvizit/objects
+      ONVIZIT_OIDC_BOOTH_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/booth
+      ONVIZIT_OIDC_OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
+      ONVIZIT_OIDC_AUDIENCE: onvizit-api
+      ONVIZIT_COOKIE_SECURE: ${ONVIZIT_COOKIE_SECURE:-true}
+      ONVIZIT_RESEARCH_ENABLED: "false"
+      # Consumed by the shim, then removed from the environment.
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
+      OPENBAO_TOKEN_ENV: ONVIZIT_OPENBAO_TOKEN
+    volumes:
+      - ./infra/openbao/exec_with_secrets.py:/opt/onvizit-shim/exec_with_secrets.py:ro
+      - openbao-token-api:/run/secrets/openbao:ro
+      - api-objects:/var/lib/onvizit/objects
+    depends_on:
+      postgres: { condition: service_healthy }
+      openbao-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+
+  inference:
+    profiles: [apps]
+    build: { context: ., dockerfile: services/inference/Dockerfile }
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/inference:${ONVIZIT_IMAGE_TAG:-dev}
+    <<: *hardening
+    entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
+    command: ["uvicorn", "onvizit_inference.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: inference
+      ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
+      ONVIZIT_API_BASE_URL: http://api:8000
+      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      ONVIZIT_LLM_BASE_URL: ${ONVIZIT_LLM_BASE_URL:-}
+      ONVIZIT_LLM_MODEL: ${ONVIZIT_LLM_MODEL:-}
+      ONVIZIT_CLIP_STORE: fs
+      ONVIZIT_CLIP_FS_ROOT: /var/lib/onvizit/clips
+      ONVIZIT_GPU_STATE_PATH: /var/lib/onvizit/state/gpu-state.json
+      ONVIZIT_GPU_SCHEDULE_HOLD: ${ONVIZIT_GPU_SCHEDULE_HOLD:-true}
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
+      OPENBAO_KV_ENV: >-
+        ELEVENLABS_API_KEY=secret/onvizit/elevenlabs#api_key,
+        ONVIZIT_LLM_API_KEY=secret/onvizit/llm#api_key,
+        LAMBDA_API_KEY=secret/onvizit/lambda#api_key
+    volumes:
+      - ./infra/openbao/exec_with_secrets.py:/opt/onvizit-shim/exec_with_secrets.py:ro
+      - openbao-token-inference:/run/secrets/openbao:ro
+      - clip-cache:/var/lib/onvizit/clips
+      - inference-state:/var/lib/onvizit/state
+    depends_on:
+      openbao-init: { condition: service_completed_successfully }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+
+  metrics:
+    profiles: [apps]
+    build: { context: ., dockerfile: services/metrics/Dockerfile }
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/metrics:${ONVIZIT_IMAGE_TAG:-dev}
+    <<: *hardening
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: metrics
+      PORT: "8000"
+      ONVIZIT_DATABASE_URL: postgresql://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
+      ONVIZIT_API_URL: http://api:8000
+      ONVIZIT_INFERENCE_URL: http://inference:8000
+      ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      OPS_OIDC_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
+      OPS_JWKS_URL: http://keycloak:8080/realms/ops/protocol/openid-connect/certs
+      OPS_OIDC_AUDIENCE: onvizit-api
+      OPS_BUILD_INFO_URL: ${OPS_BUILD_INFO_URL:-}
+      OPS_TIMEZONE: Europe/Istanbul
+    depends_on:
+      prometheus: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+
+  patient-web:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/patient-web/Dockerfile }
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/patient-web:${ONVIZIT_IMAGE_TAG:-dev}
+    <<: *hardening
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: patient-web
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      API_BASE_URL: http://api:8000/api/v1
+      INFERENCE_BASE_URL: http://inference:8000
+      INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      PUBLIC_ORIGIN: ${ONVIZIT_PUBLIC_SCHEME:-http}://${PUBLIC_HOST_PATIENT:-onvizit.localhost:8080}
+      SESSION_COOKIE_NAME: __Host-onvizit_booth
+      SESSION_SECRET: ${PATIENT_WEB_SESSION_SECRET:?}
+      BOOTH_ISSUER: http://keycloak:8080/realms/booth
+      BOOTH_CLIENT_ID: booth-device
+      BOOTH_CLIENT_SECRET: ${KC_BOOTH_CLIENT_SECRET:?}
+      STAFF_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/staff
+      STAFF_CLIENT_ID: patient-web
+      STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
+      RESEARCH_ENABLED: "false"
+      TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v1}
+      BOOTH_DEPARTMENTS: ${BOOTH_DEPARTMENTS:-}
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: *node-health
+
+  ops-web:
+    profiles: [apps]
+    build: { context: ., dockerfile: apps/ops-web/Dockerfile }
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/ops-web:${ONVIZIT_IMAGE_TAG:-dev}
+    <<: *hardening
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: ops-web
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      METRICS_BASE_URL: http://metrics:8000/ops/v1
+      PUBLIC_ORIGIN: ${ONVIZIT_PUBLIC_SCHEME:-http}://${PUBLIC_HOST_OPS:-ops.localhost:8080}
+      SESSION_COOKIE_NAME: __Host-onvizit_ops
+      SESSION_SECRET: ${OPS_WEB_SESSION_SECRET:?}
+      OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
+      OPS_CLIENT_ID: ops-web
+      OPS_CLIENT_SECRET: ${KC_OPS_CLIENT_SECRET:?}
+    depends_on:
+      metrics: { condition: service_healthy }
+    healthcheck: *node-health
+
+  # Reverse proxy: one origin per audience, separate cookies, security headers. TLS terminates at the
+  # Cloudflare edge (tunnel) in prod; in dev the *.localhost names resolve to 127.0.0.1.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ONVIZIT_DOMAIN: ${ONVIZIT_DOMAIN:-localhost}
+      ONVIZIT_PUBLIC_SCHEME: ${ONVIZIT_PUBLIC_SCHEME:-http}
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://auth.localhost:8080}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - "127.0.0.1:${CADDY_HOST_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9180/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  api-objects:
+  clip-cache:
+  inference-state:
+  caddy-data:
+  caddy-config:
+  openbao-token-api:
+  openbao-token-inference:

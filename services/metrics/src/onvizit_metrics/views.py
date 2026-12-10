@@ -138,7 +138,7 @@ async def overview(ctx: Context, range_name: str) -> dict:
     weeks = ctx.settings.band_weeks
     hist_start = w.start - timedelta(days=7 * weeks)
     intakes_q = cat.expr("intakes_completed", step=w.step_expr)
-    (intakes, modes, heat, qtime, total, by_dept, active) = await asyncio.gather(
+    (intakes, modes, heat, qtime, total, by_dept, active, prev_dept) = await asyncio.gather(
         ctx.prom.query_range(intakes_q, hist_start, w.end, w.step_s),
         ctx.prom.query_range(cat.expr("sessions_by_mode", step=w.step_expr), w.start, w.end, w.step_s),
         ctx.prom.query_range(cat.expr("turn_latency_p95", step="1h"), w.start, w.end, 3600),
@@ -146,6 +146,7 @@ async def overview(ctx: Context, range_name: str) -> dict:
         ctx.prom.query(cat.expr("intakes_completed_total", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("intakes_by_department", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("active_sessions")),
+        ctx.prom.query(cat.expr("intakes_by_department", range=w.range_expr), w.start),
     )
     series = dict(intakes[0].points) if intakes else {}
     band = stats.anomaly_band(series, w.timestamps(), weeks=weeks, k=ctx.settings.band_k)
@@ -188,6 +189,12 @@ async def overview(ctx: Context, range_name: str) -> dict:
             heatmap.append({"day": local.date().isoformat(), "hour": local.hour, "p95_ms": v * 1000})
 
     departments = sorted(s.labels["department"] for s in by_dept if "department" in s.labels and s.value)
+    previous = {s.labels.get("department"): s.value for s in prev_dept}
+    by_department = [
+        {"department": s.labels["department"], "count": s.value, "previous": previous.get(s.labels["department"])}
+        for s in sorted(by_dept, key=lambda s: -(s.value or 0))
+        if "department" in s.labels and s.value
+    ]
     per_day = ctx.catalogue.targets.get("intakes_per_day")
     target = None if per_day is None else per_day * max(1, round(w.range_s / 86400))
     return {
@@ -197,6 +204,7 @@ async def overview(ctx: Context, range_name: str) -> dict:
         "step_s": w.step_s,
         "completed": {"now": _first(total), "usual": usual, "target": target},
         "departments": departments,
+        "by_department": by_department,
         "active_sessions": _first(active),
         "intakes": [{**p, "t": iso(p["t"])} for p in band],
         "forecast": forecast,
@@ -247,64 +255,95 @@ async def events(ctx: Context, limit: int, topic: str | None) -> list[dict]:
     return out
 
 
-# --- monitors ---------------------------------------------------------------------------------------------
+# --- monitors and SLOs -------------------------------------------------------------------------------------
 
 
 _ALERT_STATE = {"inactive": "ok", "pending": "warning", "firing": "alarm"}
 
 
-def _slo_state(value: float | None, objective: float, burn: float | None) -> str:
-    if value is None:
+def _slo_key(labels: dict[str, str]) -> str | None:
+    service, name = labels.get("service"), labels.get("slo")
+    return f"{service}/{name}" if service and name else None
+
+
+def _burn(error: float | None, allowed: float) -> float | None:
+    return None if error is None or allowed <= 0 else error / allowed
+
+
+def _slo_state(budget_left: float | None, burn_1h: float | None) -> str:
+    if budget_left is None:
         return "unknown"
-    if value < objective and (burn is None or burn >= 14.4):
+    if budget_left <= 0 or (burn_1h is not None and burn_1h >= 14.4):
         return "alarm"
-    if value < objective or (burn is not None and burn >= 6):
+    if budget_left < 0.25 or (burn_1h is not None and burn_1h >= 6):
         return "warning"
     return "ok"
 
 
-async def _slo_values(ctx: Context, slo: dict, window_expr: str, at: datetime | None = None) -> float | None:
-    good, total = await asyncio.gather(
-        ctx.prom.scalar(slo["good"].replace("{window}", window_expr), at),
-        ctx.prom.scalar(slo["total"].replace("{window}", window_expr), at),
+async def slo_table(ctx: Context) -> list[dict]:
+    cat = ctx.catalogue
+    objective, err28, err1h, err6h, budget = await asyncio.gather(
+        ctx.prom.query(cat.expr("slo_objective")),
+        ctx.prom.query(cat.expr("slo_error_28d")),
+        ctx.prom.query(cat.expr("slo_error_1h")),
+        ctx.prom.query(cat.expr("slo_error_6h")),
+        ctx.prom.query(cat.expr("slo_budget")),
     )
-    return stats.ratio(good, total)
 
+    def by_key(samples: list[Sample]) -> dict[str, float | None]:
+        return {k: s.value for s in samples if (k := _slo_key(s.labels))}
 
-async def _burn(ctx: Context, slo: dict, window_expr: str) -> float | None:
-    value = await _slo_values(ctx, slo, window_expr)
-    if value is None or slo["objective"] >= 1.0:
-        return None
-    return (1 - value) / (1 - slo["objective"])
+    e28, e1, e6, b = by_key(err28), by_key(err1h), by_key(err6h), by_key(budget)
+    rows = []
+    for s in sorted(objective, key=lambda s: _slo_key(s.labels) or ""):
+        key = _slo_key(s.labels)
+        if key is None or s.value is None:
+            continue
+        allowed = 1 - s.value
+        budget_left = b.get(key)
+        rows.append(
+            {
+                "id": key,
+                "service": s.labels["service"],
+                "slo": s.labels["slo"],
+                "objective": s.value,
+                "value": None if e28.get(key) is None else 1 - e28[key],
+                "error_budget_left": budget_left,
+                "burn_rate_1h": _burn(e1.get(key), allowed),
+                "burn_rate_6h": _burn(e6.get(key), allowed),
+                "state": _slo_state(budget_left, _burn(e1.get(key), allowed)),
+            }
+        )
+    return rows
 
 
 async def monitors(ctx: Context) -> list[dict]:
     end = ctx.now()
     start = end - timedelta(hours=24)
-    rules = await ctx.prom.rules()
-    out: list[dict] = []
+    rules, slos, slo_series = await asyncio.gather(
+        ctx.prom.rules(),
+        slo_table(ctx),
+        ctx.prom.query_range(ctx.catalogue.expr("slo_good_series", window="1h"), start, end, 900),
+    )
+    series_by = {_slo_key(s.labels): s for s in slo_series}
 
-    async def slo_monitor(slo: dict) -> dict:
-        value, burn = await asyncio.gather(
-            _slo_values(ctx, slo, f"{slo['window_days']}d"), _burn(ctx, slo, "1h")
-        )
-        ratio_expr = f"({slo['good']}) / ({slo['total']})".replace("{window}", "1h")
-        series = await ctx.prom.query_range(ratio_expr, start, end, 900)
+    def slo_monitor(row: dict) -> dict:
+        s = series_by.get(row["id"])
         return {
-            "id": f"slo:{slo['id']}",
-            "name_tr": slo["name_tr"],
+            "id": f"slo:{row['id']}",
+            "name": row["id"],
             "kind": "slo",
-            "threshold": f">= {slo['objective']:.3f}",
-            "value": value,
-            "state": _slo_state(value, slo["objective"], burn),
-            "series": _pts(series),
+            "threshold": f">= {row['objective'] * 100:.2f}%",
+            "value": row["value"],
+            "state": row["state"],
+            "series": [{"t": iso(t), "value": v} for t, v in (s.points if s else [])],
         }
 
     async def alert_monitor(rule: dict) -> dict:
-        name = rule.get("name", "")
+        name = str(rule.get("name", ""))
         labels = rule.get("labels", {}) or {}
         state = _ALERT_STATE.get(rule.get("state", ""), "unknown")
-        if state == "alarm" and labels.get("severity") in ("warning", "info"):
+        if state == "alarm" and labels.get("severity") not in ("page", "critical"):
             state = "warning"
         safe_name = name if _ID_VALUE.match(name) else "invalid"
         series = await ctx.prom.query_range(
@@ -313,35 +352,26 @@ async def monitors(ctx: Context) -> list[dict]:
         annotations = rule.get("annotations", {}) or {}
         return {
             "id": f"alert:{name}",
-            "name_tr": annotations.get("summary_tr") or name,
+            "name": name,
             "kind": "alert",
-            "threshold": annotations.get("threshold_tr") or rule.get("query", ""),
+            "summary": annotations.get("summary"),
+            "severity": labels.get("severity"),
+            "threshold": rule.get("query", ""),
             "value": float(len(rule.get("alerts", []) or [])),
             "state": state,
             "series": _pts(series),
         }
 
-    out = list(
-        await asyncio.gather(
-            *[slo_monitor(s) for s in ctx.catalogue.slos], *[alert_monitor(r) for r in rules]
-        )
-    )
-    return out
-
-
-# --- SLO / capacity ---------------------------------------------------------------------------------------
+    alerts = await asyncio.gather(*[alert_monitor(r) for r in rules])
+    return [slo_monitor(r) for r in slos] + list(alerts)
 
 
 async def slo(ctx: Context, range_name: str) -> dict:
     w = ctx.window(range_name)
     cat = ctx.catalogue
-    avail = next(s for s in cat.slos if s["id"] == "intake_on_time_availability")
-    budget_window = f"{avail['window_days']}d"
-    ratio_expr = f"({avail['good']}) / ({avail['total']})".replace("{window}", w.step_expr)
+    sli_window = "1h" if w.step_s <= 3600 else "1d"
     (
-        value,
-        burn_1h,
-        burn_6h,
+        table,
         series,
         rtf,
         rtf_series,
@@ -352,10 +382,8 @@ async def slo(ctx: Context, range_name: str) -> dict:
         fb_reason,
         traces,
     ) = await asyncio.gather(
-        _slo_values(ctx, avail, budget_window),
-        _burn(ctx, avail, "1h"),
-        _burn(ctx, avail, "6h"),
-        ctx.prom.query_range(ratio_expr, w.start, w.end, w.step_s),
+        slo_table(ctx),
+        ctx.prom.query_range(cat.expr("slo_good_series", window=sli_window), w.start, w.end, w.step_s),
         ctx.prom.query(cat.expr("stt_rtf_buckets", range=w.range_expr), w.end),
         ctx.prom.query_range(cat.expr("stt_rtf_p95", step=w.step_expr), w.start, w.end, w.step_s),
         ctx.prom.query(cat.expr("lane_latency_p95_now", range=w.range_expr), w.end),
@@ -365,14 +393,20 @@ async def slo(ctx: Context, range_name: str) -> dict:
         ctx.prom.query(cat.expr("ranker_fallback_by_reason", range=w.range_expr), w.end),
         ctx.tempo.search(cat.traces["slow_lane_calls"], w.start, w.end, 10),
     )
-    objective = avail["objective"]
-    budget_left = None if value is None else max(-1.0, 1 - (1 - value) / (1 - objective))
-    pts = series[0].points if series else []
+    focal_id = ctx.settings.focal_slo or cat.focal_slo
+    focal = next((row for row in table if row["id"] == focal_id), None)
+    focal_series = next((s for s in series if _slo_key(s.labels) == focal_id), None)
+    pts = focal_series.points if focal_series else []
     forecast = []
     if len(pts) >= 3:
         horizon = [pts[-1][0] + i * w.step_s for i in range(1, 7)]
         forecast = [
-            {"t": iso(p["t"]), "value": p["value"], "lower": p["lower"], "upper": p["upper"]}
+            {
+                "t": iso(p["t"]),
+                "value": min(1.0, p["value"]),
+                "lower": p["lower"],
+                "upper": min(1.0, p["upper"]),
+            }
             for p in stats.linear_forecast([t for t, _ in pts], [v for _, v in pts], horizon)
         ]
     lane_series = {s.labels.get("lane"): s for s in lanes_series}
@@ -394,15 +428,11 @@ async def slo(ctx: Context, range_name: str) -> dict:
     rtf_hist = _hist(rtf)
     return {
         "range": w.name,
-        "availability": {
-            "objective": objective,
-            "value": value,
-            "error_budget_left": budget_left,
-            "burn_rate_1h": burn_1h,
-            "burn_rate_6h": burn_6h,
-            "series": _pts(series),
-            "forecast": forecast,
-        },
+        "focal": None
+        if focal is None
+        else {**focal, "series": [{"t": iso(t), "value": v} for t, v in pts], "forecast": forecast},
+        "focal_id": focal_id,
+        "slos": table,
         "stt_rtf": {
             "p50": rtf_hist["p50"],
             "p95": rtf_hist["p95"],
@@ -412,10 +442,9 @@ async def slo(ctx: Context, range_name: str) -> dict:
         "lanes": lanes,
         "ranker_fallback": {
             "rate": _first(fb),
-            "target_max": cat.targets["ranker_fallback_rate_max"],
             "series": _pts(fb_series),
             "by_reason": [
-                {"reason": s.labels.get("reason", "unknown"), "count": s.value} for s in fb_reason if s.value
+                {"reason": s.labels.get("result", "unknown"), "count": s.value} for s in fb_reason if s.value
             ],
         },
         "slow_traces": [
@@ -440,7 +469,7 @@ async def load(ctx: Context, range_name: str) -> dict:
     samples = await ctx.prom.query(ctx.catalogue.expr("intake_duration_buckets", range=w.range_expr), w.end)
     grouped: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     for s in samples:
-        key = (s.labels.get("department", "unknown"), s.labels.get("mode", "unknown"))
+        key = (s.labels.get("department", "unknown"), s.labels.get("mode", "all"))
         grouped[key].extend(_buckets([s]))
     rows = []
     for (dept, mode), buckets in sorted(grouped.items()):
@@ -453,28 +482,44 @@ async def load(ctx: Context, range_name: str) -> dict:
     return {"range": w.name, "completion": rows}
 
 
+_SCREEN_STEP = {
+    "consent": "consent",
+    "narrative": "narrative",
+    "question": "core",
+    "explore": "explore",
+    "summary": "review",
+    "done": "approved",
+}
+
+
 async def funnel(ctx: Context, range_name: str) -> dict:
     w = ctx.window(range_name)
-    total, by_dept = await asyncio.gather(
-        ctx.prom.query(ctx.catalogue.expr("funnel_steps", range=w.range_expr), w.end),
-        ctx.prom.query(ctx.catalogue.expr("funnel_steps_by_department", range=w.range_expr), w.end),
+    cat = ctx.catalogue
+    started, screens, started_by, completed_by, early = await asyncio.gather(
+        ctx.prom.query(cat.expr("sessions_started_total", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("screen_transitions", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("started_by_department", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("intakes_by_department", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("finish_early_total", range=w.range_expr), w.end),
     )
-    counts = {s.labels.get("step"): s.value for s in total}
+    counts: dict[str, float | None] = {"link_opened": _first(started)}
+    for s in screens:
+        step = _SCREEN_STEP.get(s.labels.get("screen", ""))
+        if step:
+            counts[step] = s.value
     steps = [{"step": st, "count": counts[st]} for st in FUNNEL_STEPS if counts.get(st) is not None]
-    depts: dict[str, dict[str, float]] = defaultdict(dict)
-    for s in by_dept:
-        if s.value is not None and s.labels.get("step") in FUNNEL_STEPS:
-            depts[s.labels.get("department", "unknown")][s.labels["step"]] = s.value
+    done = {s.labels.get("department"): s.value for s in completed_by}
     rows = [
         {
-            "department": d,
-            "opened": v.get("link_opened"),
-            "approved": v.get("approved"),
-            "completion_rate": stats.ratio(v.get("approved"), v.get("link_opened")),
+            "department": s.labels.get("department", "unknown"),
+            "opened": s.value,
+            "approved": done.get(s.labels.get("department")),
+            "completion_rate": stats.ratio(done.get(s.labels.get("department")), s.value),
         }
-        for d, v in sorted(depts.items())
+        for s in sorted(started_by, key=lambda s: s.labels.get("department", ""))
+        if s.value
     ]
-    return {"range": w.name, "steps": steps, "by_department": rows}
+    return {"range": w.name, "steps": steps, "by_department": rows, "finish_early": _first(early)}
 
 
 async def fatigue(ctx: Context, range_name: str, user_token: str) -> dict:
@@ -548,36 +593,35 @@ async def medlog(
     ctx: Context, range_name: str, lane: str | None, run_id: str | None, user_token: str
 ) -> dict:
     w = ctx.window(range_name)
-    tasks = [
-        ctx.prom.query(ctx.catalogue.expr("medlog_by_lane", range=w.range_expr), w.end),
-        ctx.prom.query(ctx.catalogue.expr("patient_confirmations", range=w.range_expr), w.end),
-        ctx.prom.query(ctx.catalogue.expr("clinician_reviews", range=w.range_expr), w.end),
-    ]
-    by_lane, confirm, review = await asyncio.gather(*tasks)
+    cat = ctx.catalogue
+    records, results, confirm, review = await asyncio.gather(
+        ctx.prom.query(cat.expr("medlog_by_lane", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("lane_results", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("patient_confirmations", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("clinician_reviews", range=w.range_expr), w.end),
+    )
     record = None
     if run_id:
         record = sanitize_record(await ctx.api.get(f"/internal/medlog/{run_id}", user_token=user_token))
-    lanes: dict[str, dict] = {}
-    for s in by_lane:
+    outcomes: dict[str, dict[str, float]] = defaultdict(dict)
+    for s in results:
+        if s.value:
+            outcomes[s.labels.get("lane", "unknown")][s.labels.get("result", "unknown")] = s.value
+    lanes = []
+    for s in sorted(records, key=lambda s: s.labels.get("lane", "")):
         ln = s.labels.get("lane", "unknown")
-        if lane and ln != lane or not s.value:
+        if (lane and ln != lane) or not s.value:
             continue
-        row = lanes.setdefault(
-            ln, {"lane": ln, "calls": 0.0, "schema_valid": 0.0, "outcomes": defaultdict(float)}
+        mix = outcomes.get(ln, {})
+        total = sum(mix.values())
+        lanes.append(
+            {
+                "lane": ln,
+                "calls": s.value,
+                "schema_valid_rate": None if not total else 1 - mix.get("rejected", 0.0) / total,
+                "outcomes": [{"outcome": k, "count": v} for k, v in sorted(mix.items())],
+            }
         )
-        row["calls"] += s.value
-        if s.labels.get("schema_valid") == "true":
-            row["schema_valid"] += s.value
-        row["outcomes"][s.labels.get("outcome", "unknown")] += s.value
-    lane_rows = [
-        {
-            "lane": r["lane"],
-            "calls": r["calls"],
-            "schema_valid_rate": stats.ratio(r["schema_valid"], r["calls"]),
-            "outcomes": [{"outcome": k, "count": v} for k, v in sorted(r["outcomes"].items())],
-        }
-        for r in sorted(lanes.values(), key=lambda r: r["lane"])
-    ]
 
     def rates(samples: list[Sample], key: str) -> dict:
         counts = {s.labels.get(key, "unknown"): s.value or 0.0 for s in samples}
@@ -586,8 +630,8 @@ async def medlog(
 
     return {
         "range": w.name,
-        "lanes": lane_rows,
-        "patient_confirmations": rates(confirm, "decision"),
+        "lanes": lanes,
+        "patient_confirmations": rates(confirm, "result"),
         "clinician_reviews": rates(review, "action"),
         "record": record,
     }
@@ -608,17 +652,22 @@ async def pack_diff(ctx: Context, pack_id: str, user_token: str) -> dict | None:
 async def voice(ctx: Context, range_name: str, user_token: str) -> dict:
     w = ctx.window(range_name)
     cat = ctx.catalogue
-    coverage, match, latency, confidence, evaluation, jobs = await asyncio.gather(
-        ctx.prom.query(cat.expr("clip_coverage")),
-        ctx.prom.query(cat.expr("clip_hash_match")),
+    cache, mismatches, latency, confidence, evaluation, jobs = await asyncio.gather(
+        ctx.prom.query(cat.expr("tts_cache", range=w.range_expr), w.end),
+        ctx.prom.query(cat.expr("clip_mismatches", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("stt_latency_buckets", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("stt_confidence_buckets", range=w.range_expr), w.end),
         ctx.api.get("/internal/ops/voice/evals/hb-c10", user_token=user_token),
         ctx.api.get("/internal/ops/voice/build-jobs", user_token=user_token),
     )
+    hits = {s.labels.get("cache", "unknown"): s.value or 0.0 for s in cache}
     return {
         "range": w.name,
-        "clips": {"coverage": _first(coverage), "hash_match": _first(match)},
+        "clips": {
+            "coverage": stats.ratio(hits.get("hit"), sum(hits.values()) if hits else None),
+            "requests": sum(hits.values()) if hits else None,
+            "hash_mismatches": _first(mismatches),
+        },
         "stt_latency": _hist(latency),
         "stt_confidence": _hist(confidence),
         "hb_c10": evaluation if isinstance(evaluation, dict) and evaluation else None,

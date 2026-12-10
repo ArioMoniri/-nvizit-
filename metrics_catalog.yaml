@@ -254,6 +254,231 @@ metrics:
     labels: [kind]
     emitted_by: [patient-web, ops-web]
 
+  # --- As registered in services/api/src/onvizit_api/metrics.py ----------------------------------
+  - name: onvizit_api_http_requests_total
+    type: counter
+    help: api HTTP requests (service-local name; onvizit_http_requests_total is the cross-service SLI).
+    labels: [route, method, status]
+    emitted_by: [api]
+  - name: onvizit_api_http_request_duration_seconds
+    type: histogram
+    help: api HTTP latency (service-local name).
+    labels: [route, method]
+    buckets: http
+    emitted_by: [api]
+  - name: onvizit_api_events_appended_total
+    type: counter
+    help: Session events appended to the event store.
+    labels: [type]
+    emitted_by: [api]
+  - name: onvizit_api_sessions_started_total
+    type: counter
+    help: Booth sessions started.
+    labels: []
+    emitted_by: [api]
+  - name: onvizit_api_answers_total
+    type: counter
+    help: Answers recorded.
+    labels: [mode, skipped]
+    emitted_by: [api]
+  - name: onvizit_api_red_triggers_total
+    type: counter
+    help: Sessions that moved to the RED screen.
+    labels: [department]
+    emitted_by: [api]
+  - name: onvizit_api_finish_early_total
+    type: counter
+    help: Finish-early requests.
+    labels: []
+    emitted_by: [api]
+  - name: onvizit_api_inference_calls_total
+    type: counter
+    help: Inference lane calls made by api.
+    labels: [lane, outcome]
+    emitted_by: [api]
+  - name: onvizit_api_inference_latency_seconds
+    type: histogram
+    help: Inference lane call latency seen by api.
+    labels: [lane]
+    buckets: lane
+    emitted_by: [api]
+  - name: onvizit_api_ranker_fallback_total
+    type: counter
+    help: Static-order fallbacks (P3, P4).
+    labels: [reason]
+    emitted_by: [api]
+  - name: onvizit_api_ai_lanes_skipped_total
+    type: counter
+    help: AI lane calls skipped for missing consent.
+    labels: [lane]
+    emitted_by: [api]
+  - name: onvizit_api_medlog_records_total
+    type: counter
+    help: MEDLOG lifecycle records written.
+    labels: [lane, stage]
+    emitted_by: [api]
+  - name: onvizit_api_audit_records_total
+    type: counter
+    help: Audit records written.
+    labels: [stream]
+    emitted_by: [api]
+  - name: onvizit_api_consent_changes_total
+    type: counter
+    help: Consent ledger entries.
+    labels: [scope, action]
+    emitted_by: [api]
+  - name: onvizit_api_consent_denied_total
+    type: counter
+    help: Requests refused for missing consent.
+    labels: [scope]
+    emitted_by: [api]
+  - name: onvizit_api_signatures_total
+    type: counter
+    help: Signed documents created.
+    labels: []
+    emitted_by: [api]
+  - name: onvizit_api_booth_cookies_expired_total
+    type: counter
+    help: Booth cookies destroyed.
+    labels: [reason]
+    emitted_by: [api]
+  - name: onvizit_api_pending_actions_total
+    type: counter
+    help: Four-eyes actions.
+    labels: [kind, outcome]
+    emitted_by: [api]
+  - name: onvizit_api_fhir_exports_total
+    type: counter
+    help: FHIR exports served.
+    labels: [basis]
+    emitted_by: [api]
+  - name: onvizit_api_auth_failures_total
+    type: counter
+    help: Rejected credentials.
+    labels: [realm, reason]
+    emitted_by: [api]
+
+  # --- As registered in services/inference/src/onvizit_inference/metrics.py ---------------------
+  - name: onvizit_inference_lane_latency_seconds
+    type: histogram
+    help: Wall time of a lane call inside inference.
+    labels: [lane, outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_lane_calls_total
+    type: counter
+    help: Lane calls by schema validity of the model output.
+    labels: [lane, schema_valid]
+    emitted_by: [inference]
+  - name: onvizit_inference_fallback_total
+    type: counter
+    help: Lane calls answered by a fallback.
+    labels: [lane, reason]
+    emitted_by: [inference]
+  - name: onvizit_inference_degraded_total
+    type: counter
+    help: Lane calls answered in degraded mode (GPU not ready).
+    labels: [lane]
+    emitted_by: [inference]
+  - name: onvizit_inference_extraction_dropped_total
+    type: counter
+    help: Extracted facts dropped by validation.
+    labels: [reason]
+    emitted_by: [inference]
+  - name: onvizit_inference_pii_redactions_total
+    type: counter
+    help: Identifier occurrences removed before text reached an LLM.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_medlog_write_failures_total
+    type: counter
+    help: MEDLOG records that could not be written.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_registry_fetch_failures_total
+    type: counter
+    help: Failed lane-registry fetches from api.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_egress_denied_total
+    type: counter
+    help: Outbound requests refused by the egress allow-list.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_rtf
+    type: histogram
+    help: STT realtime factor per committed segment.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_sessions_total
+    type: counter
+    help: STT relay sessions by outcome.
+    labels: [outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_clip_cache_total
+    type: counter
+    help: TTS clip lookups by result.
+    labels: [result]
+    emitted_by: [inference]
+  - name: onvizit_inference_tts_characters_total
+    type: counter
+    help: Characters sent to TTS (billing driver).
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_gpu_state
+    type: gauge
+    help: Managed GPU lifecycle state (1 for current).
+    labels: [state]
+    emitted_by: [inference]
+  - name: onvizit_inference_gpu_seconds_total
+    type: counter
+    help: Billed GPU seconds.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_gpu_cost_usd_today
+    type: gauge
+    help: Estimated GPU spend today (USD, Europe/Istanbul day).
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_gpu_launches_total
+    type: counter
+    help: GPU launch attempts by outcome.
+    labels: [outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_gpu_cold_start_seconds
+    type: histogram
+    help: Launch request to model-server ready.
+    labels: []
+    emitted_by: [inference]
+
+  # --- Requested by services/metrics (ops console A-screens) ------------------------------------
+  - name: onvizit_question_dwell_seconds
+    type: histogram
+    help: Time a question stays on screen (A1).
+    labels: [department, mode]
+    buckets: session
+    emitted_by: [api]
+  - name: onvizit_stt_real_time_factor
+    type: histogram
+    help: STT real-time factor (A2).
+    labels: []
+    buckets: lane
+    emitted_by: [inference]
+  - name: onvizit_stt_confidence
+    type: histogram
+    help: STT confidence distribution (A7).
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_red_flag_coverage_ratio
+    type: gauge
+    help: Red-flag coverage at stop, per department (A4; must be 1).
+    labels: [department]
+    emitted_by: [api]
+  - name: onvizit_clinician_reviews_total
+    type: counter
+    help: Clinician review actions on notes (A5).
+    labels: [action]
+    emitted_by: [api]
+
 # Third-party metrics referenced by SLOs, alerts or dashboards. Not emitted by Önvizit code.
 external:
   - { name: up, source: prometheus }

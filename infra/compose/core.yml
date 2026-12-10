@@ -92,7 +92,6 @@ services:
     restart: unless-stopped
     logging: *logging
     command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200", "-dev-root-token-id=${OPENBAO_DEV_ROOT_TOKEN:?}"]
-    cap_add: [IPC_LOCK]
     environment:
       BAO_ADDR: http://127.0.0.1:8200
     ports:
@@ -117,6 +116,7 @@ services:
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LAMBDA_API_KEY: ${LAMBDA_API_KEY:-}
     volumes:
       - ./infra/openbao:/init:ro
       - openbao-token-api:/tokens/api

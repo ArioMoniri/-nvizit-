@@ -32,7 +32,7 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o storybook-static --quiet",
     "test:visual": "playwright test --trace off",
-    "test:visual:update": "playwright test --trace off --update-snapshots"
+    "test:visual:update": "playwright test --trace off --update-snapshots=all"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -1,0 +1,59 @@
+"""P10: a RED trigger moves the session to the RED screen on the same turn, with the verbatim script."""
+
+from __future__ import annotations
+
+from eventlog import Log
+from hypothesis import given
+from hypothesis import strategies as st
+from hypothesis.stateful import invariant, precondition
+from properties.machine import ENGINE, REGISTRY, SessionMachine
+from properties.settings import MACHINE
+
+from onvizit_protocols.triage import evaluate
+
+RED_ITEMS = [(d.code, i) for d in REGISTRY.departments() for i, it in REGISTRY.pack(d.code).items.items()
+             if it.red_flag]
+
+
+class P10Machine(SessionMachine):
+    @precondition(lambda self: self.pack is not None)
+    @invariant()
+    def red_rules_force_red_screen(self) -> None:
+        s = self.state
+        result = evaluate(self.p, self.oracle)
+        if result.level == "RED":
+            assert s.red is not None
+        if s.red is not None:
+            assert s.screen in {"red", "done"}
+            assert s.red["text_tr"] == self.p.red_scripts[s.red["script_id"]]
+            assert s.question is None and s.eligible == []
+
+
+TestP10Machine = P10Machine.TestCase
+TestP10Machine.settings = MACHINE
+
+
+@given(target=st.sampled_from(RED_ITEMS), filler=st.integers(0, 4))
+def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], filler: int) -> None:
+    department, item_id = target
+    pack = REGISTRY.pack(department)
+    log = Log().start(department)
+    # Activate the item's module if needed by answering its trigger.
+    for trig in pack.triggers:
+        module = pack.items[item_id].module
+        if module and module in trig.activate_modules and trig.when.item:
+            log.answer(trig.when.item, trig.when.eq or (trig.when.in_ or ["yes"])[0])
+    state = ENGINE.replay(log.events)
+    for _ in range(filler):
+        nxt = ENGINE.static_next(state)
+        if nxt is None or pack.items[nxt].red_flag:
+            break
+        log.answer(nxt, "unknown")
+        state = ENGINE.replay(log.events)
+    assert item_id in state.eligible or item_id in state.active_items
+    log.answer(item_id, "yes")
+    state = ENGINE.replay(log.events)
+    assert state.screen == "red"
+    rule = next(r for r in pack.red_rules if r.when.item == item_id)
+    assert state.red is not None
+    assert state.red["text_tr"] == pack.red_scripts[rule.script_id]

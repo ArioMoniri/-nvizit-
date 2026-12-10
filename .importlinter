@@ -1,0 +1,63 @@
+# import-linter contracts (CI job "import-linter": `uv run lint-imports`).
+[importlinter]
+root_packages =
+    onvizit_protocols
+    onvizit_schemas
+    onvizit_obs
+    onvizit_api
+    onvizit_inference
+    onvizit_metrics
+include_external_packages = True
+
+[importlinter:contract:src-never-imports-tests]
+name = Source never imports tests, fixtures, test doubles or test frameworks
+type = forbidden
+source_modules =
+    onvizit_protocols
+    onvizit_schemas
+    onvizit_obs
+    onvizit_api
+    onvizit_inference
+    onvizit_metrics
+forbidden_modules =
+    tests
+    conftest
+    doubles
+    fixtures
+    pytest
+    _pytest
+    hypothesis
+    faker
+    unittest
+
+[importlinter:contract:libraries-do-not-import-services]
+name = Shared packages do not depend on services
+type = forbidden
+source_modules =
+    onvizit_protocols
+    onvizit_schemas
+    onvizit_obs
+forbidden_modules =
+    onvizit_api
+    onvizit_inference
+    onvizit_metrics
+
+[importlinter:contract:services-independent]
+name = Services talk over HTTP, never by import
+type = independence
+modules =
+    onvizit_api
+    onvizit_inference
+    onvizit_metrics
+
+[importlinter:contract:triage-rules-only]
+name = Triage and the rules engine never import model/LLM code (P1)
+type = forbidden
+source_modules =
+    onvizit_protocols
+forbidden_modules =
+    onvizit_inference
+    openai
+    anthropic
+    httpx
+    requests

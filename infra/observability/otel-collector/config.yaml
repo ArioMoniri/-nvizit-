@@ -119,6 +119,14 @@ processors:
       - git_sha
       - model
       - source
+      - type
+      - skipped
+      - stage
+      - stream
+      - action
+      - basis
+      - realm
+      - schema_valid
     blocked_key_patterns:
       - "(?i).*(token|secret|password|api_key|apikey|authorization|cookie).*"
     blocked_values:

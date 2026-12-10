@@ -12,6 +12,7 @@
 #   transit/keys/doc-signing  ed25519, signs canonical summary documents
 #   secret/onvizit/elevenlabs api_key       (kv v2; written only when ELEVENLABS_API_KEY is given)
 #   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
+#   secret/onvizit/lambda     api_key (GPU lifecycle; written only when LAMBDA_API_KEY is given)
 #   policies onvizit-api, onvizit-inference and one periodic token each in /tokens/<svc>/token
 set -eu
 
@@ -31,6 +32,21 @@ wait_for_server() {
 
 wait_for_server
 
+unseal_if_sealed() {
+  if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
+    log "unsealing"
+    bao operator unseal "$(awk -F': ' '/^Unseal Key 1:/ {print $2}' "$keys_file")" > /dev/null
+  fi
+}
+
+# Watcher mode (prod overlay service openbao-unsealer): re-unseal after an OpenBao container restart.
+if [ "${OPENBAO_UNSEAL_LOOP:-0}" = "1" ]; then
+  while true; do
+    [ -s "$keys_file" ] && unseal_if_sealed || true
+    sleep 15
+  done
+fi
+
 if [ "$mode" = "server" ]; then
   if bao status 2>/dev/null | grep -Eq '^Initialized[[:space:]]+false'; then
     log "initialising"
@@ -38,10 +54,7 @@ if [ "$mode" = "server" ]; then
     bao operator init -key-shares=1 -key-threshold=1 > "$keys_file"
   fi
   [ -s "$keys_file" ] || { log "server is initialised but $keys_file is missing"; exit 1; }
-  if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
-    log "unsealing"
-    bao operator unseal "$(awk -F': ' '/^Unseal Key 1:/ {print $2}' "$keys_file")" > /dev/null
-  fi
+  unseal_if_sealed
   BAO_TOKEN="$(awk -F': ' '/^Initial Root Token:/ {print $2}' "$keys_file")"
 else
   BAO_TOKEN="${OPENBAO_DEV_ROOT_TOKEN:?}"
@@ -69,6 +82,10 @@ if [ -n "${LLM_API_KEY:-}" ]; then
   bao kv put -mount=secret onvizit/llm api_key="$LLM_API_KEY" provider="${LLM_PROVIDER:-}" > /dev/null
   log "stored llm key"
 fi
+if [ -n "${LAMBDA_API_KEY:-}" ]; then
+  bao kv put -mount=secret onvizit/lambda api_key="$LAMBDA_API_KEY" > /dev/null
+  log "stored lambda key"
+fi
 
 bao policy write onvizit-api - <<'HCL'
 path "transit/encrypt/pii-data" { capabilities = ["update"] }
@@ -84,6 +101,7 @@ HCL
 bao policy write onvizit-inference - <<'HCL'
 path "secret/data/onvizit/elevenlabs" { capabilities = ["read"] }
 path "secret/data/onvizit/llm"        { capabilities = ["read"] }
+path "secret/data/onvizit/lambda"     { capabilities = ["read"] }
 path "auth/token/renew-self"  { capabilities = ["update"] }
 path "auth/token/lookup-self" { capabilities = ["read"] }
 HCL

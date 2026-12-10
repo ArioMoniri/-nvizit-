@@ -1,0 +1,108 @@
+# Önvizit edge. Three audiences, three origins, no shared cookies:
+#   onvizit.<domain>  booth (patient-web BFF)      cookie __Host-onvizit_booth
+#   ops.<domain>      ops console (ops-web BFF)    cookie __Host-onvizit_ops, noindex, never framed
+#   auth.<domain>     Keycloak public endpoints only (admin console is not routed)
+# `*.internal` names are the canonical hosts used by the Cloudflare quick tunnels (--http-host-header)
+# and by the synthetic edge probes, so routing never depends on the random tunnel hostname.
+# Browsers reach only the BFFs; api/inference/metrics are internal and never routed here.
+{
+	admin off
+	auto_https off
+	metrics
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+	log {
+		output stdout
+		# Request logs carry method/host/status/duration only: no query strings, cookies or headers.
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+				request>remote_ip delete
+				request>client_ip delete
+				resp_headers delete
+			}
+		}
+	}
+}
+
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+		-X-Powered-By
+	}
+}
+
+# Structural CSP enforced at the edge for every response. The app adds its own nonce-based
+# script/style policy; browsers enforce both (intersection), so this one never loosens the app's.
+(structural_csp) {
+	header +Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' {args[0]}"
+}
+
+http://onvizit.{$ONVIZIT_DOMAIN}, http://onvizit.internal {
+	import common_headers
+	import structural_csp {$KC_HOSTNAME}
+	header Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy patient-web:3000 {
+		header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
+		header_down -Server
+	}
+}
+
+http://ops.{$ONVIZIT_DOMAIN}, http://ops.internal {
+	import common_headers
+	import structural_csp {$KC_HOSTNAME}
+	header Permissions-Policy "microphone=(), camera=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+	reverse_proxy ops-web:3000 {
+		header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
+		header_down -Server
+	}
+}
+
+http://auth.{$ONVIZIT_DOMAIN}, http://auth.internal {
+	import common_headers
+	header X-Robots-Tag "noindex, nofollow"
+	@public path /realms/* /resources/* /js/*
+	handle @public {
+		reverse_proxy keycloak:8080 {
+			header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Internal only (not published): health for the blackbox exporter and Prometheus metrics.
+:9180 {
+	handle /healthz {
+		respond "ok" 200
+	}
+	handle /metrics {
+		metrics
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Anything else (unknown Host) is refused.
+:80 {
+	respond 421
+}

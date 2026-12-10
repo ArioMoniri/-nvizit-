@@ -17,7 +17,7 @@ export type QuestionStageProps = {
 
 /**
  * Shared-element style question transition: the card keeps its frame while content slides
- * and fades (spring, ~380 ms). Moves focus target via `data-autofocus` children is left to the app.
+ * and fades (spring, ~380 ms). The app moves focus to the new question heading after the swap.
  */
 export function QuestionStage({ stepKey, direction = 1, immediate = false, children, className }: QuestionStageProps) {
   const reduced = usePrefersReducedMotion();

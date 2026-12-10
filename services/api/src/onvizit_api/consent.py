@@ -12,7 +12,13 @@ from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.metrics import CONSENT_CHANGES
 from onvizit_api.models import ConsentRecord
 
-SCOPES = ("care", "voice_recording", "research")
+HEALTH_DATA = "health_data_processing"
+AI_CROSS_BORDER = "ai_processing_cross_border"
+VOICE = "voice_recording"
+RESEARCH = "research"
+SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE, RESEARCH)
+BOOTH_SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE)
+REQUIRED_SCOPES = (HEALTH_DATA,)
 _CODE_ALPHABET = "ABCDEFGHJKLMNPRSTUVYZ23456789"
 
 
@@ -32,14 +38,21 @@ async def record(
     action: str,
     actor: str,
     terms_version: str | None = None,
+    text_sha256: str | None = None,
     withdrawal_code: str | None = None,
 ) -> None:
     if scope not in SCOPES:
         raise ValueError(f"unknown consent scope {scope}")
     db.add(
         ConsentRecord(
-            session_id=session_id, scope=scope, action=action, actor=actor, terms_version=terms_version,
-            withdrawal_code_hash=code_hash(withdrawal_code) if withdrawal_code else None, at=utcnow(),
+            session_id=session_id,
+            scope=scope,
+            action=action,
+            actor=actor,
+            terms_version=terms_version,
+            text_sha256=text_sha256,
+            withdrawal_code_hash=code_hash(withdrawal_code) if withdrawal_code else None,
+            at=utcnow(),
         )
     )
     await db.flush()
@@ -65,7 +78,26 @@ async def has_scope(db: AsyncSession, session_id: uuid.UUID, scope: str) -> bool
 async def session_for_withdrawal_code(db: AsyncSession, code: str) -> uuid.UUID | None:
     row = (
         await db.execute(
-            select(ConsentRecord.session_id).where(ConsentRecord.withdrawal_code_hash == code_hash(code)).limit(1)
+            select(ConsentRecord.session_id)
+            .where(ConsentRecord.withdrawal_code_hash == code_hash(code))
+            .limit(1)
         )
     ).scalar_one_or_none()
     return row
+
+
+async def ledger_summary(db: AsyncSession, session_id: uuid.UUID) -> list[dict[str, str | None]]:
+    """Current grant per scope with its text version and hash (included in the signed document)."""
+    rows = (
+        await db.execute(
+            select(ConsentRecord).where(ConsentRecord.session_id == session_id).order_by(ConsentRecord.id)
+        )
+    ).scalars()
+    latest: dict[str, ConsentRecord] = {}
+    for r in rows:
+        latest[r.scope] = r
+    return [
+        {"scope": s, "terms_version": r.terms_version, "text_sha256": r.text_sha256}
+        for s, r in sorted(latest.items())
+        if r.action == "granted"
+    ]

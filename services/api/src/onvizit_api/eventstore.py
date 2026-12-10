@@ -18,10 +18,23 @@ from onvizit_api.models import Event
 
 EVENT_TYPES = frozenset(
     {
-        "session_started", "consent_given", "department_set", "mode_set", "narrative_submitted",
-        "facts_extracted", "fact_decided", "question_presented", "answer_recorded", "plan_merged",
-        "finish_early_requested", "summary_edited", "summary_approved", "readback_recorded", "signed",
-        "research_consented", "session_closed",
+        "session_started",
+        "consent_given",
+        "department_set",
+        "mode_set",
+        "narrative_submitted",
+        "facts_extracted",
+        "fact_decided",
+        "question_presented",
+        "answer_recorded",
+        "plan_merged",
+        "finish_early_requested",
+        "summary_edited",
+        "summary_approved",
+        "readback_recorded",
+        "signed",
+        "research_consented",
+        "session_closed",
     }
 )
 
@@ -44,7 +57,9 @@ class StoredEvent:
         return {**self.payload, "type": self.type, "seq": self.seq, "at": iso(self.at)}
 
 
-def event_body(session_id: uuid.UUID, seq: int, type_: str, payload: dict[str, Any], at: datetime) -> dict[str, Any]:
+def event_body(
+    session_id: uuid.UUID, seq: int, type_: str, payload: dict[str, Any], at: datetime
+) -> dict[str, Any]:
     return {"session_id": str(session_id), "seq": seq, "type": type_, "payload": payload, "at": iso(at)}
 
 
@@ -59,13 +74,17 @@ async def append(
         raise ValueError(f"unknown event type {type_}")
     await lock_chain(db, f"events:{session_id}")
     last = (
-        await db.execute(select(Event).where(Event.session_id == session_id).order_by(Event.seq.desc()).limit(1))
+        await db.execute(
+            select(Event).where(Event.session_id == session_id).order_by(Event.seq.desc()).limit(1)
+        )
     ).scalar_one_or_none()
     seq = 1 if last is None else last.seq + 1
     prev = GENESIS_HASH if last is None else last.hash
     when = at or utcnow()
     digest = chain_hash(prev, event_body(session_id, seq, type_, payload, when))
-    row = Event(session_id=session_id, seq=seq, type=type_, payload=payload, at=when, prev_hash=prev, hash=digest)
+    row = Event(
+        session_id=session_id, seq=seq, type=type_, payload=payload, at=when, prev_hash=prev, hash=digest
+    )
     try:
         async with db.begin_nested():
             db.add(row)
@@ -79,7 +98,9 @@ async def append(
 
 
 async def load(db: AsyncSession, session_id: uuid.UUID) -> list[StoredEvent]:
-    rows = (await db.execute(select(Event).where(Event.session_id == session_id).order_by(Event.seq))).scalars()
+    rows = (
+        await db.execute(select(Event).where(Event.session_id == session_id).order_by(Event.seq))
+    ).scalars()
     return [_row(r) for r in rows]
 
 

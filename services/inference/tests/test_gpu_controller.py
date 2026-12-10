@@ -1,0 +1,440 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+import respx
+
+from onvizit_inference.config import Settings
+from onvizit_inference.egress import EgressPolicy, guarded_client
+from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
+from onvizit_inference.gpu.lambda_api import LambdaCloud
+from onvizit_inference.gpu.profiles import LOGICAL_MODEL
+from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.metrics import Metrics
+
+BASE = "https://cloud.lambdalabs.com/api/v1"
+IP = "203.0.113.7"
+HOST = "203-0-113-7.sslip.io"
+KEY = "k" * 43
+
+
+class Clock:
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **kw: float) -> None:
+        self.now += timedelta(**kw)
+
+
+class LambdaDouble:
+    """In-memory Lambda Cloud: instance types, instances, filesystems, rulesets, ssh keys."""
+
+    def __init__(self, router: respx.MockRouter) -> None:
+        self.instances: dict[str, dict] = {}
+        self.capacity = {"gpu_1x_a10": ["us-east-1"], "gpu_1x_a100": ["us-east-1", "us-west-1"]}
+        self.launch_bodies: list[dict] = []
+        self.terminated: list[str] = []
+        self.filesystems: list[dict] = []
+        self.rulesets: list[dict] = []
+        self.keys: list[dict] = []
+        self.next_id = 0
+        self.fail_launch_types: set[str] = set()
+        r = router
+        r.get(f"{BASE}/instance-types").mock(side_effect=self._types)
+        r.get(f"{BASE}/instances").mock(side_effect=lambda req: httpx.Response(200, json={"data": list(self.instances.values())}))
+        r.get(url__regex=rf"{BASE}/instances/(?P<iid>[^/]+)$").mock(side_effect=self._get)
+        r.post(f"{BASE}/instance-operations/launch").mock(side_effect=self._launch)
+        r.post(f"{BASE}/instance-operations/terminate").mock(side_effect=self._terminate)
+        r.get(f"{BASE}/filesystems").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.filesystems}))
+        r.post(f"{BASE}/filesystems").mock(side_effect=self._fs)
+        r.get(f"{BASE}/firewall-rulesets").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.rulesets}))
+        r.post(f"{BASE}/firewall-rulesets").mock(side_effect=self._ruleset)
+        r.get(f"{BASE}/ssh-keys").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.keys}))
+        r.post(f"{BASE}/ssh-keys").mock(side_effect=self._key)
+
+    def _types(self, request):
+        price = {"gpu_1x_a10": 86, "gpu_1x_a100": 149, "gpu_1x_h100_pcie": 279}
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    name: {
+                        "instance_type": {"name": name, "price_cents_per_hour": price.get(name, 100)},
+                        "regions_with_capacity_available": [{"name": r} for r in regions],
+                    }
+                    for name, regions in self.capacity.items()
+                }
+            },
+        )
+
+    def _get(self, request, iid):
+        inst = self.instances.get(iid)
+        return httpx.Response(200, json={"data": inst}) if inst else httpx.Response(404, json={"error": {"code": "global/object-does-not-exist"}})
+
+    def _launch(self, request):
+        assert request.headers["authorization"].startswith("Basic ")
+        body = json.loads(request.content)
+        self.launch_bodies.append(body)
+        if body["instance_type_name"] in self.fail_launch_types:
+            return httpx.Response(400, json={"error": {"code": "instance-operations/launch/insufficient-capacity"}})
+        self.next_id += 1
+        iid = f"i{self.next_id}"
+        self.instances[iid] = {
+            "id": iid,
+            "name": body["name"],
+            "status": "booting",
+            "ip": None,
+            "region": {"name": body["region_name"]},
+            "instance_type": {"name": body["instance_type_name"], "price_cents_per_hour": 86},
+        }
+        return httpx.Response(200, json={"data": {"instance_ids": [iid]}})
+
+    def _terminate(self, request):
+        ids = json.loads(request.content)["instance_ids"]
+        for iid in ids:
+            self.terminated.append(iid)
+            self.instances[iid]["status"] = "terminated"
+        return httpx.Response(200, json={"data": {"terminated_instances": []}})
+
+    def _fs(self, request):
+        body = json.loads(request.content)
+        self.filesystems.append({"name": body["name"], "region": {"name": body["region"]}})
+        return httpx.Response(200, json={"data": self.filesystems[-1]})
+
+    def _ruleset(self, request):
+        body = json.loads(request.content)
+        rs = {"id": f"rs{len(self.rulesets) + 1}", "name": body["name"], "region": {"name": body["region"]}, "rules": body["rules"]}
+        self.rulesets.append(rs)
+        return httpx.Response(200, json={"data": rs})
+
+    def _key(self, request):
+        body = json.loads(request.content)
+        self.keys.append({"name": body["name"]})
+        return httpx.Response(200, json={"data": {"name": body["name"], "private_key": "discarded"}})
+
+    def boot(self, iid: str) -> None:
+        self.instances[iid].update(status="active", ip=IP)
+
+
+@pytest.fixture
+def lam():
+    with respx.mock(assert_all_called=False) as router:
+        yield LambdaDouble(router), router
+
+
+def make_controller(tmp_path: Path, router, **overrides) -> tuple[GpuController, Clock, list[float]]:
+    overrides.setdefault("gpu_regions", ("us-east-1",))
+    settings = Settings(lambda_api_key="lambda-key", gpu_state_path=str(tmp_path / "state.json"), **overrides)
+    policy = EgressPolicy.from_settings(settings)
+    metrics = Metrics()
+    http = guarded_client(policy)
+    clock = Clock(datetime(2026, 12, 7, 9, 0, tzinfo=UTC))  # Monday 12:00 Istanbul
+    sleeps: list[float] = []
+
+    async def sleep(s: float) -> None:
+        sleeps.append(s)
+
+    cloud = LambdaCloud(http, settings.lambda_base_url, settings.lambda_api_key, settings.gpu_name_prefix)
+    ctl = GpuController(
+        settings, cloud, StateStore(settings.gpu_state_path), policy, metrics, http,
+        clock=clock, sleep=sleep, key_factory=lambda: KEY,
+    )
+    return ctl, clock, sleeps
+
+
+def ready_models(router, status=200, models=(LOGICAL_MODEL,)):
+    router.get(f"https://{HOST}/v1/models").mock(
+        return_value=httpx.Response(status, json={"data": [{"id": m} for m in models]})
+    )
+
+
+async def bring_up(ctl, clock, lam_double, router):
+    await ctl.warm()
+    await ctl.tick()  # launches
+    lam_double.boot("i1")
+    clock.advance(seconds=60)
+    await ctl.tick()  # -> loading
+    ready_models(router)
+    clock.advance(seconds=120)
+    await ctl.tick()  # -> ready
+
+
+async def test_full_lifecycle_launch_ready_idle_terminate(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    status = await ctl.warm()
+    assert status["state"] == "launching"
+    assert (await ctl.warm())["state"] == "launching"  # idempotent
+    await ctl.tick()
+    body = d.launch_bodies[0]
+    assert body["instance_type_name"] == "gpu_1x_a10" and body["region_name"] == "us-east-1"
+    assert body["name"].startswith("onvizit-llm-")
+    assert body["file_system_names"] == ["onvizit-models"]
+    assert body["ssh_key_names"] == ["onvizit-llm"]
+    assert body["firewall_rulesets"] == [{"id": "rs1"}]
+    assert body["tags"] == [{"key": "onvizit", "value": "llm"}]
+    assert f"VLLM_API_KEY={KEY}" in body["user_data"]
+    assert "--enable-prefix-caching" in body["user_data"] and "{{" not in body["user_data"]
+    assert d.rulesets[0]["rules"][0]["port_range"] == [443, 443]
+    assert ctl.endpoint() is None
+
+    d.boot("i1")
+    clock.advance(seconds=60)
+    await ctl.tick()
+    assert ctl.state.state == "loading"
+    assert ctl.policy.is_allowed(HOST)
+    ready_models(router, status=503)
+    clock.advance(seconds=60)
+    await ctl.tick()
+    assert ctl.state.state == "loading"
+    ready_models(router)
+    clock.advance(seconds=60)
+    await ctl.tick()
+    assert ctl.state.state == "ready"
+    assert ctl.endpoint() == (f"https://{HOST}/v1", KEY)
+    assert ctl.model_version().startswith("cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit@")
+    st = ctl.status()
+    assert st["instance_type"] == "gpu_1x_a10" and st["hourly_cents"] == 86
+    assert st["idle_terminate_at"] is not None
+
+    clock.advance(minutes=10)
+    ctl.touch()
+    clock.advance(minutes=15)
+    await ctl.tick()
+    assert ctl.state.state == "ready"  # used 15 min ago
+    clock.advance(minutes=6)
+    await ctl.tick()
+    assert ctl.state.state == "draining"
+    assert d.terminated == ["i1"]
+    assert not ctl.policy.is_allowed(HOST)
+    await ctl.tick()
+    assert ctl.state.state == "cold"
+    assert ctl.state.runtime_s_today > 0 and ctl.state.cost_cents_today > 0
+    assert json.loads(Path(tmp_path / "state.json").read_text())["state"] == "cold"
+
+
+async def test_active_sessions_prevent_idle_terminate(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await bring_up(ctl, clock, d, router)
+    ctl.report_activity(2)
+    clock.advance(minutes=4)
+    await ctl.tick()
+    assert ctl.state.state == "ready"
+    assert ctl.status()["idle_terminate_at"] is None
+    ctl.report_activity(0)
+    clock.advance(minutes=21)
+    await ctl.tick()
+    assert ctl.state.state == "draining"
+
+
+async def test_capacity_fallback_to_next_type_with_rate_limit_spacing(tmp_path, lam):
+    d, router = lam
+    d.fail_launch_types = {"gpu_1x_a10"}
+    ctl, clock, sleeps = make_controller(tmp_path, router)
+    await ctl.warm()
+    await ctl.tick()
+    assert [b["instance_type_name"] for b in d.launch_bodies] == ["gpu_1x_a10", "gpu_1x_a100"]
+    assert sleeps == [12.0]
+    assert ctl.state.instance_type == "gpu_1x_a100"
+
+
+async def test_no_capacity_gives_up_after_deadline(tmp_path, lam):
+    d, router = lam
+    d.capacity = {"gpu_1x_a10": []}
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await ctl.warm()
+    await ctl.tick()
+    assert ctl.state.state == "launching" and ctl.state.last_error == "no_capacity"
+    clock.advance(minutes=11)
+    await ctl.tick()
+    assert ctl.state.state == "cold" and ctl.status()["last_error"] == "no_capacity"
+
+
+async def test_failed_boot_returns_to_cold(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await ctl.warm()
+    await ctl.tick()
+    d.instances["i1"]["status"] = "unhealthy"
+    await ctl.tick()
+    assert ctl.state.state == "cold"
+    assert "i1" in d.terminated
+
+
+async def test_load_timeout_terminates(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_load_timeout_s=300)
+    await ctl.warm()
+    await ctl.tick()
+    d.boot("i1")
+    await ctl.tick()
+    router.get(f"https://{HOST}/v1/models").mock(side_effect=httpx.ConnectError("refused"))
+    clock.advance(seconds=301)
+    await ctl.tick()
+    assert ctl.state.state == "draining" and ctl.state.drain_reason == "load_timeout"
+
+
+async def test_probe_failures_in_ready_fall_back_to_loading(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await bring_up(ctl, clock, d, router)
+    ready_models(router, models=("other",))
+    for _ in range(3):
+        ctl.touch()
+        await ctl.tick()
+    assert ctl.state.state == "loading"
+    assert ctl.endpoint() is None
+
+
+async def test_daily_runtime_cap(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_max_runtime_hours_per_day=0.1)
+    await bring_up(ctl, clock, d, router)
+    clock.advance(minutes=4)
+    ctl.touch()
+    await ctl.tick()
+    assert ctl.state.state == "draining" and ctl.state.drain_reason == "daily_runtime_cap"
+    await ctl.tick()
+    with pytest.raises(GpuUnavailableError, match="daily_runtime_cap_reached"):
+        await ctl.warm()
+    clock.advance(days=1)
+    assert (await ctl.warm())["state"] == "launching"
+
+
+async def test_operator_terminate_and_terminate_when_cold(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    assert (await ctl.terminate())["state"] == "cold"
+    await bring_up(ctl, clock, d, router)
+    assert (await ctl.terminate())["state"] == "draining"
+    await ctl.tick()
+    assert ctl.state.state == "cold"
+
+
+async def test_reconcile_terminates_strays_and_keeps_tracked(tmp_path, lam):
+    d, router = lam
+    d.instances = {
+        "theirs": {"id": "theirs", "name": "someone-else", "status": "active"},
+        "stray": {"id": "stray", "name": "onvizit-llm-old", "status": "active"},
+        "gone": {"id": "gone", "name": "onvizit-llm-older", "status": "terminated"},
+    }
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await ctl.reconcile()
+    assert d.terminated == ["stray"]
+    assert d.instances["theirs"]["status"] == "active"
+
+
+async def test_restart_resumes_tracked_instance(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    await bring_up(ctl, clock, d, router)
+    ctl2, _, _ = make_controller(tmp_path, router)
+    await ctl2.reconcile()
+    assert ctl2.state.state == "ready" and ctl2.state.instance_id == "i1"
+    assert d.terminated == []
+    assert ctl2.policy.is_allowed(HOST)
+    d.instances["i1"]["status"] = "terminated"
+    ctl3, _, _ = make_controller(tmp_path, router)
+    await ctl3.reconcile()
+    assert ctl3.state.state == "cold"
+
+
+async def test_schedule_prewarm_once_per_day(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_schedule="mon-fri 08:00-17:30")
+    clock.now = datetime(2026, 12, 7, 4, 50, tzinfo=UTC)  # 07:50 Istanbul, 10 min before opening
+    await ctl.tick()
+    assert ctl.state.state == "launching"
+    await ctl.terminate()
+    await ctl.tick()
+    assert ctl.state.state == "cold"
+    await ctl.tick()
+    assert ctl.state.state == "cold"  # no second pre-warm the same day
+    clock.now = datetime(2026, 12, 12, 6, 0, tzinfo=UTC)  # Saturday
+    await ctl.tick()
+    assert ctl.state.state == "cold"
+
+
+async def test_schedule_hold_keeps_warm_in_window(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_schedule="mon-fri 08:00-17:30", gpu_schedule_hold=True)
+    await bring_up(ctl, clock, d, router)
+    clock.advance(minutes=45)
+    await ctl.tick()
+    assert ctl.state.state == "ready"
+
+
+async def test_disabled_controller(tmp_path):
+    settings = Settings(gpu_state_path=str(tmp_path / "s.json"))
+    policy = EgressPolicy.from_settings(settings)
+    ctl = GpuController(settings, None, StateStore(settings.gpu_state_path), policy, Metrics(), guarded_client(policy))
+    assert not ctl.enabled
+    with pytest.raises(GpuUnavailableError):
+        await ctl.warm()
+    await ctl.tick()
+    await ctl.reconcile()
+    assert ctl.status()["state"] == "cold"
+
+
+async def test_lambda_client_refuses_foreign_instances(tmp_path, lam):
+    d, router = lam
+    ctl, _, _ = make_controller(tmp_path, router)
+    from onvizit_inference.gpu.lambda_api import Instance
+
+    with pytest.raises(PermissionError):
+        await ctl.cloud.terminate(Instance("x", "other", "active", None, "", "", 0))
+    with pytest.raises(ValueError):
+        await ctl.cloud.launch(
+            name="bad", region="r", instance_type="t", ssh_key_name="k", user_data="", file_system_names=[],
+            firewall_ruleset_id=None,
+        )
+
+
+async def test_existing_resources_are_reused(tmp_path, lam):
+    d, router = lam
+    d.filesystems = [{"name": "onvizit-models", "region": {"name": "us-east-1"}}]
+    d.rulesets = [{"id": "existing", "name": "onvizit-llm-https", "region": {"name": "us-east-1"}}]
+    d.keys = [{"name": "onvizit-llm"}]
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_image_id="img-1")
+    await ctl.warm()
+    await ctl.tick()
+    assert d.launch_bodies[0]["firewall_rulesets"] == [{"id": "existing"}]
+    assert d.launch_bodies[0]["image"] == {"id": "img-1"}
+    assert len(d.filesystems) == 1 and len(d.keys) == 1
+
+
+async def test_other_region_uses_suffixed_filesystem(tmp_path, lam):
+    d, router = lam
+    d.capacity = {"gpu_1x_a10": ["us-west-1"]}
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_regions=("us-east-1", "us-west-1"))
+    await ctl.warm()
+    await ctl.tick()
+    assert d.launch_bodies[0]["file_system_names"] == ["onvizit-models-us-west-1"]
+
+
+async def test_run_loop_survives_api_errors(tmp_path, lam):
+    d, router = lam
+    ctl, clock, sleeps = make_controller(tmp_path, router)
+    router.get(f"{BASE}/instance-types").mock(return_value=httpx.Response(500, json={"error": {"code": "global/internal"}}))
+    await ctl.warm()
+
+    calls = {"n": 0}
+
+    async def stop_after_two(s):
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise RuntimeError("stop")
+
+    ctl.sleep = stop_after_two
+    with pytest.raises(RuntimeError):
+        await ctl.run()
+    assert ctl.state.last_error == "LambdaApiError"

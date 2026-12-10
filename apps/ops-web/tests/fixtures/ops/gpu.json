@@ -1,0 +1,18 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "status": {
+   "state": "ready",
+   "since": "2026-12-09T07:05:00Z",
+   "instance_type": "gpu_1x_a10",
+   "region": "europe-central-1",
+   "hourly_cents": 75,
+   "last_used_at": "2026-12-09T11:19:40Z",
+   "idle_terminate_at": "2026-12-09T11:49:40Z"
+  },
+  "today_hours": 4.2,
+  "today_cost_usd": 3.15,
+  "degraded_today": 3.0
+ }
+}

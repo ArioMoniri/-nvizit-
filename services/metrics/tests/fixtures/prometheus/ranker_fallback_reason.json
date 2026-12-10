@@ -5,7 +5,7 @@
   "result": [
    {
     "metric": {
-     "reason": "timeout"
+     "result": "fallback_timeout"
     },
     "value": [
      1796814000,
@@ -14,7 +14,7 @@
    },
    {
     "metric": {
-     "reason": "out_of_set"
+     "result": "fallback_invalid"
     },
     "value": [
      1796814000,

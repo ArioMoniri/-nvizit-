@@ -61,11 +61,16 @@ class OpenBaoKeyProvider:
         )
         data = resp["data"]
         version = data.get("key_version", 1)
-        return DataKey(base64.b64decode(data["plaintext"]), data["ciphertext"], f"openbao:{self._key}:v{version}")
+        return DataKey(
+            base64.b64decode(data["plaintext"]), data["ciphertext"], f"openbao:{self._key}:v{version}"
+        )
 
     async def unwrap(self, wrapped: str, key_id: str) -> bytes:
         resp = await asyncio.to_thread(
-            self._client.secrets.transit.decrypt_data, name=self._key, ciphertext=wrapped, mount_point=self._mount
+            self._client.secrets.transit.decrypt_data,
+            name=self._key,
+            ciphertext=wrapped,
+            mount_point=self._mount,
         )
         return base64.b64decode(resp["data"]["plaintext"])
 

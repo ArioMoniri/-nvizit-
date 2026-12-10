@@ -1,0 +1,23 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "6m",
+  "focal": null,
+  "focal_id": "api/intake-on-time",
+  "slos": [],
+  "stt_rtf": {
+   "p50": null,
+   "p95": null,
+   "target_max": 1.0,
+   "series": []
+  },
+  "lanes": [],
+  "ranker_fallback": {
+   "rate": null,
+   "series": [],
+   "by_reason": []
+  },
+  "slow_traces": []
+ }
+}

@@ -1,0 +1,66 @@
+# Production overlay for the single-box deployment (infra/aws):
+#   docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod up -d
+#
+# Differences from dev: OpenBao runs as a real server with file storage (initialised and unsealed by
+# openbao-init, key material in a root-only host directory), Keycloak runs `start` (optimised, proxy
+# headers, strict hostname), no host ports except Caddy on loopback. App images are pulled from
+# GHCR (release.yml) or built on the box, as chosen by infra/aws/pod-userdata.sh.
+
+services:
+  openbao:
+    command: ["server", "-config=/openbao/config/server.hcl"]
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./infra/openbao/server.hcl:/openbao/config/server.hcl:ro
+      - openbao-data:/openbao/file
+    ports: !reset []
+    healthcheck:
+      # Healthy once reachable; sealed/uninitialised is handled by openbao-init.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/seal-status"]
+
+  openbao-init:
+    environment:
+      OPENBAO_MODE: server
+    volumes:
+      - ${OPENBAO_KEYS_DIR:-/opt/onvizit/openbao-keys}:/keys
+
+  openbao-unsealer:
+    image: openbao/openbao:2.4
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+      OPENBAO_MODE: server
+      OPENBAO_UNSEAL_LOOP: "1"
+    volumes:
+      - ./infra/openbao:/init:ro
+      - ${OPENBAO_KEYS_DIR:-/opt/onvizit/openbao-keys}:/keys:ro
+    depends_on:
+      openbao-init: { condition: service_completed_successfully }
+
+  keycloak:
+    command: ["start", "--import-realm", "--http-enabled=true", "--proxy-headers=xforwarded"]
+    ports: !reset []
+    environment:
+      KC_HOSTNAME_STRICT: "true"
+
+  postgres:
+    ports: !reset []
+  unleash:
+    ports: !reset []
+  glitchtip-web:
+    ports: !reset []
+  prometheus:
+    ports: !reset []
+  alertmanager:
+    ports: !reset []
+  loki:
+    ports: !reset []
+  tempo:
+    ports: !reset []
+  grafana:
+    ports: !reset []
+
+volumes:
+  openbao-data:

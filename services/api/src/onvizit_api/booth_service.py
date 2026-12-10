@@ -1,0 +1,1063 @@
+"""Booth session orchestration: event store + protocol engine + inference lanes + MEDLOG + projections."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import logging
+import re
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from onvizit_obs import SafeError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from onvizit_api import audit, consent, eventstore, medlog
+from onvizit_api.anonymise import anonymise
+from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
+from onvizit_api.container import Services
+from onvizit_api.engine_adapter import (
+    department_code,
+    departments_list,
+    eligible_ids,
+    get,
+    item_id_of,
+    to_plain,
+    triage_of,
+)
+from onvizit_api.eventstore import StoredEvent
+from onvizit_api.ids import uuid7
+from onvizit_api.inference import LaneResult
+from onvizit_api.medlog import MedlogConflict, MedlogEntry
+from onvizit_api.metrics import (
+    AI_LANES_SKIPPED,
+    ANSWERS,
+    CONSENT_DENIED,
+    FINISH_EARLY,
+    RANKER_FALLBACK,
+    RED_TRIGGERS,
+    SESSIONS_STARTED,
+    SIGNATURES,
+)
+from onvizit_api.models import ReadbackText, Recording, SignedDocument
+from onvizit_api.projections import get_projection, progress_of, project
+from onvizit_api.vault import parse_text_ref, text_ref
+
+logger = logging.getLogger("onvizit.booth")
+
+REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
+YES_NO = frozenset({"yes", "no", "unknown", "not_understood"})
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def not_found() -> SafeError:
+    return SafeError("session_not_found", "Oturum bulunamadı.", status_code=404)
+
+
+def conflict(code: str, message: str = "İşlem mevcut durumla çakışıyor.") -> SafeError:
+    return SafeError(code, message, status_code=409)
+
+
+def consent_required(scope: str) -> SafeError:
+    CONSENT_DENIED.labels(scope=scope).inc()
+    return SafeError(
+        "consent_required", "Bu işlem için onayınız gerekiyor.", status_code=403, ids={"scope": scope}
+    )
+
+
+def invalid(code: str, message: str = "Gönderilen bilgiler geçersiz.") -> SafeError:
+    return SafeError(code, message, status_code=422)
+
+
+@dataclass
+class Loaded:
+    session_id: uuid.UUID
+    events: list[StoredEvent]
+    state: Any
+
+    @property
+    def closed(self) -> bool:
+        return any(e.type == "session_closed" for e in self.events)
+
+    @property
+    def signed(self) -> bool:
+        return any(e.type == "signed" for e in self.events)
+
+    def outstanding_question(self) -> str | None:
+        presented: str | None = None
+        for e in self.events:
+            if e.type == "question_presented":
+                presented = e.payload.get("item_id")
+            elif e.type == "answer_recorded" and e.payload.get("item_id") == presented:
+                presented = None
+        return presented
+
+
+class BoothService:
+    def __init__(self, services: Services) -> None:
+        self.s = services
+
+    # ------------------------------------------------------------------ core helpers
+
+    def replay(self, events: list[StoredEvent]) -> Any:
+        return self.s.engine.replay([e.as_engine_dict() for e in events])
+
+    async def load(self, db: AsyncSession, session_id: uuid.UUID) -> Loaded:
+        events = await eventstore.load(db, session_id)
+        if not events:
+            raise not_found()
+        return Loaded(session_id, events, self.replay(events))
+
+    async def load_open(self, db: AsyncSession, session_id: uuid.UUID) -> Loaded:
+        loaded = await self.load(db, session_id)
+        if loaded.closed:
+            raise SafeError("session_closed", "Oturum kapandı.", status_code=410)
+        return loaded
+
+    async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
+        event = await eventstore.append(db, loaded.session_id, type_, payload)
+        loaded.events.append(event)
+        try:
+            loaded.state = self.replay(loaded.events)
+        except (ValueError, KeyError, TypeError) as exc:
+            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+            raise conflict("invalid_transition") from exc
+
+    def require_screen(self, loaded: Loaded, *screens: str) -> None:
+        if get(loaded.state, "screen") not in screens:
+            raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
+
+    async def scopes(self, db: AsyncSession, session_id: uuid.UUID) -> set[str]:
+        return await consent.current_scopes(db, session_id)
+
+    async def require_scope(self, db: AsyncSession, session_id: uuid.UUID, scope: str) -> None:
+        if scope not in await self.scopes(db, session_id):
+            raise consent_required(scope)
+
+    async def ai_allowed(self, db: AsyncSession, session_id: uuid.UUID, lane: str) -> bool:
+        if consent.AI_CROSS_BORDER in await self.scopes(db, session_id):
+            return True
+        AI_LANES_SKIPPED.labels(lane=lane).inc()
+        return False
+
+    async def known_identifiers(self, db: AsyncSession, loaded: Loaded) -> list[str]:
+        ref = loaded.events[0].payload.get("identity_ref")
+        if not ref:
+            return []
+        ident = await self.s.vault.get(db, uuid.UUID(ref))
+        return [ident.get("first_name", ""), ident.get("last_name", ""), ident.get("protocol_no", "")]
+
+    def model_version(self, loaded: Loaded) -> str:
+        dept = department_code(loaded.state)
+        if not dept:
+            return "none"
+        try:
+            return str(self.s.registry.pack_hash(dept))
+        except (KeyError, ValueError):
+            return "unknown"
+
+    # ------------------------------------------------------------------ MEDLOG
+
+    async def medlog_lane(
+        self, db: AsyncSession, loaded: Loaded, res: LaneResult, valid: bool, output_ref: str | None
+    ) -> None:
+        base = dict(
+            run_id=res.run_id,
+            lane=res.lane,
+            model_id=res.model_id,
+            model_version=res.model_version,
+            input_ref=res.input_ref,
+            session_id=loaded.session_id,
+        )
+        try:
+            await medlog.write(db, MedlogEntry(stage="requested", **base))
+            if res.ok:
+                await medlog.write(
+                    db,
+                    MedlogEntry(stage="responded", output_ref=output_ref, latency_ms=res.latency_ms, **base),
+                )
+                await medlog.write(
+                    db,
+                    MedlogEntry(
+                        stage="validated",
+                        output_ref=output_ref,
+                        schema_valid=valid,
+                        latency_ms=res.latency_ms,
+                        **base,
+                    ),
+                )
+        except MedlogConflict:
+            logger.warning("medlog_conflict run_id=%s lane=%s", res.run_id, res.lane)
+
+    async def medlog_judge(
+        self, db: AsyncSession, loaded: Loaded, run_id: uuid.UUID, lane: str, stage: str, output_ref: str
+    ) -> None:
+        stages = (await medlog.runs_for_session(db, loaded.session_id)).get(run_id, set())
+        if "validated" not in stages or {"contradicted", "partial"} & stages:
+            return
+        first = await self._first_stage(db, run_id)
+        await medlog.write(
+            db,
+            MedlogEntry(
+                run_id=run_id,
+                lane=lane,
+                stage=stage,
+                model_id=first["model_id"],
+                model_version=first["model_version"],
+                input_ref=first["input_ref"],
+                output_ref=output_ref,
+                session_id=loaded.session_id,
+            ),
+        )
+
+    async def _first_stage(self, db: AsyncSession, run_id: uuid.UUID) -> dict[str, str]:
+        from onvizit_api.models import MedlogRecord
+
+        row = (
+            await db.execute(
+                select(MedlogRecord).where(MedlogRecord.run_id == run_id).order_by(MedlogRecord.id).limit(1)
+            )
+        ).scalar_one()
+        return {"model_id": row.model_id, "model_version": row.model_version, "input_ref": row.input_ref}
+
+    async def medlog_triage(self, db: AsyncSession, loaded: Loaded, before: dict[str, Any]) -> None:
+        after = triage_of(loaded.state)
+        if after == before:
+            return
+        run_id = uuid7()
+        answered = [e.seq for e in loaded.events if e.type in ("answer_recorded", "fact_decided")]
+        base = dict(
+            run_id=run_id,
+            lane="triage",
+            model_id="rules-engine",
+            model_version=self.model_version(loaded),
+            input_ref=f"sha256:{hash_obj({'session_id': str(loaded.session_id), 'seqs': answered})}",
+            session_id=loaded.session_id,
+        )
+        out = f"{after['level']}|{','.join(sorted(map(str, after['rules_fired'])))}"
+        await medlog.write(db, MedlogEntry(stage="requested", **base))
+        await medlog.write(db, MedlogEntry(stage="responded", output_ref=out, latency_ms=0, **base))
+        await medlog.write(
+            db, MedlogEntry(stage="validated", output_ref=out, schema_valid=True, latency_ms=0, **base)
+        )
+
+    # ------------------------------------------------------------------ question selection
+
+    async def advance(self, db: AsyncSession, loaded: Loaded) -> None:
+        if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
+            return
+        eligible = eligible_ids(loaded.state)
+        if not eligible:
+            return
+        ranked: str | None = None
+        run_id: str | None = None
+        reason = "no_consent"
+        if await self.ai_allowed(db, loaded.session_id, "ranker"):
+            context = {
+                "department": department_code(loaded.state),
+                "answered": [e.payload.get("item_id") for e in loaded.events if e.type == "answer_recorded"],
+                "mode": get(loaded.state, "mode"),
+                "triage_level": triage_of(loaded.state)["level"],
+            }
+            res = await self.s.inference.rank(loaded.session_id, eligible, context)
+            candidate = (res.body or {}).get("item_id")
+            valid = isinstance(candidate, str) and candidate in eligible
+            await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
+            run_id = str(res.run_id)
+            if valid:
+                ranked = candidate
+            else:
+                reason = res.outcome if not res.ok else "out_of_set"
+        choice = item_id_of(self.s.engine.choose_next(loaded.state, ranked))
+        if choice is None or choice not in eligible:
+            choice = item_id_of(self.s.engine.static_next(loaded.state))
+        if choice is None:
+            return
+        chosen_by = "ranker" if ranked is not None and choice == ranked else "static"
+        if chosen_by == "static":
+            RANKER_FALLBACK.labels(reason=reason if ranked is None else "engine_override").inc()
+            if ranked is not None and run_id:
+                await self.medlog_judge(
+                    db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
+                )
+        await self.append(
+            db, loaded, "question_presented", {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
+        )
+
+    async def finish(
+        self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
+    ) -> dict[str, Any]:
+        await self.advance(db, loaded)
+        await self.medlog_triage(db, loaded, triage_before)
+        if get(loaded.state, "screen") == "red" and screen_before != "red":
+            RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
+        projection = await project(
+            db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
+        )
+        return await self.render_state(db, loaded, projection.progress_fraction)
+
+    # ------------------------------------------------------------------ rendering
+
+    async def render_state(
+        self, db: AsyncSession, loaded: Loaded, floor: float | None = None
+    ) -> dict[str, Any]:
+        state = loaded.state
+        if floor is None:
+            projection = await get_projection(db, loaded.session_id)
+            floor = projection.progress_fraction if projection else 0.0
+        answered, total, fraction = progress_of(state)
+        dept = department_code(state)
+        names = {d["code"]: d for d in departments_list(self.s.registry)}
+        booked = loaded.events[0].payload.get("booked_department")
+        screen = get(state, "screen") or "consent"
+        question = to_plain(get(state, "question"))
+        pending = [await self.render_fact(db, f) for f in to_plain(get(state, "pending_confirmations")) or []]
+        return {
+            "session_id": str(loaded.session_id),
+            "screen": screen,
+            "department": names.get(dept, {"code": dept, "name_tr": dept}) if dept else None,
+            "booked_department": names.get(booked, {"code": booked, "name_tr": booked}) if booked else None,
+            "progress": {
+                "answered": answered,
+                "estimated_total": total,
+                "fraction": round(max(fraction, floor), 4),
+            },
+            "time_left_s": get(state, "time_left_s"),
+            "mode": get(state, "mode") or "typed",
+            "question": self.render_question(question) if question else None,
+            "red": to_plain(get(state, "red")),
+            "pending_confirmations": pending,
+            "can_finish_early": screen == "question" and not get(state, "stop", False),
+        }
+
+    @staticmethod
+    def render_question(q: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "item_id": q.get("item_id"),
+            "kind": q.get("kind"),
+            "text_tr": q.get("text_tr"),
+            "help_tr": q.get("help_tr"),
+            "options": q.get("options") or [],
+            "unit": q.get("unit"),
+            "allow_skip": bool(q.get("allow_skip", False)),
+            "allow_unknown": bool(q.get("allow_unknown", True)),
+            "tier": q.get("tier"),
+            "clip_url": q.get("clip_url"),
+            "group_id": q.get("group_id"),
+        }
+
+    async def render_fact(self, db: AsyncSession, fact: dict[str, Any]) -> dict[str, Any]:
+        display: dict[str, Any] = {}
+        ref = parse_text_ref(fact.get("display_ref"))
+        if ref is not None:
+            display = await self.s.vault.get(db, ref)
+        return {
+            "fact_id": fact.get("fact_id"),
+            "item_id": fact.get("item_id"),
+            "label_tr": display.get("label_tr", fact.get("label_tr")),
+            "value_tr": display.get("value_tr", fact.get("value_tr")),
+            "value": fact.get("value", {}),
+            "spans": fact.get("spans", []),
+            "source_text_ref": "narrative",
+        }
+
+    # ------------------------------------------------------------------ endpoints
+
+    async def start(
+        self,
+        db: AsyncSession,
+        staff_sub: str,
+        first_name: str,
+        last_name: str,
+        protocol_no: str,
+        language: str,
+        booked_department: str | None,
+    ) -> tuple[uuid.UUID, datetime, dict[str, Any]]:
+        session_id = uuid7()
+        identity_ref = await self.s.vault.put(
+            db,
+            session_id,
+            "identity",
+            {"first_name": first_name, "last_name": last_name, "protocol_no": protocol_no},
+        )
+        event = await eventstore.append(
+            db,
+            session_id,
+            "session_started",
+            {
+                "language": language,
+                "identity_ref": str(identity_ref),
+                "staff_sub": staff_sub,
+                "booked_department": booked_department,
+            },
+        )
+        loaded = Loaded(session_id, [event], self.replay([event]))
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=staff_sub,
+            actor_realm="booth",
+            action="session.created",
+            target_type="session",
+            target_id=str(session_id),
+        )
+        SESSIONS_STARTED.inc()
+        projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        return (
+            session_id,
+            projection.resume_until,
+            await self.render_state(db, loaded, projection.progress_fraction),
+        )
+
+    async def state(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
+        loaded = await self.load(db, session_id)
+        return await self.render_state(db, loaded)
+
+    async def give_consent(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        terms_version: str,
+        scopes: list[str],
+        text_sha256: dict[str, str],
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "consent")
+        wanted = list(dict.fromkeys(scopes))
+        unknown = [s for s in wanted if s not in consent.BOOTH_SCOPES]
+        if unknown:
+            raise invalid("unknown_scope")
+        if any(r not in wanted for r in consent.REQUIRED_SCOPES):
+            raise SafeError(
+                "consent_required",
+                "Devam etmek için sağlık verisi işleme onayı gerekiyor.",
+                status_code=422,
+                ids={"scope": consent.HEALTH_DATA},
+            )
+        if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
+            raise invalid("consent_text_hash_required")
+        triage_before, screen_before = triage_of(loaded.state), get(loaded.state, "screen")
+        for scope in wanted:
+            await consent.record(
+                db,
+                session_id,
+                scope,
+                "granted",
+                actor="patient",
+                terms_version=terms_version,
+                text_sha256=text_sha256[scope],
+            )
+        await self.append(
+            db,
+            loaded,
+            "consent_given",
+            {
+                "terms_version": terms_version,
+                "scopes": wanted,
+                "text_sha256": {s: text_sha256[s] for s in wanted},
+            },
+        )
+        return await self.finish(db, loaded, triage_before, screen_before)
+
+    async def withdraw_consent(
+        self, db: AsyncSession, session_id: uuid.UUID, scopes: list[str]
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        current = await self.scopes(db, session_id)
+        for scope in scopes:
+            if scope not in consent.SCOPES:
+                raise invalid("unknown_scope")
+            if scope in current:
+                await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        if consent.HEALTH_DATA in scopes:
+            await self.append(db, loaded, "session_closed", {"reason": "consent_withdrawn"})
+        if consent.VOICE in scopes and get(loaded.state, "mode") == "voice" and not loaded.closed:
+            await self.append(db, loaded, "mode_set", {"mode": "typed"})
+        projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        return await self.render_state(db, loaded, projection.progress_fraction)
+
+    async def set_department(self, db: AsyncSession, session_id: uuid.UUID, code: str) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        self.require_screen(loaded, "department")
+        if code not in {d["code"] for d in departments_list(self.s.registry)}:
+            raise invalid("unknown_department")
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(db, loaded, "department_set", {"code": code})
+        return await self.finish(db, loaded, *before)
+
+    async def set_mode(self, db: AsyncSession, session_id: uuid.UUID, mode: str) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        if mode == "voice":
+            await self.require_scope(db, session_id, consent.VOICE)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(db, loaded, "mode_set", {"mode": mode})
+        return await self.finish(db, loaded, *before)
+
+    async def narrative(
+        self, db: AsyncSession, session_id: uuid.UUID, text: str, source: str, stt_run_id: str | None
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        if source == "voice":
+            await self.require_scope(db, session_id, consent.VOICE)
+        self.require_screen(loaded, "narrative")
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        ref = await self.s.vault.put_text(db, session_id, "narrative", text)
+        await self.append(
+            db, loaded, "narrative_submitted", {"text_ref": ref, "source": source, "stt_run_id": stt_run_id}
+        )
+        facts: list[dict[str, Any]] = []
+        yellow: list[str] = []
+        run_id: str | None = None
+        skipped: str | None = None
+        dept = department_code(loaded.state) or ""
+        catalogue_ids = eligible_ids(loaded.state)
+        if not await self.ai_allowed(db, session_id, "extraction"):
+            skipped = "no_ai_consent"
+        else:
+            safe_text = anonymise(text, await self.known_identifiers(db, loaded))
+            res = await self.s.inference.extract(
+                session_id, safe_text, dept, [{"item_id": i} for i in catalogue_ids]
+            )
+            run_id = str(res.run_id)
+            if not res.ok:
+                skipped = "lane_unavailable"
+                await self.medlog_lane(db, loaded, res, False, None)
+            else:
+                facts, yellow, valid = await self._accept_facts(
+                    db, session_id, res.body or {}, catalogue_ids, ref, run_id
+                )
+                await self.medlog_lane(
+                    db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+                )
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": run_id,
+                "facts": facts,
+                "yellow_review_candidates": yellow,
+                "skipped": skipped,
+            },
+        )
+        if skipped is None:
+            await self._plan(db, loaded, dept)
+        return await self.finish(db, loaded, *before)
+
+    async def _accept_facts(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        body: dict[str, Any],
+        catalogue: list[str],
+        source_ref: str,
+        run_id: str,
+    ) -> tuple[list[dict[str, Any]], list[str], bool]:
+        allowed = set(catalogue)
+        raw = body.get("facts")
+        valid = isinstance(raw, list)
+        facts: list[dict[str, Any]] = []
+        for f in raw if isinstance(raw, list) else []:
+            if not isinstance(f, dict) or f.get("item_id") not in allowed:
+                valid = False
+                continue
+            spans = [
+                {"start": int(s["start"]), "end": int(s["end"])}
+                for s in f.get("spans") or []
+                if isinstance(s, dict) and isinstance(s.get("start"), int) and isinstance(s.get("end"), int)
+            ]
+            display = {"label_tr": str(f.get("label_tr") or ""), "value_tr": str(f.get("value_tr") or "")}
+            display_ref = text_ref(await self.s.vault.put(db, session_id, "fact_display", display))
+            value = f.get("value") if isinstance(f.get("value"), dict) else {}
+            facts.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": f["item_id"],
+                    "value": value,
+                    "spans": spans,
+                    "source_text_ref": source_ref,
+                    "display_ref": display_ref,
+                    "run_id": run_id,
+                }
+            )
+        yellow_raw = body.get("yellow_review_candidates") or []
+        yellow = [y for y in yellow_raw if isinstance(y, str) and y in allowed]
+        return facts, yellow, valid
+
+    async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
+        if not await self.ai_allowed(db, loaded.session_id, "planner"):
+            return
+        context = {"department": dept, "eligible": eligible_ids(loaded.state)}
+        res = await self.s.inference.plan(loaded.session_id, dept, context)
+        add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
+        if not res.ok:
+            await self.medlog_lane(db, loaded, res, False, None)
+            return
+        merged = self.s.engine.merge_plan(loaded.state, add)
+        accepted = [a for a in (merged if isinstance(merged, list | tuple) else add) if isinstance(a, str)]
+        accepted = [a for a in accepted if a in add]
+        await self.medlog_lane(
+            db, loaded, res, len(accepted) == len(add), "items:" + ",".join(sorted(accepted))
+        )
+        if len(accepted) != len(add):
+            await self.medlog_judge(
+                db, loaded, res.run_id, "planner", "partial", f"accepted:{len(accepted)}/{len(add)}"
+            )
+        if accepted:
+            await self.append(db, loaded, "plan_merged", {"run_id": str(res.run_id), "add_items": accepted})
+
+    async def confirm(
+        self, db: AsyncSession, session_id: uuid.UUID, decisions: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        pending = {f.get("fact_id"): f for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
+        if any(d["fact_id"] not in pending for d in decisions):
+            raise conflict("unknown_fact")
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        for d in decisions:
+            payload: dict[str, Any] = {"fact_id": d["fact_id"], "decision": d["decision"]}
+            if d["decision"] == "edit":
+                payload["value"] = d.get("value") or {}
+            await self.append(db, loaded, "fact_decided", payload)
+            fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
+            if fact_run and d["decision"] in ("reject", "edit"):
+                stage = "contradicted" if d["decision"] == "reject" else "partial"
+                await self.medlog_judge(
+                    db,
+                    loaded,
+                    uuid.UUID(fact_run),
+                    "extraction",
+                    stage,
+                    f"fact:{d['fact_id']}:{d['decision']}",
+                )
+        return await self.finish(db, loaded, *before)
+
+    @staticmethod
+    def _fact_run(loaded: Loaded, fact_id: str) -> str | None:
+        for e in loaded.events:
+            if e.type == "facts_extracted":
+                for f in e.payload.get("facts", []):
+                    if f.get("fact_id") == fact_id:
+                        return e.payload.get("run_id")
+        return None
+
+    async def answer(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        value: Any,
+        mode: str,
+        client_ts: str,
+        skipped: bool,
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        for e in loaded.events:
+            if (
+                e.type == "answer_recorded"
+                and e.payload.get("item_id") == item_id
+                and e.payload.get("client_ts") == client_ts
+            ):
+                return await self.render_state(db, loaded)
+        if mode == "voice":
+            await self.require_scope(db, session_id, consent.VOICE)
+        if loaded.outstanding_question() != item_id:
+            raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+        question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        stored = await self._validate_answer(db, session_id, question, value, skipped)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        try:
+            await self.append(
+                db,
+                loaded,
+                "answer_recorded",
+                {
+                    "item_id": item_id,
+                    "value": stored,
+                    "skipped": skipped,
+                    "mode": mode,
+                    "client_ts": client_ts,
+                },
+            )
+        except eventstore.DuplicateAnswer:
+            raise conflict("duplicate_answer") from None
+        ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
+        return await self.finish(db, loaded, *before)
+
+    async def _validate_answer(
+        self, db: AsyncSession, session_id: uuid.UUID, q: dict[str, Any], value: Any, skipped: bool
+    ) -> Any:
+        kind = q.get("kind")
+        if skipped:
+            if not q.get("allow_skip", False):
+                raise invalid("skip_not_allowed")
+            return None
+        codes = {o.get("code") for o in q.get("options") or [] if isinstance(o, dict)}
+        if q.get("allow_unknown", True):
+            codes |= {"unknown"}
+        if kind == "yes_no":
+            if value not in YES_NO:
+                raise invalid("invalid_answer")
+        elif kind == "single_choice":
+            if value not in codes:
+                raise invalid("invalid_answer")
+        elif kind == "multi_choice":
+            if not isinstance(value, list) or not value or any(v not in codes for v in value):
+                raise invalid("invalid_answer")
+        elif kind in ("number", "scale"):
+            if isinstance(value, bool) or not isinstance(value, int | float) and value != "unknown":
+                raise invalid("invalid_answer")
+        elif kind == "free_text":
+            if not isinstance(value, str) or not value.strip():
+                raise invalid("invalid_answer")
+            return await self.s.vault.put_text(db, session_id, "answer_text", value)
+        return value
+
+    async def finish_early(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "question")
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(db, loaded, "finish_early_requested", {"reason": reason})
+        FINISH_EARLY.inc()
+        return await self.finish(db, loaded, *before)
+
+    # ------------------------------------------------------------------ summary, readback, signature
+
+    async def summary(
+        self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
+    ) -> dict[str, Any]:
+        loaded = loaded or await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        raw = to_plain(self.s.engine.patient_summary(loaded.state)) or {}
+        raw.pop("document_hash", None)
+        base = await self.s.vault.resolve_refs(db, raw)
+        if not base.get("readback_text_tr"):
+            base["readback_text_tr"] = await self._readback_text(db, loaded, base)
+        base.setdefault("sections", [])
+        base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
+        base["document_hash"] = hash_obj(base)
+        return base
+
+    async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
+        key = hash_obj(base)
+        cached = (
+            await db.execute(
+                select(ReadbackText).where(
+                    ReadbackText.session_id == loaded.session_id, ReadbackText.summary_hash == key
+                )
+            )
+        ).scalar_one_or_none()
+        if cached is not None:
+            return str(await self.s.vault.get(db, cached.text_ref))
+        text = deterministic_readback(base)
+        run_id = None
+        if await self.ai_allowed(db, loaded.session_id, "summary"):
+            idents = await self.known_identifiers(db, loaded)
+            safe = anonymise_obj(base, idents)
+            res = await self.s.inference.summarise(loaded.session_id, safe)
+            generated = (res.body or {}).get("readback_text_tr")
+            valid = isinstance(generated, str) and bool(generated.strip())
+            await self.medlog_lane(
+                db, loaded, res, valid, f"sha256:{sha256_hex(generated.encode())}" if valid else None
+            )
+            if valid:
+                text = generated
+                run_id = res.run_id
+        ref = await self.s.vault.put(db, loaded.session_id, "readback_text", text)
+        db.add(ReadbackText(session_id=loaded.session_id, summary_hash=key, text_ref=ref, run_id=run_id))
+        await db.flush()
+        return text
+
+    async def edit_summary(
+        self, db: AsyncSession, session_id: uuid.UUID, item_id: str, value: Any
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        self.require_screen(loaded, "summary")
+        stored = (
+            await self.s.vault.put_text(db, session_id, "summary_edit", value)
+            if isinstance(value, str)
+            else value
+        )
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(db, loaded, "summary_edited", {"item_id": item_id, "value": stored})
+        await self.finish(db, loaded, *before)
+        return await self.summary(db, session_id, loaded)
+
+    async def approve(
+        self, db: AsyncSession, session_id: uuid.UUID, section_ids: list[str] | str, document_hash: str
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "summary")
+        current = await self.summary(db, session_id, loaded)
+        if current["document_hash"] != document_hash:
+            raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(
+            db, loaded, "summary_approved", {"section_ids": section_ids, "document_hash": document_hash}
+        )
+        return await self.finish(db, loaded, *before)
+
+    async def readback(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        audio: bytes,
+        content_type: str,
+        document_hash: str,
+        duration_ms: int,
+        transcript: str | None,
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.VOICE)
+        self.require_screen(loaded, "readback")
+        if len(audio) == 0 or len(audio) > self.s.settings.max_audio_bytes:
+            raise invalid("invalid_audio")
+        if content_type.split(";")[0].strip() not in ("audio/webm", "audio/ogg"):
+            raise SafeError("unsupported_media_type", "Ses kaydı biçimi desteklenmiyor.", status_code=415)
+        summary = await self.summary(db, session_id, loaded)
+        if summary["document_hash"] != document_hash:
+            raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
+        recording_id = uuid7()
+        digest = sha256_hex(audio)
+        key = f"readback/{session_id}/{recording_id}.webm"
+        await self.s.storage.put(key, audio, "audio/webm")
+        match = transcript_match(summary.get("readback_text_tr", ""), transcript or "")
+        db.add(
+            Recording(
+                id=recording_id,
+                session_id=session_id,
+                object_key=key,
+                sha256=digest,
+                document_hash=document_hash,
+                duration_ms=duration_ms,
+                transcript_match=match,
+                created_at=utcnow(),
+            )
+        )
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(
+            db,
+            loaded,
+            "readback_recorded",
+            {
+                "recording_id": str(recording_id),
+                "audio_sha256": digest,
+                "document_hash": document_hash,
+                "duration_ms": duration_ms,
+                "transcript_match": match,
+            },
+        )
+        await self.finish(db, loaded, *before)
+        return {"recording_id": str(recording_id), "transcript_match": match}
+
+    async def sign(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        document_hash: str,
+        attestations: list[str],
+        signature_png_b64: str,
+        signed_at_client: str,
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        if loaded.signed:
+            raise conflict("already_signed")
+        self.require_screen(loaded, "readback", "summary")
+        if not any(e.type == "summary_approved" for e in loaded.events):
+            raise conflict("summary_not_approved")
+        if set(attestations) != REQUIRED_ATTESTATIONS:
+            raise invalid("attestations_required")
+        try:
+            png = base64.b64decode(signature_png_b64, validate=True)
+        except (binascii.Error, ValueError):
+            raise invalid("invalid_signature_image") from None
+        if not png.startswith(PNG_MAGIC) or len(png) > self.s.settings.max_signature_bytes:
+            raise invalid("invalid_signature_image")
+        summary = await self.summary(db, session_id, loaded)
+        if summary["document_hash"] != document_hash:
+            raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
+        readbacks = [
+            e
+            for e in loaded.events
+            if e.type == "readback_recorded" and e.payload.get("document_hash") == document_hash
+        ]
+        doc_id = uuid7()
+        signed_at = utcnow()
+        image_hash = sha256_hex(png)
+        document = {
+            "schema": "onvizit.signed_document.v1",
+            "signed_document_id": str(doc_id),
+            "session_id": str(session_id),
+            "document_hash": document_hash,
+            "summary": summary,
+            "triage": triage_of(loaded.state),
+            "readback_recording_sha256": readbacks[-1].payload["audio_sha256"] if readbacks else None,
+            "readback_mode": "recorded" if readbacks else "attested",
+            "signature_image_sha256": image_hash,
+            "attestations": sorted(attestations),
+            "consents": await consent.ledger_summary(db, session_id),
+            "pack_hash": self.model_version(loaded),
+            "signed_at_client": signed_at_client,
+            "signed_at": iso(signed_at),
+        }
+        message = canonical_json(document)
+        signature, key_id = await self.s.signer.sign(message)
+        image_key = f"signatures/{session_id}/{doc_id}.png"
+        await self.s.storage.put(image_key, png, "image/png")
+        doc_ref = await self.s.vault.put(db, session_id, "signed_document", document)
+        payload_sha = sha256_hex(message)
+        db.add(
+            SignedDocument(
+                id=doc_id,
+                session_id=session_id,
+                document_hash=document_hash,
+                payload_sha256=payload_sha,
+                document_ref=doc_ref,
+                signature=signature,
+                key_id=key_id,
+                signature_image_key=image_key,
+                signed_at=signed_at,
+            )
+        )
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(
+            db,
+            loaded,
+            "signed",
+            {
+                "signed_document_id": str(doc_id),
+                "document_hash": document_hash,
+                "payload_sha256": payload_sha,
+                "key_id": key_id,
+                "signature_image_sha256": image_hash,
+            },
+        )
+        await self.link_outcomes(db, loaded, f"signed:{payload_sha}")
+        await self.finish(db, loaded, *before)
+        SIGNATURES.inc()
+        return {
+            "signed_document_id": str(doc_id),
+            "server_signature": base64.b64encode(signature).decode(),
+            "key_id": key_id,
+        }
+
+    async def link_outcomes(self, db: AsyncSession, loaded: Loaded, outcome_ref: str) -> None:
+        for run_id, stages in (await medlog.runs_for_session(db, loaded.session_id)).items():
+            if "validated" in stages and "outcome_linked" not in stages:
+                first = await self._first_stage(db, run_id)
+                lane = await self._lane_of(db, run_id)
+                await medlog.write(
+                    db,
+                    MedlogEntry(
+                        run_id=run_id,
+                        lane=lane,
+                        stage="outcome_linked",
+                        model_id=first["model_id"],
+                        model_version=first["model_version"],
+                        input_ref=first["input_ref"],
+                        output_ref=outcome_ref,
+                        session_id=loaded.session_id,
+                    ),
+                )
+
+    async def _lane_of(self, db: AsyncSession, run_id: uuid.UUID) -> str:
+        from onvizit_api.models import MedlogRecord
+
+        return (
+            await db.execute(select(MedlogRecord.lane).where(MedlogRecord.run_id == run_id).limit(1))
+        ).scalar_one()
+
+    async def research(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        agree: bool,
+        recording_id: str | None,
+        terms_version: str | None,
+        text_sha256: str | None,
+    ) -> dict[str, Any]:
+        if not self.s.settings.research_available:
+            raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        if not loaded.signed:
+            raise conflict("not_signed")
+        if any(e.type == "research_consented" for e in loaded.events):
+            raise conflict("research_already_answered")
+        code: str | None = None
+        if agree:
+            if not text_sha256 or not _HEX64.match(text_sha256):
+                raise invalid("consent_text_hash_required")
+            code = consent.new_withdrawal_code()
+            await consent.record(
+                db,
+                session_id,
+                consent.RESEARCH,
+                "granted",
+                actor="patient",
+                terms_version=terms_version,
+                text_sha256=text_sha256,
+                withdrawal_code=code,
+            )
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.append(
+            db,
+            loaded,
+            "research_consented",
+            {
+                "consent": agree,
+                "recording_id": recording_id if agree else None,
+                "ethics_approval_ref": self.s.settings.ethics_approval_ref,
+            },
+        )
+        await self.finish(db, loaded, *before)
+        return {"withdrawal_code": code}
+
+    async def done(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
+        loaded = await self.load(db, session_id)
+        if not loaded.closed:
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await self.append(db, loaded, "session_closed", {"reason": "done"})
+            await self.finish(db, loaded, *before)
+        return {"visit_time": None, "location_tr": None}
+
+
+def deterministic_readback(summary: dict[str, Any]) -> str:
+    """Patient-view paragraph from answered items only (used when the summary lane is unavailable)."""
+    parts: list[str] = []
+    for section in summary.get("sections") or []:
+        for item in section.get("items") or []:
+            if item.get("status") == "answered" and item.get("label_tr") and item.get("value_tr"):
+                parts.append(f"{item['label_tr']}: {item['value_tr']}.")
+    return " ".join(parts)
+
+
+def anonymise_obj(obj: Any, idents: list[str]) -> Any:
+    if isinstance(obj, str):
+        return anonymise(obj, idents)
+    if isinstance(obj, dict):
+        return {k: anonymise_obj(v, idents) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [anonymise_obj(v, idents) for v in obj]
+    return obj
+
+
+_WORD = re.compile(r"[\wçğıöşüÇĞİÖŞÜ]+")
+
+
+def transcript_match(expected: str, heard: str) -> float:
+    """Token recall of the read-back text in the STT transcript (0.0 when no transcript is supplied)."""
+    want = [w.casefold() for w in _WORD.findall(expected)]
+    got = {w.casefold() for w in _WORD.findall(heard)}
+    if not want or not got:
+        return 0.0
+    return round(sum(1 for w in want if w in got) / len(want), 4)

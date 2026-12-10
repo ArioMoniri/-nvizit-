@@ -2,33 +2,33 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
-from typing import Any
 
 import yaml
+
+_METRIC = re.compile(r"\bonvizit_[a-z0-9_]+")
 
 
 @dataclass(frozen=True)
 class Catalogue:
     version: int
     targets: dict[str, float]
-    slos: list[dict[str, Any]]
-    queries: dict[str, dict[str, Any]]
+    focal_slo: str
+    queries: dict[str, str]
     logs: dict[str, str]
     traces: dict[str, str]
 
     def expr(self, name: str, **params: str) -> str:
-        text = self.queries[name]["expr"]
+        text = self.queries[name]
         for key, value in params.items():
             text = text.replace("{" + key + "}", value)
         return text
 
     def metric_names(self) -> set[str]:
-        names = {m for q in self.queries.values() for m in q.get("metrics", [])}
-        names |= {m for s in self.slos for m in s.get("metrics", [])}
-        return names
+        return {m for q in self.queries.values() for m in _METRIC.findall(q)}
 
 
 def parse(text: str) -> Catalogue:
@@ -36,8 +36,8 @@ def parse(text: str) -> Catalogue:
     return Catalogue(
         version=int(raw["version"]),
         targets={k: float(v) for k, v in raw.get("targets", {}).items()},
-        slos=list(raw.get("slos", [])),
-        queries=dict(raw.get("queries", {})),
+        focal_slo=str(raw["focal_slo"]),
+        queries={k: v["expr"] for k, v in raw.get("queries", {}).items()},
         logs=dict(raw.get("logs", {})),
         traces=dict(raw.get("traces", {})),
     )

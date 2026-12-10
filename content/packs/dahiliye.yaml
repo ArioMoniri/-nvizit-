@@ -1,0 +1,149 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: dahiliye
+version: "0.1.0"
+department: {code: dahiliye, name_tr: "Dahiliye"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_digestive, title_tr: "Sindirim şikâyetleri", multi_select: true}
+  - {id: g_chronic, title_tr: "Önceki sağlık durumları", multi_select: true}
+modules:
+  - {id: fever, title_tr: "Ateş"}
+  - {id: abdominal, title_tr: "Karın ağrısı"}
+items:
+  - id: blood_vomit_stool
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Kusmukta veya dışkıda kan"
+    text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+  - id: fever_present
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+  - id: fever_max
+    kind: number
+    tier: T1
+    module: fever
+    section: details
+    label_tr: "En yüksek ateş"
+    text_tr: "Ölçtüyseniz ateşiniz en fazla kaç derece oldu?"
+    unit: {code: celsius, text_tr: "derece"}
+    min: 34
+    max: 43
+  - id: fever_days
+    kind: number
+    tier: T1
+    module: fever
+    section: details
+    label_tr: "Ateşin süresi"
+    text_tr: "Ateşiniz kaç gündür var?"
+    unit: {code: gun, text_tr: "gün"}
+    min: 0
+    max: 365
+  - id: abdominal_pain
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Karın ağrısı"
+    text_tr: "Karnınızda ağrı var mı?"
+  - id: abd_sudden_severe
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: abdominal
+    section: warning_signs
+    label_tr: "Ani ve çok şiddetli karın ağrısı"
+    text_tr: "Karın ağrınız aniden başladı ve çok mu şiddetli?"
+  - id: digestive_symptoms
+    kind: multi_choice
+    tier: T2
+    group_id: g_digestive
+    section: details
+    label_tr: "Sindirim şikâyetleri"
+    text_tr: "Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz."
+    options:
+      - {code: nausea, text_tr: "Bulantı"}
+      - {code: vomiting, text_tr: "Kusma"}
+      - {code: diarrhoea, text_tr: "İshal"}
+      - {code: constipation, text_tr: "Kabızlık"}
+      - {code: none, text_tr: "Hiçbiri"}
+  - id: weight_loss
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "İstemeden kilo kaybı"
+    text_tr: "Son aylarda istemeden kilo verdiniz mi?"
+  - id: fatigue
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Halsizlik"
+    text_tr: "Son zamanlarda kendinizi her zamankinden daha yorgun hissediyor musunuz?"
+  - id: urination_change
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "İdrarda değişiklik"
+    text_tr: "İdrara çıkarken yanma veya sık idrara çıkma oluyor mu?"
+  - id: chronic_conditions
+    kind: multi_choice
+    tier: T1
+    group_id: g_chronic
+    section: history
+    label_tr: "Önceki sağlık durumları"
+    text_tr: "Daha önce size söylenen durumlardan hangileri var? Birden fazla seçebilirsiniz."
+    options:
+      - {code: diabetes, text_tr: "Şeker hastalığı"}
+      - {code: hypertension, text_tr: "Yüksek tansiyon"}
+      - {code: kidney, text_tr: "Böbrek hastalığı"}
+      - {code: liver, text_tr: "Karaciğer hastalığı"}
+      - {code: none, text_tr: "Hiçbiri"}
+triggers:
+  - id: t_fever
+    when: {item: fever_present, eq: "yes"}
+    activate_modules: [fever]
+  - id: t_abdominal
+    when: {item: abdominal_pain, eq: "yes"}
+    activate_modules: [abdominal]
+precedence:
+  - {before: fever_max, after: fever_days}
+clarify_templates:
+  - item_id: blood_vomit_stool
+    text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"
+red_rules:
+  - id: r_blood_vomit_stool
+    when: {item: blood_vomit_stool, eq: "yes"}
+    script_id: s_red_internal
+  - id: r_abd_sudden_severe
+    when: {item: abd_sudden_severe, eq: "yes"}
+    script_id: s_red_internal
+yellow_rules:
+  - id: y_high_fever
+    when: {item: fever_max, gte: {value: 39, signoff: "TODO: requires clinical sign-off"}}
+  - id: y_long_fever
+    when: {item: fever_days, gte: {value: 3, signoff: "TODO: requires clinical sign-off"}}
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: blood_vomit_stool, eq: "unknown"}
+        - {item: abd_sudden_severe, eq: "unknown"}
+red_scripts:
+  - id: s_red_internal
+    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."

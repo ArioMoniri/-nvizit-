@@ -1,0 +1,227 @@
+"use client";
+import { CompareTable, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
+import { ForecastBand, Sparkline } from "@onvizit/ui/charts";
+import { fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
+import { DataCard } from "@/components/DataCard";
+import { Screen } from "@/components/Screen";
+import { useRange } from "@/components/useRange";
+import { actualPoints, values } from "@/lib/charts";
+import { laneLabel } from "@/lib/labels";
+import { metaLine } from "@/lib/meta";
+import { sloSentence } from "@/lib/sentence";
+import { MONITOR_BADGE } from "@/lib/status";
+import type { Slo } from "@/lib/types";
+import { useOps } from "@/lib/useOps";
+
+const pct = (v: number | null, digits = 1) => (v === null ? "—" : fmtPercent(v, { digits }));
+const num = (v: number | null, digits = 1) => (v === null ? "—" : fmtNumber(v, { digits }));
+
+export function CapacityScreen() {
+  const [range, setRange] = useRange();
+  const slo = useOps<Slo>("slo", { range });
+  const d = slo.status === "ready" ? slo.data.data : null;
+  const f = d?.focal ?? null;
+  const current = f && f.burn_rate_1h !== null ? 1 - f.burn_rate_1h * (1 - f.objective) : null;
+
+  return (
+    <Screen
+      title="Kapasite ve SLO"
+      meta={metaLine(slo.status === "ready" ? slo.data.updated_at : null, "Tüm servisler", d ? `${d.slos.length} SLO` : null)}
+      range={{ value: range, onChange: setRange }}
+      source={slo.status === "ready" ? slo.data : null}
+      focal={
+        slo.status === "error"
+          ? { state: "error", error: <InlineError reason={slo.error.message} onRetry={slo.reload} /> }
+          : d
+            ? {
+                state: "ready",
+                sentence: sloSentence(d),
+                kpis: [
+                  { label: "Şimdi", value: pct(current), context: "son 1 saat" },
+                  { label: "Olağan", value: pct(f?.value ?? null), context: "28 günlük pencere" },
+                  { label: "Hedef", value: f ? fmtPercent(f.objective, { digits: 1 }) : "—", context: d.focal_id },
+                ],
+                chart: (
+                  <ForecastBand
+                    ariaLabel="Zamanında önvizit oranı ve kısa vadeli tahmin"
+                    actual={actualPoints(f?.series ?? [])}
+                    forecast={f?.forecast ?? []}
+                    now={slo.data.updated_at}
+                    unit=""
+                    height={220}
+                    empty={{ title: "SLO ölçümü yok", description: `${d.focal_id} SLO kaydı Prometheus'ta oluştuğunda oran ve tahmin burada çizilir.` }}
+                  />
+                ),
+              }
+            : { state: "loading" }
+      }
+      side={
+        <>
+          <KpiCard
+            label="Kalan hata bütçesi"
+            value={pct(f?.error_budget_left ?? null, 0)}
+            context="28 gün"
+            status={f ? <StatusBadge status={MONITOR_BADGE[f.state].status} label={MONITOR_BADGE[f.state].label} size="sm" /> : undefined}
+            href="#slo-tablosu"
+          />
+          <KpiCard label="Yanma hızı" value={num(f?.burn_rate_1h ?? null)} context={`1 sa · 6 sa: ${num(f?.burn_rate_6h ?? null)}`} href="#slo-tablosu" />
+          <KpiCard
+            label="Ses tanıma RTF p95"
+            value={num(d?.stt_rtf.p95 ?? null, 2)}
+            context={d ? `hedef ≤ ${fmtNumber(d.stt_rtf.target_max, { digits: 1 })}` : undefined}
+            trend={d ? values(d.stt_rtf.series) : undefined}
+            trendLabel="Ses tanıma gerçek zaman katsayısı eğilimi"
+            trendRole="teal"
+            href="#stt"
+          />
+          <KpiCard
+            label="Sıralayıcı geri dönüş"
+            value={pct(d?.ranker_fallback.rate ?? null)}
+            context="statik sıraya dönülen kararlar"
+            trend={d ? values(d.ranker_fallback.series) : undefined}
+            trendLabel="Sıralayıcı geri dönüş oranı eğilimi"
+            trendRole="orange"
+            href="#siralayici"
+          />
+        </>
+      }
+    >
+      <DataCard id="slo-tablosu" title="Tüm SLO'lar" meta="28 günlük pencere, yanma hızı 1 sa / 6 sa" state={slo} skeleton="row">
+        {(s) =>
+          s.slos.length ? (
+            <table className="ops-table">
+              <caption className="ops-visually-hidden">SLO listesi</caption>
+              <thead>
+                <tr>
+                  <th scope="col">SLO</th>
+                  <th scope="col" className="num">Hedef</th>
+                  <th scope="col" className="num">Gerçekleşen</th>
+                  <th scope="col" className="num">Kalan bütçe</th>
+                  <th scope="col" className="num">Yanma 1 sa</th>
+                  <th scope="col">Durum</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.slos.map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row">
+                      <code>{r.id}</code>
+                    </th>
+                    <td className="num">{fmtPercent(r.objective, { digits: 1 })}</td>
+                    <td className="num">{pct(r.value, 2)}</td>
+                    <td className="num">{pct(r.error_budget_left, 0)}</td>
+                    <td className="num">{num(r.burn_rate_1h)}</td>
+                    <td>
+                      <StatusBadge status={MONITOR_BADGE[r.state].status} label={MONITOR_BADGE[r.state].label} size="sm" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>Prometheus'ta SLO kaydı yok. SLO kuralları yüklendiğinde burada listelenir.</p>
+          )
+        }
+      </DataCard>
+      <DataCard id="gecikme" title="Hatlara göre model gecikmesi" meta="p95 · sıralayıcı bütçesi 800 ms" state={slo} skeleton="row">
+        {(s) => (
+          <CompareTable
+            caption="Hatlara göre p95 gecikme, milisaniye"
+            meaning="good-down"
+            columns={{ label: "Hat", value: "p95", delta: "Bütçeye göre" }}
+            deltaUnit="ms"
+            rows={s.lanes.flatMap((l) =>
+              l.p95_ms === null
+                ? []
+                : [
+                    {
+                      id: l.lane,
+                      label: laneLabel(l.lane),
+                      value: l.p95_ms,
+                      display: `${fmtNumber(l.p95_ms)} ms`,
+                      delta: l.budget_ms === null ? undefined : l.p95_ms - l.budget_ms,
+                    },
+                  ],
+            )}
+          />
+        )}
+      </DataCard>
+      <div className="ops-row">
+        <DataCard id="stt" title="Ses tanıma gerçek zaman katsayısı" meta="p50 · p95; 1,0 üstü gerçek zamandan yavaş" state={slo}>
+          {(s) => (
+            <>
+              <dl className="ops-kv">
+                <dt>p50</dt>
+                <dd>{num(s.stt_rtf.p50, 2)}</dd>
+                <dt>p95</dt>
+                <dd>{num(s.stt_rtf.p95, 2)}</dd>
+              </dl>
+              {s.stt_rtf.series.length > 1 ? (
+                <Sparkline data={values(s.stt_rtf.series)} ariaLabel="Ses tanıma RTF p95 eğilimi" width={280} height={48} role="teal" />
+              ) : null}
+            </>
+          )}
+        </DataCard>
+        <DataCard id="siralayici" title="Sıralayıcı geri dönüşleri" meta="Nedenlerine göre" state={slo} skeleton="row">
+          {(s) =>
+            s.ranker_fallback.by_reason.length ? (
+              <table className="ops-table">
+                <caption className="ops-visually-hidden">Sıralayıcı geri dönüş nedenleri</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Neden</th>
+                    <th scope="col" className="num">Sayı</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.ranker_fallback.by_reason.map((r) => (
+                    <tr key={r.reason}>
+                      <th scope="row">
+                        <code>{r.reason}</code>
+                      </th>
+                      <td className="num">{fmtNumber(r.count)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p>Bu aralıkta sıralayıcı statik sıraya dönmedi.</p>
+            )
+          }
+        </DataCard>
+      </div>
+      <DataCard title="Yavaş model çağrıları" meta="Tempo · 800 ms üstü izler" state={slo} skeleton="row">
+        {(s) =>
+          s.slow_traces.length ? (
+            <table className="ops-table">
+              <caption className="ops-visually-hidden">800 ms üstü süren izler</caption>
+              <thead>
+                <tr>
+                  <th scope="col">İz</th>
+                  <th scope="col">Servis</th>
+                  <th scope="col" className="num">Süre</th>
+                  <th scope="col">Başlangıç</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.slow_traces.map((t) => (
+                  <tr key={t.trace_id}>
+                    <th scope="row">
+                      <code>{t.trace_id}</code>
+                      <div className="ops-sub">{t.root}</div>
+                    </th>
+                    <td>{t.service ?? "—"}</td>
+                    <td className="num">{t.duration_ms === null ? "—" : `${fmtNumber(t.duration_ms)} ms`}</td>
+                    <td>{t.start ? fmtTime(t.start, { seconds: true }) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>Bu aralıkta 800 ms'yi aşan model çağrısı izi yok.</p>
+          )
+        }
+      </DataCard>
+    </Screen>
+  );
+}

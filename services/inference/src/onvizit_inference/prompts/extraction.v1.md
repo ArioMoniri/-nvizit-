@@ -8,7 +8,7 @@ Kurallar:
    - yes_no: "yes", "no" veya "unknown"
    - single_choice: seçeneklerden birinin kodu
    - multi_choice: seçenek kodlarının virgülle ayrılmış listesi
-   - number: rakamla sayı (ör. "iki gündür" → 2, "otuz sekiz buçuk" → 38.5)
+   - number: rakamla sayı (ör. "iki gündür" → 2, "otuz sekiz buçuk" → 38.5). Maddenin birimi gün ise "hafta" ×7, "ay" ×30 ile güne çevir (ör. "iki haftadır" → 14).
    - scale: 0 ile 10 arasında tam sayı
    - free_text: hastanın ifadesinden kısa bir parça
 5. Metinde açıkça geçmeyen hiçbir şeyi çıkarma, tahmin etme, yorumlama. Emin değilsen o maddeyi hiç yazma.

@@ -98,11 +98,21 @@ def test_auditor_cannot_write(client, auth):
 
 
 def test_put_model_validates_and_requires_operator(client, auth, upstreams):
-    body = {"provider": "vllm", "endpoint": "http://llm-gpu:8000/v1", "model": "qwen2.5-7b", "timeout_ms": 700,
-            "enabled": True}
-    assert client.put("/ops/v1/models/ranker", json=body, headers=auth(roles=("content_reviewer",))).status_code == 403
+    body = {
+        "provider": "vllm",
+        "endpoint": "http://llm-gpu:8000/v1",
+        "model": "qwen2.5-7b",
+        "timeout_ms": 700,
+        "enabled": True,
+    }
+    assert (
+        client.put("/ops/v1/models/ranker", json=body, headers=auth(roles=("content_reviewer",))).status_code
+        == 403
+    )
     assert client.put("/ops/v1/models/unknown", json=body, headers=auth()).status_code == 422
-    assert client.put("/ops/v1/models/ranker", json={**body, "timeout_ms": 1}, headers=auth()).status_code == 422
+    assert (
+        client.put("/ops/v1/models/ranker", json={**body, "timeout_ms": 1}, headers=auth()).status_code == 422
+    )
     r = client.put("/ops/v1/models/ranker", json=body, headers=auth())
     assert r.status_code == 202
     assert b'"model.update"' in upstreams.actions.calls.last.request.content
@@ -125,7 +135,10 @@ def test_gpu_refused_when_audit_fails(client, auth, upstreams):
 
 def test_inference_error_passthrough(client, auth, upstreams):
     upstreams.router.post(f"{INFERENCE}/internal/gpu/warm").mock(
-        return_value=httpx.Response(409, json={"error": {"code": "already_running", "message_tr": "GPU zaten açık."}}))
+        return_value=httpx.Response(
+            409, json={"error": {"code": "already_running", "message_tr": "GPU zaten açık."}}
+        )
+    )
     r = client.post("/ops/v1/gpu/warm", headers=auth())
     assert r.status_code == 409 and r.json()["error"]["message_tr"] == "GPU zaten açık."
 
@@ -137,11 +150,14 @@ def test_approve_forwards_approver_token(client, upstreams, make_token):
     assert upstreams.approve.calls.last.request.headers["authorization"] == f"Bearer {tok}"
 
 
-@pytest.mark.parametrize("kw,code", [
-    ({"sub": "u-ops-1"}, "same_person"),
-    ({"authenticator": "cred-A"}, "same_authenticator"),
-    ({"authenticator": None}, "authenticator_unknown"),
-])
+@pytest.mark.parametrize(
+    "kw,code",
+    [
+        ({"sub": "u-ops-1"}, "same_person"),
+        ({"authenticator": "cred-A"}, "same_authenticator"),
+        ({"authenticator": None}, "authenticator_unknown"),
+    ],
+)
 def test_approve_four_eyes_rules(client, auth, kw, code):
     r = client.post("/ops/v1/actions/act-0193-1/approve", headers=auth(**kw))
     assert r.status_code == 403 and r.json()["error"]["code"] == code
@@ -164,14 +180,19 @@ def test_upstream_down_gives_retryable_error(client, auth, upstreams):
     upstreams.router.get(f"{PROM}/api/v1/query").mock(side_effect=httpx.ConnectError("down"))
     r = client.get("/ops/v1/overview", headers=auth())
     assert r.status_code == 502
-    assert r.json()["error"] == {"code": "prometheus_unreachable", "message_tr": "prometheus kaynağına ulaşılamadı.",
-                                 "retryable": True}
+    assert r.json()["error"] == {
+        "code": "prometheus_unreachable",
+        "message_tr": "prometheus kaynağına ulaşılamadı.",
+        "retryable": True,
+    }
 
 
 def test_prometheus_error_status(client, auth, upstreams):
     from doubles import PROM
 
-    upstreams.router.get(f"{PROM}/api/v1/rules").mock(return_value=httpx.Response(200, json={"status": "error"}))
+    upstreams.router.get(f"{PROM}/api/v1/rules").mock(
+        return_value=httpx.Response(200, json={"status": "error"})
+    )
     assert client.get("/ops/v1/monitors", headers=auth()).json()["error"]["code"] == "prometheus_query_failed"
     upstreams.router.get(f"{PROM}/api/v1/rules").mock(return_value=httpx.Response(500))
     assert client.get("/ops/v1/monitors", headers=auth()).json()["error"]["code"] == "prometheus_http_500"

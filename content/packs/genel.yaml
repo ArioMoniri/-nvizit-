@@ -1,0 +1,74 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: genel
+version: "0.1.0"
+department: {code: genel, name_tr: "Genel"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
+items:
+  - id: self_harm_thoughts
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Kendine zarar verme düşüncesi"
+    text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi veya yaşamınıza son vermeyi düşündüğünüz oldu mu?"
+    help_tr: "Yanıtınız yalnızca sizinle ilgilenecek sağlık ekibiyle paylaşılır. İsterseniz bu soruyu görevliyle de konuşabilirsiniz."
+  - id: fever
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Ateşiniz var mı veya son günlerde ateşiniz oldu mu?"
+  - id: general_symptoms
+    kind: multi_choice
+    tier: T2
+    group_id: g_general_symptoms
+    section: details
+    label_tr: "Genel şikâyetler"
+    text_tr: "Bunlardan hangileri sizde var? Birden fazla seçebilirsiniz."
+    options:
+      - {code: fatigue, text_tr: "Halsizlik"}
+      - {code: weight_change, text_tr: "İstemeden kilo değişikliği"}
+      - {code: sleep, text_tr: "Uyku sorunu"}
+      - {code: appetite, text_tr: "İştah değişikliği"}
+      - {code: none, text_tr: "Hiçbiri"}
+  - id: chronic_illness
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Bilinen uzun süreli hastalık"
+    text_tr: "Doktorunuzun size daha önce söylediği uzun süreli bir sağlık sorununuz var mı?"
+  - id: previous_surgery
+    kind: yes_no
+    tier: T2
+    section: history
+    label_tr: "Geçirilmiş ameliyat"
+    text_tr: "Daha önce ameliyat oldunuz mu?"
+clarify_templates:
+  - item_id: self_harm_thoughts
+    text_tr: "Son zamanlarda canınıza kıymayı veya kendinizi incitmeyi düşündünüz mü?"
+red_rules:
+  - id: r_self_harm_thoughts
+    when: {item: self_harm_thoughts, eq: "yes"}
+    script_id: s_red_self_harm
+yellow_rules:
+  - id: y_self_harm_unknown
+    when: {item: self_harm_thoughts, eq: "unknown"}
+red_scripts:
+  - id: s_red_self_harm
+    text_tr: "Bunu bizimle paylaştığınız için teşekkür ederiz. Lütfen hemen görevliye haber verin. Size yardımcı olacak biri hemen yanınıza gelecek. Yalnız değilsiniz."

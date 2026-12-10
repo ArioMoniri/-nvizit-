@@ -98,6 +98,9 @@ class GpuController:
             return None
         return f"https://{s.tls_host}/v1", s.api_key
 
+    def model_version(self) -> str | None:
+        return self.state.model_version
+
     def touch(self) -> None:
         """Record LLM traffic (keeps the instance from idling out)."""
         self.state.last_used_at = _iso(self.clock())

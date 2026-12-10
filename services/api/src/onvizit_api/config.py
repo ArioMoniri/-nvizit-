@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     commit: str | None = None
 
     database_url: str = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+    db_pool: Literal["queue", "null"] = "queue"
     packs_dir: str = "content/packs"
 
     inference_url: str = "http://inference:8000"
@@ -42,7 +43,6 @@ class Settings(BaseSettings):
     s3_endpoint_url: str | None = None
 
     oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
-    oidc_clinician_issuer: str = "http://keycloak:8080/realms/clinician"
     oidc_ops_issuer: str = "http://keycloak:8080/realms/ops"
     oidc_audience: str | None = None
     oidc_credential_claim: str = "cred_id"
@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     resume_days: int = 7
     idle_minutes: int = 10
     four_eyes_minutes: int = 15
+    export_grant_minutes: int = 15
     research_enabled: bool = False
     ethics_approval_ref: str | None = None
     max_audio_bytes: int = Field(default=20 * 1024 * 1024)
@@ -69,7 +70,6 @@ class Settings(BaseSettings):
     def issuers(self) -> dict[str, str]:
         return {
             "booth": self.oidc_booth_issuer,
-            "clinician": self.oidc_clinician_issuer,
             "ops": self.oidc_ops_issuer,
         }
 

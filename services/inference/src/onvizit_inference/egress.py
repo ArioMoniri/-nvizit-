@@ -11,7 +11,7 @@ with :meth:`EgressPolicy.check_url` before connecting.
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from urllib.parse import urlsplit
 
 import httpx
@@ -28,7 +28,8 @@ def host_of(url: str) -> str:
 
 
 class EgressPolicy:
-    def __init__(self, static_hosts: Iterable[str]) -> None:
+    def __init__(self, static_hosts: Iterable[str], on_deny: Callable[[], None] | None = None) -> None:
+        self.on_deny = on_deny
         self._static = {h.lower() for h in static_hosts if h}
         self._dynamic: set[str] = set()
         self._lock = threading.Lock()
@@ -66,9 +67,14 @@ class EgressPolicy:
         with self._lock:
             return bool(host) and (host in self._static or host in self._dynamic)
 
+    def denied(self) -> None:
+        if self.on_deny is not None:
+            self.on_deny()
+
     def check_url(self, url: str) -> None:
         host = host_of(url)
         if not self.is_allowed(host):
+            self.denied()
             raise EgressDeniedError(f"egress to host not in allow-list: {host or '<none>'}")
 
     @property
@@ -84,6 +90,7 @@ class EgressGuardTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if not self._policy.is_allowed(request.url.host):
+            self._policy.denied()
             raise EgressDeniedError(f"egress to host not in allow-list: {request.url.host}", request=request)
         return await self._inner.handle_async_request(request)
 

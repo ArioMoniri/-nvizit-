@@ -1,0 +1,11 @@
+[
+  {"item_id": "chest_pain", "label_tr": "Göğüs ağrısı", "kind": "yes_no", "red_flag": true},
+  {"item_id": "chest_pain_duration_days", "label_tr": "Göğüs ağrısının süresi", "kind": "number", "unit": {"code": "day", "text_tr": "gün"}},
+  {"item_id": "dyspnea", "label_tr": "Nefes darlığı", "kind": "yes_no", "red_flag": true},
+  {"item_id": "pain_severity", "label_tr": "Ağrının şiddeti", "kind": "scale"},
+  {"item_id": "pain_character", "label_tr": "Ağrının niteliği", "kind": "single_choice",
+   "options": [{"code": "pressing", "text_tr": "Baskı şeklinde"}, {"code": "stabbing", "text_tr": "Batma şeklinde"}, {"code": "burning", "text_tr": "Yanma şeklinde"}]},
+  {"item_id": "risk_factors", "label_tr": "Risk etkenleri", "kind": "multi_choice",
+   "options": [{"code": "smoking", "text_tr": "Sigara"}, {"code": "diabetes", "text_tr": "Şeker hastalığı"}, {"code": "hypertension", "text_tr": "Yüksek tansiyon"}]},
+  {"item_id": "other_complaints", "label_tr": "Diğer şikâyetler", "kind": "free_text"}
+]

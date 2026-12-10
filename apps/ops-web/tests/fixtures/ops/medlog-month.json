@@ -1,0 +1,60 @@
+{
+ "source": "medlog",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "month",
+  "lanes": [
+   {
+    "lane": "extraction",
+    "calls": 152.0,
+    "schema_valid_rate": 0.9210526315789473,
+    "outcomes": [
+     {
+      "outcome": "ok",
+      "count": 140.0
+     },
+     {
+      "outcome": "rejected",
+      "count": 12.0
+     }
+    ]
+   },
+   {
+    "lane": "ranker",
+    "calls": 923.0,
+    "schema_valid_rate": 0.9978331527627302,
+    "outcomes": [
+     {
+      "outcome": "deadline",
+      "count": 21.0
+     },
+     {
+      "outcome": "ok",
+      "count": 900.0
+     },
+     {
+      "outcome": "rejected",
+      "count": 2.0
+     }
+    ]
+   }
+  ],
+  "patient_confirmations": {
+   "total": 350.0,
+   "rates": {
+    "confirm": 0.8571428571428571,
+    "edit": 0.08571428571428572,
+    "reject": 0.05714285714285714
+   }
+  },
+  "clinician_reviews": {
+   "total": 100.0,
+   "rates": {
+    "accept": 0.8,
+    "edit": 0.15,
+    "reject": 0.05
+   }
+  },
+  "record": null
+ }
+}

@@ -1,0 +1,17 @@
+# Fixed booth phrases that are spoken aloud (pre-rendered by clipbuild). Patient copy: B1, "siz" form,
+# no diagnosis or treatment language. Owned by the inference service; packs carry their own text_tr.
+phrases:
+  - text_tr: "Hoş geldiniz. Muayene öncesi birkaç soru soracağız."
+  - text_tr: "Konuşmak için düğmeye basın ve cevabınızı söyleyin."
+  - text_tr: "Sizi duyamadım. Lütfen tekrar söyler misiniz?"
+  - text_tr: "Söylediklerinizi ekranda görüyorsunuz. Doğruysa onaylayın."
+  - text_tr: "İsterseniz cevabınızı yazarak da verebilirsiniz."
+  - text_tr: "Bu soruyu bilmiyorsanız, Bilmiyorum diyebilirsiniz."
+  - text_tr: "Teşekkür ederiz. Cevaplarınızı kaydettik."
+  - text_tr: "Şimdi verdiğiniz bilgileri birlikte gözden geçireceğiz."
+  - text_tr: "Lütfen bu bilgilerin doğru olup olmadığını kontrol ediniz."
+  - text_tr: "Lütfen özeti sesli olarak okuyun."
+  - text_tr: "Lütfen ekrana imzanızı atın."
+  - text_tr: "İşleminiz tamamlandı. Lütfen bekleme alanına geçiniz."
+  - text_tr: "Yorulduysanız ara verebilir ya da bitirebilirsiniz."
+  - text_tr: "Birkaç önemli soru daha kaldı."

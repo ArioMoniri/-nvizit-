@@ -1,0 +1,118 @@
+/* İzleme merkezi layout. Colours, radii, type and motion come from @onvizit/ui tokens. */
+body {
+  margin: 0;
+  background: var(--c-canvas);
+  color: var(--c-text);
+  font-family: var(--font-sans);
+}
+
+.ops-skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-text);
+}
+.ops-skip:focus { left: 16px; }
+
+.ops-nav {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 1360px;
+  margin: 12px auto 0;
+  padding: 0 24px;
+}
+.ops-nav > nav { flex: 1; min-width: 0; }
+.ops-logout { display: flex; align-items: center; gap: 8px; font: var(--t-meta); color: var(--c-text-2); }
+.ops-logout__who { white-space: nowrap; }
+.ops-logout__btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-hairline);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ops-main {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 8px 24px 48px;
+  outline: none;
+}
+
+.ops-primary.ov-btn--primary { background: var(--c-text); color: var(--c-canvas); }
+.ops-primary.ov-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--c-text) 85%, var(--c-canvas)); }
+
+.ops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+.ops-grid__main, .ops-grid__side { display: grid; gap: 20px; min-width: 0; }
+@media (max-width: 1100px) {
+  .ops-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.ops-row { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ops-row { grid-template-columns: minmax(0, 1fr); } }
+
+.ops-card { min-width: 0; }
+.ops-card table { width: 100%; }
+
+.ops-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ops-table caption { text-align: left; font: var(--t-meta); color: var(--c-text-2); padding-bottom: 8px; }
+.ops-table th, .ops-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--c-hairline); vertical-align: middle; }
+.ops-table thead th { font: var(--t-meta); color: var(--c-text-2); }
+.ops-table td.num, .ops-table th.num { text-align: right; }
+.ops-table code { font-size: 13px; }
+
+.ops-monitor-spark { width: 120px; }
+
+.ops-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ops-kv dt { color: var(--c-text-2); font: var(--t-meta); }
+.ops-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.ops-pipeline { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+
+.ops-diff { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.ops-diff li { border: 1px solid var(--c-hairline); border-radius: var(--r-control); padding: 10px 12px; }
+.ops-diff del { background: var(--c-red-bg); color: var(--c-red-fg); text-decoration: line-through; }
+.ops-diff ins { background: var(--c-green-bg); color: var(--c-green-fg); text-decoration: none; }
+
+.ops-form { display: grid; gap: 14px; }
+.ops-form label { display: grid; gap: 6px; font: var(--t-meta); color: var(--c-text-2); }
+.ops-form input, .ops-form select {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--c-hairline);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: var(--t-body);
+}
+.ops-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.ops-countdown { font-variant-numeric: tabular-nums; }
+
+.ops-page-footer { margin-top: 24px; }
+
+.ops-login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.ops-login__card { max-width: 480px; width: 100%; display: grid; gap: 16px; }
+.ops-login__meta { font: var(--t-meta); color: var(--c-text-2); margin: 0; }
+.ops-login__title { font: var(--t-title); letter-spacing: -0.02em; margin: 0; }
+.ops-login__text { margin: 0; color: var(--c-text-2); }
+.ops-login__btn { text-decoration: none; justify-self: start; }
+
+.ops-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ops-sub { font: var(--t-meta); color: var(--c-text-2); margin-top: 2px; }

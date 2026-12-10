@@ -34,7 +34,9 @@ def _do_run(connection: Connection) -> None:
 
 
 async def run_online() -> None:
-    engine = async_engine_from_config(config.get_section(config.config_ini_section, {}), poolclass=pool.NullPool)
+    engine = async_engine_from_config(
+        config.get_section(config.config_ini_section, {}), poolclass=pool.NullPool
+    )
     async with engine.connect() as connection:
         await connection.run_sync(_do_run)
     await engine.dispose()

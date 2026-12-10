@@ -3,7 +3,7 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from "rea
 import { Icon } from "../internal/icons";
 import { cx } from "../internal/cx";
 
-export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
+export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size"> & {
   label: ReactNode;
   description?: ReactNode;
   size?: "md" | "lg";

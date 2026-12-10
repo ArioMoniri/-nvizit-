@@ -1,0 +1,143 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: noroloji
+version: "0.1.0"
+department: {code: noroloji, name_tr: "Nöroloji"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
+  RED: "Lütfen hemen görevliye haber verin."
+groups:
+  - {id: g_headache_features, title_tr: "Baş ağrısının özellikleri", multi_select: true}
+modules:
+  - {id: headache, title_tr: "Baş ağrısı"}
+items:
+  - id: sudden_one_side_weakness
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Tek tarafta ani güçsüzlük veya uyuşma"
+    text_tr: "Yüzünüzde, kolunuzda veya bacağınızda tek tarafta aniden güçsüzlük ya da uyuşma oldu mu?"
+  - id: sudden_speech_difficulty
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Ani konuşma güçlüğü"
+    text_tr: "Aniden konuşmakta veya size söyleneni anlamakta zorlandınız mı?"
+  - id: headache_present
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Baş ağrısı"
+    text_tr: "Başınız ağrıyor mu?"
+  - id: worst_headache
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: headache
+    section: warning_signs
+    label_tr: "Hayatının en şiddetli, ani baş ağrısı"
+    text_tr: "Bu baş ağrısı aniden mi başladı ve hayatınızda yaşadığınız en şiddetli baş ağrısı mı?"
+  - id: headache_frequency
+    kind: single_choice
+    tier: T1
+    module: headache
+    section: details
+    label_tr: "Baş ağrısının sıklığı"
+    text_tr: "Baş ağrınız ne sıklıkla oluyor?"
+    options:
+      - {code: first_time, text_tr: "İlk kez oluyor"}
+      - {code: monthly, text_tr: "Ayda birkaç kez"}
+      - {code: weekly, text_tr: "Haftada birkaç kez"}
+      - {code: daily, text_tr: "Her gün"}
+  - id: vision_change
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Görme değişikliği"
+    text_tr: "Görmenizde yeni bir bulanıklık, çift görme veya kayıp oldu mu?"
+  - id: seizure
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Nöbet"
+    text_tr: "Yakın zamanda kasılma nöbeti geçirdiniz mi?"
+  - id: dizziness
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Baş dönmesi"
+    text_tr: "Başınız dönüyor mu veya dengenizi kaybettiğiniz oluyor mu?"
+  - id: headache_features
+    kind: multi_choice
+    tier: T2
+    module: headache
+    group_id: g_headache_features
+    section: details
+    label_tr: "Baş ağrısının özellikleri"
+    text_tr: "Baş ağrınızla ilgili hangileri doğru? Birden fazla seçebilirsiniz."
+    options:
+      - {code: throbbing, text_tr: "Zonklayarak ağrıyor"}
+      - {code: light, text_tr: "Işık beni rahatsız ediyor"}
+      - {code: nausea, text_tr: "Midem bulanıyor"}
+      - {code: none, text_tr: "Hiçbiri"}
+  - id: numbness_tingling
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Karıncalanma"
+    text_tr: "Ellerinizde veya ayaklarınızda sık sık karıncalanma oluyor mu?"
+  - id: memory_change
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Unutkanlık"
+    text_tr: "Son zamanlarda unutkanlığınız arttı mı?"
+triggers:
+  - id: t_headache
+    when: {item: headache_present, eq: "yes"}
+    activate_modules: [headache]
+precedence:
+  - {before: worst_headache, after: headache_frequency}
+  - {before: headache_frequency, after: headache_features}
+clarify_templates:
+  - item_id: sudden_one_side_weakness
+    text_tr: "Vücudunuzun bir tarafında, örneğin bir kolunuzda, birden güç kaybı veya his kaybı oldu mu?"
+  - item_id: worst_headache
+    text_tr: "Bu baş ağrısı birden başlayan ve şimdiye kadarki en kötü baş ağrınız mı?"
+red_rules:
+  - id: r_sudden_weakness
+    when: {item: sudden_one_side_weakness, eq: "yes"}
+    script_id: s_red_neuro
+  - id: r_speech_difficulty
+    when: {item: sudden_speech_difficulty, eq: "yes"}
+    script_id: s_red_neuro
+  - id: r_worst_headache
+    when: {item: worst_headache, eq: "yes"}
+    script_id: s_red_neuro
+yellow_rules:
+  - id: y_seizure
+    when: {item: seizure, eq: "yes"}
+  - id: y_vision_change
+    when: {item: vision_change, eq: "yes"}
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: sudden_one_side_weakness, eq: "unknown"}
+        - {item: sudden_speech_difficulty, eq: "unknown"}
+        - {item: worst_headache, eq: "unknown"}
+red_scripts:
+  - id: s_red_neuro
+    text_tr: "Lütfen hemen görevliye haber verin. Görevli size hemen yardımcı olacak. Bu sırada oturarak bekleyin."

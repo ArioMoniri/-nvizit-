@@ -154,13 +154,15 @@ def _check_predicate(pack_id: str, owner: str, pred: Predicate, items: Mapping[s
             if item.kind not in _NUMERIC_KINDS:
                 raise PackCompileError(f"{pack_id}: {owner} uses a numeric comparison on '{item.id}'")
             continue
+        values = {"eq": [p.eq], "ne": [p.ne], "in_": p.in_, "contains": [p.contains]}[op] or []
+        if op != "contains" and values and all(v == "unknown" for v in values):
+            continue
         if op == "contains":
             if item.kind != "multi_choice":
                 raise PackCompileError(f"{pack_id}: {owner} uses contains on non multi_choice '{item.id}'")
         elif item.kind not in {"yes_no", "single_choice"}:
             raise PackCompileError(f"{pack_id}: {owner} compares '{item.id}' of kind {item.kind} by value")
         allowed = _YES_NO_VALUES if item.kind == "yes_no" else {o.code for o in item.options} | {"unknown"}
-        values = {"eq": [p.eq], "ne": [p.ne], "in_": p.in_, "contains": [p.contains]}[op] or []
         bad = [v for v in values if v not in allowed]
         if bad:
             raise PackCompileError(f"{pack_id}: {owner} uses unknown value(s) {bad} for '{item.id}'")

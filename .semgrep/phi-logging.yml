@@ -1,0 +1,82 @@
+# PHI/PII must never reach logs, spans, metric labels or error reports (docs/contracts/repo-layout.md).
+# Ids only. These rules run in CI together with p/ci, p/python and p/typescript.
+rules:
+  - id: onvizit-python-log-phi-field
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Patient identifier or free text ($FIELD) passed to a logger. Log ids only (session_id, run_id,
+      item_id); onvizit_obs redacts as a second line of defence, not the first.
+    patterns:
+      - pattern-either:
+          - pattern: $LOG.$METHOD(..., $FIELD=$V, ...)
+          - pattern: '$LOG.$METHOD(..., extra={..., "$FIELD": $V, ...}, ...)'
+          - pattern: $LOG.$METHOD(..., $X.$FIELD, ...)
+          - pattern: $LOG.$METHOD(..., f"...{$X.$FIELD}...", ...)
+          - pattern: $LOG.$METHOD(..., f"...{$FIELD}...", ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(debug|info|warning|warn|error|exception|critical|log|msg|bind)$
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: (?i)^(first_name|last_name|full_name|patient_name|name|protocol_no|protocol_number|tckn|tc_kimlik|national_id|phone|email|birth_date|dob|address|text|narrative|transcript|answer_text|free_text|value_tr|readback_text_tr|signature_png_b64)$
+
+  - id: onvizit-python-span-phi-attribute
+    languages: [python]
+    severity: ERROR
+    message: Span attribute '$KEY' looks like patient data. Spans carry ids and codes only (see the OTel redaction allow-list).
+    patterns:
+      - pattern-either:
+          - pattern: $SPAN.set_attribute("$KEY", ...)
+          - pattern: '$SPAN.set_attributes({..., "$KEY": $V, ...})'
+          - pattern: '$SPAN.add_event($NAME, {..., "$KEY": $V, ...})'
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(name|protocol|tckn|kimlik|phone|email|birth|address|transcript|narrative|free_text|answer_text)
+
+  - id: onvizit-python-metric-label-phi
+    languages: [python]
+    severity: ERROR
+    message: Metric label '$LABEL' would put patient data or unbounded cardinality into Prometheus.
+    patterns:
+      - pattern: $M.labels(..., $LABEL=$V, ...)
+      - metavariable-regex:
+          metavariable: $LABEL
+          regex: (?i)^(name|first_name|last_name|protocol_no|session_id|user_id|patient_id|text|email|phone)$
+
+  - id: onvizit-python-print-in-src
+    languages: [python]
+    severity: WARNING
+    message: print() in service code bypasses the redacting logger. Use onvizit_obs logging.
+    pattern: print(...)
+    paths:
+      include: ["services/*/src/**", "packages/*/src/**"]
+      exclude: ["**/__main__.py", "**/scripts/**", "**/cli.py"]
+
+  - id: onvizit-ts-log-phi-field
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Patient identifier or free text ($FIELD) passed to console/logger. Log ids only.
+    patterns:
+      - pattern-either:
+          - pattern: console.$METHOD(..., $X.$FIELD, ...)
+          - pattern: 'console.$METHOD(..., {..., $FIELD: $V, ...}, ...)'
+          - pattern: $LOGGER.$METHOD(..., $X.$FIELD, ...)
+          - pattern: '$LOGGER.$METHOD(..., {..., $FIELD: $V, ...}, ...)'
+          - pattern: console.$METHOD(..., `...${$X.$FIELD}...`, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(log|debug|info|warn|error|trace)$
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: (?i)^(first_name|last_name|firstName|lastName|fullName|patientName|protocol_no|protocolNo|tckn|nationalId|phone|email|birthDate|address|text|narrative|transcript|value_tr|readback_text_tr|signature_png_b64|signaturePng)$
+
+  - id: onvizit-ts-error-report-phi
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Error reports (GlitchTip/Sentry) must not carry request bodies or patient fields.
+    patterns:
+      - pattern-either:
+          - pattern: Sentry.setContext($K, $BODY)
+          - pattern: 'Sentry.captureException($E, {..., extra: $BODY, ...})'
+          - pattern: Sentry.setUser($U)

@@ -5,10 +5,13 @@ from __future__ import annotations
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 
-def make_engine(url: str) -> AsyncEngine:
+def make_engine(url: str, pool: str = "queue") -> AsyncEngine:
+    if pool == "null":
+        return create_async_engine(url, poolclass=NullPool)
     return create_async_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=10)
 
 

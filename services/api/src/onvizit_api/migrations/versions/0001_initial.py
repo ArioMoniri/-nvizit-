@@ -12,8 +12,17 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-APPEND_ONLY = ("events", "consent_ledger", "medlog", "audit_log", "pii_vault", "signed_documents",
-               "clinician_reviews", "pack_promotions", "recordings")
+APPEND_ONLY = (
+    "events",
+    "consent_ledger",
+    "medlog",
+    "audit_log",
+    "pii_vault",
+    "signed_documents",
+    "export_grants",
+    "pack_promotions",
+    "recordings",
+)
 
 DDL = """
 CREATE TABLE events (
@@ -72,9 +81,11 @@ CREATE INDEX ix_vault_session ON pii_vault (session_id);
 CREATE TABLE consent_ledger (
     id bigserial PRIMARY KEY,
     session_id uuid NOT NULL,
-    scope varchar(32) NOT NULL CHECK (scope IN ('care', 'voice_recording', 'research')),
+    scope varchar(40) NOT NULL CHECK (scope IN
+        ('health_data_processing', 'ai_processing_cross_border', 'voice_recording', 'research')),
     action varchar(16) NOT NULL CHECK (action IN ('granted', 'withdrawn')),
     terms_version varchar(64),
+    text_sha256 char(64),
     actor varchar(128) NOT NULL,
     withdrawal_code_hash char(64),
     at timestamptz NOT NULL
@@ -160,15 +171,16 @@ CREATE TABLE readback_texts (
     PRIMARY KEY (session_id, summary_hash)
 );
 
-CREATE TABLE clinician_reviews (
+CREATE TABLE export_grants (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL,
-    reviewer_sub varchar(128) NOT NULL,
-    action varchar(16) NOT NULL CHECK (action IN ('accept', 'edit', 'reject')),
-    item_id varchar(128),
-    value_ref uuid,
-    created_at timestamptz NOT NULL
+    grantee_sub varchar(128) NOT NULL,
+    basis varchar(16) NOT NULL CHECK (basis IN ('four_eyes', 'break_glass')),
+    action_id uuid,
+    granted_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL
 );
+CREATE INDEX ix_export_grants_lookup ON export_grants (session_id, grantee_sub, expires_at);
 
 CREATE TABLE model_registry (
     lane varchar(32) PRIMARY KEY,
@@ -201,7 +213,9 @@ CREATE TABLE pack_promotions (
     action_id uuid NOT NULL,
     promoted_at timestamptz NOT NULL
 );
+"""
 
+FORBID_FUNCTION = """
 CREATE FUNCTION onvizit_forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'append-only table %: % is forbidden', TG_TABLE_NAME, TG_OP
@@ -212,7 +226,10 @@ $$;
 
 
 def upgrade() -> None:
-    op.execute(DDL)
+    for statement in DDL.split(";\n"):
+        if statement.strip():
+            op.execute(statement)
+    op.execute(FORBID_FUNCTION)
     for table in APPEND_ONLY:
         op.execute(
             f"CREATE TRIGGER {table}_append_only BEFORE UPDATE OR DELETE ON {table} "
@@ -226,9 +243,20 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     tables = (
-        "pack_promotions", "pending_actions", "model_registry", "clinician_reviews", "readback_texts",
-        "signed_documents", "recordings", "booth_cookies", "audit_log", "medlog", "consent_ledger",
-        "pii_vault", "session_projection", "events",
+        "pack_promotions",
+        "pending_actions",
+        "model_registry",
+        "export_grants",
+        "readback_texts",
+        "signed_documents",
+        "recordings",
+        "booth_cookies",
+        "audit_log",
+        "medlog",
+        "consent_ledger",
+        "pii_vault",
+        "session_projection",
+        "events",
     )
     for table in tables:
         op.execute(f"DROP TABLE IF EXISTS {table} CASCADE")

@@ -21,7 +21,7 @@ export type ChartBaseProps = {
   className?: string;
 };
 
-export type LegendItem = { label: string; role?: string; shape?: "swatch" | "line" | "dash" | "band" | "marker" };
+export type LegendItem = { label: string; role?: string; shape?: "swatch" | "line" | "dash" | "dot" | "band" | "marker"; opacity?: number };
 
 type FrameProps = ChartBaseProps & {
   isEmpty: boolean;
@@ -105,7 +105,7 @@ export function ChartFrame({ ariaLabel, title, height = 240, width, defaultView 
         <ul className="ov-chart__legend" aria-label="Gösterge">
           {legend.map((l) => (
             <li key={l.label} data-role={l.role}>
-              <span className={cx("ov-chart__key", `ov-chart__key--${l.shape ?? "swatch"}`)} aria-hidden="true" />
+              <span className={cx("ov-chart__key", `ov-chart__key--${l.shape ?? "swatch"}`)} style={l.opacity !== undefined ? { opacity: l.opacity } : undefined} aria-hidden="true" />
               {l.label}
             </li>
           ))}

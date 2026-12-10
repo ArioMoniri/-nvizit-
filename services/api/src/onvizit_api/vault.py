@@ -28,7 +28,7 @@ def text_ref(ref: uuid.UUID) -> str:
 def parse_text_ref(value: Any) -> uuid.UUID | None:
     if isinstance(value, str) and value.startswith(TEXT_REF_PREFIX):
         try:
-            return uuid.UUID(value[len(TEXT_REF_PREFIX):])
+            return uuid.UUID(value[len(TEXT_REF_PREFIX) :])
         except ValueError:
             return None
     return None
@@ -44,8 +44,14 @@ class PiiVault:
         sealed = await seal(self.provider, plaintext, _aad(ref, session_id, kind))
         db.add(
             VaultRecord(
-                id=ref, session_id=session_id, kind=kind, ciphertext=sealed.ciphertext, nonce=sealed.nonce,
-                wrapped_key=sealed.wrapped_key, key_id=sealed.key_id, created_at=utcnow(),
+                id=ref,
+                session_id=session_id,
+                kind=kind,
+                ciphertext=sealed.ciphertext,
+                nonce=sealed.nonce,
+                wrapped_key=sealed.wrapped_key,
+                key_id=sealed.key_id,
+                created_at=utcnow(),
             )
         )
         await db.flush()

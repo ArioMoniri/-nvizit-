@@ -14,7 +14,7 @@
        "severity": "page"
       },
       "annotations": {
-       "summary_tr": "Sıralayıcı p95 gecikmesi yüksek",
+       "summary": "Sıralayıcı p95 gecikmesi yüksek",
        "threshold_tr": "p95 > 800 ms, 10 dk"
       },
       "alerts": [
@@ -29,10 +29,10 @@
       "state": "pending",
       "query": "x > 1",
       "labels": {
-       "severity": "warning"
+       "severity": "ticket"
       },
       "annotations": {
-       "summary_tr": "Ses tanıma gerçek zaman katsayısı yüksek",
+       "summary": "Ses tanıma gerçek zaman katsayısı yüksek",
        "threshold_tr": "RTF > 1,0, 15 dk"
       },
       "alerts": []
@@ -46,7 +46,7 @@
        "severity": "page"
       },
       "annotations": {
-       "summary_tr": "KIRMIZI personel uyarısı gecikti",
+       "summary": "KIRMIZI personel uyarısı gecikti",
        "threshold_tr": "> 60 sn"
       },
       "alerts": []

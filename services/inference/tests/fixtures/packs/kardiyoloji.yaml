@@ -1,0 +1,18 @@
+# Authored test fixture (not a real pack, not patient data).
+pack: kardiyoloji
+items:
+  - id: chest_pain
+    text_tr: "Göğsünüzde ağrı var mı?"
+    help_tr: "Baskı, sıkışma veya yanma olabilir."
+  - id: pain_duration
+    text_tr: "Ağrı kaç gündür var?"
+    options:
+      - code: lt1
+        text_tr: "1 günden az"
+      - code: gt1
+        text_tr: "Bir günden fazla"
+red_scripts:
+  - id: red_chest
+    text_tr: "Lütfen hemen görevliye haber verin."
+  - id: duplicate
+    text_tr: "Göğsünüzde ağrı var mı?"

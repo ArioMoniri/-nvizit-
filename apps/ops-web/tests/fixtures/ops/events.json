@@ -1,0 +1,50 @@
+{
+ "source": "loki",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": [
+  {
+   "at": "2026-12-09T11:19:05Z",
+   "event": "intake_completed",
+   "level": "info",
+   "text_tr": "Önvizit tamamlandı",
+   "department": "kardiyoloji",
+   "service": "api",
+   "ref": {
+    "session_id": "0193a1b2-0000-7000-8000-000000000001"
+   }
+  },
+  {
+   "at": "2026-12-09T11:16:05Z",
+   "event": "red_triggered",
+   "level": "alarm",
+   "text_tr": "KIRMIZI tetiklendi",
+   "department": "kardiyoloji",
+   "service": "api",
+   "ref": {
+    "session_id": "0193a1b2-0000-7000-8000-000000000002"
+   }
+  },
+  {
+   "at": "2026-12-09T11:16:05Z",
+   "event": "staff_alerted",
+   "level": "warning",
+   "text_tr": "Personel uyarıldı",
+   "department": "kardiyoloji",
+   "service": "api",
+   "ref": {
+    "session_id": "0193a1b2-0000-7000-8000-000000000002"
+   }
+  },
+  {
+   "at": "2026-12-09T11:11:05Z",
+   "event": "ranker_fallback",
+   "level": "warning",
+   "text_tr": "Sıralayıcı statik sıraya döndü",
+   "department": null,
+   "service": "inference",
+   "ref": {
+    "run_id": "0193a1b2-0000-7000-8000-0000000000aa"
+   }
+  }
+ ]
+}

@@ -253,9 +253,19 @@ def test_predicate_needs_exactly_one_form() -> None:
     raw["red_rules"][0]["when"] = {"item": "cp_rest_20"}
     with pytest.raises(ValidationError, match="exactly one"):
         PackSpec.model_validate(raw)
-    raw["red_rules"][0]["when"] = {"all": [], "item": "cp_rest_20", "eq": "yes"}
+    raw["red_rules"][0]["when"] = {"all": [{"item": "cp_rest_20", "eq": "yes"}], "item": "cp_rest_20", "eq": "yes"}
     with pytest.raises(ValidationError, match="exactly one"):
         PackSpec.model_validate(raw)
     raw["red_rules"][0]["when"] = {"eq": "yes"}
     with pytest.raises(ValidationError, match="item"):
         PackSpec.model_validate(raw)
+
+
+def test_unknown_comparison_allowed_on_any_kind() -> None:
+    raw = load_raw("test_kardiyo")
+    raw["yellow_rules"].append({"id": "y_unknown_days", "when": {"item": "cp_duration_days", "eq": "unknown"}})
+    raw["yellow_rules"].append({"id": "y_unknown_text", "when": {"item": "chief_complaint", "in": ["unknown"]}})
+    build(raw)
+    raw["yellow_rules"].append({"id": "y_bad", "when": {"item": "chief_complaint", "eq": "ağrı"}})
+    with pytest.raises(PackCompileError, match="by value"):
+        build(raw)

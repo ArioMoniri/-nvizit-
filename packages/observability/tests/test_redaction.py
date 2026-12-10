@@ -1,10 +1,5 @@
 import logging
 
-from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
 from onvizit_obs.redaction import (
     REDACTED,
     PiiLogFilter,
@@ -12,6 +7,10 @@ from onvizit_obs.redaction import (
     redact_text,
     sanitize_attributes,
 )
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 
 def test_redact_text_removes_identifiers():
@@ -78,8 +77,12 @@ def test_log_filter_redacts_message_args_and_extras(caplog):
     logger.addFilter(flt)
     try:
         with caplog.at_level(logging.INFO, logger="onvizit.test.redact"):
-            logger.info("patient %s phone %s", "10000000146", "0532 123 45 67",
-                        extra={"session_id": "s-1", "first_name": "Ayşe"})
+            logger.info(
+                "patient %s phone %s",
+                "10000000146",
+                "0532 123 45 67",
+                extra={"session_id": "s-1", "first_name": "Ayşe"},
+            )
     finally:
         logger.removeFilter(flt)
     rec = caplog.records[-1]

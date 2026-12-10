@@ -51,8 +51,16 @@ async def write(
     ).scalar_one_or_none()
     prev = last.hash if last else GENESIS_HASH
     row = AuditRecord(
-        stream=stream, actor_sub=actor_sub, actor_realm=actor_realm, action=action, target_type=target_type,
-        target_id=target_id, details=details or {}, at=utcnow(), prev_hash=prev, hash="",
+        stream=stream,
+        actor_sub=actor_sub,
+        actor_realm=actor_realm,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        details=details or {},
+        at=utcnow(),
+        prev_hash=prev,
+        hash="",
     )
     row.hash = chain_hash(prev, record_body(row))
     db.add(row)
@@ -64,7 +72,9 @@ async def write(
 async def verify(db: AsyncSession, stream: str) -> ChainReport:
     prev = GENESIS_HASH
     n = 0
-    rows = (await db.execute(select(AuditRecord).where(AuditRecord.stream == stream).order_by(AuditRecord.id))).scalars()
+    rows = (
+        await db.execute(select(AuditRecord).where(AuditRecord.stream == stream).order_by(AuditRecord.id))
+    ).scalars()
     for r in rows:
         if r.prev_hash != prev or r.hash != chain_hash(prev, record_body(r)):
             return ChainReport(False, n, str(r.id))

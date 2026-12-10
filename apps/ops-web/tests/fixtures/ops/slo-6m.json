@@ -1,0 +1,284 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "6m",
+  "focal": {
+   "id": "api/intake-on-time",
+   "service": "api",
+   "slo": "intake-on-time",
+   "objective": 0.995,
+   "value": 0.994,
+   "error_budget_left": -0.2,
+   "burn_rate_1h": 3.9999999999999964,
+   "burn_rate_6h": 1.9999999999999982,
+   "state": "alarm",
+   "series": [
+    {
+     "t": "2026-12-08T22:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-08T23:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T00:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T01:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T02:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T03:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T04:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T05:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T06:00:00Z",
+     "value": 1.0
+    },
+    {
+     "t": "2026-12-09T07:00:00Z",
+     "value": 0.99
+    },
+    {
+     "t": "2026-12-09T08:00:00Z",
+     "value": 0.995
+    },
+    {
+     "t": "2026-12-09T09:00:00Z",
+     "value": 0.98
+    },
+    {
+     "t": "2026-12-09T10:00:00Z",
+     "value": 0.99
+    },
+    {
+     "t": "2026-12-09T11:00:00Z",
+     "value": 0.97
+    }
+   ],
+   "forecast": [
+    {
+     "t": "2026-12-10T11:00:00Z",
+     "value": 0.9433626373626112,
+     "lower": 0.9151996239188364,
+     "upper": 0.971525650806386
+    },
+    {
+     "t": "2026-12-11T11:00:00Z",
+     "value": 0.9030109890110225,
+     "lower": 0.8564129103413574,
+     "upper": 0.9496090676806876
+    },
+    {
+     "t": "2026-12-12T11:00:00Z",
+     "value": 0.8626593406593202,
+     "lower": 0.7968725741021198,
+     "upper": 0.9284461072165205
+    },
+    {
+     "t": "2026-12-13T11:00:00Z",
+     "value": 0.8223076923077315,
+     "lower": 0.7370861663810264,
+     "upper": 0.9075292182344366
+    },
+    {
+     "t": "2026-12-14T11:00:00Z",
+     "value": 0.7819560439560291,
+     "lower": 0.6771905419175348,
+     "upper": 0.8867215459945235
+    },
+    {
+     "t": "2026-12-15T11:00:00Z",
+     "value": 0.7416043956044405,
+     "lower": 0.6172371794164246,
+     "upper": 0.8659716117924563
+    }
+   ]
+  },
+  "focal_id": "api/intake-on-time",
+  "slos": [
+   {
+    "id": "api/availability",
+    "service": "api",
+    "slo": "availability",
+    "objective": 0.995,
+    "value": 0.999,
+    "error_budget_left": 0.8,
+    "burn_rate_1h": 0.0,
+    "burn_rate_6h": 0.0,
+    "state": "ok"
+   },
+   {
+    "id": "api/intake-on-time",
+    "service": "api",
+    "slo": "intake-on-time",
+    "objective": 0.995,
+    "value": 0.994,
+    "error_budget_left": -0.2,
+    "burn_rate_1h": 3.9999999999999964,
+    "burn_rate_6h": 1.9999999999999982,
+    "state": "alarm"
+   },
+   {
+    "id": "inference/ranker-latency",
+    "service": "inference",
+    "slo": "ranker-latency",
+    "objective": 0.99,
+    "value": 0.996,
+    "error_budget_left": 0.6,
+    "burn_rate_1h": 2.9999999999999973,
+    "burn_rate_6h": 1.199999999999999,
+    "state": "ok"
+   },
+   {
+    "id": "ops-web/availability",
+    "service": "ops-web",
+    "slo": "availability",
+    "objective": 0.995,
+    "value": null,
+    "error_budget_left": null,
+    "burn_rate_1h": null,
+    "burn_rate_6h": null,
+    "state": "unknown"
+   }
+  ],
+  "stt_rtf": {
+   "p50": 0.41923076923076924,
+   "p95": 0.9585714285714284,
+   "target_max": 1.0,
+   "series": [
+    {
+     "t": "2026-12-08T22:00:00Z",
+     "value": 0.6
+    },
+    {
+     "t": "2026-12-08T23:00:00Z",
+     "value": 0.7
+    },
+    {
+     "t": "2026-12-09T00:00:00Z",
+     "value": 0.72
+    },
+    {
+     "t": "2026-12-09T01:00:00Z",
+     "value": 0.9
+    }
+   ]
+  },
+  "lanes": [
+   {
+    "lane": "extraction",
+    "p95_ms": 2200.0,
+    "budget_ms": null,
+    "series": []
+   },
+   {
+    "lane": "planner",
+    "p95_ms": 1400.0,
+    "budget_ms": null,
+    "series": [
+     {
+      "t": "2026-12-08T22:00:00Z",
+      "value": 1200.0
+     },
+     {
+      "t": "2026-12-08T23:00:00Z",
+      "value": 1300.0
+     },
+     {
+      "t": "2026-12-09T00:00:00Z",
+      "value": 1400.0
+     },
+     {
+      "t": "2026-12-09T01:00:00Z",
+      "value": 1400.0
+     }
+    ]
+   },
+   {
+    "lane": "ranker",
+    "p95_ms": 912.0,
+    "budget_ms": 800.0,
+    "series": [
+     {
+      "t": "2026-12-08T22:00:00Z",
+      "value": 700.0
+     },
+     {
+      "t": "2026-12-08T23:00:00Z",
+      "value": 750.0
+     },
+     {
+      "t": "2026-12-09T00:00:00Z",
+      "value": 810.0
+     },
+     {
+      "t": "2026-12-09T01:00:00Z",
+      "value": 910.0
+     }
+    ]
+   },
+   {
+    "lane": "summary",
+    "p95_ms": 3100.0,
+    "budget_ms": null,
+    "series": []
+   }
+  ],
+  "ranker_fallback": {
+   "rate": 0.064,
+   "series": [
+    {
+     "t": "2026-12-08T22:00:00Z",
+     "value": 0.02
+    },
+    {
+     "t": "2026-12-08T23:00:00Z",
+     "value": 0.03
+    },
+    {
+     "t": "2026-12-09T00:00:00Z",
+     "value": 0.05
+    },
+    {
+     "t": "2026-12-09T01:00:00Z",
+     "value": 0.08
+    }
+   ],
+   "by_reason": [
+    {
+     "reason": "fallback_timeout",
+     "count": 21.0
+    },
+    {
+     "reason": "fallback_invalid",
+     "count": 2.0
+    }
+   ]
+  },
+  "slow_traces": [
+   {
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "root": "POST /internal/rank",
+    "service": "inference",
+    "duration_ms": 1240,
+    "start": "2026-12-09T11:08:05Z"
+   }
+  ]
+ }
+}

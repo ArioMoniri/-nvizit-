@@ -1,0 +1,73 @@
+{
+ "source": "medlog",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "range": "day",
+  "lanes": [
+   {
+    "lane": "extraction",
+    "calls": 152.0,
+    "schema_valid_rate": 0.9210526315789473,
+    "outcomes": [
+     {
+      "outcome": "ok",
+      "count": 140.0
+     },
+     {
+      "outcome": "rejected",
+      "count": 12.0
+     }
+    ]
+   },
+   {
+    "lane": "ranker",
+    "calls": 923.0,
+    "schema_valid_rate": 0.9978331527627302,
+    "outcomes": [
+     {
+      "outcome": "deadline",
+      "count": 21.0
+     },
+     {
+      "outcome": "ok",
+      "count": 900.0
+     },
+     {
+      "outcome": "rejected",
+      "count": 2.0
+     }
+    ]
+   }
+  ],
+  "patient_confirmations": {
+   "total": 350.0,
+   "rates": {
+    "confirm": 0.8571428571428571,
+    "edit": 0.08571428571428572,
+    "reject": 0.05714285714285714
+   }
+  },
+  "clinician_reviews": {
+   "total": 100.0,
+   "rates": {
+    "accept": 0.8,
+    "edit": 0.15,
+    "reject": 0.05
+   }
+  },
+  "record": {
+   "run_id": "0193a1b2-0000-7000-8000-0000000000aa",
+   "lane": "ranker",
+   "session_id": "0193a1b2-0000-7000-8000-000000000001",
+   "schema_valid": true,
+   "outcome": "fallback",
+   "latency_ms": 912,
+   "chosen_item_code": "kardiyo.gogus_agrisi.sure",
+   "eligible_item_codes": [
+    "kardiyo.gogus_agrisi.sure"
+   ],
+   "hash": "sha256:ab12",
+   "created_at": "2026-12-09T11:11:00Z"
+  }
+ }
+}
