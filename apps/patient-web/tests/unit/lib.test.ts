@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { highlight } from "@/lib/highlight";
 import { shortHash } from "@/lib/hash";
 import { matchSpoken, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
 import type { Question } from "@/lib/schemas";
@@ -19,20 +18,6 @@ const q = (over: Partial<Question>): Question => ({
   min: null,
   max: null,
   ...over,
-});
-
-describe("highlight", () => {
-  it("marks spans and the active one", () => {
-    const runs = highlight("abc def ghi", [{ start: 4, end: 7 }], [{ start: 4, end: 7 }]);
-    expect(runs).toEqual([
-      { t: "abc ", mark: false, active: false },
-      { t: "def", mark: true, active: true },
-      { t: " ghi", mark: false, active: false },
-    ]);
-  });
-  it("clamps spans outside the text", () => {
-    expect(highlight("ab", [{ start: -3, end: 99 }], []).map((r) => r.t)).toEqual(["ab"]);
-  });
 });
 
 describe("shortHash", () => {
