@@ -195,8 +195,8 @@
     {
       "clientId": "onvizit-his",
       "name": "Hospital information system",
-      "description": "Service account the HIS uses to export signed documents (role his_integration).",
-      "enabled": true,
+      "description": "HIS export service account (role his_integration). Disabled: no HIS integration in this deployment. Enable and issue a secret only when one is contracted.",
+      "enabled": false,
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",

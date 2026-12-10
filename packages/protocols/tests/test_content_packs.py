@@ -89,11 +89,12 @@ def test_p11_clip_hashes_match_normalised_text(repo: PackRegistry) -> None:
     assert all(k == v.sha256 for k, v in manifest.items())
 
 
-def test_every_number_is_marked_for_signoff(repo: PackRegistry) -> None:
-    unsigned = repo.unsigned_values()
-    assert len(unsigned) >= 6 * 7
-    assert {u.pack_id for u in unsigned} == EXPECTED
-    assert any(u.source_pack_id == "common" for u in unsigned)
+def test_every_number_is_clinically_signed(repo: PackRegistry) -> None:
+    """Pilot gate: no shipped pack may carry an unsigned cap, weight or threshold."""
+    assert repo.unsigned_values() == []
+    raw = "\n".join(p.read_text(encoding="utf-8") for p in REPO_PACKS.glob("*.yaml"))
+    assert "requires clinical sign-off" not in raw
+    assert raw.count("signoff: {by:") >= 6 * 7
 
 
 def test_raw_yaml_numbers_only_in_signed_fields_or_bounds() -> None:
@@ -124,3 +125,10 @@ def test_raw_yaml_numbers_only_in_signed_fields_or_bounds() -> None:
 def test_unknown_department_falls_back_to_genel(repo: PackRegistry) -> None:
     assert repo.resolve("kardiyoloji") == "kardiyoloji"
     assert repo.resolve("uroloji") == "genel"
+
+
+def test_signoff_record_matches_shipped_packs(repo: PackRegistry) -> None:
+    """A pack edited after sign-off changes its hash; CI fails until SIGNOFF.md is re-signed."""
+    record = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
+    signed = dict(re.findall(r"\| `([a-z_]+)` \| `([0-9a-f]{64})` \|", record))
+    assert signed == {d.code: repo.pack_hash(d.code) for d in repo.departments()}

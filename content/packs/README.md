@@ -1,9 +1,8 @@
 # Protocol packs (DSL v2)
 
-> **Every pack in this directory requires clinical sign-off before the first pilot.**
-> This covers all patient-facing wording (`text_tr`, `help_tr`, option texts, clarify templates,
-> RED scripts, triage texts), every rule, and every number. Nothing here has been reviewed by a
-> physician yet.
+> **Signed off for the pilot on 2026-12-10** by the clinical owner (see [SIGNOFF.md](SIGNOFF.md)).
+> The sign-off covers all patient-facing wording, every rule and every number, at the pack hashes
+> listed there. Any change to a pack changes its hash and needs a new sign-off.
 
 The packs are compiled and validated by `onvizit_protocols` (`packages/protocols`). The API loads
 them with `PackRegistry.load(Path("content/packs"))`; a pack that fails validation stops the service

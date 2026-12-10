@@ -6,13 +6,13 @@ version: "0.1.0"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common]
 budget:
-  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
-  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
-  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   tier_costs:
-    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
-    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
-    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+    T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+    T2: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
 triage_texts:
   GREEN: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
   YELLOW: "Teşekkür ederiz. Yanıtlarınız doktorunuza iletilecek. Lütfen sıranızı bekleyin."
@@ -127,7 +127,7 @@ red_rules:
     script_id: s_red_chest
 yellow_rules:
   - id: y_long_cough
-    when: {item: cough_weeks, gte: {value: 3, signoff: "TODO: requires clinical sign-off"}}
+    when: {item: cough_weeks, gte: {value: 3, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
   - id: y_fever_dyspnea
     when:
       all:

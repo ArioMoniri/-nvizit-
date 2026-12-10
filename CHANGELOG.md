@@ -21,7 +21,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - CI: lint, type checks, coverage gates, property tests, e2e with axe, gitleaks, semgrep, trivy,
   egress and metrics catalogue checks.
 - Prod compose profile: on-box S3 (SeaweedFS 4.57, SSE-S3, per-identity credentials) for recordings.
-- Ops realm: `his_integration` (service account `onvizit-his`, 5-minute tokens) and `ops_break_glass`.
+- Ops realm: `ops_break_glass`, and `his_integration` with service account `onvizit-his` (ships disabled:
+  no HIS integration in this deployment).
+- Clinical sign-off of all shipped packs (2026-12-10), recorded per value and in `content/packs/SIGNOFF.md`
+  with the signed pack hashes; CI now fails on any unsigned value.
 - Extraction evals: 10 negative cases (other person, hypothetical, questions, admin talk); evals run in CI.
 
 ### Fixed

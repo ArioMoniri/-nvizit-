@@ -23,7 +23,7 @@ items:
     text_tr: "Bugün hastaneye hangi şikâyetle geldiniz? Kısaca yazın veya söyleyin."
     help_tr: "Sizi en çok rahatsız eden şeyi kendi sözlerinizle anlatın."
     allow_unknown: false
-    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: onset
     kind: single_choice
     tier: T0
@@ -84,7 +84,7 @@ items:
     label_tr: "Alerjiler"
     text_tr: "Neye alerjiniz var? Lütfen yazın veya söyleyin."
     allow_skip: true
-    cost_s: {value: 30, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: current_medicines
     kind: yes_no
     tier: T0
@@ -100,7 +100,7 @@ items:
     text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladıklarınızı yazın veya söyleyin."
     help_tr: "İlaç kutusu yanınızdaysa adını oradan okuyabilirsiniz."
     allow_skip: true
-    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   - id: severe_bleeding
     kind: yes_no
     tier: T0
@@ -115,8 +115,8 @@ triggers:
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
         - any:
             - all:
-                - {item: age_years, gte: {value: 12, signoff: "TODO: requires clinical sign-off"}}
-                - {item: age_years, lte: {value: 55, signoff: "TODO: requires clinical sign-off"}}
+                - {item: age_years, gte: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+                - {item: age_years, lte: {value: 55, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
             - {item: age_years, eq: "unknown"}
     activate_modules: [pregnancy]
   - id: t_allergy_detail
@@ -145,7 +145,7 @@ yellow_rules:
   - id: y_pregnancy_possible
     when: {item: pregnancy, in: ["yes", "unknown"]}
   - id: y_high_severity
-    when: {item: severity, gte: {value: 8, signoff: "TODO: requires clinical sign-off"}}
+    when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
 red_scripts:
   - id: s_red_bleeding
     text_tr: "Lütfen hemen görevliye haber verin. Size hemen yardım edilecek."
