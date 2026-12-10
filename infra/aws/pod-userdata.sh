@@ -286,10 +286,14 @@ UNIT
 }
 
 current_status() {
-  local unhealthy
+  local unhealthy edge
   unhealthy=$(cd "$SRC" && "${COMPOSE[@]}" ps -a --format json \
     | jq -s '[.[] | select(.Health == "unhealthy" or (.State == "exited" and .ExitCode != 0))] | length')
-  if [[ $unhealthy -eq 0 ]]; then echo healthy; else echo degraded; fi
+  # An empty stack has no unhealthy containers either: require the edge to answer end to end.
+  edge=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H 'Host: onvizit.internal' http://127.0.0.1:8080/bff/context || echo 000)
+  if [[ $edge == 000 || $edge -ge 500 ]]; then echo failed
+  elif [[ $unhealthy -eq 0 ]]; then echo healthy
+  else echo degraded; fi
 }
 
 bring_up() {
