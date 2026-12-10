@@ -64,6 +64,7 @@ services:
       ONVIZIT_OPENBAO_SIGN_KEY: doc-signing
       ONVIZIT_STORAGE_BACKEND: ${ONVIZIT_STORAGE_BACKEND:-filesystem}
       ONVIZIT_STORAGE_ROOT: /var/lib/onvizit/objects
+      ONVIZIT_OIDC_STAFF_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/staff
       ONVIZIT_OIDC_BOOTH_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/booth
       ONVIZIT_OIDC_OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
       ONVIZIT_OIDC_AUDIENCE: onvizit-api

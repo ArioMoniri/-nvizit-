@@ -26,6 +26,21 @@ def app_callback(path: Path) -> str:
     return m.group(1)
 
 
+def api_issuer_errors() -> list[str]:
+    """The api checks `iss` against one issuer per realm; an unset one falls back to the internal
+    address, which never matches the public issuer Keycloak stamps (every token then 401s)."""
+    config = (ROOT / "services/api/src/onvizit_api/config.py").read_text()
+    realms = re.findall(r"^    oidc_(\w+)_issuer: str", config, re.M)
+    targets = [ROOT / "infra/compose/apps.yml", *sorted((ROOT / "infra/k8s/overlays").glob("*/app.env"))]
+    errors = []
+    for target in targets:
+        text = target.read_text()
+        for realm in realms:
+            if f"ONVIZIT_OIDC_{realm.upper()}_ISSUER" not in text:
+                errors.append(f"{target.relative_to(ROOT)}: ONVIZIT_OIDC_{realm.upper()}_ISSUER not set")
+    return errors
+
+
 def main() -> int:
     errors: list[str] = []
     paths = set()
@@ -45,6 +60,7 @@ def main() -> int:
     if not m or {m.group(1)} != paths:
         found = m.group(1) if m else None
         errors.append(f"keycloak_set_origins.py CALLBACK_PATH {found}, apps send {sorted(paths)}")
+    errors += api_issuer_errors()
     for e in errors:
         print(f"check_oidc_callbacks: {e}", file=sys.stderr)
     if not errors:
