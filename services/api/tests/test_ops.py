@@ -70,7 +70,9 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     approved = json.loads(rows[1]["details"])
     assert approved["requester"]["credential_id"] == "key-alice"
     assert approved["approver"]["credential_id"] == "key-bob"
-    r = await client.post("/internal/ops/actions", json=model_action("ranker", {**MODEL, "timeout_ms": 900}), headers=alice)
+    r = await client.post(
+        "/internal/ops/actions", json=model_action("ranker", {**MODEL, "timeout_ms": 900}), headers=alice
+    )
     await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=bob)
     assert (await client.get("/internal/ops/models", headers=INTERNAL)).json()[0]["timeout_ms"] == 900
 
@@ -80,9 +82,9 @@ async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn
     r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=nocred)
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
-    action_id = (await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=alice)).json()[
-        "action_id"
-    ]
+    action_id = (
+        await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=alice)
+    ).json()["action_id"]
     conn = await asyncpg.connect(raw_dsn)
     try:
         await conn.execute("UPDATE pending_actions SET expires_at = now() - interval '1 second'")
@@ -100,7 +102,10 @@ async def test_four_eyes_needs_hardware_key_login(client, issuer):
     for acr, amr in (("2", ["pwd", "hwk"]), ("webauthn", ["pwd", "otp"])):
         sid = issuer.login("alice", "key-alice")
         token = issuer.token("ops", "alice", ["platform_operator"], acr=acr, amr=amr, sid=sid)
-        r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers={"Authorization": f"Bearer {token}", **INTERNAL},
+        r = await client.post(
+            "/internal/ops/actions",
+            json=model_action("planner", MODEL),
+            headers={"Authorization": f"Bearer {token}", **INTERNAL},
         )
         assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
 
@@ -123,7 +128,10 @@ async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
     assert issuer.admin_calls[-2:] == ["events", "credentials"] and issuer.admin_token_requests == 1
     # Several keys and no matching login event: ambiguous, refused.
     issuer.webauthn["bob"].append("key-bob-2")
-    r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers={"Authorization": f"Bearer {token}", **INTERNAL}
+    r = await client.post(
+        "/internal/ops/actions",
+        json=model_action("planner", MODEL),
+        headers={"Authorization": f"Bearer {token}", **INTERNAL},
     )
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
     # Admin API down: fail closed with a retryable 503.
@@ -389,8 +397,12 @@ async def test_metrics_service_contract(client, staff_headers, issuer):
     bad = {"action": "gpu warm", "target": "llm_gpu"}
     assert (await client.post("/internal/ops/audit", json=bad, headers=op)).status_code == 422
     # wrong audience is refused
-    wrong = issuer.token("ops", "olga", ["platform_operator"], acr="webauthn", amr=["pwd", "hwk"], aud="other")
-    r = await client.post("/internal/ops/audit", json=body, headers={"Authorization": f"Bearer {wrong}", **INTERNAL})
+    wrong = issuer.token(
+        "ops", "olga", ["platform_operator"], acr="webauthn", amr=["pwd", "hwk"], aud="other"
+    )
+    r = await client.post(
+        "/internal/ops/audit", json=body, headers={"Authorization": f"Bearer {wrong}", **INTERNAL}
+    )
     assert r.status_code == 401
 
 
@@ -399,7 +411,9 @@ async def _any_run(client, lane: str) -> str:
     from sqlalchemy import select
 
     async with client._transport.app.state.services.sessionmaker() as db:
-        return str((await db.execute(select(MedlogRecord.run_id).where(MedlogRecord.lane == lane))).scalars().first())
+        return str(
+            (await db.execute(select(MedlogRecord.run_id).where(MedlogRecord.lane == lane))).scalars().first()
+        )
 
 
 async def test_access_review_from_keycloak(client, issuer):

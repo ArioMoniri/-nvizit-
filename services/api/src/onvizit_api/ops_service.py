@@ -273,9 +273,7 @@ async def approve_action(
         )
         return action_dict(action) | {"error": "expired"}
     if not action.kind.startswith("pack.") and "platform_operator" not in approver.roles:
-        raise SafeError(
-            "forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403
-        )
+        raise SafeError("forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403)
     if approver.sub == action.requested_by.get("sub"):
         PENDING_ACTIONS.labels(kind=action.kind, outcome="rejected_same_user").inc()
         raise SafeError("four_eyes_same_user", "Onay farklı bir kullanıcıdan gelmelidir.", status_code=403)

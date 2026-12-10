@@ -277,7 +277,11 @@ async def test_red_flag_moves_to_red_and_logs_triage(client, staff_headers):
     assert (await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff)).status_code == 200
     event = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()["red_events_today"][0]
     assert event["time_to_staff_alert_ms"] >= 0 and set(event) == {
-        "session_id", "at", "department", "rule_id", "time_to_staff_alert_ms"
+        "session_id",
+        "at",
+        "department",
+        "rule_id",
+        "time_to_staff_alert_ms",
     }
 
 
