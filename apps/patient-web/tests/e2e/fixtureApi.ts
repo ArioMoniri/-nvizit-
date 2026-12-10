@@ -25,6 +25,8 @@ export interface Scenario {
   /** Start already signed in with a running session at this state (resume). */
   resumeAt?: StateName;
   mode?: "voice" | "typed";
+  /** Booth has research switched on (enables intake audio recording). */
+  research?: boolean;
 }
 
 export class FixtureApi {
@@ -69,7 +71,9 @@ export class FixtureApi {
 
     if (path === "/bff/context") {
       const name = this.phase === "signed_out" ? "context_signed_out.json" : this.phase === "staff" ? "context_staff.json" : "context_session.json";
-      return this.json(route, load(name));
+      const ctx = load<Json>(name);
+      if (this.scenario.research) ctx.features = { ...(ctx.features as Json), research_enabled: true };
+      return this.json(route, ctx);
     }
     if (path === "/bff/auth/login") {
       // Staff identity provider round trip, condensed: signed in, back to the booth.

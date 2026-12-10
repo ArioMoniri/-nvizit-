@@ -8,7 +8,7 @@ test.use({
 });
 
 test("voice narrative: live transcript over the STT socket, then editable text", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "narrative", mode: "voice" });
+  const api = new FixtureApi({ resumeAt: "narrative", mode: "voice", research: true });
   await api.install(page);
   await page.addInitScript(() => {
     window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
@@ -46,6 +46,6 @@ test("voice narrative: live transcript over the STT socket, then editable text",
   expect(posted.source).toBe("voice");
   expect(posted.stt_run_id).toBe(runId);
   expect(posted.text.startsWith("İki gündür göğsümde")).toBe(true);
-  // With voice_recording consent the spoken narrative's audio is uploaded as an intake recording.
+  // With research on and voice_recording consent, the spoken narrative's audio is uploaded as an intake recording.
   await expect.poll(() => api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/recordings/intake")).length).toBe(1);
 });
