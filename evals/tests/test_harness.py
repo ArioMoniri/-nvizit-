@@ -26,6 +26,19 @@ def oracle(request: httpx.Request) -> httpx.Response:
         eligible = structured["choice"]
         case = next(c for c in load_ranker() if list(c.eligible) == eligible)
         content = case.acceptable[0]
+    elif "pick" in structured.get("json", {}).get("properties", {}):
+        eligible = structured["json"]["properties"]["pick"]["enum"]
+        case = next(c for c in load_ranker() if list(c.eligible) == eligible)
+        content = json.dumps(
+            {
+                "hypotheses": [{"label": "h0", "why_item_ids": []}, {"label": "h1", "why_item_ids": []}],
+                "candidates": [
+                    {"item_id": i, "discriminates": [0, 1] if i == case.acceptable[0] else [], "value": 0.5}
+                    for i in eligible
+                ],
+                "pick": case.acceptable[0],
+            }
+        )
     elif "onayli_bilgiler" in user:
         facts = user["onayli_bilgiler"]
         content = json.dumps(
@@ -175,6 +188,7 @@ def test_feedback_functions():
     assert "not an eligible id" in optimise.ranker_feedback(rk, "xyz")[1]
     bad = next(e for e in rk.eligible if e not in rk.acceptable)
     assert "better next questions" in optimise.ranker_feedback(rk, bad)[1]
+    assert optimise.ranker_feedback(rk, json.dumps({"pick": rk.acceptable[0]}))[0] == 1.0
 
 
 def test_dspy_programs_and_metric_shape():

@@ -43,10 +43,17 @@ def test_extraction_v3_states_the_precision_rules():
         assert phrase in text, phrase
 
 
-def test_ranker_v2_orders_complaint_characterisation_before_lifestyle():
+def test_ranker_v2_reasons_over_a_hidden_differential():
     text = prompts.load_prompt("ranker").text
-    assert 'Yalnızca "Uygun sorular" listesindeki kimliklerden birini yaz' in text
-    for phrase in ("sigara", "taraf", "düşme", "aciliyet"):
+    for phrase in (
+        '"hypotheses"',
+        '"discriminates"',
+        '"pick"',
+        "tehlikeli bir hipotezi doğrulayan veya dışlayan",
+        "Daha önce cevaplanmış ya da sorulmuş bir soruyu seçme",
+        "hastaya, özete ya da aciliyet kararına hiçbir zaman ulaşmaz",
+        "eforla artma ve sol kola yayılma, sigaradan önce",
+    ):
         assert phrase in text, phrase
 
 

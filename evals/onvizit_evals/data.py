@@ -41,7 +41,11 @@ class RankerCase:
     department: str
     context: dict[str, Any]
     eligible: tuple[str, ...]
+    # Top-1: the clinically best next questions (any member counts as correct).
     acceptable: tuple[str, ...]
+    # Informative set: every question that would usefully split the working hypotheses here
+    # (a superset of ``acceptable``; defaults to it).
+    informative: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,10 +101,14 @@ def load_extraction(
 
 
 def load_ranker(path: Path = DATASETS / "ranker_tr.yaml") -> list[RankerCase]:
-    return [
-        RankerCase(r["id"], r["department"], r["context"], tuple(r["eligible"]), tuple(r["acceptable"]))
-        for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]
-    ]
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        acceptable = tuple(r["acceptable"])
+        informative = tuple(dict.fromkeys([*acceptable, *(r.get("informative") or [])]))
+        cases.append(
+            RankerCase(r["id"], r["department"], r["context"], tuple(r["eligible"]), acceptable, informative)
+        )
+    return cases
 
 
 def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]:

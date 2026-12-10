@@ -63,10 +63,21 @@ and uncertainty in tr (8), en (4), ar (3) and ru (3), several with nothing to ex
 synthetic; no names or phone numbers. Each case carries traps (wrong "no"/"unknown"/numbers) that the
 lane's deterministic checks must drop.
 
-### Ranker (`ranker_tr.yaml`): no gold changes
+### Ranker (`ranker_tr.yaml`): no top-1 changes; informative sets and 18 new cases
 
 The four live misses were reviewed and the acceptable answers are clinically sensible, so the prompt
-(ranker.v2) was changed instead: `rk-kar-03` (syncope with palpitations, not smoking), `rk-kar-04`
-(leg swelling or cigarettes per day after smoking "yes"; pain severity without reported pain is not
-sensible), `rk-gog-02` (sputum colour after sputum "yes"), `rk-ort-01` (side and trauma before night
-pain in orthopaedics).
+was changed instead (ranker.v2, hypothesis-driven): `rk-kar-03` (syncope with palpitations, not
+smoking), `rk-kar-04` (leg swelling or cigarettes per day after smoking "yes"; pain severity without
+reported pain is not sensible), `rk-gog-02` (sputum colour after sputum "yes"), `rk-ort-01` (side and
+trauma before night pain in orthopaedics).
+
+New optional field `informative`: questions that still usefully split the working hypotheses, scored
+as `informative_rate` next to top-1 `accuracy` (defaults to `acceptable`). Added to `rk-kar-01`
+(palpitations), `rk-kar-03` (leg swelling), `rk-nor-01` (vision, seizure), `rk-nor-03` (numbness),
+`rk-gog-01` (smoking), `rk-gog-02` (wheezing), `rk-gog-03` (fever), `rk-ort-01` (movement limitation,
+night pain), `rk-ort-02` (pain severity). `acceptable` is unchanged everywhere.
+
+New cases where the most informative next question is clear and form-filling is wrong (6
+departments): `rk-kar-05` … `rk-kar-08`, `rk-dah-04` … `rk-dah-06`, `rk-nor-04` … `rk-nor-06`,
+`rk-gog-04` … `rk-gog-06`, `rk-ort-03` … `rk-ort-05`, `rk-gen-03`, `rk-gen-04`. None has a
+lifestyle/history item in its top-1 set.

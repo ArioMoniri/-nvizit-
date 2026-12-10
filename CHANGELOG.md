@@ -8,14 +8,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - LLM lane accuracy (offline; live re-run pending): extraction prompt `extraction.v3` (questions,
   conditionals and other people's symptoms are not facts, no unmentioned items, rash ≠ allergy,
   vomiting ≠ nausea, generic `pain`, main complaint in the patient's words, free-text values in proper
-  Turkish orthography with verbatim quotes), `ranker.v2` (complaint characterisation and its danger
-  signs before lifestyle; side and trauma first in orthopaedics) and `summary.v2` (cross-referenced
+  Turkish orthography with verbatim quotes), `ranker.v2` (hypothesis-driven: a hidden differential
+  of up to five working hypotheses, each candidate scored by how well it splits them or rules a
+  dangerous one in or out; the pick stays inside the eligible slice and the frontier's precedence,
+  never an answered item; hypotheses are internal only and returned to services/api solely for
+  storage with the ranker event) and `summary.v2` (cross-referenced
   item ids, natural wording for "Bilmiyorum"). Previous versions stay available via
   `ONVIZIT_PROMPT_<LANE>=v<N>`.
 - Extraction polarity check: a yes/no "no" needs a negation and an "unknown" an uncertainty cue in the
   quote, in the session language; drops counted as `no_without_negation` / `unknown_without_uncertainty`
   in `onvizit_inference_extraction_dropped_total`. Triage is unchanged (LLM facts are still only
   proposals the patient confirms).
+- Ranker eval: 18 new cases where the most informative next question is clear, and an
+  `informative_rate` metric next to top-1 accuracy.
 - Eval sets: 23 hard precision cases (`evals/datasets/extraction_hard.yaml`, tr/en/ar/ru and Turkish
   typed without Turkish letters); gold labels made consistent with the extraction rules, every change
   listed in `evals/datasets/CHANGES.md`.

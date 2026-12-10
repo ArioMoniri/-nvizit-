@@ -93,6 +93,9 @@ def extraction_feedback(
 
 def ranker_feedback(case: RankerCase, choice: str) -> tuple[float, str]:
     choice = (choice or "").strip().strip('"')
+    parsed = parse_json_object(choice) if choice.startswith("{") else None
+    if parsed is not None and isinstance(parsed.get("pick"), str):  # ranker.v2 JSON output
+        choice = parsed["pick"]
     if choice in case.acceptable:
         return 1.0, "Good choice."
     if choice not in case.eligible:

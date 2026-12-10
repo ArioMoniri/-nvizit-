@@ -200,3 +200,41 @@ def test_every_gold_change_is_documented():
     assert listed and listed <= ids, listed - ids
     for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04"):
         assert case_id in listed, case_id
+
+
+NEW_RANKER = {
+    "rk-kar-05",
+    "rk-kar-06",
+    "rk-kar-07",
+    "rk-kar-08",
+    "rk-dah-04",
+    "rk-dah-05",
+    "rk-dah-06",
+    "rk-nor-04",
+    "rk-nor-05",
+    "rk-nor-06",
+    "rk-gog-04",
+    "rk-gog-05",
+    "rk-gog-06",
+    "rk-ort-03",
+    "rk-ort-04",
+    "rk-ort-05",
+    "rk-gen-03",
+    "rk-gen-04",
+}
+
+
+def test_ranker_set_for_the_hypothesis_driven_ranker():
+    cases = load_ranker()
+    ids = {c.id for c in cases}
+    assert len(ids) == len(cases) and NEW_RANKER <= ids
+    assert len({c.department for c in cases if c.id in NEW_RANKER}) >= 5
+    # The eval double finds a case by its eligible list: each list is unique.
+    assert len({c.eligible for c in cases}) == len(cases)
+    for case in cases:
+        assert set(case.acceptable) <= set(case.informative) <= set(case.eligible), case.id
+    # Form-filling is never top-1 in the new cases: lifestyle/history items are not acceptable.
+    lifestyle = {"smoking", "smoking_years", "cigarettes_per_day", "current_medications", "allergies"}
+    for case in cases:
+        if case.id in NEW_RANKER:
+            assert not set(case.acceptable) & lifestyle, case.id
