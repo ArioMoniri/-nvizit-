@@ -112,14 +112,14 @@ describe("P3 emphasis from structure only", () => {
 });
 
 describe("P4 one button pair: quiet + primary", () => {
-  it("read-back card: 'Düzelt' quiet first, 'Evet, doğru' primary last", async () => {
+  it("check card: 'Düzelt' quiet first, 'Evet, doğru' primary last", async () => {
     mockApi(await stateFixture("question_1"), {
-      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true }),
+      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "pek sayılmaz" }], needs_confirmation: true }),
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" });
-    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok{Enter}");
-    const card = await screen.findByRole("group", { name: "Evet, doğru" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "pek sayılmaz{Enter}");
+    const card = await screen.findByRole("group", { name: tr.booth2.checkTitle });
     const [fix, yes] = within(card).getAllByRole("button");
     expect(fix).toHaveAccessibleName("Düzelt");
     expect(fix).toHaveClass("ov-btn--quiet");

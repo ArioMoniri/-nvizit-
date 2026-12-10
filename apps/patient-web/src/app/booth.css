@@ -1054,6 +1054,36 @@ textarea,
   border-color: var(--accent);
   color: var(--accent-on);
 }
+/* "A− | A+": one pill, two targets (each at least 48 px), a hairline between them. */
+.pw-textsize-pair {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+.pw-textsize-pair > .pw-textsize {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.pw-textsize-pair > .pw-textsize[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.pw-textsize.pw-textsize--less,
+.pw-top--chat .pw-textsize.pw-textsize--less {
+  min-inline-size: 56px;
+  justify-content: center;
+  padding-inline: var(--s-3);
+  border-inline-end: 1px solid var(--c-hairline-strong) !important;
+}
+/* End of the range: still focusable, visibly inactive (colour, not opacity, so text keeps its contrast). */
+.pw-textsize[aria-disabled="true"] {
+  cursor: default;
+}
+.pw-textsize--less[aria-disabled="true"] {
+  color: var(--c-text-2);
+}
 /* Larger text: the screen content scales (text, controls and spacing together); the header and
    the call bar keep their size so the conversation keeps the room. */
 .pw-shell[data-text="large"] .pw-screen {

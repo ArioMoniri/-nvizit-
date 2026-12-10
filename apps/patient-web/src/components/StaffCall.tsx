@@ -25,6 +25,7 @@ export function StaffCall({
   variant = "header",
   label,
   onCalled,
+  openKey = 0,
 }: {
   sessionId?: string;
   called?: StaffCallInfo | null;
@@ -35,6 +36,8 @@ export function StaffCall({
   label?: string;
   /** After staff were told (sent or already), e.g. to refresh the session state. */
   onCalled?: () => void;
+  /** Bump to open the sheet from outside (the patient asked for staff in the conversation). */
+  openKey?: number;
 }) {
   const { t } = useI18n();
   const here = screen ?? "*";
@@ -49,6 +52,12 @@ export function StaffCall({
     if (called) setCalledOn(here);
   }
   const coming = calledOn === here;
+  const [seenKey, setSeenKey] = useState(openKey);
+  if (openKey !== seenKey) {
+    setSeenKey(openKey);
+    if (openKey > 0 && phase === "closed") setPhase(!sessionId ? "result" : coming && variant === "header" ? "result" : "confirm");
+    if (openKey > 0 && phase === "closed" && (!sessionId || (coming && variant === "header"))) setOutcome(!sessionId ? "sign" : "already");
+  }
 
   const send = async () => {
     if (!sessionId) return;

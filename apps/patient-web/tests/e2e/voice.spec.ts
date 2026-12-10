@@ -99,17 +99,14 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   // Research on + voice consent: the spoken part is kept as an intake recording.
   await expect.poll(() => api.posts("/recordings/intake").length).toBe(1);
 
-  // Facts, answered in words and taps.
-  await expect(said(page, /^Göğüs ağrısı:/)).toBeVisible();
+  // Facts: one card; a spoken or typed "evet" confirms them all in one call.
+  await expect(page.getByRole("group", { name: "Not aldıklarım" })).toBeVisible();
   await composer(page).fill("evet");
   await composer(page).press("Enter");
-  await expect(said(page, /^Eforla artma:/)).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect(said(page, /^Dinlenince geçme:/)).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/confirmations").length).toBe(1);
+  expect((api.posts("/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision)).toEqual(["confirm", "confirm", "confirm"]);
 
-  // A spoken answer to a red-flag item: interpreted, read back, only then submitted.
+  // A spoken answer in looser words: interpreted, shown in the one check card, only then submitted.
   await expect(said(page, /kolunuza/)).toBeVisible();
   stt.say("hayır yok");
   await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
@@ -117,24 +114,24 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   await page.getByRole("button", { name: "Konuşmayı bitir" }).click();
   await expect(composer(page)).toHaveValue("hayır yok");
   await page.getByRole("button", { name: "Gönder" }).click();
-  await expect(said(page, "Yani hayır, doğru mu?")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toBeVisible();
+  await expect(page.getByText("Yani hayır, doğru mu?")).toHaveCount(0);
   expect(api.posts("/answers")).toHaveLength(0);
   await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice" });
 
-  // Typed number, read back.
+  // A typed number word is a direct answer: taken at once, with a receipt.
   await expect(said(page, /aspirin/)).toBeVisible();
   await composer(page).fill("yüz");
   await composer(page).press("Enter");
-  await expect(said(page, "Yani 100 miligram, doğru mu?")).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.locator(".pw-receipt").last()).toContainText("Not aldım: 100 miligram");
 
-  // Several options in one sentence: read back together.
+  // Several options in one sentence: checked together in the card.
   await expect(said(page, /hangileri/)).toBeVisible();
   await composer(page).fill("terleme ve bulantı");
   await composer(page).press("Enter");
-  await expect(said(page, "Yani terleme, bulantı, doğru mu?")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" }).getByText("Terleme, Bulantı")).toBeVisible();
   await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "nausea"] });
 

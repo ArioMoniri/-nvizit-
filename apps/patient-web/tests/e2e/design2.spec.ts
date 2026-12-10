@@ -25,9 +25,9 @@ test("P1/P3/P4: the answer tray sits in the question card; muted lead, dark ques
   await expect(escape.getByRole("button", { name: "Başka bir şey" })).toBeVisible();
   await expectNoAxeViolations(page, "Tepsi (soru kartı)");
 
-  await composer(page).fill("100 miligram");
+  await composer(page).fill("100 tane değil, 100 miligram");
   await composer(page).press("Enter");
-  const pair = page.getByRole("group", { name: "Evet, doğru" }).locator(".ov-btnpair");
+  const pair = page.getByRole("group", { name: "Doğru anladım mı?" }).locator(".ov-btnpair");
   await expect(pair).toBeVisible();
   await page.waitForTimeout(600); // entrance settled
   const fix = pair.getByRole("button", { name: "Düzelt" });
@@ -60,9 +60,9 @@ test("P1/P4 in Arabic: the tray and the pair mirror (quiet on the right), axe cl
   const card = page.locator(".pw-bubble--answers");
   await expect(card.getByRole("button", { name: ar.chat.unknown })).toBeVisible();
   await expectNoAxeViolations(page, "Tepsi (ar)");
-  await page.getByRole("textbox", { name: ar.chat.composer.label }).fill("100");
+  await page.getByRole("textbox", { name: ar.chat.composer.label }).fill("ربما 100 تقريبا أو أكثر قليلا");
   await page.getByRole("textbox", { name: ar.chat.composer.label }).press("Enter");
-  const group = page.getByRole("group", { name: ar.chat.confirmYes });
+  const group = page.getByRole("group", { name: ar.booth2.checkTitle });
   const fix = group.getByRole("button", { name: ar.chat.fix });
   const yes = group.getByRole("button", { name: ar.chat.confirmYes });
   const [f, y] = [await fix.boundingBox(), await yes.boundingBox()];

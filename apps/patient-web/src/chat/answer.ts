@@ -140,3 +140,60 @@ export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | nu
   const hit = matchSpoken(YES_NO, text, t, lang);
   return hit === "yes" || hit === "no" ? hit : null;
 }
+
+/** Lower case, punctuation off and Turkish letters folded ("Başım" → "basim"), for exact matches only. */
+export function fold(text: string, lang: Lang): string {
+  return norm(text, lang)
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ı/g, "i");
+}
+
+/**
+ * A direct answer the booth can take at once (no read-back): an option or example label said exactly
+ * (letters folded), an exact yes/no/unknown word, or a number, date or span read deterministically and
+ * in range. Anything looser goes through interpret and the check card.
+ */
+const NEGATIONS = ["degil", "not", "no", "ليس", "لا", "не", "нет"];
+
+export function confidentLocal(q: Question, text: string, t: Dict, lang: Lang, today: Date = new Date()): Candidate | null {
+  const said = fold(text, lang);
+  if (!said) return null;
+  if (q.allow_unknown && t.voice.unknown.some((w) => fold(w, lang) === said)) return { value: "unknown", label: valueLabel(q, "unknown", t, lang) };
+  if (q.kind === "yes_no" && !q.examples?.length) {
+    if (t.voice.yes.some((w) => fold(w, lang) === said)) return { value: "yes", label: t.chat.yes };
+    if (t.voice.no.some((w) => fold(w, lang) === said)) return { value: "no", label: t.chat.no };
+    return null;
+  }
+  if (q.kind === "number" || isZeroToTen(q) || q.kind === "date" || q.kind === "duration") {
+    // Only a short, plain reply ("100", "yüz miligram", "3 gün önce"); a sentence or a negation
+    // ("100 tane değil, 100 miligram") is left to interpret and the check card.
+    const words = said.split(/[^\p{L}\p{N}.]+/u).filter(Boolean);
+    if (words.length > 4 || words.some((w) => NEGATIONS.includes(w))) return null;
+    const [c] = localCandidates(q, text, t, lang, today);
+    return c ?? null;
+  }
+  for (const e of q.examples ?? []) if (e.value !== undefined && fold(e.label, lang) === said) return { value: e.value, label: e.label };
+  if (q.kind === "single_choice" || q.kind === "scale") {
+    const o = q.options.find((x) => fold(x.text_tr, lang) === said);
+    return o ? { value: o.code, label: o.text_tr } : null;
+  }
+  return null;
+}
+
+/** A request about the question rather than an answer ("ne demek?", "neden soruyorsunuz?"). */
+export type Intent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "off_topic";
+
+const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", staff: "call_staff", stop: "stop" } as const;
+
+/** The api's `intent` when it sends one; else a short reply that is one of the fixed phrases, read locally. */
+export function intentOf(text: string, t: Dict, lang: Lang, api?: string | null): Intent | null {
+  if (api && ([...Object.values(INTENTS), "off_topic"] as string[]).includes(api)) return api as Intent;
+  const said = fold(text, lang);
+  if (!said || said.split(" ").length > 6) return null;
+  for (const [k, v] of Object.entries(INTENTS)) {
+    const words = t.booth2.guide.intents[k as keyof typeof INTENTS];
+    if (words.some((w) => fold(w, lang) === said)) return v;
+  }
+  return null;
+}

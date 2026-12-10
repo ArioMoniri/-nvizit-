@@ -5,9 +5,10 @@ import { api } from "@/lib/api";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
- * The assistant's voice: every bubble is spoken in order while `enabled` (scripted questions use their
- * stored clip, other bubbles dynamic TTS in the session language). `hold` pauses it while the patient
- * records. Turning it off silences it at once.
+ * The assistant's voice: the latest turn's bubbles are spoken in order while `enabled` (scripted
+ * questions use their stored clip, other bubbles dynamic TTS in the session language). A newer turn
+ * stops the older one and aborts its fetches (latest wins). `hold` pauses it while the patient
+ * records; `stop` (the patient answered) and turning it off silence it at once.
  */
 export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const [speaking, setSpeaking] = useState<number | null>(null);
@@ -22,13 +23,17 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     langRef.current = lang;
   });
 
-  // Dynamic TTS, fetched as soon as a bubble is queued and cached per text.
-  const tts = useCallback((text: string): Promise<string | null> => {
+  // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
+  // is over) is forgotten so a later turn can ask again.
+  const tts = useCallback((text: string, signal?: AbortSignal): Promise<string | null> => {
     const hit = clips.current.get(text);
     if (hit) return hit;
-    const p = api.tts(text, langRef.current).then(
+    const p = api.tts(text, langRef.current, signal).then(
       (r) => r.clip_url,
-      () => null,
+      () => {
+        if (signal?.aborted) clips.current.delete(text);
+        return null;
+      },
     );
     clips.current.set(text, p);
     return p;
@@ -37,8 +42,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   // One queue per mounted page, made after render (it holds the player).
   useEffect(() => {
     const q = new SpeechQueue({
-      resolve: (item) => tts(item.text),
-      play: (url) =>
+      resolve: (item, signal) => tts(item.text, signal),
+      play: (url, current) =>
         new Promise<void>((resolve) => {
           if (typeof Audio === "undefined") return resolve();
           const a = (audio.current ??= new Audio());
@@ -51,10 +56,18 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
           settle.current = done;
           a.onended = done;
           a.onerror = done;
+          if (!current()) return done();
           a.src = url;
           try {
             const playing = a.play() as Promise<void> | undefined;
-            if (playing && typeof playing.then === "function") playing.catch(done);
+            // A play() that resolves after a newer turn started is silenced at once.
+            if (playing && typeof playing.then === "function")
+              playing.then(() => {
+                if (!current()) {
+                  a.pause();
+                  done();
+                }
+              }, done);
             else done();
           } catch {
             done();
@@ -89,23 +102,23 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   const say = useCallback(
     (item: SpeechItem) => {
-      if (!enabledRef.current || !queue.current) return;
-      if (!item.clip) void tts(item.text);
-      queue.current.enqueue(item);
+      const q = queue.current;
+      if (!enabledRef.current || !q) return;
+      q.enqueue(item);
+      if (!item.clip && q.pending > 0) void tts(item.text, q.signal);
     },
     [tts],
   );
 
   /** Explicit "Tekrar dinle" / "Bu ne demek?": plays now, even with the speaker off, replacing what was playing. */
   const replay = useCallback(
-    (item: SpeechItem) => {
+    (item: SpeechItem | SpeechItem[]) => {
       const q = queue.current;
       if (!q) return;
       q.clear();
-      if (!item.clip) void tts(item.text);
-      q.enqueue(item);
+      for (const it of Array.isArray(item) ? item : [item]) q.enqueue({ ...it, turn: undefined });
     },
-    [tts],
+    [],
   );
   const stop = useCallback(() => queue.current?.clear(), []);
 

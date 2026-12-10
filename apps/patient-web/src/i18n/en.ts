@@ -163,6 +163,8 @@ export const en: Dict = {
   },
   textSize: {
     label: "Larger text",
+    smaller: "Smaller text",
+    group: "Text size",
   },
   // DRAFT — needs native review.
   intro: {
@@ -346,5 +348,44 @@ export const en: Dict = {
     ],
     saving: "Saving…",
     ready: "All set",
+    /** The one check card: a read-back the patient was not sure of (`needs_check`). */
+    checkTitle: "Did I get that right?",
+    /** Narrative facts, checked together in one card (one confirmations call). */
+    factsIntro: "Here is what I noted from what you told me. Please check it.",
+    factsAgain: "I updated the list. Could you look at it once more?",
+    factsHint: "If a line is wrong, tap “Fix” next to it. If everything is right, just say “Yes, all correct”.",
+    factsAllYes: "Yes, all correct",
+    factsSave: "OK, save it like this",
+    factsUndo: "Undo",
+    factsRemoved: "Removed",
+    factsList: "What I noted",
+    /**
+     * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
+     * `intents` are whole short replies read locally when the api sends no `intent`.
+     */
+    /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    narrativeCue: "Take as long as you like.",
+    narrativeMore: "Is there anything else you would like to add?",
+    narrativeMoreYes: "Yes, let me tell you",
+    narrativeMoreNo: "No, let's go on",
+    narrativeNoted: (labels: string) => `Noted: ${labels}.`,
+    narrativeListen: "Of course, I'm listening.",
+    guide: {
+      /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
+      about: (label: string) => `I would like to ask you something about ${label}:`,
+      why: "Fair question, it may seem unrelated. We ask a few important questions to everyone so that nothing is missed. A short answer is enough and we will move on.",
+      explain: (label: string, help: string | null) => `I am asking about: ${label}.${help ? ` ${help}` : ""}`,
+      unclear: (label: string) => `I didn't quite understand. I am asking about ${label}; you can choose below or answer in your own words.`,
+      unclearPlain: "I didn't quite understand. You can choose below or answer in your own words.",
+      onsetContext: "About when your complaint started:",
+      acks: ["I see.", "Thank you.", "Noted."],
+      intents: {
+        why: ["why do you ask", "why are you asking", "why ask that", "what does that have to do with it", "why is that relevant", "why"],
+        notUnderstood: ["what does that mean", "what do you mean", "i don't understand", "i dont understand", "pardon"],
+        repeat: ["repeat", "say again", "say that again", "can you repeat"],
+        staff: ["call staff", "call someone", "help me"],
+        stop: ["i'm tired", "im tired", "stop", "finish"],
+      },
+    },
   },
 };

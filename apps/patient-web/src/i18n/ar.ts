@@ -164,6 +164,8 @@ export const ar: Dict = {
   },
   textSize: {
     label: "تكبير النص",
+    smaller: "تصغير النص",
+    group: "حجم النص",
   },
   // DRAFT — needs native review.
   intro: {
@@ -347,5 +349,44 @@ export const ar: Dict = {
     ],
     saving: "جارٍ الحفظ…",
     ready: "كل شيء جاهز",
+    /** The one check card: a read-back the patient was not sure of (`needs_check`). */
+    checkTitle: "هل فهمت بشكل صحيح؟",
+    /** Narrative facts, checked together in one card (one confirmations call). */
+    factsIntro: "هذا ما دوّنته مما قلته، يرجى التحقق منه.",
+    factsAgain: "حدّثت القائمة. هل يمكنك إلقاء نظرة أخرى؟",
+    factsHint: "إذا كان هناك سطر غير صحيح، المس «تصحيح» بجانبه. وإذا كان كل شيء صحيحًا، يكفي أن تقول «نعم، كلها صحيحة».",
+    factsAllYes: "نعم، كلها صحيحة",
+    factsSave: "حسنًا، احفظها هكذا",
+    factsUndo: "تراجع",
+    factsRemoved: "حُذف",
+    factsList: "ما دوّنته",
+    /**
+     * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
+     * `intents` are whole short replies read locally when the api sends no `intent`.
+     */
+    /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    narrativeCue: "يمكنك أن تتحدث بقدر ما تشاء.",
+    narrativeMore: "هل هناك شيء آخر تود إضافته؟",
+    narrativeMoreYes: "نعم، سأحكي",
+    narrativeMoreNo: "لا، لنكمل",
+    narrativeNoted: (labels: string) => `دوّنت: ${labels}.`,
+    narrativeListen: "بالتأكيد، أنا أستمع.",
+    guide: {
+      /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
+      about: (label: string) => `أود أن أسألك عن ${label}:`,
+      why: "معك حق، قد يبدو السؤال غير متعلق. نطرح بعض الأسئلة المهمة على الجميع حتى لا يفوتنا شيء. تكفي إجابة قصيرة ونكمل.",
+      explain: (label: string, help: string | null) => `أسأل عن: ${label}.${help ? ` ${help}` : ""}`,
+      unclear: (label: string) => `لم أفهم تمامًا. أسأل عن ${label}؛ يمكنك الاختيار من الأسفل أو الإجابة بكلماتك.`,
+      unclearPlain: "لم أفهم تمامًا. يمكنك الاختيار من الأسفل أو الإجابة بكلماتك.",
+      onsetContext: "عن بداية شكواك:",
+      acks: ["فهمت.", "شكرًا.", "دوّنت ذلك."],
+      intents: {
+        why: ["لماذا تسأل", "لماذا تسأل هذا", "لماذا هذا السؤال", "ما علاقة ذلك", "ما دخل هذا", "لماذا"],
+        notUnderstood: ["ماذا يعني", "ماذا تقصد", "لم أفهم", "ما معنى هذا", "عفوًا"],
+        repeat: ["كرر", "أعد", "أعد من فضلك", "قلها مرة أخرى"],
+        staff: ["نادِ الموظف", "نادِ أحدًا", "ساعدني"],
+        stop: ["تعبت", "توقف", "لننهِ", "أريد التوقف"],
+      },
+    },
   },
 };

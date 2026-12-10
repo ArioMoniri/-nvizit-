@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Booth chat (owner feedback): one card per assistant turn with one "Tekrar dinle" (splits only over
+  320 characters); direct answers (exact option, yes/no word, number, or interpret `confident`) taken
+  at once with a "✓ Not aldım" receipt and a quiet "Düzelt"; needs_check answers in one "Doğru anladım
+  mı?" card; narrative facts in one batched check card ("Evet, hepsi doğru", per-row "Düzelt" /
+  "Bunu söylemedim") sent as one confirmations call.
+- Booth guide replies from app i18n only: "ne demek", "neden soruyorsunuz", "tekrar", "görevli
+  çağırın", "yoruldum" and the interpret `intent` (incl. `off_topic`) never count as answers; rotated
+  brief acks; onset context after a multi-select; `context.about_label` lead-ins; a roomy narrative
+  composer and "Başka eklemek istediğiniz bir şey var mı?" after each narrative turn.
+- Speech "latest wins": a new turn or any answer stops playback, empties the queues and aborts
+  in-flight TTS; the patient's raw words are never sent to TTS.
+- "Önvizit yazıyor" is a 40 px AI orb (`VoiceOrb variant="mini"`, static under reduced motion, an
+  outlined circle in forced colours) with a visually hidden status label.
+- "A− | A+" text-size pair in the header; each end is aria-disabled.
 - Chat interview polish: a recording capsule (cancel, visible "Dinliyorum…", timer, live waveform,
   larger confirm), one mic⇄send button, dashed example chips ending in "Başka bir şey", long
   assistant turns as short bubbles with the closing question in bold, shimmer "thinking" text, a

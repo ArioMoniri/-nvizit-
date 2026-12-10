@@ -163,6 +163,8 @@ export const ru: Dict = {
   },
   textSize: {
     label: "Крупный текст",
+    smaller: "Мельче текст",
+    group: "Размер текста",
   },
   // DRAFT — needs native review.
   intro: {
@@ -346,5 +348,44 @@ export const ru: Dict = {
     ],
     saving: "Сохраняем…",
     ready: "Всё готово",
+    /** The one check card: a read-back the patient was not sure of (`needs_check`). */
+    checkTitle: "Я правильно понял?",
+    /** Narrative facts, checked together in one card (one confirmations call). */
+    factsIntro: "Вот что я записал из вашего рассказа. Пожалуйста, проверьте.",
+    factsAgain: "Я обновил список. Посмотрите ещё раз?",
+    factsHint: "Если строка неверна, нажмите «Исправить» рядом с ней. Если всё верно, достаточно сказать «Да, всё верно».",
+    factsAllYes: "Да, всё верно",
+    factsSave: "Хорошо, сохранить так",
+    factsUndo: "Вернуть",
+    factsRemoved: "Убрано",
+    factsList: "Что я записал",
+    /**
+     * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
+     * `intents` are whole short replies read locally when the api sends no `intent`.
+     */
+    /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    narrativeCue: "Рассказывайте столько, сколько хотите.",
+    narrativeMore: "Хотите добавить что-нибудь ещё?",
+    narrativeMoreYes: "Да, расскажу",
+    narrativeMoreNo: "Нет, продолжим",
+    narrativeNoted: (labels: string) => `Записал: ${labels}.`,
+    narrativeListen: "Конечно, я слушаю.",
+    guide: {
+      /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
+      about: (label: string) => `Хочу спросить вас кое-что о следующем: ${label}.`,
+      why: "Понимаю, вопрос может показаться не к месту. Некоторые важные вопросы мы задаём всем, чтобы ничего не упустить. Достаточно короткого ответа, и мы продолжим.",
+      explain: (label: string, help: string | null) => `Я спрашиваю о следующем: ${label}.${help ? ` ${help}` : ""}`,
+      unclear: (label: string) => `Я не совсем понял. Я спрашиваю: ${label}; можно выбрать ниже или ответить своими словами.`,
+      unclearPlain: "Я не совсем понял. Можно выбрать ниже или ответить своими словами.",
+      onsetContext: "О начале вашей жалобы:",
+      acks: ["Понятно.", "Спасибо.", "Записал."],
+      intents: {
+        why: ["зачем вы спрашиваете", "почему вы спрашиваете", "зачем это", "при чём тут это", "какое это имеет отношение", "почему"],
+        notUnderstood: ["что это значит", "что вы имеете в виду", "не понял", "не поняла", "простите"],
+        repeat: ["повторите", "ещё раз", "еще раз", "повторите пожалуйста"],
+        staff: ["позовите сотрудника", "позовите кого-нибудь", "помогите"],
+        stop: ["я устал", "я устала", "хватит", "закончим"],
+      },
+    },
   },
 };

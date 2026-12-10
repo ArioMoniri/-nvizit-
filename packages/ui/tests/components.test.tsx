@@ -216,6 +216,17 @@ describe("behaviour", () => {
     expect((container.querySelector(".ov-orb__stage") as HTMLElement).style.getPropertyValue("--level")).toBe("1.000");
   });
 
+  it("VoiceOrb mini: decorative layered orb, no text, no role", () => {
+    const { container } = render(<VoiceOrb state="thinking" variant="mini" size={40} />);
+    const orb = container.querySelector(".ov-orb--mini") as HTMLElement;
+    expect(orb.getAttribute("aria-hidden")).toBe("true");
+    expect(orb.textContent).toBe("");
+    expect(container.querySelectorAll(".ov-orb__swirl")).toHaveLength(2);
+    expect(container.querySelector(".ov-orb__glint")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect((container.querySelector(".ov-orb__stage") as HTMLElement).style.width).toBe("40px");
+  });
+
   it("AnswerButton reflects selection", () => {
     render(<AnswerButton selected>Evet</AnswerButton>);
     expect(screen.getByRole("button", { name: /Evet/ }).getAttribute("aria-pressed")).toBe("true");

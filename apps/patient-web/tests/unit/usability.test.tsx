@@ -51,13 +51,14 @@ describe("numbers in the patient's own words (tr-TR, range)", () => {
     return calls;
   }
   const say = async (text: string) => userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), `${text}{Enter}`);
-  const last = () => [...document.querySelectorAll(".pw-bubble__text")].at(-1)?.textContent;
+  const texts = () => [...document.querySelectorAll(".pw-bubble__text")].map((e) => e.textContent);
+  const last = () => texts().at(-1);
 
-  it("reads 1.000 as one thousand and reads it back", async () => {
+  it("reads 1.000 as one thousand and takes it at once (a direct answer), with a receipt", async () => {
     const calls = await renderNumber(0, 5000);
     await say("1.000");
-    await screen.findByText(/^Yani 1000 miligram, doğru mu\?$/, { selector: ".pw-bubble__text" });
-    expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(0);
+    await vi.waitFor(() => expect(calls.filter((c) => c.url.endsWith("/answers")).map((c) => c.body)).toEqual([expect.objectContaining({ value: 1000 })]));
+    expect(screen.queryByText(/Yani 1000/)).toBeNull();
   });
 
   it("out of range or ambiguous: asked again kindly, never guessed or submitted", async () => {
@@ -65,7 +66,8 @@ describe("numbers in the patient's own words (tr-TR, range)", () => {
     await say("10000");
     await screen.findByText(/1000 miligram arasında bir sayı/, { selector: ".pw-bubble__text" });
     await say("2.5");
-    await vi.waitFor(() => expect(last()).toMatch(/tam anlayamadım/));
+    await vi.waitFor(() => expect(texts().some((x) => /tam anlayamadım/.test(x ?? ""))).toBe(true));
+    expect(last()).toMatch(/aspirin/);
     expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(0);
   });
 });
@@ -191,7 +193,6 @@ describe("error toast", () => {
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     const alerts = await screen.findAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.querySelectorAll('[role="alert"]')).toHaveLength(0);
@@ -212,6 +213,28 @@ describe("low vision: Yazıyı büyüt", () => {
     const again = render(<SessionRunner booth={booth} sessionId={sid} />);
     expect(await screen.findByRole("button", { name: "Yazıyı büyüt" })).toHaveAttribute("aria-pressed", "true");
     expect(again.container.querySelector(".pw-shell")).toHaveAttribute("data-text", "large");
+  });
+
+  it("'A− | A+': küçült steps back to the default and never below; each end is aria-disabled", async () => {
+    window.sessionStorage.clear();
+    mockApi(await stateFixture("question_1"));
+    const { container } = render(<SessionRunner booth={booth} sessionId={sid} />);
+    const group = await screen.findByRole("group", { name: "Yazı boyutu" });
+    const less = within(group).getByRole("button", { name: "Yazıyı küçült" });
+    const more = within(group).getByRole("button", { name: "Yazıyı büyüt" });
+    expect(less).toHaveAttribute("aria-disabled", "true");
+    expect(more).toHaveAttribute("aria-disabled", "false");
+    await userEvent.click(less);
+    expect(container.querySelector(".pw-shell")).not.toHaveAttribute("data-text");
+    await userEvent.click(more);
+    expect(container.querySelector(".pw-shell")).toHaveAttribute("data-text", "large");
+    expect(more).toHaveAttribute("aria-disabled", "true");
+    expect(less).toHaveAttribute("aria-disabled", "false");
+    await userEvent.click(more);
+    expect(container.querySelector(".pw-shell")).toHaveAttribute("data-text", "large");
+    await userEvent.click(less);
+    expect(container.querySelector(".pw-shell")).not.toHaveAttribute("data-text");
+    expect(window.sessionStorage.getItem("onvizit.text_size")).toBeNull();
   });
 });
 

@@ -9,13 +9,13 @@ import { tr } from "@/i18n/tr";
 import { en } from "@/i18n/en";
 import { ar } from "@/i18n/ar";
 import { ru } from "@/i18n/ru";
-import { askParts, sentences, splitTurn } from "@/chat/turns";
+import { SPLIT_AT, askParts, sentences, splitTurn } from "@/chat/turns";
 import ctx from "../fixtures/context_session.json";
 
 /**
  * Chat interview enhancements (`chatx`): recording capsule with a live waveform, one morphing mic⇄send
  * button, dashed example chips ending in "Başka bir şey", short assistant bubbles with the question in
- * bold, a shimmer "thinking" line and a section eyebrow in the header.
+ * bold, a "thinking" orb and a section eyebrow in the header.
  */
 
 const booth = { ...(ctx as BoothContext), features: { research_enabled: false } };
@@ -119,12 +119,15 @@ describe("turns: short bubbles, the question in bold", () => {
     expect(askParts("Teşekkür ederim, not aldım.")).toEqual({ lead: "Teşekkür ederim, not aldım.", ask: "", tail: "" });
   });
 
-  it("splits only long turns, and never splits a run of questions", () => {
+  it("splits only genuinely long text (over 320 characters), never short acknowledgements or a run of questions", () => {
+    expect(SPLIT_AT).toBeGreaterThanOrEqual(320);
     expect(splitTurn(tr.chat.phrases.greeting)).toEqual([tr.chat.phrases.greeting]);
-    const parts = splitTurn(tr.chat.phrases.how_it_works);
+    expect(splitTurn(tr.chat.phrases.how_it_works)).toEqual([tr.chat.phrases.how_it_works]);
+    expect(splitTurn(tr.chat.phrases.ack_short_2)).toEqual([tr.chat.phrases.ack_short_2]);
+    const long = `${tr.chat.phrases.how_it_works} ${tr.chat.phrases.voice_or_type} ${tr.chat.notEmergency}`;
+    const parts = splitTurn(long);
     expect(parts.length).toBeGreaterThan(1);
-    expect(parts.join(" ")).toBe(tr.chat.phrases.how_it_works);
-    for (const p of parts) expect(p.length).toBeLessThanOrEqual(110);
+    expect(parts.join(" ")).toBe(long);
     for (const d of [tr, en, ar, ru]) expect(splitTurn(d.chat.phrases.narrative_prompt)).toEqual([d.chat.phrases.narrative_prompt]);
   });
 });
@@ -137,14 +140,17 @@ describe("assistant bubbles", () => {
     expect(within(lead).getByText("Bugün buraya mı geldiniz?").tagName).toBe("STRONG");
   });
 
-  it("a long onboarding turn becomes several short bubbles", async () => {
+  it("one assistant turn is one card: its messages as lines, one replay control", async () => {
     mockApi(await stateFixture("narrative"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const first = (await screen.findByText(/sizi buraya neyin getirdiğini/, { selector: ".pw-bubble__text" })).closest(".ov-bubble");
+    await screen.findByText(/Bugün sizi buraya ne getirdi/, { selector: ".pw-bubble__text" });
+    const first = screen.getByText(/sizi buraya neyin getirdiğini/, { selector: ".pw-bubble__text" }).closest(".ov-bubble");
     const second = screen.getByText(/özetine birlikte bakacağız/, { selector: ".pw-bubble__text" }).closest(".ov-bubble");
-    expect(first).not.toBe(second);
-    expect(first).toHaveClass("chatx-part");
-    expect(second).toHaveClass("chatx-part");
+    const prompt = screen.getByText(/Bugün sizi buraya ne getirdi/, { selector: ".pw-bubble__text" }).closest(".ov-bubble");
+    expect(first).toBe(second);
+    expect(first).toBe(prompt);
+    expect(document.querySelectorAll(".pw-chat__item--assistant .ov-bubble")).toHaveLength(1);
+    expect(within(first as HTMLElement).getAllByRole("button", { name: tr.chat.replay })).toHaveLength(1);
   });
 
   it("“Neden soruyoruz?” appears only when the question carries a reason", async () => {
@@ -243,7 +249,7 @@ describe("composer", () => {
 });
 
 describe("thinking and progress", () => {
-  it("the typing indicator is shimmer text with a status role", async () => {
+  it("the typing indicator is an AI orb with a status role; the words are for screen readers only", async () => {
     const state = await stateFixture("narrative");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
@@ -255,7 +261,11 @@ describe("thinking and progress", () => {
     await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "Başım ağrıyor{Enter}");
     const thinking = await screen.findByRole("status", { name: tr.chat.typing });
     expect(thinking).toHaveClass("chatx-thinking");
-    expect(thinking).toHaveTextContent(tr.chat.typing);
+    // The orb graphic is decorative; the localized label is visually hidden (no visible text).
+    const orb = thinking.querySelector(".ov-orb--mini");
+    expect(orb).toHaveAttribute("aria-hidden", "true");
+    expect(thinking.querySelector(".pw-sr-only")).toHaveTextContent(tr.chat.typing);
+    expect([...thinking.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())).toHaveLength(0);
   });
 
   it("the header shows the section as an eyebrow with n / N during the questions", async () => {

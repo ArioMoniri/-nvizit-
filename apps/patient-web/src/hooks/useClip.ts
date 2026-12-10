@@ -1,18 +1,27 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Plays `queue` in order on `a`, reporting playing state. Unplayable clips are skipped. */
-function runQueue(a: HTMLAudioElement, queue: string[], setPlaying: (v: boolean) => void): void {
+/**
+ * Plays `queue` in order on `a`, reporting playing state. Unplayable clips are skipped. `current()` is
+ * false once a newer play() or a stop took over (latest wins): nothing of this queue sounds after that.
+ */
+function runQueue(a: HTMLAudioElement, queue: string[], setPlaying: (v: boolean) => void, current: () => boolean): void {
+  if (!current()) return;
   const next = queue.shift();
   if (!next) {
     setPlaying(false);
     return;
   }
-  a.onended = () => runQueue(a, queue, setPlaying);
-  a.onerror = () => runQueue(a, queue, setPlaying);
+  a.onended = () => runQueue(a, queue, setPlaying, current);
+  a.onerror = () => runQueue(a, queue, setPlaying, current);
   a.src = next;
   setPlaying(true);
-  a.play().catch(() => setPlaying(false));
+  a.play().then(
+    () => {
+      if (!current()) a.pause();
+    },
+    () => current() && setPlaying(false),
+  );
 }
 
 interface Meter {
@@ -61,12 +70,14 @@ export function useClip() {
   const meter = useRef<Meter | null>(null);
   const meterTried = useRef(false);
   const queue = useRef<string[]>([]);
+  const token = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [level, setLevel] = useState(0);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState<number | null>(null);
 
   const stop = useCallback(() => {
+    token.current += 1;
     queue.current = [];
     const a = audio.current;
     if (a) {
@@ -93,7 +104,8 @@ export function useClip() {
       }
       setProgress(0);
       queue.current = (Array.isArray(urls) ? urls : [urls]).filter((u): u is string => !!u);
-      runQueue(audio.current, queue.current, setPlaying);
+      const mine = token.current;
+      runQueue(audio.current, queue.current, setPlaying, () => mine === token.current);
     },
     [stop],
   );

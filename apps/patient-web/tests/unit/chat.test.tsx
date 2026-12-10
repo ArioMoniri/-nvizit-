@@ -60,10 +60,12 @@ describe("chat reducer", () => {
     expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "cp_radiation_arm" } });
   });
 
-  it("the same state again while waiting means the answer was not taken: a kind clarify, ask again", async () => {
+  it("the same state again while waiting means the answer was not taken: the guide says so, the question again", async () => {
     const q1 = SessionState.parse(await stateFixture("question_1"));
     const st = run([{ type: "server", state: q1, copy }, { type: "wait" }, { type: "server", state: q1, copy }]);
-    expect(texts(st).at(-1)).toBe(tr.chat.phrases.clarify);
+    // A choice question never gets "Biraz daha anlatır mısınız?"; that is for free-text questions only.
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.unclearPlain, q1.question!.text_tr]);
+    expect(texts(st)).not.toContain(tr.chat.phrases.clarify);
     expect(st.ask?.kind).toBe("question");
     expect(st.waiting).toBe(false);
   });
@@ -75,13 +77,11 @@ describe("chat reducer", () => {
     expect(run([{ type: "settled" }], st).ask?.kind).toBe("question");
   });
 
-  it("reads an answer back with the confirm prefix; nothing is submitted by the reducer", async () => {
+  it("an unsure answer opens the one check card, with no 'Yani …, doğru mu?' bubble beside it", async () => {
     const q1 = SessionState.parse(await stateFixture("question_1"));
-    const st = run([
-      { type: "server", state: q1, copy },
-      { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice", quote: "yok" }, copy, choice: false },
-    ]);
-    expect(texts(st).at(-1)).toBe("Yani hayır, doğru mu?");
+    const before = run([{ type: "server", state: q1, copy }]);
+    const st = chatReducer(before, { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice", quote: "yok" } });
+    expect(texts(st)).toEqual(texts(before));
     expect(st.ask).toMatchObject({ kind: "confirm", answer: { value: "no", quote: "yok" } });
   });
 
@@ -91,7 +91,7 @@ describe("chat reducer", () => {
       run([
         { type: "server", state: q1, copy },
         { type: "patient", text: "yok", via: "voice" },
-        { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice" }, copy, choice: false },
+        { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice" } },
         { type: "patient", text: "Evet, doğru", via: "chip", reply: true },
         { type: "noted", label: "Hayır", q: q1.question! },
       ]),
@@ -160,17 +160,33 @@ describe("chat reducer", () => {
     expect(old.ask).toMatchObject({ kind: "question", q: { item_id: q2.question!.item_id } });
   });
 
-  it("confirms narrative facts one at a time, only those with evidence in the patient's words", async () => {
+  it("checks narrative facts together in one card (one fixed intro), only those with evidence", async () => {
     const c = SessionState.parse(await stateFixture("confirm"));
     const noSpan = { ...c.pending_confirmations[0]!, fact_id: "x", spans: [] };
     expect(factsToConfirm([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).not.toContain("x");
-    let st = run([{ type: "server", state: c, copy }]);
-    expect(texts(st)).toContain(tr.chat.factIntro);
-    expect(texts(st).at(-1)).toBe("Göğüs ağrısı: var, 2 gündür. Doğru anlamış mıyım?");
-    st = run([{ type: "factDecide", decision: "confirm", copy }, { type: "factDecide", decision: "reject", copy }, { type: "factFix", copy }, { type: "factFixText", text: "Geçmiyor", copy }, { type: "factFixed", copy }], st);
-    expect(st.facts?.decisions.map((d) => d.decision)).toEqual(["confirm", "reject", "edit"]);
-    expect(st.facts?.decisions[2]).toMatchObject({ value: { text: "Geçmiyor" } });
+    let st = shown(run([{ type: "server", state: c, copy }]));
+    // One fixed sentence, no per-fact "…: … Doğru anlamış mıyım?" bubbles, nothing decided yet.
+    expect(texts(st).at(-1)).toBe(tr.booth2.factsIntro);
+    expect(texts(st).some((x) => /Doğru anlamış mıyım/.test(x))).toBe(false);
+    expect(st.ask).toEqual({ kind: "facts" });
+    expect(st.facts?.decisions).toBeNull();
+    const [a, b, d] = st.facts!.list.map((f) => f.fact_id);
+    st = run([{ type: "factsToggle", id: b! }, { type: "factsEdit", id: d!, copy }], st);
+    expect(st.ask).toMatchObject({ kind: "factEdit", fact: { fact_id: d } });
+    st = run([{ type: "factsEditText", text: "Geçmiyor", copy }], st);
+    expect(st.ask).toEqual({ kind: "facts" });
+    expect(st.facts?.decisions).toBeNull();
+    st = run([{ type: "factsConfirm" }], st);
+    expect(st.facts?.decisions).toEqual([
+      { fact_id: a, decision: "confirm" },
+      { fact_id: b, decision: "reject" },
+      { fact_id: d, decision: "edit", value: { text: "Geçmiyor" } },
+    ]);
     expect(st.ask).toBeNull();
+    // A failed post opens the card again.
+    const back = chatReducer(st, { type: "settled" });
+    expect(back.ask).toEqual({ kind: "facts" });
+    expect(back.facts?.decisions).toBeNull();
   });
 });
 
@@ -284,28 +300,40 @@ const puts = (calls: Call[], path: string) => calls.filter((c) => c.method === "
 const bubble = (re: RegExp) => screen.findByText(re, { selector: ".pw-bubble__text" });
 
 describe("conversation page", () => {
-  it("a red-flag chip is read back first: no answer is posted until the patient confirms", async () => {
+  it("a tapped chip is the patient's own answer: posted at once, a receipt with 'Düzelt', no read-back", async () => {
     const calls = mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
-    expect(await bubble(/Emin olmak için soruyorum: cevabınız “Hayır”, doğru mu\?/)).toBeInTheDocument();
-    expect(posts(calls, "/answers")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: /Evet, doğru/ }));
     await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
     expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "typed", skipped: false });
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
   });
 
-  it("free words go through interpret and are never applied silently", async () => {
+  it("an exact word ('yok') is a direct answer: no interpret call, no check card, a receipt", async () => {
+    const q2 = await stateFixture("question_2");
+    const calls = mockApi(await stateFixture("question_1"), { "/answers": () => json(q2) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no" })]));
+    expect(posts(calls, "/interpret")).toHaveLength(0);
+    const receipt = await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" });
+    expect(receipt.closest(".pw-receipt")!.querySelector(".pw-factcard__fix")).toHaveTextContent("Düzelt");
+    expect(screen.queryByText(/Yani hayır/)).toBeNull();
+  });
+
+  it("needs_check words: one check card (no 'Yani …' bubble), never applied silently", async () => {
     const calls = mockApi(await stateFixture("question_1"), {
       "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "yok öyle bir şey" }], needs_confirmation: true }),
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok öyle bir şey{Enter}");
-    expect(await bubble(/^Yani hayır, doğru mu\?$/)).toBeInTheDocument();
+    const card = await screen.findByRole("group", { name: tr.booth2.checkTitle });
     expect(posts(calls, "/cp_radiation_arm/interpret")).toEqual([{ text: "yok öyle bir şey" }]);
-    const card = screen.getByRole("group", { name: "Evet, doğru" });
+    expect(screen.queryByText(/Yani hayır, doğru mu\?/)).toBeNull();
     expect(within(card).getByText("Sizin sözleriniz: “yok öyle bir şey”")).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);
     await userEvent.click(within(card).getByRole("button", { name: "Düzelt" }));
@@ -313,53 +341,60 @@ describe("conversation page", () => {
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
-  it("no candidates: a kind clarify and the example chips again", async () => {
+  it("a confident interpretation is taken at once with a receipt", async () => {
+    const q2 = await stateFixture("question_2");
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "kolumda ağrı olmadı" }], needs_confirmation: false, confidence: "confident" }),
+      "/answers": () => json(q2),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "kolumda ağrı olmadı{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
+  });
+
+  it("no candidates on a choice question: the guide names it, the question and its chips again (never 'Biraz daha anlatır mısınız?')", async () => {
     mockApi(await stateFixture("question_1"), { "/interpret": () => json({ candidates: [], needs_confirmation: true }) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "hmm{Enter}");
     expect(await bubble(/tam anlayamadım/)).toBeInTheDocument();
+    expect(screen.queryByText(/Biraz daha anlatır mısınız/)).toBeNull();
     expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
   });
 
-  it("numbers are read locally and still confirmed; the answer then shows as a fact card", async () => {
+  it("numbers are read locally and taken at once; the receipt shows the value", async () => {
     const q2 = await stateFixture("question_2");
     const q3 = await stateFixture("question_3");
-    let answered = false;
-    const calls = mockApi(q2, { "/answers": () => ((answered = true), json(q3)) });
+    const calls = mockApi(q2, { "/answers": () => json(q3) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/aspirin/);
     expect(screen.getByRole("button", { name: "Bu ne demek?" })).toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
-    expect(await bubble(/^Yani 100 miligram, doğru mu\?$/)).toBeInTheDocument();
-    expect(answered).toBe(false);
-    await userEvent.click(screen.getByRole("button", { name: /Evet, doğru/ }));
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "med_aspirin_dose", value: 100 })]));
-    const card = await screen.findByText("100 miligram", { selector: ".pw-factcard__value" });
-    expect(card.closest(".pw-factcard")).toHaveTextContent("Sizin sözleriniz: “yüz”");
+    expect(screen.queryByText(/Yani 100 miligram/)).toBeNull();
+    expect(await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
   });
 
-  it("“Düzelt” on a fact card asks again inline, reads back, then PUTs the correction", async () => {
+  it("“Düzelt” on a receipt asks again inline, then PUTs the correction", async () => {
     const q2 = await stateFixture("question_2");
     const q3 = await stateFixture("question_3");
     const calls = mockApi(q2, { "PUT /answers/": () => json(q3), "/answers": () => json(q3) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/aspirin/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
-    await screen.findByText("100 miligram", { selector: ".pw-factcard__value" });
+    await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value" });
     await userEvent.click(screen.getByRole("button", { name: /düzelt$/ }));
     expect(await bubble(/^Tabii, bu cevabı birlikte düzeltelim\.$/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Vazgeç" })).toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
-    expect(await bubble(/^Yani 200 miligram, doğru mu\?$/)).toBeInTheDocument();
-    expect(puts(calls, "/answers/med_aspirin_dose")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: /Evet, doğru/ }));
     await waitFor(() => expect(puts(calls, "/answers/med_aspirin_dose")).toEqual([expect.objectContaining({ value: 200, mode: "typed" })]));
     expect(posts(calls, "/answers")).toHaveLength(1);
     expect(await bubble(/^Düzelttim, teşekkür ederim\.$/)).toBeInTheDocument();
-    const value = await screen.findByText(/200 miligram/, { selector: ".pw-factcard__value" });
-    expect(value).toHaveTextContent("Düzeltildi");
+    const value = await screen.findByText(tr.chat.noted("200 miligram"), { selector: ".pw-factcard__value" });
+    expect(value.closest(".pw-factcard")).toHaveTextContent("Düzeltildi");
     expect(value.closest(".pw-factcard")).toHaveTextContent("Sizin sözleriniz: “200”");
   });
 
@@ -371,56 +406,72 @@ describe("conversation page", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/aspirin/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     await userEvent.click(await screen.findByRole("button", { name: /düzelt$/ }));
     await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Mesajınız" })).toBeNull();
   });
 
-  it("an api without corrections (404): the card is marked for the summary", async () => {
+  it("an api without corrections (404): the receipt is marked for the summary", async () => {
     const q2 = await stateFixture("question_2");
     const q3 = await stateFixture("question_3");
     mockApi(q2, { "PUT /answers/": () => json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404), "/answers": () => json(q3) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/aspirin/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     await userEvent.click(await screen.findByRole("button", { name: /düzelt$/ }));
     await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     expect(await bubble(/özette bu cevabı birlikte düzelteceğiz/)).toBeInTheDocument();
     expect(screen.getByText("Özette düzelteceğiz")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("interpret unavailable (404): the answer is read locally, still with a read-back", async () => {
+  it("interpret unavailable (404): looser words are read locally and still checked in the card", async () => {
     const calls = mockApi(await stateFixture("question_1"), { "/interpret": () => json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
-    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "evet var{Enter}");
-    expect(await bubble(/^Yani evet, doğru mu\?$/)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "evet var biraz{Enter}");
+    expect(await screen.findByRole("group", { name: tr.booth2.checkTitle })).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
-  it("narrative facts: one at a time, decisions posted together", async () => {
+  it("narrative facts: one card, per-row 'Bunu söylemedim' and 'Düzelt', one 'Evet' posts every decision once", async () => {
     const calls = mockApi(await stateFixture("confirm"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await bubble(/Göğüs ağrısı: var, 2 gündür/);
-    await userEvent.click(screen.getByRole("button", { name: "Evet, doğru" }));
-    await bubble(/Eforla artma/);
-    await userEvent.click(screen.getByRole("button", { name: "Bunu söylemedim" }));
-    await bubble(/Dinlenince geçme/);
-    await userEvent.click(screen.getByRole("button", { name: "Evet, doğru" }));
+    expect(await bubble(new RegExp(tr.booth2.factsIntro))).toBeInTheDocument();
+    const card = await screen.findByRole("group", { name: tr.booth2.factsList });
+    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByText(/Doğru anlamış mıyım/)).toBeNull();
+    const rows = within(card).getAllByRole("listitem");
+    await userEvent.click(within(rows[1]!).getByRole("button", { name: "Bunu söylemedim" }));
+    expect(within(rows[1]!).getByText(tr.booth2.factsRemoved)).toBeInTheDocument();
+    await userEvent.click(within(rows[2]!).getByRole("button", { name: /düzelt$/ }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "Dinlenince de geçmiyor{Enter}");
+    expect(await bubble(/Bir kez daha bakar mısınız\?/)).toBeInTheDocument();
+    expect(posts(calls, "/confirmations")).toHaveLength(0);
+    await userEvent.click(await screen.findByRole("button", { name: tr.booth2.factsSave }));
     await waitFor(() => expect(posts(calls, "/confirmations")).toHaveLength(1));
     expect(posts(calls, "/confirmations")[0]).toEqual({
       decisions: [
         { fact_id: expect.any(String), decision: "confirm" },
         { fact_id: expect.any(String), decision: "reject" },
-        { fact_id: expect.any(String), decision: "confirm" },
+        { fact_id: expect.any(String), decision: "edit", value: { text: "Dinlenince de geçmiyor" } },
       ],
     });
+  });
+
+  it("narrative facts: 'Evet, hepsi doğru' confirms all; a normalised value is shown, the raw words only quietly", async () => {
+    const c = await stateFixture("confirm");
+    const facts = c.pending_confirmations as Record<string, unknown>[];
+    facts[0] = { ...facts[0], label_tr: "Ana şikâyet", value_tr: "basim agriyo", value_normalized_tr: "başım ağrıyor" };
+    const calls = mockApi(c);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const card = await screen.findByRole("group", { name: tr.booth2.factsList });
+    expect(within(card).getByText("başım ağrıyor")).toBeInTheDocument();
+    expect(within(card).getByText(tr.chat.yourWords("basim agriyo"))).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: tr.booth2.factsAllYes }));
+    await waitFor(() => expect(posts(calls, "/confirmations")).toHaveLength(1));
+    expect((posts(calls, "/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision)).toEqual(["confirm", "confirm", "confirm"]);
   });
 
   it("department: the booked one is confirmed with a tap", async () => {
@@ -431,12 +482,11 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/department")).toEqual([{ code: "kardiyoloji" }]));
   });
 
-  it("“Bilmiyorum” on a red-flag item is still read back, then accepted as unknown", async () => {
+  it("“Bilmiyorum” is a tap like any other: accepted as unknown at once", async () => {
     const calls = mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.click(await screen.findByRole("button", { name: "Bilmiyorum" }));
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ value: "unknown" }));
   });
 
@@ -455,7 +505,6 @@ describe("conversation page", () => {
     mockApi(await stateFixture("question_1"), { "/answers": () => json(red) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await userEvent.click(await screen.findByRole("button", { name: "Evet" }));
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Mesajınız" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Görevli çağır" })).toBeNull();

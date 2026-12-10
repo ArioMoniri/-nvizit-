@@ -46,6 +46,7 @@ export function Composer({
   onSend,
   onRecording,
   handle,
+  roomy = false,
 }: {
   sessionId: string;
   /** voice_recording consent: the mic is offered. */
@@ -60,6 +61,8 @@ export function Composer({
   onSend: (m: Outgoing) => void;
   onRecording: (on: boolean) => void;
   handle?: Ref<ComposerHandle>;
+  /** The opening story: a taller field and a gentle "long answers are welcome" line. */
+  roomy?: boolean;
 }) {
   const { t } = useI18n();
   const c = t.chat.composer;
@@ -253,7 +256,12 @@ export function Composer({
   }
 
   return (
-    <div className="pw-composer glass-chrome" data-review={review || undefined}>
+    <div className="pw-composer glass-chrome" data-review={review || undefined} data-roomy={roomy || undefined}>
+      {roomy && !review ? (
+        <p className="pw-composer__cue" id="pw-composer-cue">
+          {t.booth2.narrativeCue}
+        </p>
+      ) : null}
       {note ? (
         <p className="pw-composer__note" role="status">
           {note}
@@ -264,9 +272,10 @@ export function Composer({
         <textarea
           ref={field}
           className="pw-composer__field"
-          rows={1}
+          rows={roomy ? 3 : 1}
           value={text}
           aria-label={c.label}
+          aria-describedby={roomy && !review ? "pw-composer-cue" : undefined}
           placeholder={voice ? c.placeholder : c.placeholderTyped}
           autoComplete="off"
           onKeyDown={onKey}

@@ -494,6 +494,37 @@
 @keyframes ov-breathe { 0%, 100% { transform: scale(0.97); } 50% { transform: scale(1.03); } }
 @keyframes ov-ripple { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.55); opacity: 0; } }
 
+/* VoiceOrb "mini": thinking orb in a chat bubble. Layered conic colour layers turning (rotate, on the
+   compositor; no repainted gradient angle), a gentle breath, blurred inner layers and a soft highlight. Transform/filter/opacity only (kiosk GPU).
+   Look inspired by 21st.dev "Siri Orb"; written from scratch, no code copied. */
+.ov-orb--mini { display: inline-grid; gap: 0; vertical-align: middle; }
+.ov-orb--mini .ov-orb__stage { overflow: hidden; border-radius: 50%; isolation: isolate;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c-indigo) 70%, var(--c-surface)), var(--c-blue));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--c-indigo) 30%, transparent); }
+.ov-orb--mini .ov-orb__stage > span { inset: -20%; }
+.ov-orb__swirl {
+  background: conic-gradient(var(--c-blue), var(--c-teal), var(--c-indigo), color-mix(in srgb, var(--c-teal) 60%, white), var(--c-blue));
+  filter: blur(6px); opacity: 0.9;
+}
+.ov-orb__swirl--2 {
+  inset: 10% !important;
+  background: conic-gradient(from 180deg, transparent 0 20%, color-mix(in srgb, var(--c-indigo) 85%, transparent) 35%, transparent 55%, color-mix(in srgb, var(--c-teal) 80%, transparent) 75%, transparent 90%);
+  filter: blur(4px); mix-blend-mode: screen;
+}
+.ov-orb__glint { inset: 0 !important; background: radial-gradient(circle at 34% 28%, color-mix(in srgb, white 70%, transparent) 0, transparent 34%); }
+@media (prefers-reduced-motion: no-preference) {
+  .ov-orb--mini .ov-orb__stage { animation: ov-orb-breath 2.6s var(--ease-in-out) infinite; }
+  .ov-orb__swirl { animation: ov-orb-turn 7s linear infinite; }
+  .ov-orb__swirl--2 { animation-duration: 11s; animation-direction: reverse; }
+  [data-motion="reduce"] .ov-orb--mini .ov-orb__stage, [data-motion="reduce"] .ov-orb__swirl { animation: none; }
+}
+@keyframes ov-orb-turn { to { transform: rotate(360deg); } }
+@keyframes ov-orb-breath { 0%, 100% { transform: scale(0.96); } 50% { transform: scale(1); } }
+@media (forced-colors: active) {
+  .ov-orb--mini .ov-orb__stage { forced-color-adjust: none; background: Canvas; box-shadow: none; border: 2px solid CanvasText; }
+  .ov-orb--mini .ov-orb__stage > span { display: none; }
+}
+
 /* ---------- Typewriter ---------- */
 .ov-tw { margin: 0; color: var(--c-text); text-wrap: pretty; }
 .ov-tw--body { font: var(--t-body); }

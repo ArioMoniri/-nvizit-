@@ -209,8 +209,7 @@ describe("intake recording", () => {
     await screen.findByText(/kolunuza, çenenize/, { selector: ".pw-bubble__text" });
     await speak("hayır");
     await userEvent.click(send());
-    // Red-flag item: read back first, then the confirmed answer is posted.
-    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    // "hayır" said exactly is a direct answer: posted at once (no read-back).
     await waitFor(() => expect(posted(calls, "/answers")).toHaveLength(1));
     expect(posted(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice" });
     expect(intakePosts(calls)).toHaveLength(1);

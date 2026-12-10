@@ -57,17 +57,34 @@ export function Shell({
   );
 }
 
-/** Low-vision toggle: scales the booth text about 1.25×; persists for this patient's session. */
+/**
+ * Low-vision text size as a compact pair "A− | A+": büyüt scales the booth text about 1.25× (the
+ * maximum), küçült steps back to the default (never smaller). The end of the range is marked with
+ * aria-disabled (the button stays focusable). Persists for this patient's session.
+ */
 export function TextSizeToggle() {
   const [large, setLarge] = useLargeText();
   const { t } = useI18n();
   return (
-    <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={large} onClick={() => setLarge(!large)}>
-      <span className="pw-textsize__glyph" aria-hidden="true">
-        A+
-      </span>
-      {t.textSize.label}
-    </button>
+    <div className="pw-textsize-pair glass-pill" role="group" aria-label={t.textSize.group}>
+      <button
+        type="button"
+        className="pw-textsize pw-textsize--less glass-interactive"
+        aria-disabled={!large}
+        onClick={() => large && setLarge(false)}
+      >
+        <span className="pw-textsize__glyph" aria-hidden="true">
+          A−
+        </span>
+        <span className="pw-sr-only">{t.textSize.smaller}</span>
+      </button>
+      <button type="button" className="pw-textsize glass-interactive" aria-pressed={large} aria-disabled={large} onClick={() => !large && setLarge(true)}>
+        <span className="pw-textsize__glyph" aria-hidden="true">
+          A+
+        </span>
+        {t.textSize.label}
+      </button>
+    </div>
   );
 }
 

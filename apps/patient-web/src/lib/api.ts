@@ -132,6 +132,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/department`, SessionState, post({ code })),
     narrative: (id: string, b: { text: string; source: "typed" | "voice"; stt_run_id: string | null }) =>
       request(fetcher, `${s(id)}/narrative`, SessionState, post(b)),
+    /**
+     * Multi-turn narrative (newer api): the patient has nothing more to add. Only reached when the server
+     * stayed on the narrative after a turn; the path is the booth's assumption until docs/contracts has it.
+     */
+    narrativeDone: (id: string) => request(fetcher, `${s(id)}/narrative/done`, SessionState, post({})),
     confirmations: (
       id: string,
       decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
@@ -177,7 +182,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
-    tts: (text: string, language: Lang) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr: text, language })),
+    tts: (text: string, language: Lang, signal?: AbortSignal) =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),
     sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
   };
 }

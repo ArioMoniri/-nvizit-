@@ -27,6 +27,10 @@ export const Question = z.object({
   item_id: z.string(),
   kind: QuestionKind,
   text_tr: z.string(),
+  /** The item's signed short label (newer api); the guide names the subject with it. */
+  label_tr: z.string().nullable().optional(),
+  /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
+  context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),
@@ -66,6 +70,10 @@ export const InterpretCandidate = z
     quote: z.string().optional(),
     /** Ask an explicit yes/no before using it (always true for red-flag items). */
     confirm_explicitly: z.boolean().optional(),
+    /** Per-candidate confidence (newer api); see `Interpretation.confidence`. */
+    confidence: z.string().optional(),
+    /** Related findings the api noticed (newer api); shown nowhere yet, kept for the contract. */
+    related: z.unknown().optional(),
   })
   .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
 export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
@@ -82,6 +90,13 @@ export const Interpretation = z.object({
     })),
   source: z.string().optional(),
   needs_confirmation: z.boolean().default(true),
+  /**
+   * Deterministic understander (newer api): "confident" = a direct answer, taken at once with a receipt;
+   * anything else (or absent) = "needs_check", shown in the one check card.
+   */
+  confidence: z.string().optional(),
+  /** Not an answer but a request about the question (newer api): why_asked, not_understood, repeat, call_staff, stop, off_topic; candidates are then empty. */
+  intent: z.string().nullable().optional(),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
 
@@ -97,6 +112,8 @@ export const ExtractedFact = z.object({
   item_id: z.string(),
   label_tr: z.string(),
   value_tr: z.string(),
+  /** The value in plain, correctly spelled words (newer extraction lane), e.g. "başım ağrıyor". */
+  value_normalized_tr: z.string().nullable().optional(),
   value: z.unknown().optional(),
   spans: z.array(Span).default([]),
   source_text_ref: z.string().optional(),

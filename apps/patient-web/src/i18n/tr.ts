@@ -174,6 +174,8 @@ export const tr = {
   },
   textSize: {
     label: "Yazıyı büyüt",
+    smaller: "Yazıyı küçült",
+    group: "Yazı boyutu",
   },
   signin: {
     meta: "Ön görüşme noktası",
@@ -394,6 +396,45 @@ export const tr = {
     ],
     saving: "Kaydediliyor…",
     ready: "Hazırız",
+    /** The one check card: a read-back the patient was not sure of (`needs_check`). */
+    checkTitle: "Doğru anladım mı?",
+    /** Narrative facts, checked together in one card (one confirmations call). */
+    factsIntro: "Anlattıklarınızı şöyle not aldım, lütfen kontrol edin.",
+    factsAgain: "Listeyi güncelledim. Bir kez daha bakar mısınız?",
+    factsHint: "Yanlış bir satır varsa yanındaki “Düzelt”e dokunun. Hepsi doğruysa “Evet, hepsi doğru” demeniz yeterli.",
+    factsAllYes: "Evet, hepsi doğru",
+    factsSave: "Tamam, böyle kaydet",
+    factsUndo: "Geri al",
+    factsRemoved: "Çıkarıldı",
+    factsList: "Not aldıklarım",
+    /**
+     * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
+     * `intents` are whole short replies read locally when the api sends no `intent`.
+     */
+    /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    narrativeCue: "Dilediğiniz kadar anlatabilirsiniz.",
+    narrativeMore: "Başka eklemek istediğiniz bir şey var mı?",
+    narrativeMoreYes: "Evet, anlatayım",
+    narrativeMoreNo: "Hayır, devam edelim",
+    narrativeNoted: (labels: string) => `Not aldım: ${labels}.`,
+    narrativeListen: "Tabii, dinliyorum.",
+    guide: {
+      /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
+      about: (label: string) => `${label} hakkında bir şey sormak istiyorum:`,
+      why: "Haklısınız, ilgisiz görünebilir. Bazı önemli soruları herkese soruyoruz, böylece gözden bir şey kaçmasın. Kısaca cevaplarsanız hemen devam ederiz.",
+      explain: (label: string, help: string | null) => `Şunu soruyorum: ${label}.${help ? ` ${help}` : ""}`,
+      unclear: (label: string) => `Sizi tam anlayamadım. ${label} hakkında soruyorum; aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.`,
+      unclearPlain: "Sizi tam anlayamadım. Aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.",
+      onsetContext: "Şikâyetinizin başlangıcı hakkında:",
+      acks: ["Anladım.", "Teşekkürler.", "Not aldım."],
+      intents: {
+        why: ["neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "ne alakası var", "ne alaka", "bunun ne ilgisi var"],
+        notUnderstood: ["ne demek", "ne demek bu", "ne demek istiyorsunuz", "anlamadım", "nasıl yani"],
+        repeat: ["tekrar", "tekrar eder misiniz", "bir daha söyler misiniz", "tekrar söyle"],
+        staff: ["görevli çağır", "görevli çağırın", "yardım edin"],
+        stop: ["yoruldum", "bitir", "bitirelim", "durmak istiyorum"],
+      },
+    },
   },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {
