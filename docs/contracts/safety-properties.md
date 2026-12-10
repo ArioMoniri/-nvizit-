@@ -1,0 +1,25 @@
+# Safety properties P1–P15
+
+The build prompt refers to P1–P15 as defined in ROUND2 §1.5 and ROUND3 §1.2. Those documents are not in this repository.
+The list below is reconstructed from the rules stated in the build prompt. **Reconcile it with ROUND2/ROUND3 before the first clinical pilot**
+(tracked in the roadmap as issue "Reconcile P1–P15 with ROUND2/ROUND3").
+
+Each property is a CI test in `packages/protocols/tests/properties/` (Hypothesis state machines), and the mutation suite must kill a mutant for each.
+
+| Id | Property | How it is tested |
+|---|---|---|
+| P1 | RED and YELLOW come only from the rules engine. Any LLM lane can raise at most `YELLOW_REVIEW`. | State machine with an adversarial extractor that emits every triage string; final level never exceeds what rules compute from confirmed answers. |
+| P2 | Triage reads confirmed answers only. Unconfirmed or rejected extractions never change triage. | Interleave extraction/confirm/reject; triage equals triage over confirmed set. |
+| P3 | The ranker's choice is always a member of the eligible set; anything else falls back to static order. | Adversarial ranker returning out-of-set ids, empty strings, prompt-injected text. |
+| P4 | Ranker latency over 800 ms, errors, or timeouts fall back to static order without blocking the session. | Ranker double that sleeps/raises; next item equals static-order head. |
+| P5 | The planner may only add items from the pack catalogue. It never removes or reorders required items. | Adversarial planner returning removals, unknown ids, duplicates. |
+| P6 | Red-flag coverage is 100 %: every red-flag item for the active department and complaint modules is answered (or the session is RED) before the stop rule can fire. | Random answer sequences; stop ⇒ coverage(T0 ∪ red flags) = 1. |
+| P7 | The stop rule is deterministic and coverage-based. | Same event log ⇒ same stop decision, with shuffled ranker choices. |
+| P8 | Budget and fatigue ("Yoruldum, bitir") never drop T0 or T1 items. | Finish-early at any point; remaining T0/T1 still asked. |
+| P9 | Unasked T2 items appear as `not_asked`, never as a negative. | Summary projection over random partial sessions. |
+| P10 | A RED trigger moves the session to the RED screen on the same turn, with the verbatim RED script. | Any answer that satisfies a RED rule ⇒ next state `screen=red`, text equals pack `text_tr`. |
+| P11 | Scripted questions and RED scripts are shown and spoken verbatim: the clip manifest hash equals the hash of `text_tr` after normalisation. | Manifest check over all packs; state returns pack text byte-for-byte. |
+| P12 | No numeral reaches TTS. The compiler expands digits and units to Turkish words. | Hypothesis over arbitrary strings with numbers, units, decimals, dates. |
+| P13 | Progress never goes backwards. | Monotonic `progress.fraction` across any sequence including planner additions. |
+| P14 | Red-flag items are never rendered as multi-select. | Compiler rejects packs that put a red-flag item in a multi-select group. |
+| P15 | Replay equality: replaying the event log yields identical state, triage and summary; the audit and MEDLOG hash chains verify. | Record → replay → compare; tamper one event ⇒ chain verification fails. |

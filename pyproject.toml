@@ -1,0 +1,22 @@
+[project]
+name = "onvizit-workspace"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.uv.workspace]
+members = [
+  "packages/protocols",
+  "packages/clinical-schemas",
+  "packages/observability",
+  "services/api",
+  "services/inference",
+  "services/metrics",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ERA"]
+ignore = ["S101"]
