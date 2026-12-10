@@ -282,8 +282,8 @@ def test_to_plain_and_accessors():
             return ["kbb", {"code": "kardiyoloji", "name_tr": "Kardiyoloji"}]
 
     assert departments_list(Reg()) == [
-        {"code": "kbb", "name_tr": "kbb"},
-        {"code": "kardiyoloji", "name_tr": "Kardiyoloji"},
+        {"code": "kbb", "name_tr": "kbb", "names": {"en": None, "ar": None, "ru": None}},
+        {"code": "kardiyoloji", "name_tr": "Kardiyoloji", "names": {"en": None, "ar": None, "ru": None}},
     ]
 
 

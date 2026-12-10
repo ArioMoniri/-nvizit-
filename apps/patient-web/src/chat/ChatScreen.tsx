@@ -10,7 +10,9 @@ import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
-import { candidateOf, exampleChips, localCandidates, readNumber, replyYesNo, valueLabel, type Chip } from "./answer";
+import { candidateOf, exampleChips, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, valueLabel, type Chip } from "./answer";
+import { readDate } from "./spoken";
+import { DatePick, ScaleRow, Stepper } from "./widgets";
 import { chatReducer, deptName, factsReady, initialChat, type Candidate, type Copy, type Msg, type Phrases } from "./model";
 import { Composer, type Outgoing } from "./Composer";
 import { ChatProgress, SpeakerToggle } from "./ChatHeader";
@@ -130,8 +132,15 @@ export default function ChatScreen({
       else void submit(q, text, text, mode);
       return;
     }
-    if (q.kind === "number") {
-      const n = readNumber(q, text, lang);
+    if (q.kind === "date") {
+      const iso = readDate(text, lang);
+      if (iso) {
+        dispatch({ type: "confirm", q, answer: { value: iso, label: valueLabel(q, iso, t, lang), mode }, copy, choice: false });
+        return;
+      }
+    }
+    if (q.kind === "number" || isZeroToTen(q)) {
+      const n = readNumber(isZeroToTen(q) ? { ...q, min: 0, max: 10 } : q, text, lang);
       if (n && !n.inRange && q.min != null && q.max != null) {
         dispatch({ type: "clarify", q, copy, text: t.chat.numberRange(valueLabel(q, q.min, t, lang), valueLabel(q, q.max, t, lang)) });
         return;
@@ -281,7 +290,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} onPick={(ch) => tap(ch.label, () => pick(a.q, ch.value, ch.label))()} onSkip={tap(c.skip, () => void submit(a.q, null, c.skip, "typed", true))} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} />;
+        return <QuestionChips ask={a} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onSkip={tap(c.skip, () => void submit(a.q, null, c.skip, "typed", true))} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} />;
       default:
         return null;
     }
@@ -434,19 +443,23 @@ function QuestionChips({
   onMore: () => void;
   onDone: (labels: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { q, picked } = ask;
-  const { chips, hasMore } = exampleChips(q, t, ask.more);
+  const { chips, hasMore } = exampleChips(q, t, lang, ask.more);
   const multi = q.kind === "multi_choice";
-  const hint = multi ? t.chat.chooseAll : q.kind === "number" ? t.chat.numberHint : null;
-  const labels = chips.filter((c) => picked.includes(c.key)).map((c) => c.label).join(", ");
+  const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : null;
+  const labels = chips.filter((c) => picked.includes(String(c.value))).map((c) => c.label).join(", ");
+  const answer = (value: unknown) => onPick({ key: "w", label: valueLabel(q, value, t, lang), value });
   return (
     <div className="pw-chips-wrap">
       {hint ? <p className="pw-chips__hint">{hint}</p> : null}
+      {isZeroToTen(q) ? <ScaleRow label={q.text_tr} onPick={answer} /> : null}
+      {isStepper(q) ? <Stepper q={q} onDone={answer} /> : null}
+      {q.kind === "date" ? <DatePick onDone={answer} /> : null}
       <ChipGroup label={`${t.chat.examples}: ${q.text_tr}`} lead={chips.length > 0 ? t.chat.examples : undefined}>
         {chips.map((c) =>
-          multi ? (
-            <ChipButton key={c.key} pressed={picked.includes(c.key)} onClick={() => onToggle(c.key)}>
+          multi && c.value !== "unknown" ? (
+            <ChipButton key={c.key} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>
               {c.label}
             </ChipButton>
           ) : (

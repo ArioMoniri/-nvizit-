@@ -11,15 +11,17 @@ export const Department = z.object({
 });
 export type Department = z.infer<typeof Department>;
 
-export const QuestionKind = z.enum([
-  "yes_no",
-  "single_choice",
-  "multi_choice",
-  "free_text",
-  "number",
-  "scale",
-]);
+export const QUESTION_KINDS = ["yes_no", "single_choice", "multi_choice", "free_text", "number", "scale", "date", "duration"] as const;
+/**
+ * `date` answers an ISO day ("2026-11-28"); `duration` is an onset ("3 gün önce"), answered through
+ * interpret. A kind this booth does not know yet is asked as free text rather than breaking the session.
+ */
+export const QuestionKind = z.enum(QUESTION_KINDS).catch("free_text");
 export type QuestionKind = z.infer<typeof QuestionKind>;
+
+/** Typical answers the pack suggests; without `value` the label is read through interpret, like spoken words. */
+export const QuestionExample = z.object({ label: z.string(), value: z.unknown().optional() });
+export type QuestionExample = z.infer<typeof QuestionExample>;
 
 export const Question = z.object({
   item_id: z.string(),
@@ -38,6 +40,9 @@ export const Question = z.object({
   max: z.number().nullable().optional().default(null),
   /** Red-flag item (newer api); older ones mark red flags as tier T0. See `isRedFlag`. */
   red_flag: z.boolean().optional(),
+  examples: z.array(QuestionExample).optional(),
+  /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
+  widget: z.string().optional(),
 });
 export type Question = z.infer<typeof Question>;
 
