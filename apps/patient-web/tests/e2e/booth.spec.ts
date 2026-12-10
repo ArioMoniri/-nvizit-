@@ -4,6 +4,8 @@ import { expectNoAxeViolations, shot } from "./helpers";
 
 async function sign(page: Page) {
   const pad = page.getByRole("img", { name: "İmzanız" });
+  // Bring the pad clear of the sticky action bar, as a patient would by scrolling.
+  await pad.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = await pad.boundingBox();
   if (!box) throw new Error("signature pad not visible");
   await page.mouse.move(box.x + 40, box.y + box.height / 2);

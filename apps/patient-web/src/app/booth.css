@@ -1,5 +1,9 @@
 /* Booth layout on top of @onvizit/ui tokens. Touch-first: targets >= 64-72 px, one focal point per screen. */
 
+html {
+  /* Keeps focused or scrolled-to content clear of the sticky action bar (WCAG 2.4.11). */
+  scroll-padding-bottom: calc(var(--hit-booth) + var(--s-10));
+}
 html,
 body {
   height: 100%;
