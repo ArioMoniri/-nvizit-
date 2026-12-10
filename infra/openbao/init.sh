@@ -88,6 +88,7 @@ if [ -n "${LAMBDA_API_KEY:-}" ]; then
 fi
 
 bao policy write onvizit-api - <<'HCL'
+path "transit/datakey/plaintext/pii-data" { capabilities = ["update"] }
 path "transit/encrypt/pii-data" { capabilities = ["update"] }
 path "transit/decrypt/pii-data" { capabilities = ["update"] }
 path "transit/hmac/pii-data"    { capabilities = ["update"] }

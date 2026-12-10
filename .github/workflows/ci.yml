@@ -110,6 +110,8 @@ jobs:
       - run: uv run --no-project --with pyyaml python scripts/ci/check_egress.py
       - name: Keycloak redirect URIs match the apps' OIDC callback
         run: python3 scripts/ci/check_oidc_callbacks.py
+      - name: OpenBao policy allows the api's transit calls
+        run: python3 scripts/ci/check_openbao_policy.py
 
   metrics-catalogue:
     name: metrics catalogue + SLO rules
