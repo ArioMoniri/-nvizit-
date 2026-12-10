@@ -1,11 +1,11 @@
-# DRAFT machine translation (en) of gastroenteroloji.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (en) of gastroenteroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gastroenteroloji
 language: en
-source_sha256: e533e4c1a09b4873f53b950d18d8f7fe1fd188236307c0255e16bf29dbfd4f49
-draft: true
-signoff: null
+source_sha256: 7867b8542ec22158869a4d5be68d740c3546af17448caa13f5d75c7e64f4d024
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Gastroenterology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

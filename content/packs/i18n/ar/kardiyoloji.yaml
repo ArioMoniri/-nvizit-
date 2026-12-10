@@ -1,11 +1,11 @@
-# DRAFT machine translation (ar) of kardiyoloji.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
 source_sha256: 95ebb1f2148ce33287934ae8636724263593f37656b21e8f28106f4f35cb9321
-draft: true
-signoff: null
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: أمراض القلب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

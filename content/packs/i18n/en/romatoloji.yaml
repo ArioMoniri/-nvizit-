@@ -1,11 +1,11 @@
-# DRAFT machine translation (en) of romatoloji.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (en) of romatoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: romatoloji
 language: en
-source_sha256: e13a3b4bc0cfb2400a2d243bb87aadc4aeca28f957da4c5e5b484f77e07052af
-draft: true
-signoff: null
+source_sha256: 73804f92836601053555f06b43116446c4e246ef78b62a3bb55d8fb9f7aab045
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Rheumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
