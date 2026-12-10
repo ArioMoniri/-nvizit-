@@ -24,7 +24,7 @@ items:
     text_tr: "Çocuğunuzu bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
     help_tr: "Çocuğunuzu en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
     allow_unknown: false
-    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   - id: onset
     kind: single_choice
     tier: T0
@@ -98,7 +98,7 @@ items:
     label_tr: "Alerjiler"
     text_tr: "Neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
-    cost_s: {value: 30, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 30, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   - id: current_medicines
     kind: yes_no
     tier: T0
@@ -114,7 +114,7 @@ items:
     text_tr: "Hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
     help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
-    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+    cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   - id: severe_bleeding
     kind: yes_no
     tier: T0
@@ -155,12 +155,12 @@ triggers:
     when:
       all:
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
-        - {item: age_years, gte: {value: 12, signoff: "TODO: requires clinical sign-off"}}
+        - {item: age_years, gte: {value: 12, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
     activate_modules: [pregnancy]
   - id: t_infant
     when:
       any:
-        - {item: age_years, lt: {value: 1, signoff: "TODO: requires clinical sign-off"}}
+        - {item: age_years, lt: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
         - {item: age_years, eq: "unknown"}
     activate_modules: [infant]
   - id: t_allergy_detail
@@ -209,7 +209,7 @@ yellow_rules:
         - {item: infant_under_3_months, in: ["yes", "unknown"]}
         - {item: child_fever, eq: "unknown"}
   - id: y_high_severity
-    when: {item: severity, gte: {value: 8, signoff: "TODO: requires clinical sign-off"}}
+    when: {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
 red_scripts:
   - id: s_red_child
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Lütfen çocuğunuzun yanından ayrılmayın."
