@@ -16,12 +16,20 @@ from onvizit_inference.config import Settings
 FIXTURES = Path(__file__).parent / "fixtures"
 API = "http://api.internal:8000"
 LLM = "https://llm.test.invalid/v1"
-TOKEN = "test-internal-token"
+TOKEN = "test-internal-token"  # noqa: S105
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 _DIGITS = {
-    "0": "sıfır", "1": "bir", "2": "iki", "3": "üç", "4": "dört",
-    "5": "beş", "6": "altı", "7": "yedi", "8": "sekiz", "9": "dokuz",
+    "0": "sıfır",
+    "1": "bir",
+    "2": "iki",
+    "3": "üç",
+    "4": "dört",
+    "5": "beş",
+    "6": "altı",
+    "7": "yedi",
+    "8": "sekiz",
+    "9": "dokuz",
 }
 
 
@@ -62,7 +70,9 @@ def make_client(settings: Settings, router: respx.MockRouter):
     clients: list[TestClient] = []
 
     def _make(**overrides: Any) -> TestClient:
-        kwargs = {k: overrides.pop(k) for k in list(overrides) if k in {"clip_store", "stt_connector", "spoken"}}
+        kwargs = {
+            k: overrides.pop(k) for k in list(overrides) if k in {"clip_store", "stt_connector", "spoken"}
+        }
         kwargs.setdefault("spoken", spoken_double)
         app = create_app(replace(settings, **overrides), run_gpu_loop=False, **kwargs)
         client = TestClient(app)
@@ -86,7 +96,9 @@ def chat_response(content: str, model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507")
         json={
             "id": "cmpl-1",
             "model": model,
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+            "choices": [
+                {"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}
+            ],
         },
     )
 
@@ -96,4 +108,8 @@ def medlog_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:
 
 
 def llm_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:
-    return [json.loads(c.request.content) for c in router.calls if c.request.url.path.endswith("/chat/completions")]
+    return [
+        json.loads(c.request.content)
+        for c in router.calls
+        if c.request.url.path.endswith("/chat/completions")
+    ]

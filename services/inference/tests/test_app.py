@@ -31,7 +31,9 @@ def test_gpu_endpoints_when_controller_disabled(client):
     assert client.get("/internal/gpu/status", headers=AUTH).json()["enabled"] is False
     warm = client.post("/internal/gpu/warm", headers={**AUTH, "X-Onvizit-Actor-Role": "platform_operator"})
     assert warm.status_code == 409 and warm.json()["error"]["code"] == "gpu_controller_disabled"
-    term = client.post("/internal/gpu/terminate", headers={**AUTH, "X-Onvizit-Actor-Role": "platform_operator"})
+    term = client.post(
+        "/internal/gpu/terminate", headers={**AUTH, "X-Onvizit-Actor-Role": "platform_operator"}
+    )
     assert term.status_code == 409
 
 
@@ -42,10 +44,21 @@ def test_gpu_endpoints_roles_and_flow(make_client, router):
     warm = c.post("/internal/gpu/warm", headers={**AUTH, "X-Onvizit-Actor-Role": "booth_bff"})
     assert warm.status_code == 202 and warm.json()["state"] == "launching"
     status = c.get("/internal/gpu/status", headers=AUTH).json()
-    assert set(status) >= {"state", "since", "instance_type", "region", "hourly_cents", "last_used_at", "idle_terminate_at"}
+    assert set(status) >= {
+        "state",
+        "since",
+        "instance_type",
+        "region",
+        "hourly_cents",
+        "last_used_at",
+        "idle_terminate_at",
+    }
     act = c.post("/internal/gpu/activity", json={"active_sessions": 3}, headers=AUTH)
     assert act.status_code == 200
-    assert c.post("/internal/gpu/terminate", headers={**AUTH, "X-Onvizit-Actor-Role": "booth_bff"}).status_code == 403
+    assert (
+        c.post("/internal/gpu/terminate", headers={**AUTH, "X-Onvizit-Actor-Role": "booth_bff"}).status_code
+        == 403
+    )
     term = c.post("/internal/gpu/terminate", headers={**AUTH, "X-Onvizit-Actor-Role": "platform_operator"})
     assert term.status_code == 202 and term.json()["state"] == "draining"
 

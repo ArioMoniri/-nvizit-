@@ -48,7 +48,13 @@ def test_extract_returns_validated_facts_with_original_spans(client, router):
     resp = client.post("/internal/extract", json=extract_body(), headers=AUTH)
     assert resp.status_code == 200
     facts = {f["item_id"]: f for f in resp.json()["facts"]}
-    assert set(facts) == {"chest_pain", "chest_pain_duration_days", "dyspnea", "pain_severity", "pain_character"}
+    assert set(facts) == {
+        "chest_pain",
+        "chest_pain_duration_days",
+        "dyspnea",
+        "pain_severity",
+        "pain_character",
+    }
     for f in facts.values():
         span = f["spans"][0]
         assert TEXT[span["start"] : span["end"]]
@@ -113,7 +119,9 @@ def test_extract_garbage_and_errors_degrade_to_empty(client, router):
 
 
 def test_extract_without_consent_is_degraded_and_skips_llm(client, router):
-    body = client.post("/internal/extract", json=extract_body(ai_processing_cross_border=False), headers=AUTH).json()
+    body = client.post(
+        "/internal/extract", json=extract_body(ai_processing_cross_border=False), headers=AUTH
+    ).json()
     assert body["degraded"] is True and body["facts"] == []
     assert llm_bodies(router) == []
 
@@ -136,7 +144,10 @@ def test_locate_is_case_and_whitespace_tolerant():
 
 def test_normalise_value_by_kind():
     items = {c["item_id"]: CatalogueItem(**c) for c in load_fixture("catalogue_kardiyoloji.json")}
-    assert normalise_value(items["risk_factors"], "smoking, diabetes") == (["smoking", "diabetes"], "Sigara, Şeker hastalığı")
+    assert normalise_value(items["risk_factors"], "smoking, diabetes") == (
+        ["smoking", "diabetes"],
+        "Sigara, Şeker hastalığı",
+    )
     assert normalise_value(items["risk_factors"], "") is None
     assert normalise_value(items["risk_factors"], "smoking,alcohol") is None
     assert normalise_value(items["chest_pain_duration_days"], "38,5") == (38.5, "38,5 gün")
@@ -156,7 +167,9 @@ def test_validate_output_handles_malformed_shapes():
     assert validate_output(None, cat, s).schema_valid is False
     v = validate_output({"facts": ["x"], "yellow_review_candidates": "x"}, cat, s)
     assert v.schema_valid is False and v.facts == []
-    v = validate_output({"facts": [], "yellow_review_candidates": ["x", {"quote": 3}, {"quote": "yok"}]}, cat, s)
+    v = validate_output(
+        {"facts": [], "yellow_review_candidates": ["x", {"quote": 3}, {"quote": "yok"}]}, cat, s
+    )
     assert v.review == [] and v.schema_valid is False
     v = validate_output({"facts": [{"item_id": "chest_pain", "value": "yes", "quote": 5}]}, cat, s)
     assert v.dropped == {"bad_quote": 1}

@@ -65,7 +65,9 @@ class Services:
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message_tr": "", "retryable": retryable}}, status_code=status)
+    return JSONResponse(
+        {"error": {"code": code, "message_tr": "", "retryable": retryable}}, status_code=status
+    )
 
 
 def build_services(
@@ -91,7 +93,9 @@ def build_services(
     deps = LaneDeps(settings=settings, registry=registry, llm=LlmClient(http), metrics=metrics, gpu=gpu)
     if clip_store is None:
         if settings.clip_store == "s3":
-            s3 = boto3.client("s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None)
+            s3 = boto3.client(
+                "s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None
+            )
             clip_store = S3ClipStore(s3, settings.clip_bucket, settings.clip_prefix)
         else:
             clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
@@ -111,7 +115,9 @@ def build_services(
         record=medlog.write,
         connector=stt_connector,
     )
-    return Services(settings, metrics, policy, deps, registry, medlog, gpu, clips, clip_store, relay, [http.aclose])
+    return Services(
+        settings, metrics, policy, deps, registry, medlog, gpu, clips, clip_store, relay, [http.aclose]
+    )
 
 
 def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, **kwargs: Any) -> FastAPI:
@@ -135,7 +141,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             for close in svc.closers:
                 await close()
 
-    app = FastAPI(title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+    )
     app.state.services = svc
 
     def require_internal(authorization: str = Header(default="")) -> None:

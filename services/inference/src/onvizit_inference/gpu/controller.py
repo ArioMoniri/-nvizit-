@@ -24,7 +24,7 @@ from onvizit_inference.egress import EgressPolicy
 from onvizit_inference.gpu.lambda_api import Instance, LambdaApiError, LambdaCloud
 from onvizit_inference.gpu.profiles import LOGICAL_MODEL, PROFILES, render_user_data, tls_host_for_ip
 from onvizit_inference.gpu.schedule import in_window, parse_schedule
-from onvizit_inference.gpu.state import GpuState, StateStore
+from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.metrics import Metrics
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class GpuUnavailableError(Exception):
 
 
 class NoCapacityError(Exception):
-    pass
+    """No configured instance type had capacity in any preferred region."""
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -421,7 +421,11 @@ class GpuController:
         if s.state != "ready":
             return None
         now = self.clock()
-        if self.settings.gpu_schedule_hold and self.windows and in_window(self.windows, now.astimezone(self.tz)):
+        if (
+            self.settings.gpu_schedule_hold
+            and self.windows
+            and in_window(self.windows, now.astimezone(self.tz))
+        ):
             return None
         activity_at = _parse(s.active_sessions_at)
         if s.active_sessions > 0 and activity_at and (now - activity_at).total_seconds() < ACTIVITY_FRESH_S:

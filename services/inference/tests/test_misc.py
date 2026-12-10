@@ -7,13 +7,19 @@ import pytest
 import yaml
 
 from onvizit_inference import prompts
-from onvizit_inference.gpu.profiles import PROFILES, TemplateError, render_template, render_user_data, tls_host_for_ip
+from onvizit_inference.config import Settings, load_settings
+from onvizit_inference.gpu.profiles import (
+    PROFILES,
+    TemplateError,
+    render_template,
+    render_user_data,
+    tls_host_for_ip,
+)
 from onvizit_inference.gpu.schedule import ScheduleError, parse_schedule
 from onvizit_inference.gpu.state import GpuState, StateStore
 from onvizit_inference.hashing import clip_key, normalise_for_hash, sha256_json
 from onvizit_inference.ids import uuid7
 from onvizit_inference.metrics import Metrics
-from onvizit_inference.config import Settings, load_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,7 +66,13 @@ def test_schedule_parsing():
     windows = parse_schedule("mon-fri 08:00-17:30; sat 09:00-13:00")
     assert len(windows) == 2 and windows[0].days == frozenset(range(5))
     assert parse_schedule("mon,wed 08:00-09:00")[0].days == frozenset({0, 2})
-    for bad in ("mon 08:00", "xyz 08:00-09:00", "fri-mon 08:00-09:00", "mon 09:00-08:00", "mon-xyz 08:00-09:00"):
+    for bad in (
+        "mon 08:00",
+        "xyz 08:00-09:00",
+        "fri-mon 08:00-09:00",
+        "mon 09:00-08:00",
+        "mon-xyz 08:00-09:00",
+    ):
         with pytest.raises(ScheduleError):
             parse_schedule(bad)
 

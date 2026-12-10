@@ -79,12 +79,23 @@ async def run_extraction(
         facts = outcome.body.get("facts", [])
         valid = outcome.record.schema_valid and outcome.record.outcome == "ok"
         results.append((list(case.expected), facts, valid, latency))
-        details.append({"id": case.id, "outcome": outcome.record.outcome, "facts": facts, "latency_ms": round(latency, 1)})
+        details.append(
+            {
+                "id": case.id,
+                "outcome": outcome.record.outcome,
+                "facts": facts,
+                "latency_ms": round(latency, 1),
+            }
+        )
     return score_extraction(results, catalogues), details
 
 
 async def run_ranker(
-    deps: LaneDeps, cases: list[RankerCase], prompt: Prompt | None = None, deadline_ms: int = 800, concurrency: int = 4
+    deps: LaneDeps,
+    cases: list[RankerCase],
+    prompt: Prompt | None = None,
+    deadline_ms: int = 800,
+    concurrency: int = 4,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     async def one(case: RankerCase) -> tuple[Any, ...]:
         req = RankRequest(
@@ -104,14 +115,20 @@ async def run_ranker(
     for case, outcome, latency in rows:
         chosen = outcome.body.get("item_id") if outcome.status_code == 200 else None
         results.append((case.acceptable, chosen, latency))
-        details.append({"id": case.id, "chosen": chosen, "status": outcome.status_code, "latency_ms": round(latency, 1)})
+        details.append(
+            {"id": case.id, "chosen": chosen, "status": outcome.status_code, "latency_ms": round(latency, 1)}
+        )
     return score_ranker(results), details
 
 
-async def run_summary(deps: LaneDeps, cases: list[SummaryCase], prompt: Prompt | None = None) -> dict[str, Any]:
+async def run_summary(
+    deps: LaneDeps, cases: list[SummaryCase], prompt: Prompt | None = None
+) -> dict[str, Any]:
     llm = 0
     for case in cases:
-        req = SummariseRequest(session_id=f"eval-{case.id}", facts=list(case.facts), ai_processing_cross_border=True)
+        req = SummariseRequest(
+            session_id=f"eval-{case.id}", facts=list(case.facts), ai_processing_cross_border=True
+        )
         outcome = await summarise(deps, req, prompt)
         llm += 1 if outcome.body.get("source") == "llm" else 0
     n = len(cases)

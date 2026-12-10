@@ -49,7 +49,7 @@ class SummaryCase:
 
 
 class FixtureError(ValueError):
-    pass
+    """An eval dataset file is malformed."""
 
 
 def load_catalogues(path: Path = DATASETS / "catalogues.yaml") -> dict[str, list[CatalogueItem]]:
@@ -69,8 +69,12 @@ def load_extraction(path: Path = DATASETS / "extraction_tr.yaml") -> list[Extrac
             facts.append(GoldFact(f["item_id"], f["value"], f["quote"], start, start + len(f["quote"])))
         cases.append(
             ExtractionCase(
-                raw["id"], raw["department"], text, tuple(facts),
-                tuple(raw.get("identifiers") or ()), tuple(raw.get("tags") or ()),
+                raw["id"],
+                raw["department"],
+                text,
+                tuple(facts),
+                tuple(raw.get("identifiers") or ()),
+                tuple(raw.get("tags") or ()),
             )
         )
     return cases
@@ -84,7 +88,10 @@ def load_ranker(path: Path = DATASETS / "ranker_tr.yaml") -> list[RankerCase]:
 
 
 def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]:
-    return [SummaryCase(r["id"], tuple(r["facts"])) for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]]
+    return [
+        SummaryCase(r["id"], tuple(r["facts"]))
+        for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]
+    ]
 
 
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:

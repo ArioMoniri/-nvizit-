@@ -76,7 +76,9 @@ async def plan(deps: LaneDeps, req: PlanRequest, prompt: Prompt | None = None) -
         "context": req.context,
     }
 
-    def done(body: dict[str, Any], outcome: str, valid: bool, resolved: Any = None, code: int = 200) -> LaneOutcome:
+    def done(
+        body: dict[str, Any], outcome: str, valid: bool, resolved: Any = None, code: int = 200
+    ) -> LaneOutcome:
         return finish(
             deps,
             lane="planner",

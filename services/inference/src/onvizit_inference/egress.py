@@ -104,5 +104,6 @@ def guarded_client(policy: EgressPolicy, *, timeout: float = 10.0, **kwargs: obj
         transport=EgressGuardTransport(policy),
         timeout=timeout,
         follow_redirects=False,
+        headers={"User-Agent": "onvizit-inference/1.0"},
         **kwargs,  # type: ignore[arg-type]
     )

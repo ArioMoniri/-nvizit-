@@ -19,7 +19,11 @@ async def test_http_client_refuses_hosts_outside_allow_list():
     async with guarded_client(policy) as client:
         with respx.mock(assert_all_called=False) as router:
             route = router.route().mock(return_value=httpx.Response(200))
-            for url in ("https://evil.example.com/x", "http://169.254.169.254/latest/meta-data", "https://api.openai.com/v1"):
+            for url in (
+                "https://evil.example.com/x",
+                "http://169.254.169.254/latest/meta-data",
+                "https://api.openai.com/v1",
+            ):
                 with pytest.raises(EgressDeniedError):
                     await client.get(url)
             assert route.call_count == 0
@@ -47,8 +51,13 @@ def test_allow_list_contents_and_dynamic_hosts():
         clip_bucket="onvizit-clips",
         llm_extra_allowed_hosts=("Backup.LLM.example",),
     )
-    assert {"api", "api.elevenlabs.io", "cloud.lambdalabs.com", "onvizit-clips.s3.eu-central-1.amazonaws.com",
-            "backup.llm.example"} <= p.hosts
+    assert {
+        "api",
+        "api.elevenlabs.io",
+        "cloud.lambdalabs.com",
+        "onvizit-clips.s3.eu-central-1.amazonaws.com",
+        "backup.llm.example",
+    } <= p.hosts
     assert not p.is_allowed("1-2-3-4.sslip.io")
     p.allow_dynamic("1-2-3-4.sslip.io")
     assert p.is_allowed("1-2-3-4.SSLIP.io")

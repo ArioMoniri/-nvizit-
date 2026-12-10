@@ -8,7 +8,7 @@ SpokenFn = Callable[[str], str]
 
 
 class SpokenNormaliserUnavailableError(RuntimeError):
-    pass
+    """onvizit_protocols.to_spoken_tr is not installed."""
 
 
 def resolve_spoken() -> SpokenFn:

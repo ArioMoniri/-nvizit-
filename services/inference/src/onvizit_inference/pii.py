@@ -3,7 +3,8 @@
 Strict anonymiser (owner decision: text may leave Türkiye only anonymised). Removes the patient's
 own identifiers (name tokens and protocol number, passed transiently in the request and never stored
 or logged), Turkish national id numbers (TC kimlik), any other long digit run (protocol, file or card
-numbers), phone numbers, e-mail addresses, street addresses and dates of birth / full dates. Replacements are bracketed Turkish tags. The scrub keeps an offset map so that
+numbers), phone numbers, e-mail addresses, street addresses and dates of birth / full dates.
+Replacements are bracketed Turkish tags. The scrub keeps an offset map so that
 spans the model reports against the scrubbed text can be mapped back onto the original text.
 """
 

@@ -15,14 +15,20 @@ MP3 = b"ID3\x04\x00fake-mpeg-frames"
 
 
 def test_tts_normalises_synthesises_once_and_serves_clip(client, router):
-    route = router.post(TTS_URL).mock(return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"}))
+    route = router.post(TTS_URL).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
     resp = client.post("/tts", json={"text_tr": "Ağrınız 3 gündür mü sürüyor?"}, headers=AUTH)
     assert resp.status_code == 200
     sha = clip_key(spoken_double("Ağrınız 3 gündür mü sürüyor?"))
     assert resp.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3"}
     req = route.calls[0].request
     body = json.loads(req.content)
-    assert body == {"text": "Ağrınız üç gündür mü sürüyor?", "model_id": "eleven_multilingual_v2", "seed": 20260101}
+    assert body == {
+        "text": "Ağrınız üç gündür mü sürüyor?",
+        "model_id": "eleven_multilingual_v2",
+        "seed": 20260101,
+    }
     assert req.url.params["output_format"] == "mp3_44100_128"
     assert req.headers["xi-api-key"] == "el-key"
     # second request is a cache hit
@@ -51,14 +57,23 @@ def test_tts_uses_registry_voice(client, router):
 def test_tts_errors(client, router, make_client):
     router.post(TTS_URL).mock(return_value=httpx.Response(401))
     assert client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).status_code == 502
-    router.post(TTS_URL).mock(return_value=httpx.Response(200, content=b"{}", headers={"content-type": "application/json"}))
-    assert client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"] == "not_audio"
+    router.post(TTS_URL).mock(
+        return_value=httpx.Response(200, content=b"{}", headers={"content-type": "application/json"})
+    )
+    assert (
+        client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"] == "not_audio"
+    )
     router.post(TTS_URL).mock(side_effect=httpx.ConnectError("x"))
-    assert client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"] == "unreachable"
+    assert (
+        client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"]
+        == "unreachable"
+    )
     leaky = make_client(spoken=lambda t: t)
     assert leaky.post("/tts", json={"text_tr": "Saat 3"}, headers=AUTH).status_code == 422
     nokey = make_client(elevenlabs_api_key="")
-    assert nokey.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"] == "no_api_key"
+    assert (
+        nokey.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).json()["error"]["code"] == "no_api_key"
+    )
     assert client.post("/tts", json={"text_tr": "x"}).status_code == 401
 
 

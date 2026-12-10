@@ -89,7 +89,9 @@ async def rank(deps: LaneDeps, req: RankRequest, prompt: Prompt | None = None) -
         )
     except (TimeoutError, LlmError) as exc:
         if isinstance(exc, TimeoutError) or exc.code == "timeout":
-            return done(504, {"error": {"code": "deadline_exceeded", "retryable": True}}, "timeout", True, resolved)
+            return done(
+                504, {"error": {"code": "deadline_exceeded", "retryable": True}}, "timeout", True, resolved
+            )
         return done(502, {"error": {"code": exc.code, "retryable": True}}, "error", True, resolved)
     choice = result.text.strip().strip('"')
     if choice not in eligible:

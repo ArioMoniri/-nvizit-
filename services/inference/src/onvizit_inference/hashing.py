@@ -25,7 +25,10 @@ def sha256_json(value: Any) -> str:
 
 
 def normalise_for_hash(text: str) -> str:
-    """Stable form for clip keys: NFC, collapsed whitespace, trimmed. Case is preserved (it can change prosody)."""
+    """Stable form for clip keys: NFC, collapsed whitespace, trimmed.
+
+    Case is preserved because it can change prosody.
+    """
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 

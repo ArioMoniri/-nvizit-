@@ -81,7 +81,10 @@ def test_rank_without_cross_border_consent_never_calls_llm(client, router):
 
 def test_rank_requires_internal_token(client):
     assert client.post("/internal/rank", json=rank_body()).status_code == 401
-    assert client.post("/internal/rank", json=rank_body(), headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert (
+        client.post("/internal/rank", json=rank_body(), headers={"Authorization": "Bearer nope"}).status_code
+        == 401
+    )
 
 
 def test_rank_rejects_empty_eligible(client):

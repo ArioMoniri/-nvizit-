@@ -3,8 +3,15 @@ from __future__ import annotations
 from collections import Counter
 
 import pytest
+from onvizit_evals.data import (
+    FixtureError,
+    load_catalogues,
+    load_extraction,
+    load_ranker,
+    load_summary,
+    split,
+)
 
-from onvizit_evals.data import FixtureError, load_catalogues, load_extraction, load_ranker, load_summary, split
 from onvizit_inference.lanes.extract import normalise_value
 from onvizit_inference.lanes.summarise import SummaryFact, template_summary, validate_sentences
 
@@ -35,7 +42,11 @@ def test_every_gold_fact_is_valid_against_its_catalogue():
         for fact in case.expected:
             assert fact.item_id in items, (case.id, fact.item_id)
             assert case.text[fact.start : fact.end] == fact.quote
-            assert normalise_value(items[fact.item_id], fact.value) is not None, (case.id, fact.item_id, fact.value)
+            assert normalise_value(items[fact.item_id], fact.value) is not None, (
+                case.id,
+                fact.item_id,
+                fact.value,
+            )
         assert len({f.item_id for f in case.expected}) == len(case.expected), case.id
 
 
@@ -58,7 +69,11 @@ def test_ranker_and_summary_sets():
 
 def test_bad_fixture_is_rejected(tmp_path):
     path = tmp_path / "x.yaml"
-    path.write_text('cases:\n  - {id: a, department: genel, text: "abc", expected: [{item_id: fever, value: "yes", quote: "zzz"}]}\n')
+    path.write_text(
+        "cases:\n"
+        '  - {id: a, department: genel, text: "abc",\n'
+        '     expected: [{item_id: fever, value: "yes", quote: "zzz"}]}\n'
+    )
     with pytest.raises(FixtureError):
         load_extraction(path)
 

@@ -52,7 +52,9 @@ def _values_equal(gold: Any, pred: Any, kind: str) -> bool:
     return str(gold).strip().lower() == str(pred).strip().lower()
 
 
-def item_counts(gold: list[GoldFact], pred: list[dict[str, Any]], kinds: dict[str, str]) -> tuple[int, int, int]:
+def item_counts(
+    gold: list[GoldFact], pred: list[dict[str, Any]], kinds: dict[str, str]
+) -> tuple[int, int, int]:
     gold_by = {g.item_id: g for g in gold}
     tp = fp = 0
     seen: set[str] = set()

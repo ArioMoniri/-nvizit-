@@ -53,7 +53,9 @@ async def verify(
         if entry is None:
             (warnings if allow_missing else problems).append(f"{sources[0]}: no clip for {sha[:12]}")
         elif entry.get("voice_id") != voice_id or entry.get("model_id") != model_id:
-            (warnings if allow_missing else problems).append(f"{sources[0]}: clip {sha[:12]} has another voice/model")
+            (warnings if allow_missing else problems).append(
+                f"{sources[0]}: clip {sha[:12]} has another voice/model"
+            )
     for sha, entry in manifest.items():
         if not SHA.match(sha):
             problems.append(f"manifest key is not a sha256: {sha!r}")

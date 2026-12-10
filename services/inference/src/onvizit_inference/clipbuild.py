@@ -127,12 +127,19 @@ def load_manifest(path: Path) -> dict[str, Any]:
 def save_manifest(path: Path, manifest: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(dict(sorted(manifest.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(
+        json.dumps(dict(sorted(manifest.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     os.replace(tmp, path)
 
 
 async def render(
-    plan: Plan, tts: ElevenLabsTts, store: ClipStore, voice: Voice, manifest: dict[str, Any], manifest_path: Path
+    plan: Plan,
+    tts: ElevenLabsTts,
+    store: ClipStore,
+    voice: Voice,
+    manifest: dict[str, Any],
+    manifest_path: Path,
 ) -> int:
     done = 0
     for item in plan.render:
@@ -163,7 +170,9 @@ def make_store(settings: Settings) -> ClipStore:
     if settings.clip_store == "s3":
         import boto3
 
-        client = boto3.client("s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None)
+        client = boto3.client(
+            "s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None
+        )
         return S3ClipStore(client, settings.clip_bucket, settings.clip_prefix)
     return FsClipStore(settings.clip_fs_root, settings.clip_prefix)
 
@@ -174,7 +183,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--packs", type=Path, default=root / "content" / "packs")
     p.add_argument("--phrases", type=Path, action="append", default=[], help="extra phrase YAML files")
     p.add_argument("--manifest", type=Path, default=root / "content" / "clips" / "manifest.json")
-    p.add_argument("--dry-run", action="store_true", help="print the plan and character total, render nothing")
+    p.add_argument(
+        "--dry-run", action="store_true", help="print the plan and character total, render nothing"
+    )
     p.add_argument("--yes", action="store_true", help="confirm ElevenLabs spend")
     p.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
     p.add_argument("--prune", action="store_true", help="drop manifest entries no longer referenced")
@@ -195,7 +206,10 @@ async def run(
     texts = collect_texts(args.packs, [UI_PHRASES, *args.phrases])
     manifest = load_manifest(args.manifest)
     plan = await build_plan(texts, spoken, manifest, voice, store)
-    print(f"texts: {len(texts)}  present: {plan.present}  to render: {len(plan.render)}  orphans: {len(plan.orphans)}")
+    print(
+        f"texts: {len(texts)}  present: {plan.present}  "
+        f"to render: {len(plan.render)}  orphans: {len(plan.orphans)}"
+    )
     print(f"voice: {voice.voice_id}  model: {voice.model_id}")
     print(f"characters to send to ElevenLabs: {plan.characters}")
     for source, reason in plan.invalid:
@@ -223,7 +237,9 @@ async def run(
     async with guarded_client(policy, timeout=60.0) as client:
         key = settings.elevenlabs_api_key
         if not key and args.openbao_path and vault_addr:
-            key = await read_openbao_key(client, vault_addr, os.environ.get("VAULT_TOKEN", ""), args.openbao_path)
+            key = await read_openbao_key(
+                client, vault_addr, os.environ.get("VAULT_TOKEN", ""), args.openbao_path
+            )
         tts = ElevenLabsTts(client, settings.elevenlabs_base_url, key)
         try:
             count = await render(plan, tts, store, voice, manifest, args.manifest)

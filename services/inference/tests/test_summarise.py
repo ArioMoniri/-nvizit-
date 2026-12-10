@@ -35,11 +35,15 @@ GOOD = {
 
 
 def test_summary_uses_llm_when_validator_passes(client, router):
-    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(json.dumps(GOOD, ensure_ascii=False)))
+    router.post(f"{LLM}/chat/completions").mock(
+        return_value=chat_response(json.dumps(GOOD, ensure_ascii=False))
+    )
     resp = client.post("/internal/summarise", json=body(), headers=AUTH).json()
     assert resp["source"] == "llm"
     assert resp["readback_text_tr"].startswith("Göğüs ağrınız var")
-    enum = llm_bodies(router)[0]["structured_outputs"]["json"]["properties"]["sentences"]["items"]["properties"]
+    enum = llm_bodies(router)[0]["structured_outputs"]["json"]["properties"]["sentences"]["items"][
+        "properties"
+    ]
     assert enum["item_ids"]["items"]["enum"] == ["chest_pain", "dyspnea", "pain_severity"]
 
 
@@ -47,7 +51,10 @@ def test_summary_uses_llm_when_validator_passes(client, router):
     ("sentence", "violation"),
     [
         ({"item_ids": ["chest_pain"], "text": "Kalp krizi geçiriyor olabilirsiniz."}, "forbidden_wording"),
-        ({"item_ids": ["chest_pain"], "text": "Göğüs ağrınız için ilaç almanızı öneririz."}, "forbidden_wording"),
+        (
+            {"item_ids": ["chest_pain"], "text": "Göğüs ağrınız için ilaç almanızı öneririz."},
+            "forbidden_wording",
+        ),
         ({"item_ids": ["chest_pain"], "text": "Göğüs ağrınız 2 gündür var."}, None),
         ({"item_ids": ["chest_pain"], "text": "Senin göğüs ağrın 2 gündür var."}, "informal_address"),
         ({"item_ids": ["chest_pain"], "text": "Göğüs ağrınız 5 gündür var."}, "ungrounded_number"),
@@ -74,7 +81,9 @@ def test_validator_requires_sentences():
 
 def test_invalid_llm_output_falls_back_to_template(client, router):
     bad = {"sentences": [{"item_ids": ["chest_pain"], "text": "Muhtemelen kalp krizi."}]}
-    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(json.dumps(bad, ensure_ascii=False)))
+    router.post(f"{LLM}/chat/completions").mock(
+        return_value=chat_response(json.dumps(bad, ensure_ascii=False))
+    )
     resp = client.post("/internal/summarise", json=body(), headers=AUTH).json()
     assert resp["source"] == "template"
     assert resp["readback_text_tr"] == template_summary(facts())
@@ -82,7 +91,9 @@ def test_invalid_llm_output_falls_back_to_template(client, router):
 
 
 def test_template_on_cold_paths(client, router):
-    resp = client.post("/internal/summarise", json=body(ai_processing_cross_border=False), headers=AUTH).json()
+    resp = client.post(
+        "/internal/summarise", json=body(ai_processing_cross_border=False), headers=AUTH
+    ).json()
     assert resp["source"] == "template" and resp["degraded"] is True
     router.post(f"{LLM}/chat/completions").mock(side_effect=httpx.ReadTimeout("x"))
     resp = client.post("/internal/summarise", json=body(), headers=AUTH).json()
@@ -95,4 +106,7 @@ def test_template_summary_is_built_only_from_facts():
     text = template_summary(facts())
     assert "Göğüs ağrısı: Var, 2 gündür." in text
     assert "Nefes darlığı: Hayır." in text
-    assert validate_sentences([{"item_ids": ["chest_pain"], "text": "Göğüs ağrısı: Var, 2 gündür."}], facts()) == []
+    assert (
+        validate_sentences([{"item_ids": ["chest_pain"], "text": "Göğüs ağrısı: Var, 2 gündür."}], facts())
+        == []
+    )

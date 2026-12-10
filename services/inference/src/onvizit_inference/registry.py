@@ -63,7 +63,12 @@ def env_lanes(settings: Settings) -> dict[str, LaneConfig]:
         for lane in LLM_LANES
     }
     lanes["tts"] = LaneConfig(
-        "tts", "elevenlabs", settings.elevenlabs_base_url, settings.tts_model_id, 10000, voice_id=settings.tts_voice_id
+        "tts",
+        "elevenlabs",
+        settings.elevenlabs_base_url,
+        settings.tts_model_id,
+        10000,
+        voice_id=settings.tts_voice_id,
     )
     lanes["stt"] = LaneConfig("stt", "elevenlabs", settings.elevenlabs_ws_url, settings.stt_model_id, 30000)
     return lanes
@@ -108,7 +113,11 @@ class ModelRegistry:
         if self._cache is not None and self.monotonic() - self._fetched_at < self.settings.registry_ttl_s:
             return self._cache
         url = self.settings.api_base_url.rstrip("/") + "/internal/models"
-        headers = {"Authorization": f"Bearer {self.settings.internal_token}"} if self.settings.internal_token else {}
+        headers = (
+            {"Authorization": f"Bearer {self.settings.internal_token}"}
+            if self.settings.internal_token
+            else {}
+        )
         try:
             resp = await self.client.get(url, headers=headers, timeout=2.0)
             resp.raise_for_status()

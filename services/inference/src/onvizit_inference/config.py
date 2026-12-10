@@ -82,7 +82,12 @@ class Settings:
     # Lambda Cloud GPU lifecycle
     lambda_api_key: str = ""
     lambda_base_url: str = "https://cloud.lambdalabs.com"
-    gpu_instance_types: tuple[str, ...] = ("gpu_1x_a10", "gpu_1x_a100", "gpu_1x_a100_sxm4", "gpu_1x_h100_pcie")
+    gpu_instance_types: tuple[str, ...] = (
+        "gpu_1x_a10",
+        "gpu_1x_a100",
+        "gpu_1x_a100_sxm4",
+        "gpu_1x_h100_pcie",
+    )
     gpu_regions: tuple[str, ...] = ("us-east-1", "us-west-1", "us-west-2", "us-south-2", "us-west-3")
     gpu_filesystems: dict[str, str] = field(default_factory=dict)
     gpu_ssh_key_name: str = "onvizit-llm"
@@ -109,7 +114,11 @@ class Settings:
 
     @property
     def user_data_template_path(self) -> Path:
-        return Path(self.gpu_user_data_template) if self.gpu_user_data_template else _default_user_data_template()
+        return (
+            Path(self.gpu_user_data_template)
+            if self.gpu_user_data_template
+            else _default_user_data_template()
+        )
 
     @property
     def gpu_enabled(self) -> bool:

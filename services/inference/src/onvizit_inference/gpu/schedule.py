@@ -14,7 +14,7 @@ _RULE = re.compile(r"^\s*([a-z,\-]+)\s+(\d{2}):(\d{2})-(\d{2}):(\d{2})\s*$")
 
 
 class ScheduleError(ValueError):
-    pass
+    """The clinic schedule string cannot be parsed."""
 
 
 @dataclass(frozen=True)

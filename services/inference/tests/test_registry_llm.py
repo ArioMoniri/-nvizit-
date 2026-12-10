@@ -24,22 +24,34 @@ class Tick:
 def make_registry(settings: Settings, endpoint=lambda: None):
     policy = EgressPolicy.from_settings(settings)
     tick = Tick()
-    reg = ModelRegistry(settings, guarded_client(policy), Metrics(), managed_endpoint=endpoint, monotonic=tick)
+    reg = ModelRegistry(
+        settings, guarded_client(policy), Metrics(), managed_endpoint=endpoint, monotonic=tick
+    )
     return reg, tick
 
 
 async def test_registry_fetches_merges_and_caches():
-    settings = Settings(llm_base_url="https://llm.example.org/v1", registry_ttl_s=10, internal_token="t")
+    settings = Settings(llm_base_url="https://llm.example.org/v1", registry_ttl_s=10, internal_token="t")  # noqa: S106
     reg, tick = make_registry(settings)
     with respx.mock() as router:
         route = router.get(f"{API}/internal/models").mock(
             return_value=httpx.Response(
                 200,
-                json={"data": {"lanes": [
-                    {"lane": "ranker", "provider": "openai_compatible", "endpoint": "https://r.example/v1",
-                     "model": "Qwen/Qwen3-4B-Instruct-2507", "timeout_ms": 700, "enabled": True},
-                    {"lane": "tts", "voice_id": "voice-2"},
-                ]}},
+                json={
+                    "data": {
+                        "lanes": [
+                            {
+                                "lane": "ranker",
+                                "provider": "openai_compatible",
+                                "endpoint": "https://r.example/v1",
+                                "model": "Qwen/Qwen3-4B-Instruct-2507",
+                                "timeout_ms": 700,
+                                "enabled": True,
+                            },
+                            {"lane": "tts", "voice_id": "voice-2"},
+                        ]
+                    }
+                },
             )
         )
         lanes = await reg.lanes()
@@ -72,7 +84,9 @@ async def test_registry_managed_lane_resolution():
     endpoint = {"value": None}
     reg, _ = make_registry(settings, endpoint=lambda: endpoint["value"])
     with respx.mock() as router:
-        router.get(f"{API}/internal/models").mock(return_value=httpx.Response(200, json={"ranker": {"provider": "lambda_managed"}}))
+        router.get(f"{API}/internal/models").mock(
+            return_value=httpx.Response(200, json={"ranker": {"provider": "lambda_managed"}})
+        )
         assert await reg.resolve("ranker") is None
         endpoint["value"] = ("https://h.sslip.io/v1", "k")
         r = await reg.resolve("ranker")
@@ -88,7 +102,10 @@ def test_parse_registry_shapes_and_public_view():
     assert public["endpoint_host"] == "llm.example.org"
     assert "secret" not in str(public)
     assert lanes["tts"].public()["voice_id"] == "Hvrobr8BhLPfiaSv2cHi"
-    assert LaneConfig("x", "lambda_managed", "managed:lambda", "m", 1).public()["endpoint_host"] == "managed:lambda"
+    assert (
+        LaneConfig("x", "lambda_managed", "managed:lambda", "m", 1).public()["endpoint_host"]
+        == "managed:lambda"
+    )
 
 
 def lane(url="https://llm.example.org/v1") -> ResolvedLane:
@@ -104,7 +121,14 @@ async def test_llm_retries_only_transport_and_503():
     llm = await make_llm()
     with respx.mock() as router:
         route = router.post("https://llm.example.org/v1/chat/completions").mock(
-            side_effect=[httpx.ConnectError("x"), httpx.Response(503), httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})]
+            side_effect=[
+                httpx.ConnectError("x"),
+                httpx.Response(503),
+                httpx.Response(
+                    200,
+                    json={"model": "m", "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+                ),
+            ]
         )
         result = await llm.chat(lane(), [{"role": "user", "content": "x"}], retries=2)
         assert result.text == "ok" and route.call_count == 3

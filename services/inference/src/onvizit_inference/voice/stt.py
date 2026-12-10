@@ -123,7 +123,9 @@ class SttRelay:
             async with self.connector(url, {"xi-api-key": self.api_key}) as upstream:
                 ended = asyncio.Event()
                 up_task = asyncio.create_task(self._client_to_upstream(client, upstream, stats, ended))
-                down_task = asyncio.create_task(self._upstream_to_client(client, upstream, stats, run_id, ended))
+                down_task = asyncio.create_task(
+                    self._upstream_to_client(client, upstream, stats, run_id, ended)
+                )
                 done, pending = await asyncio.wait({up_task, down_task}, return_when=asyncio.FIRST_COMPLETED)
                 if up_task in done and not up_task.exception() and ended.is_set():
                     # Client asked to end: give upstream a moment to deliver the last final.
@@ -136,7 +138,9 @@ class SttRelay:
                         exc = task.exception() if task.done() and not task.cancelled() else None
                         if isinstance(exc, UpstreamError):
                             outcome = "upstream_error"
-                            await self._send(client, {"type": "error", "code": exc.code, "stt_run_id": run_id})
+                            await self._send(
+                                client, {"type": "error", "code": exc.code, "stt_run_id": run_id}
+                            )
         except (OSError, WebSocketException, PermissionError, TimeoutError) as exc:
             outcome = "connect_failed"
             code = "no_api_key" if isinstance(exc, PermissionError) else "upstream_unavailable"
@@ -166,7 +170,9 @@ class SttRelay:
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await client.send_text(json.dumps(payload, ensure_ascii=False))
 
-    async def _client_to_upstream(self, client: WebSocket, upstream: Any, stats: RelayStats, ended: asyncio.Event) -> None:
+    async def _client_to_upstream(
+        self, client: WebSocket, upstream: Any, stats: RelayStats, ended: asyncio.Event
+    ) -> None:
         while True:
             message = await client.receive()
             if message["type"] == "websocket.disconnect":
@@ -215,7 +221,8 @@ class SttRelay:
             kind = event.get("message_type", "")
             if kind == "partial_transcript":
                 await self._send(
-                    client, {"type": "partial", "text": event.get("text", ""), "words": [], "stt_run_id": run_id}
+                    client,
+                    {"type": "partial", "text": event.get("text", ""), "words": [], "stt_run_id": run_id},
                 )
             elif kind == "committed_transcript_with_timestamps":
                 text = str(event.get("text", ""))

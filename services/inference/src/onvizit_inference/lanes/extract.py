@@ -37,7 +37,8 @@ class ExtractRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     department: str = Field(min_length=1, max_length=64)
     catalogue: list[CatalogueItem] = Field(min_length=1, max_length=500)
-    # Transient identifiers (patient name tokens, protocol no) used only for scrubbing. Never stored or logged.
+    # Transient identifiers (patient name tokens, protocol no) used only for scrubbing.
+    # Never stored or logged.
     identifiers: list[str] = Field(default_factory=list, max_length=10, repr=False)
     ai_processing_cross_border: bool = False
 
@@ -166,7 +167,9 @@ def _span(scrubbed: ScrubResult, quote: Any) -> tuple[dict[str, int] | None, str
     return {"start": start, "end": end}, None
 
 
-def validate_output(parsed: dict[str, Any] | None, catalogue: list[CatalogueItem], scrubbed: ScrubResult) -> Validated:
+def validate_output(
+    parsed: dict[str, Any] | None, catalogue: list[CatalogueItem], scrubbed: ScrubResult
+) -> Validated:
     dropped: dict[str, int] = {}
 
     def drop(reason: str) -> None:
@@ -234,7 +237,9 @@ def validate_output(parsed: dict[str, Any] | None, catalogue: list[CatalogueItem
     return Validated(facts, review, schema_valid, dropped)
 
 
-def build_messages(system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem]) -> list[dict[str, str]]:
+def build_messages(
+    system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem]
+) -> list[dict[str, str]]:
     user = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue], "metin": text}
     return [
         {"role": "system", "content": system_prompt},
@@ -250,10 +255,16 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
     scrubbed = scrub(text, req.identifiers)
     deps.metrics.pii_redactions.inc(scrubbed.redaction_count)
     # MEDLOG input_ref is over the anonymised text actually sent, plus the catalogue ids.
-    input_obj = {"text": scrubbed.text, "department": req.department, "catalogue": [c.item_id for c in req.catalogue]}
+    input_obj = {
+        "text": scrubbed.text,
+        "department": req.department,
+        "catalogue": [c.item_id for c in req.catalogue],
+    }
     empty = {"facts": [], "yellow_review_candidates": []}
 
-    def done(body: dict[str, Any], outcome: str, valid: bool, resolved: Any = None, code: int = 200) -> LaneOutcome:
+    def done(
+        body: dict[str, Any], outcome: str, valid: bool, resolved: Any = None, code: int = 200
+    ) -> LaneOutcome:
         return finish(
             deps,
             lane="extraction",

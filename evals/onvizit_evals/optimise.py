@@ -44,12 +44,17 @@ LANE_PROMPT = {"extraction": "extraction", "ranker": "ranker"}
 # ---------------------------------------------------------------- feedback metrics (pure, unit-tested)
 
 
-def extraction_feedback(case: ExtractionCase, catalogue: list[CatalogueItem], raw_output: str) -> tuple[float, str]:
+def extraction_feedback(
+    case: ExtractionCase, catalogue: list[CatalogueItem], raw_output: str
+) -> tuple[float, str]:
     """Item-level F1 for one case plus Turkish/English feedback for the reflection LM."""
     scrubbed = scrub(case.text, case.identifiers)
     parsed = parse_json_object(raw_output or "")
     if parsed is None:
-        return 0.0, "Output was not a JSON object with 'facts' and 'yellow_review_candidates'. Return only JSON."
+        return (
+            0.0,
+            "Output was not a JSON object with 'facts' and 'yellow_review_candidates'. Return only JSON.",
+        )
     validated = validate_output(parsed, catalogue, scrubbed)
     kinds = {c.item_id: c.kind for c in catalogue}
     tp, fp, fn = item_counts(list(case.expected), validated.facts, kinds)
@@ -63,7 +68,9 @@ def extraction_feedback(case: ExtractionCase, catalogue: list[CatalogueItem], ra
         if got is None:
             notes.append(f"MISSED {gold.item_id}={gold.value!r} (patient said: {gold.quote!r})")
         elif kinds.get(gold.item_id) != "free_text" and str(got["value"]).lower() != str(gold.value).lower():
-            notes.append(f"WRONG VALUE {gold.item_id}: got {got['value']!r}, expected {gold.value!r} ({gold.quote!r})")
+            notes.append(
+                f"WRONG VALUE {gold.item_id}: got {got['value']!r}, expected {gold.value!r} ({gold.quote!r})"
+            )
     gold_ids = {g.item_id for g in case.expected}
     for item_id in predicted:
         if item_id not in gold_ids:
@@ -106,7 +113,9 @@ def build_ranker_program(dspy: Any, instructions: str) -> Any:
     return dspy.Predict(NextItem.with_instructions(instructions))
 
 
-def extraction_examples(dspy: Any, cases: list[ExtractionCase], catalogues: dict[str, list[CatalogueItem]]) -> list[Any]:
+def extraction_examples(
+    dspy: Any, cases: list[ExtractionCase], catalogues: dict[str, list[CatalogueItem]]
+) -> list[Any]:
     out = []
     for case in cases:
         katalog = json.dumps([c.prompt_view() for c in catalogues[case.department]], ensure_ascii=False)
@@ -131,11 +140,15 @@ def ranker_examples(dspy: Any, cases: list[RankerCase]) -> list[Any]:
     ]
 
 
-def make_metric(dspy: Any, lane: str, by_id: dict[str, Any], catalogues: dict[str, list[CatalogueItem]]) -> Callable[..., Any]:
+def make_metric(
+    dspy: Any, lane: str, by_id: dict[str, Any], catalogues: dict[str, list[CatalogueItem]]
+) -> Callable[..., Any]:
     def metric(gold: Any, pred: Any, trace: Any = None, pred_name: Any = None, pred_trace: Any = None) -> Any:
         case = by_id[gold.case_id]
         if lane == "extraction":
-            score, feedback = extraction_feedback(case, catalogues[case.department], getattr(pred, "cikti", ""))
+            score, feedback = extraction_feedback(
+                case, catalogues[case.department], getattr(pred, "cikti", "")
+            )
         else:
             score, feedback = ranker_feedback(case, getattr(pred, "secim", ""))
         return dspy.Prediction(score=score, feedback=feedback)
@@ -147,11 +160,27 @@ def lm_from_env(dspy: Any, prefix: str, fallback: dict[str, str], temperature: f
     base = os.environ.get(f"{prefix}_BASE_URL") or fallback["base"]
     key = os.environ.get(f"{prefix}_API_KEY") or fallback["key"]
     model = os.environ.get(f"{prefix}_MODEL") or fallback["model"]
-    return dspy.LM(f"openai/{model}", api_base=base, api_key=key, temperature=temperature, max_tokens=max_tokens, cache=False)
+    return dspy.LM(
+        f"openai/{model}",
+        api_base=base,
+        api_key=key,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        cache=False,
+    )
 
 
-def dspy_optimise(lane: str, optimizer: str, budget: str, instructions: str, train: list[Any], val: list[Any],
-                  catalogues: dict[str, list[CatalogueItem]], env: dict[str, str], threads: int) -> str:
+def dspy_optimise(
+    lane: str,
+    optimizer: str,
+    budget: str,
+    instructions: str,
+    train: list[Any],
+    val: list[Any],
+    catalogues: dict[str, list[CatalogueItem]],
+    env: dict[str, str],
+    threads: int,
+) -> str:
     """Runs DSPy and returns the optimised instruction text."""
     import dspy
 
@@ -161,19 +190,35 @@ def dspy_optimise(lane: str, optimizer: str, budget: str, instructions: str, tra
     by_id = {c.id: c for c in [*train, *val]}
     if lane == "extraction":
         program = build_extraction_program(dspy, instructions)
-        trainset, valset = extraction_examples(dspy, train, catalogues), extraction_examples(dspy, val, catalogues)
+        trainset, valset = (
+            extraction_examples(dspy, train, catalogues),
+            extraction_examples(dspy, val, catalogues),
+        )
     else:
         program = build_ranker_program(dspy, instructions)
         trainset, valset = ranker_examples(dspy, train), ranker_examples(dspy, val)
     metric = make_metric(dspy, lane, by_id, catalogues)
     if optimizer == "gepa":
-        opt = dspy.GEPA(metric=metric, auto=budget, reflection_lm=reflection_lm, num_threads=threads,
-                        track_stats=True, seed=0)
+        opt = dspy.GEPA(
+            metric=metric,
+            auto=budget,
+            reflection_lm=reflection_lm,
+            num_threads=threads,
+            track_stats=True,
+            seed=0,
+        )
         compiled = opt.compile(program, trainset=trainset, valset=valset)
     else:
-        opt = dspy.MIPROv2(metric=lambda g, p, trace=None: metric(g, p, trace).score, prompt_model=reflection_lm,
-                           task_model=task_lm, auto=budget, max_bootstrapped_demos=0, max_labeled_demos=0,
-                           num_threads=threads, seed=0)
+        opt = dspy.MIPROv2(
+            metric=lambda g, p, trace=None: metric(g, p, trace).score,
+            prompt_model=reflection_lm,
+            task_model=task_lm,
+            auto=budget,
+            max_bootstrapped_demos=0,
+            max_labeled_demos=0,
+            num_threads=threads,
+            seed=0,
+        )
         compiled = opt.compile(program, trainset=trainset, valset=valset, requires_permission_to_run=False)
     return str(compiled.signature.instructions).strip()
 
@@ -196,8 +241,13 @@ def primary(lane: str, scores: dict[str, Any]) -> float:
     return float(scores["item"]["f1"]) if lane == "extraction" else float(scores["accuracy"])
 
 
-def run(args: argparse.Namespace, env: dict[str, str], optimise_fn: Callable[..., str] = dspy_optimise,
-        prompt_dir: Path = PROMPT_DIR, results_dir: Path = RESULTS) -> dict[str, Any]:
+def run(
+    args: argparse.Namespace,
+    env: dict[str, str],
+    optimise_fn: Callable[..., str] = dspy_optimise,
+    prompt_dir: Path = PROMPT_DIR,
+    results_dir: Path = RESULTS,
+) -> dict[str, Any]:
     lane = args.lane
     current = load_prompt(LANE_PROMPT[lane], prompt_dir)
     catalogues = load_catalogues()
@@ -206,7 +256,9 @@ def run(args: argparse.Namespace, env: dict[str, str], optimise_fn: Callable[...
     train = [c for c in cases if c.id in train_ids]
     val = [c for c in cases if c.id in val_ids]
     before = asyncio.run(evaluate(lane, current, val, env))
-    new_text = optimise_fn(lane, args.optimizer, args.budget, current.text, train, val, catalogues, env, args.threads)
+    new_text = optimise_fn(
+        lane, args.optimizer, args.budget, current.text, train, val, catalogues, env, args.threads
+    )
     candidate = Prompt(current.lane, current.version + 1, new_text)
     after = asyncio.run(evaluate(lane, candidate, val, env))
     improved = primary(lane, after) > primary(lane, before)
@@ -234,8 +286,18 @@ def run(args: argparse.Namespace, env: dict[str, str], optimise_fn: Callable[...
     results_dir.mkdir(parents=True, exist_ok=True)
     out = results_dir / f"{datetime.now(UTC).strftime('%Y-%m-%d')}-{lane}.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"lane": lane, "before": primary(lane, before), "after": primary(lane, after),
-                      "written_prompt": written, "results": str(out)}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "lane": lane,
+                "before": primary(lane, before),
+                "after": primary(lane, after),
+                "written_prompt": written,
+                "results": str(out),
+            },
+            ensure_ascii=False,
+        )
+    )
     return report
 
 

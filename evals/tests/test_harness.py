@@ -7,9 +7,9 @@ import re
 
 import httpx
 import respx
-
 from onvizit_evals import evaluate, optimise
 from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
+
 from onvizit_inference.prompts import PROMPT_DIR
 
 BASE = "https://llm.eval.invalid/v1"
@@ -27,16 +27,33 @@ def oracle(request: httpx.Request) -> httpx.Response:
         content = case.acceptable[0]
     elif "onayli_bilgiler" in user:
         facts = user["onayli_bilgiler"]
-        content = json.dumps({"sentences": [{"item_ids": [f["item_id"]], "text": f"{f['label_tr']}: {f['value_tr']}."} for f in facts]}, ensure_ascii=False)
-    else:
-        text = user["metin"]
-        case = next(c for c in load_extraction() if re.sub(r"\[[^\]]+\]", "", c.text)[:12] in text or c.text in text)
         content = json.dumps(
-            {"facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in case.expected],
-             "yellow_review_candidates": []},
+            {
+                "sentences": [
+                    {"item_ids": [f["item_id"]], "text": f"{f['label_tr']}: {f['value_tr']}."} for f in facts
+                ]
+            },
             ensure_ascii=False,
         )
-    return httpx.Response(200, json={"model": body["model"], "choices": [{"message": {"content": content}, "finish_reason": "stop"}]})
+    else:
+        text = user["metin"]
+        case = next(
+            c for c in load_extraction() if re.sub(r"\[[^\]]+\]", "", c.text)[:12] in text or c.text in text
+        )
+        content = json.dumps(
+            {
+                "facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in case.expected],
+                "yellow_review_candidates": [],
+            },
+            ensure_ascii=False,
+        )
+    return httpx.Response(
+        200,
+        json={
+            "model": body["model"],
+            "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+        },
+    )
 
 
 def test_baseline_evaluation_with_oracle(tmp_path):
@@ -76,7 +93,9 @@ def test_optimise_writes_prompt_and_results_only_when_improved(tmp_path):
     args = optimise.parse_args(["--lane", "ranker"])
     with respx.mock() as router:
         router.post(f"{BASE}/chat/completions").mock(side_effect=wrong_first)
-        report = optimise.run(args, ENV, optimise_fn=stub_optimise, prompt_dir=prompt_dir, results_dir=tmp_path / "r")
+        report = optimise.run(
+            args, ENV, optimise_fn=stub_optimise, prompt_dir=prompt_dir, results_dir=tmp_path / "r"
+        )
     assert report["improved"] is True
     assert report["before"]["accuracy"] == 0.0 and report["after"]["accuracy"] == 1.0
     assert (prompt_dir / "ranker.v2.md").read_text().strip().endswith("OPTIMISED")
@@ -84,20 +103,34 @@ def test_optimise_writes_prompt_and_results_only_when_improved(tmp_path):
 
     with respx.mock() as router:
         router.post(f"{BASE}/chat/completions").mock(side_effect=oracle)
-        report = optimise.run(args, ENV, optimise_fn=lambda *a: "worse", prompt_dir=prompt_dir, results_dir=tmp_path / "r")
+        report = optimise.run(
+            args, ENV, optimise_fn=lambda *a: "worse", prompt_dir=prompt_dir, results_dir=tmp_path / "r"
+        )
     assert report["improved"] is False and report["written_prompt"] is None
 
 
 def test_feedback_functions():
     cat = load_catalogues()
     case = next(c for c in load_extraction() if c.id == "kar-02")
-    perfect = json.dumps({"facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in case.expected],
-                          "yellow_review_candidates": []}, ensure_ascii=False)
+    perfect = json.dumps(
+        {
+            "facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in case.expected],
+            "yellow_review_candidates": [],
+        },
+        ensure_ascii=False,
+    )
     assert optimise.extraction_feedback(case, cat[case.department], perfect) == (1.0, "All facts correct.")
-    wrong = json.dumps({"facts": [{"item_id": "chest_pain", "value": "yes", "quote": "Göğüs ağrım yok"},
-                                  {"item_id": "syncope", "value": "no", "quote": "nowhere"},
-                                  {"item_id": "dyspnea", "value": "no", "quote": "çarpıntı"}],
-                        "yellow_review_candidates": []}, ensure_ascii=False)
+    wrong = json.dumps(
+        {
+            "facts": [
+                {"item_id": "chest_pain", "value": "yes", "quote": "Göğüs ağrım yok"},
+                {"item_id": "syncope", "value": "no", "quote": "nowhere"},
+                {"item_id": "dyspnea", "value": "no", "quote": "çarpıntı"},
+            ],
+            "yellow_review_candidates": [],
+        },
+        ensure_ascii=False,
+    )
     score, feedback = optimise.extraction_feedback(case, cat[case.department], wrong)
     assert score < 1 and "WRONG VALUE chest_pain" in feedback and "MISSED palpitations" in feedback
     assert "EXTRA dyspnea" in feedback and "DROPPED" in feedback

@@ -43,6 +43,8 @@ class MedlogWriter:
             resp.raise_for_status()
         except httpx.HTTPError as exc:
             self._metrics.medlog_failures.inc()
-            log.warning("medlog write failed", extra={"run_id": record.run_id, "error_type": type(exc).__name__})
+            log.warning(
+                "medlog write failed", extra={"run_id": record.run_id, "error_type": type(exc).__name__}
+            )
             return False
         return True

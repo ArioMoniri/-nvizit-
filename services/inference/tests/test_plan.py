@@ -36,7 +36,9 @@ def test_plan_adds_only_unplanned_catalogue_items(client, router):
 
 def test_plan_filters_adversarial_output(client, router):
     router.post(f"{LLM}/chat/completions").mock(
-        return_value=chat_response(json.dumps({"add_items": ["chest_pain", "unknown", "pain_severity", "pain_severity"]}))
+        return_value=chat_response(
+            json.dumps({"add_items": ["chest_pain", "unknown", "pain_severity", "pain_severity"]})
+        )
     )
     resp = client.post("/internal/plan", json=plan_body(), headers=AUTH)
     assert resp.json()["add_items"] == ["pain_severity"]

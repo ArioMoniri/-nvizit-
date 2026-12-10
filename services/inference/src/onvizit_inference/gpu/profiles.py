@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 LOGICAL_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
-VLLM_IMAGE = "vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56"
+VLLM_IMAGE = (
+    "vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56"
+)
 CADDY_IMAGE = "caddy:2.11.9-alpine"
 
 _AWQ = ("cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit", "8d3f99eda08b18a8090de5289ff02e6dc51d47e2")
@@ -37,17 +39,23 @@ PROFILES: dict[str, ServingProfile] = {
     # 48 GB Ampere: same 4-bit checkpoint with full 32k context; cheapest per GB on Lambda (opt-in).
     "gpu_1x_a6000": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
     "gpu_1x_a100": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
-    "gpu_1x_a100_sxm4": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
+    "gpu_1x_a100_sxm4": ServingProfile(
+        *_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32
+    ),
     # Hopper has native FP8: better quality than 4-bit at the same speed.
-    "gpu_1x_h100_pcie": ServingProfile(*_FP8, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=48),
-    "gpu_1x_h100_sxm5": ServingProfile(*_FP8, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=48),
+    "gpu_1x_h100_pcie": ServingProfile(
+        *_FP8, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=48
+    ),
+    "gpu_1x_h100_sxm5": ServingProfile(
+        *_FP8, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=48
+    ),
 }
 
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
 
 
 class TemplateError(ValueError):
-    pass
+    """The user_data template references a name that was not supplied."""
 
 
 def render_template(template: str, values: dict[str, str]) -> str:

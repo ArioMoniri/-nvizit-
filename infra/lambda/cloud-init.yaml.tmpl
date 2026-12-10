@@ -1,8 +1,8 @@
 #cloud-config
 # Önvizit LLM node on Lambda Cloud. Rendered by services/inference (onvizit_inference.gpu.profiles.render_user_data)
-# or by infra/lambda/render_user_data.py. Double-brace placeholders are filled at render time.
+# or by infra/lambda/lambda_ctl.py user-data. Double-brace placeholders are filled at render time.
 # The node self-bootstraps: there is no SSH or exec path into it.
-#   vLLM (OpenAI-compatible) on 127.0.0.1:8000, protected by --api-key
+#   vLLM (OpenAI-compatible) on 127.0.0.1:8000, API key required (VLLM_API_KEY env = --api-key, kept out of argv)
 #   Caddy on :443 with an automatic public certificate for <ip-dashed>.sslip.io (tls-alpn-01; port 80 stays closed)
 #   HF weights cached on the persistent Lambda filesystem /lambda/nfs/{{FS_NAME}}/hf
 write_files:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -49,13 +48,19 @@ class LambdaDouble:
         self.fail_launch_types: set[str] = set()
         r = router
         r.get(f"{BASE}/instance-types").mock(side_effect=self._types)
-        r.get(f"{BASE}/instances").mock(side_effect=lambda req: httpx.Response(200, json={"data": list(self.instances.values())}))
+        r.get(f"{BASE}/instances").mock(
+            side_effect=lambda req: httpx.Response(200, json={"data": list(self.instances.values())})
+        )
         r.get(url__regex=rf"{BASE}/instances/(?P<iid>[^/]+)$").mock(side_effect=self._get)
         r.post(f"{BASE}/instance-operations/launch").mock(side_effect=self._launch)
         r.post(f"{BASE}/instance-operations/terminate").mock(side_effect=self._terminate)
-        r.get(f"{BASE}/filesystems").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.filesystems}))
+        r.get(f"{BASE}/filesystems").mock(
+            side_effect=lambda req: httpx.Response(200, json={"data": self.filesystems})
+        )
         r.post(f"{BASE}/filesystems").mock(side_effect=self._fs)
-        r.get(f"{BASE}/firewall-rulesets").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.rulesets}))
+        r.get(f"{BASE}/firewall-rulesets").mock(
+            side_effect=lambda req: httpx.Response(200, json={"data": self.rulesets})
+        )
         r.post(f"{BASE}/firewall-rulesets").mock(side_effect=self._ruleset)
         r.get(f"{BASE}/ssh-keys").mock(side_effect=lambda req: httpx.Response(200, json={"data": self.keys}))
         r.post(f"{BASE}/ssh-keys").mock(side_effect=self._key)
@@ -77,14 +82,20 @@ class LambdaDouble:
 
     def _get(self, request, iid):
         inst = self.instances.get(iid)
-        return httpx.Response(200, json={"data": inst}) if inst else httpx.Response(404, json={"error": {"code": "global/object-does-not-exist"}})
+        return (
+            httpx.Response(200, json={"data": inst})
+            if inst
+            else httpx.Response(404, json={"error": {"code": "global/object-does-not-exist"}})
+        )
 
     def _launch(self, request):
         assert request.headers["authorization"].startswith("Basic ")
         body = json.loads(request.content)
         self.launch_bodies.append(body)
         if body["instance_type_name"] in self.fail_launch_types:
-            return httpx.Response(400, json={"error": {"code": "instance-operations/launch/insufficient-capacity"}})
+            return httpx.Response(
+                400, json={"error": {"code": "instance-operations/launch/insufficient-capacity"}}
+            )
         self.next_id += 1
         iid = f"i{self.next_id}"
         self.instances[iid] = {
@@ -111,7 +122,12 @@ class LambdaDouble:
 
     def _ruleset(self, request):
         body = json.loads(request.content)
-        rs = {"id": f"rs{len(self.rulesets) + 1}", "name": body["name"], "region": {"name": body["region"]}, "rules": body["rules"]}
+        rs = {
+            "id": f"rs{len(self.rulesets) + 1}",
+            "name": body["name"],
+            "region": {"name": body["region"]},
+            "rules": body["rules"],
+        }
         self.rulesets.append(rs)
         return httpx.Response(200, json={"data": rs})
 
@@ -144,8 +160,15 @@ def make_controller(tmp_path: Path, router, **overrides) -> tuple[GpuController,
 
     cloud = LambdaCloud(http, settings.lambda_base_url, settings.lambda_api_key, settings.gpu_name_prefix)
     ctl = GpuController(
-        settings, cloud, StateStore(settings.gpu_state_path), policy, metrics, http,
-        clock=clock, sleep=sleep, key_factory=lambda: KEY,
+        settings,
+        cloud,
+        StateStore(settings.gpu_state_path),
+        policy,
+        metrics,
+        http,
+        clock=clock,
+        sleep=sleep,
+        key_factory=lambda: KEY,
     )
     return ctl, clock, sleeps
 
@@ -366,7 +389,9 @@ async def test_schedule_prewarm_once_per_day(tmp_path, lam):
 
 async def test_schedule_hold_keeps_warm_in_window(tmp_path, lam):
     d, router = lam
-    ctl, clock, _ = make_controller(tmp_path, router, gpu_schedule="mon-fri 08:00-17:30", gpu_schedule_hold=True)
+    ctl, clock, _ = make_controller(
+        tmp_path, router, gpu_schedule="mon-fri 08:00-17:30", gpu_schedule_hold=True
+    )
     await bring_up(ctl, clock, d, router)
     clock.advance(minutes=45)
     await ctl.tick()
@@ -376,7 +401,9 @@ async def test_schedule_hold_keeps_warm_in_window(tmp_path, lam):
 async def test_disabled_controller(tmp_path):
     settings = Settings(gpu_state_path=str(tmp_path / "s.json"))
     policy = EgressPolicy.from_settings(settings)
-    ctl = GpuController(settings, None, StateStore(settings.gpu_state_path), policy, Metrics(), guarded_client(policy))
+    ctl = GpuController(
+        settings, None, StateStore(settings.gpu_state_path), policy, Metrics(), guarded_client(policy)
+    )
     assert not ctl.enabled
     with pytest.raises(GpuUnavailableError):
         await ctl.warm()
@@ -394,7 +421,12 @@ async def test_lambda_client_refuses_foreign_instances(tmp_path, lam):
         await ctl.cloud.terminate(Instance("x", "other", "active", None, "", "", 0))
     with pytest.raises(ValueError):
         await ctl.cloud.launch(
-            name="bad", region="r", instance_type="t", ssh_key_name="k", user_data="", file_system_names=[],
+            name="bad",
+            region="r",
+            instance_type="t",
+            ssh_key_name="k",
+            user_data="",
+            file_system_names=[],
             firewall_ruleset_id=None,
         )
 
@@ -424,7 +456,9 @@ async def test_other_region_uses_suffixed_filesystem(tmp_path, lam):
 async def test_run_loop_survives_api_errors(tmp_path, lam):
     d, router = lam
     ctl, clock, sleeps = make_controller(tmp_path, router)
-    router.get(f"{BASE}/instance-types").mock(return_value=httpx.Response(500, json={"error": {"code": "global/internal"}}))
+    router.get(f"{BASE}/instance-types").mock(
+        return_value=httpx.Response(500, json={"error": {"code": "global/internal"}})
+    )
     await ctl.warm()
 
     calls = {"n": 0}

@@ -128,6 +128,7 @@ def test_stt_refuses_unauthenticated_and_unreachable(make_client, router):
 
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/internal/stt/s-3") as ws:
         ws.receive_text()
+
     # Upstream host allowed (default ElevenLabs) but the connector fails: client gets an error event.
     async def refuse(url, headers):
         raise OSError("connection refused")
