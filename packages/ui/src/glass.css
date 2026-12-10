@@ -1,0 +1,104 @@
+/*
+ * Liquid glass material. Translucent, blurred, with a specular rim; text on it keeps AA because
+ * the fill stays ≥ 0.62 opaque over the soft `.ambient` canvas (never over photos or charts).
+ * Falls back to solid surfaces for reduced transparency, more contrast, or no backdrop-filter.
+ */
+:root,
+[data-theme="light"] {
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-fill-thick: rgba(255, 255, 255, 0.78);
+  --glass-fill-chrome: rgba(250, 250, 252, 0.7);
+  --glass-tint: linear-gradient(160deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 46%, rgba(255, 255, 255, 0.3) 100%);
+  --glass-rim: rgba(255, 255, 255, 0.85);
+  --glass-edge: rgba(17, 17, 26, 0.08);
+  --glass-blur: 28px;
+  --glass-saturate: 180%;
+  --glass-shadow: 0 1px 1px rgba(17, 17, 26, 0.04), 0 10px 36px rgba(17, 17, 26, 0.08);
+  --ambient-1: color-mix(in srgb, var(--wash-a) 22%, transparent);
+  --ambient-2: color-mix(in srgb, var(--wash-b) 18%, transparent);
+  --ambient-3: rgba(255, 214, 190, 0.35);
+}
+
+[data-theme="dark"] {
+  --glass-fill: rgba(30, 30, 34, 0.58);
+  --glass-fill-thick: rgba(30, 30, 34, 0.76);
+  --glass-fill-chrome: rgba(24, 24, 28, 0.66);
+  --glass-tint: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(255, 255, 255, 0.06) 100%);
+  --glass-rim: rgba(255, 255, 255, 0.16);
+  --glass-edge: rgba(0, 0, 0, 0.5);
+  --glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 12px 40px rgba(0, 0, 0, 0.5);
+  --ambient-1: color-mix(in srgb, var(--wash-a) 26%, transparent);
+  --ambient-2: color-mix(in srgb, var(--wash-b) 20%, transparent);
+  --ambient-3: rgba(120, 80, 200, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --glass-fill: rgba(30, 30, 34, 0.58);
+    --glass-fill-thick: rgba(30, 30, 34, 0.76);
+    --glass-fill-chrome: rgba(24, 24, 28, 0.66);
+    --glass-tint: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(255, 255, 255, 0.06) 100%);
+    --glass-rim: rgba(255, 255, 255, 0.16);
+    --glass-edge: rgba(0, 0, 0, 0.5);
+    --glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 12px 40px rgba(0, 0, 0, 0.5);
+    --ambient-1: color-mix(in srgb, var(--wash-a) 26%, transparent);
+    --ambient-2: color-mix(in srgb, var(--wash-b) 20%, transparent);
+    --ambient-3: rgba(120, 80, 200, 0.18);
+  }
+}
+
+/* Soft colour fields behind glass. Put on the page shell, not on cards. */
+.ambient {
+  background:
+    radial-gradient(60% 50% at 12% 8%, var(--ambient-1), transparent 70%),
+    radial-gradient(55% 45% at 92% 18%, var(--ambient-2), transparent 70%),
+    radial-gradient(70% 60% at 60% 110%, var(--ambient-3), transparent 70%),
+    var(--c-canvas);
+  background-attachment: fixed;
+}
+
+.glass,
+.glass-thick,
+.glass-chrome,
+.glass-pill {
+  position: relative;
+  background: var(--glass-tint), var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 rgba(255, 255, 255, 0.06), var(--glass-shadow);
+  isolation: isolate;
+}
+.glass { border-radius: var(--r-card); }
+.glass-thick { border-radius: var(--r-card); background: var(--glass-tint), var(--glass-fill-thick); }
+.glass-chrome { background: var(--glass-tint), var(--glass-fill-chrome); }
+.glass-pill { border-radius: var(--r-pill); }
+
+/* Interactive glass: lifts and brightens; motion collapses with the duration tokens. */
+.glass-interactive {
+  transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.glass-interactive:hover { transform: translateY(-1px); }
+.glass-interactive:active { transform: scale(0.985); }
+
+/* Solid fallbacks. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .glass-thick, .glass-chrome, .glass-pill { background: var(--c-surface); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass, .glass-thick, .glass-chrome, .glass-pill {
+    background: var(--c-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--c-hairline-strong);
+  }
+  .ambient { background: var(--c-canvas); }
+}
+[data-transparency="reduce"] :is(.glass, .glass-thick, .glass-chrome, .glass-pill) {
+  background: var(--c-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--c-hairline-strong);
+}
+[data-transparency="reduce"] .ambient,
+.ambient[data-transparency="reduce"] { background: var(--c-canvas); }

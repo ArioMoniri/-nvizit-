@@ -5,6 +5,7 @@
 @import "./fonts.css";
 @import "./components.css";
 @import "./charts/charts.css";
+@import "./glass.css";
 
 :root,
 [data-theme="light"] {
