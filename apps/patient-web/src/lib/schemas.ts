@@ -140,6 +140,9 @@ export const ReadbackResponse = z.object({
 });
 export type ReadbackResponse = z.infer<typeof ReadbackResponse>;
 
+export const IntakeRecordingResponse = z.object({ recording_id: z.string() });
+export type IntakeRecordingResponse = z.infer<typeof IntakeRecordingResponse>;
+
 export const SignatureResponse = z.object({
   signed_document_id: z.string(),
   server_signature: z.string(),

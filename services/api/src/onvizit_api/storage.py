@@ -12,6 +12,10 @@ class ObjectStorage(Protocol):
 
     async def get(self, key: str) -> bytes: ...
 
+    async def delete(self, key: str) -> None:
+        """Remove the object; a missing key is not an error."""
+        ...
+
 
 def _safe_key(key: str) -> str:
     parts = key.split("/")
@@ -32,6 +36,9 @@ class FilesystemStorage:
     async def get(self, key: str) -> bytes:
         return await asyncio.to_thread((self.root / _safe_key(key)).read_bytes)
 
+    async def delete(self, key: str) -> None:
+        await asyncio.to_thread((self.root / _safe_key(key)).unlink, missing_ok=True)
+
 
 class S3Storage:
     def __init__(self, client: Any, bucket: str) -> None:
@@ -51,3 +58,6 @@ class S3Storage:
     async def get(self, key: str) -> bytes:
         resp = await asyncio.to_thread(self._client.get_object, Bucket=self._bucket, Key=_safe_key(key))
         return resp["Body"].read()
+
+    async def delete(self, key: str) -> None:
+        await asyncio.to_thread(self._client.delete_object, Bucket=self._bucket, Key=_safe_key(key))

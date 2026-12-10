@@ -336,10 +336,15 @@ metrics:
     help: Four-eyes actions.
     labels: [kind, outcome]
     emitted_by: [api]
-  - name: onvizit_api_fhir_exports_total
+  - name: onvizit_api_intake_recordings_total
     type: counter
-    help: FHIR exports served.
-    labels: [basis]
+    help: "Raw intake audio clips: stored on upload, deleted after the research answer, purged after 24 h."
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_research_records_total
+    type: counter
+    help: "Anonymised research records: stored (with voice-converted audio), omitted_audio (no audio kept), failed."
+    labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_auth_failures_total
     type: counter
@@ -412,6 +417,16 @@ metrics:
     type: counter
     help: Characters sent to TTS (billing driver).
     labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_voice_anonymise_total
+    type: counter
+    help: Research voice-anonymisation requests (ElevenLabs Speech-to-Speech) by outcome (ok, unavailable, failed, rejected).
+    labels: [outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_voice_anonymise_duration_seconds
+    type: histogram
+    help: Wall time of one ElevenLabs Speech-to-Speech conversion for the research voice anonymiser.
+    labels: [outcome]
     emitted_by: [inference]
   - name: onvizit_inference_gpu_state
     type: gauge

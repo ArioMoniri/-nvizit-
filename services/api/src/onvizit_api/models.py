@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, LargeBinary, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, LargeBinary, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -141,6 +141,29 @@ class Recording(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class IntakeRecording(Base):
+    """Raw voice from the conversation; temporary (deleted at the research answer or after 24 h)."""
+
+    __tablename__ = "intake_recordings"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    object_key: Mapped[str] = mapped_column(Text, nullable=False)
+    content_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ResearchRecord(Base):
+    """Anonymised research record; deliberately not linked to a session."""
+
+    __tablename__ = "research_records"
+    research_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    withdrawal_code_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    object_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[date] = mapped_column(Date, nullable=False)
+
+
 class SignedDocument(Base):
     __tablename__ = "signed_documents"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -160,17 +183,6 @@ class ReadbackText(Base):
     summary_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     text_ref: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-
-
-class ExportGrant(Base):
-    __tablename__ = "export_grants"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    grantee_sub: Mapped[str] = mapped_column(String(128), nullable=False)
-    basis: Mapped[str] = mapped_column(String(16), nullable=False)
-    action_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ModelRegistryEntry(Base):

@@ -73,7 +73,6 @@ class Settings(BaseSettings):
     resume_days: int = 7
     idle_minutes: int = 10
     four_eyes_minutes: int = 15
-    export_grant_minutes: int = 15
     research_enabled: bool = False
     ethics_approval_ref: str | None = None
     max_audio_bytes: int = Field(default=20 * 1024 * 1024)

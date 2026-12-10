@@ -264,7 +264,7 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
   (`ONVIZIT_INTERNAL_TOKENS="caller=token,…"`). The caller name is the role; a self-asserted
   `X-Onvizit-Actor-Role` header grants nothing (if sent it must equal the token's caller, else `403`).
   `services/inference` accepts `api` (lanes, `WS /internal/stt/{id}`, `gpu/activity`, `gpu/warm`, `gpu/status`,
-  `/internal/models`, `/tts`), `booth_bff` (`/tts`, `gpu/warm`) and `metrics` (`gpu/status`, `gpu/warm`,
+  `/internal/models`, `/tts`, `/internal/voice/anonymise`), `booth_bff` (`/tts`, `gpu/warm`) and `metrics` (`gpu/status`, `gpu/warm`,
   `gpu/terminate`, `/internal/models`; the ops console checks `platform_operator` and audits before calling);
   `GET /clips/*` needs no token. Unknown token `401` (`4401` on the WebSocket), caller not allowed `403` (`4403`).
   Its own token (`ONVIZIT_INTERNAL_TOKEN`) is what it presents to `services/api` as caller `inference`.
@@ -284,6 +284,14 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "catalogue": [item specs], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
+  - `POST /internal/voice/anonymise` (caller `api` only; research consent checked by the API) — raw body is the
+    recording (`Content-Type` `audio/webm`, `audio/ogg` or `audio/mpeg`, codecs parameter allowed; 1 byte ..
+    `ONVIZIT_VOICE_ANONYMISE_MAX_BYTES`, default 10 MiB) → `200` `audio/mpeg`: the same words in one fixed synthetic
+    voice (ElevenLabs Speech-to-Speech `eleven_multilingual_sts_v2`, voice `ONVIZIT_RESEARCH_VOICE_ID`, default the
+    TTS voice; background noise removed). `X-Onvizit-Run-Id` header on `200`/`502`. Errors (body `{ "code" }`):
+    `415 unsupported_media_type`, `413 payload_too_large`, `422 empty_audio`, `503 voice_anonymiser_unavailable`
+    (no ElevenLabs key), `502 voice_anonymiser_failed` (upstream error/timeout). MEDLOG lane `voice_anonymise`
+    with model id and byte sizes only (`input_ref`/`output_ref` = `bytes:<n>`); audio is never logged or kept.
 - `GET /internal/models` (served by api to caller `inference`, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
 - `POST /internal/medlog` (served by api to caller `inference`, `Authorization: Bearer <inference token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
   — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`

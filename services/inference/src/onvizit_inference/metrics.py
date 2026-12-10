@@ -89,6 +89,19 @@ class Metrics:
             "Characters sent to ElevenLabs TTS (billing driver)",
             registry=r,
         )
+        self.voice_anonymise = Counter(
+            "onvizit_inference_voice_anonymise_total",
+            "Research voice-anonymisation requests by outcome (ok, unavailable, failed, rejected)",
+            ["outcome"],
+            registry=r,
+        )
+        self.voice_anonymise_duration = Histogram(
+            "onvizit_inference_voice_anonymise_duration_seconds",
+            "Wall time of an ElevenLabs Speech-to-Speech conversion (research voice anonymiser)",
+            ["outcome"],
+            buckets=(0.5, 1, 2, 4, 8, 15, 30, 60, 120),
+            registry=r,
+        )
         self.gpu_state = Gauge(
             "onvizit_inference_gpu_state",
             "Managed GPU lifecycle state (1 for the current state)",

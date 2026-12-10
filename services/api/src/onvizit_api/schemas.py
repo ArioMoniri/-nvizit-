@@ -178,7 +178,7 @@ class AuditBody(Strict):
 
 class MedlogBody(Strict):
     run_id: str
-    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"]
+    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage", "voice_anonymise"]
     stage: (
         Literal["requested", "responded", "validated", "contradicted", "partial", "outcome_linked"] | None
     ) = None

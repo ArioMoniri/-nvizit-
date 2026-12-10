@@ -22,7 +22,7 @@ from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.routes_booth import router as booth_router
-from onvizit_api.routes_export import router as export_router
+from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import FilesystemStorage, ObjectStorage, S3Storage
@@ -144,7 +144,7 @@ def create_app(
         )
     )
     app.include_router(booth_router)
-    app.include_router(export_router)
+    app.include_router(documents_router)
     app.include_router(internal_router)
     app.include_router(stt_router)
     return app

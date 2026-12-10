@@ -19,7 +19,6 @@ from onvizit_api.metrics import PENDING_ACTIONS
 from onvizit_api.models import (
     AuditRecord,
     Event,
-    ExportGrant,
     MedlogRecord,
     ModelRegistryEntry,
     PackPromotion,
@@ -34,7 +33,7 @@ RANGES = {
     "month": timedelta(days=30),
     "6m": timedelta(days=182),
 }
-ACTION_KINDS = ("model.update", "pack.promote", "export.fhir")
+ACTION_KINDS = ("model.update", "pack.promote")
 
 
 def since(range_: str) -> datetime:
@@ -247,9 +246,7 @@ def _distinct_authenticators(a: dict[str, Any], b: Principal) -> bool:
     return a["credential_id"] != b.credential_id
 
 
-async def approve_action(
-    db: AsyncSession, action_id: uuid.UUID, approver: Principal, grant_minutes: int
-) -> dict[str, Any]:
+async def approve_action(db: AsyncSession, action_id: uuid.UUID, approver: Principal) -> dict[str, Any]:
     action = (
         await db.execute(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
     ).scalar_one_or_none()
@@ -292,7 +289,7 @@ async def approve_action(
         target_id=str(action.id),
         details={"requester": action.requested_by, "approver": approver.assertion()},
     )
-    await _execute(db, action, now, grant_minutes)
+    await _execute(db, action, now)
     action.status = "executed"
     action.approved_by = approver.assertion()
     action.decided_at = now
@@ -310,7 +307,7 @@ async def approve_action(
     return action_dict(action)
 
 
-async def _execute(db: AsyncSession, action: PendingAction, now: datetime, grant_minutes: int) -> None:
+async def _execute(db: AsyncSession, action: PendingAction, now: datetime) -> None:
     p = action.payload
     if action.kind == "model.update":
         existing = await db.get(ModelRegistryEntry, action.target)
@@ -326,7 +323,7 @@ async def _execute(db: AsyncSession, action: PendingAction, now: datetime, grant
                 setattr(existing, k, v)
             existing.updated_at = now
             existing.updated_by = action.requested_by["sub"]
-    elif action.kind == "pack.promote":
+    else:
         db.add(
             PackPromotion(
                 department=action.target.partition("@")[0],
@@ -336,33 +333,7 @@ async def _execute(db: AsyncSession, action: PendingAction, now: datetime, grant
                 promoted_at=now,
             )
         )
-    else:
-        db.add(
-            ExportGrant(
-                id=uuid7(),
-                session_id=uuid.UUID(action.target),
-                grantee_sub=action.requested_by["sub"],
-                basis="four_eyes",
-                action_id=action.id,
-                granted_at=now,
-                expires_at=now + timedelta(minutes=grant_minutes),
-            )
-        )
     await db.flush()
-
-
-async def active_export_grant(db: AsyncSession, session_id: uuid.UUID, sub: str) -> ExportGrant | None:
-    return (
-        await db.execute(
-            select(ExportGrant)
-            .where(
-                ExportGrant.session_id == session_id,
-                ExportGrant.grantee_sub == sub,
-                ExportGrant.expires_at > utcnow(),
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
 
 
 async def packs(db: AsyncSession) -> list[dict[str, Any]]:
@@ -613,9 +584,7 @@ async def pack_diff(registry: Any, pack_id: str) -> dict[str, Any] | None:
 def summary_tr(kind: str, target: str, payload: dict[str, Any]) -> str:
     if kind == "pack.promote":
         return f"{target} → %{payload.get('canary_percent')} kanarya"
-    if kind == "model.update":
-        return f"{target} modeli: {payload.get('model')} ({payload.get('timeout_ms')} ms)"
-    return f"{target} oturumu için FHIR dışa aktarma"
+    return f"{target} modeli: {payload.get('model')} ({payload.get('timeout_ms')} ms)"
 
 
 def pending_view(a: PendingAction) -> dict[str, Any]:

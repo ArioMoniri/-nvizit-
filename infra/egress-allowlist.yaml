@@ -7,8 +7,8 @@
 egress:
   - host: api.elevenlabs.io
     components: [services/inference]
-    purpose: Realtime STT relay (wss) and TTS synthesis for scripted Turkish prompts.
-    data: Patient audio (STT, consent scope voice_recording) and scripted text (TTS). No identifiers.
+    purpose: Realtime STT relay (wss), TTS for scripted Turkish prompts, and voice changer (speech-to-speech) that anonymises research audio.
+    data: Patient audio (STT, consent scope voice_recording; voice changer only with research consent) and scripted text (TTS). No identifiers.
   - host: cloud.lambdalabs.com
     components: [services/inference]
     purpose: Managed GPU lifecycle (launch/terminate) for the self-hosted LLM.

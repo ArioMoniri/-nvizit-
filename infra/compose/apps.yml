@@ -112,6 +112,8 @@ services:
       ONVIZIT_CLIP_FS_ROOT: /var/lib/onvizit/clips
       ONVIZIT_GPU_STATE_PATH: /var/lib/onvizit/state/gpu-state.json
       ONVIZIT_GPU_SCHEDULE_HOLD: ${ONVIZIT_GPU_SCHEDULE_HOLD:-true}
+      # Fixed synthetic voice for research audio anonymisation (empty = the TTS voice).
+      ONVIZIT_RESEARCH_VOICE_ID: ${ONVIZIT_RESEARCH_VOICE_ID:-}
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       OPENBAO_KV_ENV: >-
