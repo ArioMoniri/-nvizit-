@@ -255,3 +255,100 @@ describe("P6 consent as a checklist with an in-place primary state", () => {
     expect(btn).toHaveAttribute("data-phase", "done");
   });
 });
+
+/** question_1 with its question swapped for another (pack-shaped) item. */
+async function withQuestion(q: Record<string, unknown>) {
+  const s = await stateFixture("question_1");
+  s.question = { ...(s.question as Record<string, unknown>), tier: "T2", red_flag: false, ...q };
+  return s;
+}
+const ONSET = {
+  item_id: "onset",
+  kind: "single_choice",
+  text_tr: "Peki, bu şikâyet ne zaman başladı?",
+  options: [
+    { code: "today", text_tr: "Bugün" },
+    { code: "few_days", text_tr: "Birkaç gün önce" },
+    { code: "weeks", text_tr: "Birkaç hafta önce" },
+    { code: "months", text_tr: "Birkaç ay önce ya da daha da önce" },
+  ],
+};
+
+describe("P2 onset strip (only the pack's own onset options)", () => {
+  it("shows the four onset options as one radio strip with today's weekday; a tap answers with the option code", async () => {
+    const calls = mockApi(await withQuestion(ONSET));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const strip = await screen.findByRole("radiogroup", { name: ONSET.text_tr });
+    const cells = within(strip).getAllByRole("radio");
+    expect(cells.map((c) => c.getAttribute("data-code"))).toEqual(["today", "few_days", "weeks", "months"]);
+    const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: "Europe/Istanbul" }).format(new Date());
+    expect(cells[0]).toHaveTextContent(weekday);
+    expect(cells[0]).toHaveAccessibleName(`Bugün, ${weekday}`);
+    // The options are not repeated as chips; "Bilmiyorum" stays on the escape row.
+    expect(screen.getAllByRole("radio", { name: /Birkaç gün önce/ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Birkaç gün önce" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Bilmiyorum" })).toBeInTheDocument();
+    await userEvent.click(cells[1]!);
+    await vi.waitFor(() => expect(calls.find((c) => c.url.endsWith("/answers"))?.body).toBeTruthy());
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/answers"))!.body))).toMatchObject({ item_id: "onset", value: "few_days" });
+  });
+
+  it("arrow keys move the choice without answering; Enter answers", async () => {
+    const calls = mockApi(await withQuestion(ONSET));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const strip = await screen.findByRole("radiogroup", { name: ONSET.text_tr });
+    const cells = within(strip).getAllByRole("radio");
+    expect(cells.map((c) => c.tabIndex)).toEqual([0, -1, -1, -1]);
+    cells[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    expect(cells[2]).toHaveFocus();
+    expect(cells[2]).toHaveAttribute("aria-checked", "true");
+    expect(calls.some((c) => c.url.endsWith("/answers"))).toBe(false);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/answers"))).toBe(true));
+  });
+
+  it("other single-choice questions keep their chips", async () => {
+    mockApi(await withQuestion({ ...ONSET, item_id: "x", options: [{ code: "a", text_tr: "Bir" }, { code: "b", text_tr: "İki" }] }));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("button", { name: "Bir" });
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+});
+
+describe("P9 yes/no and severity as tray variants", () => {
+  it("yes/no: two big cells with an icon and the word; names stay 'Evet' and 'Hayır'", async () => {
+    mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const yes = await screen.findByRole("button", { name: "Evet" });
+    const no = screen.getByRole("button", { name: "Hayır" });
+    expect(yes).toHaveClass("chatx-yn__cell");
+    expect(no).toHaveClass("chatx-yn__cell");
+    expect(yes.querySelector("svg")).not.toBeNull();
+    expect(yes.closest(".chatx-yn")!.parentElement).toHaveClass("chatx-answers");
+    expect(screen.getByRole("button", { name: "Bilmiyorum" }).closest(".chatx-answers__escape")).not.toBeNull();
+  });
+
+  it("severity 0–10: the ramp in the tray, anchor words under the ends, the chosen key marked", async () => {
+    const calls = mockApi(await withQuestion({ item_id: "severity", kind: "scale", text_tr: "Şu anda ne kadar şiddetli?", options: [], min: 0, max: 10 }));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const seven = await screen.findByRole("button", { name: "7" });
+    expect(seven.closest(".chatx-answers")).not.toBeNull();
+    expect(screen.getByRole("button", { name: `0, ${tr.chat.scaleLabels.low}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `10, ${tr.chat.scaleLabels.high}` })).toBeInTheDocument();
+    // A toggle-style key (pressed state exposed); the tray closes once the answer is sent.
+    expect(seven).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(seven);
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/answers"))).toBe(true));
+  });
+
+  it("CSS: 80 px yes/no cells, 72 px onset cells, ink when chosen, anchor words ≥ 18 px in text-2", () => {
+    const sheet = css("src/app/chat-enhance.css");
+    expect(rule(sheet, ".chatx-yn__cell")).toMatch(/min-block-size:\s*80px/);
+    expect(rule(sheet, ".chatx-onset__cell")).toMatch(/min-block-size:\s*var\(--hit-booth\)/);
+    expect(rule(sheet, '.chatx-onset__cell[aria-checked="true"]')).toMatch(/background:\s*var\(--c-ink\)/);
+    const word = rule(sheet, ".chatx-answers .pw-scale__word");
+    expect(word).toMatch(/18px/);
+    expect(word).toMatch(/var\(--c-text-2\)/);
+  });
+});

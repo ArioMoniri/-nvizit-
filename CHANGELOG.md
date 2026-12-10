@@ -50,6 +50,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   read and sign next, kept in Önvizit, not sent elsewhere). Consent shows its short notice as checklist
   rows (the same hashed words) and "Devam et" changes in place to "Kaydediliyor…" then "✓ Hazırız"
   (`StateButton`, polite status, width held, done held 600 ms, never before RED). i18n group `booth2`.
+- Answer tray variants: yes/no as two 80 px cells (icon + word), the 0–10 severity row inside the tray
+  (anchor words 18 px, chosen key ink with a check), and the pack's onset item (`single_choice` with
+  codes today/few_days/weeks/months) as a four-cell strip (radiogroup, arrow keys, today's weekday as a
+  small line, no preselection). Same answer codes; no new API fields, no pack edits.
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
 
 ### Fixed

@@ -39,6 +39,8 @@ export interface Scenario {
   legacy?: boolean;
   /** Correcting an answer to "yes" raises RED (a correction can raise RED, never clear it). */
   redOnCorrectionYes?: boolean;
+  /** Replace fields of the question served at question_1 (typed-tray checks: onset strip, 0–10 scale). */
+  firstQuestion?: Json;
 }
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
@@ -107,6 +109,7 @@ export class FixtureApi {
   /** The scripted state in the session language, the way the multi-language api serves it. */
   state(): Json {
     const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
+    if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;

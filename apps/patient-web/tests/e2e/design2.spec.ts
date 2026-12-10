@@ -133,3 +133,54 @@ test("P6: consent notice as checklist rows; 'Devam et' turns into '✓ Hazırız
   expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
   await expect(page.getByRole("region", { name: "Görüşmemiz" })).toBeVisible();
 });
+
+test("P9: yes/no as two big cells in the tray (icon + word), 'Bilmiyorum' on the escape row; axe clean", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1" });
+  await api.install(page);
+  await page.goto("/");
+  const yes = page.locator(".chatx-yn__cell").filter({ hasText: "Evet" });
+  await expect(yes).toBeVisible();
+  await page.waitForTimeout(600);
+  const no = page.getByRole("button", { name: "Hayır", exact: true });
+  const [y, n] = [await yes.boundingBox(), await no.boundingBox()];
+  expect(y!.height).toBeGreaterThanOrEqual(80);
+  expect(y!.x < n!.x && Math.abs(y!.y - n!.y) < 2).toBe(true);
+  await expect(page.locator(".chatx-answers__escape").getByRole("button", { name: "Bilmiyorum" })).toBeVisible();
+  await expectNoAxeViolations(page, "Evet/Hayır hücreleri");
+});
+
+test("P2: onset strip (pack codes only), arrow keys move, tap answers; no preselection; axe clean", async ({ page }) => {
+  const options = [
+    { code: "today", text_tr: "Bugün" },
+    { code: "few_days", text_tr: "Birkaç gün önce" },
+    { code: "weeks", text_tr: "Birkaç hafta önce" },
+    { code: "months", text_tr: "Aylar önce" },
+  ];
+  const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: { kind: "single_choice", text_tr: "Bu şikâyet ne zaman başladı?", options } });
+  await api.install(page);
+  await page.goto("/");
+  const strip = page.getByRole("radiogroup", { name: "Bu şikâyet ne zaman başladı?" });
+  await expect(strip).toBeVisible();
+  const cells = strip.getByRole("radio");
+  await expect(cells).toHaveCount(4);
+  for (let i = 0; i < 4; i++) await expect(cells.nth(i)).toHaveAttribute("aria-checked", "false");
+  await page.waitForTimeout(600);
+  expect((await cells.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(72);
+  await expectNoAxeViolations(page, "Başlangıç şeridi");
+  await cells.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(cells.nth(1)).toBeFocused();
+  await expect(cells.nth(1)).toHaveAttribute("aria-checked", "true");
+  expect(api.posts("/answers")).toHaveLength(0);
+});
+
+test("P9: severity 0–10 in the tray with anchor words of 18 px or more; axe clean", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: { kind: "scale", text_tr: "Ağrınız şu anda ne kadar şiddetli?", min: 0, max: 10, options: [] } });
+  await api.install(page);
+  await page.goto("/");
+  const key = page.locator(".chatx-answers .pw-scale__key").nth(7);
+  await expect(key).toBeVisible();
+  const word = page.locator(".chatx-answers .pw-scale__word").first();
+  expect(await word.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
+  await expectNoAxeViolations(page, "Şiddet ölçeği");
+});

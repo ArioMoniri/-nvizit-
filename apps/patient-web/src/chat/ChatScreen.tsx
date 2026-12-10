@@ -12,7 +12,7 @@ import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
 import { candidateOf, exampleChips, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, valueLabel, type Chip } from "./answer";
 import { readDate } from "./spoken";
-import { DatePick, ScaleRow, Stepper } from "./widgets";
+import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
 import { chatReducer, deptName, factsReady, initialChat, type Candidate, type Copy, type Msg, type Pending, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { askParts, splitTurn } from "./turns";
@@ -694,10 +694,24 @@ function QuestionChips({
   const labels = chips.filter((c) => picked.includes(String(c.value))).map((c) => c.label).join(", ");
   const answer = (value: unknown) => onPick({ key: "w", label: valueLabel(q, value, t, lang), value });
   let n = 0;
-  const widget = isZeroToTen(q) ? <ScaleRow label={q.text_tr} onPick={answer} /> : isStepper(q) ? <Stepper q={q} onDone={answer} /> : q.kind === "date" ? <DatePick onDone={answer} /> : null;
+  // Onset strip and yes/no cells replace the option chips (same codes); "Bilmiyorum" stays an escape chip.
+  const onset = isOnset(q);
+  const yn = q.kind === "yes_no" && !q.examples?.length;
+  const widget = onset ? (
+    <OnsetStrip q={q} onPick={(code, label) => onPick({ key: code, label, value: code })} />
+  ) : yn ? (
+    <YesNoCells label={q.text_tr} onPick={(v) => onPick({ key: v, label: v === "yes" ? t.chat.yes : t.chat.no, value: v })} />
+  ) : isZeroToTen(q) ? (
+    <ScaleRow label={q.text_tr} onPick={answer} />
+  ) : isStepper(q) ? (
+    <Stepper q={q} onDone={answer} />
+  ) : q.kind === "date" ? (
+    <DatePick onDone={answer} />
+  ) : null;
+  const shown = onset || yn ? chips.filter((c) => c.quiet) : chips;
   return (
     <ChipGroup label={q.text_tr} hint={hint} widget={widget}>
-      {chips.map((c) =>
+      {shown.map((c) =>
         multi && c.value !== "unknown" ? (
           <ChipButton key={c.key} i={n++} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>
             {c.label}

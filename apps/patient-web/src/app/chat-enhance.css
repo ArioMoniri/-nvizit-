@@ -245,6 +245,118 @@
   color: var(--c-text);
 }
 
+/* ── Typed trays (P2/P9): yes/no cells, onset strip, the 0–10 row ── */
+.chatx-yn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.chatx-yn__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-block-size: 80px;
+  padding-inline: var(--s-4);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-control);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 700 22px/1.2 var(--font-sans);
+  cursor: pointer;
+}
+.chatx-yn__cell[aria-pressed="true"],
+.chatx-onset__cell[aria-checked="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-onset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--s-2);
+}
+.chatx-onset__cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-block-size: var(--hit-booth);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-control);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  text-align: center;
+}
+.chatx-onset__micro {
+  min-block-size: 1.2em;
+  font: 600 18px/1.2 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-onset__cell[aria-checked="true"] .chatx-onset__micro {
+  color: inherit;
+}
+.chatx-onset__main {
+  font: 700 20px/1.2 var(--font-sans);
+}
+.chatx-onset__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: transparent;
+}
+.chatx-onset__cell[aria-checked="true"] .chatx-onset__dot {
+  background: currentColor;
+}
+.chatx-yn__cell:focus-visible,
+.chatx-onset__cell:focus-visible,
+.chatx-answers .pw-scale__key:focus-visible {
+  outline: 3px solid var(--c-focus, var(--c-ink));
+  outline-offset: 3px;
+}
+.chatx-answers .pw-scale {
+  max-inline-size: none;
+}
+.chatx-answers .pw-scale__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-width: 1px;
+}
+.chatx-answers .pw-scale__key[aria-pressed="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-answers .pw-scale__word {
+  font: 600 18px/1.2 var(--font-sans);
+  color: var(--c-text-2);
+}
+@media (prefers-contrast: more) {
+  .chatx-yn__cell,
+  .chatx-onset__cell {
+    border-color: var(--c-text);
+  }
+  .chatx-onset__micro,
+  .chatx-answers .pw-scale__word {
+    color: var(--c-text);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-yn__cell[aria-pressed="true"],
+  .chatx-onset__cell[aria-checked="true"],
+  .chatx-answers .pw-scale__key[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 /* ── Assistant bubbles: short parts, the asked sentence bold ── */
 .pw-chat__item--assistant > .chatx-part + .chatx-part {
   margin-block-start: var(--s-2);
