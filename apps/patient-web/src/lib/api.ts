@@ -1,0 +1,146 @@
+import { z } from "zod";
+import {
+  ApiErrorBody,
+  BoothContext,
+  DoneInfo,
+  PatientSummary,
+  ReadbackResponse,
+  ResearchResponse,
+  SessionState,
+  SignatureResponse,
+  StartSessionResponse,
+  TtsResponse,
+  type Attestation,
+  type ConsentScope,
+  type Mode,
+} from "./schemas";
+
+/**
+ * Typed client for the booth API (docs/contracts/api.md, v1).
+ * The browser only talks to its own origin: `/api/v1/*` is proxied by the
+ * Next.js BFF to services/api, `/bff/*` is served by the BFF itself.
+ */
+
+export const API_PREFIX = "/api/v1";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly messageTr: string | null;
+
+  constructor(status: number, code: string, messageTr: string | null, retryable: boolean) {
+    super(code);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.messageTr = messageTr;
+    this.retryable = retryable;
+  }
+}
+
+type Fetcher = typeof fetch;
+
+async function parseError(res: Response): Promise<ApiError> {
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const parsed = ApiErrorBody.safeParse(body);
+  if (parsed.success) {
+    const e = parsed.data.error;
+    return new ApiError(res.status, e.code, e.message_tr, e.retryable);
+  }
+  return new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429);
+}
+
+async function request<S extends z.ZodTypeAny>(
+  fetcher: Fetcher,
+  path: string,
+  schema: S,
+  init?: RequestInit,
+): Promise<z.infer<S>> {
+  let res: Response;
+  try {
+    res = await fetcher(path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, "network", null, true);
+  }
+  if (!res.ok) throw await parseError(res);
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch {
+    throw new ApiError(res.status, "invalid_json", null, true);
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new ApiError(res.status, "invalid_response", null, false);
+  return parsed.data;
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+const enc = encodeURIComponent;
+
+export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
+  const s = (id: string) => `${API_PREFIX}/sessions/${enc(id)}`;
+  return {
+    /** BFF: staff sign-in status, current patient session (cookie), feature flags. */
+    context: () => request(fetcher, "/bff/context", BoothContext),
+    /** BFF: clears booth cookies (P10 reset, idle timeout, RED acknowledged). */
+    reset: () => request(fetcher, "/bff/reset", z.object({ ok: z.literal(true) }), { method: "POST" }),
+
+    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: "tr" }) =>
+      request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
+    state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
+    consent: (id: string, b: { terms_version: string; scopes: ConsentScope[] }) =>
+      request(fetcher, `${s(id)}/consent`, SessionState, post(b)),
+    department: (id: string, code: string) =>
+      request(fetcher, `${s(id)}/department`, SessionState, post({ code })),
+    narrative: (id: string, b: { text: string; source: "typed" | "voice"; stt_run_id: string | null }) =>
+      request(fetcher, `${s(id)}/narrative`, SessionState, post(b)),
+    confirmations: (
+      id: string,
+      decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
+    ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
+      request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
+    finishEarly: (id: string, reason: "tired" | "other") =>
+      request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
+    mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
+    summary: (id: string) => request(fetcher, `${s(id)}/summary`, PatientSummary),
+    editSummary: (id: string, item_id: string, value: unknown) =>
+      request(fetcher, `${s(id)}/summary/edits`, PatientSummary, post({ item_id, value })),
+    approveSummary: (id: string, section_ids: string[] | "all", document_hash: string) =>
+      request(fetcher, `${s(id)}/summary/approve`, SessionState, post({ section_ids, document_hash })),
+    readback: (id: string, audio: Blob, document_hash: string, duration_ms: number) => {
+      const fd = new FormData();
+      fd.append("audio", audio, "readback.webm");
+      fd.append("document_hash", document_hash);
+      fd.append("duration_ms", String(Math.round(duration_ms)));
+      return request(fetcher, `${s(id)}/readback`, ReadbackResponse, { method: "POST", body: fd });
+    },
+    signature: (
+      id: string,
+      b: { document_hash: string; attestations: Attestation[]; signature_png_b64: string; signed_at_client: string },
+    ) => request(fetcher, `${s(id)}/signature`, SignatureResponse, post(b)),
+    research: (id: string, b: { consent: boolean; recording_id: string | null }) =>
+      request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
+    done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
+    tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),
+    sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+export const api: Api = createApi();

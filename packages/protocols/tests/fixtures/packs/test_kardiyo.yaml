@@ -1,0 +1,116 @@
+dsl_version: 2
+kind: department
+pack_id: test_kardiyo
+version: "1.0.0"
+department: {code: test_kardiyo, name_tr: "Test Kardiyoloji"}
+includes: [common_test]
+sections:
+  - {id: details, title_tr: "Ayrıntılar"}
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 25, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 10, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Bilgileriniz doktorunuza iletilecek."
+  YELLOW: "Bilgileriniz doktorunuza iletilecek."
+  RED: "Lütfen görevliye haber verin."
+groups:
+  - {id: g_pain_features, multi_select: true, title_tr: "Ağrının özellikleri"}
+modules:
+  - {id: chest_pain, title_tr: "Göğüs ağrısı"}
+items:
+  - id: chest_pain_present
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Göğüs ağrısı"
+    text_tr: "Göğsünüzde ağrı var mı?"
+  - id: cp_rest_20
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: chest_pain
+    section: complaint
+    label_tr: "Dinlenirken 20 dakikadan uzun ağrı"
+    text_tr: "Ağrınız dinlenirken 20 dakikadan uzun sürdü mü?"
+    help_tr: "Hareket etmeden otururken veya yatarken başlayan ağrıyı düşünün."
+  - id: cp_duration_days
+    kind: number
+    tier: T1
+    module: chest_pain
+    section: details
+    label_tr: "Ağrının süresi"
+    text_tr: "Ağrınız kaç gündür var?"
+    unit: {code: gun, text_tr: "gün"}
+    min: 0
+    max: 3650
+  - id: cp_features
+    kind: multi_choice
+    tier: T2
+    module: chest_pain
+    group_id: g_pain_features
+    section: details
+    label_tr: "Ağrının özellikleri"
+    text_tr: "Ağrınızı hangileri anlatıyor? Birden fazla seçebilirsiniz."
+    options:
+      - {code: baski, text_tr: "Baskı gibi"}
+      - {code: batma, text_tr: "Batma gibi"}
+      - {code: yanma, text_tr: "Yanma gibi"}
+  - id: cp_radiation
+    kind: single_choice
+    tier: T2
+    module: chest_pain
+    section: details
+    label_tr: "Ağrının yayılması"
+    text_tr: "Ağrınız başka bir yere yayılıyor mu?"
+    options:
+      - {code: kol, text_tr: "Kola"}
+      - {code: cene, text_tr: "Çeneye"}
+      - {code: sirt, text_tr: "Sırta"}
+      - {code: yok, text_tr: "Yayılmıyor"}
+  - id: exercise_tolerance
+    kind: single_choice
+    tier: T2
+    section: details
+    label_tr: "Efor"
+    text_tr: "Bir kat merdiveni dinlenmeden çıkabiliyor musunuz?"
+    cost_s: {value: 12, signoff: "TODO: requires clinical sign-off"}
+    options:
+      - {code: evet, text_tr: "Evet"}
+      - {code: zorlukla, text_tr: "Zorlukla"}
+      - {code: hayir, text_tr: "Hayır"}
+  - id: palpitations
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çarpıntı"
+    text_tr: "Kalbinizin hızlı veya düzensiz attığını hissediyor musunuz?"
+triggers:
+  - id: t_chest_pain
+    when: {item: chest_pain_present, eq: "yes"}
+    activate_modules: [chest_pain]
+precedence:
+  - {before: cp_rest_20, after: cp_duration_days}
+  - {before: cp_duration_days, after: cp_radiation}
+red_rules:
+  - id: r_cp_rest
+    when: {item: cp_rest_20, eq: "yes"}
+    script_id: s_red_cardiac
+yellow_rules:
+  - id: y_severe_pain
+    when:
+      all:
+        - {item: chest_pain_present, eq: "yes"}
+        - {item: severity, gte: {value: 7, signoff: "TODO: requires clinical sign-off"}}
+  - id: y_palpitations_long
+    when:
+      any:
+        - {item: palpitations, eq: "yes"}
+        - not: {item: cp_duration_days, lt: {value: 30, signoff: "TODO: requires clinical sign-off"}}
+red_scripts:
+  - id: s_red_cardiac
+    text_tr: "Lütfen hemen görevliye haber verin. Bu ekranı açık bırakabilirsiniz."

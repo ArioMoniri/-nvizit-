@@ -1,0 +1,101 @@
+"""Outbound network allow-list.
+
+The inference service may only talk to: the configured LLM endpoint(s), ElevenLabs (REST and
+realtime WebSocket host), the object store, services/api and the Lambda Cloud API. The managed GPU
+instance's host is added at runtime by the GPU controller and removed again on terminate.
+
+Every outbound HTTP request goes through :class:`EgressGuardTransport`; WebSocket URLs are checked
+with :meth:`EgressPolicy.check_url` before connecting.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterable
+from urllib.parse import urlsplit
+
+import httpx
+
+from onvizit_inference.config import Settings
+
+
+class EgressDeniedError(httpx.TransportError):
+    """Raised when code tries to reach a host outside the allow-list."""
+
+
+def host_of(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
+
+
+class EgressPolicy:
+    def __init__(self, static_hosts: Iterable[str]) -> None:
+        self._static = {h.lower() for h in static_hosts if h}
+        self._dynamic: set[str] = set()
+        self._lock = threading.Lock()
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> EgressPolicy:
+        hosts = {
+            host_of(settings.api_base_url),
+            host_of(settings.elevenlabs_base_url),
+            host_of(settings.elevenlabs_ws_url),
+            *(h.lower() for h in settings.llm_extra_allowed_hosts),
+        }
+        if settings.llm_base_url:
+            hosts.add(host_of(settings.llm_base_url))
+        if settings.gpu_enabled:
+            hosts.add(host_of(settings.lambda_base_url))
+        if settings.clip_store == "s3":
+            if settings.s3_endpoint_url:
+                hosts.add(host_of(settings.s3_endpoint_url))
+            elif settings.clip_bucket:
+                hosts.add(f"{settings.clip_bucket}.s3.{settings.s3_region}.amazonaws.com")
+                hosts.add(f"s3.{settings.s3_region}.amazonaws.com")
+        return cls(hosts)
+
+    def allow_dynamic(self, host: str) -> None:
+        with self._lock:
+            self._dynamic.add(host.lower())
+
+    def revoke_dynamic(self, host: str) -> None:
+        with self._lock:
+            self._dynamic.discard(host.lower())
+
+    def is_allowed(self, host: str) -> bool:
+        host = host.lower()
+        with self._lock:
+            return bool(host) and (host in self._static or host in self._dynamic)
+
+    def check_url(self, url: str) -> None:
+        host = host_of(url)
+        if not self.is_allowed(host):
+            raise EgressDeniedError(f"egress to host not in allow-list: {host or '<none>'}")
+
+    @property
+    def hosts(self) -> frozenset[str]:
+        with self._lock:
+            return frozenset(self._static | self._dynamic)
+
+
+class EgressGuardTransport(httpx.AsyncBaseTransport):
+    def __init__(self, policy: EgressPolicy, inner: httpx.AsyncBaseTransport | None = None) -> None:
+        self._policy = policy
+        self._inner = inner or httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if not self._policy.is_allowed(request.url.host):
+            raise EgressDeniedError(f"egress to host not in allow-list: {request.url.host}", request=request)
+        return await self._inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+def guarded_client(policy: EgressPolicy, *, timeout: float = 10.0, **kwargs: object) -> httpx.AsyncClient:
+    """The only way src/ code creates an outbound HTTP client."""
+    return httpx.AsyncClient(
+        transport=EgressGuardTransport(policy),
+        timeout=timeout,
+        follow_redirects=False,
+        **kwargs,  # type: ignore[arg-type]
+    )

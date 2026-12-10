@@ -1,0 +1,31 @@
+# Metric names services/metrics reads. Each must exist in /metrics_catalog.yaml (owned by infra).
+# Histograms are listed by base name; queries use the _bucket/_count/_sum series.
+consumer: services/metrics
+builtin: [ALERTS]
+metrics:
+  - {name: onvizit_intakes_completed_total, type: counter, labels: [department, mode]}
+  - {name: onvizit_intakes_on_time_total, type: counter, labels: [department]}
+  - {name: onvizit_intakes_due_total, type: counter, labels: [department]}
+  - {name: onvizit_sessions_started_total, type: counter, labels: [department, mode]}
+  - {name: onvizit_sessions_active, type: gauge, labels: [mode]}
+  - {name: onvizit_sessions_stopped_total, type: counter, labels: [department]}
+  - {name: onvizit_red_flag_complete_sessions_total, type: counter, labels: [department]}
+  - {name: onvizit_red_flag_coverage_ratio, type: gauge, labels: [department]}
+  - {name: onvizit_turn_latency_seconds, type: histogram, labels: []}
+  - {name: onvizit_question_time_seconds, type: histogram, labels: [department, mode]}
+  - {name: onvizit_intake_duration_seconds, type: histogram, labels: [department, mode]}
+  - {name: onvizit_funnel_step_total, type: counter, labels: [department, mode, step]}
+  - {name: onvizit_stt_real_time_factor, type: histogram, labels: []}
+  - {name: onvizit_stt_latency_seconds, type: histogram, labels: []}
+  - {name: onvizit_stt_confidence, type: histogram, labels: []}
+  - {name: onvizit_lane_latency_seconds, type: histogram, labels: [lane]}
+  - {name: onvizit_lane_requests_total, type: counter, labels: [lane, status]}
+  - {name: onvizit_ranker_fallback_total, type: counter, labels: [reason]}
+  - {name: onvizit_medlog_records_total, type: counter, labels: [lane, schema_valid, outcome]}
+  - {name: onvizit_patient_confirmations_total, type: counter, labels: [decision]}
+  - {name: onvizit_clinician_reviews_total, type: counter, labels: [action]}
+  - {name: onvizit_clip_catalogue_coverage_ratio, type: gauge, labels: [department]}
+  - {name: onvizit_clip_hash_match_ratio, type: gauge, labels: [department]}
+  - {name: onvizit_inference_gpu_seconds_total, type: counter, labels: []}
+  - {name: onvizit_inference_gpu_state, type: gauge, labels: [state]}
+  - {name: onvizit_inference_degraded_total, type: counter, labels: [lane]}

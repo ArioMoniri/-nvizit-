@@ -1,0 +1,107 @@
+#!/bin/sh
+# OpenBao provisioning for Önvizit. Idempotent; runs on every `compose up`.
+#
+# OPENBAO_MODE=dev     the server runs with -dev; root token comes from OPENBAO_DEV_ROOT_TOKEN.
+# OPENBAO_MODE=server  the server runs with file storage (infra/openbao/server.hcl). On first start
+#                      this script initialises it (1 key share; see infra/aws/README.md for the
+#                      trade-off) and writes the unseal key + root token to /keys/init.txt (a
+#                      host directory readable by root only). Every later start unseals from it.
+#
+# Provisions:
+#   transit/keys/pii-data     aes256-gcm96, column-level encryption of patient identifiers
+#   transit/keys/doc-signing  ed25519, signs canonical summary documents
+#   secret/onvizit/elevenlabs api_key       (kv v2; written only when ELEVENLABS_API_KEY is given)
+#   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
+#   policies onvizit-api, onvizit-inference and one periodic token each in /tokens/<svc>/token
+set -eu
+
+: "${BAO_ADDR:?}"
+mode="${OPENBAO_MODE:-dev}"
+keys_file=/keys/init.txt
+
+log() { echo "openbao-init: $*"; }
+
+wait_for_server() {
+  i=0
+  until wget -q -O /dev/null "$BAO_ADDR/v1/sys/seal-status"; do
+    i=$((i + 1)); [ "$i" -gt 60 ] && { log "server not reachable"; exit 1; }
+    sleep 1
+  done
+}
+
+wait_for_server
+
+if [ "$mode" = "server" ]; then
+  if bao status 2>/dev/null | grep -Eq '^Initialized[[:space:]]+false'; then
+    log "initialising"
+    umask 077
+    bao operator init -key-shares=1 -key-threshold=1 > "$keys_file"
+  fi
+  [ -s "$keys_file" ] || { log "server is initialised but $keys_file is missing"; exit 1; }
+  if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
+    log "unsealing"
+    bao operator unseal "$(awk -F': ' '/^Unseal Key 1:/ {print $2}' "$keys_file")" > /dev/null
+  fi
+  BAO_TOKEN="$(awk -F': ' '/^Initial Root Token:/ {print $2}' "$keys_file")"
+else
+  BAO_TOKEN="${OPENBAO_DEV_ROOT_TOKEN:?}"
+fi
+export BAO_TOKEN
+
+mounted() { bao secrets list | awk '{print $1}' | grep -qx "$1"; }
+
+mounted transit/ || bao secrets enable transit
+mounted secret/ || bao secrets enable -path=secret -version=2 kv
+
+bao read transit/keys/pii-data > /dev/null 2>&1 \
+  || bao write -f transit/keys/pii-data type=aes256-gcm96 exportable=false allow_plaintext_backup=false
+bao read transit/keys/doc-signing > /dev/null 2>&1 \
+  || bao write -f transit/keys/doc-signing type=ed25519 exportable=false allow_plaintext_backup=false
+# Keys are never deleted by accident.
+bao write transit/keys/pii-data/config deletion_allowed=false > /dev/null
+bao write transit/keys/doc-signing/config deletion_allowed=false > /dev/null
+
+if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
+  bao kv put -mount=secret onvizit/elevenlabs api_key="$ELEVENLABS_API_KEY" > /dev/null
+  log "stored elevenlabs key"
+fi
+if [ -n "${LLM_API_KEY:-}" ]; then
+  bao kv put -mount=secret onvizit/llm api_key="$LLM_API_KEY" provider="${LLM_PROVIDER:-}" > /dev/null
+  log "stored llm key"
+fi
+
+bao policy write onvizit-api - <<'HCL'
+path "transit/encrypt/pii-data" { capabilities = ["update"] }
+path "transit/decrypt/pii-data" { capabilities = ["update"] }
+path "transit/hmac/pii-data"    { capabilities = ["update"] }
+path "transit/sign/doc-signing"   { capabilities = ["update"] }
+path "transit/verify/doc-signing" { capabilities = ["update"] }
+path "transit/keys/doc-signing"   { capabilities = ["read"] }
+path "auth/token/renew-self"  { capabilities = ["update"] }
+path "auth/token/lookup-self" { capabilities = ["read"] }
+HCL
+
+bao policy write onvizit-inference - <<'HCL'
+path "secret/data/onvizit/elevenlabs" { capabilities = ["read"] }
+path "secret/data/onvizit/llm"        { capabilities = ["read"] }
+path "auth/token/renew-self"  { capabilities = ["update"] }
+path "auth/token/lookup-self" { capabilities = ["read"] }
+HCL
+
+# Periodic tokens: valid while renewed at least once per period (services call renew-self).
+issue_token() {
+  svc="$1"; out="/tokens/$svc/token"
+  if [ -s "$out" ] && BAO_TOKEN="$(cat "$out")" bao token lookup > /dev/null 2>&1; then
+    return 0
+  fi
+  umask 022
+  bao token create -orphan -policy="onvizit-$svc" -period=72h \
+    -display-name="onvizit-$svc" -field=token > "$out.tmp"
+  mv "$out.tmp" "$out"
+  chmod 0444 "$out"
+  log "issued token for $svc"
+}
+issue_token api
+issue_token inference
+
+log "done (mode=$mode)"

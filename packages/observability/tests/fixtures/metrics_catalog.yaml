@@ -1,0 +1,6 @@
+metrics:
+  - name: onvizit_test_requests_total
+    type: counter
+    labels: [route]
+  - name: onvizit_test_latency_seconds
+    type: histogram
