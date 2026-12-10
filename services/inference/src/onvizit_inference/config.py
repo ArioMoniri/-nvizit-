@@ -25,6 +25,40 @@ def _env_float(name: str, default: float) -> float:
     return float(raw) if raw else default
 
 
+def _env_bounded(name: str, default: float, low: float, high: float) -> float:
+    """A float in [low, high]; out-of-range or unparsable values fail startup."""
+    raw = _env(name)
+    try:
+        value = float(raw) if raw else default
+    except ValueError as exc:
+        raise ValueError(f"{name}: not a number: {raw!r}") from exc
+    if not low <= value <= high:
+        raise ValueError(f"{name}: {value} is outside [{low}, {high}]")
+    return value
+
+
+def _env_seed(name: str, default: int) -> int:
+    raw = _env(name)
+    try:
+        value = int(raw) if raw else default
+    except ValueError as exc:
+        raise ValueError(f"{name}: not an integer: {raw!r}") from exc
+    if not 0 <= value <= TTS_SEED_MAX:
+        raise ValueError(f"{name}: {value} is outside [0, {TTS_SEED_MAX}]")
+    return value
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = _env(name).lower()
+    if not raw:
+        return default
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name}: not a boolean: {raw!r}")
+
+
 def _env_list(name: str, default: str = "") -> tuple[str, ...]:
     return tuple(p.strip() for p in _env(name, default).split(",") if p.strip())
 
@@ -73,6 +107,16 @@ class Settings:
     tts_voice_id: str = "Hvrobr8BhLPfiaSv2cHi"
     tts_output_format: str = "mp3_44100_128"
     tts_seed: int = 20260101
+    # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
+    # same calm, even delivery instead of the voice's stored defaults. High stability = little
+    # prosody/pitch/energy drift between separate requests; style 0 = no exaggeration; speed 1.0 (the
+    # booth speeds playback up client-side). They are part of the clip fingerprint: changing any of
+    # them makes the rendered clips stale (re-render with clipbuild).
+    tts_stability: float = 0.75
+    tts_similarity_boost: float = 0.8
+    tts_style: float = 0.0
+    tts_speaker_boost: bool = True
+    tts_speed: float = 1.0
     stt_model_id: str = "scribe_v2_realtime"
     stt_language: str = "tr"
     # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts and STT accept these.
@@ -142,6 +186,9 @@ class Settings:
 
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
+# ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
+TTS_SEED_MAX = 4294967295
+TTS_SPEED_MIN, TTS_SPEED_MAX = 0.7, 1.2
 
 
 def booth_languages(raw: str) -> tuple[str, ...]:
@@ -170,7 +217,12 @@ def load_settings() -> Settings:
         tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_multilingual_v2"),
         tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "Hvrobr8BhLPfiaSv2cHi"),
         tts_output_format=_env("ONVIZIT_TTS_OUTPUT_FORMAT", "mp3_44100_128"),
-        tts_seed=_env_int("ONVIZIT_TTS_SEED", 20260101),
+        tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
+        tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.75, 0.0, 1.0),
+        tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.8, 0.0, 1.0),
+        tts_style=_env_bounded("ONVIZIT_TTS_STYLE", 0.0, 0.0, 1.0),
+        tts_speaker_boost=_env_bool("ONVIZIT_TTS_SPEAKER_BOOST", True),
+        tts_speed=_env_bounded("ONVIZIT_TTS_SPEED", 1.0, TTS_SPEED_MIN, TTS_SPEED_MAX),
         stt_model_id=_env("ONVIZIT_STT_MODEL_ID", "scribe_v2_realtime"),
         stt_language=_env("ONVIZIT_STT_LANGUAGE", "tr"),
         booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),

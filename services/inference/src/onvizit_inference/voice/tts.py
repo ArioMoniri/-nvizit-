@@ -3,8 +3,17 @@
 Text is first normalised to its spoken form (``to_spoken_tr``: digits and units expanded, P12),
 then keyed by sha256 of the normalised text. A clip is synthesised at most once per key.
 Endpoint: ``POST {base}/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`` with
-``{"text", "model_id", "seed"}`` and the ``xi-api-key`` header (``language_code`` is not sent:
-it is not supported by eleven_multilingual_v2).
+``{"text", "model_id", "voice_settings", "seed"}`` and the ``xi-api-key`` header (``language_code`` is
+not sent: it is not supported by eleven_multilingual_v2).
+
+Every request carries the same explicit ``voice_settings`` (stability, similarity_boost, style,
+use_speaker_boost, speed) and seed, so separately synthesised lines share one calm delivery instead of
+drifting with the voice's stored defaults. ``previous_text``/``next_text`` are not sent: clips are
+played in any order and cached by content, so there is no fixed neighbour to condition on.
+
+A stored clip records the fingerprint of the voice that rendered it (``Voice.fingerprint``: voice,
+model, output format, seed and voice settings). A clip with another fingerprint is treated as missing
+and re-synthesised, so changed settings never reuse old audio.
 """
 
 from __future__ import annotations
@@ -12,11 +21,13 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 import httpx
 
-from onvizit_inference.hashing import clip_key, normalise_for_hash
+from onvizit_inference.config import TTS_SEED_MAX, TTS_SPEED_MAX, TTS_SPEED_MIN, Settings
+from onvizit_inference.hashing import clip_key, normalise_for_hash, sha256_json
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.voice.spoken import SpokenFn
 from onvizit_inference.voice.storage import ClipStore
@@ -31,11 +42,70 @@ class TtsError(Exception):
 
 
 @dataclass(frozen=True)
+class VoiceSettings:
+    """ElevenLabs ``voice_settings``, sent on every request. Defaults: calm and even."""
+
+    stability: float = 0.75
+    similarity_boost: float = 0.8
+    style: float = 0.0
+    use_speaker_boost: bool = True
+    speed: float = 1.0
+
+    def __post_init__(self) -> None:
+        for name in ("stability", "similarity_boost", "style"):
+            value = getattr(self, name)
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"voice setting {name}={value} is outside [0, 1]")
+        if not TTS_SPEED_MIN <= self.speed <= TTS_SPEED_MAX:
+            bounds = f"[{TTS_SPEED_MIN}, {TTS_SPEED_MAX}]"
+            raise ValueError(f"voice setting speed={self.speed} is outside {bounds}")
+
+    def as_json(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class Voice:
     voice_id: str
     model_id: str
     output_format: str = "mp3_44100_128"
     seed: int | None = None
+    settings: VoiceSettings = field(default_factory=VoiceSettings)
+
+    def __post_init__(self) -> None:
+        if self.seed is not None and not 0 <= self.seed <= TTS_SEED_MAX:
+            raise ValueError(f"seed={self.seed} is outside [0, {TTS_SEED_MAX}]")
+
+    @property
+    def fingerprint(self) -> str:
+        """Short hash of everything that shapes the audio besides the text. Part of a clip's
+        identity: a stored clip with another fingerprint is stale."""
+        return sha256_json(
+            {
+                "voice_id": self.voice_id,
+                "model_id": self.model_id,
+                "output_format": self.output_format,
+                "seed": self.seed,
+                "voice_settings": self.settings.as_json(),
+            }
+        )[:16]
+
+    @classmethod
+    def from_settings(cls, s: Settings, *, voice_id: str = "", model_id: str = "") -> Voice:
+        """The configured voice; ``voice_id``/``model_id`` override it (registry ``tts`` lane)."""
+        return cls(
+            voice_id=voice_id or s.tts_voice_id,
+            model_id=model_id or s.tts_model_id,
+            output_format=s.tts_output_format,
+            seed=s.tts_seed,
+            settings=VoiceSettings(
+                stability=s.tts_stability,
+                similarity_boost=s.tts_similarity_boost,
+                style=s.tts_style,
+                use_speaker_boost=s.tts_speaker_boost,
+                speed=s.tts_speed,
+            ),
+        )
 
 
 class ElevenLabsTts:
@@ -47,7 +117,11 @@ class ElevenLabsTts:
     async def synthesize(self, text: str, voice: Voice) -> bytes:
         if not self._key:
             raise TtsError("no_api_key")
-        body: dict[str, object] = {"text": text, "model_id": voice.model_id}
+        body: dict[str, object] = {
+            "text": text,
+            "model_id": voice.model_id,
+            "voice_settings": voice.settings.as_json(),
+        }
         if voice.seed is not None:
             body["seed"] = voice.seed
         try:
@@ -96,18 +170,21 @@ class ClipService:
         return clip_key(self.spoken_text(text, language), language)
 
     async def ensure(self, text_tr: str, voice: Voice, language: str = "tr") -> tuple[str, bool]:
-        """Returns (sha256 key, cache_hit). Synthesises and stores on a miss. ``text_tr`` is the text
-        in ``language`` (the field name predates other languages)."""
+        """Returns (sha256 key, cache_hit). Synthesises and stores on a miss, or when the stored clip
+        was rendered with another voice fingerprint (stale). ``text_tr`` is the text in ``language``
+        (the field name predates other languages)."""
         spoken = self.spoken_text(text_tr, language)
         sha = clip_key(spoken, language)
+        fingerprint = voice.fingerprint
         lock = self._locks.setdefault(sha, asyncio.Lock())
         async with lock:
-            if await self.store.exists(sha):
+            stored = await self.store.fingerprint(sha)
+            if stored == fingerprint:
                 self.metrics.clip_cache.labels(result="hit").inc()
                 return sha, True
-            self.metrics.clip_cache.labels(result="miss").inc()
+            self.metrics.clip_cache.labels(result="miss" if stored is None else "stale").inc()
             audio = await self.tts.synthesize(spoken, voice)
             self.metrics.tts_characters.inc(len(spoken))
-            await self.store.put(sha, audio)
+            await self.store.put(sha, audio, fingerprint)
         self._locks.pop(sha, None)
         return sha, False

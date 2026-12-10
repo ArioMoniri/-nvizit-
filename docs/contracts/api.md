@@ -301,7 +301,8 @@ record's objects and row (`data_access.v1` `research.record_withdrawn`).
 - `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
   Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
 - `POST /tts` `{ "text_tr": "string", "language": "tr|en|ar|ru (default tr)" }` → `{ "clip_url": "string" }`
-  (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
+  (`/api/v1/clips/<sha256>.mp3?v=<voice fingerprint>`: the query busts the immutable cache when the voice settings
+  change and the clip is re-synthesised; the server ignores it) (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
   expander first; cached per language by `sha256("<lang>:<spoken>")`, Turkish by `sha256(spoken)`;
   `422 language_unavailable` for a language not in the inference `ONVIZIT_BOOTH_LANGUAGES`).
   Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.

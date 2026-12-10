@@ -314,12 +314,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")
-        voice = Voice(
-            voice_id=cfg.voice_id or settings.tts_voice_id,
-            model_id=cfg.model or settings.tts_model_id,
-            output_format=settings.tts_output_format,
-            seed=settings.tts_seed,
-        )
+        voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
         try:
@@ -327,7 +322,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         except TtsError as exc:
             status = 422 if exc.code in {"numeral_after_normalisation", "language_unavailable"} else 502
             return _error(status, exc.code, retryable=status == 502)
-        return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3"})
+        # ``?v=`` carries the voice fingerprint: clips are served as immutable, so a clip re-rendered
+        # with other voice settings must get a new URL or browsers keep playing the old audio.
+        return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}"})
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:

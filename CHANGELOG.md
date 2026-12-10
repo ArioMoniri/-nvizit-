@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- Booth voice: every ElevenLabs request (pre-rendered clips and on-demand `/tts`) now pins the same
+  calm `voice_settings` — stability 0.75, similarity 0.8, style 0, speaker boost on, speed 1.0 —
+  with the fixed seed, so the tone no longer varies from line to line. Configurable with
+  `ONVIZIT_TTS_STABILITY`, `ONVIZIT_TTS_SIMILARITY_BOOST`, `ONVIZIT_TTS_STYLE`,
+  `ONVIZIT_TTS_SPEAKER_BOOST`, `ONVIZIT_TTS_SPEED` (validated ranges). The settings are part of
+  a clip's identity (`settings_sha` in the manifest, a fingerprint in the clip store): a clip rendered
+  with other settings is re-rendered, never reused, and `/tts` clip URLs carry `?v=<fingerprint>`.
+  **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
+  characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
+  warns; `--strict-settings` fails.
 - Clinical sign-off (SIGNOFF.md revision 5): `Vivax Teknoloji` signed off, on the clinical owner's
   instruction, the warm Turkish wording, the 26-department packs with their numbers, and the English,
   Arabic and Russian translations of the packs and UI phrases. Production can now start with all

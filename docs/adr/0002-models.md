@@ -99,10 +99,33 @@ streaming Turkish speech-to-text and Turkish text-to-speech at a hospital booth.
   model for verbatim reading, which matters more here than expressiveness; `eleven_v4` is a registry
   swap. `language_code` is not sent (not supported on multilingual_v2). Voice and model are
   configurable via registry (`tts` lane) or env.
+* **One delivery for every line.** Each line is a separate request, and with the voice's stored
+  defaults prosody, pitch and energy drifted between lines (owner: "tonation is so different between
+  messages"). Every request — clipbuild and on-demand `/tts` alike — now sends explicit
+  `voice_settings`: `stability=0.75` (high: calm, even, little run-to-run variation),
+  `similarity_boost=0.8`, `style=0` (no exaggeration), `use_speaker_boost=true`, `speed=1.0` (the
+  booth already plays at 1.15× client-side), plus the fixed `seed` and the same `output_format`
+  everywhere. Env: `ONVIZIT_TTS_STABILITY`, `ONVIZIT_TTS_SIMILARITY_BOOST`, `ONVIZIT_TTS_STYLE`
+  (0–1), `ONVIZIT_TTS_SPEAKER_BOOST`, `ONVIZIT_TTS_SPEED` (0.7–1.2), `ONVIZIT_TTS_SEED`
+  (0–4294967295); out-of-range values fail startup. Fields verified against the current API reference
+  (Context7) on 2026-12-10. `previous_text`/`next_text` are not used: clips are cached by content and
+  played in any order, so a line has no fixed neighbour. No server-side audio processing.
+* **Voice fingerprint.** `Voice.fingerprint` (16 hex of sha256 over voice, model, output format, seed
+  and voice settings) is part of a clip's identity without changing its key (still sha256 of the
+  normalised text, P11): the manifest entry carries `voice_settings` and `settings_sha`, the store
+  records it (S3 metadata `voice-fingerprint`, or a `<sha>.voice` sidecar), and a clip with another
+  fingerprint is treated as missing — clipbuild re-renders it, `/tts` re-synthesises it and returns
+  `clip_url` with `?v=<fingerprint>` so the immutable browser cache cannot replay old audio.
+  `verify_manifest.py` reports stale clips of signed wording as a warning (one summary line) and fails
+  on them with `--strict-settings`. The clips rendered before this change carry no fingerprint, so they
+  are stale until re-rendered: `python -m onvizit_inference.clipbuild --dry-run` prints the cost
+  (11,714 characters for the 283 Turkish clips; 44,742 with `--languages en,ar,ru`), `--yes` renders
+  (owner approval for the spend). Pre-rendered clip URLs from services/api carry no `?v=`, so after a
+  re-render clear the booth browsers' cache (or wait for a fresh kiosk profile).
 * All scripted `text_tr` (questions, options, RED scripts, fixed booth phrases) is normalised with
   `onvizit_protocols.to_spoken_tr` (no numerals reach TTS, P12), hashed (sha256 of the normalised
   text, P11) and pre-rendered once by `clipbuild` into object storage; `content/clips/manifest.json`
-  maps hash → object key, voice, model, size and audio hash. The account is pay-as-you-go
+  maps hash → object key, voice, model, voice settings and their fingerprint, size and audio hash. The account is pay-as-you-go
   (~65k characters), so clipbuild skips rendered hashes, prints the character total, and needs
   `--yes`. Dynamic text uses the same normalise-hash-cache path.
 

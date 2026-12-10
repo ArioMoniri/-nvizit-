@@ -11,6 +11,7 @@ from onvizit_inference import clipbuild
 from onvizit_inference.config import Settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.storage import FsClipStore
+from onvizit_inference.voice.tts import Voice
 
 from tests.conftest import FIXTURES, spoken_double
 
@@ -70,7 +71,11 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         rendered = route.call_count
         texts = clipbuild.collect_texts(FIXTURES / "packs", [clipbuild.UI_PHRASES])
         assert rendered == len({clip_key(spoken_double(t)) for t in texts})
-        assert json.loads(route.calls[0].request.content)["model_id"] == "eleven_multilingual_v2"
+        first = json.loads(route.calls[0].request.content)
+        assert first["model_id"] == "eleven_multilingual_v2"
+        # the same pinned voice settings and seed as on-demand TTS
+        assert first["voice_settings"] == Voice.from_settings(settings).settings.as_json()
+        assert first["seed"] == settings.tts_seed
         # every spoken text has no numerals
         assert all(not any(c.isdigit() for c in json.loads(c.request.content)["text"]) for c in route.calls)
         assert (
@@ -79,13 +84,23 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         assert route.call_count == rendered
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     sha = clip_key(spoken_double("1 günden az"))
+    voice = Voice.from_settings(settings)
     assert manifest[sha] == {
         "object_key": f"{sha}.mp3",
         "voice_id": "Hvrobr8BhLPfiaSv2cHi",
         "model_id": "eleven_multilingual_v2",
+        "voice_settings": {
+            "stability": 0.75,
+            "similarity_boost": 0.8,
+            "style": 0.0,
+            "use_speaker_boost": True,
+            "speed": 1.0,
+        },
+        "settings_sha": voice.fingerprint,
         "bytes": len(MP3),
         "audio_sha256": sha256_bytes(MP3),
     }
+    assert await store.fingerprint(sha) == voice.fingerprint
     assert "present:" in capsys.readouterr().out
 
     problems = await verify_manifest.verify(
@@ -97,8 +112,107 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         model_id="eleven_multilingual_v2",
         prefix="clips/",
         store=store,
+        settings_sha=voice.fingerprint,
+        strict_settings=True,
     )
     assert problems == []
+
+
+async def test_voice_settings_change_makes_clips_stale(tmp_path, capsys):
+    store = FsClipStore(tmp_path / "store")
+    settings = settings_for(tmp_path)
+    with respx.mock() as router:
+        route = router.post(TTS).mock(
+            return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+        )
+        await clipbuild.run(args_for(tmp_path, "--yes"), settings, spoken=spoken_double, store=store)
+        rendered = route.call_count
+    capsys.readouterr()
+    from dataclasses import replace
+
+    calmer = replace(settings, tts_stability=0.9)
+    with respx.mock(assert_all_called=False) as router:
+        route = router.post(TTS)
+        rc = await clipbuild.run(args_for(tmp_path, "--dry-run"), calmer, spoken=spoken_double, store=store)
+        assert rc == 0 and route.call_count == 0
+    out = capsys.readouterr().out
+    assert f"to render: {rendered}" in out
+    assert f"stale (rendered with other voice settings, to re-render): {rendered}" in out
+    assert "characters to send to ElevenLabs: 0" not in out
+    assert Voice.from_settings(calmer).fingerprint in out
+
+
+async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsys):
+    sha = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))
+    entry = {
+        "object_key": f"{sha}.mp3",
+        "voice_id": "Hvrobr8BhLPfiaSv2cHi",
+        "model_id": "eleven_multilingual_v2",
+        "bytes": 3,
+        "audio_sha256": "b" * 64,
+    }
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps({sha: entry}))
+
+    async def check(**kwargs):
+        return await verify_manifest.verify(
+            FIXTURES / "packs",
+            path,
+            [],
+            spoken_double,
+            voice_id="Hvrobr8BhLPfiaSv2cHi",
+            model_id="eleven_multilingual_v2",
+            prefix="clips/",
+            allow_missing=True,  # other fixture texts have no clip at all
+            **kwargs,
+        )
+
+    expected = Voice.from_settings(Settings()).fingerprint
+    assert await check(settings_sha=expected) == []
+    assert "rendered with other voice settings (none != " in capsys.readouterr().err
+    # strict: a stale clip of signed wording fails like a missing one (allow_missing still downgrades)
+    path.write_text(json.dumps({sha: entry | {"settings_sha": "0" * 16}}))
+    assert await check(settings_sha=expected, strict_settings=True) == []
+    strict = await verify_manifest.verify(
+        FIXTURES / "packs",
+        path,
+        [],
+        spoken_double,
+        voice_id="Hvrobr8BhLPfiaSv2cHi",
+        model_id="eleven_multilingual_v2",
+        prefix="clips/",
+        settings_sha=expected,
+        strict_settings=True,
+    )
+    assert any(f"clip {sha[:12]} rendered with other voice settings" in p for p in strict)
+    path.write_text(json.dumps({sha: entry | {"settings_sha": expected}}))
+    assert await check(settings_sha=expected, strict_settings=True) == []
+
+
+def test_verify_manifest_cli_strict_settings(tmp_path):
+    settings = Settings()
+    voice = Voice.from_settings(settings)
+    texts = clipbuild.collect_texts(FIXTURES / "packs", [clipbuild.UI_PHRASES])
+    manifest = {}
+    for text in texts:
+        sha = clip_key(spoken_double(text))
+        manifest[sha] = {
+            "object_key": f"{sha}.mp3",
+            "voice_id": voice.voice_id,
+            "model_id": voice.model_id,
+            "settings_sha": "0" * 16,
+            "bytes": 3,
+            "audio_sha256": "b" * 64,
+        }
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps(manifest))
+    base = ["--packs", str(FIXTURES / "packs"), "--manifest", str(path)]
+    assert verify_manifest.main(base, spoken=spoken_double) == 0  # stale is a warning by default
+    assert verify_manifest.main([*base, "--strict-settings"], spoken=spoken_double) == 1
+    for entry in manifest.values():
+        entry["settings_sha"] = voice.fingerprint
+    path.write_text(json.dumps(manifest))
+    assert verify_manifest.main([*base, "--strict-settings"], spoken=spoken_double) == 0
 
 
 async def test_voice_change_rerenders_and_cap_and_errors(tmp_path):
