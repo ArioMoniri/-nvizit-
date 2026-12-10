@@ -1,0 +1,71 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "step": "link_opened"
+    },
+    "value": [
+     1796814000,
+     "120"
+    ]
+   },
+   {
+    "metric": {
+     "step": "consent"
+    },
+    "value": [
+     1796814000,
+     "112"
+    ]
+   },
+   {
+    "metric": {
+     "step": "narrative"
+    },
+    "value": [
+     1796814000,
+     "101"
+    ]
+   },
+   {
+    "metric": {
+     "step": "core"
+    },
+    "value": [
+     1796814000,
+     "95"
+    ]
+   },
+   {
+    "metric": {
+     "step": "explore"
+    },
+    "value": [
+     1796814000,
+     "80"
+    ]
+   },
+   {
+    "metric": {
+     "step": "review"
+    },
+    "value": [
+     1796814000,
+     "66"
+    ]
+   },
+   {
+    "metric": {
+     "step": "approved"
+    },
+    "value": [
+     1796814000,
+     "61"
+    ]
+   }
+  ]
+ }
+}

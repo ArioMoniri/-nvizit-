@@ -1,0 +1,144 @@
+"""Model registry: per-lane provider/endpoint/model, read from services/api ``GET /internal/models``.
+
+Short TTL cache; on fetch failure the last good copy is used, then the environment fallback.
+Lanes whose provider is ``lambda_managed`` resolve to the GPU controller's endpoint when it is ready.
+API keys never travel through the registry: they come from the environment or the GPU controller.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Any
+
+import httpx
+
+from onvizit_inference.config import Settings
+from onvizit_inference.egress import host_of
+from onvizit_inference.metrics import Metrics
+
+LLM_LANES = ("ranker", "planner", "extraction", "summary")
+MANAGED = "lambda_managed"
+OPENAI_COMPATIBLE = "openai_compatible"
+
+
+@dataclass(frozen=True)
+class LaneConfig:
+    lane: str
+    provider: str
+    endpoint: str
+    model: str
+    timeout_ms: int
+    enabled: bool = True
+    voice_id: str | None = None
+
+    def public(self) -> dict[str, Any]:
+        """Safe view for /internal/models: host only, no credentials or paths."""
+        return {
+            "lane": self.lane,
+            "provider": self.provider,
+            "endpoint_host": host_of(self.endpoint) if "://" in self.endpoint else self.endpoint,
+            "model": self.model,
+            "timeout_ms": self.timeout_ms,
+            "enabled": self.enabled,
+            **({"voice_id": self.voice_id} if self.voice_id else {}),
+        }
+
+
+@dataclass(frozen=True)
+class ResolvedLane:
+    config: LaneConfig
+    base_url: str
+    api_key: str
+    managed: bool
+
+
+def env_lanes(settings: Settings) -> dict[str, LaneConfig]:
+    provider = MANAGED if settings.gpu_enabled else OPENAI_COMPATIBLE
+    endpoint = "managed:lambda" if settings.gpu_enabled else settings.llm_base_url
+    lanes = {
+        lane: LaneConfig(lane, provider, endpoint, settings.llm_model, settings.llm_timeout_ms)
+        for lane in LLM_LANES
+    }
+    lanes["tts"] = LaneConfig(
+        "tts", "elevenlabs", settings.elevenlabs_base_url, settings.tts_model_id, 10000, voice_id=settings.tts_voice_id
+    )
+    lanes["stt"] = LaneConfig("stt", "elevenlabs", settings.elevenlabs_ws_url, settings.stt_model_id, 30000)
+    return lanes
+
+
+def _parse_registry(payload: Any) -> dict[str, dict[str, Any]]:
+    if isinstance(payload, dict) and isinstance(payload.get("data"), (dict, list)):
+        payload = payload["data"]
+    if isinstance(payload, dict) and isinstance(payload.get("lanes"), (dict, list)):
+        payload = payload["lanes"]
+    if isinstance(payload, list):
+        return {str(item["lane"]): item for item in payload if isinstance(item, dict) and "lane" in item}
+    if isinstance(payload, dict):
+        return {str(k): v for k, v in payload.items() if isinstance(v, dict)}
+    return {}
+
+
+class ModelRegistry:
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.AsyncClient,
+        metrics: Metrics,
+        *,
+        managed_endpoint: Callable[[], tuple[str, str] | None] = lambda: None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.settings = settings
+        self.client = client
+        self.metrics = metrics
+        self.managed_endpoint = managed_endpoint
+        self.monotonic = monotonic
+        self._fallback = env_lanes(settings)
+        self._cache: dict[str, LaneConfig] | None = None
+        self._fetched_at = -1e18
+
+    async def lanes(self) -> dict[str, LaneConfig]:
+        if self._cache is not None and self.monotonic() - self._fetched_at < self.settings.registry_ttl_s:
+            return self._cache
+        url = self.settings.api_base_url.rstrip("/") + "/internal/models"
+        headers = {"Authorization": f"Bearer {self.settings.internal_token}"} if self.settings.internal_token else {}
+        try:
+            resp = await self.client.get(url, headers=headers, timeout=2.0)
+            resp.raise_for_status()
+            remote = _parse_registry(resp.json())
+        except (httpx.HTTPError, ValueError):
+            self.metrics.registry_failures.inc()
+            return self._cache or dict(self._fallback)
+        merged = dict(self._fallback)
+        for lane, raw in remote.items():
+            base = merged.get(lane) or LaneConfig(lane, OPENAI_COMPATIBLE, "", self.settings.llm_model, 10000)
+            merged[lane] = replace(
+                base,
+                provider=str(raw.get("provider", base.provider)),
+                endpoint=str(raw.get("endpoint", base.endpoint)),
+                model=str(raw.get("model", base.model)),
+                timeout_ms=int(raw.get("timeout_ms", base.timeout_ms)),
+                enabled=bool(raw.get("enabled", base.enabled)),
+                voice_id=str(raw["voice_id"]) if raw.get("voice_id") else base.voice_id,
+            )
+        self._cache = merged
+        self._fetched_at = self.monotonic()
+        return merged
+
+    async def lane(self, name: str) -> LaneConfig:
+        lanes = await self.lanes()
+        return lanes.get(name) or self._fallback[name]
+
+    async def resolve(self, name: str) -> ResolvedLane | None:
+        """Endpoint + key for an LLM lane; None when the lane is managed and the GPU is not ready."""
+        cfg = await self.lane(name)
+        if cfg.provider == MANAGED or cfg.endpoint.startswith("managed:"):
+            ep = self.managed_endpoint()
+            if ep is None:
+                return None
+            return ResolvedLane(cfg, ep[0], ep[1], managed=True)
+        key = os.environ.get(f"ONVIZIT_LLM_API_KEY_{name.upper()}", "") or self.settings.llm_api_key
+        return ResolvedLane(cfg, cfg.endpoint.rstrip("/"), key, managed=False)

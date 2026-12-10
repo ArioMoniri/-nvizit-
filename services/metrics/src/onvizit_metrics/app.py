@@ -1,0 +1,344 @@
+"""FastAPI application for /ops/v1."""
+
+
+import csv
+import io
+import logging
+import os
+import re
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query
+from fastapi.responses import Response
+from onvizit_obs import SafeError, health_router, install_exception_handlers, setup_telemetry
+from pydantic import BaseModel, Field, HttpUrl
+
+from . import __version__, catalogue, views
+from .auth import AuthError, JwksCache, Principal, authenticate
+from .config import Settings
+from .upstream import Internal, Loki, Prometheus, Tempo, UpstreamError
+
+logger = logging.getLogger("onvizit.metrics")
+
+ALL_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
+ACCESS_READ = ("platform_operator", "auditor")
+PROMOTE = ("platform_operator", "content_author", "content_reviewer")
+OPERATOR = ("platform_operator",)
+FOUR_EYES_WINDOW = timedelta(minutes=15)
+_ID = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
+RangeName = Literal["day", "week", "month", "6m"]
+
+
+class PromoteBody(BaseModel):
+    canary_percent: int = Field(ge=0, le=100)
+
+
+class ModelBody(BaseModel):
+    provider: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9_\-]+$")
+    endpoint: HttpUrl
+    model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:/\-]+$")
+    timeout_ms: int = Field(ge=50, le=120_000)
+    enabled: bool
+
+
+def _err(exc: AuthError | UpstreamError) -> SafeError:
+    if isinstance(exc, AuthError):
+        headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
+        return SafeError(exc.code, exc.message_tr, status_code=exc.status, headers=headers)
+    return SafeError(exc.code, exc.message_tr, status_code=exc.status, retryable=exc.retryable)
+
+
+def _safe_id(value: str) -> str:
+    if not _ID.match(value):
+        raise SafeError("invalid_id", "Kimlik biçimi geçersiz.", status_code=422)
+    return value
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    clock: Callable[[], datetime] | None = None,
+    telemetry: bool = True,
+) -> FastAPI:
+    settings = settings or Settings.from_env()
+    cat = catalogue.load()
+    per_day = _target_from_env()
+    if per_day is not None:
+        cat = replace(cat, targets={**cat.targets, "intakes_per_day": per_day})
+    now = clock or (lambda: datetime.now(UTC))
+    http = httpx.AsyncClient(transport=transport, timeout=settings.request_timeout_s)
+    ctx = views.Context(
+        settings=settings,
+        catalogue=cat,
+        prom=Prometheus(http, settings.prometheus_url),
+        loki=Loki(http, settings.loki_url),
+        tempo=Tempo(http, settings.tempo_url),
+        api=Internal(http, settings.api_url, settings.internal_token, "api"),
+        inference=Internal(http, settings.inference_url, settings.internal_token, "inference"),
+        http=http,
+        now=now,
+    )
+    jwks = JwksCache(http, settings.jwks_url)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        handles = setup_telemetry("onvizit-metrics", service_version=__version__) if telemetry else None
+        yield
+        await http.aclose()
+        if handles is not None:
+            handles.shutdown()
+
+    app = FastAPI(
+        title="onvizit-metrics", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+    )
+    install_exception_handlers(app)
+    app.include_router(
+        health_router("onvizit-metrics", __version__, checks={"catalogue": lambda: bool(cat.queries)})
+    )
+    app.state.ctx = ctx
+
+    async def principal(authorization: Annotated[str | None, Header()] = None) -> Principal:
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise SafeError(
+                "unauthorized",
+                "Oturum açmanız gerekiyor.",
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        try:
+            return await authenticate(authorization[7:].strip(), jwks, settings)
+        except AuthError as exc:
+            raise _err(exc) from exc
+
+    def require(*roles: str):
+        async def dep(p: Annotated[Principal, Depends(principal)]) -> Principal:
+            if not p.has_any(roles):
+                raise SafeError("forbidden", "Bu işlem için yetkiniz yok.", status_code=403)
+            return p
+
+        return dep
+
+    Reader = Annotated[Principal, Depends(require(*ALL_ROLES))]
+
+    async def run(source: str, coro) -> dict:
+        try:
+            data = await coro
+        except UpstreamError as exc:
+            logger.warning("upstream_error code=%s", exc.code)
+            raise _err(exc) from exc
+        return views.envelope(source, data, now())
+
+    async def audit(p: Principal, action: str, target: str) -> None:
+        try:
+            await ctx.api.send(
+                "POST", "/internal/ops/audit", json={"action": action, "target": target}, user_token=p.token
+            )
+        except UpstreamError as exc:
+            raise SafeError(
+                "audit_unavailable",
+                "Denetim kaydı yazılamadı; işlem yapılmadı.",
+                status_code=502,
+                retryable=True,
+            ) from exc
+        logger.info("ops_audit action=%s target=%s actor=%s", action, target, p.sub)
+
+    r = APIRouter(prefix="/ops/v1")
+
+    @r.get("/overview")
+    async def overview(p: Reader, range: RangeName = "day") -> dict:
+        return await run("prometheus", views.overview(ctx, range))
+
+    @r.get("/events")
+    async def events(
+        p: Reader,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        topic: Annotated[str | None, Query(pattern=r"^[a-z_]{1,32}$")] = None,
+    ) -> dict:
+        return await run("loki", views.events(ctx, limit, topic))
+
+    @r.get("/monitors")
+    async def monitors(p: Reader) -> dict:
+        return await run("prometheus", views.monitors(ctx))
+
+    @r.get("/slo")
+    async def slo(p: Reader, range: RangeName = "day") -> dict:
+        return await run("prometheus", views.slo(ctx, range))
+
+    @r.get("/load")
+    async def load(p: Reader, range: RangeName = "day") -> dict:
+        return await run("prometheus", views.load(ctx, range))
+
+    @r.get("/funnel")
+    async def funnel(p: Reader, range: RangeName = "day") -> dict:
+        return await run("prometheus", views.funnel(ctx, range))
+
+    @r.get("/fatigue")
+    async def fatigue(p: Reader, range: RangeName = "day") -> dict:
+        return await run("event_store", views.fatigue(ctx, range, p.token))
+
+    @r.get("/safety")
+    async def safety(p: Reader, range: RangeName = "day") -> dict:
+        return await run("event_store", views.safety(ctx, range, p.token))
+
+    @r.get("/medlog")
+    async def medlog(
+        p: Reader,
+        range: RangeName = "day",
+        lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"] | None = None,
+        run_id: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9\-]{8,64}$")] = None,
+    ) -> dict:
+        return await run("medlog", views.medlog(ctx, range, lane, run_id, p.token))
+
+    @r.get("/packs")
+    async def packs(p: Reader) -> dict:
+        return await run("event_store", views.packs(ctx, p.token))
+
+    @r.get("/packs/{pack_id}/diff")
+    async def pack_diff(p: Reader, pack_id: Annotated[str, Path()]) -> dict:
+        return await run("event_store", views.pack_diff(ctx, _safe_id(pack_id), p.token))
+
+    @r.post("/packs/{pack_id}/promote", status_code=202)
+    async def promote(
+        body: PromoteBody,
+        p: Annotated[Principal, Depends(require(*PROMOTE))],
+        pack_id: Annotated[str, Path()],
+    ) -> dict:
+        payload = {"kind": "pack.promote", "target": _safe_id(pack_id), "payload": body.model_dump()}
+        return await run(
+            "event_store", ctx.api.send("POST", "/internal/ops/actions", json=payload, user_token=p.token)
+        )
+
+    @r.get("/voice")
+    async def voice(p: Reader, range: RangeName = "day") -> dict:
+        return await run("prometheus", views.voice(ctx, range, p.token))
+
+    @r.get("/models")
+    async def models(p: Reader) -> dict:
+        return await run("event_store", views.models(ctx, p.token))
+
+    @r.put("/models/{lane}", status_code=202)
+    async def put_model(
+        body: ModelBody,
+        p: Annotated[Principal, Depends(require(*OPERATOR))],
+        lane: Literal["ranker", "planner", "extraction", "summary", "stt", "tts"],
+    ) -> dict:
+        payload = {"kind": "model.update", "target": lane, "payload": body.model_dump(mode="json")}
+        return await run(
+            "event_store", ctx.api.send("POST", "/internal/ops/actions", json=payload, user_token=p.token)
+        )
+
+    @r.get("/gpu")
+    async def gpu(p: Reader) -> dict:
+        return await run("prometheus", views.gpu(ctx))
+
+    @r.post("/gpu/warm", status_code=202)
+    async def gpu_warm(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
+        await audit(p, "gpu.warm", "llm_gpu")
+        return await run("prometheus", ctx.inference.send("POST", "/internal/gpu/warm", user_token=p.token))
+
+    @r.post("/gpu/terminate", status_code=202)
+    async def gpu_terminate(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
+        await audit(p, "gpu.terminate", "llm_gpu")
+        return await run(
+            "prometheus", ctx.inference.send("POST", "/internal/gpu/terminate", user_token=p.token)
+        )
+
+    @r.get("/access")
+    async def access(p: Annotated[Principal, Depends(require(*ACCESS_READ))]) -> dict:
+        return await run("event_store", views.access(ctx, p.token))
+
+    @r.get("/access/review.csv")
+    async def access_csv(p: Annotated[Principal, Depends(require(*ACCESS_READ))]) -> Response:
+        try:
+            data = await views.access(ctx, p.token)
+        except UpstreamError as exc:
+            raise _err(exc) from exc
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(
+            ["realm", "account_id", "username", "roles", "last_login_at", "disabled", "inactivity_disable_at"]
+        )
+        for realm in data["realms"]:
+            for a in realm.get("accounts", []):
+                w.writerow(
+                    [
+                        realm.get("realm"),
+                        a.get("account_id"),
+                        _csv_safe(a.get("username")),
+                        " ".join(a.get("roles", [])),
+                        a.get("last_login_at"),
+                        a.get("disabled"),
+                        a.get("inactivity_disable_at"),
+                    ]
+                )
+        stamp = now().strftime("%Y%m%d")
+        return Response(
+            buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="erisim-gozden-gecirme-{stamp}.csv"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @r.get("/actions/pending")
+    async def pending(p: Reader) -> dict:
+        return await run("event_store", views.pending_actions(ctx, p.token))
+
+    @r.post("/actions/{action_id}/approve")
+    async def approve(
+        p: Annotated[Principal, Depends(require("platform_operator", "content_reviewer"))],
+        action_id: Annotated[str, Path()],
+    ) -> dict:
+        action_id = _safe_id(action_id)
+        try:
+            actions = await views.pending_actions(ctx, p.token)
+        except UpstreamError as exc:
+            raise _err(exc) from exc
+        action = next((a for a in actions if a.get("action_id") == action_id), None)
+        if action is None:
+            raise SafeError("not_found", "Bekleyen işlem bulunamadı.", status_code=404)
+        check_four_eyes(action, p, now())
+        await audit(p, "action.approve", action_id)
+        return await run(
+            "event_store",
+            ctx.api.send("POST", f"/internal/ops/actions/{action_id}/approve", json={}, user_token=p.token),
+        )
+
+    app.include_router(r)
+    return app
+
+
+def check_four_eyes(action: dict[str, Any], approver: Principal, at: datetime) -> None:
+    kind = str(action.get("kind", ""))
+    if not kind.startswith("pack.") and "platform_operator" not in approver.roles:
+        raise SafeError("forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403)
+    if action.get("requested_by") == approver.sub:
+        raise SafeError("same_person", "İşlemi isteyen kişi onaylayamaz.", status_code=403)
+    if not approver.authenticator:
+        raise SafeError("authenticator_unknown", "Güvenlik anahtarınız tanımlanamadı.", status_code=403)
+    if action.get("requested_authenticator") == approver.authenticator:
+        raise SafeError(
+            "same_authenticator", "Onay farklı bir güvenlik anahtarıyla verilmelidir.", status_code=403
+        )
+    requested = views.parse_ts(action.get("requested_at"))
+    expires = views.parse_ts(action.get("expires_at"))
+    deadlines = [d for d in (expires, requested + FOUR_EYES_WINDOW if requested else None) if d is not None]
+    if not deadlines or at > min(deadlines):
+        raise SafeError("expired", "Onay süresi (15 dakika) doldu.", status_code=410)
+
+
+def _csv_safe(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+def _target_from_env() -> float | None:
+    raw = os.environ.get("OPS_TARGET_INTAKES_PER_DAY", "").strip()
+    return float(raw) if raw else None

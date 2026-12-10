@@ -1,0 +1,267 @@
+# Önvizit metrics catalogue. Every metric a service emits, and every metric an SLO, alert or dashboard
+# reads, is listed here. Enforced by scripts/ci/check_metrics_catalog.py.
+#
+# Rules
+#  - Names: onvizit_<area>_<thing>_<unit>; counters end in _total; durations are histograms in seconds.
+#  - Labels are low-cardinality codes only. Never names, protocol numbers, free text, session ids or
+#    user ids (those belong in traces as onvizit.session_id, and only as ids).
+#  - Every label key must be on the OTel Collector redaction allow-list
+#    (infra/observability/otel-collector/config.yaml); the checker verifies this.
+#  - Histogram buckets are fixed here so SLO thresholds (le=...) exist in every service.
+#
+# Each service also ships services/<svc>/metrics_used.yaml (or apps/<app>/metrics_used.yaml):
+#   metrics:
+#     - name: onvizit_http_requests_total
+version: 1
+
+buckets:
+  http: [0.025, 0.05, 0.1, 0.25, 0.5, 0.8, 1, 2, 5, 10]
+  lane: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8]
+  session: [60, 120, 180, 240, 300, 420, 600, 900, 1200]
+
+metrics:
+  # --- HTTP, every service (Python: onvizit_obs middleware; Next.js: BFF route wrapper) -------------
+  - name: onvizit_http_requests_total
+    type: counter
+    help: HTTP requests served, by route template.
+    labels: [route, method, status, status_class]
+    emitted_by: [api, inference, metrics, patient-web, ops-web]
+  - name: onvizit_http_request_duration_seconds
+    type: histogram
+    help: Server-side HTTP request latency, by route template.
+    labels: [route, method, status_class]
+    buckets: http
+    emitted_by: [api, inference, metrics, patient-web, ops-web]
+  - name: onvizit_http_requests_in_flight
+    type: gauge
+    help: Requests currently being served.
+    labels: []
+    emitted_by: [api, inference, metrics, patient-web, ops-web]
+  - name: onvizit_build_info
+    type: gauge
+    help: Constant 1 with the running build's version and git sha.
+    labels: [version, git_sha]
+    emitted_by: [api, inference, metrics, patient-web, ops-web]
+  - name: onvizit_bff_upstream_requests_total
+    type: counter
+    help: Server-side calls from a Next.js BFF to an internal service.
+    labels: [service, route, status_class]
+    emitted_by: [patient-web, ops-web]
+  - name: onvizit_bff_upstream_duration_seconds
+    type: histogram
+    help: Latency of BFF calls to internal services.
+    labels: [service, route]
+    buckets: http
+    emitted_by: [patient-web, ops-web]
+
+  # --- Booth sessions (api) ---------------------------------------------------------------------
+  - name: onvizit_sessions_started_total
+    type: counter
+    help: Patient sessions started by staff on P1.
+    labels: [department]
+    emitted_by: [api]
+  - name: onvizit_sessions_completed_total
+    type: counter
+    help: Sessions that reached a terminal state.
+    labels: [department, outcome]   # outcome: signed|finished_early|abandoned|red|expired
+    emitted_by: [api]
+  - name: onvizit_sessions_active
+    type: gauge
+    help: Sessions currently open.
+    labels: []
+    emitted_by: [api]
+  - name: onvizit_session_duration_seconds
+    type: histogram
+    help: Wall time from consent to terminal state.
+    labels: [department, outcome]
+    buckets: session
+    emitted_by: [api]
+  - name: onvizit_session_screen_transitions_total
+    type: counter
+    help: Screen entries; the funnel view in ops (A-funnel) is built from this.
+    labels: [screen]
+    emitted_by: [api]
+  - name: onvizit_questions_answered_total
+    type: counter
+    help: Answers recorded, by input mode and tier.
+    labels: [mode, tier]
+    emitted_by: [api]
+  - name: onvizit_questions_skipped_total
+    type: counter
+    help: Items skipped or answered "unknown"/"not_understood".
+    labels: [tier, reason]
+    emitted_by: [api]
+  - name: onvizit_finish_early_total
+    type: counter
+    help: '"Yoruldum, bitir" requests.'
+    labels: [reason]
+    emitted_by: [api]
+  - name: onvizit_mode_switches_total
+    type: counter
+    help: Voice/typed mode switches.
+    labels: [mode]
+    emitted_by: [api]
+  - name: onvizit_triage_level_total
+    type: counter
+    help: Final triage level per completed session (rules engine only).
+    labels: [level]
+    emitted_by: [api]
+  - name: onvizit_red_flag_triggers_total
+    type: counter
+    help: RED rule firings; the session moved to the RED screen.
+    labels: [department]
+    emitted_by: [api]
+  - name: onvizit_progress_regressions_total
+    type: counter
+    help: Times the server clamped a progress fraction that would have decreased (P13 guard).
+    labels: []
+    emitted_by: [api]
+  - name: onvizit_extraction_decisions_total
+    type: counter
+    help: Patient decisions on extracted facts.
+    labels: [result]   # confirm|reject|edit
+    emitted_by: [api]
+  - name: onvizit_ranker_decisions_total
+    type: counter
+    help: Next-question choices, by who chose. Fallbacks use static pack order (P3, P4).
+    labels: [result]   # model|fallback_timeout|fallback_invalid|fallback_error|disabled
+    emitted_by: [api]
+  - name: onvizit_planner_additions_total
+    type: counter
+    help: Items the planner added from the pack catalogue (P5).
+    labels: [result]   # accepted|rejected_unknown|rejected_duplicate
+    emitted_by: [api]
+  - name: onvizit_consent_total
+    type: counter
+    help: Consent scopes granted.
+    labels: [scope]
+    emitted_by: [api]
+  - name: onvizit_signatures_total
+    type: counter
+    help: Signed documents produced.
+    labels: [result]
+    emitted_by: [api]
+  - name: onvizit_readback_transcript_match_ratio
+    type: histogram
+    help: Readback transcript similarity to the summary text.
+    labels: []
+    buckets: [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1]
+    emitted_by: [api]
+  - name: onvizit_medlog_records_total
+    type: counter
+    help: MEDLOG records written, by lane.
+    labels: [lane]
+    emitted_by: [api]
+  - name: onvizit_audit_chain_verify_failures_total
+    type: counter
+    help: Audit or MEDLOG hash-chain verification failures (P15). Must stay 0.
+    labels: [kind]   # audit|medlog
+    emitted_by: [api]
+  - name: onvizit_event_store_append_duration_seconds
+    type: histogram
+    help: Event store append latency.
+    labels: []
+    buckets: http
+    emitted_by: [api]
+  - name: onvizit_openbao_requests_total
+    type: counter
+    help: Calls to OpenBao (transit encrypt/decrypt/sign, kv read).
+    labels: [operation, result]
+    emitted_by: [api, inference]
+  - name: onvizit_db_pool_connections
+    type: gauge
+    help: Database pool connections by state.
+    labels: [state]
+    emitted_by: [api, metrics]
+  - name: onvizit_feature_flag_evaluations_total
+    type: counter
+    help: Unleash flag evaluations.
+    labels: [flag, result]
+    emitted_by: [api, inference, patient-web]
+
+  # --- Inference lanes, STT, TTS (inference) ----------------------------------------------------
+  - name: onvizit_inference_lane_requests_total
+    type: counter
+    help: Lane calls (ranker, planner, extraction, summary).
+    labels: [lane, result]   # ok|deadline|error|rejected
+    emitted_by: [inference]
+  - name: onvizit_inference_lane_duration_seconds
+    type: histogram
+    help: Lane latency including provider round-trip.
+    labels: [lane]
+    buckets: lane
+    emitted_by: [inference]
+  - name: onvizit_llm_tokens_total
+    type: counter
+    help: Provider tokens consumed.
+    labels: [lane, kind]   # kind: input|output
+    emitted_by: [inference]
+  - name: onvizit_model_info
+    type: gauge
+    help: Constant 1 per lane with the configured provider and model (ops only, never the browser).
+    labels: [lane, provider, model]
+    emitted_by: [inference]
+  - name: onvizit_stt_sessions_total
+    type: counter
+    help: Realtime STT relay sessions.
+    labels: [result]   # ok|provider_error|client_closed|timeout
+    emitted_by: [inference]
+  - name: onvizit_stt_first_partial_seconds
+    type: histogram
+    help: Time from first audio frame to first partial transcript.
+    labels: []
+    buckets: lane
+    emitted_by: [inference]
+  - name: onvizit_tts_requests_total
+    type: counter
+    help: TTS clip requests.
+    labels: [cache, result]   # cache: hit|miss
+    emitted_by: [inference]
+  - name: onvizit_tts_synthesis_duration_seconds
+    type: histogram
+    help: Provider synthesis latency on cache miss.
+    labels: []
+    buckets: lane
+    emitted_by: [inference]
+  - name: onvizit_clip_manifest_mismatches_total
+    type: counter
+    help: Scripted text whose normalised hash had no clip in the manifest (P11). Must stay 0.
+    labels: []
+    emitted_by: [inference]
+
+  # --- Ops console backend (metrics) ------------------------------------------------------------
+  - name: onvizit_ops_upstream_requests_total
+    type: counter
+    help: Queries to Prometheus/Loki/Tempo/event store/MEDLOG.
+    labels: [source, result]
+    emitted_by: [metrics]
+  - name: onvizit_ops_upstream_duration_seconds
+    type: histogram
+    help: Upstream query latency.
+    labels: [source]
+    buckets: http
+    emitted_by: [metrics]
+  - name: onvizit_ops_four_eyes_actions_total
+    type: counter
+    help: Four-eyes actions (pack promote, model change), by outcome.
+    labels: [kind, result]   # result: requested|approved|rejected|expired
+    emitted_by: [metrics]
+
+  # --- Browser-side (reported through the BFF) --------------------------------------------------
+  - name: onvizit_web_client_errors_total
+    type: counter
+    help: Unhandled client errors reported by the browser (no message text, code only).
+    labels: [kind]
+    emitted_by: [patient-web, ops-web]
+
+# Third-party metrics referenced by SLOs, alerts or dashboards. Not emitted by Önvizit code.
+external:
+  - { name: up, source: prometheus }
+  - { name: probe_success, source: blackbox-exporter }
+  - { name: probe_duration_seconds, source: blackbox-exporter }
+  - { name: probe_http_status_code, source: blackbox-exporter }
+  - { name: otelcol_exporter_sent_spans_total, source: otel-collector }
+  - { name: otelcol_exporter_send_failed_spans_total, source: otel-collector }
+  - { name: otelcol_exporter_sent_log_records_total, source: otel-collector }
+  - { name: otelcol_exporter_send_failed_log_records_total, source: otel-collector }
+  - { name: ALERTS, source: prometheus }

@@ -1,0 +1,83 @@
+"""Service settings, all from ``ONVIZIT_*`` environment variables."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+NON_PRODUCTION = frozenset({"test", "dev"})
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ONVIZIT_", extra="ignore")
+
+    env: Literal["test", "dev", "staging", "production"] = "dev"
+    version: str = "0.1.0"
+    commit: str | None = None
+
+    database_url: str = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+    packs_dir: str = "content/packs"
+
+    inference_url: str = "http://inference:8000"
+    inference_token: str = ""
+    internal_token: str = ""
+    rank_deadline_ms: int = 800
+    lane_timeout_ms: int = 8000
+
+    vault_backend: Literal["openbao", "local"] = "openbao"
+    openbao_addr: str = "http://openbao:8200"
+    openbao_token: str = ""
+    openbao_transit_mount: str = "transit"
+    openbao_pii_key: str = "onvizit-pii"
+    openbao_sign_key: str = "onvizit-signing"
+    local_kek_b64: str = ""
+    local_signing_key_b64: str = ""
+
+    storage_backend: Literal["s3", "filesystem"] = "s3"
+    storage_bucket: str = "onvizit-recordings"
+    storage_root: str = "/var/lib/onvizit/objects"
+    s3_endpoint_url: str | None = None
+
+    oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
+    oidc_clinician_issuer: str = "http://keycloak:8080/realms/clinician"
+    oidc_ops_issuer: str = "http://keycloak:8080/realms/ops"
+    oidc_audience: str | None = None
+    oidc_credential_claim: str = "cred_id"
+    jwks_ttl_s: int = 300
+
+    cookie_secure: bool = True
+    resume_days: int = 7
+    idle_minutes: int = 10
+    four_eyes_minutes: int = 15
+    research_enabled: bool = False
+    ethics_approval_ref: str | None = None
+    max_audio_bytes: int = Field(default=20 * 1024 * 1024)
+    max_signature_bytes: int = Field(default=512 * 1024)
+
+    @model_validator(mode="after")
+    def _local_keys_only_outside_production(self) -> Settings:
+        if self.vault_backend == "local" and self.env not in NON_PRODUCTION:
+            raise ValueError("local key material is only allowed in test/dev")
+        if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
+            raise ValueError("filesystem storage is only allowed in test/dev")
+        return self
+
+    @property
+    def issuers(self) -> dict[str, str]:
+        return {
+            "booth": self.oidc_booth_issuer,
+            "clinician": self.oidc_clinician_issuer,
+            "ops": self.oidc_ops_issuer,
+        }
+
+    @property
+    def research_available(self) -> bool:
+        return self.research_enabled and bool(self.ethics_approval_ref)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

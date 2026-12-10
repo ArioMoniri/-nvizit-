@@ -37,7 +37,14 @@ def anomaly_band(
     for t in timestamps:
         history = [series[t - w * WEEK_S] for w in range(1, weeks + 1) if (t - w * WEEK_S) in series]
         value = series.get(t)
-        point: dict = {"t": t, "value": value, "expected": None, "lower": None, "upper": None, "outlier": False}
+        point: dict = {
+            "t": t,
+            "value": value,
+            "expected": None,
+            "lower": None,
+            "upper": None,
+            "outlier": False,
+        }
         if history:
             m = median(history)
             spread = k * MAD_SCALE * (mad(history) or 0.0)
@@ -49,7 +56,9 @@ def anomaly_band(
     return out
 
 
-def linear_forecast(xs: Sequence[float], ys: Sequence[float], future: Sequence[float], z: float = 1.96) -> list[dict]:
+def linear_forecast(
+    xs: Sequence[float], ys: Sequence[float], future: Sequence[float], z: float = 1.96
+) -> list[dict]:
     """Ordinary least squares with a prediction interval. Returns [] when the fit is undefined."""
     n = len(xs)
     if n < 3 or n != len(ys):
@@ -71,7 +80,9 @@ def linear_forecast(xs: Sequence[float], ys: Sequence[float], future: Sequence[f
     return out
 
 
-def histogram_quantiles(buckets: Sequence[tuple[float, float]], qs: Sequence[float]) -> dict[float, float | None]:
+def histogram_quantiles(
+    buckets: Sequence[tuple[float, float]], qs: Sequence[float]
+) -> dict[float, float | None]:
     """Quantiles from cumulative (le, count) buckets, interpolated as Prometheus' histogram_quantile."""
     bs = sorted(buckets, key=lambda b: b[0])
     total = bs[-1][1] if bs else 0.0

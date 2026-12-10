@@ -1,0 +1,26 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "reason": "timeout"
+    },
+    "value": [
+     1796814000,
+     "21"
+    ]
+   },
+   {
+    "metric": {
+     "reason": "out_of_set"
+    },
+    "value": [
+     1796814000,
+     "2"
+    ]
+   }
+  ]
+ }
+}

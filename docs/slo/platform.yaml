@@ -1,0 +1,80 @@
+# Platform dependencies. Their SLIs are synthetic probes and pipeline counters; every infra monitor
+# maps to one of these.
+service: platform
+owner: platform
+window: 28d
+slos:
+  - name: identity
+    description: Keycloak ready (staff and ops logins; booth device tokens).
+    objective: 99.9
+    sli:
+      errors: sum(count_over_time(probe_success{target_service="keycloak"}[$window])) - sum(sum_over_time(probe_success{target_service="keycloak"}[$window]))
+      total: sum(count_over_time(probe_success{target_service="keycloak"}[$window]))
+    monitors:
+      - alert: KeycloakProbeFailing
+        expr: max(probe_success{target_service="keycloak"}) == 0
+        for: 2m
+        severity: page
+        summary: Keycloak not ready
+  - name: secrets
+    description: OpenBao reachable and unsealed (identifier encryption and document signing).
+    objective: 99.9
+    sli:
+      errors: sum(count_over_time(probe_success{target_service="openbao"}[$window])) - sum(sum_over_time(probe_success{target_service="openbao"}[$window]))
+      total: sum(count_over_time(probe_success{target_service="openbao"}[$window]))
+    monitors:
+      - alert: OpenBaoProbeFailing
+        expr: max(probe_success{target_service="openbao"}) == 0
+        for: 1m
+        severity: page
+        summary: OpenBao sealed or unreachable
+  - name: flags-and-errors
+    description: Unleash and GlitchTip reachable.
+    objective: 99.0
+    sli:
+      errors: sum(count_over_time(probe_success{target_service=~"unleash|glitchtip"}[$window])) - sum(sum_over_time(probe_success{target_service=~"unleash|glitchtip"}[$window]))
+      total: sum(count_over_time(probe_success{target_service=~"unleash|glitchtip"}[$window]))
+    monitors:
+      - alert: UnleashProbeFailing
+        expr: max(probe_success{target_service="unleash"}) == 0
+        for: 5m
+        severity: ticket
+        summary: Unleash unreachable; services use last-known flag values
+      - alert: GlitchTipProbeFailing
+        expr: max(probe_success{target_service="glitchtip"}) == 0
+        for: 10m
+        severity: ticket
+        summary: GlitchTip unreachable
+  - name: telemetry
+    description: Spans and log records exported by the OTel Collector without failure.
+    objective: 99.5
+    sli:
+      errors: >-
+        sum(rate(otelcol_exporter_send_failed_spans_total[$window]))
+        + sum(rate(otelcol_exporter_send_failed_log_records_total[$window]))
+      total: >-
+        sum(rate(otelcol_exporter_sent_spans_total[$window])) + sum(rate(otelcol_exporter_send_failed_spans_total[$window]))
+        + sum(rate(otelcol_exporter_sent_log_records_total[$window])) + sum(rate(otelcol_exporter_send_failed_log_records_total[$window]))
+    monitors:
+      - alert: OtelCollectorProbeFailing
+        expr: max(probe_success{target_service="otel-collector"}) == 0
+        for: 5m
+        severity: ticket
+        summary: OTel Collector health check failing
+      - alert: ScrapeTargetDown
+        expr: up{job=~"api|inference|metrics|patient-web|ops-web"} == 0
+        for: 5m
+        severity: ticket
+        summary: Prometheus cannot scrape a service's /metrics
+  - name: edge
+    description: Reverse proxy serving the public hostnames.
+    objective: 99.9
+    sli:
+      errors: sum(count_over_time(probe_success{target_service="caddy"}[$window])) - sum(sum_over_time(probe_success{target_service="caddy"}[$window]))
+      total: sum(count_over_time(probe_success{target_service="caddy"}[$window]))
+    monitors:
+      - alert: EdgeProxyProbeFailing
+        expr: max(probe_success{target_service="caddy"}) == 0
+        for: 2m
+        severity: page
+        summary: Caddy reverse proxy not healthy

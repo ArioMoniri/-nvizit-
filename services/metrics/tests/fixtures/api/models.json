@@ -1,0 +1,30 @@
+[
+ {
+  "lane": "ranker",
+  "provider": "vllm",
+  "endpoint": "http://llm-gpu:8000/v1",
+  "model": "qwen2.5-7b-instruct",
+  "timeout_ms": 800,
+  "enabled": true
+ },
+ {
+  "lane": "extraction",
+  "provider": "vllm",
+  "endpoint": "http://llm-gpu:8000/v1",
+  "model": "qwen2.5-14b-instruct",
+  "timeout_ms": 6000,
+  "enabled": true
+ },
+ {
+  "lane": "stt",
+  "provider": "elevenlabs",
+  "endpoint": "https://api.elevenlabs.io",
+  "model": "scribe_v2_realtime",
+  "timeout_ms": 3000,
+  "enabled": true
+ },
+ {
+  "lane": "secret",
+  "provider": "x"
+ }
+]

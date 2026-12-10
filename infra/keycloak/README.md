@@ -1,0 +1,53 @@
+# Keycloak realms
+
+Realm exports in this directory are imported at Keycloak start (`--import-realm`; existing realms are
+never overwritten). Values such as client secrets and public hostnames are `${ENV}` references that
+Keycloak resolves from its container environment at import time — the files contain no secrets.
+
+| Realm | Clients | Users | Session |
+|---|---|---|---|
+| `booth` | `booth-device` — confidential, **client credentials only** (no browser flow). Held server-side by the patient-web BFF. Production: one client per physical booth (`booth-<site>-<n>`), so a stolen device is revoked alone. | service account with role `booth_device` | token 5 min, no refresh token |
+| `staff` | `patient-web` — confidential, auth code + PKCE S256 | front-desk staff, role `booth_staff` | idle 10 min, max 1 h |
+| `ops` | `ops-web` — confidential, auth code + PKCE S256 | roles `platform_operator`, `content_author`, `content_reviewer`, `auditor` | idle 15 min, max 8 h |
+
+All tokens carry the audience `onvizit-api`. All realms: brute-force lockout (5 failures, growing wait),
+12+ character passwords with history, no self-registration, no password grant, `tr` default locale,
+login/admin events stored 90 days.
+
+## Ops realm: WebAuthn is mandatory
+
+The realm's browser flow is `ops-browser-webauthn`:
+
+```
+ops-browser-webauthn            (top level)
+├── Cookie                       ALTERNATIVE
+└── ops-browser-webauthn-forms   ALTERNATIVE
+    ├── Username Password Form   REQUIRED
+    └── WebAuthn Authenticator   REQUIRED
+```
+
+Every interactive login needs a WebAuthn assertion (platform passkey or a roaming security key) with
+user verification `required`. The required action `webauthn-register` is a **default action**, so each new
+operator registers an authenticator on first login before any token is issued; there is no way to skip it.
+`webauthn-register-passwordless` is enabled for operators who also want a discoverable passkey. OTP is
+disabled. The client has `directAccessGrantsEnabled=false`, so no flow bypasses the browser flow.
+
+Onboarding: an existing `platform_operator` (four-eyes) creates the user, assigns roles and sends the
+execute-actions e-mail (`UPDATE_PASSWORD`, `webauthn-register`). Lost authenticator: an admin removes the
+credential and re-issues `webauthn-register`; the event is in the admin event log.
+
+## Ops realm: 60-day inactivity policy
+
+An ops account with no successful login for **60 days** is disabled. Keycloak has no native inactivity lock,
+so `inactivity/disable_inactive.py` enforces it daily:
+
+- activity = stored `LOGIN` events (retained 90 days, longer than the window);
+- accounts younger than 60 days are skipped (enrolment window);
+- disabling writes an admin event; the script prints user ids only;
+- re-enabling requires a `platform_operator` and a second approver (four-eyes), recorded in the ops audit log.
+
+It runs as the k8s CronJob `keycloak-inactivity` (`infra/k8s/base/keycloak-inactivity-cronjob.yaml`) and,
+on the single-box AWS pod, as the systemd timer installed by `infra/aws/pod-userdata.sh`.
+
+The staff realm follows the hospital's HR leaver process instead; the same script can be pointed
+at them with `INACTIVITY_REALM`.

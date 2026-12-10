@@ -1,0 +1,56 @@
+import type { Question, YesNoValue } from "./schemas";
+
+/** Turkish-aware normalisation for matching a spoken answer to on-screen choices. */
+export function norm(s: string): string {
+  return s
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[.,!?;:"'()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Whole-word alternation; `\b` is ASCII-only in JS, so Turkish letters need explicit boundaries. */
+const words = (...ws: string[]) => new RegExp(`(?:^|\\s)(?:${ws.join("|")})(?=\\s|$)`);
+
+const YES_NO: [YesNoValue, RegExp][] = [
+  ["not_understood", words("anlamadım", "anlamadim", "tekrar")],
+  ["unknown", words("bilmiyorum", "emin değilim", "hatırlamıyorum")],
+  ["no", words("hayır", "hayir", "yok", "olmadı", "değil")],
+  ["yes", words("evet", "var", "oldu", "olur")],
+];
+
+/**
+ * Suggests which button a spoken answer refers to. Only a single unambiguous match is returned;
+ * the patient still taps to answer. Nothing here interprets clinical meaning.
+ */
+export function matchSpoken(q: Question, spoken: string): string | null {
+  const t = norm(spoken);
+  if (!t) return null;
+  if (q.kind === "yes_no") {
+    const hits = YES_NO.filter(([, re]) => re.test(t)).map(([v]) => v);
+    if (hits.includes("not_understood")) return "not_understood";
+    if (hits.includes("unknown")) return q.allow_unknown ? "unknown" : null;
+    return hits.length === 1 ? (hits[0] ?? null) : null;
+  }
+  if (q.kind === "single_choice" || q.kind === "scale") {
+    const hits = q.options.filter((o) => t.includes(norm(o.text_tr)));
+    return hits.length === 1 ? (hits[0]?.code ?? null) : null;
+  }
+  return null;
+}
+
+/** First number in a transcript ("2,5" or "2.5"), as a string for the number field. */
+export function spokenNumber(spoken: string): string | null {
+  const m = spoken.match(/\d+(?:[.,]\d+)?/);
+  return m ? m[0] : null;
+}
+
+export function parseDecimal(s: string): number | null {
+  if (!s.trim()) return null;
+  const n = Number(s.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+export function fmtNumber(n: number): string {
+  return new Intl.NumberFormat("tr-TR", { useGrouping: false, maximumFractionDigits: 3 }).format(n);
+}

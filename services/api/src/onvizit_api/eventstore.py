@@ -1,0 +1,93 @@
+"""Append-only, per-session hash-chained event store."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from onvizit_api.canonical import GENESIS_HASH, chain_hash, iso, utcnow
+from onvizit_api.chain import ChainReport, lock_chain
+from onvizit_api.metrics import EVENTS_APPENDED
+from onvizit_api.models import Event
+
+EVENT_TYPES = frozenset(
+    {
+        "session_started", "consent_given", "department_set", "mode_set", "narrative_submitted",
+        "facts_extracted", "fact_decided", "question_presented", "answer_recorded", "plan_merged",
+        "finish_early_requested", "summary_edited", "summary_approved", "readback_recorded", "signed",
+        "research_consented", "session_closed",
+    }
+)
+
+
+class DuplicateAnswer(Exception):
+    """An ``answer_recorded`` with the same (session, item, client_ts) already exists."""
+
+
+@dataclass(frozen=True)
+class StoredEvent:
+    session_id: uuid.UUID
+    seq: int
+    type: str
+    payload: dict[str, Any]
+    at: datetime
+    prev_hash: str
+    hash: str
+
+    def as_engine_dict(self) -> dict[str, Any]:
+        return {**self.payload, "type": self.type, "seq": self.seq, "at": iso(self.at)}
+
+
+def event_body(session_id: uuid.UUID, seq: int, type_: str, payload: dict[str, Any], at: datetime) -> dict[str, Any]:
+    return {"session_id": str(session_id), "seq": seq, "type": type_, "payload": payload, "at": iso(at)}
+
+
+def _row(e: Event) -> StoredEvent:
+    return StoredEvent(e.session_id, e.seq, e.type, e.payload, e.at, e.prev_hash, e.hash)
+
+
+async def append(
+    db: AsyncSession, session_id: uuid.UUID, type_: str, payload: dict[str, Any], at: datetime | None = None
+) -> StoredEvent:
+    if type_ not in EVENT_TYPES:
+        raise ValueError(f"unknown event type {type_}")
+    await lock_chain(db, f"events:{session_id}")
+    last = (
+        await db.execute(select(Event).where(Event.session_id == session_id).order_by(Event.seq.desc()).limit(1))
+    ).scalar_one_or_none()
+    seq = 1 if last is None else last.seq + 1
+    prev = GENESIS_HASH if last is None else last.hash
+    when = at or utcnow()
+    digest = chain_hash(prev, event_body(session_id, seq, type_, payload, when))
+    row = Event(session_id=session_id, seq=seq, type=type_, payload=payload, at=when, prev_hash=prev, hash=digest)
+    try:
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
+    except IntegrityError as exc:
+        if "uq_events_answer_idempotency" in str(exc.orig):
+            raise DuplicateAnswer from exc
+        raise
+    EVENTS_APPENDED.labels(type=type_).inc()
+    return _row(row)
+
+
+async def load(db: AsyncSession, session_id: uuid.UUID) -> list[StoredEvent]:
+    rows = (await db.execute(select(Event).where(Event.session_id == session_id).order_by(Event.seq))).scalars()
+    return [_row(r) for r in rows]
+
+
+def verify_events(events: list[StoredEvent]) -> ChainReport:
+    prev = GENESIS_HASH
+    for i, e in enumerate(events, start=1):
+        expected = chain_hash(prev, event_body(e.session_id, e.seq, e.type, e.payload, e.at))
+        if e.seq != i or e.prev_hash != prev or e.hash != expected:
+            return ChainReport(False, i - 1, f"{e.session_id}:{e.seq}")
+        prev = e.hash
+    return ChainReport(True, len(events))

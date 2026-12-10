@@ -1,0 +1,30 @@
+# SLOs for apps/patient-web (booth). The booth is the patient-facing path; it has the tightest targets.
+service: patient-web
+owner: platform
+window: 28d
+slos:
+  - name: availability
+    description: Booth page and BFF responses that do not fail with a server error.
+    objective: 99.5
+    sli:
+      errors: sum(rate(onvizit_http_requests_total{job="patient-web",status_class="5xx"}[$window]))
+      total: sum(rate(onvizit_http_requests_total{job="patient-web"}[$window]))
+    monitors:
+      - alert: PatientWebHealthzProbeFailing
+        expr: max(probe_success{target_service="patient-web",probe="healthz"}) == 0
+        for: 2m
+        severity: page
+        summary: patient-web /healthz synthetic probe failing
+      - alert: PatientWebEdgeProbeFailing
+        expr: max(probe_success{target_service="patient-web",probe="edge"}) == 0
+        for: 2m
+        severity: page
+        summary: onvizit. hostname not served through the reverse proxy
+  - name: latency
+    description: BFF responses in under 1 s.
+    objective: 99.0
+    sli:
+      errors: >-
+        sum(rate(onvizit_http_request_duration_seconds_count{job="patient-web"}[$window]))
+        - sum(rate(onvizit_http_request_duration_seconds_bucket{job="patient-web",le=~"1(\\.0)?"}[$window]))
+      total: sum(rate(onvizit_http_request_duration_seconds_count{job="patient-web"}[$window]))

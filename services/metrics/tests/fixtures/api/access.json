@@ -1,0 +1,45 @@
+{
+ "inactivity_days": 60,
+ "realms": [
+  {
+   "realm": "ops",
+   "accounts": [
+    {
+     "account_id": "u-ops-1",
+     "username": "a.yilmaz",
+     "roles": [
+      "platform_operator"
+     ],
+     "last_login_at": "2026-12-09T08:00:00Z",
+     "disabled": false,
+     "inactivity_disable_at": "2027-02-07T08:00:00Z"
+    },
+    {
+     "account_id": "u-ops-2",
+     "username": "=cmd",
+     "roles": [
+      "auditor"
+     ],
+     "last_login_at": "2026-10-01T08:00:00Z",
+     "disabled": false,
+     "inactivity_disable_at": "2026-11-30T08:00:00Z"
+    }
+   ]
+  },
+  {
+   "realm": "clinician",
+   "accounts": [
+    {
+     "account_id": "u-cl-1",
+     "username": "dr.kaya",
+     "roles": [
+      "clinician"
+     ],
+     "last_login_at": "2026-12-08T13:00:00Z",
+     "disabled": false,
+     "inactivity_disable_at": "2027-02-06T13:00:00Z"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+[
+ {
+  "job_id": "tts-build-118",
+  "status": "succeeded",
+  "started_at": "2026-12-08T09:00:00Z",
+  "finished_at": "2026-12-08T09:14:00Z",
+  "clips": 1312,
+  "egress_deny_proof": {
+   "checked_at": "2026-12-08T09:00:05Z",
+   "denied": true,
+   "probe_host": "example.org",
+   "evidence_ref": "loki:tts-build-118"
+  }
+ }
+]

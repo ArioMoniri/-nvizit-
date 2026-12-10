@@ -1,0 +1,43 @@
+{
+ "red_events_today": [
+  {
+   "session_id": "0193a1b2-0000-7000-8000-000000000002",
+   "at": "2026-12-09T11:16:02Z",
+   "department": "kardiyoloji",
+   "rule_id": "kardiyo.red.gogus_agrisi_istirahat",
+   "time_to_staff_alert_ms": 18400,
+   "free_text": "Göğsüm ağrıyor"
+  }
+ ],
+ "under_triage": [
+  {
+   "session_id": "0193a1b2-0000-7000-8000-000000000009",
+   "at": "2026-12-09T09:02:00Z",
+   "rules_level": "GREEN",
+   "ek4_grade": "YELLOW",
+   "department": "dahiliye"
+  }
+ ],
+ "agreement": [
+  {
+   "rules_level": "GREEN",
+   "ek4_grade": "GREEN",
+   "count": 30
+  },
+  {
+   "rules_level": "GREEN",
+   "ek4_grade": "YELLOW",
+   "count": 1
+  },
+  {
+   "rules_level": "YELLOW",
+   "ek4_grade": "YELLOW",
+   "count": 8
+  },
+  {
+   "rules_level": "RED",
+   "ek4_grade": "RED",
+   "count": 1
+  }
+ ]
+}

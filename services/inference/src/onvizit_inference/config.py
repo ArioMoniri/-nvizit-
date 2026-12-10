@@ -81,13 +81,16 @@ class Settings:
     clip_url_prefix: str = "/api/v1/clips/"
     # Lambda Cloud GPU lifecycle
     lambda_api_key: str = ""
-    lambda_base_url: str = "https://cloud.lambda.ai"
+    lambda_base_url: str = "https://cloud.lambdalabs.com"
     gpu_instance_types: tuple[str, ...] = ("gpu_1x_a10", "gpu_1x_a100", "gpu_1x_a100_sxm4", "gpu_1x_h100_pcie")
     gpu_regions: tuple[str, ...] = ("us-east-1",)
     gpu_filesystems: dict[str, str] = field(default_factory=dict)
-    gpu_ssh_key_name: str = ""
+    gpu_ssh_key_name: str = "onvizit-llm"
+    gpu_filesystem_name: str = "onvizit-models"
+    gpu_firewall_ruleset_name: str = "onvizit-llm-https"
+    gpu_source_network: str = "0.0.0.0/0"
+    gpu_schedule_hold: bool = False
     gpu_image_id: str = ""
-    gpu_firewall_ruleset_id: str = ""
     gpu_name_prefix: str = "onvizit-llm"
     gpu_idle_minutes: int = 20
     gpu_max_runtime_hours_per_day: float = 11.0
@@ -140,15 +143,18 @@ def load_settings() -> Settings:
         s3_region=_env("ONVIZIT_S3_REGION", "eu-central-1"),
         clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
         lambda_api_key=_env("LAMBDA_API_KEY"),
-        lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambda.ai"),
+        lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambdalabs.com"),
         gpu_instance_types=_env_list(
             "ONVIZIT_GPU_INSTANCE_TYPES", "gpu_1x_a10,gpu_1x_a100,gpu_1x_a100_sxm4,gpu_1x_h100_pcie"
         ),
         gpu_regions=_env_list("ONVIZIT_GPU_REGIONS", "us-east-1"),
         gpu_filesystems=_env_map("ONVIZIT_GPU_FILESYSTEMS"),
-        gpu_ssh_key_name=_env("ONVIZIT_GPU_SSH_KEY_NAME"),
+        gpu_ssh_key_name=_env("ONVIZIT_GPU_SSH_KEY_NAME", "onvizit-llm"),
+        gpu_filesystem_name=_env("ONVIZIT_GPU_FILESYSTEM_NAME", "onvizit-models"),
+        gpu_firewall_ruleset_name=_env("ONVIZIT_GPU_FIREWALL_RULESET_NAME", "onvizit-llm-https"),
+        gpu_source_network=_env("ONVIZIT_GPU_SOURCE_NETWORK", "0.0.0.0/0"),
+        gpu_schedule_hold=_env("ONVIZIT_GPU_SCHEDULE_HOLD").lower() in {"1", "true", "yes"},
         gpu_image_id=_env("ONVIZIT_GPU_IMAGE_ID"),
-        gpu_firewall_ruleset_id=_env("ONVIZIT_GPU_FIREWALL_RULESET_ID"),
         gpu_name_prefix=_env("ONVIZIT_GPU_NAME_PREFIX", "onvizit-llm"),
         gpu_idle_minutes=_env_int("ONVIZIT_GPU_IDLE_MINUTES", 20),
         gpu_max_runtime_hours_per_day=_env_float("ONVIZIT_GPU_MAX_RUNTIME_HOURS_PER_DAY", 11.0),

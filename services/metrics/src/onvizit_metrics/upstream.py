@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-INTERNAL_TOKEN_HEADER = "X-Onvizit-Internal-Token"
+INTERNAL_TOKEN_HEADER = "X-Onvizit-Internal-Token"  # noqa: S105 - header name, not a secret
 
 
 class UpstreamError(Exception):
@@ -46,7 +46,9 @@ async def _get_json(client: httpx.AsyncClient, url: str, name: str, **kw: Any) -
     except httpx.HTTPError as exc:
         raise UpstreamError(f"{name}_unreachable", f"{name} kaynağına ulaşılamadı.") from exc
     if r.status_code >= 400:
-        raise UpstreamError(f"{name}_http_{r.status_code}", f"{name} kaynağı hata döndürdü ({r.status_code}).")
+        raise UpstreamError(
+            f"{name}_http_{r.status_code}", f"{name} kaynağı hata döndürdü ({r.status_code})."
+        )
     try:
         return r.json()
     except ValueError as exc:
@@ -78,7 +80,12 @@ class Prometheus:
         return samples[0].value if samples else None
 
     async def query_range(self, expr: str, start: datetime, end: datetime, step_s: int) -> list[Series]:
-        params = {"query": expr, "start": f"{start.timestamp():.3f}", "end": f"{end.timestamp():.3f}", "step": step_s}
+        params = {
+            "query": expr,
+            "start": f"{start.timestamp():.3f}",
+            "end": f"{end.timestamp():.3f}",
+            "step": step_s,
+        }
         data = await self._call("/api/v1/query_range", params)
         out = []
         for r in data.get("result", []):
@@ -96,7 +103,9 @@ class Loki:
         self._c = client
         self._base = base_url
 
-    async def query_range(self, logql: str, start: datetime, end: datetime, limit: int) -> list[tuple[int, dict, str]]:
+    async def query_range(
+        self, logql: str, start: datetime, end: datetime, limit: int
+    ) -> list[tuple[int, dict, str]]:
         params = {
             "query": logql,
             "start": str(int(start.timestamp() * 1e9)),
@@ -153,12 +162,16 @@ class Internal:
         except httpx.HTTPError as exc:
             raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
         if r.status_code >= 400:
-            raise UpstreamError(f"{self._name}_http_{r.status_code}", f"{self._name} hata döndürdü ({r.status_code}).")
+            raise UpstreamError(
+                f"{self._name}_http_{r.status_code}", f"{self._name} hata döndürdü ({r.status_code})."
+            )
         return r.text
 
     async def send(self, method: str, path: str, *, json: Any = None, user_token: str | None = None) -> Any:
         try:
-            r = await self._c.request(method, f"{self._base}{path}", json=json, headers=self._headers(user_token))
+            r = await self._c.request(
+                method, f"{self._base}{path}", json=json, headers=self._headers(user_token)
+            )
         except httpx.HTTPError as exc:
             raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
         if r.status_code >= 400:
@@ -169,8 +182,12 @@ class Internal:
             except (ValueError, AttributeError):
                 err = {}
             retryable = r.status_code >= 500
-            raise UpstreamError(err.get("code") or f"{self._name}_http_{r.status_code}", message,
-                                status=r.status_code if r.status_code < 500 else 502, retryable=retryable)
+            raise UpstreamError(
+                err.get("code") or f"{self._name}_http_{r.status_code}",
+                message,
+                status=r.status_code if r.status_code < 500 else 502,
+                retryable=retryable,
+            )
         return r.json() if r.content else None
 
 

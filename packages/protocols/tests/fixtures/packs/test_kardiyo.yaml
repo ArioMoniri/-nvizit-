@@ -110,7 +110,7 @@ yellow_rules:
     when:
       any:
         - {item: palpitations, eq: "yes"}
-        - not: {item: cp_duration_days, lt: {value: 30, signoff: "TODO: requires clinical sign-off"}}
+        - {item: cp_duration_days, gte: {value: 30, signoff: "TODO: requires clinical sign-off"}}
 red_scripts:
   - id: s_red_cardiac
     text_tr: "Lütfen hemen görevliye haber verin. Bu ekranı açık bırakabilirsiniz."

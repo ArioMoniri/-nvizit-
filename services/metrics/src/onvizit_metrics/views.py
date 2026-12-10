@@ -40,8 +40,10 @@ EVENT_TEXT_TR = {
     "account_disabled": "Hesap hareketsizlik nedeniyle kapatıldı",
 }
 _EVENT_LEVELS = {"info", "warning", "alarm"}
-_ID_VALUE = re.compile(r"^[A-Za-z0-9_.:\-]{1,128}$")
-_SAFE_KEY = re.compile(r"(^|_)(id|ids|code|codes|hash|at|ms|lane|status|outcome|schema_valid|version|kind|count)$")
+_ID_VALUE = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
+_SAFE_KEY = re.compile(
+    r"(^|_)(id|ids|code|codes|hash|at|ms|lane|status|outcome|schema_valid|version|kind|count)$"
+)
 
 
 @dataclass
@@ -84,8 +86,12 @@ def _buckets(samples: list[Sample]) -> list[tuple[float, float]]:
 def _hist(samples: list[Sample]) -> dict:
     b = _buckets(samples)
     q = stats.histogram_quantiles(b, [0.5, 0.95, 0.99]) if b else {0.5: None, 0.95: None, 0.99: None}
-    return {"bins": stats.histogram_bins(b) if b and b[-1][1] > 0 else [],
-            "p50": q[0.5], "p95": q[0.95], "p99": q[0.99]}
+    return {
+        "bins": stats.histogram_bins(b) if b and b[-1][1] > 0 else [],
+        "p50": q[0.5],
+        "p95": q[0.95],
+        "p99": q[0.99],
+    }
 
 
 def sanitize_record(value: Any) -> Any:
@@ -105,8 +111,11 @@ def sanitize_record(value: Any) -> Any:
                     out[k] = safe
         return out
     if isinstance(value, list):
-        return [c for c in (sanitize_record(v) if isinstance(v, (dict, list)) else _safe_scalar(v) for v in value)
-                if c not in (None, {}, [])]
+        return [
+            c
+            for c in (sanitize_record(v) if isinstance(v, (dict, list)) else _safe_scalar(v) for v in value)
+            if c not in (None, {}, [])
+        ]
     return _safe_scalar(value)
 
 
@@ -151,11 +160,20 @@ async def overview(ctx: Context, range_name: str) -> dict:
             acc += v
             cum.append((t, acc))
         tz = ctx.settings.timezone
-        midnight = (ctx.now().astimezone(tz) + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        midnight = (ctx.now().astimezone(tz) + timedelta(days=1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         future = list(range(int(w.end.timestamp()) + w.step_s, int(midnight.timestamp()) + 1, w.step_s))
         fc = stats.linear_forecast([t for t, _ in cum], [v for _, v in cum], future)
-        forecast = [{"t": iso(p["t"]), "value": max(0.0, p["value"]), "lower": max(0.0, p["lower"]),
-                     "upper": max(0.0, p["upper"])} for p in fc]
+        forecast = [
+            {
+                "t": iso(p["t"]),
+                "value": max(0.0, p["value"]),
+                "lower": max(0.0, p["lower"]),
+                "upper": max(0.0, p["upper"]),
+            }
+            for p in fc
+        ]
 
     by_mode: dict[int, dict[str, float]] = defaultdict(dict)
     for s in modes:
@@ -173,7 +191,10 @@ async def overview(ctx: Context, range_name: str) -> dict:
     per_day = ctx.catalogue.targets.get("intakes_per_day")
     target = None if per_day is None else per_day * max(1, round(w.range_s / 86400))
     return {
-        "range": w.name, "start": iso(w.start), "end": iso(w.end), "step_s": w.step_s,
+        "range": w.name,
+        "start": iso(w.start),
+        "end": iso(w.end),
+        "step_s": w.step_s,
         "completed": {"now": _first(total), "usual": usual, "target": target},
         "departments": departments,
         "active_sessions": _first(active),
@@ -190,7 +211,9 @@ async def overview(ctx: Context, range_name: str) -> dict:
 
 async def events(ctx: Context, limit: int, topic: str | None) -> list[dict]:
     end = ctx.now()
-    entries = await ctx.loki.query_range(ctx.catalogue.logs["ops_events"], end - timedelta(hours=24), end, limit * 3)
+    entries = await ctx.loki.query_range(
+        ctx.catalogue.logs["ops_events"], end - timedelta(hours=24), end, limit * 3
+    )
     out = []
     for ts_ns, labels, line in entries:
         try:
@@ -206,15 +229,19 @@ async def events(ctx: Context, limit: int, topic: str | None) -> list[dict]:
             continue
         level = body.get("level") if body.get("level") in _EVENT_LEVELS else "info"
         dept = body.get("department")
-        out.append({
-            "at": iso(ts_ns / 1e9),
-            "event": event,
-            "level": level,
-            "text_tr": EVENT_TEXT_TR.get(event),
-            "department": dept if isinstance(dept, str) and _ID_VALUE.match(dept) else None,
-            "service": labels.get("service"),
-            "ref": sanitize_record({k: body[k] for k in ("session_id", "run_id", "action_id", "trace_id") if k in body}),
-        })
+        out.append(
+            {
+                "at": iso(ts_ns / 1e9),
+                "event": event,
+                "level": level,
+                "text_tr": EVENT_TEXT_TR.get(event),
+                "department": dept if isinstance(dept, str) and _ID_VALUE.match(dept) else None,
+                "service": labels.get("service"),
+                "ref": sanitize_record(
+                    {k: body[k] for k in ("session_id", "run_id", "action_id", "trace_id") if k in body}
+                ),
+            }
+        )
         if len(out) >= limit:
             break
     return out
@@ -258,12 +285,20 @@ async def monitors(ctx: Context) -> list[dict]:
     out: list[dict] = []
 
     async def slo_monitor(slo: dict) -> dict:
-        value, burn = await asyncio.gather(_slo_values(ctx, slo, f"{slo['window_days']}d"), _burn(ctx, slo, "1h"))
+        value, burn = await asyncio.gather(
+            _slo_values(ctx, slo, f"{slo['window_days']}d"), _burn(ctx, slo, "1h")
+        )
         ratio_expr = f"({slo['good']}) / ({slo['total']})".replace("{window}", "1h")
         series = await ctx.prom.query_range(ratio_expr, start, end, 900)
-        return {"id": f"slo:{slo['id']}", "name_tr": slo["name_tr"], "kind": "slo",
-                "threshold": f">= {slo['objective']:.3f}", "value": value, "state": _slo_state(value, slo["objective"], burn),
-                "series": _pts(series)}
+        return {
+            "id": f"slo:{slo['id']}",
+            "name_tr": slo["name_tr"],
+            "kind": "slo",
+            "threshold": f">= {slo['objective']:.3f}",
+            "value": value,
+            "state": _slo_state(value, slo["objective"], burn),
+            "series": _pts(series),
+        }
 
     async def alert_monitor(rule: dict) -> dict:
         name = rule.get("name", "")
@@ -272,14 +307,25 @@ async def monitors(ctx: Context) -> list[dict]:
         if state == "alarm" and labels.get("severity") in ("warning", "info"):
             state = "warning"
         safe_name = name if _ID_VALUE.match(name) else "invalid"
-        series = await ctx.prom.query_range(ctx.catalogue.expr("alert_firing", alertname=safe_name), start, end, 900)
+        series = await ctx.prom.query_range(
+            ctx.catalogue.expr("alert_firing", alertname=safe_name), start, end, 900
+        )
         annotations = rule.get("annotations", {}) or {}
-        return {"id": f"alert:{name}", "name_tr": annotations.get("summary_tr") or name, "kind": "alert",
-                "threshold": annotations.get("threshold_tr") or rule.get("query", ""),
-                "value": float(len(rule.get("alerts", []) or [])), "state": state, "series": _pts(series)}
+        return {
+            "id": f"alert:{name}",
+            "name_tr": annotations.get("summary_tr") or name,
+            "kind": "alert",
+            "threshold": annotations.get("threshold_tr") or rule.get("query", ""),
+            "value": float(len(rule.get("alerts", []) or [])),
+            "state": state,
+            "series": _pts(series),
+        }
 
-    out = list(await asyncio.gather(*[slo_monitor(s) for s in ctx.catalogue.slos],
-                                    *[alert_monitor(r) for r in rules]))
+    out = list(
+        await asyncio.gather(
+            *[slo_monitor(s) for s in ctx.catalogue.slos], *[alert_monitor(r) for r in rules]
+        )
+    )
     return out
 
 
@@ -292,8 +338,20 @@ async def slo(ctx: Context, range_name: str) -> dict:
     avail = next(s for s in cat.slos if s["id"] == "intake_on_time_availability")
     budget_window = f"{avail['window_days']}d"
     ratio_expr = f"({avail['good']}) / ({avail['total']})".replace("{window}", w.step_expr)
-    (value, burn_1h, burn_6h, series, rtf, rtf_series, lanes_now, lanes_series, fb, fb_series, fb_reason,
-     traces) = await asyncio.gather(
+    (
+        value,
+        burn_1h,
+        burn_6h,
+        series,
+        rtf,
+        rtf_series,
+        lanes_now,
+        lanes_series,
+        fb,
+        fb_series,
+        fb_reason,
+        traces,
+    ) = await asyncio.gather(
         _slo_values(ctx, avail, budget_window),
         _burn(ctx, avail, "1h"),
         _burn(ctx, avail, "6h"),
@@ -313,8 +371,10 @@ async def slo(ctx: Context, range_name: str) -> dict:
     forecast = []
     if len(pts) >= 3:
         horizon = [pts[-1][0] + i * w.step_s for i in range(1, 7)]
-        forecast = [{"t": iso(p["t"]), "value": p["value"], "lower": p["lower"], "upper": p["upper"]}
-                    for p in stats.linear_forecast([t for t, _ in pts], [v for _, v in pts], horizon)]
+        forecast = [
+            {"t": iso(p["t"]), "value": p["value"], "lower": p["lower"], "upper": p["upper"]}
+            for p in stats.linear_forecast([t for t, _ in pts], [v for _, v in pts], horizon)
+        ]
     lane_series = {s.labels.get("lane"): s for s in lanes_series}
     budget_ms = cat.targets["ranker_latency_budget_ms"]
     lanes = []
@@ -323,25 +383,52 @@ async def slo(ctx: Context, range_name: str) -> dict:
         if lane is None:
             continue
         ls = lane_series.get(lane)
-        lanes.append({"lane": lane, "p95_ms": None if s.value is None else s.value * 1000,
-                      "budget_ms": budget_ms if lane == "ranker" else None,
-                      "series": [{"t": iso(t), "value": v * 1000} for t, v in (ls.points if ls else [])]})
+        lanes.append(
+            {
+                "lane": lane,
+                "p95_ms": None if s.value is None else s.value * 1000,
+                "budget_ms": budget_ms if lane == "ranker" else None,
+                "series": [{"t": iso(t), "value": v * 1000} for t, v in (ls.points if ls else [])],
+            }
+        )
     rtf_hist = _hist(rtf)
     return {
         "range": w.name,
-        "availability": {"objective": objective, "value": value, "error_budget_left": budget_left,
-                         "burn_rate_1h": burn_1h, "burn_rate_6h": burn_6h, "series": _pts(series), "forecast": forecast},
-        "stt_rtf": {"p50": rtf_hist["p50"], "p95": rtf_hist["p95"], "target_max": cat.targets["stt_real_time_factor_max"],
-                    "series": _pts(rtf_series)},
+        "availability": {
+            "objective": objective,
+            "value": value,
+            "error_budget_left": budget_left,
+            "burn_rate_1h": burn_1h,
+            "burn_rate_6h": burn_6h,
+            "series": _pts(series),
+            "forecast": forecast,
+        },
+        "stt_rtf": {
+            "p50": rtf_hist["p50"],
+            "p95": rtf_hist["p95"],
+            "target_max": cat.targets["stt_real_time_factor_max"],
+            "series": _pts(rtf_series),
+        },
         "lanes": lanes,
-        "ranker_fallback": {"rate": _first(fb), "target_max": cat.targets["ranker_fallback_rate_max"],
-                            "series": _pts(fb_series),
-                            "by_reason": [{"reason": s.labels.get("reason", "unknown"), "count": s.value}
-                                          for s in fb_reason if s.value]},
-        "slow_traces": [{"trace_id": t.get("traceID"), "root": t.get("rootTraceName"),
-                         "service": t.get("rootServiceName"), "duration_ms": t.get("durationMs"),
-                         "start": iso(int(t["startTimeUnixNano"]) / 1e9) if t.get("startTimeUnixNano") else None}
-                        for t in traces if t.get("traceID")],
+        "ranker_fallback": {
+            "rate": _first(fb),
+            "target_max": cat.targets["ranker_fallback_rate_max"],
+            "series": _pts(fb_series),
+            "by_reason": [
+                {"reason": s.labels.get("reason", "unknown"), "count": s.value} for s in fb_reason if s.value
+            ],
+        },
+        "slow_traces": [
+            {
+                "trace_id": t.get("traceID"),
+                "root": t.get("rootTraceName"),
+                "service": t.get("rootServiceName"),
+                "duration_ms": t.get("durationMs"),
+                "start": iso(int(t["startTimeUnixNano"]) / 1e9) if t.get("startTimeUnixNano") else None,
+            }
+            for t in traces
+            if t.get("traceID")
+        ],
     }
 
 
@@ -378,15 +465,23 @@ async def funnel(ctx: Context, range_name: str) -> dict:
     for s in by_dept:
         if s.value is not None and s.labels.get("step") in FUNNEL_STEPS:
             depts[s.labels.get("department", "unknown")][s.labels["step"]] = s.value
-    rows = [{"department": d, "opened": v.get("link_opened"), "approved": v.get("approved"),
-             "completion_rate": stats.ratio(v.get("approved"), v.get("link_opened"))} for d, v in sorted(depts.items())]
+    rows = [
+        {
+            "department": d,
+            "opened": v.get("link_opened"),
+            "approved": v.get("approved"),
+            "completion_rate": stats.ratio(v.get("approved"), v.get("link_opened")),
+        }
+        for d, v in sorted(depts.items())
+    ]
     return {"range": w.name, "steps": steps, "by_department": rows}
 
 
 async def fatigue(ctx: Context, range_name: str, user_token: str) -> dict:
     w = ctx.window(range_name)
-    body = await ctx.api.get("/internal/ops/fatigue", params={"start": iso(w.start), "end": iso(w.end)},
-                             user_token=user_token)
+    body = await ctx.api.get(
+        "/internal/ops/fatigue", params={"start": iso(w.start), "end": iso(w.end)}, user_token=user_token
+    )
     body = body if isinstance(body, dict) else {}
     return {
         "range": w.name,
@@ -409,16 +504,23 @@ def _properties(build: Any) -> dict | None:
         p = results.get(pid)
         status = p.get("status") if p and p.get("status") in ("pass", "fail") else "unknown"
         props.append({"id": pid, "status": status, "run_url": p.get("run_url") if p else None})
-    return {"build_id": build.get("build_id"), "commit": build.get("commit"), "deployed_at": build.get("deployed_at"),
-            "properties": props}
+    return {
+        "build_id": build.get("build_id"),
+        "commit": build.get("commit"),
+        "deployed_at": build.get("deployed_at"),
+        "properties": props,
+    }
 
 
 async def safety(ctx: Context, range_name: str, user_token: str) -> dict:
     w = ctx.window(range_name)
     today = today_window(ctx.now(), ctx.settings.timezone)
     proj, coverage, build = await asyncio.gather(
-        ctx.api.get("/internal/ops/safety", params={"start": iso(w.start), "end": iso(w.end),
-                                                    "today_start": iso(today.start)}, user_token=user_token),
+        ctx.api.get(
+            "/internal/ops/safety",
+            params={"start": iso(w.start), "end": iso(w.end), "today_start": iso(today.start)},
+            user_token=user_token,
+        ),
         ctx.prom.query(ctx.catalogue.expr("red_flag_coverage_by_department")),
         fetch_build_info(ctx.http, ctx.settings.build_info_url),
     )
@@ -430,8 +532,11 @@ async def safety(ctx: Context, range_name: str, user_token: str) -> dict:
         "red_events_today": sanitize_record(proj.get("red_events_today", [])),
         "under_triage": sanitize_record(proj.get("under_triage", [])),
         "agreement": sanitize_record(proj.get("agreement", [])),
-        "red_flag_coverage": {"by_department": cov, "gate_passed": gate,
-                              "target": ctx.catalogue.targets["red_flag_coverage"]},
+        "red_flag_coverage": {
+            "by_department": cov,
+            "gate_passed": gate,
+            "target": ctx.catalogue.targets["red_flag_coverage"],
+        },
         "build": _properties(build),
     }
 
@@ -439,7 +544,9 @@ async def safety(ctx: Context, range_name: str, user_token: str) -> dict:
 # --- MEDLOG -----------------------------------------------------------------------------------------------
 
 
-async def medlog(ctx: Context, range_name: str, lane: str | None, run_id: str | None, user_token: str) -> dict:
+async def medlog(
+    ctx: Context, range_name: str, lane: str | None, run_id: str | None, user_token: str
+) -> dict:
     w = ctx.window(range_name)
     tasks = [
         ctx.prom.query(ctx.catalogue.expr("medlog_by_lane", range=w.range_expr), w.end),
@@ -455,22 +562,35 @@ async def medlog(ctx: Context, range_name: str, lane: str | None, run_id: str | 
         ln = s.labels.get("lane", "unknown")
         if lane and ln != lane or not s.value:
             continue
-        row = lanes.setdefault(ln, {"lane": ln, "calls": 0.0, "schema_valid": 0.0, "outcomes": defaultdict(float)})
+        row = lanes.setdefault(
+            ln, {"lane": ln, "calls": 0.0, "schema_valid": 0.0, "outcomes": defaultdict(float)}
+        )
         row["calls"] += s.value
         if s.labels.get("schema_valid") == "true":
             row["schema_valid"] += s.value
         row["outcomes"][s.labels.get("outcome", "unknown")] += s.value
-    lane_rows = [{"lane": r["lane"], "calls": r["calls"], "schema_valid_rate": stats.ratio(r["schema_valid"], r["calls"]),
-                  "outcomes": [{"outcome": k, "count": v} for k, v in sorted(r["outcomes"].items())]}
-                 for r in sorted(lanes.values(), key=lambda r: r["lane"])]
+    lane_rows = [
+        {
+            "lane": r["lane"],
+            "calls": r["calls"],
+            "schema_valid_rate": stats.ratio(r["schema_valid"], r["calls"]),
+            "outcomes": [{"outcome": k, "count": v} for k, v in sorted(r["outcomes"].items())],
+        }
+        for r in sorted(lanes.values(), key=lambda r: r["lane"])
+    ]
 
     def rates(samples: list[Sample], key: str) -> dict:
         counts = {s.labels.get(key, "unknown"): s.value or 0.0 for s in samples}
         total = sum(counts.values())
         return {"total": total, "rates": {k: stats.ratio(v, total) for k, v in sorted(counts.items())}}
 
-    return {"range": w.name, "lanes": lane_rows, "patient_confirmations": rates(confirm, "decision"),
-            "clinician_reviews": rates(review, "action"), "record": record}
+    return {
+        "range": w.name,
+        "lanes": lane_rows,
+        "patient_confirmations": rates(confirm, "decision"),
+        "clinician_reviews": rates(review, "action"),
+        "record": record,
+    }
 
 
 # --- packs / voice / models / gpu / access ----------------------------------------------------------------
@@ -519,13 +639,18 @@ async def models(ctx: Context, user_token: str) -> list[dict]:
         if not isinstance(entry, dict) or entry.get("lane") not in LANES:
             continue
         lane = entry["lane"]
-        rows.append({
-            "lane": lane,
-            "provider": entry.get("provider"), "endpoint": entry.get("endpoint"), "model": entry.get("model"),
-            "timeout_ms": entry.get("timeout_ms"), "enabled": entry.get("enabled"),
-            "success_ratio": ok_by.get(lane),
-            "p95_ms": None if p95_by.get(lane) is None else p95_by[lane] * 1000,
-        })
+        rows.append(
+            {
+                "lane": lane,
+                "provider": entry.get("provider"),
+                "endpoint": entry.get("endpoint"),
+                "model": entry.get("model"),
+                "timeout_ms": entry.get("timeout_ms"),
+                "enabled": entry.get("enabled"),
+                "success_ratio": ok_by.get(lane),
+                "p95_ms": None if p95_by.get(lane) is None else p95_by[lane] * 1000,
+            }
+        )
     return rows
 
 
@@ -543,15 +668,21 @@ async def gpu(ctx: Context) -> dict:
     cents = status.get("hourly_cents")
     cost = None if hours is None or not isinstance(cents, (int, float)) else hours * cents / 100
     keys = ("state", "since", "instance_type", "region", "hourly_cents", "last_used_at", "idle_terminate_at")
-    return {"status": {k: status.get(k) for k in keys} if status else None,
-            "today_hours": hours, "today_cost_usd": cost, "degraded_today": _first(degraded)}
+    return {
+        "status": {k: status.get(k) for k in keys} if status else None,
+        "today_hours": hours,
+        "today_cost_usd": cost,
+        "degraded_today": _first(degraded),
+    }
 
 
 async def access(ctx: Context, user_token: str) -> dict:
     body = await ctx.api.get("/internal/ops/access", user_token=user_token)
     body = body if isinstance(body, dict) else {}
-    return {"realms": [r for r in body.get("realms", []) if isinstance(r, dict)],
-            "inactivity_days": body.get("inactivity_days")}
+    return {
+        "realms": [r for r in body.get("realms", []) if isinstance(r, dict)],
+        "inactivity_days": body.get("inactivity_days"),
+    }
 
 
 async def pending_actions(ctx: Context, user_token: str) -> list[dict]:

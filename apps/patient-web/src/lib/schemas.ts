@@ -181,6 +181,7 @@ export const BoothContext = z.object({
 });
 export type BoothContext = z.infer<typeof BoothContext>;
 
-export type ConsentScope = "care" | "voice_recording" | "research";
+export const CONSENT_SCOPES = ["health_data_processing", "ai_processing_cross_border", "voice_recording", "research"] as const;
+export type ConsentScope = (typeof CONSENT_SCOPES)[number];
 export type Attestation = "read_aloud" | "content_correct" | "kvkk_ack";
 export type YesNoValue = "yes" | "no" | "unknown" | "not_understood";

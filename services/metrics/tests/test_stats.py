@@ -33,7 +33,9 @@ def test_anomaly_band_uses_same_hour_of_week_history():
 
 def test_anomaly_band_without_history_marks_no_band():
     points = stats.anomaly_band({100: 5.0}, [100], weeks=8, k=3.0)
-    assert points == [{"t": 100, "value": 5.0, "expected": None, "lower": None, "upper": None, "outlier": False}]
+    assert points == [
+        {"t": 100, "value": 5.0, "expected": None, "lower": None, "upper": None, "outlier": False}
+    ]
 
 
 def test_anomaly_band_missing_value_is_none():

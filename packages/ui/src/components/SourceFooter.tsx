@@ -28,7 +28,7 @@ export function SourceFooter({ source, updatedAt, now, staleAfterMs, className }
       </span>
       <span className={cx(stale && "ov-source__stale")}>
         <span className="ov-source__k">Son güncelleme:</span>{" "}
-        <time dateTime={updated.toISOString()} title={fmtDateTime(updated)}>
+        <time dateTime={updated.toISOString()} title={fmtDateTime(updated)} suppressHydrationWarning>
           {fmtRelativeAge(updated, ref)}
         </time>
         {stale ? " (güncel değil)" : null}
