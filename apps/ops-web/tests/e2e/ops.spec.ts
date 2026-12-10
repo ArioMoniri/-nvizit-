@@ -59,7 +59,8 @@ test("login without a security key is refused", async ({ page }) => {
   await page.goto("/giris");
   await page.getByRole("link", { name: "Güvenlik anahtarıyla giriş yap" }).click();
   await expect(page).toHaveURL(/neden=anahtar/);
-  await expect(page.getByRole("alert")).toContainText("WebAuthn");
+  // Next.js mounts an empty role=alert route announcer; match only the page's own alert.
+  await expect(page.getByRole("alert").filter({ hasText: "WebAuthn" })).toBeVisible();
   const cookies = await page.context().cookies();
   expect(cookies.find((c) => c.name === "__Host-ops_session")).toBeUndefined();
 });
