@@ -51,7 +51,7 @@ report() {
   [[ -d $SRC/.git ]] && sha=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)
   if [[ -d $SRC ]] && command -v docker > /dev/null; then
     health=$(cd "$SRC" && "${COMPOSE[@]}" ps -a --format json 2>/dev/null \
-      | jq -sc 'map({(.Service): (if .Health != "" then .Health else .State end)}) | add // {}' || echo '{}')
+      | jq -sc 'map({(.Service): (if .Health != "" then .Health elif .State == "exited" and .ExitCode == 0 then "completed" else .State end)}) | add // {}' || echo '{}')
   fi
   iid=$(imds meta-data/instance-id || echo unknown)
   region=$(imds meta-data/placement/region || echo eu-central-1)
@@ -69,9 +69,10 @@ report() {
       "s3://$ONVIZIT_STATUS_BUCKET/onvizit/pod-status.json" \
       || log "report: s3 upload not permitted or failed (status kept in $STATE/pod-status.json)"
     aws ec2 create-tags --region "$region" --resources "$iid" \
-      --tags "Key=onvizit:tunnel,Value=${tunnel:-none}" "Key=onvizit:status,Value=$status" "Key=onvizit:git_sha,Value=${sha:-none}" \
-             "Key=onvizit:unhealthy,Value=$(jq -r '[to_entries[] | select(.value != "healthy" and .value != "running") | .key] | join(" ") | .[0:250]' <<< "$health")" \
+      --tags "Key=onvizit:tunnel,Value=${tunnel:-none}" "Key=onvizit:status,Value=$status" "Key=onvizit:git_sha,Value=${sha:-none}" "Key=onvizit:ref,Value=$ONVIZIT_REF" \
+             "Key=onvizit:unhealthy,Value=$(jq -r '[to_entries[] | select(.value != "healthy" and .value != "running" and .value != "completed") | .key] | join(" ") | .[0:250]' <<< "$health")" \
       || log "report: ec2:CreateTags not permitted or failed"
+    [[ $status == healthy ]] && { aws ec2 create-tags --region "$region" --resources "$iid" --tags Key=onvizit:error,Value=none > /dev/null 2>&1 || true; }
   fi
 }
 
