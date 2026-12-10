@@ -285,10 +285,10 @@ async def test_token_validation_paths():
     issuer = IssuerDouble()
     async with network(issuer, InferenceDouble()) as http:
         v = TokenValidator({"ops": f"{ISSUER_BASE}/ops"}, http)
-        p = await v.validate(issuer.token("ops", "u1", ["ops_admin"], cred_id="k1"), "ops")
-        assert p.sub == "u1" and "ops_admin" in p.roles and p.credential_id == "k1"
+        p = await v.validate(issuer.token("ops", "u1", ["platform_operator"], cred_id="k1"), "ops")
+        assert p.sub == "u1" and "platform_operator" in p.roles and p.credential_id == "k1"
         assert p.assertion()["amr"] == ["pwd", "otp"]
-        await v.validate(issuer.token("ops", "u1", ["ops_admin"]), "ops")
+        await v.validate(issuer.token("ops", "u1", ["platform_operator"]), "ops")
         assert issuer.jwks_hits == 1
         cases = [
             (issuer.token("ops", "u", [], exp_in=-120), "ops"),
@@ -402,9 +402,9 @@ def test_iso_format():
 async def test_keycloak_resolver_edges():
     from onvizit_api.keycloak_admin import CredentialLookupError, KeycloakCredentialResolver, split_issuer
 
-    assert split_issuer("https://kc/realms/ops/") == ("https://kc", "ops")
+    assert split_issuer("https://kc.test/realms/ops/") == ("https://kc.test", "ops")
     with pytest.raises(ValueError):
-        split_issuer("https://kc/ops")
+        split_issuer("https://kc.test/ops")
     issuer = IssuerDouble()
     async with network(issuer, InferenceDouble()) as http:
         r = KeycloakCredentialResolver(f"{ISSUER_BASE}/ops", "", "", http)
@@ -436,7 +436,7 @@ async def test_keycloak_resolver_edges():
         return httpx.Response(401)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(odd)) as http:
-        r = KeycloakCredentialResolver("https://kc/realms/ops", "c", "s", http)
+        r = KeycloakCredentialResolver("https://kc.test/realms/ops", "c", "s", http)
         assert await r.resolve("u", None) is None
         with pytest.raises(CredentialLookupError):
             await r.resolve("u", "sid")
@@ -446,4 +446,4 @@ async def test_keycloak_resolver_edges():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(down)) as http:
         with pytest.raises(CredentialLookupError):
-            await KeycloakCredentialResolver("https://kc/realms/ops", "c", "s", http).resolve("u", "x")
+            await KeycloakCredentialResolver("https://kc.test/realms/ops", "c", "s", http).resolve("u", "x")

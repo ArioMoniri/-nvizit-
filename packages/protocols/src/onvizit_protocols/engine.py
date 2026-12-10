@@ -149,7 +149,7 @@ class SessionEngine:
     @staticmethod
     def _value_ok(pack: CompiledPack, item_id: str, value: Any) -> bool:
         item = pack.items.get(item_id)
-        if item is None:
+        if item is None or value == "not_understood":
             return False
         if value == "unknown":
             return item.allow_unknown

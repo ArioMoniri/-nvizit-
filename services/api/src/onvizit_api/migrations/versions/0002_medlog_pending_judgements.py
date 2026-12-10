@@ -1,4 +1,6 @@
-"""Judgements (contradicted | partial) waiting for a remote MEDLOG run's validated stage.
+"""MEDLOG pending judgements; pack promotion canary percent.
+
+Judgements (contradicted | partial) waiting for a remote MEDLOG run's validated stage.
 
 The inference service writes requested/responded/validated for its own runs after it has answered,
 so a judgement the API makes in the same request can arrive first. It waits here and is written to
@@ -30,7 +32,10 @@ def upgrade() -> None:
         )
         """
     )
+    # pack_promotions records pack ids (department@version) promoted with a canary share.
+    op.execute("ALTER TABLE pack_promotions ADD COLUMN canary_percent integer")
 
 
 def downgrade() -> None:
+    op.execute("ALTER TABLE pack_promotions DROP COLUMN canary_percent")
     op.execute("DROP TABLE medlog_pending_judgements")

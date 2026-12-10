@@ -2,7 +2,23 @@
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
+
+# Cross-service session SLIs (names, labels and buckets as in /metrics_catalog.yaml).
+SESSION_BUCKETS = (60, 120, 180, 240, 300, 420, 600, 900, 1200)
+SESSIONS_STARTED_TOTAL = Counter(
+    "onvizit_sessions_started", "Patient sessions started by staff on P1.", ["department", "mode"]
+)
+SESSIONS_COMPLETED_TOTAL = Counter(
+    "onvizit_sessions_completed", "Sessions that reached a terminal state.", ["department", "outcome"]
+)
+SESSION_DURATION = Histogram(
+    "onvizit_session_duration_seconds",
+    "Wall time from consent to terminal state.",
+    ["department", "outcome", "mode"],
+    buckets=SESSION_BUCKETS,
+)
+SESSIONS_ACTIVE = Gauge("onvizit_sessions_active", "Sessions currently open.")
 
 EVENTS_APPENDED = Counter("onvizit_api_events_appended", "Session events appended", ["type"])
 SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions started")

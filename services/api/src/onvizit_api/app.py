@@ -136,7 +136,7 @@ def create_app(
     app.state.services = services
     install_exception_handlers(app)
 
-    install_http_metrics(app)
+    install_http_metrics(app, version=__version__, git_sha=settings.commit)
 
     app.include_router(
         health_router(

@@ -97,6 +97,7 @@ class IssuerDouble:
         amr: list[str] | None = None,
         acr: str | None = None,
         sid: str | None = None,
+        aud: str | list[str] | None = None,
         exp_in: int = 300,
         issuer: str | None = None,
         kid: str | None = None,
@@ -104,6 +105,7 @@ class IssuerDouble:
         now = int(time.time())
         claims: dict[str, Any] = {
             "iss": issuer or f"{ISSUER_BASE}/{realm}",
+            "aud": aud if aud is not None else ["onvizit-api", "account"],
             "sub": sub,
             "iat": now,
             "exp": now + exp_in,

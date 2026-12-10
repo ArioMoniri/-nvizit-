@@ -50,7 +50,7 @@ async def principal(request: Request, realm: str, *roles: str, header: str = "au
 async def staff_principal(request: Request, *roles: str) -> Principal:
     """Booth staff: ``X-Staff-Authorization`` (sent by the booth BFF) or, failing that, ``Authorization``."""
     header = STAFF_HEADER if request.headers.get(STAFF_HEADER) else "authorization"
-    return await principal(request, "booth", *roles, header=header)
+    return await principal(request, "staff", *roles, header=header)
 
 
 async def strong_ops_principal(request: Request, *roles: str) -> Principal:
@@ -79,7 +79,7 @@ async def strong_ops_principal(request: Request, *roles: str) -> Principal:
 
 def require_internal(request: Request) -> None:
     expected = services(request).settings.internal_token
-    given = request.headers.get("x-internal-token", "")
+    given = request.headers.get("x-onvizit-internal-token") or request.headers.get("x-internal-token", "")
     if not given:
         scheme, _, value = request.headers.get("authorization", "").partition(" ")
         given = value.strip() if scheme.lower() == "bearer" else ""

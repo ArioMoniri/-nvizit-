@@ -39,7 +39,7 @@ async def test_start_requires_staff_role(client, issuer):
         json={"first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"},
     )
     assert r.status_code == 401
-    bad = {"Authorization": f"Bearer {issuer.token('booth', 'x', ['other'])}"}
+    bad = {"Authorization": f"Bearer {issuer.token('staff', 'x', ['other'])}"}
     r = await client.post(
         "/api/v1/booth/sessions",
         json={"first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"},
@@ -56,7 +56,7 @@ async def test_happy_path_to_signature_and_verification(client, staff_headers, i
     assert state["progress"]["fraction"] == 1.0
     r = await client.get(
         f"/api/v1/signed-documents/{signed['signed_document_id']}/verify",
-        headers=ops_headers(issuer, "ops-1", ["ops_viewer"]),
+        headers=ops_headers(issuer, "ops-1", ["auditor"]),
     )
     assert r.status_code == 200 and r.json()["valid"] is True
     assert "/internal/rank" in inference.paths() and "/internal/summarise" in inference.paths()

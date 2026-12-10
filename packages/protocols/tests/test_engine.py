@@ -487,3 +487,12 @@ def test_unknown_items_in_events_are_rejected(engine: SessionEngine) -> None:
         "invalid_value",
     ]
     assert s.questions_answered == 1
+
+
+def test_not_understood_is_never_stored_as_a_value(engine: SessionEngine) -> None:
+    log = Log().start()
+    log.add("summary_edited", item_id="chief_complaint", value="not_understood")
+    log.answer("chief_complaint", "not_understood")
+    s = engine.replay(log.events)
+    assert "chief_complaint" not in s.answers
+    assert s.rejected_events[0]["reason"] == "invalid_value"

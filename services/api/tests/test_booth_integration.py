@@ -30,7 +30,7 @@ async def test_departments_listing(client):
 
 
 async def test_start_accepts_x_staff_authorization(client, issuer):
-    token = issuer.token("booth", "staff-9", ["booth_staff"])
+    token = issuer.token("staff", "staff-9", ["booth_staff"])
     r = await client.post(
         "/api/v1/booth/sessions",
         headers={"X-Staff-Authorization": f"Bearer {token}"},
@@ -43,7 +43,7 @@ async def test_red_acknowledgement(client, staff_headers, issuer, raw_dsn):
     import asyncpg
 
     sid, state = await to_questions(client, staff_headers, scopes=[HEALTH_DATA])
-    staff = {"X-Staff-Authorization": f"Bearer {issuer.token('booth', 'nurse-1', ['booth_staff'])}"}
+    staff = {"X-Staff-Authorization": f"Bearer {issuer.token('staff', 'nurse-1', ['booth_staff'])}"}
     r = await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff)
     assert r.status_code == 409
     for n, item in enumerate(["cp_present", "cp_rest"]):
@@ -53,8 +53,9 @@ async def test_red_acknowledgement(client, staff_headers, issuer, raw_dsn):
                 json={"item_id": item, "value": "yes", "mode": "typed", "client_ts": f"r{n}"},
             )
         ).json()
+    assert state["screen"] == "red"
     assert (await client.post(f"/api/v1/sessions/{sid}/red/acknowledge")).status_code == 401
-    patient_token = {"X-Staff-Authorization": f"Bearer {issuer.token('booth', 'x', ['kiosk'])}"}
+    patient_token = {"X-Staff-Authorization": f"Bearer {issuer.token('staff', 'x', ['kiosk'])}"}
     assert (
         await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=patient_token)
     ).status_code == 403
@@ -163,7 +164,7 @@ def _cookie(tc: TestClient) -> dict[str, str]:
 def _sync_session(tc: TestClient, issuer, scopes: list[str]) -> str:
     r = tc.post(
         "/api/v1/booth/sessions",
-        headers={"Authorization": f"Bearer {issuer.token('booth', 's', ['booth_staff'])}"},
+        headers={"Authorization": f"Bearer {issuer.token('staff', 's', ['booth_staff'])}"},
         json={"first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"},
     )
     sid = r.json()["session_id"]

@@ -17,6 +17,7 @@ class StartSession(Strict):
     protocol_no: str = Field(min_length=1, max_length=64)
     language: Literal["tr"] = "tr"
     booked_department: str | None = Field(default=None, max_length=64)
+    mode: Literal["voice", "typed"] = "typed"
 
 
 class Department(BaseModel):
@@ -156,8 +157,22 @@ class ModelPut(Strict):
     enabled: bool
 
 
-class PackPromoteBody(Strict):
-    pack_hash: str = Field(min_length=1, max_length=128)
+class PackPromotePayload(Strict):
+    canary_percent: int = Field(ge=0, le=100)
+
+
+class ActionBody(Strict):
+    """Four-eyes request from services/metrics: pack.promote (target department@version) or
+    model.update (target lane)."""
+
+    kind: Literal["pack.promote", "model.update"]
+    target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@\-]+$")
+    payload: dict[str, Any]
+
+
+class AuditBody(Strict):
+    action: str = Field(pattern=r"^[a-z_]{1,32}\.[a-z_]{1,32}$")
+    target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@:\-]+$")
 
 
 class MedlogBody(Strict):

@@ -10,3 +10,5 @@ metrics:
     type: histogram
   - name: onvizit_http_requests_in_flight
     type: gauge
+  - name: onvizit_build_info
+    type: gauge

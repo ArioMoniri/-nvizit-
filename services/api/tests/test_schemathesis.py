@@ -36,7 +36,7 @@ schema = schemathesis.pytest.from_fixture("api_schema")
 def test_no_server_errors(case):
     headers = {
         "X-Internal-Token": INTERNAL_TOKEN,
-        "Authorization": f"Bearer {ISSUER.token('booth', 'staff', ['booth_staff'])}",
+        "Authorization": f"Bearer {ISSUER.token('staff', 'staff', ['booth_staff'])}",
     }
     if case.path.startswith(
         (

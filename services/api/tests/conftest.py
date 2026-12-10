@@ -92,6 +92,7 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         inference_token="inf",
         oidc_booth_issuer=f"{ISSUER_BASE}/booth",
         oidc_ops_issuer=f"{ISSUER_BASE}/ops",
+        oidc_staff_issuer=f"{ISSUER_BASE}/staff",
         keycloak_admin_client_id="onvizit-api-admin",
         keycloak_admin_client_secret="kc-secret",  # noqa: S106
     )
@@ -165,7 +166,7 @@ async def client(app) -> AsyncIterator[httpx.AsyncClient]:
 
 @pytest.fixture
 def staff_headers(issuer: IssuerDouble) -> dict[str, str]:
-    return {"Authorization": f"Bearer {issuer.token('booth', 'staff-1', ['booth_staff'])}"}
+    return {"Authorization": f"Bearer {issuer.token('staff', 'staff-1', ['booth_staff'])}"}
 
 
 def ops_headers(

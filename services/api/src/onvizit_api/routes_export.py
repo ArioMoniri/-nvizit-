@@ -32,7 +32,7 @@ BREAK_GLASS_REASONS = frozenset({"emergency_care", "patient_safety", "legal_requ
 
 @router.get("/sessions/{session_id}/export/fhir")
 async def export_fhir(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    who = await principal(request, "ops", INTEGRATION_ROLE, "ops_admin", BREAK_GLASS_ROLE)
+    who = await principal(request, "ops", INTEGRATION_ROLE, "platform_operator", BREAK_GLASS_ROLE)
     svc = services(request)
     booth = BoothService(svc)
     reason = request.headers.get("x-break-glass-reason")
@@ -111,7 +111,7 @@ async def export_fhir(session_id: uuid.UUID, request: Request) -> dict[str, Any]
 
 @router.get("/signed-documents/{document_id}/verify")
 async def verify_signed_document(document_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    who = await principal(request, "ops", INTEGRATION_ROLE, "ops_admin", "ops_viewer")
+    who = await principal(request, "ops", INTEGRATION_ROLE, "platform_operator", "auditor")
     svc = services(request)
     async with tx(request) as db:
         signed = await db.get(SignedDocument, document_id)

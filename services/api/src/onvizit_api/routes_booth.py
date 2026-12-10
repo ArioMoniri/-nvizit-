@@ -84,6 +84,7 @@ async def start_session(body: StartSession, request: Request, response: Response
             body.protocol_no,
             body.language,
             body.booked_department,
+            body.mode,
         )
         token = await issue_cookie(db, sid)
     set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
@@ -106,7 +107,7 @@ async def resume_session(session_id: uuid.UUID, request: Request, response: Resp
             db,
             audit.DATA_ACCESS,
             actor_sub=staff.sub,
-            actor_realm="booth",
+            actor_realm="staff",
             action="session.resumed",
             target_type="session",
             target_id=str(session_id),

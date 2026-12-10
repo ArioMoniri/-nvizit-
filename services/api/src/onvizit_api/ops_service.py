@@ -13,10 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from onvizit_api import audit, medlog
 from onvizit_api.auth import Principal
 from onvizit_api.canonical import iso, utcnow
+from onvizit_api.engine_adapter import departments_list, get
 from onvizit_api.ids import uuid7
 from onvizit_api.metrics import PENDING_ACTIONS
 from onvizit_api.models import (
     AuditRecord,
+    Event,
     ExportGrant,
     MedlogRecord,
     ModelRegistryEntry,
@@ -32,7 +34,7 @@ RANGES = {
     "month": timedelta(days=30),
     "6m": timedelta(days=182),
 }
-ACTION_KINDS = ("model.put", "pack.promote", "export.fhir")
+ACTION_KINDS = ("model.update", "pack.promote", "export.fhir")
 
 
 def since(range_: str) -> datetime:
@@ -270,6 +272,10 @@ async def approve_action(
             target_id=str(action.id),
         )
         return action_dict(action) | {"error": "expired"}
+    if not action.kind.startswith("pack.") and "platform_operator" not in approver.roles:
+        raise SafeError(
+            "forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403
+        )
     if approver.sub == action.requested_by.get("sub"):
         PENDING_ACTIONS.labels(kind=action.kind, outcome="rejected_same_user").inc()
         raise SafeError("four_eyes_same_user", "Onay farklı bir kullanıcıdan gelmelidir.", status_code=403)
@@ -308,7 +314,7 @@ async def approve_action(
 
 async def _execute(db: AsyncSession, action: PendingAction, now: datetime, grant_minutes: int) -> None:
     p = action.payload
-    if action.kind == "model.put":
+    if action.kind == "model.update":
         existing = await db.get(ModelRegistryEntry, action.target)
         values = {k: p[k] for k in ("provider", "endpoint", "model", "timeout_ms", "enabled")}
         if existing is None:
@@ -325,7 +331,11 @@ async def _execute(db: AsyncSession, action: PendingAction, now: datetime, grant
     elif action.kind == "pack.promote":
         db.add(
             PackPromotion(
-                department=action.target, pack_hash=p["pack_hash"], action_id=action.id, promoted_at=now
+                department=action.target.partition("@")[0],
+                pack_hash=action.target,
+                canary_percent=int(p["canary_percent"]),
+                action_id=action.id,
+                promoted_at=now,
             )
         )
     else:
@@ -368,3 +378,266 @@ async def packs(db: AsyncSession) -> list[dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+# ---------------------------------------------------------------- services/metrics contract
+# Shapes consumed by services/metrics (src/onvizit_metrics/views.py). Ids and codes only, no PHI.
+
+FINISHED_EARLY_BUCKETS = ((1, 5, "1-5"), (6, 10, "6-10"), (11, 15, "11-15"), (16, 10_000, "16+"))
+
+
+def _rate(count: int, total: int) -> float | None:
+    return round(count / total, 4) if total else None
+
+
+async def _projections(db: AsyncSession, start: datetime, end: datetime) -> list[SessionProjection]:
+    return list(
+        (
+            await db.execute(
+                select(SessionProjection).where(
+                    SessionProjection.started_at >= start, SessionProjection.started_at < end
+                )
+            )
+        ).scalars()
+    )
+
+
+def _stopped_without_signing(p: SessionProjection) -> bool:
+    return p.signed_at is None and (p.finish_early or p.closed_at is not None)
+
+
+def _answers_per_minute(rows: list[SessionProjection]) -> dict[str, float]:
+    totals: dict[str, list[float]] = {}
+    for p in rows:
+        if p.signed_at is None or not p.department:
+            continue
+        minutes = (p.signed_at - p.started_at).total_seconds() / 60
+        if minutes > 0:
+            acc = totals.setdefault(p.department, [0.0, 0.0])
+            acc[0] += p.answered
+            acc[1] += minutes
+    return {d: round(a / m, 3) for d, (a, m) in totals.items() if m}
+
+
+async def fatigue_view(db: AsyncSession, start: datetime, end: datetime) -> dict[str, Any]:
+    """per_turn.fatigue_mean = share of sessions reaching turn t that stopped there without signing."""
+    rows = await _projections(db, start, end)
+    total = len(rows)
+    early = [p for p in rows if p.finish_early]
+    per_turn = []
+    for turn in range(1, max((p.answered for p in rows), default=0) + 1):
+        reached = [p for p in rows if p.answered >= turn]
+        stopped = sum(1 for p in reached if p.answered == turn and _stopped_without_signing(p))
+        per_turn.append({"turn": turn, "fatigue_mean": _rate(stopped, len(reached)), "n": len(reached)})
+    where: list[dict[str, Any]] = []
+    for dimension, key_of in (
+        ("department", lambda p: p.department or "none"),
+        ("triage", lambda p: p.triage_level or "none"),
+    ):
+        groups: dict[str, list[SessionProjection]] = {}
+        for p in rows:
+            groups.setdefault(key_of(p), []).append(p)
+        for key, members in sorted(groups.items()):
+            count = sum(1 for p in members if p.finish_early)
+            if count:
+                where.append(
+                    {"dimension": dimension, "key": key, "count": count, "rate": _rate(count, len(members))}
+                )
+    for low, high, label in FINISHED_EARLY_BUCKETS:
+        members = [p for p in rows if low <= p.answered <= high]
+        count = sum(1 for p in members if p.finish_early)
+        if count:
+            where.append(
+                {
+                    "dimension": "previous_questions",
+                    "key": label,
+                    "count": count,
+                    "rate": _rate(count, len(members)),
+                }
+            )
+    usual = _answers_per_minute(await _projections(db, start - timedelta(days=30), start))
+    value = [
+        {"dimension": "department", "key": d, "value": v, "usual": usual.get(d)}
+        for d, v in sorted(_answers_per_minute(rows).items())
+    ]
+    return {
+        "per_turn": per_turn,
+        "finish_early": {"rate": _rate(len(early), total), "count": len(early), "sessions": total},
+        "where": where,
+        "value_per_minute": value,
+    }
+
+
+async def safety_view(
+    db: AsyncSession, start: datetime, end: datetime, today_start: datetime
+) -> dict[str, Any]:
+    """RED events since ``today_start`` from rules-triage MEDLOG records. EK-4 grades are not captured
+    by the booth, so ``under_triage`` and ``agreement`` stay empty until a HIS feed provides them."""
+    red_rows = (
+        await db.execute(
+            select(MedlogRecord)
+            .where(
+                MedlogRecord.lane == "triage",
+                MedlogRecord.stage == "validated",
+                MedlogRecord.output_ref.like("RED|%"),
+                MedlogRecord.created_at >= today_start,
+                MedlogRecord.created_at < end,
+            )
+            .order_by(MedlogRecord.created_at)
+        )
+    ).scalars()
+    events = []
+    seen: set[uuid.UUID] = set()
+    for r in red_rows:
+        if r.session_id is None or r.session_id in seen:
+            continue
+        seen.add(r.session_id)
+        proj = await db.get(SessionProjection, r.session_id)
+        ack = (
+            await db.execute(
+                select(Event.at)
+                .where(Event.session_id == r.session_id, Event.type == "red_acknowledged")
+                .order_by(Event.seq)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        rules = (r.output_ref or "").split("|", 1)[1].split(",")
+        events.append(
+            {
+                "session_id": str(r.session_id),
+                "at": iso(r.created_at),
+                "department": proj.department if proj else None,
+                "rule_id": rules[0] or None,
+                "time_to_staff_alert_ms": int((ack - r.created_at).total_seconds() * 1000) if ack else None,
+            }
+        )
+    return {"red_events_today": events, "under_triage": [], "agreement": []}
+
+
+def _medlog_outcome(stages: dict[str, MedlogRecord]) -> str:
+    if "contradicted" in stages:
+        return "contradicted"
+    if "partial" in stages:
+        return "partial"
+    validated = stages.get("validated")
+    if validated is not None:
+        return "ok" if validated.schema_valid else "invalid"
+    return "responded" if "responded" in stages else "failed"
+
+
+async def medlog_record(db: AsyncSession, run_id: uuid.UUID) -> dict[str, Any] | None:
+    rows = list(
+        (
+            await db.execute(
+                select(MedlogRecord).where(MedlogRecord.run_id == run_id).order_by(MedlogRecord.id)
+            )
+        ).scalars()
+    )
+    if not rows:
+        return None
+    stages = {r.stage: r for r in rows}
+    first, last = rows[0], rows[-1]
+    validated = stages.get("validated") or stages.get("responded")
+    return {
+        "run_id": str(run_id),
+        "lane": first.lane,
+        "session_id": str(first.session_id) if first.session_id else None,
+        "model_id": first.model_id,
+        "model_version": first.model_version,
+        "schema_valid": validated.schema_valid if validated else None,
+        "outcome": _medlog_outcome(stages),
+        "latency_ms": validated.latency_ms if validated else None,
+        "stages": [r.stage for r in rows],
+        "input_ref": first.input_ref,
+        "output_ref": validated.output_ref if validated else None,
+        "hash": last.hash,
+        "created_at": iso(first.created_at),
+    }
+
+
+def _pack_id(department: str, version: str) -> str:
+    return f"{department}@{version}"
+
+
+async def packs_view(db: AsyncSession, registry: Any) -> list[dict[str, Any]]:
+    """Loaded (active) packs plus four-eyes promotions recorded for other versions."""
+    promotions = list((await db.execute(select(PackPromotion).order_by(PackPromotion.id))).scalars())
+    out: list[dict[str, Any]] = []
+    active_ids = set()
+    for dept in departments_list(registry):
+        code = dept["code"]
+        pack = registry.pack(code) if callable(getattr(registry, "pack", None)) else None
+        version = str(get(pack, "version") or "unknown")
+        pid = _pack_id(code, version)
+        active_ids.add(pid)
+        out.append(
+            {
+                "pack_id": pid,
+                "department": code,
+                "version": version,
+                "hash": registry.pack_hash(code),
+                "signer": get(pack, "signer"),
+                "canary_percent": 100,
+                "state": "active",
+                "pipeline": [],
+            }
+        )
+    for promo in promotions:
+        if promo.pack_hash in active_ids:
+            continue
+        dept, _, version = promo.pack_hash.partition("@")
+        out.append(
+            {
+                "pack_id": promo.pack_hash,
+                "department": dept,
+                "version": version or None,
+                "hash": None,
+                "signer": None,
+                "canary_percent": promo.canary_percent,
+                "state": "canary" if (promo.canary_percent or 0) < 100 else "promoted",
+                "pipeline": [{"stage": "canary", "status": "done", "at": iso(promo.promoted_at)}],
+            }
+        )
+    return out
+
+
+async def pack_diff(registry: Any, pack_id: str) -> dict[str, Any] | None:
+    """Only the loaded pack is available to the API, so a diff exists only against itself."""
+    for dept in departments_list(registry):
+        pack = registry.pack(dept["code"]) if callable(getattr(registry, "pack", None)) else None
+        version = str(get(pack, "version") or "unknown")
+        if _pack_id(dept["code"], version) == pack_id:
+            return {"from_version": version, "to_version": version, "changes": []}
+    return None
+
+
+def summary_tr(kind: str, target: str, payload: dict[str, Any]) -> str:
+    if kind == "pack.promote":
+        return f"{target} → %{payload.get('canary_percent')} kanarya"
+    if kind == "model.update":
+        return f"{target} modeli: {payload.get('model')} ({payload.get('timeout_ms')} ms)"
+    return f"{target} oturumu için FHIR dışa aktarma"
+
+
+def pending_view(a: PendingAction) -> dict[str, Any]:
+    return {
+        "action_id": str(a.id),
+        "kind": a.kind,
+        "target": a.target,
+        "summary_tr": summary_tr(a.kind, a.target, a.payload),
+        "requested_by": a.requested_by.get("sub"),
+        "requested_authenticator": a.requested_by.get("credential_id"),
+        "requested_at": iso(a.created_at),
+        "expires_at": iso(a.expires_at),
+    }
+
+
+async def pending_list(db: AsyncSession) -> list[dict[str, Any]]:
+    rows = (
+        await db.execute(
+            select(PendingAction)
+            .where(PendingAction.status == "pending", PendingAction.expires_at > utcnow())
+            .order_by(PendingAction.created_at)
+        )
+    ).scalars()
+    return [pending_view(a) for a in rows]

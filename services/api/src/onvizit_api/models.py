@@ -204,5 +204,6 @@ class PackPromotion(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     department: Mapped[str] = mapped_column(String(64), nullable=False)
     pack_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    canary_percent: Mapped[int | None] = mapped_column(Integer)
     action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     promoted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

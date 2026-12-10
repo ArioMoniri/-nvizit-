@@ -19,6 +19,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -43,7 +44,7 @@ class ResolvedCredential:
 
 
 def split_issuer(issuer: str) -> tuple[str, str]:
-    """``https://kc/realms/ops`` → (``https://kc``, ``ops``)."""
+    """``<base>/realms/ops`` → (``<base>``, ``ops``)."""
     base, sep, realm = issuer.rstrip("/").rpartition("/realms/")
     if not sep or not realm:
         raise ValueError("issuer must look like <base>/realms/<realm>")
@@ -139,3 +140,46 @@ class KeycloakCredentialResolver:
         if len(ids) == 1:
             return ResolvedCredential(ids[0], "only_credential")
         return None
+
+    async def accounts(self, inactivity_days: int, limit: int = 500) -> list[dict[str, Any]]:
+        """Access-review rows: account id, username, realm roles, last LOGIN and the date the
+        inactivity job disables the account. Username is staff identity, never patient data."""
+        try:
+            users = await self._get("/users", {"max": limit, "briefRepresentation": "true"})
+            out = []
+            for u in users if isinstance(users, list) else []:
+                uid = str(u["id"])
+                mappings = await self._get(f"/users/{quote(uid, safe='')}/role-mappings/realm")
+                roles = sorted(
+                    str(r["name"])
+                    for r in (mappings if isinstance(mappings, list) else [])
+                    if r.get("name") in OPS_REALM_ROLES
+                )
+                logins = await self._get("/events", {"user": uid, "type": "LOGIN", "max": 1})
+                last = logins[0].get("time") if isinstance(logins, list) and logins else None
+                basis = last or u.get("createdTimestamp")
+                out.append(
+                    {
+                        "account_id": uid,
+                        "username": u.get("username"),
+                        "roles": roles,
+                        "last_login_at": _ms_iso(last),
+                        "disabled": not u.get("enabled", True),
+                        "inactivity_disable_at": _ms_iso(basis + inactivity_days * 86_400_000)
+                        if isinstance(basis, int)
+                        else None,
+                    }
+                )
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            AUTH_FAILURES.labels(realm=self.realm, reason="admin_api").inc()
+            raise CredentialLookupError(type(exc).__name__) from exc
+        return sorted(out, key=lambda a: a["account_id"])
+
+
+OPS_REALM_ROLES = frozenset({"platform_operator", "content_author", "content_reviewer", "auditor"})
+
+
+def _ms_iso(ms: Any) -> str | None:
+    if not isinstance(ms, int):
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).isoformat().replace("+00:00", "Z")

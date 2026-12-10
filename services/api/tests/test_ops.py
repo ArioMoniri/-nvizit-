@@ -28,7 +28,7 @@ async def test_internal_token_required(client):
 
 
 async def test_four_eyes_model_registry(client, issuer, raw_dsn):
-    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
+    alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     r = await client.put("/internal/ops/models/ranker", json=MODEL, headers=alice)
     assert r.status_code == 202
     action_id = r.json()["action_id"]
@@ -36,15 +36,15 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     assert [p["action_id"] for p in pending] == [action_id]
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=alice)
     assert r.status_code == 403 and r.json()["error"]["code"] == "four_eyes_same_user"
-    bob_same_key = ops_headers(issuer, "bob", ["ops_admin"], cred="key-alice")
+    bob_same_key = ops_headers(issuer, "bob", ["platform_operator"], cred="key-alice")
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob_same_key)
     assert r.json()["error"]["code"] == "four_eyes_same_authenticator"
-    viewer = ops_headers(issuer, "carol", ["ops_viewer"], cred="key-carol")
+    viewer = ops_headers(issuer, "carol", ["auditor"], cred="key-carol")
     assert (
         await client.post(f"/internal/ops/actions/{action_id}/approve", headers=viewer)
     ).status_code == 403
     assert (await client.get("/internal/models", headers=INTERNAL)).json() == []
-    bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
+    bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)
     assert r.status_code == 200 and r.json()["status"] == "executed"
     models = (await client.get("/internal/models", headers=INTERNAL)).json()
@@ -70,10 +70,10 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
 
 
 async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn):
-    nocred = ops_headers(issuer, "alice", ["ops_admin"], cred=None)
+    nocred = ops_headers(issuer, "alice", ["platform_operator"], cred=None)
     r = await client.put("/internal/ops/models/planner", json=MODEL, headers=nocred)
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
-    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
+    alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     action_id = (await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)).json()[
         "action_id"
     ]
@@ -82,7 +82,7 @@ async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn
         await conn.execute("UPDATE pending_actions SET expires_at = now() - interval '1 second'")
     finally:
         await conn.close()
-    bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
+    bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)
     assert r.status_code == 410
     r = await client.post(f"/internal/ops/actions/{uuid.uuid4()}/approve", headers=bob)
@@ -93,7 +93,7 @@ async def test_four_eyes_needs_hardware_key_login(client, issuer):
     """acr=webauthn and "hwk" in amr are required of requester and approver."""
     for acr, amr in (("2", ["pwd", "hwk"]), ("webauthn", ["pwd", "otp"])):
         sid = issuer.login("alice", "key-alice")
-        token = issuer.token("ops", "alice", ["ops_admin"], acr=acr, amr=amr, sid=sid)
+        token = issuer.token("ops", "alice", ["platform_operator"], acr=acr, amr=amr, sid=sid)
         r = await client.put(
             "/internal/ops/models/planner",
             json=MODEL,
@@ -104,13 +104,13 @@ async def test_four_eyes_needs_hardware_key_login(client, issuer):
 
 async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
     # Login event for this session wins, even with several registered keys.
-    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
+    alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     issuer.webauthn["alice"].append("key-alice-backup")
     r = await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)
     assert r.status_code == 202
     assert issuer.admin_token_requests == 1 and issuer.admin_calls == ["events"]
     # No login event for the token's session: the user's only WebAuthn credential is used.
-    token = issuer.token("ops", "bob", ["ops_admin"], acr="webauthn", amr=["pwd", "hwk"], sid="other")
+    token = issuer.token("ops", "bob", ["platform_operator"], acr="webauthn", amr=["pwd", "hwk"], sid="other")
     issuer.webauthn["bob"] = ["key-bob"]
     r = await client.post(
         f"/internal/ops/actions/{r.json()['action_id']}/approve",
@@ -131,8 +131,8 @@ async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
 
 
 async def test_pack_promotion_four_eyes(client, issuer):
-    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
-    bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
+    alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
+    bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
     r = await client.post(
         "/internal/ops/packs/kardiyoloji/promote", json={"pack_hash": "sha256:abc"}, headers=alice
     )
@@ -162,11 +162,11 @@ async def test_fhir_export_service_account(client, staff_headers, issuer):
 
 async def test_fhir_export_needs_four_eyes_or_break_glass(client, staff_headers, issuer):
     sid, _ = await to_signed(client, staff_headers)
-    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
+    alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     r = await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)
     assert r.status_code == 403 and r.json()["error"]["code"] == "four_eyes_required"
     action = (await client.post(f"/internal/ops/exports/{sid}/request", headers=alice)).json()
-    bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
+    bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
     await client.post(f"/internal/ops/actions/{action['action_id']}/approve", headers=bob)
     assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)).status_code == 200
     assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=bob)).status_code == 403

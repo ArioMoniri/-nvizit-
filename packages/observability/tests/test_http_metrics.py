@@ -10,7 +10,7 @@ from onvizit_obs.http_metrics import HTTP_BUCKETS, status_class
 
 def _app(registry: CollectorRegistry) -> FastAPI:
     app = FastAPI()
-    install_http_metrics(app, registry=registry)
+    install_http_metrics(app, registry=registry, version="1.2.3", git_sha="abc")
 
     @app.get("/items/{item_id}")
     def item(item_id: int) -> dict[str, int]:
@@ -33,18 +33,17 @@ def test_metrics_use_catalogue_names_labels_and_buckets() -> None:
     assert client.get("/items/0").status_code == 404
     assert client.get("/nowhere").status_code == 404
     text = generate_latest(registry).decode()
-    assert (
-        'onvizit_http_requests_total{method="GET",route="/items/{item_id}",status="200",status_class="2xx"} 1.0'
-        in text
-    )
+    labels = 'method="GET",route="/items/{item_id}",status="200",status_class="2xx"'
+    assert "onvizit_http_requests_total{" + labels + "} 1.0" in text
     assert 'route="unmatched"' in text
     assert 'onvizit_http_request_duration_seconds_bucket{le="0.8",method="GET"' in text
     assert "onvizit_http_requests_in_flight 0.0" in text
     assert "/items/7" not in text
+    assert 'onvizit_build_info{git_sha="abc",version="1.2.3"} 1.0' in text
 
 
 def test_matches_fixture_catalogue() -> None:
     registry = CollectorRegistry()
-    install_http_metrics(FastAPI(), registry=registry)
+    install_http_metrics(FastAPI(), registry=registry, version="1")
     assert uncatalogued_metrics(registry, load_catalog(Path("tests/fixtures/metrics_catalog.yaml"))) == []
     assert list(HTTP_BUCKETS) == [0.025, 0.05, 0.1, 0.25, 0.5, 0.8, 1, 2, 5, 10]

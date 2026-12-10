@@ -1,4 +1,5 @@
-"""Consent enforcement, AI gating, ranker fallback, idempotency, RED, idle expiry, research, replay equality."""
+"""Consent enforcement, AI gating, ranker fallback, idempotency, RED, idle expiry, research,
+replay equality."""
 
 from __future__ import annotations
 

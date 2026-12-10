@@ -41,7 +41,11 @@ from onvizit_api.metrics import (
     FINISH_EARLY,
     RANKER_FALLBACK,
     RED_TRIGGERS,
+    SESSION_DURATION,
+    SESSIONS_ACTIVE,
+    SESSIONS_COMPLETED_TOTAL,
     SESSIONS_STARTED,
+    SESSIONS_STARTED_TOTAL,
     SIGNATURES,
 )
 from onvizit_api.models import ReadbackText, Recording, SessionProjection, SignedDocument
@@ -301,6 +305,7 @@ class BoothService:
                 .where(SessionProjection.status == "active", SessionProjection.last_event_at >= window)
             )
         ).scalar_one()
+        SESSIONS_ACTIVE.set(int(active))
         task = asyncio.create_task(client.report_activity(int(active)))
         _BACKGROUND.add(task)
         task.add_done_callback(_BACKGROUND.discard)
@@ -397,6 +402,7 @@ class BoothService:
         protocol_no: str,
         language: str,
         booked_department: str | None,
+        mode: str = "typed",
     ) -> tuple[uuid.UUID, datetime, dict[str, Any]]:
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
@@ -421,12 +427,13 @@ class BoothService:
             db,
             audit.DATA_ACCESS,
             actor_sub=staff_sub,
-            actor_realm="booth",
+            actor_realm="staff",
             action="session.created",
             target_type="session",
             target_id=str(session_id),
         )
         SESSIONS_STARTED.inc()
+        SESSIONS_STARTED_TOTAL.labels(department=department_code(loaded.state) or "none", mode=mode).inc()
         projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
         return (
             session_id,
@@ -496,6 +503,8 @@ class BoothService:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
         if consent.HEALTH_DATA in scopes:
             await self.append(db, loaded, "session_closed", {"reason": "consent_withdrawn"})
+            if not _terminal_recorded(loaded):
+                record_terminal(loaded, "withdrawn")
         if consent.VOICE in scopes and get(loaded.state, "mode") == "voice" and not loaded.closed:
             await self.append(db, loaded, "mode_set", {"mode": "typed"})
         projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
@@ -986,6 +995,7 @@ class BoothService:
         await self.link_outcomes(db, loaded, f"signed:{payload_sha}")
         await self.finish(db, loaded, *before)
         SIGNATURES.inc()
+        record_terminal(loaded, "completed")
         return {
             "signed_document_id": str(doc_id),
             "server_signature": base64.b64encode(signature).decode(),
@@ -1073,11 +1083,13 @@ class BoothService:
                 {"staff_sub": staff_sub, "script_id": red.get("script_id")},
             )
             loaded.events.append(event)
+            if not any(e.type == "signed" for e in loaded.events):
+                record_terminal(loaded, "red")
             await audit.write(
                 db,
                 audit.ADMIN,
                 actor_sub=staff_sub,
-                actor_realm="booth",
+                actor_realm="staff",
                 action="red.acknowledged",
                 target_type="session",
                 target_id=str(session_id),
@@ -1090,9 +1102,27 @@ class BoothService:
         loaded = await self.load(db, session_id)
         if not loaded.closed:
             before = triage_of(loaded.state), get(loaded.state, "screen")
+            if not _terminal_recorded(loaded):
+                record_terminal(loaded, "abandoned")
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         return {"visit_time": None, "location_tr": None}
+
+
+def _terminal_recorded(loaded: Loaded) -> bool:
+    return any(e.type in ("signed", "red_acknowledged") for e in loaded.events)
+
+
+def record_terminal(loaded: Loaded, outcome: str) -> None:
+    """Session SLIs: completed (signed), red, withdrawn or abandoned; duration from first consent."""
+    department = department_code(loaded.state) or "none"
+    mode = get(loaded.state, "mode") or "typed"
+    consented = next((e.at for e in loaded.events if e.type == "consent_given"), None)
+    started = consented or (loaded.events[0].at if loaded.events else None)
+    SESSIONS_COMPLETED_TOTAL.labels(department=department, outcome=outcome).inc()
+    if started is not None:
+        seconds = max(0.0, (utcnow() - started).total_seconds())
+        SESSION_DURATION.labels(department=department, outcome=outcome, mode=mode).observe(seconds)
 
 
 def document_hash(summary: dict[str, Any]) -> str:

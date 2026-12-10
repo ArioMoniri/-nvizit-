@@ -95,7 +95,33 @@ class HttpMetricsMiddleware:
             )
 
 
-def install_http_metrics(app: Any, registry: CollectorRegistry = REGISTRY) -> HttpMetrics:
+_BUILD_INFO: dict[int, tuple[CollectorRegistry, Gauge]] = {}
+
+
+def set_build_info(version: str, git_sha: str | None, registry: CollectorRegistry = REGISTRY) -> None:
+    """onvizit_build_info{version,git_sha} = 1 (catalogued for every service)."""
+    found = _BUILD_INFO.get(id(registry))
+    if found is None or found[0] is not registry:
+        gauge = Gauge(
+            "onvizit_build_info",
+            "Constant 1 with the running build's version and git sha.",
+            ["version", "git_sha"],
+            registry=registry,
+        )
+        found = (registry, gauge)
+        _BUILD_INFO[id(registry)] = found
+    found[1].labels(version=version, git_sha=git_sha or "unknown").set(1)
+
+
+def install_http_metrics(
+    app: Any,
+    registry: CollectorRegistry = REGISTRY,
+    *,
+    version: str | None = None,
+    git_sha: str | None = None,
+) -> HttpMetrics:
     metrics = http_metrics(registry)
     app.add_middleware(HttpMetricsMiddleware, metrics=metrics)
+    if version is not None:
+        set_build_info(version, git_sha, registry)
     return metrics

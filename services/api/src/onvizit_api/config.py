@@ -44,7 +44,10 @@ class Settings(BaseSettings):
 
     oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
     oidc_ops_issuer: str = "http://keycloak:8080/realms/ops"
-    oidc_audience: str | None = None
+    oidc_staff_issuer: str = "http://keycloak:8080/realms/staff"
+    # Every realm issues tokens with this audience (infra/keycloak/README.md).
+    oidc_audience: str | None = "onvizit-api"
+    ops_inactivity_days: int = 60
     # Custom token claim carrying the WebAuthn credential id; empty (stock Keycloak) means resolve it
     # server-side through the Keycloak admin API with the service-account client below.
     oidc_credential_claim: str = ""
@@ -77,6 +80,7 @@ class Settings(BaseSettings):
         return {
             "booth": self.oidc_booth_issuer,
             "ops": self.oidc_ops_issuer,
+            "staff": self.oidc_staff_issuer,
         }
 
     @property
