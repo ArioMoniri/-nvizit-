@@ -213,3 +213,41 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
         assert items["chest_pain_present"]["status"] == "answered"
         assert items["chest_pain_present"]["value_tr"] == "Hayır"
+
+
+async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_app, staff_headers, inference):
+    """Review finding 3."""
+    from sqlalchemy import select
+
+    from onvizit_api.models import Event
+
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed"})
+        ).json()
+        state = await drive(client, sid, state)
+        assert state["screen"] == "summary"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/edits", json={"item_id": "chest_pain_present", "value": "yes"}
+        )
+        assert r.status_code == 200, r.text
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/edits",
+            json={"item_id": "chief_complaint", "value": "Başım da ağrıyor"},
+        )
+        assert r.status_code == 200, r.text
+        bad = {"item_id": "chest_pain_present", "value": "belki"}
+        assert (await client.post(f"/api/v1/sessions/{sid}/summary/edits", json=bad)).status_code == 422
+        items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
+        assert items["chest_pain_present"]["value_tr"] == "Evet"
+    async with real_app.state.services.sessionmaker() as db:
+        rows = (
+            await db.execute(select(Event.payload).where(Event.session_id == sid, Event.type == "summary_edited"))
+        ).scalars()
+        values = {p["item_id"]: p["value"] for p in rows}
+    assert values["chest_pain_present"] == "yes"
+    assert values["chief_complaint"].startswith("txt_")

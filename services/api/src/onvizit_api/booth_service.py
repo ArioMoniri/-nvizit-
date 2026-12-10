@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit, consent, eventstore, medlog
-from onvizit_api.anonymise import anonymise
+from onvizit_api.anonymise import anonymise, fold_tr
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (

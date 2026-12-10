@@ -75,3 +75,44 @@ def test_mapping_edges():
 
 def test_short_identifier_tokens_are_ignored():
     assert scrub("A ağrı", ["A"]).text == "A ağrı"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "adim ayse celik, gogsum agriyor",  # typed on a keyboard without Turkish letters
+        "ADIM AYSE CELIK",
+        "Adım Ayşe Çelik",
+        "ayse'nin annesiyim, CELIK ailesi",
+        "Ayşe Çelik",  # NFD: decomposed combining marks
+    ],
+)
+def test_scrub_folds_diacritics_in_names(text):
+    import unicodedata
+
+    text = unicodedata.normalize("NFD", text) if text == "Ayşe Çelik" else text
+    r = scrub(text, ["Ayşe Çelik"])
+    folded = r.text.lower()
+    assert "ayse" not in folded and "celik" not in folded, r.text
+    assert "ayşe" not in folded and "çelik" not in folded, r.text
+    assert r.text.count("[KİŞİSEL BİLGİ]") == 2
+    # Offsets map back to the original text even when the folded text differs.
+    start = r.text.index("[KİŞİSEL BİLGİ]")
+    o_start, _ = r.to_original(start, start + len("[KİŞİSEL BİLGİ]"))
+    assert unicodedata.normalize("NFC", text[o_start:]).lower().startswith(("ayse", "ayşe", "ayşe"))
+
+
+@pytest.mark.parametrize(
+    ("text", "identifiers"),
+    [
+        # Folding must not widen a name into neighbouring clinical words.
+        ("Çelikten protez taktırdım, göğsüm ağrıyor.", ["Ayşe Çelik"]),
+        ("İlaçlarımı alıyorum, ılık su içiyorum.", ["Ali Ilık"]),
+        ("Canım sıkılıyor, kanser öyküsü yok.", ["Can Ser"]),
+        ("Şeker hastasıyım, günde iki kez ölçüyorum.", ["Şükrü Şen"]),
+    ],
+)
+def test_scrub_fold_keeps_clinical_words(text, identifiers):
+    r = scrub(text, identifiers)
+    assert r.text == text
+    assert r.redaction_count == 0

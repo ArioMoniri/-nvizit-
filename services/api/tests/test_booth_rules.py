@@ -94,7 +94,7 @@ async def test_anonymiser_applied_before_extraction(client, staff_headers, infer
     inference.extract_facts = [
         {
             "item_id": "cp_present",
-            "value": {"v": "yes"},
+            "value": "yes",
             "label_tr": "Göğüs ağrısı",
             "value_tr": "Var",
             "spans": [{"start": 0, "end": 5}],
@@ -124,7 +124,7 @@ async def test_rejected_fact_marks_extraction_contradicted(client, staff_headers
     inference.extract_facts = [
         {
             "item_id": "cp_present",
-            "value": {"v": "yes"},
+            "value": "yes",
             "label_tr": "Göğüs ağrısı",
             "value_tr": "Var, 2 gündür",
             "spans": [{"start": 0, "end": 5}],

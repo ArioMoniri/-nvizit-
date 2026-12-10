@@ -153,7 +153,7 @@ class ProtocolEngineDouble:
                 fact = pending.pop(ev["fact_id"])
                 if ev["decision"] in ("confirm", "edit"):
                     value = ev.get("value") if ev["decision"] == "edit" else fact.get("value")
-                    answers[fact["item_id"]] = (value or {}).get("v", "yes")
+                    answers[fact["item_id"]] = value
             elif t == "question_presented":
                 if ev["item_id"] in answers:
                     raise ValueError("item already answered")

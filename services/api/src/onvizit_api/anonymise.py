@@ -33,10 +33,39 @@ _ADDRESS = re.compile(rf"(?:\b[\wçğıöşüÇĞİÖŞÜ.]+\s+)?(?:{_ADDRESS_WO
 _LONG_NUMBER = re.compile(r"\b\d{6,}\b")
 
 
-def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
+# Turkish-aware lowercasing plus ASCII folding, one character in, one character out, so offsets in the
+# folded text are offsets in the original ("İ" → "i", "I" → "ı" → "i", "ş" → "s", …).
+_FOLD = str.maketrans(
+    "İIıÇçĞğÖöŞşÜüÂâÎîÛû",
+    "iiiccggoossuuaaiiuu",
+)
+
+
+def fold_tr(text: str) -> str:
+    folded = text.translate(_FOLD)
+    return "".join(c.lower() if len(c.lower()) == 1 else c for c in folded)
+
+
+def _scrub_identifiers(text: str, identifiers: Iterable[str]) -> str:
+    """Replace whole-word occurrences of the patient's identifiers, matched diacritic- and
+    case-insensitively ("Ayşe Çelik" also removes "AYSE celik"). Multi-word identifiers are split."""
+    tokens = {fold_tr(t) for i in identifiers if i for t in re.split(r"\s+", i.strip()) if len(t) >= 2}
+    if not tokens:
+        return text
+    folded = fold_tr(text)
+    spans: list[tuple[int, int]] = []
+    for token in sorted(tokens, key=len, reverse=True):
+        for m in re.finditer(rf"(?<!\w){re.escape(token)}(?!\w)", folded):
+            if not any(a < m.end() and m.start() < b for a, b in spans):
+                spans.append((m.start(), m.end()))
     out = text
-    for ident in sorted({i.strip() for i in known_identifiers if i and i.strip()}, key=len, reverse=True):
-        out = re.sub(re.escape(ident), PLACEHOLDERS["name"], out, flags=re.IGNORECASE)
+    for start, end in sorted(spans, reverse=True):
+        out = out[:start] + PLACEHOLDERS["name"] + out[end:]
+    return out
+
+
+def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
+    out = _scrub_identifiers(text, known_identifiers)
     out = _BIRTH.sub(PLACEHOLDERS["date"], out)
     for pattern in _DATES:
         out = pattern.sub(PLACEHOLDERS["date"], out)

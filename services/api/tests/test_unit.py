@@ -447,3 +447,18 @@ async def test_keycloak_resolver_edges():
     async with httpx.AsyncClient(transport=httpx.MockTransport(down)) as http:
         with pytest.raises(CredentialLookupError):
             await KeycloakCredentialResolver("https://kc.test/realms/ops", "c", "s", http).resolve("u", "x")
+
+
+def test_anonymise_folds_turkish_diacritics_and_respects_word_boundaries():
+    """Review finding 8."""
+    from onvizit_api.anonymise import anonymise, fold_tr
+
+    assert fold_tr("İĞNE ılık ŞÇÖÜ") == "igne ilik scou"
+    assert len(fold_tr("İstanbul")) == len("İstanbul")
+    out = anonymise("adim ayse celik, AYŞE ÇELİK geldi", ["Ayşe", "Çelik", "P-1"])
+    assert "ayse" not in out.lower() and "celik" not in out.lower() and "AYŞE" not in out
+    assert out.count("[AD]") == 4
+    # short identifiers never corrupt clinical words
+    text = "Alışkanlık yok, kalbim çarpıyor, Ali geldi; canım yanıyor."
+    out = anonymise(text, ["Ali", "Can", "Al"])
+    assert out == "Alışkanlık yok, kalbim çarpıyor, [AD] geldi; canım yanıyor."
