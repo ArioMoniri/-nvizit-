@@ -9,7 +9,8 @@ COPY services/inference /src/services/inference
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
  && /opt/venv/bin/pip install /src/packages/clinical-schemas /src/packages/protocols \
- && /opt/venv/bin/pip install /src/services/inference
+ && /opt/venv/bin/pip install /src/services/inference \
+ && /opt/venv/bin/pip install --upgrade "setuptools>=78.1.1"
 
 FROM python:3.12-slim
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*

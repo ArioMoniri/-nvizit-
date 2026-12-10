@@ -173,7 +173,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
       - run: pnpm -r build
       # Traces are off: they would capture screenshots of form inputs.
       - run: pnpm -r --if-present e2e
