@@ -58,7 +58,7 @@ metrics:
   - name: onvizit_sessions_started_total
     type: counter
     help: Patient sessions started by staff on P1.
-    labels: [department]
+    labels: [department, mode]
     emitted_by: [api]
   - name: onvizit_sessions_completed_total
     type: counter
@@ -73,7 +73,7 @@ metrics:
   - name: onvizit_session_duration_seconds
     type: histogram
     help: Wall time from consent to terminal state.
-    labels: [department, outcome]
+    labels: [department, outcome, mode]
     buckets: session
     emitted_by: [api]
   - name: onvizit_session_screen_transitions_total
@@ -255,17 +255,6 @@ metrics:
     emitted_by: [patient-web, ops-web]
 
   # --- As registered in services/api/src/onvizit_api/metrics.py ----------------------------------
-  - name: onvizit_api_http_requests_total
-    type: counter
-    help: api HTTP requests (service-local name; onvizit_http_requests_total is the cross-service SLI).
-    labels: [route, method, status]
-    emitted_by: [api]
-  - name: onvizit_api_http_request_duration_seconds
-    type: histogram
-    help: api HTTP latency (service-local name).
-    labels: [route, method]
-    buckets: http
-    emitted_by: [api]
   - name: onvizit_api_events_appended_total
     type: counter
     help: Session events appended to the event store.

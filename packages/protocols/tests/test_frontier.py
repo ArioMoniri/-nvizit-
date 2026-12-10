@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from typing import Any
 
@@ -164,6 +165,9 @@ def test_rank_with_deadline_times_out_without_blocking() -> None:
     t0 = time.monotonic()
     assert rank_with_deadline(lambda: time.sleep(2) or "a", deadline_ms=50) is None
     assert time.monotonic() - t0 < 1.0
+    # The abandoned call runs on a named daemon thread, so it can never block shutdown.
+    stragglers = [t for t in threading.enumerate() if t.name == "onvizit-ranker"]
+    assert stragglers and all(t.daemon for t in stragglers)
 
 
 def test_rank_with_deadline_swallows_errors_and_non_strings() -> None:

@@ -103,7 +103,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: "tr" }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
-    consent: (id: string, b: { terms_version: string; scopes: ConsentScope[] }) =>
+    consent: (
+      id: string,
+      b: { terms_version: string; scopes: ConsentScope[]; text_sha256: Record<string, string> },
+    ) =>
       request(fetcher, `${s(id)}/consent`, SessionState, post(b)),
     department: (id: string, code: string) =>
       request(fetcher, `${s(id)}/department`, SessionState, post({ code })),
@@ -134,7 +137,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       id: string,
       b: { document_hash: string; attestations: Attestation[]; signature_png_b64: string; signed_at_client: string },
     ) => request(fetcher, `${s(id)}/signature`, SignatureResponse, post(b)),
-    research: (id: string, b: { consent: boolean; recording_id: string | null }) =>
+    research: (
+      id: string,
+      b: { consent: boolean; recording_id: string | null; terms_version: string | null; text_sha256: string | null },
+    ) =>
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),

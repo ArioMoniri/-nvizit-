@@ -89,6 +89,10 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(calls.find((c) => c.url.endsWith("/consent"))?.body).toEqual({
       terms_version: "kvkk-aydinlatma-v1",
       scopes: ["health_data_processing", "voice_recording"],
+      text_sha256: {
+        health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/),
+        voice_recording: expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
     });
   });
 

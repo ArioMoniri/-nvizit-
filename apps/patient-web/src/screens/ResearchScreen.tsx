@@ -4,6 +4,7 @@ import { Button, Card, Checkbox, InlineError } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
 import { RECORDING_KEY } from "@/lib/reset";
+import { researchText, sha256Hex } from "@/lib/consentText";
 import { ScreenHead } from "@/components/Shell";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
@@ -20,7 +21,7 @@ function readRecordingId(): string | null {
  * P9 Araştırma — only reached when the server returns screen=research (flag on + ethics approval).
  * Separate consent, fixed reading passage, withdrawal code.
  */
-export default function ResearchScreen({ sessionId, refresh }: ScreenProps) {
+export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProps) {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<"join" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,12 @@ export default function ResearchScreen({ sessionId, refresh }: ScreenProps) {
     setBusy(consent ? "join" : "decline");
     setError(null);
     try {
-      const res = await api.research(sessionId, { consent, recording_id: consent ? readRecordingId() : null });
+      const res = await api.research(sessionId, {
+        consent,
+        recording_id: consent ? readRecordingId() : null,
+        terms_version: consent ? booth.terms_version : null,
+        text_sha256: consent ? await sha256Hex(researchText()) : null,
+      });
       if (consent) setCode(res.withdrawal_code);
       else await refresh();
     } catch (e) {

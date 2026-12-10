@@ -4,6 +4,7 @@ import { Button, Checkbox } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
+import { consentHashes, type ProcessingScope } from "@/lib/consentText";
 import { ScreenHead } from "@/components/Shell";
 import type { ScreenProps } from "@/booth/types";
 
@@ -24,7 +25,14 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     if (voice) scopes.push("voice_recording");
     if (research && booth.features.research_enabled) scopes.push("research");
     writeConsents(scopes);
-    void act((api) => api.consent(sessionId, { terms_version: booth.terms_version, scopes }));
+    const processing = scopes.filter((x): x is ProcessingScope => x !== "research");
+    void act(async (api) =>
+      api.consent(sessionId, {
+        terms_version: booth.terms_version,
+        scopes: processing,
+        text_sha256: await consentHashes(processing),
+      }),
+    );
   };
 
   return (
