@@ -1,0 +1,272 @@
+/*
+ * Finish flow: readback/sign checklist, Done "all set", staff-call sheet and pill.
+ * Logical properties only (Arabic mirrors); every animation sits behind prefers-reduced-motion: no-preference
+ * and is also off under [data-motion="reduce"]. Contrast: text on solid fills only (no glass behind text).
+ */
+
+/* ── Staff call: solid, high-contrast pill, always visible (never glass) ── */
+.fin-staffpill {
+  border: 2px solid var(--c-ink);
+  border-radius: var(--r-pill);
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+  font-weight: 800;
+  box-shadow: var(--shadow-float);
+}
+.fin-staffpill:hover {
+  background: color-mix(in srgb, var(--c-ink) 88%, var(--c-ink-on));
+}
+.fin-staffpill:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 3px;
+}
+/* Staff are on the way: green status pill (white on #1F7A35 is 5.4:1). */
+.fin-staffpill--coming,
+.fin-staffpill--coming:hover {
+  border-color: var(--c-green);
+  background: var(--c-green);
+  color: var(--c-green-on);
+}
+.fin-staffpill__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fin-staffpill__dot {
+    animation: fin-pulse 1600ms ease-in-out infinite;
+  }
+}
+@keyframes fin-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+/* ── Bottom sheet (Dialog variant="sheet") ── */
+.pw-dialog.fin-sheet {
+  inset-block: auto 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  margin-block-end: 0;
+  inline-size: min(720px, 100vw);
+  max-inline-size: 100vw;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  padding: var(--s-8) var(--s-8) calc(var(--s-8) + env(safe-area-inset-bottom, 0px));
+  background: var(--c-surface);
+}
+.fin-sheet__actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-dialog.fin-sheet[open] {
+    animation: fin-sheet-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+@keyframes fin-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* ── Readback: answer checklist ── */
+.fin-answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-6) var(--s-8);
+  border-radius: var(--pw-r-card, var(--r-card));
+}
+.fin-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s-2) var(--s-6);
+}
+.fin-checklist__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "q mark" "a mark";
+  align-items: center;
+  gap: 2px var(--s-3);
+  padding-block: var(--s-3);
+  border-block-end: 1px solid var(--c-hairline);
+}
+.fin-checklist__q {
+  grid-area: q;
+  font: 700 var(--pw-fs-min, 18px) / 1.3 var(--font-sans);
+  color: var(--c-text);
+}
+.fin-checklist__a {
+  grid-area: a;
+  font: 400 20px/1.4 var(--font-sans);
+  color: var(--c-text-2);
+}
+.fin-checklist__row[data-status="skipped"] .fin-checklist__a,
+.fin-checklist__row[data-status="not_asked"] .fin-checklist__a,
+.fin-checklist__row[data-status="unknown"] .fin-checklist__a {
+  font-style: italic;
+}
+.fin-checklist__mark {
+  grid-area: mark;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background: var(--c-surface-2);
+  color: var(--c-text-3);
+  font: 700 20px/1 var(--font-sans);
+}
+.fin-checklist__mark.is-ok {
+  background: var(--c-green-bg);
+  color: var(--c-green-fg);
+}
+
+/* ── Readback: "Bu bilgiler doğru mu?" ── */
+.fin-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.fin-confirm__q {
+  margin: 0;
+  font: 800 26px/1.25 var(--font-sans);
+  color: var(--c-text);
+}
+.fin-confirm__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.fin-confirm__choices .ov-btn {
+  flex: 1 1 280px;
+}
+.fin-confirm__choices .ov-btn[aria-pressed="true"] {
+  outline: 3px solid var(--c-green);
+  outline-offset: 3px;
+}
+.fin-confirm__status {
+  margin: 0;
+  min-block-size: 1.4em;
+  font: 600 var(--pw-fs-min, 18px) / 1.4 var(--font-sans);
+  color: var(--c-green-fg);
+}
+.fin-fix .pw-row {
+  flex-wrap: wrap;
+}
+
+/* ── Readback: signature box with an inner border (Ladder) ── */
+.fin-sig .ov-sig__surface {
+  border: 2px solid var(--c-hairline-strong);
+  background: var(--c-surface);
+}
+.fin-sig .ov-sig__surface::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1px dashed var(--c-hairline-strong);
+  border-radius: calc(var(--r-card) - 8px);
+  pointer-events: none;
+  opacity: 0.7;
+}
+.fin-sig .ov-field__hint {
+  font-size: var(--pw-fs-min, 18px);
+  color: var(--c-text-2);
+}
+.fin-legal {
+  margin: 0;
+  font: 400 var(--pw-fs-min, 18px) / 1.4 var(--font-sans);
+  color: var(--c-text-2);
+}
+
+/* ── Done: what happens next ── */
+.fin-next {
+  align-self: stretch;
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-6) var(--s-8);
+  border-radius: var(--pw-r-card, var(--r-card));
+}
+.fin-next__title {
+  margin: 0;
+  font: 800 24px/1.2 var(--font-sans);
+  color: var(--c-text);
+}
+.fin-next .pw-lead {
+  margin: 0;
+}
+.pw-done__visit-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--s-4) var(--s-8);
+}
+
+/* ── Done: auto-return ring inside "Kapat" ── */
+.fin-finish .ov-btn__icon {
+  display: inline-flex;
+}
+.fin-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+}
+.fin-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.fin-ring circle {
+  fill: none;
+  stroke-width: 4;
+}
+.fin-ring__track {
+  stroke: color-mix(in srgb, currentColor 30%, transparent);
+}
+.fin-ring__arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+/* RTL: the arc runs the other way round. */
+:dir(rtl) .fin-ring svg {
+  transform: rotate(-90deg) scaleY(-1);
+}
+.fin-ring__n {
+  font: 800 18px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fin-ring__arc {
+    transition: stroke-dashoffset 1s linear;
+  }
+}
+/* Reduced motion: a still ring with the number; no shrinking arc. */
+@media (prefers-reduced-motion: reduce) {
+  .fin-ring__arc {
+    display: none;
+  }
+  .pw-dialog.fin-sheet[open],
+  .fin-staffpill__dot {
+    animation: none;
+  }
+}
+[data-motion="reduce"] .fin-ring__arc {
+  display: none;
+}
+[data-motion="reduce"] :is(.fin-staffpill__dot, .pw-dialog.fin-sheet[open]) {
+  animation: none !important;
+}

@@ -150,6 +150,15 @@ export const tr = {
       almost: "Az kaldı, birkaç soru daha.",
     },
   },
+  /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
+  chatx: {
+    recording: "Ses kaydı",
+    cancelRecording: "Kaydı iptal et",
+    elapsed: "Kayıt süresi",
+    somethingElse: "Başka bir şey",
+    whyAsk: "Neden soruyoruz?",
+    count: (n: number, total: number) => `${n} / ${total}`,
+  },
   /** Words that read as yes/no/unknown in the patient's own words (lower case, whole words); only offered for confirmation. */
   voice: {
     yes: ["evet", "var", "oldu", "olur"],
@@ -190,6 +199,31 @@ export const tr = {
     handOverNote: "Oturumu başlattıktan sonra ekranı hastaya verin. Hasta onay ekranını kendisi okuyup işaretleyecek.",
     language: "Hastanın dili",
     draft: "taslak çeviri",
+  },
+  /** Patient intro before consent: how the talk goes, in three short steps. Greeting by hospital clock, never by name. */
+  intro: {
+    label: "Ön görüşme nasıl ilerler?",
+    // "İyi geceler" is a goodbye in Turkish: late at night the booth simply welcomes.
+    greeting: { morning: "Günaydın", day: "İyi günler", evening: "İyi akşamlar", night: "Hoş geldiniz" },
+    step: (n: number, total: number) => `Adım ${n} / ${total}`,
+    s1: {
+      title: (greeting: string) => `${greeting}.\nBirlikte kısa bir ön görüşme yapacağız.`,
+      body: "Muayeneden önce sizi dinleyip yanıtlarınızla kısa bir özet hazırlıyoruz. Birkaç dakika sürer. Bu bir muayene değildir, tanı koymaz.",
+    },
+    s2: {
+      title: "Konuşarak ya da yazarak anlatın.",
+      body: "Mikrofona dokunup her zamanki gibi konuşabilirsiniz. Yazmak isterseniz klavye de var. Bir sonraki ekranda sesli yanıt için izninizi soracağız.",
+    },
+    s3: {
+      title: "Sonunda birlikte kontrol edeceğiz.",
+      body: "Özetinizi okuyup onaylayacak, sonra imzalayacaksınız. Takılırsanız “Görevli çağır” düğmesine dokunun. Bilgileriniz görüşme bitince bu ekrandan silinir.",
+    },
+    listen: "Dinle",
+    stopListen: "Sesi durdur",
+    next: "İleri",
+    back: "Geri",
+    start: "Başlayalım",
+    skip: "Hemen başla",
   },
   consent: {
     meta: "Başlamadan önce",
@@ -322,6 +356,30 @@ export const tr = {
     location: "Muayene yeri",
     reset: (s: number) => `Bu ekran ${s} saniye sonra kapanacak.`,
     finish: "Kapat",
+  },
+  /** Readback/sign, Done and the staff-call sheet (finish flow). */
+  finish: {
+    answersTitle: "Yanıtlarınız",
+    skipped: "Atlandı",
+    confirmQuestion: "Bu bilgiler doğru mu?",
+    confirmYes: "Evet, doğru",
+    confirmFix: "Düzeltmek istiyorum",
+    confirmed: "Teşekkürler. Şimdi kutuları işaretleyip imzalayabilirsiniz.",
+    fixTitle: "Birlikte düzeltelim",
+    fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz. Bir görevli gelsin, birlikte düzeltin.",
+    fixCall: "Görevliyi yanıma çağır",
+    fixBack: "Vazgeçtim, bilgiler doğru",
+    signHint: "Adınızı kutuya imzalayın.",
+    undo: "Geri al",
+    legal: "İmzanız, özeti okuyup onayladığınızı gösterir ve özetle birlikte güvenle saklanır.",
+    staffConfirmTitle: "Bir görevli çağrılsın mı?",
+    staffConfirmBody: "Görevliye haber veririz, yanınıza gelir. Beklerken devam edebilirsiniz.",
+    staffConfirmYes: "Evet, çağır",
+    staffComing: "Görevli geliyor",
+    staffAgain: "Bir daha haber ver",
+    doneEyebrow: "Her şey tamam",
+    doneLead: (department: string) => `${department} ön görüşmeniz tamamlandı. Özetinizi aşağıda okuyabilirsiniz.`,
+    nextTitle: "Sıradaki adım",
   },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {

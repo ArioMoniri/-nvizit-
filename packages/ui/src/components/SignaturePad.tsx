@@ -4,7 +4,8 @@ import { Button } from "./Button";
 import { SuccessMark } from "./SuccessMark";
 import { cx } from "../internal/cx";
 
-export type SignaturePoint = { x: number; y: number; t: number };
+/** `p`: pen pressure 0..1, kept only when the device reports a real value (not the 0.5 default). */
+export type SignaturePoint = { x: number; y: number; t: number; p?: number };
 export type SignatureValue =
   | { kind: "drawn"; strokes: SignaturePoint[][]; dataUrl: string | null }
   | { kind: "typed"; text: string };
@@ -19,6 +20,10 @@ export type SignaturePadProps = {
   completeLabel?: string;
   height?: number;
   clearLabel?: string;
+  /** Removes the last stroke. */
+  undoLabel?: string;
+  /** Not yet signable (e.g. the patient has not confirmed the content); the pen is ignored. */
+  disabled?: boolean;
   /** Keyboard alternative: type the full name instead of drawing. */
   typedLabel?: string;
   drawLabel?: string;
@@ -27,9 +32,19 @@ export type SignaturePadProps = {
   className?: string;
 };
 
+const INK_MIN = 1.4;
+const INK_MAX = 4.2;
+/** Ink width (CSS px) for a pen speed in px/ms: slow strokes are fuller, fast strokes thinner. */
+export function inkWidth(velocity: number, pressure?: number): number {
+  if (pressure !== undefined) return INK_MIN + (INK_MAX - INK_MIN) * Math.min(1, Math.max(0, pressure));
+  return Math.min(INK_MAX, Math.max(INK_MIN, INK_MAX - velocity * 1.6));
+}
+
 /**
  * Pointer signature pad (mouse, pen, touch) with a typed-name alternative for keyboard and
  * assistive-technology users. Coordinates are normalised 0..1 so they replay at any size.
+ * Ink: quadratic curves through stroke midpoints, width from pen pressure or speed, low-pass smoothed
+ * (idea from the MIT-licensed Kokonut UI / ReUI signature pads on 21st.dev; no code copied). Undo pops a stroke.
  */
 export function SignaturePad({
   label,
@@ -39,6 +54,8 @@ export function SignaturePad({
   completeLabel = "İmzanız alındı",
   height = 200,
   clearLabel = "Temizle",
+  undoLabel = "Geri al",
+  disabled = false,
   typedLabel = "Klavye ile imzala",
   drawLabel = "Çizerek imzala",
   typedHint = "Adınızı ve soyadınızı yazın.",
@@ -48,7 +65,8 @@ export function SignaturePad({
   const strokes = useRef<SignaturePoint[][]>([]);
   const drawing = useRef(false);
   const [mode, setMode] = useState<"draw" | "type">("draw");
-  const [hasInk, setHasInk] = useState(false);
+  const [inkCount, setInkCount] = useState(0);
+  const hasInk = inkCount > 0;
   const [typed, setTyped] = useState("");
   const hintId = useId();
   const typedId = useId();
@@ -78,13 +96,34 @@ export function SignaturePad({
     g.clearRect(0, 0, w, h);
     g.lineCap = "round";
     g.lineJoin = "round";
-    g.lineWidth = 2.6;
     g.strokeStyle = getComputedStyle(c).color || "#1C1C1E";
     for (const s of strokes.current) {
-      g.beginPath();
-      s.forEach((p, i) => (i === 0 ? g.moveTo(p.x * w, p.y * h) : g.lineTo(p.x * w, p.y * h)));
-      if (s.length === 1) g.lineTo(s[0]!.x * w + 0.1, s[0]!.y * h);
-      g.stroke();
+      const first = s[0];
+      if (!first) continue;
+      let width = inkWidth(0, first.p) * 0.8;
+      if (s.length === 1) {
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(first.x * w, first.y * h);
+        g.lineTo(first.x * w + 0.1, first.y * h);
+        g.stroke();
+        continue;
+      }
+      let from = { x: first.x * w, y: first.y * h };
+      for (let i = 1; i < s.length; i++) {
+        const a = s[i - 1]!;
+        const b = s[i]!;
+        const ax = a.x * w, ay = a.y * h, bx = b.x * w, by = b.y * h;
+        const v = Math.hypot(bx - ax, by - ay) / Math.max(1, b.t - a.t);
+        width = width * 0.6 + inkWidth(v, b.p) * 0.4;
+        const mid = i === s.length - 1 ? { x: bx, y: by } : { x: (ax + bx) / 2, y: (ay + by) / 2 };
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(from.x, from.y);
+        g.quadraticCurveTo(ax, ay, mid.x, mid.y);
+        g.stroke();
+        from = mid;
+      }
     }
   }, []);
 
@@ -98,7 +137,9 @@ export function SignaturePad({
 
   const point = (e: PointerEvent<HTMLCanvasElement>): SignaturePoint => {
     const r = e.currentTarget.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / (r.width || 1), y: (e.clientY - r.top) / (r.height || 1), t: Date.now() };
+    const pt: SignaturePoint = { x: (e.clientX - r.left) / (r.width || 1), y: (e.clientY - r.top) / (r.height || 1), t: Date.now() };
+    if (e.pointerType === "pen" && e.pressure > 0 && e.pressure !== 0.5) pt.p = e.pressure;
+    return pt;
   };
 
   const emit = () => {
@@ -112,25 +153,37 @@ export function SignaturePad({
     onChange(strokes.current.length ? { kind: "drawn", strokes: strokes.current.map((s) => [...s]), dataUrl } : null);
   };
 
+  const undo = () => {
+    strokes.current.pop();
+    setInkCount(strokes.current.length);
+    redraw();
+    emit();
+  };
+
   const clear = () => {
     strokes.current = [];
-    setHasInk(false);
+    setInkCount(0);
     setTyped("");
     redraw();
     onChange(null);
   };
 
   return (
-    <div className={cx("ov-sig", complete && "is-complete", className)}>
+    <div className={cx("ov-sig", complete && "is-complete", disabled && "is-disabled", className)}>
       <div className="ov-sig__head">
         <span className="ov-field__label" id={`${hintId}-label`}>
           {label}
         </span>
         <div className="ov-sig__tools">
-          <Button variant="ghost" onClick={() => setMode(mode === "draw" ? "type" : "draw")} disabled={complete}>
+          <Button variant="ghost" onClick={() => setMode(mode === "draw" ? "type" : "draw")} disabled={complete || disabled}>
             {mode === "draw" ? typedLabel : drawLabel}
           </Button>
-          <Button variant="secondary" onClick={clear} disabled={complete || (!hasInk && !typed)}>
+          {mode === "draw" ? (
+            <Button variant="secondary" onClick={undo} disabled={complete || disabled || !hasInk}>
+              {undoLabel}
+            </Button>
+          ) : null}
+          <Button variant="secondary" onClick={clear} disabled={complete || disabled || (!hasInk && !typed)}>
             {clearLabel}
           </Button>
         </div>
@@ -146,12 +199,13 @@ export function SignaturePad({
             role="img"
             aria-labelledby={`${hintId}-label`}
             aria-describedby={hintId}
+            aria-disabled={disabled || undefined}
             onPointerDown={(e) => {
-              if (complete) return;
+              if (complete || disabled) return;
               e.currentTarget.setPointerCapture?.(e.pointerId);
               drawing.current = true;
               strokes.current.push([point(e)]);
-              setHasInk(true);
+              setInkCount(strokes.current.length);
               redraw();
             }}
             onPointerMove={(e) => {
@@ -178,7 +232,7 @@ export function SignaturePad({
               className="ov-sig__typed"
               value={typed}
               autoComplete="name"
-              disabled={complete}
+              disabled={complete || disabled}
               aria-describedby={hintId}
               onChange={(e) => {
                 setTyped(e.target.value);
