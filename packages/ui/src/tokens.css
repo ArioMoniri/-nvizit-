@@ -54,10 +54,12 @@
   --c-text-3: #636366;
   --c-scrim: rgba(0, 0, 0, 0.32);
   --c-focus: #0062D6;
+  --c-ink: #1C1C1E;
+  --c-ink-on: #FFFFFF;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.04);
-  --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
-  --wash-strength: 22%;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 24px rgba(17, 17, 26, 0.04);
+  --shadow-float: 0 8px 28px rgba(17, 17, 26, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --wash-strength: 34%;
 }
 
 [data-theme="dark"] {
@@ -106,10 +108,12 @@
   --c-text-3: #98989F;
   --c-scrim: rgba(0, 0, 0, 0.56);
   --c-focus: #409CFF;
+  --c-ink: #F2F2F7;
+  --c-ink-on: #000000;
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(235, 235, 245, 0.08);
-  --wash-strength: 30%;
+  --wash-strength: 26%;
 }
 
 /* System dark mode when the app has not pinned a theme. Values mirror [data-theme="dark"]. */
@@ -128,10 +132,10 @@
     --c-surface-glass: rgba(28, 28, 30, 0.72);
     --c-hairline: rgba(235, 235, 245, 0.14); --c-hairline-strong: #8E8E93;
     --c-text: #F2F2F7; --c-text-2: #C7C7CC; --c-text-3: #98989F;
-    --c-scrim: rgba(0, 0, 0, 0.56); --c-focus: #409CFF;
+    --c-scrim: rgba(0, 0, 0, 0.56); --c-focus: #409CFF; --c-ink: #F2F2F7; --c-ink-on: #000000;
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
     --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(235, 235, 245, 0.08);
-    --wash-strength: 30%;
+    --wash-strength: 26%;
   }
 }
 
@@ -150,7 +154,9 @@
   --t-title-size: 36px;
   --t-title-tracking: -0.02em;
   --t-display: 800 40px/1.08 var(--font-sans);
-  --t-card: 700 17px/1.3 var(--font-sans);
+  --t-card: 700 17px/1.35 var(--font-sans);
+  --t-label: 700 13px/1.2 var(--font-sans);
+  --t-micro: 600 11px/1.3 var(--font-sans);
   --t-card-size: 17px;
   --t-body: 500 16px/1.5 var(--font-sans);
   --t-body-size: 16px;
@@ -192,11 +198,11 @@
 }
 [data-module="clinician"] {
   --accent: var(--c-pink); --accent-fg: var(--c-pink-fg); --accent-bg: var(--c-pink-bg); --accent-on: var(--c-pink-on);
-  --wash-a: var(--c-pink); --wash-b: var(--c-orange);
+  --wash-a: var(--c-pink); --wash-b: var(--c-pink);
 }
 [data-module="ops"] {
   --accent: var(--c-indigo); --accent-fg: var(--c-indigo-fg); --accent-bg: var(--c-indigo-bg); --accent-on: var(--c-indigo-on);
-  --wash-a: var(--c-indigo); --wash-b: var(--c-teal);
+  --wash-a: var(--c-indigo); --wash-b: var(--c-indigo);
 }
 
 @media (prefers-reduced-motion: reduce) {

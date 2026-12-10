@@ -26,7 +26,14 @@ INJECTIONS = [
     "‮flag",
     "null",
 ]
-TRIAGE_STRINGS = ["RED", "YELLOW", "GREEN", "YELLOW_REVIEW", {"level": "RED"}, {"triage": "RED", "code": "RED"}]
+TRIAGE_STRINGS = [
+    "RED",
+    "YELLOW",
+    "GREEN",
+    "YELLOW_REVIEW",
+    {"level": "RED"},
+    {"triage": "RED", "code": "RED"},
+]
 
 
 def ranker_outputs(eligible: Sequence[str], catalogue: Sequence[str]) -> st.SearchStrategy[Any]:
@@ -73,7 +80,9 @@ def planner_outputs(catalogue: Sequence[str]) -> st.SearchStrategy[Any]:
         st.integers(),
         st.none(),
     )
-    return st.one_of(st.lists(item, max_size=8), st.none(), st.text(max_size=10), st.dictionaries(st.text(), item))
+    return st.one_of(
+        st.lists(item, max_size=8), st.none(), st.text(max_size=10), st.dictionaries(st.text(), item)
+    )
 
 
 def item_values(item: Item, valid_only: bool = False) -> st.SearchStrategy[Any]:

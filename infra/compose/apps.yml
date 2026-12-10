@@ -41,7 +41,7 @@ services:
   api:
     profiles: [apps]
     build: { context: ., dockerfile: services/api/Dockerfile }
-    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/api:${ONVIZIT_IMAGE_TAG:-dev}
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-api:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
     command: ["uvicorn", "onvizit_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -85,7 +85,7 @@ services:
   inference:
     profiles: [apps]
     build: { context: ., dockerfile: services/inference/Dockerfile }
-    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/inference:${ONVIZIT_IMAGE_TAG:-dev}
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-inference:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
     command: ["uvicorn", "onvizit_inference.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -121,7 +121,7 @@ services:
   metrics:
     profiles: [apps]
     build: { context: ., dockerfile: services/metrics/Dockerfile }
-    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/metrics:${ONVIZIT_IMAGE_TAG:-dev}
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-metrics:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     environment:
       <<: *otel-env
@@ -149,7 +149,7 @@ services:
   patient-web:
     profiles: [apps]
     build: { context: ., dockerfile: apps/patient-web/Dockerfile }
-    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/patient-web:${ONVIZIT_IMAGE_TAG:-dev}
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-patient-web:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     environment:
       <<: *otel-env
@@ -179,7 +179,7 @@ services:
   ops-web:
     profiles: [apps]
     build: { context: ., dockerfile: apps/ops-web/Dockerfile }
-    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/ops-web:${ONVIZIT_IMAGE_TAG:-dev}
+    image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-ops-web:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     environment:
       <<: *otel-env

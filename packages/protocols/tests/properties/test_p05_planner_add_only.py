@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from onvizit_protocols import EngineState
 from properties.machine import SessionMachine
 from properties.settings import MACHINE
-
-from onvizit_protocols import EngineState
 
 
 class P05Machine(SessionMachine):

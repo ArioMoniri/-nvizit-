@@ -1,10 +1,20 @@
 import type { ReactNode } from "react";
 import { tr } from "@/i18n/tr";
 
-/** Booth frame: platform mark, one right-side control slot, a single focal main region. */
-export function Shell({ right, children, tone = "default" }: { right?: ReactNode; children: ReactNode; tone?: "default" | "alarm" }) {
+export type Wash = "ambient" | "calm" | "call";
+
+/**
+ * Booth frame: platform mark, one right-side control slot, a single focal main region, and a
+ * soft colour-blob wash behind everything. `ambient` drifts slowly (idle P1); the others are still.
+ */
+export function Shell({ right, children, tone = "default", wash = "calm" }: { right?: ReactNode; children: ReactNode; tone?: "default" | "alarm"; wash?: Wash }) {
   return (
     <div className="pw-shell" data-tone={tone}>
+      <div className="pw-wash" data-wash={wash} aria-hidden="true">
+        <span className="pw-wash__blob pw-wash__blob--a" />
+        <span className="pw-wash__blob pw-wash__blob--b" />
+        <span className="pw-wash__blob pw-wash__blob--c" />
+      </div>
       <header className="pw-top">
         <span className="pw-brand">
           <span className="pw-brand__mark" aria-hidden="true" />
@@ -36,7 +46,7 @@ export function LanguageSelect({ value = "tr", onChange }: { value?: "tr"; onCha
 export function ScreenHead({ meta, title, body, id }: { meta?: string; title: ReactNode; body?: ReactNode; id?: string }) {
   return (
     <div className="pw-head">
-      {meta ? <p className="pw-meta">{meta}</p> : null}
+      {meta ? <p className="pw-meta pw-dotlabel">{meta}</p> : null}
       <h1 className="pw-title" id={id}>
         {title}
       </h1>

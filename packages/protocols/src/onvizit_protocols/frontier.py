@@ -85,7 +85,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     active = tuple(
         i
         for i in pack.item_order
-        if pack.items[i].module is None or pack.items[i].module in modules or i in trigger_items or i in planned
+        if pack.items[i].module is None
+        or pack.items[i].module in modules
+        or i in trigger_items
+        or i in planned
     )
     covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)
     items = pack.items
@@ -153,7 +156,9 @@ def apply_plan(pack: CompiledPack, already: frozenset[str], add_items: Any) -> l
     return accepted
 
 
-def rank_with_deadline(fn: Callable[[], str | None], deadline_ms: int = DEFAULT_RANK_DEADLINE_MS) -> str | None:
+def rank_with_deadline(
+    fn: Callable[[], str | None], deadline_ms: int = DEFAULT_RANK_DEADLINE_MS
+) -> str | None:
     """P4: run a ranker call with a hard deadline. Timeouts, errors and non-strings yield None."""
     result: list[Any] = []
 

@@ -56,6 +56,8 @@ markers = ["integration: requires a real PostgreSQL 16"]
 [tool.coverage.run]
 source = ["onvizit_api"]
 branch = true
+concurrency = ["greenlet", "thread"]
+omit = ["*/onvizit_api/main.py"]
 
 [tool.coverage.report]
 fail_under = 85

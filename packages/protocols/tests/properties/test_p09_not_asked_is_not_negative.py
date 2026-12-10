@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from hypothesis.stateful import invariant, precondition
+from onvizit_schemas import NOT_ASKED_TR
+
 from properties.machine import ENGINE, SessionMachine
 from properties.settings import MACHINE
-
-from onvizit_schemas import NOT_ASKED_TR
 
 
 class P09Machine(SessionMachine):

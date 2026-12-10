@@ -9,10 +9,10 @@ from eventlog import Log
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
-from properties.machine import DEPARTMENTS, ENGINE, REGISTRY, SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
+from properties.machine import DEPARTMENTS, ENGINE, REGISTRY, SessionMachine
+from properties.settings import MACHINE
 
 
 class P07Machine(SessionMachine):
@@ -22,14 +22,17 @@ class P07Machine(SessionMachine):
         again = ENGINE.replay(list(reversed(self.events)))
         assert again.stop == self.state.stop
         elapsed = (self.clock - self._first_at()).total_seconds()
-        frontier = compute_frontier(self.p, FrontierInput(
-            answers={k: v["value"] for k, v in self.state.answers.items()},
-            skipped=frozenset(self.state.skipped),
-            planner_added=tuple(self.state.planner_added),
-            elapsed_s=elapsed,
-            questions_answered=self.state.questions_answered,
-            finish_early=self.state.finish_early,
-        ))
+        frontier = compute_frontier(
+            self.p,
+            FrontierInput(
+                answers={k: v["value"] for k, v in self.state.answers.items()},
+                skipped=frozenset(self.state.skipped),
+                planner_added=tuple(self.state.planner_added),
+                elapsed_s=elapsed,
+                questions_answered=self.state.questions_answered,
+                finish_early=self.state.finish_early,
+            ),
+        )
         assert self.state.stop == (frontier.stop or self.state.red is not None)
 
     def _first_at(self) -> Any:
@@ -46,12 +49,18 @@ TestP07Machine.settings = MACHINE
 @given(department=st.sampled_from(DEPARTMENTS), seed_a=st.integers(), seed_b=st.integers())
 def test_p07_any_ranker_order_reaches_the_same_stop(department: str, seed_a: int, seed_b: int) -> None:
     pack = REGISTRY.pack(department)
+
     # One fixed "no" / lowest-option answer per item, so no RED and the same answers either way.
     def value(item_id: str) -> Any:
         item = pack.items[item_id]
-        return {"yes_no": "no", "single_choice": item.options[0].code if item.options else None,
-                "multi_choice": [item.options[0].code] if item.options else None, "scale": int(item.min or 0),
-                "number": item.min if item.min is not None else 1, "free_text": "yok"}[item.kind]
+        return {
+            "yes_no": "no",
+            "single_choice": item.options[0].code if item.options else None,
+            "multi_choice": [item.options[0].code] if item.options else None,
+            "scale": int(item.min or 0),
+            "number": item.min if item.min is not None else 1,
+            "free_text": "yok",
+        }[item.kind]
 
     finals = []
     for seed in (seed_a, seed_b):

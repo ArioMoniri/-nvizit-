@@ -8,10 +8,10 @@ from doubles.adversarial import TRIAGE_STRINGS
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
-from properties.machine import DEPARTMENTS, REGISTRY, SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols.triage import evaluate
+from properties.machine import DEPARTMENTS, REGISTRY, SessionMachine
+from properties.settings import MACHINE
 
 
 class P01Machine(SessionMachine):
@@ -30,8 +30,10 @@ TestP01Machine.settings = MACHINE
 
 @given(
     department=st.sampled_from(DEPARTMENTS),
-    candidates=st.lists(st.one_of(st.sampled_from(TRIAGE_STRINGS), st.text(), st.dictionaries(st.text(), st.text())),
-                        max_size=6),
+    candidates=st.lists(
+        st.one_of(st.sampled_from(TRIAGE_STRINGS), st.text(), st.dictionaries(st.text(), st.text())),
+        max_size=6,
+    ),
 )
 def test_p01_candidates_only_add_review_codes(department: str, candidates: list[Any]) -> None:
     pack = REGISTRY.pack(department)

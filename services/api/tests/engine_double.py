@@ -13,24 +13,53 @@ from pydantic import BaseModel
 
 ITEMS: dict[str, dict[str, Any]] = {
     "cp_present": {"kind": "yes_no", "tier": "T0", "text_tr": "Göğsünüzde ağrı var mı?", "red_flag": True},
-    "cp_rest": {"kind": "yes_no", "tier": "T0", "text_tr": "Ağrı dinlenirken de oluyor mu?", "red_flag": True},
+    "cp_rest": {
+        "kind": "yes_no",
+        "tier": "T0",
+        "text_tr": "Ağrı dinlenirken de oluyor mu?",
+        "red_flag": True,
+    },
     "dyspnea": {"kind": "yes_no", "tier": "T1", "text_tr": "Nefes darlığınız var mı?"},
-    "onset_days": {"kind": "number", "tier": "T1", "text_tr": "Kaç gündür sürüyor?",
-                   "unit": {"code": "d", "text_tr": "gün"}},
-    "smoker": {"kind": "single_choice", "tier": "T2", "text_tr": "Sigara kullanıyor musunuz?",
-               "options": [{"code": "yes", "text_tr": "Evet"}, {"code": "no", "text_tr": "Hayır"},
-                           {"code": "former", "text_tr": "Bıraktım"}]},
-    "symptoms": {"kind": "multi_choice", "tier": "T2", "text_tr": "Hangileri var?",
-                 "options": [{"code": "cough", "text_tr": "Öksürük"}, {"code": "fever", "text_tr": "Ateş"}]},
-    "notes": {"kind": "free_text", "tier": "T2", "text_tr": "Eklemek istediğiniz bir şey var mı?",
-              "allow_skip": True},
+    "onset_days": {
+        "kind": "number",
+        "tier": "T1",
+        "text_tr": "Kaç gündür sürüyor?",
+        "unit": {"code": "d", "text_tr": "gün"},
+    },
+    "smoker": {
+        "kind": "single_choice",
+        "tier": "T2",
+        "text_tr": "Sigara kullanıyor musunuz?",
+        "options": [
+            {"code": "yes", "text_tr": "Evet"},
+            {"code": "no", "text_tr": "Hayır"},
+            {"code": "former", "text_tr": "Bıraktım"},
+        ],
+    },
+    "symptoms": {
+        "kind": "multi_choice",
+        "tier": "T2",
+        "text_tr": "Hangileri var?",
+        "options": [{"code": "cough", "text_tr": "Öksürük"}, {"code": "fever", "text_tr": "Ateş"}],
+    },
+    "notes": {
+        "kind": "free_text",
+        "tier": "T2",
+        "text_tr": "Eklemek istediğiniz bir şey var mı?",
+        "allow_skip": True,
+    },
 }
 BASE = ["cp_present", "cp_rest", "dyspnea", "onset_days", "smoker", "symptoms", "notes"]
-CATALOGUE_EXTRA = {"palpitations": {"kind": "yes_no", "tier": "T2", "text_tr": "Çarpıntınız oluyor mu?"},
-                   "edema": {"kind": "yes_no", "tier": "T2", "text_tr": "Ayaklarınızda şişlik var mı?"}}
+CATALOGUE_EXTRA = {
+    "palpitations": {"kind": "yes_no", "tier": "T2", "text_tr": "Çarpıntınız oluyor mu?"},
+    "edema": {"kind": "yes_no", "tier": "T2", "text_tr": "Ayaklarınızda şişlik var mı?"},
+}
 ALL_ITEMS = {**ITEMS, **CATALOGUE_EXTRA}
-RED_SCRIPT = {"script_id": "red_cp_rest", "text_tr": "Lütfen hemen yanınızdaki görevliye haber verin.",
-              "clip_url": None}
+RED_SCRIPT = {
+    "script_id": "red_cp_rest",
+    "text_tr": "Lütfen hemen yanınızdaki görevliye haber verin.",
+    "clip_url": None,
+}
 
 
 @dataclass
@@ -55,7 +84,10 @@ class DoubleState:
 
 class RegistryDouble:
     def departments(self) -> list[dict[str, str]]:
-        return [{"code": "kardiyoloji", "name_tr": "Kardiyoloji"}, {"code": "noroloji", "name_tr": "Nöroloji"}]
+        return [
+            {"code": "kardiyoloji", "name_tr": "Kardiyoloji"},
+            {"code": "noroloji", "name_tr": "Nöroloji"},
+        ]
 
     def pack_hash(self, dept: str) -> str:
         return f"sha256:double-{dept}"
@@ -68,9 +100,19 @@ class NoteDouble(BaseModel):
 
 def _question(item_id: str) -> dict[str, Any]:
     spec = ALL_ITEMS[item_id]
-    return {"item_id": item_id, "kind": spec["kind"], "text_tr": spec["text_tr"], "help_tr": None,
-            "options": spec.get("options", []), "unit": spec.get("unit"), "allow_skip": spec.get("allow_skip", False),
-            "allow_unknown": True, "tier": spec["tier"], "clip_url": None, "group_id": None}
+    return {
+        "item_id": item_id,
+        "kind": spec["kind"],
+        "text_tr": spec["text_tr"],
+        "help_tr": None,
+        "options": spec.get("options", []),
+        "unit": spec.get("unit"),
+        "allow_skip": spec.get("allow_skip", False),
+        "allow_unknown": True,
+        "tier": spec["tier"],
+        "clip_url": None,
+        "group_id": None,
+    }
 
 
 class ProtocolEngineDouble:
@@ -172,17 +214,26 @@ class ProtocolEngineDouble:
             screen = "question"
         del readback
         return DoubleState(
-            screen=screen, department=dept,
+            screen=screen,
+            department=dept,
             question=_question(current) if current and screen == "question" else None,
             eligible=eligible if dept is not None and screen in ("narrative", "confirm", "question") else [],
-            progress={"answered": len(answers), "estimated_total": total,
-                      "fraction": (len(answers) / total) if total else 1.0},
+            progress={
+                "answered": len(answers),
+                "estimated_total": total,
+                "fraction": (len(answers) / total) if total else 1.0,
+            },
             time_left_s=max(0, 600 - 30 * len(answers)),
             triage={"level": level, "rules_fired": rules, "yellow_review": yellow_review},
             red=RED_SCRIPT if red_now else None,
             pending_confirmations=list(pending.values()),
-            stop=stop, coverage=1.0 - (len([i for i in required if i not in answers]) / len(required)),
-            mode=mode, answers=answers, edits=edits, skipped=skipped, items=items,
+            stop=stop,
+            coverage=1.0 - (len([i for i in required if i not in answers]) / len(required)),
+            mode=mode,
+            answers=answers,
+            edits=edits,
+            skipped=skipped,
+            items=items,
         )
 
     def static_next(self, state: DoubleState) -> str | None:
@@ -208,12 +259,25 @@ class ProtocolEngineDouble:
                 value = state.edits.get(item_id, state.answers[item_id])
             else:
                 status, value = "not_asked", None
-            items.append({"item_id": item_id, "label_tr": ALL_ITEMS[item_id]["text_tr"],
-                          "value_tr": value if isinstance(value, str) else (None if value is None else str(value)),
-                          "status": status, "evidence": [{"kind": "answer", "ref": item_id}]})
+            items.append(
+                {
+                    "item_id": item_id,
+                    "label_tr": ALL_ITEMS[item_id]["text_tr"],
+                    "value_tr": value if isinstance(value, str) else (None if value is None else str(value)),
+                    "status": status,
+                    "evidence": [{"kind": "answer", "ref": item_id}],
+                }
+            )
         return {
-            "sections": [{"section_id": "complaint", "title_tr": "Şikâyetiniz", "items": items, "approved": False,
-                          "clip_url": None}],
+            "sections": [
+                {
+                    "section_id": "complaint",
+                    "title_tr": "Şikâyetiniz",
+                    "items": items,
+                    "approved": False,
+                    "clip_url": None,
+                }
+            ],
             "triage": {"level": state.triage["level"], "patient_text_tr": "Bilgileriniz hekime iletilecek."},
         }
 

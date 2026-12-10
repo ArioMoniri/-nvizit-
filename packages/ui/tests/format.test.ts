@@ -72,3 +72,17 @@ describe("tr-TR formatting", () => {
     expect(parseClinicalNumber("1.200,5")).toBeNaN();
   });
 });
+
+describe("locativeSuffix", () => {
+  it("follows the spoken number", async () => {
+    const { locativeSuffix } = await import("../src/format");
+    expect(locativeSuffix("14:20:05")).toBe("'te");
+    expect(locativeSuffix("14:20")).toBe("'de");
+    expect(locativeSuffix("14:30")).toBe("'da");
+    expect(locativeSuffix("14:40")).toBe("'ta");
+    expect(locativeSuffix("14:00")).toBe("'te");
+    expect(locativeSuffix("09:00")).toBe("'da");
+    expect(locativeSuffix(100)).toBe("'de");
+    expect(locativeSuffix(6)).toBe("'da");
+  });
+});

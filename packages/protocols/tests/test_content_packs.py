@@ -14,7 +14,11 @@ from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 
 EXPECTED = {"kardiyoloji", "dahiliye", "noroloji", "gogus_hastaliklari", "ortopedi", "genel"}
 # Patient copy must not diagnose or prescribe.
-FORBIDDEN = re.compile(r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)|hastalığınız var(dır)?\.|siz(de)? .* hastalığı var)\b", re.I)
+FORBIDDEN = re.compile(
+    r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)"
+    r"|hastalığınız var(dır)?\.|siz(de)? .* hastalığı var)\b",
+    re.I,
+)
 INFORMAL = re.compile(r"\b(sen|senin|sana|musun|misin|mısın|müsün)\b", re.I)
 
 
@@ -105,7 +109,11 @@ def test_raw_yaml_numbers_only_in_signed_fields_or_bounds() -> None:
         elif isinstance(node, list):
             for v in node:
                 bad += walk(v, key)
-        elif isinstance(node, int | float) and not isinstance(node, bool) and key not in {"min", "max", "dsl_version"}:
+        elif (
+            isinstance(node, int | float)
+            and not isinstance(node, bool)
+            and key not in {"min", "max", "dsl_version"}
+        ):
             bad.append(key)
         return bad
 

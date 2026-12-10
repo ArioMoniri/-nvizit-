@@ -100,13 +100,17 @@ def test_p12_no_digit_survives_arbitrary_text(text: str) -> None:
 
 
 number_like = st.one_of(
-    st.integers(min_value=-10**25, max_value=10**25).map(str),
+    st.integers(min_value=-(10**25), max_value=10**25).map(str),
     st.decimals(allow_nan=False, allow_infinity=False, places=3).map(lambda d: str(d).replace(".", ",")),
-    st.tuples(st.integers(0, 30), st.integers(0, 12), st.integers(1900, 2100)).map(lambda t: f"{t[0]}.{t[1]}.{t[2]}"),
+    st.tuples(st.integers(0, 30), st.integers(0, 12), st.integers(1900, 2100)).map(
+        lambda t: f"{t[0]}.{t[1]}.{t[2]}"
+    ),
     st.tuples(st.integers(0, 99), st.integers(0, 99)).map(lambda t: f"{t[0]}:{t[1]:02d}"),
     st.integers(0, 1000).map(lambda n: f"%{n}"),
 )
-units = st.sampled_from(["", " mg", "mg", " ml", " mmHg", " °C", "°C", " kg", " cm", " dk", " saat", " gün", "/dk", "%"])
+units = st.sampled_from(
+    ["", " mg", "mg", " ml", " mmHg", " °C", "°C", " kg", " cm", " dk", " saat", " gün", "/dk", "%"]
+)
 
 
 @settings(max_examples=500)
@@ -114,3 +118,7 @@ units = st.sampled_from(["", " mg", "mg", " ml", " mmHg", " °C", "°C", " kg", 
 def test_p12_no_digit_survives_clinical_strings(parts: list[tuple[str, str, str]]) -> None:
     text = "".join(a + b + c for a, b, c in parts)
     assert not DIGIT.search(to_spoken_tr(text))
+
+
+def test_non_ascii_decimal_digits_are_read() -> None:
+    assert to_spoken_tr("٣ gün") == "üç gün"

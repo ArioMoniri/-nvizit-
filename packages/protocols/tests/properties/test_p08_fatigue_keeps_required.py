@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from hypothesis.stateful import invariant
-from properties.machine import SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols import EngineState
+from properties.machine import SessionMachine
+from properties.settings import MACHINE
 
 
 class P08Machine(SessionMachine):

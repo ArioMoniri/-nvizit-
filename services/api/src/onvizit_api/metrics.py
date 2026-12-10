@@ -33,4 +33,3 @@ BOOTH_COOKIES_EXPIRED = Counter("onvizit_api_booth_cookies_expired", "Booth cook
 PENDING_ACTIONS = Counter("onvizit_api_pending_actions", "Four-eyes actions", ["kind", "outcome"])
 FHIR_EXPORTS = Counter("onvizit_api_fhir_exports", "FHIR exports served", ["basis"])
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])
-STT_STREAMS = Counter("onvizit_api_stt_streams", "Booth STT WebSocket relays", ["outcome"])

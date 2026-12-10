@@ -1,9 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Transition, Variants } from "motion/react";
 import { motion as m } from "../tokens";
 
 export { m as motionTokens };
+
+/**
+ * Structural equivalents of framer-motion's `Variants` / `Transition`, so these helpers can be passed
+ * to `motion` / `m` components in an app without this package depending on the motion runtime.
+ */
+type Target = Record<string, unknown>;
+export type Variants = Record<string, Target | ((custom: number) => Target)>;
+export type Transition = Record<string, unknown>;
 
 const QUERY = "(prefers-reduced-motion: reduce)";
 

@@ -19,7 +19,7 @@ from websockets.exceptions import WebSocketException
 
 from onvizit_api import consent
 from onvizit_api.deps import COOKIE_NAME, check_booth_cookie, services
-from onvizit_api.metrics import CONSENT_DENIED, STT_STREAMS
+from onvizit_api.metrics import CONSENT_DENIED, INFERENCE_CALLS
 
 router = APIRouter(prefix="/api/v1", tags=["voice"])
 logger = logging.getLogger("onvizit.stt")
@@ -61,7 +61,7 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
     svc = services(websocket)
     error = await check_booth_cookie(svc, session_id, websocket.cookies.get(COOKIE_NAME))
     if error is not None:
-        STT_STREAMS.labels(outcome="unauthorized").inc()
+        INFERENCE_CALLS.labels(lane="stt", outcome="unauthorized").inc()
         await websocket.close(code=CLOSE_UNAUTHORIZED)
         return
     async with svc.sessionmaker() as db:
@@ -69,7 +69,7 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
     for scope in (consent.HEALTH_DATA, consent.VOICE, consent.AI_CROSS_BORDER):
         if scope not in scopes:
             CONSENT_DENIED.labels(scope=scope).inc()
-            STT_STREAMS.labels(outcome="consent").inc()
+            INFERENCE_CALLS.labels(lane="stt", outcome="consent").inc()
             await websocket.close(code=CLOSE_CONSENT)
             return
     await websocket.accept()
@@ -94,6 +94,6 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
             await websocket.send_json({"type": "error", "code": "stt_unavailable", "stt_run_id": None})
     except WebSocketDisconnect:
         outcome = "client_closed"
-    STT_STREAMS.labels(outcome=outcome).inc()
+    INFERENCE_CALLS.labels(lane="stt", outcome=outcome).inc()
     with contextlib.suppress(RuntimeError, WebSocketDisconnect):
         await websocket.close(code=1000 if outcome in ("ok", "client_closed") else CLOSE_UPSTREAM)

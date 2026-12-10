@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from hypothesis.stateful import invariant, precondition
-from properties.machine import SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols.triage import evaluate
+from properties.machine import SessionMachine
+from properties.settings import MACHINE
 
 
 class P02Machine(SessionMachine):

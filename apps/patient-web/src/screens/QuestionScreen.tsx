@@ -1,59 +1,73 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { AnswerButton, Button, ChatBubble, NumberUnitField, ProgressHonest, QuestionStage, TextField, Typewriter, VoiceOrb } from "@onvizit/ui";
+import { AnswerButton, Button, ChatBubble, NumberUnitField, QuestionStage, TextField, Typewriter } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import type { Question } from "@/lib/schemas";
 import { fmtNumber, matchSpoken, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
 import { Dialog } from "@/components/Dialog";
 import { useClip } from "@/hooks/useClip";
 import { useStt } from "@/hooks/useStt";
-import type { ScreenProps } from "@/booth/types";
+import { CheckDraw } from "@/components/CheckDraw";
+import { LiveTranscript } from "@/components/LiveTranscript";
+import { usePublishPresence } from "@/components/presence";
+import type { ScreenProps, Turn } from "@/booth/types";
 
-type Submit = (value: unknown, label: string, skipped?: boolean) => void;
+type Submit = (value: unknown, label: string, skipped?: boolean, choice?: string) => void;
 
-/** P5 Soru — one question per screen, conversational history above, honest progress below. */
+/** P5 Soru — one question at a time, the conversation so far above it, the assistant in the call bar. */
 export default function QuestionScreen(props: ScreenProps) {
   const { state, history } = props;
   const q = state.question;
   if (!q) return null;
-  const minutes = state.time_left_s != null ? Math.max(1, Math.ceil(state.time_left_s / 60)) : null;
   return (
     <section className="pw-chat" aria-labelledby="q-text">
-      {history.length > 0 ? (
-        <div className="pw-chat__history" aria-label={tr.question.history} role="list">
-          {history.slice(-3).map((t, i) => (
-            <div role="listitem" key={`${t.item_id}-${i}`} className="pw-chat__turn">
-              <ChatBubble role="assistant" className="pw-bubble--compact">
-                {t.question}
-              </ChatBubble>
-              <ChatBubble role="patient" className="pw-bubble--compact">
-                {t.answer}
-              </ChatBubble>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      <QuestionStage stepKey={q.item_id}>
+      {history.length > 0 ? <History turns={history} /> : null}
+      <QuestionStage stepKey={q.item_id} className="pw-stage">
         <QuestionTurn key={q.item_id} {...props} q={q} />
       </QuestionStage>
-      <ProgressHonest
-        variant="bar"
-        value={state.progress.fraction}
-        resetKey={state.session_id}
-        label={tr.question.progressLabel}
-        valueText={tr.question.progress(state.progress.answered, state.progress.estimated_total)}
-        caption={minutes != null ? tr.question.timeLeft(minutes) : undefined}
-      />
     </section>
   );
 }
 
-function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: ScreenProps & { q: Question }) {
+/** Answered questions collapse into compact question → answer pairs; the list scrolls, newest at the bottom. */
+function History({ turns }: { turns: Turn[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [turns.length]);
+  return (
+    <div ref={ref} className="pw-history" aria-label={tr.question.history} role="list">
+      {turns.map((t, i) => (
+        <div role="listitem" key={`${t.item_id}-${i}`} className="pw-history__turn">
+          <ChatBubble role="assistant" className="pw-bubble--compact">
+            {t.question}
+          </ChatBubble>
+          <ChatBubble role="patient" className="pw-bubble--compact pw-bubble--answer">
+            <span className="pw-answer-chip">
+              <CheckDraw size={20} tone="accent" />
+              {t.answer}
+            </span>
+          </ChatBubble>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Typewriter pace that ends with the clip: ms per word from the clip length, within calm bounds. */
+function syncedInterval(duration: number | null, words: number): number {
+  if (!duration || words === 0) return 240;
+  return Math.min(420, Math.max(90, ((duration * 1000) / words) * 0.9));
+}
+
+function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q, presence }: ScreenProps & { q: Question }) {
   const clip = useClip();
   const stt = useStt(sessionId);
   const voice = mode === "voice";
   const clientTs = useRef<string | null>(null);
   const [tired, setTired] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
   const clipStarted = useRef(false);
   const { play } = clip;
   const { start: sttStart } = stt;
@@ -69,24 +83,44 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
     if (!clip.playing) void sttStart();
   }, [voice, q.clip_url, clip.playing, play, sttStart]);
 
-  const submit: Submit = (value, label, skipped = false) => {
+  const orb = clip.playing ? "speaking" : stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle";
+  const caption = chosen ? tr.presence.answered : orb === "idle" ? (voice ? undefined : tr.presence.typedIdle) : undefined;
+  usePublishPresence(presence, orb, orb === "speaking" ? clip.level : stt.level, caption);
+
+  const submit: Submit = (value, label, skipped = false, choice) => {
     clientTs.current ??= new Date().toISOString();
     const ts = clientTs.current;
     stt.stop();
     clip.stop();
+    setChosen(choice ?? "__submit");
     void act((api) => api.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped })).then((ok) => {
       if (ok) pushTurn({ item_id: q.item_id, question: q.text_tr, answer: skipped ? tr.question.skipped : label });
+      else setChosen(null);
     });
   };
 
   const spoken = stt.text;
   const suggestion = voice ? matchSpoken(q, spoken) : null;
+  const wordCount = q.text_tr.split(/\s+/).filter(Boolean).length;
 
   return (
-    <div className="pw-turn">
-      <ChatBubble role="assistant" className="pw-bubble--question">
+    <div className="pw-turn" data-answered={chosen ? "" : undefined}>
+      <div className="pw-qcard">
+        <p className="pw-dotlabel">{tr.question.meta}</p>
         <h1 id="q-text" className="pw-question" tabIndex={-1}>
-          {voice ? <Typewriter as="span" size="display" text={q.text_tr} /> : <span aria-live="polite">{q.text_tr}</span>}
+          {voice ? (
+            <Typewriter
+              as="span"
+              size="display"
+              text={q.text_tr}
+              wordIntervalMs={syncedInterval(clip.duration, wordCount)}
+              spokenIndex={clip.playing ? Math.min(wordCount - 1, Math.floor(clip.progress * wordCount)) : undefined}
+            />
+          ) : (
+            <span className="pw-question__text" aria-live="polite">
+              {q.text_tr}
+            </span>
+          )}
         </h1>
         {q.help_tr ? <p className="pw-question__help">{q.help_tr}</p> : null}
         {q.clip_url ? (
@@ -94,32 +128,28 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
             {tr.question.listen}
           </Button>
         ) : null}
-      </ChatBubble>
+      </div>
 
       {voice ? (
-        <div className="pw-voicebar">
-          <VoiceOrb
-            size={72}
-            showLabel={false}
-            level={stt.level}
-            state={clip.playing ? "speaking" : stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle"}
-            labels={{ listening: tr.narrative.listening, idle: tr.question.voiceHint }}
-          />
-          <div className="pw-voicebar__text" aria-live="polite">
+        <div className="pw-voicebar" data-live={stt.status === "listening" || undefined}>
+          <span className="pw-voicebar__dot" aria-hidden="true" />
+          <div className="pw-voicebar__text">
             {spoken ? (
               <>
                 <span className="pw-meta">{tr.question.youSaid}</span>
-                <Typewriter text={spoken} size="body" streaming={stt.status === "listening"} />
+                <LiveTranscript finalText={stt.finalText} partial={stt.partial} live={stt.status === "listening"} size="body" />
                 {suggestion ? <span className="pw-voicebar__hint">{tr.question.heardMatch}</span> : null}
               </>
             ) : (
-              <span className="pw-meta">{stt.status === "denied" ? tr.narrative.micDenied : tr.question.voiceHint}</span>
+              <span className="pw-meta" aria-live="polite">
+                {stt.status === "denied" ? tr.narrative.micDenied : tr.question.voiceHint}
+              </span>
             )}
           </div>
         </div>
       ) : null}
 
-      <Answers q={q} busy={busy} submit={submit} suggestion={suggestion} spoken={voice ? spoken : ""} />
+      <Answers q={q} busy={busy} submit={submit} suggestion={suggestion} spoken={voice ? spoken : ""} chosen={chosen} />
 
       <div className="pw-footer-actions">
         {q.allow_skip ? (
@@ -159,9 +189,10 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q }: Screen
   );
 }
 
-function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: boolean; submit: Submit; suggestion: string | null; spoken: string }) {
+function Answers({ q, busy, submit, suggestion, spoken, chosen }: { q: Question; busy: boolean; submit: Submit; suggestion: string | null; spoken: string; chosen: string | null }) {
+  const pick = (c: string) => ({ selected: chosen === c, "data-dim": (chosen != null && chosen !== c) || undefined });
   const unknownBtn = q.allow_unknown ? (
-    <AnswerButton className="pw-answer--quiet" disabled={busy} data-suggested={suggestion === "unknown" || undefined} onClick={() => submit("unknown", tr.question.unknown)}>
+    <AnswerButton className="pw-answer--quiet" {...pick("unknown")} disabled={busy} data-suggested={suggestion === "unknown" || undefined} onClick={() => submit("unknown", tr.question.unknown, false, "unknown")}>
       {tr.question.unknown}
     </AnswerButton>
   ) : null;
@@ -175,12 +206,12 @@ function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: b
       return (
         <div className="pw-answers pw-answers--2" role="group" aria-labelledby="q-text">
           {opts.map((o) => (
-            <AnswerButton key={o.v} disabled={busy} data-suggested={suggestion === o.v || undefined} onClick={() => submit(o.v, o.l)}>
+            <AnswerButton key={o.v} {...pick(o.v)} disabled={busy} data-suggested={suggestion === o.v || undefined} onClick={() => submit(o.v, o.l, false, o.v)}>
               {o.l}
             </AnswerButton>
           ))}
           {unknownBtn}
-          <AnswerButton className="pw-answer--quiet" disabled={busy} data-suggested={suggestion === "not_understood" || undefined} onClick={() => submit("not_understood", tr.question.notUnderstood)}>
+          <AnswerButton className="pw-answer--quiet" {...pick("not_understood")} disabled={busy} data-suggested={suggestion === "not_understood" || undefined} onClick={() => submit("not_understood", tr.question.notUnderstood, false, "not_understood")}>
             {tr.question.notUnderstood}
           </AnswerButton>
         </div>
@@ -195,9 +226,10 @@ function Answers({ q, busy, submit, suggestion, spoken }: { q: Question; busy: b
           {options.map((o) => (
             <AnswerButton
               key={o.code}
+              {...pick(o.code)}
               disabled={busy}
               data-suggested={suggestion === o.code || undefined}
-              onClick={() => submit(q.kind === "scale" && q.options.length === 0 ? Number(o.code) : o.code, o.text_tr)}
+              onClick={() => submit(q.kind === "scale" && q.options.length === 0 ? Number(o.code) : o.code, o.text_tr, false, o.code)}
             >
               {o.text_tr}
             </AnswerButton>

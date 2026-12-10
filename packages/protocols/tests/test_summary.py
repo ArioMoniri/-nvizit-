@@ -10,7 +10,14 @@ from onvizit_protocols.summary import item_status, render_value
 
 
 def mk(**kw: Any) -> Item:
-    base: dict[str, Any] = {"id": "x", "kind": "number", "tier": "T2", "section": "s", "label_tr": "L", "text_tr": "T"}
+    base: dict[str, Any] = {
+        "id": "x",
+        "kind": "number",
+        "tier": "T2",
+        "section": "s",
+        "label_tr": "L",
+        "text_tr": "T",
+    }
     base.update(kw)
     return Item.model_validate(base)
 
@@ -26,9 +33,16 @@ def mk(**kw: Any) -> Item:
         (mk(kind="free_text"), "Baş ağrısı", "Baş ağrısı"),
         (mk(kind="yes_no"), "no", "Hayır"),
         (mk(kind="yes_no"), "unknown", "Bilmiyorum"),
-        (mk(kind="multi_choice", options=[{"code": "a", "text_tr": "A"}, {"code": "b", "text_tr": "B"}]), ["b", "a"],
-         "B, A"),
-        (mk(kind="single_choice", options=[{"code": "a", "text_tr": "A"}, {"code": "b", "text_tr": "B"}]), "a", "A"),
+        (
+            mk(kind="multi_choice", options=[{"code": "a", "text_tr": "A"}, {"code": "b", "text_tr": "B"}]),
+            ["b", "a"],
+            "B, A",
+        ),
+        (
+            mk(kind="single_choice", options=[{"code": "a", "text_tr": "A"}, {"code": "b", "text_tr": "B"}]),
+            "a",
+            "A",
+        ),
     ],
 )
 def test_render_value(item: Item, value: Any, text: str) -> None:
@@ -57,7 +71,10 @@ def test_summary_shows_skipped_and_unknown(registry: PackRegistry) -> None:
     s = engine.replay(log.events)
     items = {i["item_id"]: i for sec in engine.patient_summary(s)["sections"] for i in sec["items"]}
     assert items["allergies"]["status"] == "skipped" and items["allergies"]["value_tr"] == "Boş bırakıldı"
-    assert items["severe_bleeding"]["status"] == "unknown" and items["severe_bleeding"]["value_tr"] == "Bilmiyorum"
+    assert (
+        items["severe_bleeding"]["status"] == "unknown"
+        and items["severe_bleeding"]["value_tr"] == "Bilmiyorum"
+    )
     note = engine.clinician_note(s, session_id="s-1")
     by_id = {i.item_id: i for sec in note.sections for i in sec.items}
     assert by_id["allergies"].value_tr == "Boş bırakıldı" and by_id["allergies"].value is None

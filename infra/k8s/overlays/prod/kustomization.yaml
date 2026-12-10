@@ -1,0 +1,48 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+labels:
+  - pairs:
+      onvizit.io/environment: production
+    includeSelectors: false
+images:
+  - { name: ghcr.io/ariomoniri/onvizit-api, newTag: "0.1.0" }
+  - { name: ghcr.io/ariomoniri/onvizit-inference, newTag: "0.1.0" }
+  - { name: ghcr.io/ariomoniri/onvizit-metrics, newTag: "0.1.0" }
+  - { name: ghcr.io/ariomoniri/onvizit-patient-web, newTag: "0.1.0" }
+  - { name: ghcr.io/ariomoniri/onvizit-ops-web, newTag: "0.1.0" }
+configMapGenerator:
+  - name: onvizit-hosts
+    namespace: onvizit
+    envs: [params.env]
+    options: { disableNameSuffixHash: true }
+  - name: onvizit-env
+    namespace: onvizit
+    envs: [app.env]
+  - name: onvizit-env
+    namespace: onvizit-ops
+    envs: [app.env]
+replacements:
+  - source: { kind: ConfigMap, name: onvizit-hosts, fieldPath: data.PATIENT_HOST }
+    targets:
+      - select: { kind: Ingress, name: patient-web }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source: { kind: ConfigMap, name: onvizit-hosts, fieldPath: data.OPS_HOST }
+    targets:
+      - select: { kind: Ingress, name: ops-web }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+patches:
+  # Production keeps at least one ready pod through voluntary disruptions.
+  - target: { kind: PodDisruptionBudget }
+    patch: |-
+      - op: remove
+        path: /spec/maxUnavailable
+      - op: add
+        path: /spec/minAvailable
+        value: 1
+  - target: { kind: HorizontalPodAutoscaler, name: api }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 3

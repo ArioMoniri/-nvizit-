@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from hypothesis.stateful import invariant
-from properties.machine import REGISTRY, SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from properties.machine import REGISTRY, SessionMachine
+from properties.settings import MACHINE
 
 
 class P11Machine(SessionMachine):
@@ -34,7 +34,13 @@ def test_p11_manifest_covers_every_verbatim_text() -> None:
     manifest = REGISTRY.clip_manifest()
     for d in REGISTRY.departments():
         pack = REGISTRY.pack(d.code)
-        texts = [i.text_tr for i in pack.items.values()] + list(pack.red_scripts.values()) + list(pack.clarify.values())
+        texts = (
+            [i.text_tr for i in pack.items.values()]
+            + list(pack.red_scripts.values())
+            + list(pack.clarify.values())
+        )
         for text in texts:
             h = clip_sha256(normalise_clip_text(text))
-            assert manifest[h].text_tr == text or normalise_clip_text(manifest[h].text_tr) == normalise_clip_text(text)
+            assert manifest[h].text_tr == text or normalise_clip_text(
+                manifest[h].text_tr
+            ) == normalise_clip_text(text)

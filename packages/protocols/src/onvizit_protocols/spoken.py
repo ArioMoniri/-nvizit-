@@ -19,8 +19,18 @@ _DIGIT_WORDS = ["sıfır", *_ONES[1:]]
 _MAX_WORDED_DIGITS = 3 * len(_SCALES)
 
 _MONTHS = [
-    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
-    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+    "Ocak",
+    "Şubat",
+    "Mart",
+    "Nisan",
+    "Mayıs",
+    "Haziran",
+    "Temmuz",
+    "Ağustos",
+    "Eylül",
+    "Ekim",
+    "Kasım",
+    "Aralık",
 ]
 
 # Longest alternatives first so that "mmHg" wins over "mm" and "°C" over "°".
@@ -45,7 +55,9 @@ _UNIT_WORDS: dict[str, str] = {
 _SEPARATOR_WORDS = {".": "nokta", "/": "bölü", ":": "iki nokta"}
 
 _NUM = r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?)"
-_UNIT = r"(?:\s?(?:" + "|".join(re.escape(u) for u in sorted(_UNIT_WORDS, key=len, reverse=True)) + r")(?!\w))"
+_UNIT = (
+    r"(?:\s?(?:" + "|".join(re.escape(u) for u in sorted(_UNIT_WORDS, key=len, reverse=True)) + r")(?!\w))"
+)
 
 _MASTER = re.compile(
     "|".join(

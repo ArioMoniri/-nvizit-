@@ -100,8 +100,3 @@ metrics:
     help: "Signed documents created"
     labels: []
     service: api
-  - name: onvizit_api_stt_streams_total
-    type: counter
-    help: "Booth STT WebSocket relays"
-    labels: [outcome]
-    service: api

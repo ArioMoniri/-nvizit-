@@ -26,7 +26,7 @@ export default defineConfig({
   clean: true,
   splitting: true,
   target: "es2022",
-  external: ["react", "react-dom", "react/jsx-runtime", "motion", /^@visx\//],
+  external: ["react", "react-dom", "react/jsx-runtime", /^@visx\//],
   onSuccess: async () => {
     mkdirSync("dist/charts", { recursive: true });
     for (const f of ["tokens.css", "components.css", "fonts.css"]) cpSync(`src/${f}`, `dist/${f}`);

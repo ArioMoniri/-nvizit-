@@ -14,13 +14,18 @@ pytestmark = pytest.mark.integration
 
 
 async def test_start_sets_hardened_cookie(client, staff_headers):
-    r = await client.post("/api/v1/booth/sessions", json={
-        "first_name": "Ayşe", "last_name": "Yılmaz", "protocol_no": "P-1", "language": "tr"}, headers=staff_headers)
+    r = await client.post(
+        "/api/v1/booth/sessions",
+        json={"first_name": "Ayşe", "last_name": "Yılmaz", "protocol_no": "P-1", "language": "tr"},
+        headers=staff_headers,
+    )
     assert r.status_code == 201
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=")
     lowered = cookie.lower()
-    assert "secure" in lowered and "httponly" in lowered and "samesite=strict" in lowered and "path=/" in lowered
+    assert (
+        "secure" in lowered and "httponly" in lowered and "samesite=strict" in lowered and "path=/" in lowered
+    )
     assert "domain=" not in lowered
     body = r.json()
     assert body["state"]["screen"] == "consent"
@@ -29,12 +34,17 @@ async def test_start_sets_hardened_cookie(client, staff_headers):
 
 
 async def test_start_requires_staff_role(client, issuer):
-    r = await client.post("/api/v1/booth/sessions", json={
-        "first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"})
+    r = await client.post(
+        "/api/v1/booth/sessions",
+        json={"first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"},
+    )
     assert r.status_code == 401
     bad = {"Authorization": f"Bearer {issuer.token('booth', 'x', ['other'])}"}
-    r = await client.post("/api/v1/booth/sessions", json={
-        "first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"}, headers=bad)
+    r = await client.post(
+        "/api/v1/booth/sessions",
+        json={"first_name": "A", "last_name": "B", "protocol_no": "P", "language": "tr"},
+        headers=bad,
+    )
     assert r.status_code == 403
 
 
@@ -44,13 +54,15 @@ async def test_happy_path_to_signature_and_verification(client, staff_headers, i
     state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
     assert state["screen"] == "research"
     assert state["progress"]["fraction"] == 1.0
-    r = await client.get(f"/api/v1/signed-documents/{signed['signed_document_id']}/verify",
-                         headers=ops_headers(issuer, "ops-1", ["ops_viewer"]))
+    r = await client.get(
+        f"/api/v1/signed-documents/{signed['signed_document_id']}/verify",
+        headers=ops_headers(issuer, "ops-1", ["ops_viewer"]),
+    )
     assert r.status_code == 200 and r.json()["valid"] is True
     assert "/internal/rank" in inference.paths() and "/internal/summarise" in inference.paths()
     r = await client.get(f"/api/v1/sessions/{sid}/done")
     assert r.status_code == 200 and r.json() == {"visit_time": None, "location_tr": None}
-    assert 'max-age=0' in r.headers["set-cookie"].lower()
+    assert "max-age=0" in r.headers["set-cookie"].lower()
     client.cookies.set(COOKIE_NAME, "nope", domain="testserver")
     r = await client.get(f"/api/v1/sessions/{sid}/state")
     assert r.status_code == 401
@@ -86,26 +98,59 @@ async def test_signature_requires_all_attestations_and_png(client, staff_headers
     sid, state = await to_questions(client, staff_headers)
     await answer_all(client, sid, state)
     summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
-    await client.post(f"/api/v1/sessions/{sid}/summary/approve",
-                      json={"section_ids": "all", "document_hash": summary["document_hash"]})
-    r = await client.post(f"/api/v1/sessions/{sid}/signature", json={
-        "document_hash": summary["document_hash"], "attestations": ATTESTATIONS[:2], "signature_png_b64": PNG,
-        "signed_at_client": "x"})
+    await client.post(
+        f"/api/v1/sessions/{sid}/summary/approve",
+        json={"section_ids": "all", "document_hash": summary["document_hash"]},
+    )
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": summary["document_hash"],
+            "attestations": ATTESTATIONS[:2],
+            "signature_png_b64": PNG,
+            "signed_at_client": "x",
+        },
+    )
     assert r.status_code == 422 and r.json()["error"]["code"] == "attestations_required"
-    r = await client.post(f"/api/v1/sessions/{sid}/signature", json={
-        "document_hash": summary["document_hash"], "attestations": ATTESTATIONS, "signature_png_b64": "aGVsbG8=",
-        "signed_at_client": "x"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": summary["document_hash"],
+            "attestations": ATTESTATIONS,
+            "signature_png_b64": "aGVsbG8=",
+            "signed_at_client": "x",
+        },
+    )
     assert r.json()["error"]["code"] == "invalid_signature_image"
-    r = await client.post(f"/api/v1/sessions/{sid}/signature", json={
-        "document_hash": "b" * 64, "attestations": ATTESTATIONS, "signature_png_b64": PNG, "signed_at_client": "x"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": "b" * 64,
+            "attestations": ATTESTATIONS,
+            "signature_png_b64": PNG,
+            "signed_at_client": "x",
+        },
+    )
     assert r.status_code == 409 and r.json()["error"]["code"] == "document_changed"
-    r = await client.post(f"/api/v1/sessions/{sid}/signature", json={
-        "document_hash": summary["document_hash"], "attestations": ATTESTATIONS, "signature_png_b64": PNG,
-        "signed_at_client": "x"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": summary["document_hash"],
+            "attestations": ATTESTATIONS,
+            "signature_png_b64": PNG,
+            "signed_at_client": "x",
+        },
+    )
     assert r.status_code == 200
-    r = await client.post(f"/api/v1/sessions/{sid}/signature", json={
-        "document_hash": summary["document_hash"], "attestations": ATTESTATIONS, "signature_png_b64": PNG,
-        "signed_at_client": "x"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/signature",
+        json={
+            "document_hash": summary["document_hash"],
+            "attestations": ATTESTATIONS,
+            "signature_png_b64": PNG,
+            "signed_at_client": "x",
+        },
+    )
     assert r.status_code == 409 and r.json()["error"]["code"] == "already_signed"
 
 

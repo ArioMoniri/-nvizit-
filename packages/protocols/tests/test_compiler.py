@@ -71,7 +71,10 @@ def test_clip_hashes_use_normalised_spoken_text() -> None:
 
 
 def test_normalise_clip_text() -> None:
-    assert normalise_clip_text("  Ateşiniz   38,5 °C mi?\n") == "Ateşiniz otuz sekiz virgül beş derece santigrat mi?"
+    assert (
+        normalise_clip_text("  Ateşiniz   38,5 °C mi?\n")
+        == "Ateşiniz otuz sekiz virgül beş derece santigrat mi?"
+    )
     assert clip_sha256("a") == hashlib.sha256(b"a").hexdigest()
 
 
@@ -87,7 +90,11 @@ def test_unsigned_values_lists_every_unsigned_number() -> None:
 
 def test_signed_value_is_not_listed() -> None:
     raw = load_raw("test_kardiyo")
-    raw["budget"]["time_cap_s"]["signoff"] = {"by": "physician-0001", "role": "kardiyoloji uzmanı", "at": "2026-11-01"}
+    raw["budget"]["time_cap_s"]["signoff"] = {
+        "by": "physician-0001",
+        "role": "kardiyoloji uzmanı",
+        "at": "2026-11-01",
+    }
     pack = build(raw)
     assert "budget.time_cap_s" not in {u.path for u in pack.unsigned_values()}
 
@@ -195,29 +202,90 @@ def test_precedence_self_loop_rejected() -> None:
         (lambda r: item(r, "cp_radiation")["options"].append({"code": "kol", "text_tr": "Kol"}), "option"),
         (lambda r: item(r, "palpitations").update(unit={"code": "mg", "text_tr": "miligram"}), "unit"),
         (lambda r: r["precedence"].append({"before": "x", "after": "palpitations"}), "precedence"),
-        (lambda r: r["triggers"].append({"id": "t2", "when": {"item": "palpitations", "eq": "yes"},
-                                         "activate_modules": ["nowhere"]}), "module"),
-        (lambda r: r["triggers"].append({"id": "t3", "when": {"item": "palpitations", "eq": "yes"},
-                                         "activate_items": ["nowhere"]}), "item"),
-        (lambda r: r["red_rules"].append({"id": "r2", "when": {"item": "palpitations", "eq": "yes"},
-                                          "script_id": "nowhere"}), "script"),
-        (lambda r: r["red_rules"].append({"id": "r3", "when": {"item": "nowhere", "eq": "yes"},
-                                          "script_id": "s_red_cardiac"}), "unknown item"),
-        (lambda r: r["red_rules"].append({"id": "r4", "when": {"item": "palpitations", "eq": "yess"},
-                                          "script_id": "s_red_cardiac"}), "value"),
-        (lambda r: r["red_rules"].append({"id": "r5", "when": {"item": "cp_radiation", "in": ["kol", "bacak"]},
-                                          "script_id": "s_red_cardiac"}), "value"),
-        (lambda r: r["red_rules"].append({"id": "r6", "when": {"item": "cp_features", "contains": "bacak"},
-                                          "script_id": "s_red_cardiac"}), "value"),
-        (lambda r: r["red_rules"].append({"id": "r7", "when": {"item": "palpitations", "contains": "yes"},
-                                          "script_id": "s_red_cardiac"}), "contains"),
-        (lambda r: r["red_rules"].append(
-            {"id": "r8", "when": {"item": "palpitations",
-                                  "gte": {"value": 1, "signoff": "TODO: requires clinical sign-off"}},
-             "script_id": "s_red_cardiac"}), "numeric"),
+        (
+            lambda r: r["triggers"].append(
+                {"id": "t2", "when": {"item": "palpitations", "eq": "yes"}, "activate_modules": ["nowhere"]}
+            ),
+            "module",
+        ),
+        (
+            lambda r: r["triggers"].append(
+                {"id": "t3", "when": {"item": "palpitations", "eq": "yes"}, "activate_items": ["nowhere"]}
+            ),
+            "item",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {"id": "r2", "when": {"item": "palpitations", "eq": "yes"}, "script_id": "nowhere"}
+            ),
+            "script",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {"id": "r3", "when": {"item": "nowhere", "eq": "yes"}, "script_id": "s_red_cardiac"}
+            ),
+            "unknown item",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {"id": "r4", "when": {"item": "palpitations", "eq": "yess"}, "script_id": "s_red_cardiac"}
+            ),
+            "value",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {
+                    "id": "r5",
+                    "when": {"item": "cp_radiation", "in": ["kol", "bacak"]},
+                    "script_id": "s_red_cardiac",
+                }
+            ),
+            "value",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {
+                    "id": "r6",
+                    "when": {"item": "cp_features", "contains": "bacak"},
+                    "script_id": "s_red_cardiac",
+                }
+            ),
+            "value",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {
+                    "id": "r7",
+                    "when": {"item": "palpitations", "contains": "yes"},
+                    "script_id": "s_red_cardiac",
+                }
+            ),
+            "contains",
+        ),
+        (
+            lambda r: r["red_rules"].append(
+                {
+                    "id": "r8",
+                    "when": {
+                        "item": "palpitations",
+                        "gte": {"value": 1, "signoff": "TODO: requires clinical sign-off"},
+                    },
+                    "script_id": "s_red_cardiac",
+                }
+            ),
+            "numeric",
+        ),
         (lambda r: r["clarify_templates"].append({"item_id": "nowhere", "text_tr": "x"}), "clarify"),
-        (lambda r: r["red_rules"].append({"id": "r_cp_rest", "when": {"item": "palpitations", "eq": "yes"},
-                                          "script_id": "s_red_cardiac"}), "duplicate"),
+        (
+            lambda r: r["red_rules"].append(
+                {
+                    "id": "r_cp_rest",
+                    "when": {"item": "palpitations", "eq": "yes"},
+                    "script_id": "s_red_cardiac",
+                }
+            ),
+            "duplicate",
+        ),
         (lambda r: item(r, "cp_duration_days").update(min=10, max=1), "min"),
         (lambda r: item(r, "cp_duration_days").update(kind="scale", min=None), "scale"),
     ],
@@ -253,7 +321,11 @@ def test_predicate_needs_exactly_one_form() -> None:
     raw["red_rules"][0]["when"] = {"item": "cp_rest_20"}
     with pytest.raises(ValidationError, match="exactly one"):
         PackSpec.model_validate(raw)
-    raw["red_rules"][0]["when"] = {"all": [{"item": "cp_rest_20", "eq": "yes"}], "item": "cp_rest_20", "eq": "yes"}
+    raw["red_rules"][0]["when"] = {
+        "all": [{"item": "cp_rest_20", "eq": "yes"}],
+        "item": "cp_rest_20",
+        "eq": "yes",
+    }
     with pytest.raises(ValidationError, match="exactly one"):
         PackSpec.model_validate(raw)
     raw["red_rules"][0]["when"] = {"eq": "yes"}
@@ -263,9 +335,46 @@ def test_predicate_needs_exactly_one_form() -> None:
 
 def test_unknown_comparison_allowed_on_any_kind() -> None:
     raw = load_raw("test_kardiyo")
-    raw["yellow_rules"].append({"id": "y_unknown_days", "when": {"item": "cp_duration_days", "eq": "unknown"}})
-    raw["yellow_rules"].append({"id": "y_unknown_text", "when": {"item": "chief_complaint", "in": ["unknown"]}})
+    raw["yellow_rules"].append(
+        {"id": "y_unknown_days", "when": {"item": "cp_duration_days", "eq": "unknown"}}
+    )
+    raw["yellow_rules"].append(
+        {"id": "y_unknown_text", "when": {"item": "chief_complaint", "in": ["unknown"]}}
+    )
     build(raw)
     raw["yellow_rules"].append({"id": "y_bad", "when": {"item": "chief_complaint", "eq": "ağrı"}})
     with pytest.raises(PackCompileError, match="by value"):
         build(raw)
+
+
+def test_not_and_answered_predicates_compile_and_list_nested_thresholds() -> None:
+    raw = load_raw("test_kardiyo")
+    raw["yellow_rules"].append(
+        {
+            "id": "y_not",
+            "when": {
+                "not": {
+                    "all": [
+                        {"item": "palpitations", "answered": True},
+                        {
+                            "item": "severity",
+                            "lt": {"value": 2, "signoff": "TODO: requires clinical sign-off"},
+                        },
+                    ]
+                }
+            },
+        }
+    )
+    pack = build(raw)
+    assert "yellow_rules.y_not.when.not.all[1].lt" in {u.path for u in pack.unsigned_values()}
+
+
+def test_predicate_and_budget_shape_errors() -> None:
+    raw = load_raw("test_kardiyo")
+    raw["red_rules"][0]["when"] = {}
+    with pytest.raises(ValidationError, match="exactly one form"):
+        PackSpec.model_validate(raw)
+    raw = load_raw("test_kardiyo")
+    del raw["budget"]["tier_costs"]["T2"]
+    with pytest.raises(ValidationError, match="tier_costs"):
+        PackSpec.model_validate(raw)

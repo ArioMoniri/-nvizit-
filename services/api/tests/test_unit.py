@@ -68,8 +68,13 @@ class TransitDouble:
 
     def generate_data_key(self, name, key_type, mount_point):
         dk = asyncio.run(self._kek.generate_data_key())
-        return {"data": {"plaintext": base64.b64encode(dk.plaintext).decode(), "ciphertext": dk.wrapped,
-                         "key_version": 3}}
+        return {
+            "data": {
+                "plaintext": base64.b64encode(dk.plaintext).decode(),
+                "ciphertext": dk.wrapped,
+                "key_version": 3,
+            }
+        }
 
     def decrypt_data(self, name, ciphertext, mount_point):
         pt = asyncio.run(self._kek.unwrap(ciphertext, self._kek.key_id))
@@ -165,9 +170,14 @@ def test_local_keys_refused_in_production():
 
 
 def test_builders(tmp_path):
-    s = Settings(env="test", vault_backend="local", local_kek_b64=base64.b64encode(b"k" * 32).decode(),
-                 local_signing_key_b64=base64.b64encode(b"s" * 32).decode(), storage_backend="filesystem",
-                 storage_root=str(tmp_path))
+    s = Settings(
+        env="test",
+        vault_backend="local",
+        local_kek_b64=base64.b64encode(b"k" * 32).decode(),
+        local_signing_key_b64=base64.b64encode(b"s" * 32).decode(),
+        storage_backend="filesystem",
+        storage_root=str(tmp_path),
+    )
     assert isinstance(app_module.build_key_provider(s), LocalKeyProvider)
     assert isinstance(app_module.build_signer(s), LocalEd25519Signer)
     assert isinstance(app_module.build_storage(s), FilesystemStorage)
@@ -182,13 +192,27 @@ def test_builders(tmp_path):
 
 @pytest.mark.parametrize(
     "leak",
-    ["Ayşe", "Yılmaz", "P-778899", "10000000146", "0532 123 45 67", "ayse@example.com", "12.03.1980",
-     "1980-03-12", "12 Mart 1980", "Atatürk Mahallesi", "Gül Sokak No:5", "Doğum tarihim: 1980"],
+    [
+        "Ayşe",
+        "Yılmaz",
+        "P-778899",
+        "10000000146",
+        "0532 123 45 67",
+        "ayse@example.com",
+        "12.03.1980",
+        "1980-03-12",
+        "12 Mart 1980",
+        "Atatürk Mahallesi",
+        "Gül Sokak No:5",
+        "Doğum tarihim: 1980",
+    ],
 )
 def test_anonymiser_removes_identifiers(leak):
-    text = (f"Benim adım Ayşe Yılmaz, protokol P-778899, TC 10000000146, tel 0532 123 45 67, "
-            f"ayse@example.com. 12.03.1980, 1980-03-12, 12 Mart 1980 doğumluyum. Atatürk Mahallesi Gül Sokak No:5. "
-            f"Doğum tarihim: 1980. İki gündür göğsümde ağrı var.")
+    text = (
+        f"Benim adım Ayşe Yılmaz, protokol P-778899, TC 10000000146, tel 0532 123 45 67, "
+        f"ayse@example.com. 12.03.1980, 1980-03-12, 12 Mart 1980 doğumluyum. Atatürk Mahallesi Gül Sokak No:5. "
+        f"Doğum tarihim: 1980. İki gündür göğsümde ağrı var."
+    )
     out = anonymise(text, ["Ayşe", "Yılmaz", "P-778899"])
     assert leak not in out
     assert "İki gündür göğsümde ağrı var" in out
@@ -196,9 +220,16 @@ def test_anonymiser_removes_identifiers(leak):
 
 def test_anonymise_obj_and_readback_helpers():
     assert anonymise_obj({"a": ["Ayşe"], "n": 1}, ["Ayşe"]) == {"a": ["[AD]"], "n": 1}
-    summary = {"sections": [{"items": [
-        {"status": "answered", "label_tr": "Ağrı", "value_tr": "Var"},
-        {"status": "not_asked", "label_tr": "Ateş", "value_tr": None}]}]}
+    summary = {
+        "sections": [
+            {
+                "items": [
+                    {"status": "answered", "label_tr": "Ağrı", "value_tr": "Var"},
+                    {"status": "not_asked", "label_tr": "Ateş", "value_tr": None},
+                ]
+            }
+        ]
+    }
     assert deterministic_readback(summary) == "Ağrı: Var."
     assert transcript_match("Ağrı var", "ağrı VAR") == 1.0
     assert transcript_match("Ağrı var", "") == 0.0
@@ -223,10 +254,15 @@ class M(BaseModel):
 
 
 def test_to_plain_and_accessors():
-    assert to_plain({"c": Color.RED, "q": Q("a", frozenset({"b", "a"})), "m": M(x=1), "t": (1, 2),
-                     "o": object.__class__}) == {
-        "c": "RED", "q": {"item_id": "a", "tags": ["a", "b"]}, "m": {"x": 1}, "t": [1, 2],
-        "o": "<class 'type'>"}
+    assert to_plain(
+        {"c": Color.RED, "q": Q("a", frozenset({"b", "a"})), "m": M(x=1), "t": (1, 2), "o": object.__class__}
+    ) == {
+        "c": "RED",
+        "q": {"item_id": "a", "tags": ["a", "b"]},
+        "m": {"x": 1},
+        "t": [1, 2],
+        "o": "<class 'type'>",
+    }
     assert item_id_of(None) is None and item_id_of("a") == "a" and item_id_of(Q("z", frozenset())) == "z"
     assert item_id_of({"item_id": None}) is None
     assert triage_of(None) == {"level": "GREEN", "rules_fired": [], "yellow_review": False}
@@ -235,8 +271,10 @@ def test_to_plain_and_accessors():
         def departments(self):
             return ["kbb", {"code": "kardiyoloji", "name_tr": "Kardiyoloji"}]
 
-    assert departments_list(Reg()) == [{"code": "kbb", "name_tr": "kbb"},
-                                       {"code": "kardiyoloji", "name_tr": "Kardiyoloji"}]
+    assert departments_list(Reg()) == [
+        {"code": "kbb", "name_tr": "kbb"},
+        {"code": "kardiyoloji", "name_tr": "Kardiyoloji"},
+    ]
 
 
 # ---------------------------------------------------------------- auth
@@ -284,8 +322,14 @@ async def test_resource_access_roles_and_alg_none():
             await v.validate(none_token, "ops")
         import time
 
-        claims = {"iss": f"{ISSUER_BASE}/ops", "sub": "s", "iat": int(time.time()), "exp": int(time.time()) + 60,
-                  "resource_access": {"onvizit": {"roles": ["his_integration"]}}, "amr": "pwd"}
+        claims = {
+            "iss": f"{ISSUER_BASE}/ops",
+            "sub": "s",
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 60,
+            "resource_access": {"onvizit": {"roles": ["his_integration"]}},
+            "amr": "pwd",
+        }
         token = pyjwt.encode(claims, issuer.key, algorithm="RS256", headers={"kid": issuer.kid})
         p = await v.validate(token, "ops")
         assert "his_integration" in p.roles and p.amr == ("pwd",)

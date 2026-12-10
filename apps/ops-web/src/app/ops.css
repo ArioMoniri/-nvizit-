@@ -121,3 +121,29 @@ body {
 .ops-lead { font: var(--t-card); margin: 0 0 12px; }
 .ops-form label.ops-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .ops-form label.ops-check input { min-height: 0; width: 20px; height: 20px; }
+.ops-row3 { display: grid; gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .ops-row3 { grid-template-columns: minmax(0, 1fr); } }
+.ops-grid--wide-side { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.ops-statusbar { display: flex; gap: 4px; height: 8px; margin: 4px 0 6px; }
+.ops-statusbar span { border-radius: var(--r-pill); min-width: 8px; }
+.ops-statusbar [data-state="ok"] { background: var(--c-green); }
+.ops-statusbar [data-state="warning"] { background: var(--c-orange); }
+.ops-statusbar [data-state="alarm"] { background: var(--c-red); }
+.ops-statusbar [data-state="unknown"] { background: var(--c-hairline); }
+.ops-statuscount { font: var(--t-meta); margin: 0 0 8px; }
+.ops-statuscount [data-state="ok"] { color: var(--c-green-fg); }
+.ops-statuscount [data-state="warning"] { color: var(--c-orange-fg); }
+.ops-statuscount [data-state="alarm"] { color: var(--c-red-fg); }
+.ops-monitors th[scope="row"] { font-weight: 700; font-size: 14px; }
+.ops-monitors td { padding: 8px 4px; }
+.ops-monitor-spark { width: 100px; }
+.ops-budgetbar { height: 8px; border-radius: var(--r-pill); background: var(--c-hairline); overflow: hidden; margin: 6px 0 10px; }
+.ops-budgetbar > span { display: block; height: 100%; border-radius: inherit; background: var(--c-green); }
+.ops-budgetbar[data-tone="warning"] > span { background: var(--c-orange); }
+.ops-budgetbar[data-tone="alarm"] > span { background: var(--c-red); }
+.ops-bignum { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.ops-ranked { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ops-ranked__row { display: flex; justify-content: space-between; font: var(--t-meta); }
+.ops-ranked__bar { height: 8px; border-radius: var(--r-pill); background: var(--c-hairline); overflow: hidden; margin-top: 4px; }
+.ops-ranked__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--c-teal); }
+.ops-ranked__bar[data-over="true"] > span { background: var(--c-red); }

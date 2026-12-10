@@ -1,5 +1,5 @@
 "use client";
-import { CompareTable, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
+import { InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
 import { ForecastBand, Sparkline } from "@onvizit/ui/charts";
 import { fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
@@ -46,7 +46,7 @@ export function CapacityScreen() {
                     ariaLabel="Zamanında önvizit oranı ve kısa vadeli tahmin"
                     actual={actualPoints(f?.series ?? [])}
                     forecast={f?.forecast ?? []}
-                    now={slo.data.updated_at}
+                    now={slo.status === "ready" ? slo.data.updated_at : undefined}
                     unit=""
                     height={220}
                     empty={{ title: "SLO ölçümü yok", description: `${d.focal_id} SLO kaydı Prometheus'ta oluştuğunda oran ve tahmin burada çizilir.` }}
@@ -119,33 +119,70 @@ export function CapacityScreen() {
               </tbody>
             </table>
           ) : (
-            <p>Prometheus'ta SLO kaydı yok. SLO kuralları yüklendiğinde burada listelenir.</p>
+            <p>Prometheus’ta SLO kaydı yok. SLO kuralları yüklendiğinde burada listelenir.</p>
           )
         }
       </DataCard>
-      <DataCard id="gecikme" title="Hatlara göre model gecikmesi" meta="p95 · sıralayıcı bütçesi 800 ms" state={slo} skeleton="row">
-        {(s) => (
-          <CompareTable
-            caption="Hatlara göre p95 gecikme, milisaniye"
-            meaning="good-down"
-            columns={{ label: "Hat", value: "p95", delta: "Bütçeye göre" }}
-            deltaUnit="ms"
-            rows={s.lanes.flatMap((l) =>
-              l.p95_ms === null
-                ? []
-                : [
-                    {
-                      id: l.lane,
-                      label: laneLabel(l.lane),
-                      value: l.p95_ms,
-                      display: `${fmtNumber(l.p95_ms)} ms`,
-                      delta: l.budget_ms === null ? undefined : l.p95_ms - l.budget_ms,
-                    },
-                  ],
-            )}
-          />
-        )}
-      </DataCard>
+      <div className="ops-row">
+        <DataCard id="slo-kart" title="SLO" meta={d?.focal_id ?? "28 gün"} state={slo}>
+          {(x) =>
+            x.focal ? (
+              <>
+                <p className="ops-sub">Zamanında önvizit · hedef {fmtPercent(x.focal.objective, { digits: 1 })}</p>
+                <p className="ops-bignum">{pct(x.focal.value, 2)}</p>
+                <p className="ops-sub">Kalan hata bütçesi · {pct(x.focal.error_budget_left, 0)}</p>
+                <div
+                  className="ops-budgetbar"
+                  data-tone={x.focal.state === "ok" ? "ok" : x.focal.state}
+                  role="img"
+                  aria-label={`Kalan hata bütçesi ${pct(x.focal.error_budget_left, 0)}`}
+                >
+                  <span style={{ width: `${Math.max(0, Math.min(1, x.focal.error_budget_left ?? 0)) * 100}%` }} />
+                </div>
+                {x.focal.series.length > 1 ? (
+                  <Sparkline data={values(x.focal.series)} ariaLabel="Zamanında önvizit oranı eğilimi" width={300} height={56} area={false} role="green" />
+                ) : null}
+                <p className="ops-sub">
+                  Yanma hızı {num(x.focal.burn_rate_1h)}× (1 sa) · {num(x.focal.burn_rate_6h)}× (6 sa)
+                  {x.focal.burn_rate_6h !== null ? (x.focal.burn_rate_6h <= 1 ? " · bütçe dönem sonuna kadar yetiyor." : " · bu hızla bütçe dönem sonundan önce biter.") : ""}
+                </p>
+              </>
+            ) : (
+              <p>{x.focal_id} SLO kaydı Prometheus’ta yok.</p>
+            )
+          }
+        </DataCard>
+        <DataCard id="gecikme" title="En yavaş hatlar" meta="p95 · sıralayıcı bütçesi 800 ms" state={slo} skeleton="row">
+          {(x) => {
+            const rows = x.lanes.filter((l) => l.p95_ms !== null).sort((a, b) => (b.p95_ms ?? 0) - (a.p95_ms ?? 0));
+            if (!rows.length) return <p>Bu aralıkta model gecikmesi ölçümü yok.</p>;
+            const top = Math.max(...rows.map((r) => r.p95_ms ?? 0));
+            return (
+              <ol className="ops-ranked" aria-label="Hatlara göre p95 gecikme, yüksekten düşüğe">
+                {rows.map((l) => {
+                  const over = l.budget_ms !== null && (l.p95_ms ?? 0) > l.budget_ms;
+                  return (
+                    <li key={l.lane}>
+                      <div className="ops-ranked__row">
+                        <span>
+                          {laneLabel(l.lane)}
+                          {l.budget_ms !== null ? ` · bütçe ${fmtNumber(l.budget_ms)} ms` : ""}
+                        </span>
+                        <span>
+                          {fmtNumber(l.p95_ms ?? 0)} ms{over ? " · bütçe aşıldı" : ""}
+                        </span>
+                      </div>
+                      <div className="ops-ranked__bar" data-over={over} aria-hidden="true">
+                        <span style={{ width: `${((l.p95_ms ?? 0) / top) * 100}%` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            );
+          }}
+        </DataCard>
+      </div>
       <div className="ops-row">
         <DataCard id="stt" title="Ses tanıma gerçek zaman katsayısı" meta="p50 · p95; 1,0 üstü gerçek zamandan yavaş" state={slo}>
           {(s) => (
@@ -218,7 +255,7 @@ export function CapacityScreen() {
               </tbody>
             </table>
           ) : (
-            <p>Bu aralıkta 800 ms'yi aşan model çağrısı izi yok.</p>
+            <p>Bu aralıkta yavaş model çağrısı izi yok (Tempo).</p>
           )
         }
       </DataCard>

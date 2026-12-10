@@ -47,8 +47,9 @@ async def test_event_chain_and_tamper_detection(sm, raw_dsn):
     assert [e.seq for e in events] == [1, 2, 3, 4, 5]
     assert events[0].prev_hash == "0" * 64 and events[1].prev_hash == events[0].hash
     assert eventstore.verify_events(events).ok
-    await _tamper(raw_dsn, "events", "UPDATE events SET payload='{\"mode\":\"typed\"}' WHERE session_id=$1 AND seq=3",
-                  sid)
+    await _tamper(
+        raw_dsn, "events", 'UPDATE events SET payload=\'{"mode":"typed"}\' WHERE session_id=$1 AND seq=3', sid
+    )
     async with sm() as db:
         report = eventstore.verify_events(await eventstore.load(db, sid))
     assert not report.ok and report.first_bad == f"{sid}:3" and report.checked == 2
@@ -83,8 +84,9 @@ async def test_answer_idempotency_index(sm):
 
 
 def _entry(run_id, stage, **kw):
-    base = dict(run_id=run_id, lane="extraction", stage=stage, model_id="m", model_version="1",
-                input_ref="sha256:x")
+    base = dict(
+        run_id=run_id, lane="extraction", stage=stage, model_id="m", model_version="1", input_ref="sha256:x"
+    )
     base.update(kw)
     return MedlogEntry(**base)
 
@@ -120,13 +122,29 @@ async def test_medlog_lifecycle_write_once(sm, raw_dsn):
 async def test_audit_chain_tamper(sm, raw_dsn):
     async with sm() as db, db.begin():
         for i in range(3):
-            await audit.write(db, audit.ADMIN, actor_sub=f"u{i}", actor_realm="ops", action="x",
-                              target_type="t", target_id=str(i), details={"n": i})
-        await audit.write(db, audit.DATA_ACCESS, actor_sub="u", actor_realm="ops", action="read",
-                          target_type="session", target_id="s")
+            await audit.write(
+                db,
+                audit.ADMIN,
+                actor_sub=f"u{i}",
+                actor_realm="ops",
+                action="x",
+                target_type="t",
+                target_id=str(i),
+                details={"n": i},
+            )
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub="u",
+            actor_realm="ops",
+            action="read",
+            target_type="session",
+            target_id="s",
+        )
         with pytest.raises(ValueError):
-            await audit.write(db, "bogus", actor_sub="u", actor_realm="ops", action="x", target_type="t",
-                              target_id="1")
+            await audit.write(
+                db, "bogus", actor_sub="u", actor_realm="ops", action="x", target_type="t", target_id="1"
+            )
     async with sm() as db:
         assert (await audit.verify(db, audit.ADMIN)).checked == 3
         assert (await audit.verify(db, audit.DATA_ACCESS)).ok
@@ -141,8 +159,9 @@ async def test_audit_chain_tamper(sm, raw_dsn):
 
 async def test_audit_rows_cannot_be_deleted(sm, raw_dsn):
     async with sm() as db, db.begin():
-        await audit.write(db, audit.ADMIN, actor_sub="u", actor_realm="ops", action="x", target_type="t",
-                          target_id="1")
+        await audit.write(
+            db, audit.ADMIN, actor_sub="u", actor_realm="ops", action="x", target_type="t", target_id="1"
+        )
     async with sm() as db:
         with pytest.raises(DBAPIError):
             async with db.begin():
@@ -166,8 +185,13 @@ async def test_vault_roundtrip_and_aad_binding(sm, raw_dsn):
     try:
         await conn.execute("ALTER TABLE pii_vault DISABLE TRIGGER pii_vault_append_only")
         row = await conn.fetchrow("SELECT ciphertext, nonce, wrapped_key FROM pii_vault WHERE id=$1", b)
-        await conn.execute("UPDATE pii_vault SET ciphertext=$1, nonce=$2, wrapped_key=$3 WHERE id=$4",
-                           row["ciphertext"], row["nonce"], row["wrapped_key"], a)
+        await conn.execute(
+            "UPDATE pii_vault SET ciphertext=$1, nonce=$2, wrapped_key=$3 WHERE id=$4",
+            row["ciphertext"],
+            row["nonce"],
+            row["wrapped_key"],
+            a,
+        )
     finally:
         await conn.close()
     async with sm() as db:
@@ -184,7 +208,9 @@ async def test_consent_ledger_current_and_withdrawal_codes(sm):
     code = consent.new_withdrawal_code()
     async with sm() as db, db.begin():
         await consent.record(db, sid, consent.HEALTH_DATA, "granted", "patient", "v1", "a" * 64)
-        await consent.record(db, sid, consent.RESEARCH, "granted", "patient", "r1", "b" * 64, withdrawal_code=code)
+        await consent.record(
+            db, sid, consent.RESEARCH, "granted", "patient", "r1", "b" * 64, withdrawal_code=code
+        )
         await consent.record(db, sid, consent.HEALTH_DATA, "withdrawn", "patient")
         with pytest.raises(ValueError):
             await consent.record(db, sid, "care", "granted", "patient")

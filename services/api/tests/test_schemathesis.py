@@ -18,8 +18,13 @@ ISSUER = IssuerDouble()
 
 @pytest.fixture
 def api_schema(db_url, tmp_path):
-    app = create_app(make_settings(db_url, tmp_path, db_pool="null"), engine=ProtocolEngineDouble(),
-                     registry=RegistryDouble(), http_client=network(ISSUER, InferenceDouble()), telemetry=False)
+    app = create_app(
+        make_settings(db_url, tmp_path, db_pool="null"),
+        engine=ProtocolEngineDouble(),
+        registry=RegistryDouble(),
+        http_client=network(ISSUER, InferenceDouble()),
+        telemetry=False,
+    )
     return schemathesis.openapi.from_asgi("/openapi.json", app)
 
 
@@ -29,10 +34,19 @@ schema = schemathesis.pytest.from_fixture("api_schema")
 @schema.parametrize()
 @settings(max_examples=8, deadline=None, suppress_health_check=list(HealthCheck))
 def test_no_server_errors(case):
-    headers = {"X-Internal-Token": INTERNAL_TOKEN,
-               "Authorization": f"Bearer {ISSUER.token('booth', 'staff', ['booth_staff'])}"}
-    if case.path.startswith(("/internal/ops/models/", "/internal/ops/actions", "/internal/ops/packs",
-                             "/internal/ops/exports", "/api/v1/sessions/{session_id}/export",
-                             "/api/v1/signed-documents")):
+    headers = {
+        "X-Internal-Token": INTERNAL_TOKEN,
+        "Authorization": f"Bearer {ISSUER.token('booth', 'staff', ['booth_staff'])}",
+    }
+    if case.path.startswith(
+        (
+            "/internal/ops/models/",
+            "/internal/ops/actions",
+            "/internal/ops/packs",
+            "/internal/ops/exports",
+            "/api/v1/sessions/{session_id}/export",
+            "/api/v1/signed-documents",
+        )
+    ):
         headers["Authorization"] = f"Bearer {ISSUER.token('ops', 'ops-a', ['ops_admin'], cred_id='k')}"
     case.call_and_validate(headers=headers, checks=[not_a_server_error])

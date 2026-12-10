@@ -6,10 +6,10 @@ import json
 import random
 
 from hypothesis.stateful import invariant, precondition
-from properties.machine import ENGINE, SessionMachine
-from properties.settings import MACHINE
 
 from onvizit_protocols import chain_hashes, verify_chain
+from properties.machine import ENGINE, SessionMachine
+from properties.settings import MACHINE
 
 
 class P15Machine(SessionMachine):

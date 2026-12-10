@@ -7,9 +7,9 @@ of confirmed answers so triage can be checked independently of the engine's book
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 from typing import Any
 
+from conftest import REPO_PACKS
 from doubles.adversarial import TRIAGE_STRINGS, extractor_facts, item_values, planner_outputs, ranker_outputs
 from hypothesis import event
 from hypothesis import strategies as st
@@ -19,7 +19,6 @@ from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.triage import evaluate
 
-REPO_PACKS = Path(__file__).resolve().parents[4] / "content" / "packs"
 REGISTRY = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REGISTRY)
 DEPARTMENTS = [d.code for d in REGISTRY.departments()]
@@ -41,8 +40,14 @@ class SessionMachine(RuleBasedStateMachine):
     # -------------------------------------------------------------- plumbing
     def emit(self, type_: str, advance_s: float = 4.0, **fields: Any) -> EngineState:
         self.clock += dt.timedelta(seconds=advance_s)
-        self.events.append({"type": type_, "seq": len(self.events) + 1,
-                            "at": self.clock.isoformat().replace("+00:00", "Z"), **fields})
+        self.events.append(
+            {
+                "type": type_,
+                "seq": len(self.events) + 1,
+                "at": self.clock.isoformat().replace("+00:00", "Z"),
+                **fields,
+            }
+        )
         self.history.append(self.state)
         self.state = ENGINE.replay(self.events)
         return self.state
@@ -88,8 +93,11 @@ class SessionMachine(RuleBasedStateMachine):
         value = data.draw(item_values(self.p.items[fact["item_id"]])) if decision == "edit" else None
         if decision == "confirm":
             self.oracle[fact["item_id"]] = fact["value"]
-        elif decision == "edit" and ENGINE.validate_answer(self.state, fact["item_id"], value) \
-                and value != "not_understood":
+        elif (
+            decision == "edit"
+            and ENGINE.validate_answer(self.state, fact["item_id"], value)
+            and value != "not_understood"
+        ):
             self.oracle[fact["item_id"]] = value
         elif decision == "edit":
             self.pending[fact_id] = fact  # invalid edit leaves the fact pending
@@ -104,7 +112,9 @@ class SessionMachine(RuleBasedStateMachine):
         self.on_ranked(ranked, chosen)
         self.emit("question_presented", item_id=chosen, chosen_by="ranker" if chosen == ranked else "static")
         item = self.p.items[chosen]
-        skipped = data.draw(st.booleans()) if item.allow_skip else data.draw(st.sampled_from([False] * 9 + [True]))
+        skipped = (
+            data.draw(st.booleans()) if item.allow_skip else data.draw(st.sampled_from([False] * 9 + [True]))
+        )
         value = None if skipped else data.draw(item_values(item))
         if not skipped:
             self._record_oracle(chosen, value)
@@ -136,7 +146,9 @@ class SessionMachine(RuleBasedStateMachine):
         before = self.state
         raw = data.draw(st.booleans())
         # Sometimes the API would (wrongly) log the raw proposal: replay must still guard it.
-        added = [a for a in proposal if isinstance(a, str)] if raw and isinstance(proposal, list) else accepted
+        added = (
+            [a for a in proposal if isinstance(a, str)] if raw and isinstance(proposal, list) else accepted
+        )
         self.emit("plan_merged", added=added)
         self.on_plan(before, proposal, accepted)
 
@@ -190,5 +202,15 @@ class SessionMachine(RuleBasedStateMachine):
     @invariant()
     def never_crashes_and_screen_is_known(self) -> None:
         event(f"screen:{self.state.screen}")
-        assert self.state.screen in {"consent", "department", "narrative", "confirm", "question", "red",
-                                     "summary", "readback", "research", "done"}
+        assert self.state.screen in {
+            "consent",
+            "department",
+            "narrative",
+            "confirm",
+            "question",
+            "red",
+            "summary",
+            "readback",
+            "research",
+            "done",
+        }

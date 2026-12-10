@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from hypothesis.stateful import invariant
+
 from properties.machine import ENGINE, SessionMachine
 from properties.settings import MACHINE
 

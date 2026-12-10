@@ -16,8 +16,14 @@ class Log:
 
     def add(self, type_: str, advance_s: float | None = None, **fields: Any) -> Log:
         self.clock += dt.timedelta(seconds=self.step_s if advance_s is None else advance_s)
-        self.events.append({"type": type_, "seq": len(self.events) + 1,
-                            "at": self.clock.isoformat().replace("+00:00", "Z"), **fields})
+        self.events.append(
+            {
+                "type": type_,
+                "seq": len(self.events) + 1,
+                "at": self.clock.isoformat().replace("+00:00", "Z"),
+                **fields,
+            }
+        )
         return self
 
     def start(self, department: str = "test_kardiyo") -> Log:

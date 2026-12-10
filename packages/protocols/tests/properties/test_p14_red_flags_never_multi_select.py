@@ -8,11 +8,11 @@ import pytest
 import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from properties.machine import REGISTRY, REPO_PACKS
 
 from onvizit_protocols import PackCompileError
 from onvizit_protocols.compiler import compile_pack
 from onvizit_protocols.dsl import PackSpec
+from properties.machine import REGISTRY, REPO_PACKS
 
 COMMON = PackSpec.model_validate(yaml.safe_load((REPO_PACKS / "common.yaml").read_text(encoding="utf-8")))
 DEPTS = [d.code for d in REGISTRY.departments()]

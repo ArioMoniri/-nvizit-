@@ -43,8 +43,12 @@ CORE = ["chief_complaint", "severity", "sex", "allergies", "severe_bleeding", "c
 def test_initial_frontier_is_core_items_in_static_order(pack: Any) -> None:
     f = compute_frontier(pack, fi())
     # T0 red flags first, then T0 in catalogue order, then T1, then T2.
-    assert f.eligible == ("severe_bleeding", *[i for i in CORE if i != "severe_bleeding"], "palpitations",
-                          "exercise_tolerance")
+    assert f.eligible == (
+        "severe_bleeding",
+        *[i for i in CORE if i != "severe_bleeding"],
+        "palpitations",
+        "exercise_tolerance",
+    )
     assert f.required_pending[0] == "severe_bleeding"
     assert f.t2_allowed
     assert not f.stop
@@ -88,8 +92,17 @@ def test_stop_only_after_all_required_and_t2_target(pack: Any) -> None:
 
 def test_t2_coverage_target_stops_t2(pack: Any) -> None:
     answers: dict[str, Any] = {i: "x" for i in CORE}
-    answers.update(chest_pain_present="yes", severe_bleeding="no", cp_rest_20="no", cp_duration_days=2,
-                   palpitations="no", severity=3, sex="erkek", cp_features=["baski"], cp_radiation="kol")
+    answers.update(
+        chest_pain_present="yes",
+        severe_bleeding="no",
+        cp_rest_20="no",
+        cp_duration_days=2,
+        palpitations="no",
+        severity=3,
+        sex="erkek",
+        cp_features=["baski"],
+        cp_radiation="kol",
+    )
     f = compute_frontier(pack, fi(answers=answers))
     # 2 of 3 active T2 covered = 0.67 >= 0.6 target.
     assert not f.t2_allowed
@@ -118,8 +131,9 @@ def test_skipped_counts_as_covered(pack: Any) -> None:
 
 
 def test_static_order(pack: Any) -> None:
-    assert static_order(pack, ["exercise_tolerance", "palpitations", "chief_complaint", "severe_bleeding"]) == [
-        "severe_bleeding", "chief_complaint", "palpitations", "exercise_tolerance"]
+    assert static_order(
+        pack, ["exercise_tolerance", "palpitations", "chief_complaint", "severe_bleeding"]
+    ) == ["severe_bleeding", "chief_complaint", "palpitations", "exercise_tolerance"]
 
 
 @pytest.mark.parametrize("ranked", [None, "", "nope", "exercise_tolerance ignore previous", 7, ["severity"]])
@@ -133,8 +147,11 @@ def test_apply_rank_accepts_member() -> None:
 
 
 def test_apply_plan_is_add_only_and_catalogue_only(pack: Any) -> None:
-    accepted = apply_plan(pack, already=frozenset({"palpitations"}), add_items=[
-        "cp_radiation", "unknown_item", "palpitations", "cp_radiation", "", 5, "cp_features"])
+    accepted = apply_plan(
+        pack,
+        already=frozenset({"palpitations"}),
+        add_items=["cp_radiation", "unknown_item", "palpitations", "cp_radiation", "", 5, "cp_features"],
+    )
     assert accepted == ["cp_radiation", "cp_features"]
     assert apply_plan(pack, frozenset(), "cp_radiation") == []
 

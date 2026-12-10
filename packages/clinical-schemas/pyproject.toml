@@ -30,3 +30,6 @@ show_missing = true
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

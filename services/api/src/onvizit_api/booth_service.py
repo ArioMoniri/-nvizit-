@@ -767,11 +767,11 @@ class BoothService:
             base["readback_text_tr"] = await self._readback_text(db, loaded, base)
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
-        base["document_hash"] = hash_obj(base)
+        base["document_hash"] = document_hash(base)
         return base
 
     async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
-        key = hash_obj(base)
+        key = document_hash(base)
         cached = (
             await db.execute(
                 select(ReadbackText).where(
@@ -1084,6 +1084,16 @@ class BoothService:
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         return {"visit_time": None, "location_tr": None}
+
+
+def document_hash(summary: dict[str, Any]) -> str:
+    """Hash of the summary content; per-section approval flags and the hash itself are excluded."""
+    basis = {k: v for k, v in summary.items() if k != "document_hash"}
+    basis["sections"] = [
+        {k: v for k, v in sec.items() if k != "approved"} if isinstance(sec, dict) else sec
+        for sec in basis.get("sections") or []
+    ]
+    return hash_obj(basis)
 
 
 def clip_url(sha256: Any) -> str | None:

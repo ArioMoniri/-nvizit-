@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, TextField, Typewriter, VoiceOrb } from "@onvizit/ui";
+import { Button, TextField } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { ScreenHead } from "@/components/Shell";
+import { LiveTranscript } from "@/components/LiveTranscript";
+import { usePublishPresence } from "@/components/presence";
 import { useStt } from "@/hooks/useStt";
 import { NARRATIVE_KEY } from "@/lib/reset";
 import type { ScreenProps } from "@/booth/types";
@@ -10,7 +12,7 @@ import type { ScreenProps } from "@/booth/types";
 export const NARRATIVE_SECONDS = 90;
 
 /** P4 Anlatın — ~90 s open narrative, live transcript (voice) or a text box (typed). */
-export default function NarrativeScreen({ sessionId, act, busy, mode }: ScreenProps) {
+export default function NarrativeScreen({ sessionId, act, busy, mode, presence }: ScreenProps) {
   const stt = useStt(sessionId);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
@@ -62,6 +64,7 @@ export default function NarrativeScreen({ sessionId, act, busy, mode }: ScreenPr
 
   const orbState = stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle";
   const orbLabel = stt.status === "listening" ? tr.narrative.listening : stt.status === "connecting" ? tr.narrative.connecting : tr.narrative.paused;
+  usePublishPresence(presence, orbState, stt.level, orbState === "idle" ? (voice && !editing ? tr.presence.narrativeIdle : tr.presence.typedIdle) : orbLabel);
 
   return (
     <section className="pw-panel" aria-labelledby="narr-title">
@@ -69,16 +72,16 @@ export default function NarrativeScreen({ sessionId, act, busy, mode }: ScreenPr
 
       {voice && !editing ? (
         <div className="pw-call">
-          <div className="pw-call__orb">
-            <VoiceOrb level={stt.level} state={orbState} labels={{ idle: orbLabel, listening: orbLabel, thinking: orbLabel }} />
-            {stt.status === "listening" ? (
-              <p className="pw-call__timer" aria-live="off">
-                {tr.narrative.timeLeft(secondsLeft)}
-              </p>
-            ) : null}
-          </div>
-          <div className="pw-transcript" aria-label={tr.narrative.transcriptLabel} role="region">
-            {stt.text ? <Typewriter text={stt.text} streaming={live} /> : <p className="pw-transcript__empty">{tr.narrative.transcriptLabel}</p>}
+          <div className="pw-transcript" data-live={live || undefined} aria-label={tr.narrative.transcriptLabel} role="region">
+            <div className="pw-transcript__head">
+              <span className="pw-dotlabel pw-transcript__status">{orbLabel}</span>
+              {stt.status === "listening" ? (
+                <span className="pw-call__timer" aria-live="off">
+                  {tr.narrative.timeLeft(secondsLeft)}
+                </span>
+              ) : null}
+            </div>
+            <LiveTranscript finalText={stt.finalText} partial={stt.partial} live={live} placeholder={live ? undefined : tr.narrative.transcriptLabel} />
           </div>
           {stt.status === "error" ? (
             <p className="pw-notice" role="alert">

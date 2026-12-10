@@ -13,7 +13,9 @@ GENESIS = "0" * 64
 
 
 def _canonical(event: Mapping[str, Any]) -> bytes:
-    return json.dumps(event, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
+    return json.dumps(event, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode(
+        "utf-8"
+    )
 
 
 def chain_hashes(events: Sequence[Mapping[str, Any]], genesis: str = GENESIS) -> list[str]:

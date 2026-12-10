@@ -6,13 +6,17 @@ from eventlog import Log
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
+
+from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
-from onvizit_protocols.triage import evaluate
-
-RED_ITEMS = [(d.code, i) for d in REGISTRY.departments() for i, it in REGISTRY.pack(d.code).items.items()
-             if it.red_flag]
+RED_ITEMS = [
+    (d.code, i)
+    for d in REGISTRY.departments()
+    for i, it in REGISTRY.pack(d.code).items.items()
+    if it.red_flag
+]
 
 
 class P10Machine(SessionMachine):

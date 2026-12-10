@@ -42,7 +42,7 @@ export async function readError(r: Response): Promise<OpsError> {
 
 export function goToLogin() {
   const back = window.location.pathname + window.location.search;
-  window.location.assign(`/giris?neden=sure&geri=${encodeURIComponent(back)}`);
+  window.location.href = new URL(`/giris?neden=sure&geri=${encodeURIComponent(back)}`, window.location.origin).href;
 }
 
 /** Fetches one /ops/v1 dataset through the BFF; polls while the tab is visible. */

@@ -1,0 +1,19 @@
+# Pod Security Admission 'restricted' enforced in both namespaces.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: onvizit
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    onvizit.io/zone: patient
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: onvizit-ops
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    onvizit.io/zone: ops

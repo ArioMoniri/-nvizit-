@@ -1,4 +1,5 @@
 import type { Api } from "@/lib/api";
+import type { PresenceStore } from "@/components/presence";
 import type { BoothContext, ConsentScope, Mode, SessionState } from "@/lib/schemas";
 
 export interface Turn {
@@ -22,4 +23,6 @@ export interface ScreenProps {
   consents: ConsentScope[];
   history: Turn[];
   pushTurn: (t: Turn) => void;
+  /** Assistant presence of the live-call layout (P4/P5/P6). Screens publish orb state + level. */
+  presence?: PresenceStore;
 }

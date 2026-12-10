@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from hypothesis.stateful import invariant
+
 from properties.machine import SessionMachine
 from properties.settings import MACHINE
 

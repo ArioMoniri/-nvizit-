@@ -148,3 +148,27 @@ export function fmtDuration(ms: number): string {
   const rm = m % 60;
   return rm ? `${h}${NBSP}sa ${rm}${NBSP}dk` : `${h}${NBSP}sa`;
 }
+
+/**
+ * Turkish locative suffix for a number or clock string as it is read aloud:
+ * `14:20:05` → `'te` (beş), `14:20` → `'de` (yirmi), `14:30` → `'da` (otuz), `14:00` → `'te` (on dört), `100` → `'de` (yüz).
+ */
+export function locativeSuffix(value: string | number): string {
+  let s = String(value).trim();
+  if (s.includes(":")) {
+    const parts = s.split(":");
+    while (parts.length > 1 && /^0+$/.test(parts[parts.length - 1]!)) parts.pop();
+    s = String(Number(parts[parts.length - 1]));
+  }
+  const digits = s.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!digits || digits === "0") return "'da";
+  const units: Record<string, string> = { "1": "'de", "2": "'de", "3": "'te", "4": "'te", "5": "'te", "6": "'da", "7": "'de", "8": "'de", "9": "'da" };
+  const tens: Record<string, string> = { "1": "'da", "2": "'de", "3": "'da", "4": "'ta", "5": "'de", "6": "'ta", "7": "'te", "8": "'de", "9": "'da" };
+  const last = digits.slice(-1);
+  if (last !== "0") return units[last]!;
+  const t = digits.length > 1 ? digits.slice(-2, -1) : "0";
+  if (t !== "0") return tens[t]!;
+  // ...00 reads "yüz", ...000 "bin", million "milyon": all take 'de except milyon/milyar ('da).
+  if (/0{6}$/.test(digits)) return "'da";
+  return "'de";
+}

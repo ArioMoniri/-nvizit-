@@ -6,6 +6,7 @@ import type { ExtractedFact } from "@/lib/schemas";
 import { highlight } from "@/lib/highlight";
 import { ScreenHead } from "@/components/Shell";
 import { NARRATIVE_KEY } from "@/lib/reset";
+import { usePublishPresence } from "@/components/presence";
 import type { ScreenProps } from "@/booth/types";
 
 type Decision = { decision: "reject" } | { decision: "edit"; text: string };
@@ -22,7 +23,8 @@ function readNarrative(): string {
  * P6 Doğrulama — extracted facts shown once as a compact checklist with source spans highlighted.
  * One tap confirms all; per-item fix. Facts left untouched fold into the final summary approval.
  */
-export default function ConfirmScreen({ sessionId, state, act, busy }: ScreenProps) {
+export default function ConfirmScreen({ sessionId, state, act, busy, presence }: ScreenProps) {
+  usePublishPresence(presence, "idle", 0, tr.presence.confirmIdle);
   const facts = state.pending_confirmations;
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -70,10 +72,10 @@ export default function ConfirmScreen({ sessionId, state, act, busy }: ScreenPro
       <div className="pw-confirm">
         <Card variant="focal" padding="md" className="pw-confirm__list">
           <ul className="pw-checklist">
-            {facts.map((f) => {
+            {facts.map((f, i) => {
               const d = decisions[f.fact_id];
               return (
-                <li key={f.fact_id} className={d ? `is-${d.decision}` : undefined} onPointerEnter={() => setFocus(f.fact_id)} onFocus={() => setFocus(f.fact_id)}>
+                <li key={f.fact_id} className={d ? `is-${d.decision}` : undefined} style={{ ["--i" as string]: i }} onPointerEnter={() => setFocus(f.fact_id)} onFocus={() => setFocus(f.fact_id)}>
                   {editing === f.fact_id ? (
                     <form
                       className="pw-inline-edit"
@@ -125,7 +127,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy }: ScreenPro
         </Card>
         {narrative ? (
           <figure className="pw-source">
-            <figcaption className="pw-meta">{tr.confirm.sourceLabel}</figcaption>
+            <figcaption className="pw-meta pw-dotlabel">{tr.confirm.sourceLabel}</figcaption>
             <p>
               {runs.map((r, i) =>
                 r.mark ? (

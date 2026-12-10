@@ -88,7 +88,9 @@ class PatientSummary(_Model):
 
     def compute_document_hash(self) -> str:
         """sha256 over the content the patient approves; clip URLs and the hash itself excluded."""
-        body = self.model_dump(mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}})
+        body = self.model_dump(
+            mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}}
+        )
         return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
 
 
@@ -105,7 +107,9 @@ class NoteItem(_Model):
 
     @model_validator(mode="after")
     def _not_asked_is_not_negative(self) -> Self:
-        if self.status == "not_asked" and (self.value is not None or self.evidence or self.value_tr != NOT_ASKED_TR):
+        if self.status == "not_asked" and (
+            self.value is not None or self.evidence or self.value_tr != NOT_ASKED_TR
+        ):
             raise ValueError(f"a not_asked item shows '{NOT_ASKED_TR}' and carries no value and no evidence")
         return self
 

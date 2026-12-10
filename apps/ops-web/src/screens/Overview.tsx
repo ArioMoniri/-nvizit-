@@ -62,6 +62,9 @@ export function OverviewScreen() {
       }
       side={
         <>
+      <DataCard id="monitorler" title="Monitörler" meta={monitors.status === "ready" ? `${mons.length} monitör · son 24 saat` : "son 24 saat"} state={monitors} skeleton="row">
+        {(rows) => <MonitorTable rows={rows} />}
+      </DataCard>
           <KpiCard
             label="Etkin oturum"
             value={d?.active_sessions == null ? "—" : fmtNumber(d.active_sessions)}
@@ -89,9 +92,6 @@ export function OverviewScreen() {
         </>
       }
     >
-      <DataCard id="monitorler" title="Monitörler" meta="Her SLO ve alarm kuralı · son 24 saat" state={monitors} skeleton="row">
-        {(rows) => <MonitorTable rows={rows} />}
-      </DataCard>
       {d && d.range === "day" ? (
         <DataCard title="Gün sonu tahmini" meta="Birikimli tamamlanan önvizit, belirsizlik aralığıyla" state={overview}>
           {(o) => (
@@ -106,7 +106,7 @@ export function OverviewScreen() {
           )}
         </DataCard>
       ) : null}
-      <div className="ops-row">
+      <div className="ops-row3">
         <DataCard title="Yönteme göre oturumlar" meta="Sesli ve yazılı başlatılan oturumlar" state={overview}>
           {(o) => {
             const { data, keys } = modeStack(o.sessions_by_mode);
@@ -137,8 +137,7 @@ export function OverviewScreen() {
             );
           }}
         </DataCard>
-      </div>
-      <DataCard id="soru-suresi" title="Soru başına süre" meta="p50 · p95 · p99" state={overview}>
+        <DataCard id="soru-suresi" title="Soru başına süre" meta="p50 · p95 · p99" state={overview}>
         {(o) => (
           <Histogram
             ariaLabel="Soru başına geçen sürenin dağılımı, saniye"
@@ -149,6 +148,7 @@ export function OverviewScreen() {
           />
         )}
       </DataCard>
+      </div>
       <DataCard title="Bölümlere göre" meta="Önceki eşit döneme göre değişim" state={overview} skeleton="row">
         {(o) => (
           <CompareTable
@@ -170,49 +170,73 @@ export function OverviewScreen() {
   );
 }
 
+export function monitorCounts(rows: Monitor[]) {
+  return {
+    ok: rows.filter((m) => m.state === "ok").length,
+    warning: rows.filter((m) => m.state === "warning").length,
+    alarm: rows.filter((m) => m.state === "alarm").length,
+    unknown: rows.filter((m) => m.state === "unknown").length,
+  };
+}
+
+const fmtMonitorValue = (m: Monitor) =>
+  m.value === null ? "—" : m.kind === "slo" ? `%${fmtNumber(m.value * 100, { digits: 2 })}` : `${fmtNumber(m.value)} etkin`;
+
 export function MonitorTable({ rows }: { rows: Monitor[] }) {
   if (!rows.length) {
     return <p>Tanımlı SLO veya alarm kuralı bulunamadı. Prometheus kuralları yüklendiğinde burada listelenir.</p>;
   }
+  const c = monitorCounts(rows);
+  const total = rows.length;
   return (
-    <table className="ops-table">
-      <caption className="ops-visually-hidden">Monitörler: ad, eşik, durum ve son 24 saat</caption>
-      <thead>
-        <tr>
-          <th scope="col">Ad</th>
-          <th scope="col">Eşik</th>
-          <th scope="col">Durum</th>
-          <th scope="col">Son 24 saat</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((m) => {
-          const b = MONITOR_BADGE[m.state];
-          return (
-            <tr key={m.id}>
-              <th scope="row">
-                {m.summary ?? m.name}
-                <div className="ops-sub">
-                  <code>{m.kind === "slo" ? `SLO ${m.name}` : m.name}</code>
-                </div>
-              </th>
-              <td>
-                <code>{m.threshold}</code>
-              </td>
-              <td>
-                <StatusBadge status={b.status} label={b.label} size="sm" />
-              </td>
-              <td className="ops-monitor-spark">
-                {m.series.length > 1 ? (
-                  <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={120} height={28} role={m.state === "alarm" ? "red" : "indigo"} />
-                ) : (
-                  <span>veri yok</span>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <>
+      <div className="ops-statusbar" aria-hidden="true">
+        {(["ok", "warning", "alarm", "unknown"] as const).map((k) =>
+          c[k] ? <span key={k} data-state={k} style={{ flexGrow: c[k] / total }} /> : null,
+        )}
+      </div>
+      <p className="ops-statuscount">
+        <span data-state="ok">{c.ok} OK</span> · <span data-state="warning">{c.warning} uyarı</span> ·{" "}
+        <span data-state="alarm">{c.alarm} alarm</span>
+        {c.unknown ? <> · <span>{c.unknown} veri yok</span></> : null}
+      </p>
+      <table className="ops-table ops-monitors">
+        <caption className="ops-visually-hidden">Monitörler: ad, eşik, son 24 saat, değer ve durum</caption>
+        <thead className="ops-visually-hidden">
+          <tr>
+            <th scope="col">Ad ve eşik</th>
+            <th scope="col">Son 24 saat</th>
+            <th scope="col">Değer</th>
+            <th scope="col">Durum</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((m) => {
+            const b = MONITOR_BADGE[m.state];
+            return (
+              <tr key={m.id}>
+                <th scope="row">
+                  {m.summary ?? m.name}
+                  <div className="ops-sub">
+                    {m.kind === "slo" ? "SLO" : "Alarm"} · eşik <code>{m.threshold}</code>
+                  </div>
+                </th>
+                <td className="ops-monitor-spark">
+                  {m.series.length > 1 ? (
+                    <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={96} height={26} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
+                  ) : (
+                    <span className="ops-sub">veri yok</span>
+                  )}
+                </td>
+                <td className="num">{fmtMonitorValue(m)}</td>
+                <td>
+                  <StatusBadge status={b.status} label={b.label} size="sm" />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }

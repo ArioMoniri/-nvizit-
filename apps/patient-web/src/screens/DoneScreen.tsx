@@ -29,7 +29,9 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
 
   return (
     <section className="pw-panel pw-done" aria-labelledby="done-title">
-      <SuccessMark label={tr.done.title} showLabel={false} />
+      <div className="pw-success-hero">
+        <SuccessMark label={tr.done.title} showLabel={false} size={96} />
+      </div>
       <ScreenHead title={tr.done.title} body={tr.done.body} id="done-title" />
       {data && (data.visit_time || data.location_tr) ? (
         <Card variant="focal" padding="lg">

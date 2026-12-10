@@ -9,9 +9,9 @@ from doubles.adversarial import BrokenRanker, SlowRanker
 from eventlog import Log
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from properties.machine import DEPARTMENTS, ENGINE
 
 from onvizit_protocols import rank_with_deadline
+from properties.machine import DEPARTMENTS, ENGINE
 
 DEADLINE_MS = 40
 

@@ -11,8 +11,13 @@ from tests.conftest import INTERNAL, ops_headers
 from tests.flows import start, to_signed
 
 pytestmark = pytest.mark.integration
-MODEL = {"provider": "anthropic", "endpoint": "https://llm.internal/v1", "model": "ranker-small",
-         "timeout_ms": 800, "enabled": True}
+MODEL = {
+    "provider": "anthropic",
+    "endpoint": "https://llm.internal/v1",
+    "model": "ranker-small",
+    "timeout_ms": 800,
+    "enabled": True,
+}
 
 
 async def test_internal_token_required(client):
@@ -35,7 +40,9 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob_same_key)
     assert r.json()["error"]["code"] == "four_eyes_same_authenticator"
     viewer = ops_headers(issuer, "carol", ["ops_viewer"], cred="key-carol")
-    assert (await client.post(f"/internal/ops/actions/{action_id}/approve", headers=viewer)).status_code == 403
+    assert (
+        await client.post(f"/internal/ops/actions/{action_id}/approve", headers=viewer)
+    ).status_code == 403
     assert (await client.get("/internal/models", headers=INTERNAL)).json() == []
     bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)
@@ -45,7 +52,9 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     assert (await client.post(f"/internal/ops/actions/{action_id}/approve", headers=bob)).status_code == 409
     conn = await asyncpg.connect(raw_dsn)
     try:
-        rows = await conn.fetch("SELECT action, details FROM audit_log WHERE stream='admin_audit.v1' ORDER BY id")
+        rows = await conn.fetch(
+            "SELECT action, details FROM audit_log WHERE stream='admin_audit.v1' ORDER BY id"
+        )
     finally:
         await conn.close()
     actions = [r["action"] for r in rows]
@@ -65,7 +74,9 @@ async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn
     r = await client.put("/internal/ops/models/planner", json=MODEL, headers=nocred)
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
     alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
-    action_id = (await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)).json()["action_id"]
+    action_id = (await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)).json()[
+        "action_id"
+    ]
     conn = await asyncpg.connect(raw_dsn)
     try:
         await conn.execute("UPDATE pending_actions SET expires_at = now() - interval '1 second'")
@@ -81,7 +92,9 @@ async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn
 async def test_pack_promotion_four_eyes(client, issuer):
     alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
     bob = ops_headers(issuer, "bob", ["ops_admin"], cred="key-bob")
-    r = await client.post("/internal/ops/packs/kardiyoloji/promote", json={"pack_hash": "sha256:abc"}, headers=alice)
+    r = await client.post(
+        "/internal/ops/packs/kardiyoloji/promote", json={"pack_hash": "sha256:abc"}, headers=alice
+    )
     await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=bob)
     packs = (await client.get("/internal/ops/packs", headers=INTERNAL)).json()["data"]
     assert packs[0]["department"] == "kardiyoloji" and packs[0]["pack_hash"] == "sha256:abc"
@@ -117,10 +130,13 @@ async def test_fhir_export_needs_four_eyes_or_break_glass(client, staff_headers,
     assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)).status_code == 200
     assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=bob)).status_code == 403
     glass = ops_headers(issuer, "dan", ["ops_break_glass"], cred="key-dan")
-    r = await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "X-Break-Glass-Reason": "x"})
+    r = await client.get(
+        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "X-Break-Glass-Reason": "x"}
+    )
     assert r.status_code == 422
-    r = await client.get(f"/api/v1/sessions/{sid}/export/fhir",
-                         headers={**glass, "X-Break-Glass-Reason": "emergency_care"})
+    r = await client.get(
+        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "X-Break-Glass-Reason": "emergency_care"}
+    )
     assert r.status_code == 200
 
 
@@ -170,8 +186,14 @@ async def test_empty_ops_data_is_null_not_invented(client):
 
 async def test_post_medlog_from_inference(client):
     run = str(uuid.uuid4())
-    body = {"run_id": run, "lane": "stt", "stage": "requested", "model_id": "scribe", "model_version": "v2",
-            "input_ref": "sha256:abc"}
+    body = {
+        "run_id": run,
+        "lane": "stt",
+        "stage": "requested",
+        "model_id": "scribe",
+        "model_version": "v2",
+        "input_ref": "sha256:abc",
+    }
     r = await client.post("/internal/medlog", json=body, headers=INTERNAL)
     assert r.status_code == 201 and r.json()["created"] is True
     r = await client.post("/internal/medlog", json=body, headers=INTERNAL)

@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 from eventlog import Log
+from onvizit_schemas import PatientSummary, PreVisitNote
 from pydantic import ValidationError
 
 from onvizit_protocols import EngineState, EventError, PackRegistry, SessionEngine
-from onvizit_schemas import PatientSummary, PreVisitNote
 
 
 @pytest.fixture
@@ -77,7 +77,9 @@ def test_unknown_department_without_fallback_is_ignored(engine: SessionEngine) -
     assert s.rejected_events == [{"seq": 2, "reason": "unknown_department"}]
 
 
-def test_question_is_verbatim_pack_text_in_static_order(engine: SessionEngine, registry: PackRegistry) -> None:
+def test_question_is_verbatim_pack_text_in_static_order(
+    engine: SessionEngine, registry: PackRegistry
+) -> None:
     s = engine.replay(Log().start().events)
     assert s.screen == "question"
     assert s.department == "test_kardiyo"
@@ -134,8 +136,11 @@ def test_red_answer_moves_to_red_on_same_turn(engine: SessionEngine, registry: P
     log.answer("cp_rest_20", "yes")
     s = engine.replay(log.events)
     assert s.screen == "red"
-    assert s.red == {"script_id": "s_red_cardiac", "text_tr": registry.pack("test_kardiyo").red_scripts["s_red_cardiac"],
-                     "clip_sha256": registry.pack("test_kardiyo").clips["red:s_red_cardiac"].sha256}
+    assert s.red == {
+        "script_id": "s_red_cardiac",
+        "text_tr": registry.pack("test_kardiyo").red_scripts["s_red_cardiac"],
+        "clip_sha256": registry.pack("test_kardiyo").clips["red:s_red_cardiac"].sha256,
+    }
     assert s.triage["level"] == "RED" and "r_cp_rest" in s.triage["rules_fired"]
     assert s.question is None and s.stop
     # RED is latched even if the answer is later changed.
@@ -158,19 +163,34 @@ def test_narrative_facts_need_confirmation(engine: SessionEngine) -> None:
     log.add("consent_given", scopes=["care"], terms_version="v1").add("department_set", code="test_kardiyo")
     log.add("narrative_submitted", text_ref="narr-1", source="voice")
     assert engine.replay(log.events).screen == "narrative"
-    log.add("facts_extracted", facts=[
-        {"fact_id": "f1", "item_id": "cp_rest_20", "value": "yes", "spans": [{"start": 0, "end": 12}]},
-        {"fact_id": "f2", "item_id": "chest_pain_present", "value": "yes", "spans": [{"start": 0, "end": 5}]},
-        {"fact_id": "f3", "item_id": "not_in_pack", "value": "yes", "spans": []},
-        {"fact_id": "f4", "item_id": "severity", "value": 99, "spans": []},
-    ], yellow_review=[{"code": "dyspnea", "level": "RED"}])
+    log.add(
+        "facts_extracted",
+        facts=[
+            {"fact_id": "f1", "item_id": "cp_rest_20", "value": "yes", "spans": [{"start": 0, "end": 12}]},
+            {
+                "fact_id": "f2",
+                "item_id": "chest_pain_present",
+                "value": "yes",
+                "spans": [{"start": 0, "end": 5}],
+            },
+            {"fact_id": "f3", "item_id": "not_in_pack", "value": "yes", "spans": []},
+            {"fact_id": "f4", "item_id": "severity", "value": 99, "spans": []},
+        ],
+        yellow_review=[{"code": "dyspnea", "level": "RED"}],
+    )
     s = engine.replay(log.events)
     assert s.screen == "confirm"
     assert [f["fact_id"] for f in s.pending_confirmations] == ["f1", "f2"]
     f1 = s.pending_confirmations[0]
-    assert f1 == {"fact_id": "f1", "item_id": "cp_rest_20", "label_tr": "Dinlenirken 20 dakikadan uzun ağrı",
-                  "value_tr": "Evet", "value": "yes", "spans": [{"start": 0, "end": 12}],
-                  "source_text_ref": "narrative"}
+    assert f1 == {
+        "fact_id": "f1",
+        "item_id": "cp_rest_20",
+        "label_tr": "Dinlenirken 20 dakikadan uzun ağrı",
+        "value_tr": "Evet",
+        "value": "yes",
+        "spans": [{"start": 0, "end": 12}],
+        "source_text_ref": "narrative",
+    }
     # P1/P2: an unconfirmed RED fact and an LLM "RED" candidate leave triage untouched.
     assert s.triage == {"level": "GREEN", "rules_fired": [], "yellow_review": ["dyspnea"]}
     log.add("fact_decided", fact_id="f1", decision="reject", value=None)
@@ -186,10 +206,14 @@ def test_fact_edit_and_confirm_into_red(engine: SessionEngine) -> None:
     log = Log()
     log.add("consent_given", scopes=["care"], terms_version="v1").add("department_set", code="test_kardiyo")
     log.add("narrative_submitted", text_ref="narr-1", source="typed")
-    log.add("facts_extracted", facts=[
-        {"fact_id": "f1", "item_id": "severity", "value": 3, "spans": [{"start": 1, "end": 2}]},
-        {"fact_id": "f2", "item_id": "cp_rest_20", "value": "no", "spans": [{"start": 3, "end": 4}]},
-    ], yellow_review=[])
+    log.add(
+        "facts_extracted",
+        facts=[
+            {"fact_id": "f1", "item_id": "severity", "value": 3, "spans": [{"start": 1, "end": 2}]},
+            {"fact_id": "f2", "item_id": "cp_rest_20", "value": "no", "spans": [{"start": 3, "end": 4}]},
+        ],
+        yellow_review=[],
+    )
     log.add("fact_decided", fact_id="f1", decision="edit", value=11)  # out of range: ignored
     log.add("fact_decided", fact_id="nope", decision="confirm", value=None)
     s = engine.replay(log.events)
@@ -199,8 +223,10 @@ def test_fact_edit_and_confirm_into_red(engine: SessionEngine) -> None:
     log.add("fact_decided", fact_id="f2", decision="edit", value="yes")
     s = engine.replay(log.events)
     assert s.answers["severity"]["value"] == 6
-    assert s.answers["severity"]["evidence"] == [{"kind": "narrative_span", "ref": "narr-1#1-2"},
-                                                {"kind": "answer", "ref": "event:7"}]
+    assert s.answers["severity"]["evidence"] == [
+        {"kind": "narrative_span", "ref": "narr-1#1-2"},
+        {"kind": "answer", "ref": "event:7"},
+    ]
     assert s.screen == "red"
 
 
@@ -231,14 +257,31 @@ def test_skips(engine: SessionEngine) -> None:
 @pytest.mark.parametrize(
     ("item", "value", "ok"),
     [
-        ("severe_bleeding", "yes", True), ("severe_bleeding", "maybe", False), ("severe_bleeding", True, False),
-        ("severe_bleeding", "unknown", True), ("severe_bleeding", ["yes"], False), ("sex", "kadin", True), ("sex", "x", False),
-        ("cp_features", ["baski", "yanma"], True), ("cp_features", ["baski", "baski"], False),
-        ("cp_features", [], False), ("cp_features", "baski", False), ("cp_features", ["x"], False),
-        ("severity", 0, True), ("severity", 10, True), ("severity", 11, False), ("severity", 2.5, False),
-        ("severity", True, False), ("cp_duration_days", 2.5, True), ("cp_duration_days", -1, False),
-        ("cp_duration_days", "3", False), ("chief_complaint", "  ", False), ("chief_complaint", "ağrı", True),
-        ("chief_complaint", "x" * 2001, False), ("chief_complaint", 3, False), ("nope", "yes", False),
+        ("severe_bleeding", "yes", True),
+        ("severe_bleeding", "maybe", False),
+        ("severe_bleeding", True, False),
+        ("severe_bleeding", "unknown", True),
+        ("severe_bleeding", ["yes"], False),
+        ("sex", "kadin", True),
+        ("sex", "x", False),
+        ("cp_features", ["baski", "yanma"], True),
+        ("cp_features", ["baski", "baski"], False),
+        ("cp_features", [], False),
+        ("cp_features", "baski", False),
+        ("cp_features", ["x"], False),
+        ("severity", 0, True),
+        ("severity", 10, True),
+        ("severity", 11, False),
+        ("severity", 2.5, False),
+        ("severity", True, False),
+        ("cp_duration_days", 2.5, True),
+        ("cp_duration_days", -1, False),
+        ("cp_duration_days", "3", False),
+        ("chief_complaint", "  ", False),
+        ("chief_complaint", "ağrı", True),
+        ("chief_complaint", "x" * 2001, False),
+        ("chief_complaint", 3, False),
+        ("nope", "yes", False),
         ("sex", "unknown", True),
     ],
 )
@@ -298,9 +341,13 @@ def test_summary_projection_and_approval_flow(engine: SessionEngine) -> None:
     assert items["cp_radiation"]["status"] == "not_asked"
     assert items["cp_radiation"]["value_tr"] == "Sorulmadı"
     assert items["exercise_tolerance"]["status"] == "not_asked"
-    assert items["severe_bleeding"] == {"item_id": "severe_bleeding", "label_tr": "Durmayan kanama",
-                                        "value_tr": "Hayır", "status": "answered",
-                                        "evidence": [{"kind": "answer", "ref": items["severe_bleeding"]["evidence"][0]["ref"]}]}
+    assert items["severe_bleeding"] == {
+        "item_id": "severe_bleeding",
+        "label_tr": "Durmayan kanama",
+        "value_tr": "Hayır",
+        "status": "answered",
+        "evidence": [{"kind": "answer", "ref": items["severe_bleeding"]["evidence"][0]["ref"]}],
+    }
     assert items["severity"]["value_tr"] == "4 / 10"
     assert "pregnancy" not in items
     assert summary["triage"] == {"level": "GREEN", "patient_text_tr": "Bilgileriniz doktorunuza iletilecek."}
@@ -328,7 +375,9 @@ def test_research_screen_only_with_research_scope(engine: SessionEngine) -> None
     log = Log()
     log.add("consent_given", scopes=["care", "research"], terms_version="v1")
     log.add("department_set", code="test_kardiyo")
-    log.add("narrative_submitted", text_ref="n", source="typed").add("facts_extracted", facts=[], yellow_review=[])
+    log.add("narrative_submitted", text_ref="n", source="typed").add(
+        "facts_extracted", facts=[], yellow_review=[]
+    )
     run_through(engine, log)
     log.add("summary_approved", section_ids="all", document_hash="h")
     log.add("readback_recorded", recording_id="r").add("signed", signed_document_id="d")
@@ -374,8 +423,15 @@ def test_replay_orders_by_seq_and_accepts_payload_envelope(engine: SessionEngine
     shuffled = list(log.events)
     random.Random(4).shuffle(shuffled)
     assert engine.replay(shuffled) == engine.replay(log.events)
-    enveloped = [{"type": e["type"], "seq": e["seq"], "at": e["at"],
-                  "payload": {k: v for k, v in e.items() if k not in {"type", "seq", "at"}}} for e in log.events]
+    enveloped = [
+        {
+            "type": e["type"],
+            "seq": e["seq"],
+            "at": e["at"],
+            "payload": {k: v for k, v in e.items() if k not in {"type", "seq", "at"}},
+        }
+        for e in log.events
+    ]
     assert engine.replay(enveloped) == engine.replay(log.events)
     assert engine.replay(json.loads(json.dumps(log.events))) == engine.replay(log.events)
 
@@ -400,8 +456,11 @@ def test_malformed_events_raise(engine: SessionEngine, event: dict[str, Any]) ->
 
 def test_answers_before_department_are_rejected(engine: SessionEngine) -> None:
     log = Log().add("answer_recorded", item_id="severity", value=3, skipped=False)
-    log.add("facts_extracted", facts=[{"fact_id": "f", "item_id": "severity", "value": 3, "spans": []}],
-            yellow_review=[])
+    log.add(
+        "facts_extracted",
+        facts=[{"fact_id": "f", "item_id": "severity", "value": 3, "spans": []}],
+        yellow_review=[],
+    )
     log.add("question_presented", item_id="severity", chosen_by="static")
     s = engine.replay(log.events)
     assert [r["reason"] for r in s.rejected_events] == ["no_department"] * 3
@@ -412,3 +471,19 @@ def test_mode_set_ignores_unknown_modes(engine: SessionEngine) -> None:
     s = engine.replay(Log().add("mode_set", mode="telepathy").events)
     assert s.mode == "typed"
     assert s.rejected_events == [{"seq": 1, "reason": "invalid_mode"}]
+
+
+def test_unknown_items_in_events_are_rejected(engine: SessionEngine) -> None:
+    log = Log().start()
+    log.add("question_presented", item_id="ghost", chosen_by="ranker")
+    log.add("answer_recorded", item_id="ghost", value="yes", skipped=False)
+    log.add("summary_edited", item_id="ghost", value="yes")
+    log.add("answer_recorded", item_id="severity", value=99, skipped=False)
+    s = engine.replay(log.events)
+    assert [r["reason"] for r in s.rejected_events] == [
+        "unknown_item",
+        "unknown_item",
+        "invalid_value",
+        "invalid_value",
+    ]
+    assert s.questions_answered == 1

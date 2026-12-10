@@ -46,7 +46,9 @@ class PackRegistry:
                 continue
             compiled = compile_pack(spec, commons)
             if compiled.department_code in packs:
-                raise PackCompileError(f"{spec.pack_id}: department '{compiled.department_code}' defined twice")
+                raise PackCompileError(
+                    f"{spec.pack_id}: department '{compiled.department_code}' defined twice"
+                )
             packs[compiled.department_code] = compiled
         if not packs:
             raise PackCompileError(f"{directory}: no department packs found")

@@ -2,7 +2,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cx } from "../internal/cx";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "accent" | "secondary" | "ghost" | "danger";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
@@ -15,7 +15,10 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   fullWidth?: boolean;
 };
 
-/** Minimum target 44 × 44 px (`booth` size: 72 px). `danger` is RED and reserved for alarm actions. */
+/**
+ * Minimum target 44 × 44 px (`booth` size: 72 px). `primary` is near-black ink (one per page),
+ * `accent` uses the module colour, `danger` is RED and reserved for alarm actions.
+ */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "primary", size = "md", icon, iconAfter, loading = false, fullWidth, className, children, disabled, type = "button", ...rest },
   ref,

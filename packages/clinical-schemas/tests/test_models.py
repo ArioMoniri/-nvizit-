@@ -25,8 +25,13 @@ def summary() -> PatientSummary:
                 section_id="complaint",
                 title_tr="Şikâyetiniz",
                 items=[
-                    SummaryItem(item_id="cp", label_tr="Göğüs ağrısı", value_tr="Evet", status="answered",
-                                evidence=[Evidence(kind="answer", ref="event:7")]),
+                    SummaryItem(
+                        item_id="cp",
+                        label_tr="Göğüs ağrısı",
+                        value_tr="Evet",
+                        status="answered",
+                        evidence=[Evidence(kind="answer", ref="event:7")],
+                    ),
                     SummaryItem(item_id="rad", label_tr="Yayılma", value_tr="Sorulmadı", status="not_asked"),
                 ],
             )
@@ -68,14 +73,27 @@ def test_canonical_json_is_sorted_and_compact() -> None:
 
 
 def test_previsit_note_not_asked_must_match_items() -> None:
-    item = NoteItem(item_id="rad", label_tr="Yayılma", kind="single_choice", tier="T2", red_flag=False,
-                    status="not_asked", value=None, value_tr="Sorulmadı")
+    item = NoteItem(
+        item_id="rad",
+        label_tr="Yayılma",
+        kind="single_choice",
+        tier="T2",
+        red_flag=False,
+        status="not_asked",
+        value=None,
+        value_tr="Sorulmadı",
+    )
     base = dict(
-        department="kardiyoloji", pack_id="kardiyoloji", pack_version="1.0.0", pack_hash="0" * 64,
-        language="tr", sections=[NoteSection(section_id="details", title_tr="Ayrıntılar", items=[item])],
+        department="kardiyoloji",
+        pack_id="kardiyoloji",
+        pack_version="1.0.0",
+        pack_hash="0" * 64,
+        language="tr",
+        sections=[NoteSection(section_id="details", title_tr="Ayrıntılar", items=[item])],
         triage=NoteTriage(level="GREEN", rules_fired=[], yellow_review=[]),
-        timings=NoteTiming(started_at=None, completed_at=None, duration_s=None, questions_presented=0,
-                           questions_answered=0),
+        timings=NoteTiming(
+            started_at=None, completed_at=None, duration_s=None, questions_presented=0, questions_answered=0
+        ),
         generated_from_seq=3,
     )
     note = PreVisitNote(**base, not_asked=["rad"])  # type: ignore[arg-type]
@@ -86,7 +104,15 @@ def test_previsit_note_not_asked_must_match_items() -> None:
 
 def test_not_asked_item_cannot_carry_a_value() -> None:
     with pytest.raises(ValidationError, match="not_asked"):
-        NoteItem(item_id="rad", label_tr="Yayılma", kind="yes_no", tier="T2", red_flag=False,
-                 status="not_asked", value="no", value_tr="Hayır")
+        NoteItem(
+            item_id="rad",
+            label_tr="Yayılma",
+            kind="yes_no",
+            tier="T2",
+            red_flag=False,
+            status="not_asked",
+            value="no",
+            value_tr="Hayır",
+        )
     with pytest.raises(ValidationError, match="not_asked"):
         SummaryItem(item_id="x", label_tr="x", value_tr="Hayır", status="not_asked", evidence=[])

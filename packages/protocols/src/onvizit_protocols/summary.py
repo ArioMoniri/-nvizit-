@@ -58,8 +58,9 @@ def item_status(item_id: str, answers: Mapping[str, Mapping[str, Any]], skipped:
     return "skipped" if item_id in skipped else "not_asked"
 
 
-def _shown_items(pack: CompiledPack, active: Iterable[str], answers: Mapping[str, Any],
-                 skipped: Collection[str]) -> list[str]:
+def _shown_items(
+    pack: CompiledPack, active: Iterable[str], answers: Mapping[str, Any], skipped: Collection[str]
+) -> list[str]:
     shown = set(active) | set(answers) | set(skipped)
     return [i for i in pack.item_order if i in shown]
 
@@ -87,17 +88,34 @@ def build_patient_summary(
             else:
                 value_tr = _SKIPPED_TR if status == "skipped" else NOT_ASKED_TR
             evidence = list(answers[item_id]["evidence"]) if item_id in answers else []
-            items.append({"item_id": item_id, "label_tr": item.label_tr, "value_tr": value_tr, "status": status,
-                          "evidence": evidence})
+            items.append(
+                {
+                    "item_id": item_id,
+                    "label_tr": item.label_tr,
+                    "value_tr": value_tr,
+                    "status": status,
+                    "evidence": evidence,
+                }
+            )
         if items:
-            sections.append({"section_id": section.id, "title_tr": section.title_tr, "items": items,
-                             "approved": section.id in approved})
-    model = PatientSummary.model_validate({
-        "sections": sections,
-        "readback_text_tr": " ".join(readback),
-        "triage": {"level": level, "patient_text_tr": getattr(pack.triage_texts, level)},
-    })
-    return model.model_dump(mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}})
+            sections.append(
+                {
+                    "section_id": section.id,
+                    "title_tr": section.title_tr,
+                    "items": items,
+                    "approved": section.id in approved,
+                }
+            )
+    model = PatientSummary.model_validate(
+        {
+            "sections": sections,
+            "readback_text_tr": " ".join(readback),
+            "triage": {"level": level, "patient_text_tr": getattr(pack.triage_texts, level)},
+        }
+    )
+    return model.model_dump(
+        mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}}
+    )
 
 
 def _parse(ts: str | None) -> datetime | None:
@@ -116,13 +134,28 @@ def build_clinician_note(pack: CompiledPack, state: EngineState, session_id: str
             answer = state.answers.get(item_id)
             if status == "not_asked":
                 not_asked.append(item_id)
-            value_tr = (render_value(item, answer["value"]) if answer is not None
-                        else _SKIPPED_TR if status == "skipped" else NOT_ASKED_TR)
-            items.append(NoteItem.model_validate({
-                "item_id": item_id, "label_tr": item.label_tr, "kind": item.kind, "tier": item.tier,
-                "red_flag": item.red_flag, "status": status, "value": answer["value"] if answer else None,
-                "value_tr": value_tr, "evidence": answer["evidence"] if answer else [],
-            }))
+            value_tr = (
+                render_value(item, answer["value"])
+                if answer is not None
+                else _SKIPPED_TR
+                if status == "skipped"
+                else NOT_ASKED_TR
+            )
+            items.append(
+                NoteItem.model_validate(
+                    {
+                        "item_id": item_id,
+                        "label_tr": item.label_tr,
+                        "kind": item.kind,
+                        "tier": item.tier,
+                        "red_flag": item.red_flag,
+                        "status": status,
+                        "value": answer["value"] if answer else None,
+                        "value_tr": value_tr,
+                        "evidence": answer["evidence"] if answer else [],
+                    }
+                )
+            )
         if items:
             sections.append(NoteSection(section_id=section.id, title_tr=section.title_tr, items=items))
     started, completed = _parse(state.started_at), _parse(state.stopped_at)

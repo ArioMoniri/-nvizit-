@@ -5,7 +5,7 @@
 #          are mapped in the Cloudflare dashboard to http://caddy:80 with "HTTP Host Header" set to
 #          onvizit.internal / ops.internal / auth.internal respectively.
 #   quick  (no token)  pod-userdata.sh starts one trycloudflare.com quick tunnel per hostname instead
-#          (see infra/aws/quick-tunnels.sh); this service stays stopped.
+#          (start_quick_tunnels in infra/aws/pod-userdata.sh); this service is scaled to 0.
 
 services:
   cloudflared:

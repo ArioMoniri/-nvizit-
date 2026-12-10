@@ -9,6 +9,8 @@ export type SparklineProps = {
   role?: ColorRole;
   /** Fill the area under the line. */
   area?: boolean;
+  /** `bars`: tiny column chart, last bar in full colour (KPI cards). */
+  variant?: "line" | "bars";
   className?: string;
 };
 
@@ -49,13 +51,38 @@ function monotonePath(xs: number[], ys: number[]): string {
  * Word-sized trend line. Dependency-free SVG (no visx) so KPI cards stay light. No table toggle:
  * it always sits next to the figure it summarises and the aria-label carries the trend.
  */
-export function Sparkline({ data, ariaLabel, width = 120, height = 32, role = "blue", area = true, className }: SparklineProps) {
+export function Sparkline({ data, ariaLabel, width = 120, height = 32, role = "blue", area = true, variant = "line", className }: SparklineProps) {
   const pts = data.filter((n) => Number.isFinite(n));
   const pad = 3;
   if (pts.length < 2) {
     return (
       <svg width={width} height={height} role="img" aria-label={`${ariaLabel}: veri yok`} className={className}>
         <line x1={pad} x2={width - pad} y1={height / 2} y2={height / 2} className="ov-spark__empty" />
+      </svg>
+    );
+  }
+  if (variant === "bars") {
+    const max = Math.max(...pts, 0);
+    const n = pts.length;
+    const gap = 2;
+    const bw = Math.max(2, (width - gap * (n - 1)) / n);
+    return (
+      <svg width={width} height={height} role="img" aria-label={ariaLabel} className={className}>
+        {pts.map((v, i) => {
+          const h = max > 0 ? Math.max(3, (v / max) * height) : 3;
+          const last = i === n - 1;
+          return (
+            <rect
+              key={i}
+              x={i * (bw + gap)}
+              y={height - h}
+              width={bw}
+              height={h}
+              rx={Math.min(2, bw / 2)}
+              style={{ fill: last ? `var(--c-${role})` : "var(--c-text-3)", fillOpacity: last ? 1 : 0.22 }}
+            />
+          );
+        })}
       </svg>
     );
   }

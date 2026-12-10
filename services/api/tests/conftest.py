@@ -80,10 +80,18 @@ def inference() -> InferenceDouble:
 
 def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
     values: dict[str, Any] = dict(
-        env="test", database_url=db_url, vault_backend="local", local_kek_b64=KEK,
-        local_signing_key_b64=SIGNING_SEED, storage_backend="filesystem", storage_root=str(tmp_path / "objects"),
-        internal_token=INTERNAL_TOKEN, inference_url="http://inference.test", inference_token="inf",
-        oidc_booth_issuer=f"{ISSUER_BASE}/booth", oidc_ops_issuer=f"{ISSUER_BASE}/ops",
+        env="test",
+        database_url=db_url,
+        vault_backend="local",
+        local_kek_b64=KEK,
+        local_signing_key_b64=SIGNING_SEED,
+        storage_backend="filesystem",
+        storage_root=str(tmp_path / "objects"),
+        internal_token=INTERNAL_TOKEN,
+        inference_url="http://inference.test",
+        inference_token="inf",
+        oidc_booth_issuer=f"{ISSUER_BASE}/booth",
+        oidc_ops_issuer=f"{ISSUER_BASE}/ops",
     )
     values.update(overrides)
     return Settings(**values)
@@ -95,8 +103,13 @@ async def app_factory(db_url: str, tmp_path: Any, issuer: IssuerDouble, inferenc
 
     def factory(**overrides: Any):
         net = network(issuer, inference)
-        app = create_app(make_settings(db_url, tmp_path, **overrides), engine=ProtocolEngineDouble(),
-                         registry=RegistryDouble(), http_client=net, telemetry=False)
+        app = create_app(
+            make_settings(db_url, tmp_path, **overrides),
+            engine=ProtocolEngineDouble(),
+            registry=RegistryDouble(),
+            http_client=net,
+            telemetry=False,
+        )
         created.append((app, net))
         return app
 
@@ -126,9 +139,13 @@ def staff_headers(issuer: IssuerDouble) -> dict[str, str]:
     return {"Authorization": f"Bearer {issuer.token('booth', 'staff-1', ['booth_staff'])}"}
 
 
-def ops_headers(issuer: IssuerDouble, sub: str, roles: list[str], cred: str | None = "cred-a") -> dict[str, str]:
-    return {"Authorization": f"Bearer {issuer.token('ops', sub, roles, cred_id=cred)}",
-            "X-Internal-Token": INTERNAL_TOKEN}
+def ops_headers(
+    issuer: IssuerDouble, sub: str, roles: list[str], cred: str | None = "cred-a"
+) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {issuer.token('ops', sub, roles, cred_id=cred)}",
+        "X-Internal-Token": INTERNAL_TOKEN,
+    }
 
 
 INTERNAL = {"X-Internal-Token": INTERNAL_TOKEN}

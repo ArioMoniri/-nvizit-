@@ -63,7 +63,7 @@ export function SafetyScreen() {
                       status: "alarm",
                       statusLabel: e.time_to_staff_alert_ms === undefined ? "Uyarı bekleniyor" : `Uyarı ${fmtDuration(e.time_to_staff_alert_ms)}`,
                     }))}
-                    now={safety.data.updated_at}
+                    now={safety.status === "ready" ? safety.data.updated_at : undefined}
                     height={160}
                     empty={{ title: "Bugün KIRMIZI olay yok", description: "Bir kural KIRMIZI tetiklediğinde olay ve personel uyarısına kadar geçen süre burada çizilir." }}
                   />

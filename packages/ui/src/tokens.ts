@@ -32,6 +32,8 @@ type Neutrals = {
   "text-2": string;
   "text-3": string;
   focus: string;
+  ink: string;
+  "ink-on": string;
 };
 
 export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neutrals: Neutrals }> = {
@@ -57,6 +59,8 @@ export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neu
       "text-2": "#48484A",
       "text-3": "#636366",
       focus: "#0062D6",
+      ink: "#1C1C1E",
+      "ink-on": "#FFFFFF",
     },
   },
   dark: {
@@ -81,6 +85,8 @@ export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neu
       "text-2": "#C7C7CC",
       "text-3": "#98989F",
       focus: "#409CFF",
+      ink: "#F2F2F7",
+      "ink-on": "#000000",
     },
   },
 };
@@ -129,6 +135,9 @@ export const contrastPairs: ContrastPair[] = [
   { fg: "c-focus", bg: "c-canvas", kind: "ui", use: "focus ring on canvas" },
   { fg: "c-focus", bg: "c-surface", kind: "ui", use: "focus ring on card" },
   { fg: "c-focus", bg: "c-surface-2", kind: "ui", use: "focus ring on inset" },
+  { fg: "c-ink-on", bg: "c-ink", kind: "text", use: "primary button label" },
+  { fg: "c-ink", bg: "c-canvas", kind: "ui", use: "primary button on canvas" },
+  { fg: "c-ink", bg: "c-surface", kind: "ui", use: "primary button / p50 tag on card" },
   { fg: "c-hairline-strong", bg: "c-surface", kind: "ui", use: "form control border on card" },
   { fg: "c-hairline-strong", bg: "c-canvas", kind: "ui", use: "form control border on canvas" },
 ];

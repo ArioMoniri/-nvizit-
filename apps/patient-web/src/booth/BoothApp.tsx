@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
-import { Button, InlineError, ModeSwitch, Skeleton } from "@onvizit/ui";
+import { Button, InlineError, ModeSwitch, Skeleton, usePrefersReducedMotion } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api, ApiError, type Api } from "@/lib/api";
 import type { BoothContext, ConsentScope, Mode, Screen, SessionState } from "@/lib/schemas";
@@ -9,6 +9,10 @@ import { readConsents } from "@/lib/consents";
 import { resetBooth } from "@/lib/reset";
 import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
+import { CallBar } from "@/components/CallBar";
+import { Milestone } from "@/components/Milestone";
+import { createPresenceStore } from "@/components/presence";
+import { beatDelay, CALL_SCREENS, milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
 import { useIdle, useKioskHardening } from "@/hooks/useKiosk";
 import { errorText } from "./errors";
 import type { ScreenProps, Turn } from "./types";
@@ -118,6 +122,20 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   const [history, setHistory] = useState<Turn[]>([]);
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
+  const [presence] = useState(createPresenceStore);
+  const reduced = usePrefersReducedMotion();
+  const reducedRef = useRef(reduced);
+  const screenRef = useRef<Screen | null>(null);
+  useEffect(() => {
+    reducedRef.current = reduced;
+    screenRef.current = state?.screen ?? null;
+  });
+  // Section milestones: celebrated once on the forward step that completes a section.
+  const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
+  if (state && state.screen !== moment.screen) {
+    const kind = milestoneFor(moment.screen, state.screen);
+    setMoment({ screen: state.screen, kind, id: kind ? moment.id + 1 : moment.id });
+  }
 
   const handleError = useCallback((e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
@@ -151,7 +169,14 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
         setBusy(true);
         setActError(null);
         try {
+          const started = performance.now();
           const next = await call(api);
+          // A short "thinking" beat before the next question, only if the network was faster
+          // than that. RED is never delayed.
+          if (next.screen === "question" && screenRef.current && CALL_SCREENS.has(screenRef.current)) {
+            const wait = beatDelay(performance.now() - started, reducedRef.current);
+            if (wait > 0) await new Promise((r) => window.setTimeout(r, wait));
+          }
           setState(next);
           setGranted(readConsents() ?? []);
           setRetry(null);
@@ -207,7 +232,7 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   }
 
   const Current = SCREENS[screen];
-  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents: granted, history, pushTurn };
+  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents: granted, history, pushTurn, presence };
 
   if (screen === "red") return <Current {...props} />;
 
@@ -225,10 +250,20 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     ) : undefined;
 
   return (
-    <Shell right={right}>
-      <div className="pw-screen" data-screen={screen} key={screen}>
-        <Current {...props} />
-      </div>
+    <Shell right={right} wash={CALL_SCREENS.has(screen) ? "call" : "calm"}>
+      <Milestone kind={moment.kind} id={moment.id} />
+      {CALL_SCREENS.has(screen) ? (
+        <div className="pw-call-layout">
+          <CallBar screen={screen} state={state} store={presence} busy={busy} />
+          <div className="pw-screen" data-screen={screen} key={screen}>
+            <Current {...props} />
+          </div>
+        </div>
+      ) : (
+        <div className="pw-screen" data-screen={screen} key={screen}>
+          <Current {...props} />
+        </div>
+      )}
       {actError ? (
         <div className="pw-toast" role="alert">
           <InlineError

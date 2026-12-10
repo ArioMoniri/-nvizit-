@@ -28,13 +28,28 @@ class IssuerDouble:
         jwk.update({"kid": self.kid, "use": "sig", "alg": "RS256"})
         return {"keys": [jwk]}
 
-    def token(self, realm: str, sub: str, roles: list[str], *, cred_id: str | None = None,
-              amr: list[str] | None = None, exp_in: int = 300, issuer: str | None = None,
-              kid: str | None = None) -> str:
+    def token(
+        self,
+        realm: str,
+        sub: str,
+        roles: list[str],
+        *,
+        cred_id: str | None = None,
+        amr: list[str] | None = None,
+        exp_in: int = 300,
+        issuer: str | None = None,
+        kid: str | None = None,
+    ) -> str:
         now = int(time.time())
         claims: dict[str, Any] = {
-            "iss": issuer or f"{ISSUER_BASE}/{realm}", "sub": sub, "iat": now, "exp": now + exp_in,
-            "realm_access": {"roles": roles}, "amr": amr or ["pwd", "otp"], "acr": "2", "jti": str(uuid.uuid4()),
+            "iss": issuer or f"{ISSUER_BASE}/{realm}",
+            "sub": sub,
+            "iat": now,
+            "exp": now + exp_in,
+            "realm_access": {"roles": roles},
+            "amr": amr or ["pwd", "otp"],
+            "acr": "2",
+            "jti": str(uuid.uuid4()),
         }
         if cred_id:
             claims["cred_id"] = cred_id
@@ -69,7 +84,9 @@ class InferenceDouble:
         if path == "/internal/extract":
             if self.extract_status != 200:
                 return httpx.Response(self.extract_status)
-            return httpx.Response(200, json={"facts": self.extract_facts, "yellow_review_candidates": [], **meta})
+            return httpx.Response(
+                200, json={"facts": self.extract_facts, "yellow_review_candidates": [], **meta}
+            )
         if path == "/internal/plan":
             if self.plan_status != 200:
                 return httpx.Response(self.plan_status)
@@ -90,7 +107,9 @@ def network(issuer: IssuerDouble, inference: InferenceDouble) -> httpx.AsyncClie
                 return httpx.Response(503)
             realm = request.url.path.split("/")[2]
             if url.endswith("/.well-known/openid-configuration"):
-                return httpx.Response(200, json={"jwks_uri": f"{ISSUER_BASE}/{realm}/protocol/openid-connect/certs"})
+                return httpx.Response(
+                    200, json={"jwks_uri": f"{ISSUER_BASE}/{realm}/protocol/openid-connect/certs"}
+                )
             if url.endswith("/certs"):
                 issuer.jwks_hits += 1
                 return httpx.Response(200, json=issuer.jwks())

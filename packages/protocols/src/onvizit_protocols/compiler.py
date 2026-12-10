@@ -9,7 +9,6 @@ import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -168,8 +167,9 @@ def _check_predicate(pack_id: str, owner: str, pred: Predicate, items: Mapping[s
             raise PackCompileError(f"{pack_id}: {owner} uses unknown value(s) {bad} for '{item.id}'")
 
 
-def _check_item(pack_id: str, item: Item, sections: set[str], modules: set[str],
-                groups: Mapping[str, Group]) -> None:
+def _check_item(
+    pack_id: str, item: Item, sections: set[str], modules: set[str], groups: Mapping[str, Group]
+) -> None:
     where = f"{pack_id}: item '{item.id}'"
     if item.section not in sections:
         raise PackCompileError(f"{where} names unknown section '{item.section}'")
@@ -199,8 +199,9 @@ def _check_item(pack_id: str, item: Item, sections: set[str], modules: set[str],
             raise PackCompileError(f"{where}: red-flag items may not allow skip")
 
 
-def _predecessors(pack_id: str, spec_edges: Iterable[tuple[str, str]], items: Mapping[str, Item],
-                  order: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+def _predecessors(
+    pack_id: str, spec_edges: Iterable[tuple[str, str]], items: Mapping[str, Item], order: tuple[str, ...]
+) -> dict[str, tuple[str, ...]]:
     preds: dict[str, list[str]] = {i: [] for i in order}
     for before, after in spec_edges:
         if before not in items or after not in items:
@@ -254,7 +255,9 @@ def _collect_unsigned(dept: PackSpec, parts: list[PackSpec]) -> tuple[UnsignedVa
 def _canonical_hash(parts: list[PackSpec], dept: PackSpec) -> str:
     payload = {
         "department": dept.model_dump(mode="json", by_alias=True, exclude_none=True),
-        "includes": [p.model_dump(mode="json", by_alias=True, exclude_none=True) for p in parts if p is not dept],
+        "includes": [
+            p.model_dump(mode="json", by_alias=True, exclude_none=True) for p in parts if p is not dept
+        ],
     }
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

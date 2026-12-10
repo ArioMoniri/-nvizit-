@@ -12,9 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
-
 from onvizit_schemas import PreVisitNote
+from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
 from .compiler import CompiledPack
@@ -25,8 +24,18 @@ from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
 
-Screen = Literal["consent", "department", "narrative", "confirm", "question", "red", "summary", "readback",
-                 "research", "done"]
+Screen = Literal[
+    "consent",
+    "department",
+    "narrative",
+    "confirm",
+    "question",
+    "red",
+    "summary",
+    "readback",
+    "research",
+    "done",
+]
 _MODES = {"voice", "typed"}
 _SPECIAL = {"unknown", "not_understood"}
 _FREE_TEXT_MAX = 2000
@@ -150,8 +159,12 @@ class SessionEngine:
         if item.kind == "single_choice":
             return isinstance(value, str) and value in codes
         if item.kind == "multi_choice":
-            return (isinstance(value, list) and bool(value) and len(set(value)) == len(value)
-                    and all(isinstance(v, str) and v in codes for v in value))
+            return (
+                isinstance(value, list)
+                and bool(value)
+                and len(set(value)) == len(value)
+                and all(isinstance(v, str) and v in codes for v in value)
+            )
         if item.kind == "free_text":
             return isinstance(value, str) and 0 < len(value.strip()) and len(value) <= _FREE_TEXT_MAX
         if not _is_number(value) or (item.kind == "scale" and not isinstance(value, int)):
@@ -181,7 +194,9 @@ class SessionEngine:
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
         acc.rejected.append({"seq": e.seq, "reason": reason})
 
-    def _record(self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str) -> None:
+    def _record(
+        self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
+    ) -> None:
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
@@ -193,8 +208,15 @@ class SessionEngine:
 
     def _apply(self, acc: _Acc, e: Any) -> None:  # noqa: C901 - one branch per event type
         pack = self.registry.pack(acc.department) if acc.department else None
-        needs_pack = isinstance(e, ev.FactsExtracted | ev.FactDecided | ev.QuestionPresented | ev.AnswerRecorded
-                                | ev.PlanMerged | ev.SummaryEdited)
+        needs_pack = isinstance(
+            e,
+            ev.FactsExtracted
+            | ev.FactDecided
+            | ev.QuestionPresented
+            | ev.AnswerRecorded
+            | ev.PlanMerged
+            | ev.SummaryEdited,
+        )
         if needs_pack and pack is None:
             self._reject(acc, e, "no_department")
             return
@@ -229,8 +251,12 @@ class SessionEngine:
                 for f in e.facts:
                     if f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         acc.facts[f.fact_id] = _Fact(
-                            f.item_id, f.value, [{"start": s.start, "end": s.end} for s in f.spans],
-                            acc.narrative_ref or "narrative", acc.narrative_voice)
+                            f.item_id,
+                            f.value,
+                            [{"start": s.start, "end": s.end} for s in f.spans],
+                            acc.narrative_ref or "narrative",
+                            acc.narrative_voice,
+                        )
                     else:
                         self._reject(acc, e, "fact_dropped")
             case ev.FactDecided():
@@ -267,13 +293,20 @@ class SessionEngine:
             case ev.SummaryEdited():
                 assert pack is not None
                 if self._value_ok(pack, e.item_id, e.value):
-                    self._record(acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "edit")
+                    self._record(
+                        acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "edit"
+                    )
                     acc.approved.discard(pack.items[e.item_id].section)
                 else:
                     self._reject(acc, e, "invalid_value")
             case ev.SummaryApproved():
-                acc.approved |= ({s.id for s in pack.sections} if pack and e.section_ids == "all"
-                                 else set(e.section_ids) if isinstance(e.section_ids, list) else set())
+                acc.approved |= (
+                    {s.id for s in pack.sections}
+                    if pack and e.section_ids == "all"
+                    else set(e.section_ids)
+                    if isinstance(e.section_ids, list)
+                    else set()
+                )
             case ev.ReadbackRecorded():
                 acc.readback_id = e.recording_id
             case ev.Signed():
@@ -373,14 +406,16 @@ class SessionEngine:
         return "done"
 
     def _summary_sections(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> list[dict[str, Any]]:
-        return build_patient_summary(
-            pack, frontier.active, acc.answers, acc.skipped, acc.approved, "GREEN")["sections"]
+        summary = build_patient_summary(
+            pack, frontier.active, acc.answers, acc.skipped, acc.approved, "GREEN"
+        )
+        sections: list[dict[str, Any]] = summary["sections"]
+        return sections
 
-    def _question(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> dict[str, Any] | None:
+    def _question(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> dict[str, Any]:
         current = acc.presented[-1]["item_id"] if acc.presented else None
         item_id = current if current in frontier.eligible else apply_rank(frontier.eligible, None)[0]
-        if item_id is None:
-            return None
+        assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
         clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify
         text_key = f"clarify:{item_id}" if clarified else f"item:{item_id}:text"
@@ -424,9 +459,17 @@ class SessionEngine:
             for fid in self._pending(acc):
                 f = acc.facts[fid]
                 item = pack.items[f.item_id]
-                pending.append({"fact_id": fid, "item_id": f.item_id, "label_tr": item.label_tr,
-                                "value_tr": render_value(item, f.value), "value": f.value, "spans": f.spans,
-                                "source_text_ref": "narrative"})
+                pending.append(
+                    {
+                        "fact_id": fid,
+                        "item_id": f.item_id,
+                        "label_tr": item.label_tr,
+                        "value_tr": render_value(item, f.value),
+                        "value": f.value,
+                        "spans": f.spans,
+                        "source_text_ref": "narrative",
+                    }
+                )
             elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
             time_left = max(0, int(pack.budget.time_cap_s.value - elapsed))
         answered = self._answered_count(acc)
@@ -440,16 +483,24 @@ class SessionEngine:
             language=acc.language,
             mode=acc.mode,
             pack_hash=pack.hash if pack else None,
-            question=self._question(acc, pack, frontier) if screen == "question" and pack and frontier else None,
+            question=self._question(acc, pack, frontier)
+            if screen == "question" and pack and frontier
+            else None,
             eligible=list(frontier.eligible) if frontier and acc.red is None else [],
             active_items=list(frontier.active) if frontier else [],
-            progress={"answered": answered, "estimated_total": answered + askable, "fraction": acc.progress_max},
+            progress={
+                "answered": answered,
+                "estimated_total": answered + askable,
+                "fraction": acc.progress_max,
+            },
             time_left_s=time_left,
             triage=triage,
             red=red,
             pending_confirmations=pending,
             stop=stop,
-            coverage=dict(frontier.coverage) if frontier else {"t0": 0.0, "t1": 0.0, "red_flags": 0.0, "t2": 0.0},
+            coverage=dict(frontier.coverage)
+            if frontier
+            else {"t0": 0.0, "t1": 0.0, "red_flags": 0.0, "t2": 0.0},
             can_finish_early=screen == "question",
             finish_early=acc.finish_early,
             consent_scopes=list(acc.scopes),
@@ -490,8 +541,14 @@ class SessionEngine:
 
     def patient_summary(self, state: EngineState) -> dict[str, Any]:
         pack = self._pack(state)
-        return build_patient_summary(pack, state.active_items, state.answers, state.skipped,
-                                     set(state.approved_sections), state.triage["level"])
+        return build_patient_summary(
+            pack,
+            state.active_items,
+            state.answers,
+            state.skipped,
+            set(state.approved_sections),
+            state.triage["level"],
+        )
 
     def clinician_note(self, state: EngineState, session_id: str | None = None) -> PreVisitNote:
         return build_clinician_note(self._pack(state), state, session_id)

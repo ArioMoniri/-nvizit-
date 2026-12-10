@@ -1,11 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, m } from "motion/react";
-import { MotionScope } from "../internal/MotionScope";
 import { Icon } from "../internal/icons";
 import { statusStyle, type Status } from "./StatusBadge";
-import { usePrefersReducedMotion } from "../motion";
-import { motion as mt } from "../tokens";
 import { cx } from "../internal/cx";
 
 export type ToastTone = Extract<Status, "ok" | "info" | "waiting" | "alarm">;
@@ -55,7 +51,6 @@ const ToastContext = createContext<ToastApi | null>(null);
 export function ToastProvider({ children, label = "Bildirimler" }: { children: ReactNode; label?: string }) {
   const [items, setItems] = useState<QueuedToast[]>([]);
   const seq = useRef(0);
-  const reduced = usePrefersReducedMotion();
   const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
   const show = useCallback<ToastApi["show"]>((t) => {
     const id = ++seq.current;
@@ -68,22 +63,12 @@ export function ToastProvider({ children, label = "Bildirimler" }: { children: R
     <ToastContext.Provider value={api}>
       {children}
       <section className="ov-toast-region" aria-label={label}>
-        <MotionScope>
-        <AnimatePresence initial={false}>
-          {items.map((t) => (
-            <m.div
-              key={t.id}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, transition: { duration: mt.dur1 } }}
-              transition={reduced ? { duration: mt.dur1 } : mt.spring}
-            >
-              <AutoDismiss ms={t.duration} onDone={() => dismiss(t.id)} />
-              <Toast {...t} onDismiss={() => dismiss(t.id)} />
-            </m.div>
-          ))}
-        </AnimatePresence>
-        </MotionScope>
+        {items.map((t) => (
+          <div key={t.id} className="ov-toast-slot">
+            <AutoDismiss ms={t.duration} onDone={() => dismiss(t.id)} />
+            <Toast {...t} onDismiss={() => dismiss(t.id)} />
+          </div>
+        ))}
       </section>
     </ToastContext.Provider>
   );

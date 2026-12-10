@@ -78,7 +78,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, conse
   if (signed) {
     return (
       <section className="pw-panel" aria-labelledby="signed-title">
-        <SuccessMark label={tr.readback.signedTitle} showLabel={false} />
+        <div className="pw-success-hero">
+          <SuccessMark label={tr.readback.signedTitle} showLabel={false} size={112} />
+        </div>
         <ScreenHead meta={tr.summary.meta} title={tr.readback.signedTitle} body={tr.readback.signedBody} id="signed-title" />
         <Card variant="focal" padding="lg">
           <p className="pw-lead" role="status">

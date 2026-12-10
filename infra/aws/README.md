@@ -1,0 +1,103 @@
+# AWS deployment (single-box pod)
+
+## Constraints of the current account
+
+The deploy IAM user can **only** launch EC2 instances through launch template
+`lt-0762dc1e31cc67007` (eu-central-1) and must tag them `t3:pod=<name>`. It cannot:
+
+- open security groups (the pod has **no inbound** ports at all),
+- use ECR, RDS, ALB, ACM, Route 53, Secrets Manager or SSM Parameter Store,
+- read the instance console.
+
+So the whole platform runs on one instance with Docker Compose (the `prod` overlay), images come from
+GHCR (or are built on the box), TLS and public hostnames come from a **Cloudflare Tunnel** (an outbound
+connection from the box), secrets are generated on the box and kept in OpenBao, and the box reports its
+own status through EC2 tags and an S3 object.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `launch-pod.sh` | Resolves the latest Canonical Ubuntu 24.04 LTS amd64 AMI (`describe-images`, owner 099720109477), renders `pod-userdata.sh` with the parameters, gzips it and calls `run-instances` with the launch template, `--image-id` override, `m7i.2xlarge`, IMDSv2, tags `t3:pod=onvizit`, `Name=<name>`. `--dry-run` validates permissions only. |
+| `pod-userdata.sh` | Bootstrap: Docker Engine + compose plugin from Docker's apt repo, AWS CLI v2, clone of `https://github.com/ArioMoniri/-nvizit-` at the ref, `.env` from `infra/scripts/gen-env.sh` (random secrets, mode 600, never in git), prod compose profile, tunnel, systemd units, self-report. |
+| `keycloak_set_origins.py` | Re-points the `patient-web`/`ops-web` Keycloak clients at the current quick-tunnel origins (they change every boot). |
+| `iam-policy-recommended.json` | The least-privilege policy to grant for a proper production setup (below). |
+
+## Launch (the lead runs this; nothing is launched by CI)
+
+```bash
+infra/aws/launch-pod.sh --ref main --name onvizit-staging --dry-run   # permission check
+infra/aws/launch-pod.sh --ref main --name onvizit-staging              # real launch
+```
+
+Named tunnel (after the owner maps the domain in Cloudflare):
+
+```bash
+infra/aws/launch-pod.sh --ref v0.1.0 --name onvizit-staging \
+  --tunnel-token-file ~/cloudflare-tunnel.token --domain <owner-domain>
+```
+
+In the Cloudflare dashboard the tunnel's public hostnames map `onvizit.<domain>`, `ops.<domain>` and
+`auth.<domain>` to `http://caddy:80` with **HTTP Host Header** `onvizit.internal`, `ops.internal`,
+`auth.internal` respectively (Caddy routes on those canonical names).
+
+Note: user-data is readable by anyone with `ec2:DescribeInstanceAttribute`; a tunnel token passed this
+way is exposed to those principals. With the recommended policy the token moves to Secrets Manager.
+
+## What the box does
+
+1. **First boot** (cloud-init): packages, swap off (OpenBao requirement), clone, `.env`, systemd units.
+2. **Tunnel.** Without a token: three `trycloudflare.com` quick tunnels (`onvizit`, `ops`, `auth`), each
+   sending the canonical Host header to Caddy on `127.0.0.1:8080`. Their URLs are written to `.env`
+   (`PUBLIC_HOST_*`, `KC_HOSTNAME`) before the stack starts. With a token: the `cloudflared` compose service
+   runs the named tunnel.
+3. **Stack.** `docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod up -d --wait`.
+   Images `ghcr.io/ariomoniri/onvizit-<svc>:sha-<commit>` when `release.yml` has published them; otherwise
+   they are built on the box. OpenBao runs in server mode: `openbao-init` initialises it on first start,
+   keeps the unseal key and root token in `/opt/onvizit/openbao-keys` (root, 0700) and `openbao-unsealer`
+   re-unseals after a container restart. Provider keys (ElevenLabs, LLM, Lambda) are written into OpenBao kv
+   and reach the services only through `infra/openbao/exec_with_secrets.py`.
+4. **Report** (after the stack is healthy, then every 5 minutes):
+   - EC2 tags on its own instance: `onvizit:tunnel=<booth URL>`, `onvizit:status=healthy|degraded|failed`,
+     `onvizit:git_sha`;
+   - `s3://intake-clips/onvizit/pod-status.json` with `{tunnel_url, tunnel_urls, git_sha, health, ...}`.
+   Both are best effort (they need `ec2:CreateTags` on itself and `s3:PutObject` in the instance role);
+   failures are logged in `/var/log/onvizit-pod.log` and the status stays in `/opt/onvizit/state/`.
+5. **Reboot:** `onvizit-pod.service` brings everything back; quick-tunnel URLs change, so `.env` and the
+   Keycloak clients are updated and the new URL is re-reported.
+6. **Daily:** `onvizit-keycloak-inactivity.timer` disables ops accounts inactive for 60 days.
+
+Read the status from a workstation:
+
+```bash
+aws ec2 describe-instances --region eu-central-1 --filters Name=tag:t3:pod,Values=onvizit \
+  --query 'Reservations[].Instances[].[InstanceId,State.Name,Tags[?Key==`onvizit:status`].Value|[0],Tags[?Key==`onvizit:tunnel`].Value|[0]]' \
+  --output table
+```
+
+## Known limits of the single-box setup
+
+- One instance: no high availability; the data lives on the root EBS volume (snapshot it).
+- OpenBao unseal key is on the same box (no KMS). Anyone with root on the box can read every secret.
+- Quick-tunnel hostnames are random and change at every boot; they are for staging and demos only.
+- Docker Hub anonymous pull limits apply to the box's public IP.
+
+## Recommended IAM policy for production (`iam-policy-recommended.json`)
+
+Grants only what a proper deployment needs, scoped to eu-central-1 and to resources tagged
+`t3:pod=onvizit` or named `onvizit-*`:
+
+| Need | Statements |
+|---|---|
+| Launch/stop/terminate only our instances; tags limited to `t3:pod`, `Name`, `onvizit:*` | `Ec2LaunchOnlyTaggedOnvizit`, `Ec2LaunchSupportingResources`, `Ec2ManageOwnInstances` |
+| Security groups: create tagged, edit/delete only tagged ones (ALB 443 in, app ports from ALB SG only) | `SecurityGroupsCreateTagged`, `SecurityGroupsManageTaggedOnly` |
+| Private image registry instead of GHCR | `EcrPushPullOnvizitRepos`, `EcrAuthToken` (repos `onvizit-*`) |
+| Managed PostgreSQL 16 with backups/PITR | `RdsPostgresTaggedOnvizit`, `RdsManageTaggedOnvizit` (`onvizit-*`) |
+| ALB + ACM certificates (replaces the tunnel) | `LoadBalancerTaggedOnvizit`, `LoadBalancerManageTaggedOnvizit`, `AcmCertificatesTagged`, `AcmManageTagged` |
+| DNS records for `onvizit.`, `ops.`, `auth.` and ACM validation only | `Route53OnvizitZoneRecords` |
+| Secrets (tunnel token, DB master password, provider keys) out of user-data | `SecretsManagerOnvizitPrefix` (`onvizit/*`) |
+| OpenBao auto-unseal with a tagged KMS key (no unseal key on disk) | `KmsAutoUnsealOpenBao` |
+| Attach the pod instance role (`onvizit-pod`: `ec2:CreateTags` on itself, `s3:PutObject` to `intake-clips/onvizit/*`, `secretsmanager:GetSecretValue` on `onvizit/*`, KMS for unseal) | `PassPodInstanceRoleOnly`, `PodStatusObject` |
+
+Nothing in the policy allows IAM user/role creation, VPC changes or access to resources not tagged/named
+for Önvizit. Replace the account wildcard (`*`) in ARNs with the account id when attaching it.

@@ -1,0 +1,39 @@
+"""Alembic migrations round-trip on PostgreSQL 16."""
+
+from __future__ import annotations
+
+import asyncio
+
+import asyncpg
+import pytest
+from alembic import command
+
+from onvizit_api import migrate
+from onvizit_api.db import alembic_config
+
+pytestmark = pytest.mark.integration
+
+
+async def _tables(dsn: str) -> set[str]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        rows = await conn.fetch("SELECT tablename FROM pg_tables WHERE schemaname='public'")
+    finally:
+        await conn.close()
+    return {r["tablename"] for r in rows}
+
+
+def test_downgrade_and_upgrade(db_url, raw_dsn, monkeypatch):
+    cfg = alembic_config(db_url)
+    command.downgrade(cfg, "base")
+    assert asyncio.run(_tables(raw_dsn)) == {"alembic_version"}
+    monkeypatch.setenv("ONVIZIT_DATABASE_URL", db_url)
+    from onvizit_api.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        assert migrate.main() == 0
+    finally:
+        get_settings.cache_clear()
+    assert {"events", "medlog", "audit_log", "consent_ledger", "pii_vault", "export_grants"} <= asyncio.run(
+        _tables(raw_dsn))

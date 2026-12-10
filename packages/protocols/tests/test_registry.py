@@ -41,7 +41,11 @@ def test_schema_errors_name_the_file(tmp_path: Path) -> None:
 
 def test_duplicate_department_code_rejected(tmp_path: Path) -> None:
     d = copy_fixtures(tmp_path)
-    text = (d / "test_kardiyo.yaml").read_text(encoding="utf-8").replace("pack_id: test_kardiyo", "pack_id: twin")
+    text = (
+        (d / "test_kardiyo.yaml")
+        .read_text(encoding="utf-8")
+        .replace("pack_id: test_kardiyo", "pack_id: twin")
+    )
     (d / "twin.yaml").write_text(text, encoding="utf-8")
     with pytest.raises(PackCompileError, match="defined twice"):
         PackRegistry.load(d)

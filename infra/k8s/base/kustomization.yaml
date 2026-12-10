@@ -1,0 +1,22 @@
+# Önvizit base. Overlays (staging, prod) set images, hosts (params.env) and environment config.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - workloads.yaml
+  - hpa.yaml
+  - networkpolicies.yaml
+  - ingress.yaml
+  - secrets.yaml
+  - keycloak-inactivity.yaml
+  - ops/ops-web.yaml
+  - ops/networkpolicies.yaml
+  - ops/ingress.yaml
+configMapGenerator:
+  - name: keycloak-inactivity-script
+    namespace: onvizit-ops
+    files:
+      - files/keycloak_disable_inactive.py
+generatorOptions:
+  labels:
+    app.kubernetes.io/part-of: onvizit

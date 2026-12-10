@@ -115,9 +115,9 @@ export function ChartFrame({ ariaLabel, title, height = 240, width, defaultView 
   );
 }
 
-export const margin = { top: 16, right: 16, bottom: 28, left: 44 };
+export const margin = { top: 22, right: 12, bottom: 26, left: 36 };
 
-export const seriesRoles = ["blue", "teal", "indigo", "orange", "pink", "brown", "green"] as const;
+export const seriesRoles = ["teal", "green", "orange", "indigo", "blue", "pink", "brown"] as const;
 
 export const roleVar = (role: string, part: "" | "-fg" | "-bg" = "") => `var(--c-${role}${part})`;
 
@@ -134,13 +134,38 @@ export const numTick = (n: { valueOf(): number }) =>
 export const toDate = (d: Date | string | number) => (d instanceof Date ? d : new Date(d));
 
 /** Vertical "Şimdi" marker. */
-export function NowMarker({ x, top, bottom, label = "Şimdi" }: { x: number; top: number; bottom: number; label?: string }) {
+export function NowMarker({ x, top, bottom, label = "Şimdi", shadeAfter }: { x: number; top: number; bottom: number; label?: string; shadeAfter?: number }) {
   if (!Number.isFinite(x)) return null;
   return (
     <g className="ov-chart__now">
+      {shadeAfter !== undefined && shadeAfter > x ? <rect className="ov-chart__future" x={x} y={top} width={shadeAfter - x} height={bottom - top} /> : null}
       <line x1={x} x2={x} y1={top} y2={bottom} />
-      <rect x={x - 22} y={top - 14} width={44} height={16} rx={8} />
-      <text x={x} y={top - 3} textAnchor="middle">
+      <text x={x + 5} y={top + 10} textAnchor="start" className="ov-chart__now-label">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/** Vertical event marker ("▾ Vardiya değişimi"), labelled in text so it never relies on colour. */
+export function EventMarker({ x, top, bottom, label, role = "indigo" }: { x: number; top: number; bottom: number; label: string; role?: string }) {
+  if (!Number.isFinite(x)) return null;
+  return (
+    <g className="ov-chart__event" style={{ ["--ev" as string]: `var(--c-${role})`, ["--ev-fg" as string]: `var(--c-${role}-fg)` }}>
+      <line x1={x} x2={x} y1={top} y2={bottom} />
+      <text x={x + 3} y={top - 4} textAnchor="start">{`▾ ${label}`}</text>
+    </g>
+  );
+}
+
+/** Small pill tag for reference lines (p50, kesim, kapasite). */
+export function LineTag({ x, y, label, variant = "ink", anchor = "middle" }: { x: number; y: number; label: string; variant?: "ink" | "soft"; anchor?: "start" | "middle" | "end" }) {
+  const w = label.length * 6 + 12;
+  const rx = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
+  return (
+    <g className={`ov-chart__tag ov-chart__tag--${variant}`}>
+      <rect x={rx} y={y - 9} width={w} height={18} rx={9} />
+      <text x={rx + w / 2} y={y + 3.5} textAnchor="middle">
         {label}
       </text>
     </g>

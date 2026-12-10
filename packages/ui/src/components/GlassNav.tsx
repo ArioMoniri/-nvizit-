@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, type ReactNode } from "react";
-import { Icon } from "../internal/icons";
+import { Icon, type IconName } from "../internal/icons";
 import { cx } from "../internal/cx";
 
 export type NavTab = { id: string; label: string; href?: string };
@@ -8,6 +8,8 @@ export type NavTab = { id: string; label: string; href?: string };
 export type GlassNavProps = {
   /** Accessible name of the navigation landmark. */
   label?: string;
+  /** Round module icon at the far left (links home). */
+  brand?: { icon: IconName; label: string; href?: string };
   /** Context switcher (hospital / department / unit). */
   context?: { label: string; current: ReactNode; onOpen: () => void };
   tabs: ReadonlyArray<NavTab>;
@@ -20,8 +22,8 @@ export type GlassNavProps = {
   className?: string;
 };
 
-/** Floating translucent pill: context switcher left, tabs centre, search + notifications + avatar right. */
-export function GlassNav({ label = "Ana gezinme", context, tabs, activeTab, onTabChange, search, notifications, avatar, className }: GlassNavProps) {
+/** Floating glass pills: module icon + context switcher left, tabs centre (active = white pill), search + notifications + avatar right. */
+export function GlassNav({ label = "Ana gezinme", brand, context, tabs, activeTab, onTabChange, search, notifications, avatar, className }: GlassNavProps) {
   useEffect(() => {
     if (!search) return;
     const onKey = (e: KeyboardEvent) => {
@@ -41,15 +43,19 @@ export function GlassNav({ label = "Ana gezinme", context, tabs, activeTab, onTa
   return (
     <nav className={cx("ov-glassnav", className)} aria-label={label}>
       <div className="ov-glassnav__left">
+        {brand ? (
+          <a className="ov-glassnav__round ov-glass" href={brand.href ?? "/"} aria-label={brand.label}>
+            <Icon name={brand.icon} size={18} />
+          </a>
+        ) : null}
         {context ? (
-          <button type="button" className="ov-glassnav__context" onClick={context.onOpen} aria-label={`${context.label}: ${typeof context.current === "string" ? context.current : ""}`.trim()}>
-            <span className="ov-glassnav__context-dot" aria-hidden="true" />
+          <button type="button" className="ov-glassnav__context ov-glass" onClick={context.onOpen} aria-label={`${context.label}: ${typeof context.current === "string" ? context.current : ""}`.trim()}>
             <span className="ov-glassnav__context-text">{context.current}</span>
             <Icon name="chevron-down" size={16} />
           </button>
         ) : null}
       </div>
-      <ul className="ov-glassnav__tabs">
+      <ul className="ov-glassnav__tabs ov-glass">
         {tabs.map((t) => {
           const active = t.id === activeTab;
           const cls = cx("ov-glassnav__tab", active && "is-active");
@@ -70,14 +76,14 @@ export function GlassNav({ label = "Ana gezinme", context, tabs, activeTab, onTa
       </ul>
       <div className="ov-glassnav__right">
         {search ? (
-          <button type="button" className="ov-glassnav__search" onClick={search.onOpen} aria-keyshortcuts="Meta+K Control+K">
+          <button type="button" className="ov-glassnav__search ov-glass" onClick={search.onOpen} aria-keyshortcuts="Meta+K Control+K">
             <Icon name="search" size={18} />
             <span className="ov-glassnav__search-label">{search.label ?? "Ara"}</span>
             <kbd className="ov-kbd">{search.shortcut ?? "⌘K"}</kbd>
           </button>
         ) : null}
         {notifications ? (
-          <button type="button" className="ov-glassnav__icon-btn" onClick={notifications.onOpen} aria-label={notifLabel}>
+          <button type="button" className="ov-glassnav__round ov-glass" onClick={notifications.onOpen} aria-label={notifLabel}>
             <Icon name="bell" size={20} />
             {notifications.count > 0 ? (
               <span className="ov-glassnav__count" aria-hidden="true">
@@ -88,11 +94,11 @@ export function GlassNav({ label = "Ana gezinme", context, tabs, activeTab, onTa
         ) : null}
         {avatar ? (
           avatar.onOpen ? (
-            <button type="button" className="ov-avatar" onClick={avatar.onOpen} aria-label={`Hesap: ${avatar.name}`}>
+            <button type="button" className="ov-avatar ov-glassnav__avatar" onClick={avatar.onOpen} aria-label={`Hesap: ${avatar.name}`}>
               <span aria-hidden="true">{avatar.initials}</span>
             </button>
           ) : (
-            <span className="ov-avatar" role="img" aria-label={`Hesap: ${avatar.name}`}>
+            <span className="ov-avatar ov-glassnav__avatar" role="img" aria-label={`Hesap: ${avatar.name}`}>
               <span aria-hidden="true">{avatar.initials}</span>
             </span>
           )
