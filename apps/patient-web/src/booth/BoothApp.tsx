@@ -1,10 +1,10 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Button, InlineError, ModeSwitch, Skeleton, usePrefersReducedMotion } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api, ApiError, type Api } from "@/lib/api";
-import type { BoothContext, ConsentScope, Mode, Screen, SessionState } from "@/lib/schemas";
+import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
 import { resetBooth } from "@/lib/reset";
 import { Shell } from "@/components/Shell";
@@ -208,7 +208,13 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
     [handleError],
   );
 
-  const voiceAllowed = granted.includes("voice_recording");
+  // The server's consent list wins over sessionStorage, which a cookie resume in a new tab lacks.
+  const consents = useMemo<ConsentScope[]>(() => {
+    const server = (state?.consents ?? []).filter((c): c is ConsentScope => (CONSENT_SCOPES as readonly string[]).includes(c));
+    if (server.length === 0) return granted;
+    return [...new Set<ConsentScope>([...server, ...granted.filter((c) => c === "research")])];
+  }, [state, granted]);
+  const voiceAllowed = consents.includes("voice_recording");
   const serverMode: Mode = state?.mode ?? "typed";
   const mode: Mode = voiceAllowed ? serverMode : "typed";
 
@@ -256,7 +262,7 @@ export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessi
   }
 
   const Current = SCREENS[screen];
-  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents: granted, history, pushTurn, presence };
+  const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, history, pushTurn, presence };
 
   if (screen === "red") return <Current {...props} />;
 

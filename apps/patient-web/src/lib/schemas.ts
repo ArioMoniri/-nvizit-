@@ -90,6 +90,8 @@ export const SessionState = z.object({
   red: RedScript.nullable().optional().default(null),
   pending_confirmations: z.array(ExtractedFact).default([]),
   can_finish_early: z.boolean().default(false),
+  /** Scopes granted on this session (server truth, survives a cookie resume). */
+  consents: z.array(z.string()).default([]),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

@@ -47,7 +47,8 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "question": Question | null,
   "red": { "script_id": "string", "text_tr": "string", "clip_url": "string|null" } | null,
   "pending_confirmations": [ExtractedFact],
-  "can_finish_early": true
+  "can_finish_early": true,
+  "consents": ["health_data_processing", "voice_recording"]
 }
 ```
 `progress.fraction` never decreases within a session (server clamps).

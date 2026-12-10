@@ -487,3 +487,9 @@ async def test_closed_session_rejects_mutations(client, staff_headers):
         r = await other.get(f"/api/v1/sessions/{sid}/state")
     assert r.status_code == 401
     assert COOKIE_NAME.startswith("__Host-")
+
+
+async def test_state_reports_granted_consents(client, staff_headers):
+    sid, _ = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, VOICE])
+    state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+    assert state["consents"] == sorted([HEALTH_DATA, VOICE])

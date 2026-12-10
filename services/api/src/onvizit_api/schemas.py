@@ -43,6 +43,7 @@ class SessionState(BaseModel):
     red: dict[str, Any] | None
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
+    consents: list[str] = []
 
 
 class SessionCreated(BaseModel):

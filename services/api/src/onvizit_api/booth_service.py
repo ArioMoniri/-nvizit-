@@ -359,6 +359,8 @@ class BoothService:
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
             and not get(state, "stop", False),
+            # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
+            "consents": sorted(await consent.current_scopes(db, loaded.session_id)),
         }
 
     @staticmethod
