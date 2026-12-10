@@ -131,7 +131,7 @@ def test_inference_error_passthrough(client, auth, upstreams):
 
 
 def test_approve_forwards_approver_token(client, upstreams, make_token):
-    tok = make_token(roles=("content_reviewer",), sub="u-ops-9", authenticator="cred-Z", frozen=True)
+    tok = make_token(roles=("content_reviewer",), sub="u-ops-9", authenticator="cred-Z")
     r = client.post("/ops/v1/actions/act-0193-1/approve", headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200, r.text
     assert upstreams.approve.calls.last.request.headers["authorization"] == f"Bearer {tok}"

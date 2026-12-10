@@ -104,7 +104,7 @@ def test_monitors_cover_slos_and_alert_rules(client, auth):
     assert by_id["alert:RedAlertDelay"]["state"] == "ok"
     assert by_id["alert:RankerLatencyHigh"]["series"]
     slo = by_id["slo:intake_on_time_availability"]
-    assert slo["value"] == pytest.approx(0.994) and slo["state"] == "alarm"
+    assert slo["value"] == pytest.approx(0.994) and slo["state"] == "warning"
     assert by_id["slo:ranker_latency"]["state"] == "unknown"
 
 

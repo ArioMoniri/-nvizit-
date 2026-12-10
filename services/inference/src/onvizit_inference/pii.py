@@ -1,8 +1,9 @@
 """PII scrub applied before any text is sent to an LLM.
 
-Removes the patient's own identifiers (name tokens and protocol number, passed transiently in the
-request and never stored or logged), Turkish national id numbers (TC kimlik), phone numbers and
-e-mail addresses. Replacements are bracketed Turkish tags. The scrub keeps an offset map so that
+Strict anonymiser (owner decision: text may leave Türkiye only anonymised). Removes the patient's
+own identifiers (name tokens and protocol number, passed transiently in the request and never stored
+or logged), Turkish national id numbers (TC kimlik), any other long digit run (protocol, file or card
+numbers), phone numbers, e-mail addresses, street addresses and dates of birth / full dates. Replacements are bracketed Turkish tags. The scrub keeps an offset map so that
 spans the model reports against the scrubbed text can be mapped back onto the original text.
 """
 
@@ -26,6 +27,33 @@ _PHONE = re.compile(
     r"(?<![\d/])(?:\+?90[\s\-.]?)?\(?0?\s?[2-5]\d{2}\)?[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}(?![\d/])"
 )
 _WORD_CHARS = r"0-9a-zçğıöşüâîû"
+_LONG_NUMBER = re.compile(r"(?<![\d.,])\d{7,}(?![\d.,])")
+_UP = "A-ZÇĞİÖŞÜ"
+_LETTER = "A-Za-zÇĞİÖŞÜçğıöşüâîû"
+_ADDRESS_KEYWORD = (
+    r"(?:mahalle(?:si|sinde|sindeyim|sine)?|mah\.|mh\.|soka(?:k|ğı|ğında|kta)|sok\.|sk\.|"
+    r"cadde(?:si|sinde)?|cad\.|cd\.|bulvar(?:ı|ında)?|blv\.|apartman(?:ı|ında)?|apt\.?|"
+    r"site(?:si|sinde)|köyü(?:nde)?|ilçesi(?:nde)?)"
+)
+_ADDRESS_NUMBERS = r"(?:[\s,]*(?:no|numara|kat|daire|d)\s*[:.]?\s*\d+(?:\s*[/\-]\s*\d+)?)*"
+# One to three words (capitalised, or a street number like "1453.") before an address keyword.
+_ADDRESS = re.compile(
+    rf"(?:(?:[{_UP}][{_LETTER}]*|\d+\.?)\s+){{1,3}}{_ADDRESS_KEYWORD}(?![{_LETTER}]){_ADDRESS_NUMBERS}"
+    rf"|(?<![{_LETTER}])(?:no|numara)\s*:\s*\d+(?:\s*/\s*\d+)?",
+    re.IGNORECASE,
+)
+_ADDRESS_CASED_PREFIX = re.compile(rf"^(?:[{_UP}]|\d)")
+_MONTHS = "ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık"
+_DATE = re.compile(
+    r"(?<!\d)(?:\d{1,2}[./\-]\d{1,2}[./\-](?:19|20)\d{2}|(?:19|20)\d{2}[./\-]\d{1,2}[./\-]\d{1,2})(?!\d)"
+    rf"|(?<!\d)\d{{1,2}}\s+(?:{_MONTHS})\s+(?:19|20)\d{{2}}(?!\d)",
+    re.IGNORECASE,
+)
+_BIRTH = re.compile(
+    r"(?<!\d)(?:19|20)\d{2}\s*(?:yılında\s+)?doğumlu\w*"
+    r"|doğum\s+tarih\w*\s*[:\-]?\s*[\w./\- ]{4,20}?(?=[,.;!?]\s|[,.;!?]?$|\s+ve\s)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -82,6 +110,14 @@ def scrub(text: str, identifiers: Iterable[str] = ()) -> ScrubResult:
     matches.extend((m.start(), m.end(), "[E-POSTA]") for m in _EMAIL.finditer(text))
     matches.extend((m.start(), m.end(), "[KİMLİK NO]") for m in _TCKN.finditer(text))
     matches.extend((m.start(), m.end(), "[TELEFON]") for m in _PHONE.finditer(text))
+    matches.extend((m.start(), m.end(), "[NUMARA]") for m in _LONG_NUMBER.finditer(text))
+    matches.extend((m.start(), m.end(), "[TARİH]") for m in _DATE.finditer(text))
+    matches.extend((m.start(), m.end(), "[DOĞUM BİLGİSİ]") for m in _BIRTH.finditer(text))
+    for m in _ADDRESS.finditer(text):
+        # Case-insensitive search, but the words before the keyword must look like a proper name or a
+        # street number, so "sokakta yürürken" is kept while "Gül Sokak No: 5" is removed.
+        if _ADDRESS_CASED_PREFIX.match(m.group(0)) or tr_lower(m.group(0)).startswith(("no", "numara")):
+            matches.append((m.start(), m.end(), "[ADRES]"))
 
     # Resolve overlaps: earliest start wins, then the longest.
     matches.sort(key=lambda m: (m[0], -(m[1] - m[0])))

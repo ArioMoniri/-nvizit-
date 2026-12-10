@@ -581,7 +581,7 @@ async def medlog(
 
     def rates(samples: list[Sample], key: str) -> dict:
         counts = {s.labels.get(key, "unknown"): s.value or 0.0 for s in samples}
-        total = sum(counts.values())
+        total = sum(counts.values()) if counts else None
         return {"total": total, "rates": {k: stats.ratio(v, total) for k, v in sorted(counts.items())}}
 
     return {
