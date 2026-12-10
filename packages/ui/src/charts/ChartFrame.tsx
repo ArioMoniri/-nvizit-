@@ -115,7 +115,7 @@ export function ChartFrame({ ariaLabel, title, height = 240, width, defaultView 
   );
 }
 
-export const margin = { top: 22, right: 12, bottom: 26, left: 36 };
+export const margin = { top: 24, right: 36, bottom: 26, left: 4 };
 
 export const seriesRoles = ["teal", "green", "orange", "indigo", "blue", "pink", "brown"] as const;
 

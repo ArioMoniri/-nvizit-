@@ -99,3 +99,35 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(screen.getByRole("button", { name: "Tekrar deneyin" })).toBeInTheDocument();
   });
 });
+
+describe("live-call layout", () => {
+  it("question: the chosen answer confirms, then the answered pair joins the history", async () => {
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    let answered = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/answers")) answered = true;
+      return new Response(JSON.stringify(answered ? q2 : q1), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    expect(await screen.findByRole("complementary", { name: "Önvizit asistanı" })).toBeInTheDocument();
+    const no = await screen.findByRole("button", { name: "Hayır" });
+    await userEvent.click(no);
+    expect(no).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("heading", { level: 1, name: /aspirin/ })).toBeInTheDocument();
+    const history = screen.getByRole("list", { name: "Önceki sorular" });
+    expect(within(history).getByText(/kolunuza/)).toBeInTheDocument();
+    expect(within(history).getByText("Hayır")).toBeInTheDocument();
+  });
+
+  it("summary has no call bar; the narrative has one", async () => {
+    mockApi(await stateFixture("narrative"));
+    const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
+    expect(await screen.findByRole("complementary", { name: "Önvizit asistanı" })).toBeInTheDocument();
+    unmount();
+    mockApi(await stateFixture("summary"), { "/summary": summary });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: /Doktorunuza/ });
+    expect(screen.queryByRole("complementary", { name: "Önvizit asistanı" })).toBeNull();
+  });
+});

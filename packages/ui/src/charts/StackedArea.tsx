@@ -1,7 +1,7 @@
 "use client";
 import { scaleLinear, scaleTime } from "@visx/scale";
 import { AreaStack } from "@visx/shape";
-import { AxisBottom, AxisLeft } from "@visx/axis";
+import { AxisBottom, AxisRight } from "@visx/axis";
 import { GridRows } from "@visx/grid";
 import { curveMonotoneX } from "@visx/curve";
 import { ChartFrame, NowMarker, margin, numTick, seriesRoles, timeTickFormat, toDate, type ChartBaseProps } from "./ChartFrame";
@@ -59,13 +59,13 @@ export function StackedArea({ data, series, now, unit, ...base }: StackedAreaPro
                   <path
                     key={String(stack.key)}
                     d={path(stack) ?? ""}
-                    style={{ fill: `var(--c-${roleOf(i)})`, fillOpacity: 0.78, stroke: "var(--c-surface)", strokeWidth: 1 }}
+                    style={{ fill: `var(--c-${roleOf(i)})`, fillOpacity: 0.85, stroke: `var(--c-${roleOf(i)})`, strokeWidth: 1.5 }}
                   />
                 ))
               }
             </AreaStack>
-            <AxisLeft scale={y} numTicks={4} hideAxisLine hideTicks tickFormat={numTick} axisClassName="ov-chart__axis" />
-            <AxisBottom scale={x} top={ih} numTicks={Math.max(2, Math.floor(iw / 90))} hideTicks tickFormat={timeTickFormat(t1 - t0)} axisClassName="ov-chart__axis" />
+            <AxisRight scale={y} left={iw} numTicks={4} hideAxisLine hideTicks tickFormat={numTick} axisClassName="ov-chart__axis" />
+            <AxisBottom scale={x} top={ih} numTicks={Math.max(2, Math.floor(iw / 90))} hideTicks hideAxisLine tickFormat={timeTickFormat(t1 - t0)} axisClassName="ov-chart__axis" />
             {now !== undefined ? <NowMarker x={x(toDate(now))} top={0} bottom={ih} /> : null}
           </g>
         );

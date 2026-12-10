@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { FixtureApi, narrativeText } from "./fixtureApi";
-import { expectNoAxeViolations } from "./helpers";
+import { expectNoAxeViolations, shot } from "./helpers";
 
 test.use({
   launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
@@ -33,7 +33,9 @@ test("voice narrative: live transcript over the STT socket, then editable text",
   await page.getByRole("button", { name: "Konuşmaya başla" }).click();
   await expect(page.getByRole("button", { name: "Bitirdim" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Söyledikleriniz" })).toContainText("göğsümde", { timeout: 15_000 });
+  await expect(page.getByRole("complementary", { name: "Önvizit asistanı" })).toHaveAttribute("data-state", "listening");
   await expectNoAxeViolations(page, "P4 Anlatın (sesli)");
+  await shot(page, "p4-narrative");
   await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThan(8);
   await page.getByRole("button", { name: "Bitirdim" }).click();
   const box = page.getByLabel("Söyledikleriniz");

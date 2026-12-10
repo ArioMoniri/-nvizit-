@@ -28,6 +28,7 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible();
   await expectNoAxeViolations(page, "P1 Giriş");
+  await shot(page, "p1-welcome");
   await page.getByRole("link", { name: "Görevli girişi" }).click();
 
   // P2 identity (staff)
@@ -87,14 +88,19 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByRole("progressbar")).toBeVisible();
   await expect(page.getByText("Yaklaşık 6 dakika kaldı")).toBeVisible();
   await expect(page.getByRole("button", { name: "Atla" })).toHaveCount(0);
+  // Section milestone after the narrative part, then the live-call layout.
+  await expect(page.getByRole("status").getByText("Şikâyet kısmı tamam")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Önvizit asistanı" })).toBeVisible();
   await expectNoAxeViolations(page, "P5 Soru (evet/hayır)");
-  await shot(page, "p5-question");
   await page.getByRole("button", { name: "Hayır" }).click();
+  await expect(page.getByRole("button", { name: "Hayır" })).toHaveAttribute("aria-pressed", "true");
   const a1 = api.posts("/answers")[0] as { item_id: string; value: string; mode: string; skipped: boolean };
   expect(a1).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "typed", skipped: false });
 
   await expect(page.getByRole("heading", { name: "Bugün kaç miligram aspirin aldınız?" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Önceki sorular" }).getByText("Ağrı kolunuza, çenenize ya da sırtınıza yayılıyor mu?")).toBeVisible();
+  await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
+  await shot(page, "p5-question");
   await page.getByLabel("Sayı").fill("100");
   await page.getByRole("button", { name: "Devam" }).click();
   await expect(page.getByText("Doğru anladık mı?")).toBeVisible();
@@ -115,6 +121,8 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByRole("heading", { name: "Doktorunuza iletilecek özet" })).toBeVisible();
   await expect(page.getByText("Sorulmadı")).toBeVisible();
   await expectNoAxeViolations(page, "P8 Özetiniz");
+  await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
+  await shot(page, "p8-summary");
   await page.getByRole("button", { name: "Hepsi doğru, onaylıyorum" }).click();
   expect(api.posts("/summary/approve")[0]).toEqual({ section_ids: "all", document_hash: (api.summary.document_hash as string) });
 
@@ -132,6 +140,8 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await expect(page.getByText("Özetiniz doktorunuza öncelikli olarak iletildi.")).toBeVisible();
   await expect(page.getByText("Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)")).toBeVisible();
   await expectNoAxeViolations(page, "P8 İmzalandı");
+  await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
+  await shot(page, "p8-signed");
   await page.getByRole("button", { name: "Devam" }).click();
 
   // P10 done → reset
