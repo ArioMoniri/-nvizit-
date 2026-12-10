@@ -52,7 +52,14 @@ test("typed full flow: sign-in → identity → consent → narrative → confir
   await page.getByRole("checkbox", { name: "Sağlık bilgilerimin muayenem için işlenmesini onaylıyorum." }).check();
   await page.getByRole("checkbox", { name: "Akıllı asistanın kullanılmasını onaylıyorum." }).check();
   await proceed.click();
-  await expect.poll(() => api.posts("/consent")[0]).toEqual({ terms_version: "kvkk-aydinlatma-v1", scopes: ["health_data_processing", "ai_processing_cross_border"] });
+  await expect.poll(() => api.posts("/consent")[0]).toEqual({
+    terms_version: "kvkk-aydinlatma-v1",
+    scopes: ["health_data_processing", "ai_processing_cross_border"],
+    text_sha256: {
+      health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/),
+      ai_processing_cross_border: expect.stringMatching(/^[0-9a-f]{64}$/),
+    },
+  });
 
   // P3 department
   await expect(page.getByRole("heading", { name: "Bugün hangi bölüme geldiniz?" })).toBeVisible();
