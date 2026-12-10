@@ -93,17 +93,71 @@ describe("chat reducer", () => {
         { type: "patient", text: "yok", via: "voice" },
         { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice" }, copy, choice: false },
         { type: "patient", text: "Evet, doğru", via: "chip", reply: true },
-        { type: "noted", label: "Hayır", question: q1.question!.text_tr },
+        { type: "noted", label: "Hayır", q: q1.question! },
       ]),
     );
     const answer = st.msgs.find((m) => m.from === "patient" && m.text === "yok")!;
-    expect(answer.from === "patient" && answer.card).toEqual({ label: q1.question!.text_tr, value: "Hayır" });
+    expect(answer.from === "patient" && answer.card).toEqual({ label: q1.question!.text_tr, value: "Hayır", q: q1.question });
     const reply = st.msgs.find((m) => m.from === "patient" && m.text === "Evet, doğru")!;
     expect(reply.from === "patient" && reply.card).toBeFalsy();
     st = shown(chatReducer(st, { type: "fixLater", id: answer.id, copy }));
     const fixed = st.msgs.find((m) => m.id === answer.id)!;
     expect(fixed.from === "patient" && fixed.card?.fix).toBe(true);
     expect(st.msgs.at(-1)!.text).toBe(tr.chat.fixLater);
+  });
+
+  it("“Düzelt” reopens the card's question; the server's answer updates the card and resumes the turn", async () => {
+    const q1 = SessionState.parse(await stateFixture("question_1"));
+    const q2 = SessionState.parse(await stateFixture("question_2"));
+    let st = shown(
+      run([
+        { type: "server", state: q1, copy },
+        { type: "patient", text: "yok", via: "voice" },
+        { type: "wait" },
+        { type: "noted", label: "Hayır", q: q1.question! },
+        { type: "server", state: q2, copy },
+      ]),
+    );
+    const card = st.msgs.find((m) => m.from === "patient" && m.card)!;
+    st = shown(chatReducer(st, { type: "reopen", id: card.id, copy }));
+    expect(texts(st).slice(-2)).toEqual([tr.chat.fixReopen, q1.question!.text_tr]);
+    expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "cp_radiation_arm" } });
+    expect(st.fixing).toMatchObject({ id: card.id, resume: { kind: "question", q: { item_id: q2.question!.item_id } } });
+    // A second "Düzelt" while one is open does nothing.
+    expect(chatReducer(st, { type: "reopen", id: card.id, copy })).toBe(st);
+    st = run([{ type: "patient", text: "evet var", via: "typed" }, { type: "fixSent", label: "Evet", said: "evet var" }], st);
+    expect(st.waiting).toBe(true);
+    // The PUT answered with the same turn: card corrected, back to the question that was waiting.
+    st = shown(chatReducer(st, { type: "server", state: structuredClone(q2), copy }));
+    const fixed = st.msgs.find((m) => m.id === card.id)!;
+    expect(fixed.from === "patient" && fixed.card).toMatchObject({ value: "Evet", corrected: true, said: "evet var" });
+    expect(texts(st).slice(-3)).toEqual([tr.chat.fixDone, tr.chat.fixBack, q2.question!.text_tr]);
+    expect(texts(st)).not.toContain(tr.chat.phrases.clarify);
+    expect(st.fixing).toBeNull();
+    expect(st.ask).toMatchObject({ kind: "question", q: { item_id: q2.question!.item_id } });
+  });
+
+  it("a correction can be cancelled, and an api without corrections leaves it for the summary", async () => {
+    const q1 = SessionState.parse(await stateFixture("question_1"));
+    const q2 = SessionState.parse(await stateFixture("question_2"));
+    const base = shown(
+      run([
+        { type: "server", state: q1, copy },
+        { type: "patient", text: "yok", via: "voice" },
+        { type: "noted", label: "Hayır", q: q1.question! },
+        { type: "server", state: q2, copy },
+      ]),
+    );
+    const id = base.msgs.find((m) => m.from === "patient" && m.card)!.id;
+    const open = chatReducer(base, { type: "reopen", id, copy });
+    const back = shown(chatReducer(open, { type: "fixCancel", copy }));
+    expect(back.fixing).toBeNull();
+    expect(back.ask).toMatchObject({ kind: "question", q: { item_id: q2.question!.item_id } });
+    const old = shown(run([{ type: "fixSent", label: "Evet" }, { type: "fixUnavailable", copy }], open));
+    const card = old.msgs.find((m) => m.id === id)!;
+    expect(card.from === "patient" && card.card?.fix).toBe(true);
+    expect(texts(old)).toContain(tr.chat.fixLater);
+    expect(old.ask).toMatchObject({ kind: "question", q: { item_id: q2.question!.item_id } });
   });
 
   it("confirms narrative facts one at a time, only those with evidence in the patient's words", async () => {
@@ -207,7 +261,7 @@ describe("spoken answers", () => {
 
 // --- the conversation page, end to end in jsdom -------------------------------------------------
 
-type Call = { url: string; body: unknown };
+type Call = { url: string; body: unknown; method: string };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 function mockApi(state: Record<string, unknown>, routes: Record<string, (body: unknown) => Response> = {}) {
@@ -215,15 +269,18 @@ function mockApi(state: Record<string, unknown>, routes: Record<string, (body: u
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
-    calls.push({ url, body });
-    const key = Object.keys(routes).find((k) => url.includes(k));
+    const method = init?.method ?? "GET";
+    calls.push({ url, body, method });
+    // "PUT /answers/x" keys match PUT only; plain keys match any other method.
+    const key = Object.keys(routes).find((k) => (k.startsWith("PUT ") ? method === "PUT" && url.includes(k.slice(4)) : method !== "PUT" && url.includes(k)));
     if (key) return routes[key]!(body);
     if (url.includes("/booth/phrases") || url.endsWith("/tts")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     return json(state);
   });
   return calls;
 }
-const posts = (calls: Call[], path: string) => calls.filter((c) => c.url.endsWith(path)).map((c) => c.body);
+const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body);
+const puts = (calls: Call[], path: string) => calls.filter((c) => c.method === "PUT" && c.url.endsWith(path)).map((c) => c.body);
 const bubble = (re: RegExp) => screen.findByText(re, { selector: ".pw-bubble__text" });
 
 describe("conversation page", () => {
@@ -280,9 +337,62 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "med_aspirin_dose", value: 100 })]));
     const card = await screen.findByText("100 miligram", { selector: ".pw-factcard__value" });
     expect(card.closest(".pw-factcard")).toHaveTextContent("Sizin sözleriniz: “yüz”");
+  });
+
+  it("“Düzelt” on a fact card asks again inline, reads back, then PUTs the correction", async () => {
+    const q2 = await stateFixture("question_2");
+    const q3 = await stateFixture("question_3");
+    const calls = mockApi(q2, { "PUT /answers/": () => json(q3), "/answers": () => json(q3) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/aspirin/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    await screen.findByText("100 miligram", { selector: ".pw-factcard__value" });
     await userEvent.click(screen.getByRole("button", { name: /düzelt$/ }));
+    expect(await bubble(/^Tabii, bu cevabı birlikte düzeltelim\.$/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Vazgeç" })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
+    expect(await bubble(/^Yani 200 miligram, doğru mu\?$/)).toBeInTheDocument();
+    expect(puts(calls, "/answers/med_aspirin_dose")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: /Evet, doğru/ }));
+    await waitFor(() => expect(puts(calls, "/answers/med_aspirin_dose")).toEqual([expect.objectContaining({ value: 200, mode: "typed" })]));
+    expect(posts(calls, "/answers")).toHaveLength(1);
+    expect(await bubble(/^Düzelttim, teşekkür ederim\.$/)).toBeInTheDocument();
+    const value = await screen.findByText(/200 miligram/, { selector: ".pw-factcard__value" });
+    expect(value).toHaveTextContent("Düzeltildi");
+    expect(value.closest(".pw-factcard")).toHaveTextContent("Sizin sözleriniz: “200”");
+  });
+
+  it("a correction that raises RED shows the takeover at once", async () => {
+    const q2 = await stateFixture("question_2");
+    const q3 = await stateFixture("question_3");
+    const red = await stateFixture("red");
+    mockApi(q2, { "PUT /answers/": () => json(red), "/answers": () => json(q3) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/aspirin/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /düzelt$/ }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Mesajınız" })).toBeNull();
+  });
+
+  it("an api without corrections (404): the card is marked for the summary", async () => {
+    const q2 = await stateFixture("question_2");
+    const q3 = await stateFixture("question_3");
+    mockApi(q2, { "PUT /answers/": () => json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404), "/answers": () => json(q3) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/aspirin/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /düzelt$/ }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Mesajınız" }), "200{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     expect(await bubble(/özette bu cevabı birlikte düzelteceğiz/)).toBeInTheDocument();
     expect(screen.getByText("Özette düzelteceğiz")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("interpret unavailable (404): the answer is read locally, still with a read-back", async () => {

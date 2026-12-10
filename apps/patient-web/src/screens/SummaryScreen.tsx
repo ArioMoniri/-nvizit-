@@ -94,7 +94,12 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                         setEditError(null);
                       }}
                     >
-                      <span className="pw-summary-item__label">{it.label_tr}</span>
+                      <span className="pw-summary-item__label">
+                        {it.label_tr}
+                        {data.unconfirmed.includes(it.item_id) || it.confirmed === false ? (
+                          <span className="pw-summary-item__unconfirmed">· {t.summary.unconfirmed}</span>
+                        ) : null}
+                      </span>
                       {it.status === "answered" ? (
                         <span className="pw-summary-item__value">{it.value_tr}</span>
                       ) : (

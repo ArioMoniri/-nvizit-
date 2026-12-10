@@ -1,13 +1,15 @@
 import { ApiError } from "@/lib/api";
-import type { Dict } from "@/i18n";
+import { DICTS, isLang, type Dict } from "@/i18n";
 import { tr } from "@/i18n/tr";
 
 /**
- * Patient-safe error text in the screen's language. The server's `message_tr` is Turkish, so it is
- * shown only on Turkish screens; other languages get a calm generic line from their dictionary.
+ * Patient-safe error text in the screen's language: the server's `message` when it is in that language
+ * (non-Turkish sessions), its Turkish `message_tr` on Turkish screens, else a calm generic line.
  */
 export function errorText(e: unknown, t: Dict = tr): string {
   if (e instanceof ApiError) {
+    const p = e.patient;
+    if (p && isLang(p.language) && DICTS[p.language] === t) return p.text;
     if (e.messageTr && t === tr) return e.messageTr;
     if (e.code === "network") return t.common.errorNetwork;
     if (e.status === 401) return t.common.sessionExpired;

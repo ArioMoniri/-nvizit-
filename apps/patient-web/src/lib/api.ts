@@ -13,6 +13,7 @@ import {
   ResearchResponse,
   SessionState,
   SignatureResponse,
+  StaffCallAccepted,
   StartSessionResponse,
   TtsResponse,
   type Attestation,
@@ -33,14 +34,23 @@ export class ApiError extends Error {
   readonly code: string;
   readonly retryable: boolean;
   readonly messageTr: string | null;
+  /** The patient's text in the session language (`message`, non-Turkish sessions) and its language. */
+  readonly patient: { text: string; language: string } | null;
 
-  constructor(status: number, code: string, messageTr: string | null, retryable: boolean) {
+  constructor(
+    status: number,
+    code: string,
+    messageTr: string | null,
+    retryable: boolean,
+    patient: { text: string; language: string } | null = null,
+  ) {
     super(code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.messageTr = messageTr;
     this.retryable = retryable;
+    this.patient = patient;
   }
 }
 
@@ -56,7 +66,8 @@ async function parseError(res: Response): Promise<ApiError> {
   const parsed = ApiErrorBody.safeParse(body);
   if (parsed.success) {
     const e = parsed.data.error;
-    return new ApiError(res.status, e.code, e.message_tr, e.retryable);
+    const patient = e.message && e.language ? { text: e.message, language: e.language } : null;
+    return new ApiError(res.status, e.code, e.message_tr, e.retryable, patient);
   }
   return new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429);
 }
@@ -127,6 +138,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
+    /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
+    correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}`, SessionState, { method: "PUT", body: JSON.stringify(b) }),
+    /** "Görevli çağır": alerts staff (202), or `429 rate_limited` when they were called in the last minute. */
+    staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     interpret: (id: string, item_id: string, text: string) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post({ text })),

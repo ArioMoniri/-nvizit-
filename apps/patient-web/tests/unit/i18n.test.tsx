@@ -11,7 +11,7 @@ import { STAFF_KEYS, tr } from "@/i18n/tr";
 import { ApiError } from "@/lib/api";
 import { consentText, researchText, sha256Hex } from "@/lib/consentText";
 import { departmentName, redTexts, termsVersionFor } from "@/lib/localize";
-import { RedScript, type BoothContext } from "@/lib/schemas";
+import { Department, RedScript, type BoothContext } from "@/lib/schemas";
 import { matchSpoken, parseDecimal } from "@/lib/voiceMatch";
 import ctx from "../fixtures/context_session.json";
 import staffCtx from "../fixtures/context_staff.json";
@@ -226,6 +226,22 @@ describe("localized helpers", () => {
     expect(errorText(e)).toBe("Türkçe sunucu mesajı");
     expect(errorText(e, DICTS.en)).toBe(DICTS.en.common.errorGeneric);
     expect(errorText(new ApiError(0, "network", null, true), DICTS.ar)).toBe(DICTS.ar.common.errorNetwork);
+  });
+
+  it("errors: the server's `message` in the session language is preferred on that language's screens", async () => {
+    const { createApi } = await import("@/lib/api");
+    const body = { error: { code: "invalid_answer", message_tr: "Geçersiz yanıt.", message: "Invalid answer.", language: "en", retryable: false } };
+    const fetcher = async () => new Response(JSON.stringify(body), { status: 422, headers: { "content-type": "application/json" } });
+    const e = await createApi(fetcher as typeof fetch).state("s").catch((x: unknown) => x);
+    expect(errorText(e, DICTS.en)).toBe("Invalid answer.");
+    expect(errorText(e, DICTS.ar)).toBe(DICTS.ar.common.errorGeneric);
+    expect(errorText(e)).toBe("Geçersiz yanıt.");
+  });
+
+  it("department names: null translations fall back to Turkish", () => {
+    const d = Department.parse({ code: "noroloji", name_tr: "Nöroloji", names: { en: "Neurology", ar: null, ru: null } });
+    expect(departmentName(d, "en")).toBe("Neurology");
+    expect(departmentName(d, "ar")).toBe("Nöroloji");
   });
 
   it("numbers and times use Western digits in every language", () => {

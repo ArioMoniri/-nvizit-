@@ -1,6 +1,7 @@
 import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
+import { departmentName } from "@/lib/localize";
 import type { Department, ExtractedFact, Mode, Question, Screen, SessionState } from "@/lib/schemas";
 
 /**
@@ -28,11 +29,27 @@ export type Msg =
   | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; clip?: string | null; question?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
-/** A finished exchange, collapsed: what was asked, what was written down, and whether to fix it in the summary. */
+/**
+ * A finished exchange, collapsed: what was asked, what was written down, and how to fix it. With `q` the
+ * question reopens inline (`PUT /answers/{item_id}`); `fix` marks one left for the summary (older api).
+ */
 export interface FactCard {
   label: string;
   value: string;
+  q?: Question;
   fix?: boolean;
+  /** Corrected mid-interview; `said` holds the patient's words for the new value. */
+  corrected?: boolean;
+  said?: string;
+}
+
+/** A fact card being corrected: its question is asked again; `resume` is the turn put aside meanwhile. */
+export interface Fixing {
+  id: number;
+  q: Question;
+  resume: Ask | null;
+  /** The corrected answer, once sent and until the server answers. */
+  sent: { label: string; said?: string } | null;
 }
 
 /** An answer read back to the patient; only a confirmed one is submitted. */
@@ -77,11 +94,13 @@ export interface ChatState {
   screen: Screen | null;
   /** Narrative facts confirmed one at a time; decisions are posted together. */
   facts: { list: ExtractedFact[]; i: number; decisions: FactDecision[] } | null;
+  /** A fact card reopened with "Düzelt". */
+  fixing: Fixing | null;
   cheer: Encouragement;
   next: number;
 }
 
-export const initialChat: ChatState = { msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, cheer: "start", next: 1 };
+export const initialChat: ChatState = { msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", next: 1 };
 
 export type ChatEvent =
   | { type: "server"; state: SessionState; copy: Copy }
@@ -90,8 +109,12 @@ export type ChatEvent =
   | { type: "say"; text: string }
   | { type: "wait" }
   | { type: "settled" }
-  | { type: "noted"; label: string | null; question?: string }
+  | { type: "noted"; label: string | null; q?: Question }
   | { type: "fixLater"; id: number; copy: Copy }
+  | { type: "reopen"; id: number; copy: Copy }
+  | { type: "fixCancel"; copy: Copy }
+  | { type: "fixSent"; label: string; said?: string }
+  | { type: "fixUnavailable"; copy: Copy }
   | { type: "deptChoose"; copy: Copy }
   | { type: "deptPick"; copy: Copy }
   | { type: "confirm"; q: Question; answer: Pending; copy: Copy; choice: boolean }
@@ -152,9 +175,8 @@ function askDepartment(st: ChatState, state: SessionState, copy: Copy): ChatStat
   return { ...say(st, copy.t.chat.deptChoose), ask: { kind: "department", choosing: true } };
 }
 
-export function deptName(d: Department, lang: Lang): string {
-  return (lang !== "tr" && d.names?.[lang]) || d.name_tr;
-}
+/** Department name in the session language (`names`), Turkish otherwise. */
+export const deptName = departmentName;
 
 function factBubble(st: ChatState, f: ExtractedFact, copy: Copy): ChatState {
   return say(st, copy.t.chat.factCheck(f.label_tr, lowerFirst(f.value_tr, copy.lang)));
@@ -169,9 +191,50 @@ function nextFact(st: ChatState, copy: Copy): ChatState {
   return { ...factBubble(st, fact, copy), ask: { kind: "fact", fact } };
 }
 
-function onServer(st: ChatState, state: SessionState, copy: Copy): ChatState {
+/** The question asked as a bubble (with its help and spoken clip). */
+function questionBubble(st: ChatState, q: Question): ChatState {
+  return say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true });
+}
+
+/** The index of the patient's latest answer (not a "Evet, doğru" reply), or -1. */
+function lastAnswer(msgs: readonly Msg[], after = 0): number {
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const m = msgs[i]!;
+    if (m.id <= after) return -1;
+    if (m.from === "patient" && !m.reply && !m.card) return i;
+  }
+  return -1;
+}
+
+/** The server took a correction: the card shows the new value, the patient's new words get their ✓. */
+function applyFix(st: ChatState, f: Fixing, sent: NonNullable<Fixing["sent"]>, copy: Copy): ChatState {
+  const msgs = st.msgs.map((m) =>
+    m.id === f.id && m.from === "patient" && m.card ? { ...m, card: { ...m.card, value: sent.label, corrected: true, fix: false, said: sent.said } } : m,
+  );
+  const i = lastAnswer(msgs, f.id);
+  const m = msgs[i];
+  if (m && m.from === "patient") msgs[i] = { ...m, noted: sent.label };
+  return say({ ...st, msgs, fixing: null }, copy.t.chat.fixDone);
+}
+
+/** Back to the turn that was put aside for the correction. */
+function resumeAfterFix(st: ChatState, resume: Ask | null, fallback: Ask | null, copy: Copy): ChatState {
+  const ask = resume ?? fallback;
+  let s = say(st, copy.t.chat.fixBack);
+  if (ask?.kind === "question") s = questionBubble(s, ask.q);
+  return { ...s, waiting: false, held: null, ask };
+}
+
+function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
   const key = stateKey(state);
   const { t, p } = copy;
+  let st = st0;
+  const f = st.fixing;
+  if (f?.sent && st.waiting) {
+    // The answer to a correction (PUT): same turn → back to it; a new turn (eligibility changed) → go on.
+    st = applyFix(st, f, f.sent, copy);
+    if (key === st.key) return resumeAfterFix(st, f.resume, lastAsk(st, state, copy), copy);
+  }
   if (key === st.key) {
     // The server kept us on the same turn (answer not taken): ask again, kindly.
     if (!st.waiting) return st;
@@ -180,7 +243,7 @@ function onServer(st: ChatState, state: SessionState, copy: Copy): ChatState {
     return { ...st, waiting: false, held: null, ask: lastAsk(st, state, copy) };
   }
   const prev = st.screen;
-  let s: ChatState = { ...st, key, screen: state.screen, waiting: false, ask: null, held: null };
+  let s: ChatState = { ...st, key, screen: state.screen, waiting: false, ask: null, held: null, fixing: null };
   if (st.key === null) {
     if (state.screen === "department" || state.screen === "narrative") s = say(s, p.greeting, p.how_it_works, copy.voice ? p.voice_or_type : t.chat.typeOnly);
     else if (CHAT_SCREENS.has(state.screen)) s = say(s, t.chat.resume);
@@ -207,7 +270,7 @@ function onServer(st: ChatState, state: SessionState, copy: Copy): ChatState {
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
       }
-      s = say(s, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true });
+      s = questionBubble(s, q);
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
     default:
@@ -248,20 +311,42 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return { ...st, waiting: true, held: st.ask ?? st.held, ask: null };
     case "settled":
       // A request failed: the turn comes back as it was (the error toast says what happened).
-      return { ...st, waiting: false, ask: st.ask ?? st.held, held: null };
+      return { ...st, waiting: false, ask: st.ask ?? st.held, held: null, fixing: st.fixing ? { ...st.fixing, sent: null } : null };
     case "noted": {
       // The answer itself, not the "Evet, doğru" that confirmed it.
-      let i = st.msgs.length - 1;
-      while (i >= 0 && !(st.msgs[i]?.from === "patient" && !(st.msgs[i] as { reply?: boolean }).reply)) i -= 1;
+      const i = lastAnswer(st.msgs);
       const m = st.msgs[i];
       if (!m || m.from !== "patient") return st;
       const msgs = [...st.msgs];
-      msgs[i] = { ...m, noted: e.label ?? "", card: e.question && e.label ? { label: e.question, value: e.label } : m.card };
+      msgs[i] = { ...m, noted: e.label ?? "", card: e.q && e.label ? { label: e.q.text_tr, value: e.label, q: e.q } : m.card };
       return { ...st, msgs };
     }
     case "fixLater": {
       const msgs = st.msgs.map((m) => (m.id === e.id && m.from === "patient" && m.card ? { ...m, card: { ...m.card, fix: true } } : m));
       return say({ ...st, msgs }, e.copy.t.chat.fixLater);
+    }
+    case "reopen": {
+      // "Düzelt" on a fact card: its question again, inline; the current turn waits.
+      const card = st.msgs.find((m) => m.id === e.id);
+      if (st.waiting || st.fixing || !card || card.from !== "patient" || !card.card) return st;
+      if (!card.card.q) return chatReducer(st, { type: "fixLater", id: e.id, copy: e.copy });
+      const q = card.card.q;
+      const s = questionBubble(say(flush(st), e.copy.t.chat.fixReopen), q);
+      return { ...s, ask: questionAsk(q), fixing: { id: e.id, q, resume: st.ask, sent: null } };
+    }
+    case "fixCancel": {
+      const f = st.fixing;
+      if (!f || st.waiting) return st;
+      return resumeAfterFix({ ...st, fixing: null }, f.resume, null, e.copy);
+    }
+    case "fixSent":
+      return st.fixing ? { ...st, waiting: true, held: st.ask ?? st.held, ask: null, fixing: { ...st.fixing, sent: { label: e.label, said: e.said } } } : st;
+    case "fixUnavailable": {
+      // An api without corrections: the answer is fixed in the summary, as before.
+      const f = st.fixing;
+      if (!f) return st;
+      const s = chatReducer({ ...st, fixing: null }, { type: "fixLater", id: f.id, copy: e.copy });
+      return { ...s, waiting: false, held: null, ask: f.resume };
     }
     case "deptChoose":
       return { ...say(st, e.copy.t.chat.deptChoose), ask: { kind: "department", choosing: true } };

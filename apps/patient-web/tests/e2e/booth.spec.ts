@@ -242,16 +242,69 @@ test("older api: no phrases or interpret endpoint, the booth still talks and rea
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no" });
 });
 
-test("staff call: a visible help sign on every patient screen", async ({ page }) => {
+test("staff call: alerts staff, shows the help sign, and a second call within a minute says staff already know", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Görevli çağır" }).click();
+  await expect.poll(() => api.posts("/staff-call")).toEqual([{ reason: "patient_request" }]);
   const dialog = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
+  await expect(dialog.getByText("Görevliye haber verdik, birazdan yanınızda olacak.")).toBeVisible();
   await expect(dialog.getByText("Hasta yardım istiyor")).toBeVisible();
   await expectNoAxeViolations(page, "Görevli çağır");
+  await designShot(page, "chat-staffcall");
   await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
   await expect(dialog).toHaveCount(0);
+  // The header now says staff were called; asking again within a minute is rate limited (429).
+  await page.getByRole("button", { name: "Görevli çağrıldı" }).click();
+  await expect(dialog.getByText("Görevliye zaten haber verdik, birazdan yanınızda olacak.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
+  // A reload resumes with the call in the session state.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Görevli çağrıldı" })).toBeVisible();
+});
+
+test("“Düzelt” on a fact card: the question again inline, read back, PUT; a correction to a red flag raises RED", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1", redOnCorrectionYes: true });
+  await api.install(page);
+  await page.goto("/");
+  await expect(said(page, /kolunuza/)).toBeVisible();
+  await page.getByRole("button", { name: "Hayır", exact: true }).click();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
+  const card = page.locator(".pw-factcard").filter({ hasText: "Hayır" });
+  await card.getByRole("button", { name: /düzelt$/ }).click();
+  await expect(said(page, "Tabii, bu cevabı birlikte düzeltelim.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vazgeç" })).toBeVisible();
+  await expectNoAxeViolations(page, "Sohbet: Düzelt");
+  await designShot(page, "chat-fix");
+  await page.getByRole("button", { name: "Evet", exact: true }).click();
+  // A red-flag correction is read back like any red-flag answer; nothing is sent before "Evet, doğru".
+  await expect(said(page, /cevabınız “Evet”, doğru mu\?/)).toBeVisible();
+  expect(api.puts("/answers/cp_radiation_arm")).toHaveLength(0);
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect.poll(() => api.puts("/answers/cp_radiation_arm")[0]).toMatchObject({ value: "yes", mode: "typed", client_ts: expect.any(String) });
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});
+
+test("“Düzelt” on a fact card: corrected in place, then back to the waiting question", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(said(page, /kolunuza/)).toBeVisible();
+  await page.getByRole("button", { name: "Hayır", exact: true }).click();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
+  await page.locator(".pw-factcard").getByRole("button", { name: /düzelt$/ }).click();
+  await composer(page).fill("bilmiyorum");
+  await composer(page).press("Enter");
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect(said(page, "Düzelttim, teşekkür ederim.")).toBeVisible();
+  await expect(page.locator(".pw-factcard__value")).toContainText("Düzeltildi");
+  await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
+  expect(api.puts("/answers/cp_radiation_arm")).toEqual([expect.objectContaining({ value: "unknown" })]);
+  expect(api.posts("/answers")).toHaveLength(1);
 });
 
 test("summary: edit an item inline, approve, sign", async ({ page }) => {

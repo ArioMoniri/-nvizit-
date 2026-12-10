@@ -6,8 +6,8 @@ export const Department = z.object({
   code: z.string(),
   /** Turkish name: staff screens and the fallback for patients. */
   name_tr: z.string(),
-  /** Optional names in other session languages (`{ en, ar, ru }`). */
-  names: z.record(z.string(), z.string()).optional(),
+  /** Names in other session languages (`{ en, ar, ru }`); null for a language without a translation. */
+  names: z.record(z.string(), z.string().nullable()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 
@@ -34,6 +34,10 @@ export const Question = z.object({
   allow_unknown: z.boolean().default(true),
   tier: z.enum(["T0", "T1", "T2"]),
   clip_url: z.string().nullable().optional().default(null),
+  /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
+  clip_sha256: z.string().nullable().optional(),
+  /** Language of the patient texts (the session language). */
+  language: z.string().optional(),
   group_id: z.string().nullable().optional().default(null),
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
@@ -54,15 +58,27 @@ export function isRedFlag(q: Pick<Question, "tier" | "red_flag">): boolean {
 /** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
 export const InterpretCandidate = z
   .object({
-    code: z.string().optional(),
+    code: z.string().nullable().optional(),
     value: z.unknown().optional(),
     label: z.string(),
     quote: z.string().optional(),
+    /** Ask an explicit yes/no before using it (always true for red-flag items). */
+    confirm_explicitly: z.boolean().optional(),
   })
-  .refine((c) => c.code !== undefined || c.value !== undefined, { message: "candidate without code or value" });
+  .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
 export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
 export const Interpretation = z.object({
-  candidates: z.array(InterpretCandidate).default([]),
+  item_id: z.string().optional(),
+  language: z.string().optional(),
+  /** Candidates the booth cannot use (no code or value) are dropped, not fatal. */
+  candidates: z
+    .array(z.unknown())
+    .default([])
+    .transform((list) => list.flatMap((c) => {
+      const r = InterpretCandidate.safeParse(c);
+      return r.success ? [r.data] : [];
+    })),
+  source: z.string().optional(),
   needs_confirmation: z.boolean().default(true),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
@@ -113,10 +129,17 @@ export const RedScript = z
     text: z.string().optional(),
     text_tr: z.string().optional(),
     staff_text_tr: z.string().optional(),
+    language: z.string().optional(),
     clip_url: z.string().nullable().optional().default(null),
   })
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
+
+/** The patient's latest "Görevli çağır" (`POST /staff-call`); shown as "called" in the header. */
+export const StaffCallInfo = z.object({ at: z.string(), reason: z.string() });
+export type StaffCallInfo = z.infer<typeof StaffCallInfo>;
+export const StaffCallAccepted = z.object({ status: z.literal("accepted"), called_at: z.string() });
+export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
 
 export const SessionState = z.object({
   session_id: z.string(),
@@ -138,6 +161,7 @@ export const SessionState = z.object({
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
+  staff_call: StaffCallInfo.nullable().optional().default(null),
 });
 export type SessionState = z.infer<typeof SessionState>;
 
@@ -157,6 +181,9 @@ export const SummaryItem = z.object({
   value_tr: z.string(),
   status: SummaryItemStatus,
   evidence: z.array(z.object({ kind: z.string(), ref: z.string() })).default([]),
+  /** Where the answer came from (answered and unknown items). */
+  source: z.enum(["narrative", "answer"]).optional(),
+  confirmed: z.boolean().optional(),
 });
 export type SummaryItem = z.infer<typeof SummaryItem>;
 
@@ -176,6 +203,9 @@ export const PatientSummary = z.object({
   sections: z.array(SummarySection),
   readback_text_tr: z.string(),
   triage: z.object({ level: TriageLevel, patient_text_tr: z.string() }),
+  language: z.string().optional(),
+  /** Facts still awaiting the patient's confirmation. */
+  unconfirmed: z.array(z.string()).default([]),
   document_hash: z.string(),
 });
 export type PatientSummary = z.infer<typeof PatientSummary>;
@@ -221,6 +251,9 @@ export const ApiErrorBody = z.object({
   error: z.object({
     code: z.string(),
     message_tr: z.string(),
+    /** Patient text in the session language (non-Turkish sessions, patient routes). */
+    message: z.string().optional(),
+    language: z.string().optional(),
     retryable: z.boolean(),
   }),
 });

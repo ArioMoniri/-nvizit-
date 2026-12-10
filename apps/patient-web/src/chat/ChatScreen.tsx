@@ -111,18 +111,49 @@ export default function ChatScreen({
 
   // One client_ts per item, so a retried answer stays idempotent (a Map that lives as long as the page).
   const [timestamps] = useState(() => new Map<string, string>());
-  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false) => {
+  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string) => {
+    if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
+      await correct(q, value, label, mode, said);
+      return;
+    }
     const ts = timestamps.get(q.item_id) ?? new Date().toISOString();
     timestamps.set(q.item_id, ts);
     dispatch({ type: "wait" });
     const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped }));
-    dispatch(ok ? { type: "noted", label: skipped ? null : label, question: q.text_tr } : { type: "settled" });
+    dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
+  };
+
+  /**
+   * A corrected answer ("Düzelt" on a fact card): `PUT /answers/{item_id}`, then the returned state decides
+   * (it may be RED: a correction can raise RED, never clear it). An api without corrections (404/405)
+   * leaves the fix for the summary.
+   */
+  const correct = async (q: Question, value: unknown, label: string, mode: Mode, said?: string) => {
+    if (!copy) return;
+    const ts = new Date().toISOString();
+    dispatch({ type: "fixSent", label, said });
+    let unavailable = false;
+    const ok = await act(async (a) => {
+      try {
+        return await a.correctAnswer(sessionId, q.item_id, { value, mode, client_ts: ts });
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
+          unavailable = true;
+          return state;
+        }
+        throw e;
+      }
+    });
+    if (unavailable) dispatch({ type: "fixUnavailable", copy });
+    else if (!ok) dispatch({ type: "settled" });
   };
 
   /** A tapped example: red-flag items are always read back first; others are the patient's explicit answer. */
+  /** Read back before sending: red-flag items, and every correction of an earlier answer. */
+  const mustConfirm = (q: Question) => isRedFlag(q) || chat.fixing?.q.item_id === q.item_id;
   const pick = (q: Question, value: unknown, label: string) => {
     if (!copy) return;
-    if (isRedFlag(q)) dispatch({ type: "confirm", q, answer: { value, label, mode: "typed" }, copy, choice: true });
+    if (mustConfirm(q)) dispatch({ type: "confirm", q, answer: { value, label, mode: "typed" }, copy, choice: true });
     else void submit(q, value, label, "typed");
   };
 
@@ -130,7 +161,7 @@ export default function ChatScreen({
   const interpret = async (q: Question, text: string, mode: Mode) => {
     if (!copy) return;
     if (q.kind === "free_text") {
-      if (isRedFlag(q)) dispatch({ type: "confirm", q, answer: { value: text, label: text, mode, quote: text }, copy, choice: false });
+      if (mustConfirm(q)) dispatch({ type: "confirm", q, answer: { value: text, label: text, mode, quote: text }, copy, choice: false });
       else void submit(q, text, text, mode);
       return;
     }
@@ -152,16 +183,22 @@ export default function ChatScreen({
         return;
       }
     }
-    dispatch({ type: "wait" });
     let found: Candidate[];
-    try {
-      found = (await api.interpret(sessionId, q.item_id, text)).candidates.map(candidateOf);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        dispatch({ type: "settled" });
-        return;
+    if (q.item_id !== state.question?.item_id) {
+      // A correction of an earlier answer: interpret serves the current question only (409
+      // question_mismatch), so the words are read locally, and read back all the same.
+      found = localCandidates(q, text, t, lang);
+    } else {
+      dispatch({ type: "wait" });
+      try {
+        found = (await api.interpret(sessionId, q.item_id, text)).candidates.map(candidateOf);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          dispatch({ type: "settled" });
+          return;
+        }
+        found = offline(e) || (e instanceof ApiError && e.code === "question_mismatch") ? localCandidates(q, text, t, lang) : [];
       }
-      found = offline(e) ? localCandidates(q, text, t, lang) : [];
     }
     if (found.length === 0) dispatch({ type: "clarify", q, copy });
     else if (q.kind === "multi_choice")
@@ -220,7 +257,7 @@ export default function ChatScreen({
         else dispatch({ type: "factFixText", text: m.text, copy });
         return;
       case "confirm":
-        if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode);
+        if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote);
         else if (yn === "no") dispatch({ type: "retry", q: a.q, copy });
         else void interpret(a.q, m.text, mode);
         return;
@@ -279,7 +316,7 @@ export default function ChatScreen({
         return (
           <ConfirmCard
             answer={a.answer}
-            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode))}
+            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote))}
             onFix={tap(c.fix, () => dispatch({ type: "retry", q: a.q, copy }))}
           />
         );
@@ -295,7 +332,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onSkip={tap(c.skip, () => void submit(a.q, null, c.skip, "typed", true))} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onSkip={tap(c.skip, () => void submit(a.q, null, c.skip, "typed", true))} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => (mustConfirm(a.q) ? pick(a.q, a.picked, labels) : void submit(a.q, a.picked, labels, "typed")))()} />;
       default:
         return null;
     }
@@ -312,7 +349,7 @@ export default function ChatScreen({
       right={
         <>
           <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} speaking={speech.speaking != null} onStop={speech.stop} />
-          <StaffCall />
+          <StaffCall sessionId={sessionId} called={state.staff_call} />
           {state.can_finish_early ? (
             <button type="button" className="pw-textsize glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
               {t.common.tired}
@@ -330,7 +367,9 @@ export default function ChatScreen({
                   m={m}
                   speaking={speech.speaking === m.id}
                   onReplay={(item) => speech.replay(item)}
-                  onFix={copy && m.from === "patient" && m.card && !m.card.fix ? () => dispatch({ type: "fixLater", id: m.id, copy }) : undefined}
+                  onFix={copy && m.from === "patient" && m.card && !m.card.fix ? () => dispatch({ type: "reopen", id: m.id, copy }) : undefined}
+                  fixBlocked={chat.waiting || !!chat.fixing}
+                  fixing={chat.fixing?.id === m.id}
                 />
               </li>
             ))}
@@ -391,7 +430,21 @@ function spokenOf(m: Extract<Msg, { from: "assistant" }>) {
 /** Help ids are distinct from bubble ids so "Bu ne demek?" shows as its own speaking state. */
 const HELP_ID = 1_000_000;
 
-function Bubble({ m, speaking, onReplay, onFix }: { m: Msg; speaking: boolean; onReplay: (item: { id: number; text: string; clip: string | null }) => void; onFix?: () => void }) {
+function Bubble({
+  m,
+  speaking,
+  onReplay,
+  onFix,
+  fixBlocked,
+  fixing,
+}: {
+  m: Msg;
+  speaking: boolean;
+  onReplay: (item: { id: number; text: string; clip: string | null }) => void;
+  onFix?: () => void;
+  fixBlocked?: boolean;
+  fixing?: boolean;
+}) {
   const { t } = useI18n();
   const [help, setHelp] = useState(false);
   if (m.from === "assistant") {
@@ -433,24 +486,26 @@ function Bubble({ m, speaking, onReplay, onFix }: { m: Msg; speaking: boolean; o
   }
   if (m.card) {
     const c = m.card;
-    const said = norm(m.text, "tr") !== norm(c.value, "tr");
+    const words = c.corrected ? c.said : m.text;
+    const said = !!words && norm(words, "tr") !== norm(c.value, "tr");
     return (
-      <div className="pw-factcard">
+      <div className={fixing ? "pw-factcard pw-factcard--fixing" : "pw-factcard"}>
         <span className="pw-factcard__label">{c.label}</span>
         <span className="pw-factcard__value">
           <CheckDraw size={24} tone="accent" />
           {c.value}
+          {c.corrected ? <span className="pw-factcard__corrected">{t.chat.fixed}</span> : null}
         </span>
         {said ? (
           <span className="pw-factcard__quote">
-            {m.via === "voice" || m.via === "mixed" ? <Icon name="mic" size={18} /> : null}
-            {t.chat.yourWords(m.text)}
+            {!c.corrected && (m.via === "voice" || m.via === "mixed") ? <Icon name="mic" size={18} /> : null}
+            {t.chat.yourWords(words)}
           </span>
         ) : null}
         {c.fix ? (
           <span className="pw-factcard__marked">{t.chat.fixMarked}</span>
         ) : onFix ? (
-          <button type="button" className="pw-factcard__fix" aria-label={t.chat.fixLabel(c.label)} onClick={onFix}>
+          <button type="button" className="pw-factcard__fix" aria-label={t.chat.fixLabel(c.label)} disabled={fixBlocked} onClick={onFix}>
             {t.chat.fix}
           </button>
         ) : null}
@@ -516,6 +571,8 @@ function ChipButton({ quiet, pressed, disabled, onClick, children }: { quiet?: b
 /** Example answers under a question: optional, the patient may just say it in their own words. */
 function QuestionChips({
   ask,
+  fixing,
+  onCancel,
   onPick,
   onSkip,
   onToggle,
@@ -523,6 +580,9 @@ function QuestionChips({
   onDone,
 }: {
   ask: { q: Question; picked: string[]; more: boolean };
+  /** Correcting an earlier answer: no skipping, and a way back ("Vazgeç"). */
+  fixing?: boolean;
+  onCancel?: () => void;
   onPick: (c: Chip) => void;
   onSkip: () => void;
   onToggle: (code: string) => void;
@@ -559,9 +619,14 @@ function QuestionChips({
             {t.chat.more}
           </ChipButton>
         ) : null}
-        {q.allow_skip ? (
+        {q.allow_skip && !fixing ? (
           <ChipButton quiet onClick={onSkip}>
             {t.chat.skip}
+          </ChipButton>
+        ) : null}
+        {fixing && onCancel ? (
+          <ChipButton quiet onClick={onCancel}>
+            {t.chat.fixCancel}
           </ChipButton>
         ) : null}
         {multi ? (

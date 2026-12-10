@@ -93,6 +93,8 @@ function api(req: IncomingMessage, res: ServerResponse) {
     if (req.headers["content-type"] !== "audio/webm") return send(res, 415, { error: { code: "unsupported_media_type" } });
     return send(res, 201, { recording_id: "rec-1" });
   }
+  if (/^answers\/[^/]+$/.test(m[2]!) && req.method === "PUT") return send(res, 200, startSession.state);
+  if (m[2] === "staff-call" && req.method === "POST") return send(res, 202, { status: "accepted", called_at: "2026-12-10T09:00:00Z" });
   if (/^answers\/[^/]+\/interpret$/.test(m[2]!) && req.method === "POST") {
     return send(res, 200, { candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
   }
@@ -333,5 +335,32 @@ describe("interpret: the patient's own words, through the BFF with the booth coo
     expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
     const bad = await route.POST(post(`/api/v1/sessions/${SID}/answers/x/delete`, {}), ctx({ id: SID, rest: ["answers", "x", "delete"] }));
     expect(bad.status).toBe(404);
+  });
+});
+
+describe("corrections and staff calls go through the BFF with the booth cookie", () => {
+  it("PUT /sessions/{id}/answers/{item} is relayed; PUT elsewhere is not", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const put = (url: string, body: unknown) =>
+      new Request(`https://onvizit.test${url}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const body = { value: "yes", mode: "typed", client_ts: "2026-12-10T09:00:00Z" };
+    const res = await route.PUT(put(`/api/v1/sessions/${SID}/answers/cp_radiation_arm`, body), ctx({ id: SID, rest: ["answers", "cp_radiation_arm"] }));
+    expect(res.status).toBe(200);
+    expect(apiSeen.at(-1)).toMatchObject({ method: "PUT", path: `/api/v1/sessions/${SID}/answers/cp_radiation_arm` });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
+    const bad = await route.PUT(put(`/api/v1/sessions/${SID}/consent`, {}), ctx({ id: SID, rest: ["consent"] }));
+    expect(bad.status).toBe(404);
+    const viaPost = await route.POST(post(`/api/v1/sessions/${SID}/answers/cp_radiation_arm`, body), ctx({ id: SID, rest: ["answers", "cp_radiation_arm"] }));
+    expect(viaPost.status).toBe(404);
+  });
+
+  it("POST /sessions/{id}/staff-call is relayed with its 202", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const res = await route.POST(post(`/api/v1/sessions/${SID}/staff-call`, { reason: "patient_request" }), ctx({ id: SID, rest: ["staff-call"] }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ status: "accepted", called_at: "2026-12-10T09:00:00Z" });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
   });
 });

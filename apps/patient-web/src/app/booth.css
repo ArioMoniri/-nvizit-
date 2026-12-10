@@ -372,6 +372,12 @@ textarea,
   color: var(--c-text-2);
   font-style: italic;
 }
+/* A fact still awaiting the patient's confirmation (`summary.unconfirmed`). */
+.pw-summary-item__unconfirmed {
+  margin-inline-start: var(--s-2);
+  font-weight: 700;
+  color: var(--accent-fg);
+}
 .pw-summary-item__edit {
   grid-area: edit;
   display: inline-flex;
@@ -1277,6 +1283,11 @@ textarea,
 .pw-staffcall {
   font-weight: 800;
 }
+/* Staff were called: the button says so (and still opens the sign). */
+.pw-staffcall--called {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
 .pw-staffcall__sign {
   margin: var(--s-4) 0;
   padding: var(--s-4) var(--s-5);
@@ -1458,6 +1469,23 @@ textarea,
   color: var(--c-text);
   font: 700 18px/1 var(--font-sans);
   cursor: pointer;
+}
+.pw-factcard__fix:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pw-factcard__corrected {
+  margin-inline-start: var(--s-2);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  font: 700 15px/1.3 var(--font-sans);
+}
+/* The card being corrected right now. */
+.pw-factcard--fixing {
+  outline: 3px solid var(--accent-fg);
+  outline-offset: 2px;
 }
 .pw-factcard__marked {
   font: 600 16px/1.3 var(--font-sans);
