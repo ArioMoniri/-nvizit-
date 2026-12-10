@@ -1,11 +1,11 @@
-# DRAFT machine translation (ar) of kalp_damar_cerrahisi.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (ar) of kalp_damar_cerrahisi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: ar
-source_sha256: a49d23c54da5aabc6a4cc9a88be02bf3669b4a4ee715e11d5a66d43ac65bca16
-draft: true
-signoff: null
+source_sha256: 5a32dea96d160a66fbacf3bc91519636baef3944795871a2e55cec220e5d430a
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: جراحة القلب والأوعية الدموية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

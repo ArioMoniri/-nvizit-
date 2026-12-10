@@ -1,11 +1,11 @@
-# DRAFT machine translation (en) of enfeksiyon_hastaliklari.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (en) of enfeksiyon_hastaliklari.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 841e05a19beddbb536a6e8c78fa088a99863d9c7a587ae81603f098ba6967d60
-draft: true
-signoff: null
+source_sha256: c7d1a3a3cd7a33f86ed3faaf4a0a46cc30d125ef95be9c740d8ad5064258c716
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Infectious Diseases
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
