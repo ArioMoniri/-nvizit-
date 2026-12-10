@@ -5,6 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Patient sessions in Turkish, English, Arabic (RTL) and Russian. Staff pick the patient's language;
+  staff screens stay Turkish. Translations are AI drafts (`content/packs/i18n`), offered only with
+  `ONVIZIT_BOOTH_LANGUAGES` and, until clinically signed off, `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS`
+  (refused in production). Triage runs on answer codes only, so it is identical in every language.
+- Chat-style interview replacing the per-screen flow: spoken assistant bubbles with replay, one
+  composer for voice and typing, open questions with optional example chips ("Bilmiyorum" always),
+  "Yani …, doğru mu?" confirmation cards, collapsed fact cards with in-place "Düzelt", onboarding.
+- `POST /sessions/{id}/staff-call` ("Görevli çağır") and `PUT /sessions/{id}/answers/{item_id}`
+  (corrections re-run the engine; a correction never clears RED).
+- `GET /booth/languages`, `GET /booth/phrases`, `POST /sessions/{id}/answers/{item_id}/interpret`.
+- 26 departments (14 with department red flags) and the outpatient exam-form questions: onset as
+  amount + unit, pain score/frequency/site/quality, past history, fall risk, blood group, height and
+  weight, obstetric module. All pending clinical sign-off (`docs/review/pack-wording-2026-12.md`).
+- Research records carry the session language. Pre-visit intake research notes in `docs/research`.
+
+### Changed
+- Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
+
+### Fixed
+- Extraction proposed values the patient never said (e.g. onset "Bugün", severity 5 from "basim
+  agriyo"): a fact is kept only if its quote supports the value.
+- Voice: relay errors were ignored, last words were lost on stop, audio before the socket opened was
+  dropped; typed text was replaced by an empty transcript after switching from voice.
+- The booth department list now comes from the api.
+
+### Added
 - Önvizit Keycloak login theme (`infra/keycloak/themes/onvizit`) for the staff and ops realms:
   Turkish only, glass card, kiosk-sized fields for staff; synced live by `keycloak_set_origins.py`.
 
