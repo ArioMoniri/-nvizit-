@@ -56,6 +56,58 @@ spec:
           matchLabels:
             app.kubernetes.io/name: api
       terminationGracePeriodSeconds: 30
+      # Schema migrations before serving. Racing replicas are safe: each upgrade is one Postgres
+      # transaction, the loser rolls back, restarts and finds the schema already at head.
+      initContainers:
+      - name: migrate
+        image: ghcr.io/ariomoniri/onvizit-api
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "onvizit_api.migrate"]
+        env:
+        - name: ONVIZIT_INFERENCE_URL
+          value: http://inference:8000
+        - name: ONVIZIT_VAULT_BACKEND
+          value: openbao
+        - name: ONVIZIT_OPENBAO_ADDR
+          value: http://openbao.openbao.svc:8200
+        - name: ONVIZIT_OPENBAO_PII_KEY
+          value: pii-data
+        - name: ONVIZIT_OPENBAO_SIGN_KEY
+          value: doc-signing
+        - name: ONVIZIT_STORAGE_BACKEND
+          value: s3
+        - name: ONVIZIT_OIDC_AUDIENCE
+          value: onvizit-api
+        - name: ONVIZIT_PACKS_DIR
+          value: /app/content/packs
+        - name: OTEL_SERVICE_NAME
+          value: api
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability.svc:4318
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=onvizit
+        envFrom:
+        - configMapRef:
+            name: onvizit-env
+        - secretRef:
+            name: api-secrets
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
       containers:
       - name: api
         image: ghcr.io/ariomoniri/onvizit-api

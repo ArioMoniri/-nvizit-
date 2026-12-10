@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- Database migrations never ran on deploy: the api served on an empty schema (first session would
+  fail). Compose now runs `python -m onvizit_api.migrate` before uvicorn; k8s runs it as an api
+  initContainer.
+
+## Summary stays on the booth; research capture (#18, merged 2026-12-10)
+
 ### Changed
 - The pre-visit summary goes nowhere: no hospital system, no doctor delivery. The booth shows the signed
   summary to the patient at the end; all "sent to your doctor" copy is gone and consent texts match.
