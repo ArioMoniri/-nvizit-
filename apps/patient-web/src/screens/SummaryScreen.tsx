@@ -76,8 +76,8 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                     >
                       <TextField size="lg" label={t.summary.editLabel(it.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
                       {editError ? <p className="pw-field__error" role="alert">{editError}</p> : null}
-                      <div className="pw-row">
-                        <Button variant="ghost" size="lg" onClick={() => setEditing(null)}>
+                      <div className="ov-btnpair">
+                        <Button variant="quiet" size="lg" onClick={() => setEditing(null)}>
                           {t.common.cancel}
                         </Button>
                         <Button type="submit" variant="primary" size="lg" loading={saving}>

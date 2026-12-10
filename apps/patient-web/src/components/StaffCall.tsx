@@ -114,8 +114,8 @@ export function StaffCall({
         {phase === "confirm" ? (
           <>
             <p className="pw-lead">{t.finish.staffConfirmBody}</p>
-            <div className="pw-actions fin-sheet__actions">
-              <Button variant="ghost" size="lg" onClick={() => setPhase("closed")} disabled={sending}>
+            <div className="ov-btnpair fin-sheet__actions">
+              <Button variant="quiet" size="lg" onClick={() => setPhase("closed")} disabled={sending}>
                 {t.common.cancel}
               </Button>
               <Button variant="primary" size="lg" loading={sending} onClick={() => void send()}>
@@ -128,12 +128,14 @@ export function StaffCall({
             <p className="pw-lead" role="status">
               {body}
             </p>
-            <p className="pw-staffcall__sign" lang="tr" dir="ltr">
+            {/* Staff were told: a green status (not a button). Not told: a dark sign to show to anyone nearby. */}
+            <p className="pw-staffcall__sign" data-tone={outcome === "sign" ? "ink" : "ok"} lang="tr" dir="ltr">
+              {outcome === "sign" ? null : <Icon name="check" size={30} />}
               {tr.staff.helpWanted}
             </p>
-            <div className="pw-actions fin-sheet__actions">
+            <div className={sessionId && outcome === "already" ? "ov-btnpair fin-sheet__actions" : "ov-btnpair ov-btnpair--single fin-sheet__actions"}>
               {sessionId && outcome === "already" ? (
-                <Button variant="ghost" size="lg" loading={sending} onClick={() => void send()}>
+                <Button variant="quiet" size="lg" loading={sending} onClick={() => void send()}>
                   {t.finish.staffAgain}
                 </Button>
               ) : null}

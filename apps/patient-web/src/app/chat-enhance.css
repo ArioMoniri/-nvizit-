@@ -1,6 +1,7 @@
 /*
- * Chat interview enhancements (chatx): recording capsule + waveform, morphing mic⇄send button, dashed
- * example chips, short bubbles with the question in bold, shimmer "thinking" text, header eyebrow.
+ * Chat interview enhancements (chatx): recording capsule + waveform, morphing mic⇄send button, the
+ * answer tray inside the question card, short bubbles with a muted lead-in and the question in bold,
+ * shimmer "thinking" text, header eyebrow.
  * Logical properties only (Arabic mirrors by itself); every animation sits in a no-preference block.
  */
 
@@ -122,7 +123,7 @@
 }
 .chatx-morph:disabled {
   background: var(--c-surface-2);
-  color: var(--c-text-3);
+  color: var(--c-text-2);
   cursor: default;
 }
 .chatx-morph__icon {
@@ -156,16 +157,91 @@
   field-sizing: content;
 }
 
-/* ── Example chips: dashed "you could say…", solid once chosen; wrap, never scroll ── */
-.pw-chip.chatx-chip {
-  min-block-size: 56px;
-  border-style: dashed;
+/* ── Answer tray inside the question card: hairline, surface-2 tray, solid options; wrap, never scroll ── */
+.pw-chat .ov-bubble.pw-bubble--answers {
+  inline-size: min(100%, 680px);
+  max-inline-size: min(100%, 680px);
 }
-.pw-chip.chatx-chip:active:not(:disabled),
-.pw-chip.chatx-chip[aria-pressed="true"] {
-  border-style: solid;
-  border-color: var(--accent);
-  background: var(--accent-bg);
+.pw-chat .ov-bubble.pw-bubble--answers .ov-bubble__body {
+  align-self: stretch;
+  box-sizing: border-box;
+  border-radius: var(--r-card);
+  padding: var(--s-5);
+}
+.chatx-answers {
+  position: relative;
+  display: grid;
+  gap: var(--s-3);
+  margin-block-start: calc(2 * var(--s-4) + 1px);
+  padding: var(--s-3);
+  border-radius: calc(var(--r-card) - 6px);
+  background: var(--c-surface-2);
+  font-weight: 500;
+}
+/* The hairline between the question and its answers. */
+.chatx-answers::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(-1 * var(--s-4) - 1px);
+  block-size: 1px;
+  background: var(--c-hairline);
+}
+/* A tray that stands alone in the log (the patient spoke last) keeps the card look itself. */
+.pw-chat__item--chips > .chatx-answers {
+  margin-block-start: 0;
+  box-shadow: var(--shadow-card);
+}
+.pw-chat__item--chips > .chatx-answers::before {
+  content: none;
+}
+.chatx-answers__hint {
+  margin: 0;
+  font: 600 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-answers__opts,
+.chatx-answers__escape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.chatx-answers .pw-chip {
+  min-block-size: 64px;
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 600 20px/1.2 var(--font-sans);
+}
+.chatx-answers .pw-chip[aria-pressed="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-answers .pw-chip--primary {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+  font-weight: 700;
+}
+/* Escape answers ("Bilmiyorum", "Başka bir şey"): their own row, quieter, never faint (text-2). */
+.chatx-answers .pw-chip--quiet {
+  background: transparent;
+  border-color: var(--c-hairline);
+  color: var(--c-text-2);
+}
+.chatx-answers .pw-chip:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+/* The read-back inside the tray: the answer, the patient's words, the button pair. */
+.chatx-answers.pw-confirm {
+  max-inline-size: none;
+  border: 0;
+  animation: none;
+}
+.chatx-answers.pw-confirm .pw-confirm__answer {
   color: var(--c-text);
 }
 
@@ -179,8 +255,13 @@
 .pw-bubble__text .pw-bubble__text {
   display: inline;
 }
-.chatx-ask,
+/* Emphasis by contrast weight: lead-in muted (text-2, ≥ 8.4:1), the question itself dark and bold. */
+.pw-bubble__text.chatx-mixed {
+  color: var(--c-text-2);
+  font-weight: 500;
+}
 .pw-bubble__text.chatx-ask {
+  color: var(--c-text);
   font-weight: 700;
 }
 .chatx-why {
@@ -303,12 +384,27 @@
   }
 }
 @media (prefers-contrast: more) {
-  .pw-chip.chatx-chip {
-    border-style: solid;
+  .chatx-answers .pw-chip {
     border-color: var(--c-text);
   }
+  .pw-bubble__text.chatx-mixed,
+  .chatx-answers__hint,
+  .chatx-answers .pw-chip--quiet,
   .chatx-eyebrow,
   .chatx-thinking {
     color: var(--c-text);
+  }
+  .chatx-answers {
+    outline: 1px solid var(--c-hairline-strong);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-answers {
+    border: 1px solid CanvasText;
+  }
+  .chatx-answers .pw-chip[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }

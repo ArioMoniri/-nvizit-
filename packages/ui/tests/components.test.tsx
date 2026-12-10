@@ -47,7 +47,7 @@ describe("axe: zero violations", () => {
   const cases: Array<[string, () => React.ReactNode]> = [
     ["Card", () => <Card><CardHeader title="Bugünkü görüşmeler" meta="Dahiliye" /><p>İçerik</p></Card>],
     ["Card focal", () => <Card variant="focal">Odak</Card>],
-    ["Button variants", () => (<>{(["primary", "secondary", "ghost", "danger"] as const).map((v) => <Button key={v} variant={v}>{v}</Button>)}<Button loading>Kaydediliyor</Button></>)],
+    ["Button variants", () => (<>{(["primary", "secondary", "quiet", "ghost", "danger"] as const).map((v) => <Button key={v} variant={v}>{v}</Button>)}<Button loading>Kaydediliyor</Button></>)],
     ["StatusBadge", () => (<>{(["ok", "waiting", "alarm", "info", "platform", "archive", "action", "hospital", "neutral"] as const).map((s) => <StatusBadge key={s} status={s} label={s} />)}</>)],
     ["Skeleton", () => (<><Skeleton /><Skeleton variant="kpi" /><Skeleton variant="chart" /></>)],
     ["InlineError", () => <InlineError reason="Sunucuya ulaşılamadı." onRetry={() => undefined} />],

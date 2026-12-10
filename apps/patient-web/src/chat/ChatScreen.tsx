@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, ChatBubble, Icon, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
@@ -26,7 +26,7 @@ const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.
 
 /**
  * The conversation page (department → narrative → facts → questions): assistant bubbles on the start side,
- * the patient's on the end side, example chips under each question and one composer for voice and typing.
+ * the patient's on the end side, the answers in a tray inside the question's own card, one composer.
  * Every answer is read back and only a confirmed one is submitted. The server still decides what comes next.
  */
 export default function ChatScreen({
@@ -344,6 +344,9 @@ export default function ChatScreen({
 
   const typing = !copy || chat.queue.length > 0 || chat.waiting;
   const lastSaid = [...chat.msgs].reverse().find((m) => m.from === "assistant");
+  // The answers sit inside the card that asks (one target); a separate row only if the last word was the patient's.
+  const lastMsg = chat.msgs.at(-1);
+  const attach = chips && lastMsg?.from === "assistant" ? lastMsg.id : null;
 
   return (
     <Shell
@@ -374,6 +377,7 @@ export default function ChatScreen({
                   onFix={copy && m.from === "patient" && m.card && !m.card.fix ? () => dispatch({ type: "reopen", id: m.id, copy }) : undefined}
                   fixBlocked={chat.waiting || !!chat.fixing}
                   fixing={chat.fixing?.id === m.id}
+                  answers={m.id === attach ? chips : undefined}
                 />
               </li>
             ))}
@@ -387,7 +391,7 @@ export default function ChatScreen({
                 </ChatBubble>
               </li>
             ) : null}
-            {chips ? <li className="pw-chat__item pw-chat__item--chips">{chips}</li> : null}
+            {chips && attach === null ? <li className="pw-chat__item pw-chat__item--chips">{chips}</li> : null}
           </ol>
           <div ref={end} className="pw-chat__end" />
         </div>
@@ -410,8 +414,8 @@ export default function ChatScreen({
       {children}
       <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
         <p className="pw-lead">{t.common.tiredConfirmBody}</p>
-        <div className="pw-actions">
-          <Button variant="secondary" size="lg" onClick={() => setTired(false)}>
+        <div className="ov-btnpair">
+          <Button variant="quiet" size="lg" onClick={() => setTired(false)}>
             {t.common.tiredConfirmNo}
           </Button>
           <Button
@@ -447,6 +451,7 @@ function Bubble({
   onFix,
   fixBlocked,
   fixing,
+  answers,
 }: {
   m: Msg;
   speaking: boolean;
@@ -454,6 +459,8 @@ function Bubble({
   onFix?: () => void;
   fixBlocked?: boolean;
   fixing?: boolean;
+  /** The answer tray for this (last) question: rendered inside the card, under a hairline. */
+  answers?: ReactNode;
 }) {
   const { t } = useI18n();
   const [help, setHelp] = useState(false);
@@ -462,7 +469,7 @@ function Bubble({
     const parts = splitTurn(m.text);
     const ids = parts.map((_, i) => `msg-${m.id}-${i}`);
     const cls = (last: boolean) =>
-      [m.question && last ? "pw-bubble pw-bubble--question" : "pw-bubble", parts.length > 1 ? "chatx-part" : ""].filter(Boolean).join(" ");
+      [m.question && last ? "pw-bubble pw-bubble--question" : "pw-bubble", parts.length > 1 ? "chatx-part" : "", last && answers ? "pw-bubble--answers" : ""].filter(Boolean).join(" ");
     return (
       <>
         {parts.slice(0, -1).map((p, i) => (
@@ -509,6 +516,7 @@ function Bubble({
               </button>
             ) : null}
           </span>
+          {answers}
         </ChatBubble>
       </>
     );
@@ -560,7 +568,8 @@ function Bubble({
 /**
  * One short bubble's text with its closing question in bold (WHOOP-style); a bubble that is all question
  * is bold as a whole. A turn that goes on after its question stays plain. The bold part is a
- * `.pw-bubble__text` of its own, so either part can be found by its text.
+ * `.pw-bubble__text` of its own, so either part can be found by its text. Emphasis comes from this
+ * structure only (lead-in muted, question dark), never from edited pack text.
  */
 function AskText({ text, id }: { text: string; id: string }) {
   const { lead, ask, tail } = askParts(text);
@@ -584,33 +593,46 @@ function AskText({ text, id }: { text: string; id: string }) {
   );
 }
 
-/** "Yani …, doğru mu?" as a card: the patient's own words, then two large full-width answers. */
+/** "Yani …, doğru mu?" in the card's tray: the answer, the patient's own words, then the quiet + primary pair. */
 function ConfirmCard({ answer, onYes, onFix }: { answer: Pending; onYes: () => void; onFix: () => void }) {
   const { t } = useI18n();
   return (
-    <div className="pw-confirm" role="group" aria-label={t.chat.confirmYes}>
+    <div className="chatx-answers pw-confirm" role="group" aria-label={t.chat.confirmYes}>
       <p className="pw-confirm__answer">{answer.label}</p>
       {answer.quote && answer.quote !== answer.label ? <p className="pw-confirm__quote">{t.chat.yourWords(answer.quote)}</p> : null}
-      <button type="button" className="pw-chip pw-chip--primary pw-confirm__btn" onClick={onYes}>
-        <Icon name="check" size={24} />
-        {t.chat.confirmYes}
-      </button>
-      <button type="button" className="pw-chip pw-confirm__btn" onClick={onFix}>
-        {t.chat.fix}
-      </button>
+      <div className="ov-btnpair">
+        <button type="button" className="ov-btn ov-btn--quiet ov-btn--lg" onClick={onFix}>
+          {t.chat.fix}
+        </button>
+        <button type="button" className="ov-btn ov-btn--primary ov-btn--lg" onClick={onYes}>
+          <Icon name="check" size={24} />
+          {t.chat.confirmYes}
+        </button>
+      </div>
     </div>
   );
 }
 
-function ChipGroup({ label, lead, children }: { label: string; lead?: string; children: ReactNode }) {
+/**
+ * The answer tray: an optional visible hint (also its description), an optional widget, the options,
+ * and the escape answers ("Bilmiyorum", "Başka bir şey") on a row of their own.
+ */
+function ChipGroup({ label, hint, widget, children }: { label: string; hint?: string | null; widget?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  const items = Children.toArray(children);
+  const quiet = (c: ReactNode) => isValidElement<{ quiet?: boolean }>(c) && !!c.props.quiet;
+  const main = items.filter((c) => !quiet(c));
+  const escape = items.filter(quiet);
   return (
-    <div className="pw-chips" role="group" aria-label={label}>
-      {lead ? (
-        <span className="pw-chips__lead" aria-hidden="true">
-          {lead}
-        </span>
+    <div className="chatx-answers" role="group" aria-label={label} aria-describedby={hint ? id : undefined}>
+      {hint ? (
+        <p className="chatx-answers__hint" id={id}>
+          {hint}
+        </p>
       ) : null}
-      {children}
+      {widget}
+      {main.length > 0 ? <div className="chatx-answers__opts">{main}</div> : null}
+      {escape.length > 0 ? <div className="chatx-answers__escape">{escape}</div> : null}
     </div>
   );
 }
@@ -672,49 +694,44 @@ function QuestionChips({
   const labels = chips.filter((c) => picked.includes(String(c.value))).map((c) => c.label).join(", ");
   const answer = (value: unknown) => onPick({ key: "w", label: valueLabel(q, value, t, lang), value });
   let n = 0;
+  const widget = isZeroToTen(q) ? <ScaleRow label={q.text_tr} onPick={answer} /> : isStepper(q) ? <Stepper q={q} onDone={answer} /> : q.kind === "date" ? <DatePick onDone={answer} /> : null;
   return (
-    <div className="pw-chips-wrap">
-      {hint ? <p className="pw-chips__hint">{hint}</p> : null}
-      {isZeroToTen(q) ? <ScaleRow label={q.text_tr} onPick={answer} /> : null}
-      {isStepper(q) ? <Stepper q={q} onDone={answer} /> : null}
-      {q.kind === "date" ? <DatePick onDone={answer} /> : null}
-      <ChipGroup label={`${t.chat.examples}: ${q.text_tr}`} lead={chips.some((c) => !c.quiet) ? t.chat.examples : undefined}>
-        {chips.map((c) =>
-          multi && c.value !== "unknown" ? (
-            <ChipButton key={c.key} i={n++} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>
-              {c.label}
-            </ChipButton>
-          ) : (
-            <ChipButton key={c.key} i={n++} quiet={c.quiet} onClick={() => onPick(c)}>
-              {c.label}
-            </ChipButton>
-          ),
-        )}
-        {hasMore ? (
-          <ChipButton quiet i={n++} onClick={onMore}>
-            {t.chat.more}
+    <ChipGroup label={q.text_tr} hint={hint} widget={widget}>
+      {chips.map((c) =>
+        multi && c.value !== "unknown" ? (
+          <ChipButton key={c.key} i={n++} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>
+            {c.label}
           </ChipButton>
-        ) : null}
-        {q.allow_skip && !fixing ? (
-          <ChipButton quiet i={n++} onClick={onSkip}>
-            {t.chat.skip}
+        ) : (
+          <ChipButton key={c.key} i={n++} quiet={c.quiet} onClick={() => onPick(c)}>
+            {c.label}
           </ChipButton>
-        ) : null}
-        {fixing && onCancel ? (
-          <ChipButton quiet i={n++} onClick={onCancel}>
-            {t.chat.fixCancel}
-          </ChipButton>
-        ) : null}
-        {multi ? (
-          <button type="button" className="pw-chip pw-chip--primary" disabled={picked.length === 0} onClick={() => onDone(labels)}>
-            {t.chat.done}
-          </button>
-        ) : null}
-        <ChipButton quiet i={n++} onClick={onOther}>
-          <Icon name="keyboard" size={22} />
-          {t.chatx.somethingElse}
+        ),
+      )}
+      {hasMore ? (
+        <ChipButton quiet i={n++} onClick={onMore}>
+          {t.chat.more}
         </ChipButton>
-      </ChipGroup>
-    </div>
+      ) : null}
+      {q.allow_skip && !fixing ? (
+        <ChipButton quiet i={n++} onClick={onSkip}>
+          {t.chat.skip}
+        </ChipButton>
+      ) : null}
+      {fixing && onCancel ? (
+        <ChipButton quiet i={n++} onClick={onCancel}>
+          {t.chat.fixCancel}
+        </ChipButton>
+      ) : null}
+      {multi ? (
+        <button type="button" className="pw-chip pw-chip--primary" disabled={picked.length === 0} onClick={() => onDone(labels)}>
+          {t.chat.done}
+        </button>
+      ) : null}
+      <ChipButton quiet i={n++} onClick={onOther}>
+        <Icon name="keyboard" size={22} />
+        {t.chatx.somethingElse}
+      </ChipButton>
+    </ChipGroup>
   );
 }

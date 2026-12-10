@@ -164,13 +164,13 @@ describe("assistant bubbles", () => {
 });
 
 describe("example chips", () => {
-  it("are dashed example chips with a stagger index, ending in “Başka bir şey” that focuses the composer", async () => {
-    mockApi(await stateFixture("question_1"));
+  it("are tray options with a stagger index, ending in “Başka bir şey” that focuses the composer", async () => {
+    mockApi(await stateFixture("question_2"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const yes = await screen.findByRole("button", { name: "Evet" });
-    expect(yes).toHaveClass("chatx-chip");
-    expect(yes.style.getPropertyValue("--i")).toBe("0");
-    const group = yes.closest(".pw-chips") as HTMLElement;
+    const unknown = await screen.findByRole("button", { name: "Bilmiyorum" });
+    expect(unknown).toHaveClass("chatx-chip");
+    expect(unknown.style.getPropertyValue("--i")).toBe("0");
+    const group = unknown.closest(".chatx-answers") as HTMLElement;
     const chips = within(group).getAllByRole("button");
     const other = chips.at(-1)!;
     expect(other).toHaveAccessibleName(tr.chatx.somethingElse);

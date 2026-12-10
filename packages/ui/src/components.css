@@ -83,6 +83,15 @@
 .ov-btn--accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
 .ov-btn--secondary { background: var(--c-surface); color: var(--c-text); border-color: var(--c-hairline-strong); }
 .ov-btn--secondary:hover:not(:disabled) { background: var(--c-surface-2); }
+/* Quiet: the soft partner of primary (surface-2 on a card, surface on a tray); a hairline only in more contrast. */
+.ov-btn--quiet { background: var(--c-surface-2); color: var(--c-text); }
+.ov-btn--quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--c-surface-2) 93%, var(--c-text)); }
+:where(.ov-tray, .chatx-answers) .ov-btn--quiet { background: var(--c-surface); }
+@media (prefers-contrast: more) { .ov-btn--quiet { border-color: var(--c-hairline-strong); } }
+/* One answer pair everywhere: quiet at inline-start, primary at inline-end (grid order mirrors in RTL). */
+.ov-btnpair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s-3); }
+.ov-btnpair > .ov-btn { min-height: 64px; border-radius: var(--r-pill); font-size: 20px; font-weight: 700; white-space: normal; text-align: center; line-height: 1.2; padding-block: var(--s-2); }
+.ov-btnpair--single { grid-template-columns: 1fr; }
 .ov-btn--ghost { background: transparent; color: var(--accent-fg); }
 .ov-btn--ghost:hover:not(:disabled) { background: var(--accent-bg); }
 .ov-btn--danger { background: var(--c-red); color: var(--c-red-on); }

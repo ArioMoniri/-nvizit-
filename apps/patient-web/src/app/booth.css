@@ -1106,6 +1106,12 @@ textarea,
 .pw-shell .ov-btn--primary:not(:disabled) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 18px rgba(17, 17, 26, 0.18);
 }
+/* The quiet + primary pair: one size everywhere in the booth (64 px, 20 px labels). */
+.pw-shell .ov-btnpair > .ov-btn,
+.pw-dialog .ov-btnpair > .ov-btn {
+  min-height: 64px;
+  font-size: 20px;
+}
 .pw-shell .ov-card.glass-thick,
 .pw-shell .ov-card.glass {
   border-radius: var(--pw-r-card);
@@ -1296,6 +1302,17 @@ textarea,
   color: var(--c-ink-on);
   font: 800 32px/1.2 var(--font-sans);
   text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+}
+/* Staff were told: a status tray, not a button (green-fg on green-bg ≈ 5.7:1, plus the check). */
+.pw-staffcall__sign[data-tone="ok"] {
+  border-radius: calc(var(--r-card) - 6px);
+  background: var(--c-green-bg);
+  color: var(--c-green-fg);
+  font-size: 28px;
 }
 
 .pw-chat {

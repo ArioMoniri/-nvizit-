@@ -39,6 +39,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   each step aloud through the booth's own TTS on tap only, "Hemen başla" skips. Shown once per session.
 
 ### Changed
+- Booth chat: the answers now sit in a grey tray inside the question's own card (solid options, ink
+  with a check when chosen, "Bilmiyorum"/"Başka bir şey" on their own row; no floating "Örneğin" row).
+  Question bubbles mute the lead-in (`--c-text-2`, 500) and keep the question dark and bold, from the
+  sentence structure only (pack text unchanged). One button pair everywhere (`.ov-btnpair`, new
+  `quiet` Button variant): read-back card, staff-call sheet (green "staff told" status tray), tired
+  dialog, summary inline edit.
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
 
 ### Fixed
