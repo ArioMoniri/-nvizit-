@@ -60,7 +60,7 @@ async def verify(
         if not SHA.match(sha):
             problems.append(f"manifest key is not a sha256: {sha!r}")
             continue
-        if entry.get("object_key") != object_key(prefix, sha):
+        if entry.get("object_key") != object_key("", sha):
             problems.append(f"{sha[:12]}: object_key does not match its hash")
         if not isinstance(entry.get("bytes"), int) or entry["bytes"] <= 0:
             problems.append(f"{sha[:12]}: bad byte count")

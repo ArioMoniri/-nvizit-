@@ -80,7 +80,7 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     sha = clip_key(spoken_double("1 günden az"))
     assert manifest[sha] == {
-        "object_key": f"clips/{sha}.mp3",
+        "object_key": f"{sha}.mp3",
         "voice_id": "Hvrobr8BhLPfiaSv2cHi",
         "model_id": "eleven_multilingual_v2",
         "bytes": len(MP3),
@@ -190,7 +190,7 @@ async def test_verify_manifest_detects_problems(tmp_path):
             "audio_sha256": "nothex",
         },
         "not-a-sha": {},
-        "a" * 64: {"object_key": f"clips/{'a' * 64}.mp3", "bytes": 3, "audio_sha256": "b" * 64},
+        "a" * 64: {"object_key": f"{'a' * 64}.mp3", "bytes": 3, "audio_sha256": "b" * 64},
     }
     path = tmp_path / "m.json"
     path.write_text(json.dumps(manifest))

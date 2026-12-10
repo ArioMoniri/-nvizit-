@@ -10,6 +10,7 @@ with :meth:`EgressPolicy.check_url` before connecting.
 
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Iterable
 from urllib.parse import urlsplit
@@ -87,15 +88,29 @@ class EgressGuardTransport(httpx.AsyncBaseTransport):
     def __init__(self, policy: EgressPolicy, inner: httpx.AsyncBaseTransport | None = None) -> None:
         self._policy = policy
         self._inner = inner or httpx.AsyncHTTPTransport()
+        # A custom transport bypasses httpx's own proxy-from-env handling, so honour HTTPS_PROXY /
+        # NO_PROXY here: deployments that route egress through a forward proxy keep working.
+        proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+        self._proxied = httpx.AsyncHTTPTransport(proxy=proxy) if proxy and inner is None else None
+        no_proxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
+        self._no_proxy = tuple(h.strip().lstrip(".").lower() for h in no_proxy.split(",") if h.strip())
+
+    def _bypass_proxy(self, host: str) -> bool:
+        host = host.lower()
+        return any(n == "*" or host == n or host.endswith("." + n) for n in self._no_proxy)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if not self._policy.is_allowed(request.url.host):
             self._policy.denied()
             raise EgressDeniedError(f"egress to host not in allow-list: {request.url.host}", request=request)
+        if self._proxied is not None and not self._bypass_proxy(request.url.host):
+            return await self._proxied.handle_async_request(request)
         return await self._inner.handle_async_request(request)
 
     async def aclose(self) -> None:
         await self._inner.aclose()
+        if self._proxied is not None:
+            await self._proxied.aclose()
 
 
 def guarded_client(policy: EgressPolicy, *, timeout: float = 10.0, **kwargs: object) -> httpx.AsyncClient:

@@ -74,3 +74,23 @@ def test_check_url_for_websockets():
         p.check_url("wss://stt.example.net/ws")
     with pytest.raises(EgressDeniedError):
         p.check_url("not a url")
+
+
+def test_transport_routes_through_https_proxy_except_no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    from onvizit_inference.egress import EgressGuardTransport, EgressPolicy
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.internal:3128")
+    monkeypatch.setenv("NO_PROXY", "localhost,.svc.cluster.local")
+    t = EgressGuardTransport(EgressPolicy(["api.elevenlabs.io"]))
+    assert t._proxied is not None
+    assert not t._bypass_proxy("api.elevenlabs.io")
+    assert t._bypass_proxy("localhost")
+    assert t._bypass_proxy("openbao.svc.cluster.local")
+
+
+def test_transport_without_proxy_env_goes_direct(monkeypatch: pytest.MonkeyPatch) -> None:
+    from onvizit_inference.egress import EgressGuardTransport, EgressPolicy
+
+    for k in ("HTTPS_PROXY", "https_proxy"):
+        monkeypatch.delenv(k, raising=False)
+    assert EgressGuardTransport(EgressPolicy(["api.elevenlabs.io"]))._proxied is None

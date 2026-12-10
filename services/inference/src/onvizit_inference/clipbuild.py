@@ -8,7 +8,8 @@ The ElevenLabs account is pay-as-you-go, so the build is explicit about spend:
 already-rendered keys are skipped, the character total is printed first, ``--dry-run`` stops there,
 and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--max-chars``).
 
-Manifest (content/clips/manifest.json): ``{sha256: {object_key, voice_id, model_id, bytes, audio_sha256}}``.
+Manifest (content/clips/manifest.json): ``{sha256: {object_key, voice_id, model_id, bytes, audio_sha256}}``;
+object_key is relative to the store prefix.
 
     python -m onvizit_inference.clipbuild --dry-run
     python -m onvizit_inference.clipbuild --yes
@@ -33,7 +34,7 @@ from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
-from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore
+from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
 from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
 
 UI_PHRASES = Path(__file__).with_name("ui_phrases_tr.yaml")
@@ -144,9 +145,10 @@ async def render(
     done = 0
     for item in plan.render:
         audio = await tts.synthesize(item.spoken, voice)
-        key = await store.put(item.sha, audio)
+        await store.put(item.sha, audio)
         manifest[item.sha] = {
-            "object_key": key,
+            # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
+            "object_key": object_key("", item.sha),
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
             "bytes": len(audio),
