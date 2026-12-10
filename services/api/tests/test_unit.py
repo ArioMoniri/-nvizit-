@@ -165,7 +165,7 @@ def test_local_keys_refused_in_production():
     with pytest.raises(ValidationError):
         Settings(env="production", storage_backend="filesystem")
     s = Settings(env="production")
-    assert set(s.issuers) == {"booth", "ops"}
+    assert set(s.issuers) == {"booth", "ops", "staff"}
     assert s.research_available is False
 
 

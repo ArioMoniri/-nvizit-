@@ -376,8 +376,20 @@ async def test_health_endpoints(client):
 
 async def test_metrics_service_contract(client, staff_headers, issuer):
     """services/metrics sends X-Onvizit-Internal-Token and forwards the operator's JWT."""
+    from prometheus_client import REGISTRY
+
+    def completed() -> float:
+        labels = {"department": "kardiyoloji", "outcome": "completed", "mode": "typed"}
+        return REGISTRY.get_sample_value("onvizit_session_duration_seconds_count", labels) or 0.0
+
+    def started() -> float:
+        labels = {"department": "none", "mode": "typed"}
+        return REGISTRY.get_sample_value("onvizit_sessions_started_total", labels) or 0.0
+
+    before, started_before = completed(), started()
     metrics_headers = {"X-Onvizit-Internal-Token": INTERNAL["X-Internal-Token"]}
     await to_signed(client, staff_headers)
+    assert completed() == before + 1 and started() >= started_before + 1
     runs = (await client.get("/internal/ops/medlog?lane=ranker", headers=metrics_headers)).json()
     assert runs["data"][0]["lane"] == "ranker"
     detail = await client.get("/internal/ops/medlog?range=day", headers=metrics_headers)
