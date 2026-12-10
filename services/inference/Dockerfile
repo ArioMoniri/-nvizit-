@@ -17,7 +17,7 @@ FROM python:3.12-slim
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 onvizit \
  && useradd --system --uid 10001 --gid onvizit --no-create-home --shell /usr/sbin/nologin onvizit \
- && mkdir -p /var/lib/onvizit/clips /app/infra/lambda \
+ && mkdir -p /var/lib/onvizit/clips /var/lib/onvizit/state /app/infra/lambda \
  && chown -R onvizit:onvizit /var/lib/onvizit
 COPY --from=build /opt/venv /opt/venv
 COPY infra/lambda/cloud-init.yaml.tmpl /app/infra/lambda/cloud-init.yaml.tmpl

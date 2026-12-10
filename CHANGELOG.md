@@ -30,6 +30,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Fixed
 - Single-box pod never served the booth: the API refused filesystem storage in staging and crash-looped.
   The prod profile now uses on-box S3; the pod's status check catches this class of failure.
+- Inference image creates its GPU state directory (crash once a Lambda key was set).
 - Inference no longer crashes at startup when the Lambda API is unreachable; the GPU loop retries the
   reconcile and launches nothing until stray instances are known.
 - GlitchTip worker: v5 removed `run-worker.sh`; it now runs `run-celery-with-beat.sh`.
