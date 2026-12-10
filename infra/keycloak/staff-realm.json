@@ -1,6 +1,7 @@
 {
   "realm": "staff",
   "displayName": "Önvizit karşılama personeli",
+  "loginTheme": "onvizit",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -12,8 +13,7 @@
   "verifyEmail": false,
   "internationalizationEnabled": true,
   "supportedLocales": [
-    "tr",
-    "en"
+    "tr"
   ],
   "defaultLocale": "tr",
   "bruteForceProtected": true,

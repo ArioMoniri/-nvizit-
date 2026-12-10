@@ -11,13 +11,25 @@ function discover(issuer: string, clientId: string, secret: string): Promise<oid
   let c = configs.get(cacheKey);
   if (!c) {
     const url = new URL(issuer);
-    // Plain http is only accepted for an in-cluster / compose issuer.
-    const options = url.protocol === "http:" ? { execute: [oidc.allowInsecureRequests] } : undefined;
-    c = oidc.discovery(url, clientId, secret, undefined, options);
+    // Plain http means the in-cluster / compose address. Keycloak still advertises its public issuer
+    // there (tokens carry that `iss`, which the api expects), so discovery's issuer check cannot hold:
+    // read the metadata from the trusted internal address and keep its advertised issuer.
+    c = url.protocol === "http:" ? internalConfig(url, clientId, secret) : oidc.discovery(url, clientId, secret);
     c.catch(() => configs.delete(cacheKey));
     configs.set(cacheKey, c);
   }
   return c;
+}
+
+async function internalConfig(issuer: URL, clientId: string, secret: string): Promise<oidc.Configuration> {
+  const res = await fetch(new URL(`${issuer.pathname.replace(/\/$/, "")}/.well-known/openid-configuration`, issuer), {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`oidc discovery ${res.status}`);
+  const config = new oidc.Configuration((await res.json()) as oidc.ServerMetadata, clientId, secret);
+  oidc.allowInsecureRequests(config);
+  return config;
 }
 
 export const staffConfig = () => discover(env.staffIssuer(), env.staffClientId(), env.staffClientSecret());

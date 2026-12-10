@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Önvizit Keycloak login theme (`infra/keycloak/themes/onvizit`) for the staff and ops realms:
+  Turkish only, glass card, kiosk-sized fields for staff; synced live by `keycloak_set_origins.py`.
+
+### Fixed
+- Booth could not start a session (503 "Sistem şu anda yanıt vermiyor"): the device token's discovery
+  over the internal Keycloak address rejected the public issuer Keycloak advertises. It is now trusted.
+- `gen-env.sh` no longer fills `ONVIZIT_RESEARCH_VOICE_ID` / `ONVIZIT_ETHICS_APPROVAL_REF` with random
+  values (a random voice id made research audio fail with 502).
+
 ### Changed
 - Research is switched on per deployment: `ONVIZIT_RESEARCH_ENABLED` + `ONVIZIT_ETHICS_APPROVAL_REF`
   reach both the api and the booth (the booth offers research only when both are set, like the api).

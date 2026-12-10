@@ -14,6 +14,16 @@ All tokens carry the audience `onvizit-api`. All realms: brute-force lockout (5 
 12+ character passwords with history, no self-registration, no password grant, `tr` default locale,
 login/admin events stored 90 days.
 
+## Login theme
+
+`staff` and `ops` use the `onvizit` login theme (`themes/onvizit/login`): keycloak.v2 plus a CSS layer in the
+product's liquid glass style, a template override for the brand mark and per-realm title ("Görevli girişi",
+"İzleme merkezi girişi"), Manrope shipped inside the theme, and Turkish strings in
+`messages/messages_tr.properties`. The UI is Turkish only (`supportedLocales: ["tr"]`). Compose mounts the
+theme read-only at `/opt/keycloak/themes/onvizit`. Realm import does not touch existing realms, so
+`infra/aws/keycloak_set_origins.py` (run on every pod boot) also re-applies `loginTheme` and the locale settings.
+While editing, run Keycloak with `--spi-theme--cache-themes=false --spi-theme--cache-templates=false`.
+
 ## Ops realm: WebAuthn is mandatory
 
 The realm's browser flow is `ops-browser-webauthn`:
