@@ -1,11 +1,11 @@
-# DRAFT machine translation (ru) of endokrinoloji.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (ru) of endokrinoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 8f984281b8bfcc35958a00d7cca8634078c5486575eae064bbb20936cbda5541
-draft: true
-signoff: null
+source_sha256: d4115663da3de8f41e15803aba9187f6d9a1fe6ea44dd940d475bc86fe7c3050
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Эндокринология и метаболизм
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

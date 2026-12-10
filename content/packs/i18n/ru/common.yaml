@@ -1,11 +1,11 @@
-# DRAFT machine translation (ru) of common.yaml, written by an AI. NOT reviewed by a
-# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 015301db072de2b8302918fb07938c8c6e16b16e2fa52b998e429a399746359f
-draft: true
-signoff: null
+source_sha256: 1e6a031a1c6eba600086f9ffcbf43fcd2c7dcb41b9ad8f65e3042b8c51264077
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
