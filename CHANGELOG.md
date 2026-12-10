@@ -9,6 +9,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   Turkish only, glass card, kiosk-sized fields for staff; synced live by `keycloak_set_origins.py`.
 
 ### Fixed
+- Booth session start failed with "Beklenmeyen bir sorun oluştu." (OpenBao permission denied): the
+  `onvizit-api` policy lacked `transit/datakey/plaintext/pii-data`, used to seal patient identifiers.
+  New CI check `check_openbao_policy.py` maps every transit call in the api to the policy.
 - Staff sign-in tokens were rejected by the api (booth "Oturum açmanız gerekiyor."): compose and the
   k8s overlays never set `ONVIZIT_OIDC_STAFF_ISSUER`, so the api expected the internal issuer.
   `check_oidc_callbacks.py` now fails CI when any realm's api issuer is unset.
