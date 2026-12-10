@@ -77,7 +77,7 @@ describe("charts", () => {
       const step = Math.max(1, Math.ceil(hours.length / Math.max(1, Math.floor((width - labelWidth) / 36))));
       for (const now of hours) {
         const ticks = heatColumnTicks(hours, now, (c) => (x(c) ?? 0) + x.bandwidth() / 2, step, { left: labelWidth, right: width - 4 });
-        const spans = ticks.map((t) => {
+        const spans = ticks.map((t): [number, number] => {
           const w = t.label.length * 6.6;
           return t.anchor === "start" ? [t.x, t.x + w] : t.anchor === "end" ? [t.x - w, t.x] : [t.x - w / 2, t.x + w / 2];
         });
