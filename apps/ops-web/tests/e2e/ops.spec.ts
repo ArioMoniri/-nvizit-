@@ -22,15 +22,15 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 const SCREENS = [
-  { path: "/", title: "İzleme merkezi", headline: /Bugün 42 önvizit tamamlandı/ },
-  { path: "/kapasite", title: "Kapasite ve SLO", headline: /./ },
-  { path: "/hasta-yuku", title: "Hasta yükü ve tamamlama", headline: /./ },
-  { path: "/guvenlik", title: "Güvenlik ve triyaj", headline: /./ },
-  { path: "/medlog", title: "Yapay zekâ kayıtları", headline: /./ },
-  { path: "/icerik", title: "İçerik sürümleri", headline: /./ },
-  { path: "/ses", title: "Ses", headline: /./ },
-  { path: "/modeller", title: "Modeller", headline: /./ },
-  { path: "/erisim", title: "Erişim", headline: /./ },
+  { path: "/", title: "İzleme merkezi", ranged: true, headline: /Bugün 42 önvizit tamamlandı/ },
+  { path: "/kapasite", title: "Kapasite ve SLO", ranged: true, headline: /./ },
+  { path: "/hasta-yuku", title: "Hasta yükü ve tamamlama", ranged: true, headline: /./ },
+  { path: "/guvenlik", title: "Güvenlik ve triyaj", ranged: true, headline: /./ },
+  { path: "/medlog", title: "Yapay zekâ kayıtları", ranged: true, headline: /./ },
+  { path: "/icerik", title: "İçerik sürümleri", ranged: false, headline: /./ },
+  { path: "/ses", title: "Ses", ranged: true, headline: /./ },
+  { path: "/modeller", title: "Modeller", ranged: false, headline: /./ },
+  { path: "/erisim", title: "Erişim", ranged: false, headline: /./ },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -78,7 +78,7 @@ for (const s of SCREENS) {
     await expect(page.getByRole("heading", { level: 1, name: s.title })).toBeVisible();
     const headline = page.locator("h2.ov-focal__headline");
     await expect(headline).toHaveText(s.headline);
-    await expect(page.getByRole("radiogroup").first()).toBeVisible();
+    if (s.ranged) await expect(page.getByRole("radiogroup", { name: "Zaman aralığı" })).toBeVisible();
     await expect(page.getByText(/Kaynak/).first()).toBeVisible();
     await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
     await expectNoAxeViolations(page);

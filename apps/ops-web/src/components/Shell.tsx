@@ -36,7 +36,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
       <a className="ops-skip" href="#icerik-ana">
         İçeriğe geç
       </a>
-      <div className="ops-nav">
+      <header className="ops-nav">
         <GlassNav label="İzleme merkezi bölümleri" tabs={TABS} activeTab={activeTab(pathname)} avatar={{ initials: initials(name), name }} />
         <form method="post" action="/bff/auth/logout" className="ops-logout">
           <span className="ops-logout__who">
@@ -46,7 +46,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
             Çıkış
           </button>
         </form>
-      </div>
+      </header>
       <main id="icerik-ana" className="ops-main" tabIndex={-1}>
         {children}
       </main>
