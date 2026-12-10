@@ -298,6 +298,46 @@ describe("behaviour", () => {
     expect(container.querySelector(".ov-delta")?.getAttribute("data-tone")).toBe("bad");
   });
 
+  it("SignaturePad: undo removes the last stroke, clear removes all; disabled ignores the pen", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<SignaturePad label="İmzanız" onChange={onChange} undoLabel="Geri al" disabled />);
+    const pad = screen.getByRole("img", { name: "İmzanız" });
+    expect(pad.getAttribute("aria-disabled")).toBe("true");
+    const stroke = (x: number) => {
+      fireEvent.pointerDown(pad, { clientX: x, clientY: 10, pointerId: 1 });
+      fireEvent.pointerMove(pad, { clientX: x + 20, clientY: 30, pointerId: 1 });
+      fireEvent.pointerUp(pad, { clientX: x + 20, clientY: 30, pointerId: 1 });
+    };
+    stroke(10);
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(<SignaturePad label="İmzanız" onChange={onChange} undoLabel="Geri al" />);
+    const undo = screen.getByRole("button", { name: "Geri al" });
+    expect((undo as HTMLButtonElement).disabled).toBe(true);
+    stroke(10);
+    stroke(60);
+    const last = onChange.mock.lastCall?.[0] as { kind: string; strokes: unknown[] };
+    expect(last.kind).toBe("drawn");
+    expect(last.strokes).toHaveLength(2);
+    fireEvent.click(undo);
+    expect((onChange.mock.lastCall?.[0] as { strokes: unknown[] }).strokes).toHaveLength(1);
+    fireEvent.click(undo);
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect((undo as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("SignaturePad ink is thinner when the pen moves fast", async () => {
+    const { inkWidth } = await import("../src/components/SignaturePad");
+    expect(inkWidth(0)).toBeGreaterThan(inkWidth(2));
+    expect(inkWidth(100)).toBeGreaterThanOrEqual(1.4);
+    expect(inkWidth(0)).toBeLessThanOrEqual(4.2);
+  });
+
+  it("SuccessMark draws a check with a soft burst (decorative, no confetti)", () => {
+    const { container } = render(<SuccessMark label="Tamam" />);
+    expect(container.querySelectorAll(".ov-success__burst circle")).toHaveLength(8);
+    expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("SignaturePad typed alternative emits a value", () => {
     const onChange = vi.fn();
     render(<SignaturePad label="İmzanız" onChange={onChange} />);

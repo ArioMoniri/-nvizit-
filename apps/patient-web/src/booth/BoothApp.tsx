@@ -297,7 +297,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
         // Shown, not changeable: the language was chosen by staff when the session started.
         <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
       ) : null}
-      <StaffCall sessionId={sessionId} called={state.staff_call} />
+      <StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} />
     </>
   );
 

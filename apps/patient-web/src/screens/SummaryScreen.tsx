@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import type { PatientSummary, SummaryItem } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
+import { answerText } from "@/components/AnswerChecklist";
 import { useClip } from "@/hooks/useClip";
 import { useLoad } from "@/hooks/useLoad";
 import { errorText } from "@/booth/errors";
@@ -103,7 +104,7 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                       {it.status === "answered" ? (
                         <span className="pw-summary-item__value">{it.value_tr}</span>
                       ) : (
-                        <span className="pw-summary-item__status">{t.summary.status[it.status]}</span>
+                        <span className="pw-summary-item__status">{answerText(it, t)}</span>
                       )}
                       <span className="pw-summary-item__edit">
                         {t.summary.edit}

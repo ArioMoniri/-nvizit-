@@ -7,6 +7,8 @@ import { api } from "@/lib/api";
 import type { DoneInfo, PatientSummary } from "@/lib/schemas";
 import { resetBooth } from "@/lib/reset";
 import { ScreenHead } from "@/components/Shell";
+import { answerText } from "@/components/AnswerChecklist";
+import { departmentName } from "@/lib/localize";
 import { useLoad } from "@/hooks/useLoad";
 import type { ScreenProps } from "@/booth/types";
 
@@ -44,7 +46,7 @@ function SummaryDocument({ summary }: { summary: PatientSummary }) {
             {s.items.map((it) => (
               <div key={it.item_id}>
                 <dt>{it.label_tr}</dt>
-                <dd>{it.status === "answered" ? it.value_tr : t.summary.status[it.status]}</dd>
+                <dd>{answerText(it, t)}</dd>
               </div>
             ))}
           </dl>
@@ -54,8 +56,28 @@ function SummaryDocument({ summary }: { summary: PatientSummary }) {
   );
 }
 
-/** P10 Bitti — the patient's own summary, visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
-export default function DoneScreen({ sessionId, phrases }: ScreenProps) {
+/**
+ * Auto-return ring inside "Kapat": the arc empties as the 45 s run out. Decorative (the countdown is in
+ * text and announced politely); under reduced motion the arc is hidden and only the number changes.
+ */
+function CountdownRing({ left }: { left: number }) {
+  return (
+    <span className="fin-ring" aria-hidden="true" data-left={left}>
+      <svg viewBox="0 0 48 48" width="40" height="40" focusable="false">
+        <circle className="fin-ring__track" cx="24" cy="24" r="20" pathLength={1} />
+        <circle className="fin-ring__arc" cx="24" cy="24" r="20" pathLength={1} style={{ strokeDashoffset: 1 - left / DONE_RESET_S }} />
+      </svg>
+      <span className="fin-ring__n">{left}</span>
+    </span>
+  );
+}
+
+/**
+ * P10 Bitti — "all set": what happens next (visit time/place, wait), the patient's own summary, then a
+ * full reset to P1 after 45 s (or at once with "Kapat"). Personal by department only: the booth never
+ * holds the patient's name on patient screens, and nothing here is spoken.
+ */
+export default function DoneScreen({ sessionId, phrases, state }: ScreenProps) {
   const { t, lang } = useI18n();
   const load = useCallback(() => loadDone(sessionId), [sessionId]);
   const { data: loaded } = useLoad(load);
@@ -76,10 +98,19 @@ export default function DoneScreen({ sessionId, phrases }: ScreenProps) {
       <div className="pw-success-hero">
         <SuccessMark label={t.done.title} showLabel={false} size={96} />
       </div>
-      <ScreenHead title={t.done.title} body={t.done.body} id="done-title" />
-      {data && (data.visit_time || data.location_tr) ? (
-        <Card variant="focal" padding="lg" className="pw-done__visit glass-thick">
-          <dl className="pw-dl">
+      <ScreenHead
+        meta={t.finish.doneEyebrow}
+        title={t.done.title}
+        body={state.department ? t.finish.doneLead(departmentName(state.department, lang)) : t.done.body}
+        id="done-title"
+      />
+      <section className="fin-next glass-thick" aria-labelledby="fin-next-title">
+        <h2 id="fin-next-title" className="fin-next__title">
+          {t.finish.nextTitle}
+        </h2>
+        <p className="pw-lead">{`${(phrases ?? t.chat.phrases).closing} ${t.done.wait}`}</p>
+        {data && (data.visit_time || data.location_tr) ? (
+          <dl className="pw-dl pw-done__visit-facts">
             {data.visit_time ? (
               <div>
                 <dt>{t.done.visitTime}</dt>
@@ -95,10 +126,9 @@ export default function DoneScreen({ sessionId, phrases }: ScreenProps) {
               </div>
             ) : null}
           </dl>
-        </Card>
-      ) : null}
+        ) : null}
+      </section>
       {loaded?.summary && loaded.summary.sections.length > 0 ? <SummaryDocument summary={loaded.summary} /> : null}
-      <p className="pw-lead">{`${(phrases ?? t.chat.phrases).closing} ${t.done.wait}`}</p>
       <p className="pw-meta pw-done__countdown" aria-hidden="true">
         {t.done.reset(left)}
       </p>
@@ -106,7 +136,7 @@ export default function DoneScreen({ sessionId, phrases }: ScreenProps) {
         {t.done.reset(doneAnnouncement(left))}
       </p>
       <div className="pw-actions">
-        <Button variant="primary" size="booth" onClick={() => void resetBooth()}>
+        <Button variant="primary" size="booth" className="fin-finish" icon={<CountdownRing left={left} />} onClick={() => void resetBooth()}>
           {t.done.finish}
         </Button>
       </div>

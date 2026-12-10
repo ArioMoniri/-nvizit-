@@ -8,24 +8,50 @@ import type { StaffCallInfo } from "@/lib/schemas";
 import { Dialog } from "./Dialog";
 
 type Outcome = "sent" | "already" | "sign";
+type Phase = "closed" | "confirm" | "result";
 
 /**
- * "Görevli çağır" on every patient screen. With a patient session it alerts staff
- * (`POST /staff-call`) and then shows the help sign with what happened; `429 rate_limited` means staff
- * were already called. Without a session, or when the call fails, the sign alone asks the patient to wave.
+ * "Görevli çağır" on every patient screen. With a patient session, a bottom sheet asks first
+ * ("Bir görevli çağrılsın mı?") so a stray tap calls nobody; "Evet, çağır" alerts staff
+ * (`POST /staff-call`) and shows the help sign with what happened (`429 rate_limited` = already called).
+ * Then a solid "Görevli geliyor" pill stays until the session moves to another screen (`screen`).
+ * Without a session, or when the call fails, the sign alone asks the patient to wave.
+ * `variant="inline"`: the same flow from a button inside a screen (e.g. readback "Düzeltmek istiyorum").
  */
-export function StaffCall({ sessionId, called }: { sessionId?: string; called?: StaffCallInfo | null }) {
+export function StaffCall({
+  sessionId,
+  called,
+  screen,
+  variant = "header",
+  label,
+  onCalled,
+}: {
+  sessionId?: string;
+  called?: StaffCallInfo | null;
+  /** The current screen: the pill clears once the session moves on. Omitted: the pill stays. */
+  screen?: string;
+  variant?: "header" | "inline";
+  /** Inline button text (defaults to "Görevli çağır"). */
+  label?: string;
+  /** After staff were told (sent or already), e.g. to refresh the session state. */
+  onCalled?: () => void;
+}) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const here = screen ?? "*";
+  const [phase, setPhase] = useState<Phase>("closed");
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>("sign");
-  const isCalled = !!called || outcome !== "sign";
+  // The screen on which staff were (last) told; the pill shows only there.
+  const [calledOn, setCalledOn] = useState<string | null>(called ? here : null);
+  const [seenCall, setSeenCall] = useState(called?.at ?? null);
+  if ((called?.at ?? null) !== seenCall) {
+    setSeenCall(called?.at ?? null);
+    if (called) setCalledOn(here);
+  }
+  const coming = calledOn === here;
 
-  const call = async () => {
-    if (!sessionId) {
-      setOpen(true);
-      return;
-    }
+  const send = async () => {
+    if (!sessionId) return;
     setSending(true);
     let next: Outcome = "sign";
     try {
@@ -37,36 +63,86 @@ export function StaffCall({ sessionId, called }: { sessionId?: string; called?: 
       setSending(false);
     }
     setOutcome((prev) => (next === "sign" && prev !== "sign" ? prev : next));
-    setOpen(true);
+    if (next !== "sign") {
+      setCalledOn(here);
+      onCalled?.();
+    }
+    setPhase("result");
+  };
+
+  const open = () => {
+    if (!sessionId) {
+      setOutcome("sign");
+      setPhase("result");
+    } else if (coming && variant === "header") {
+      // Staff already know: say so, without calling again by itself.
+      setOutcome("already");
+      setPhase("result");
+    } else {
+      setPhase("confirm");
+    }
   };
 
   const body = outcome === "sent" ? t.common.callStaffSent : outcome === "already" ? t.common.callStaffAlready : t.common.callStaffBody;
+  const pill = variant === "header" && coming;
 
   return (
     <>
-      <button
-        type="button"
-        className={`pw-textsize pw-staffcall glass-pill glass-interactive${isCalled ? " pw-staffcall--called" : ""}`}
-        aria-haspopup="dialog"
-        aria-busy={sending || undefined}
-        disabled={sending}
-        onClick={() => void call()}
+      {variant === "inline" ? (
+        <Button variant="secondary" size="lg" aria-haspopup="dialog" loading={sending} onClick={open}>
+          {label ?? t.common.callStaff}
+        </Button>
+      ) : (
+        <button
+          type="button"
+          className={`pw-textsize pw-staffcall fin-staffpill${pill ? " fin-staffpill--coming" : ""}`}
+          aria-haspopup="dialog"
+          aria-busy={sending || undefined}
+          disabled={sending}
+          onClick={open}
+        >
+          {pill ? <span className="fin-staffpill__dot" aria-hidden="true" /> : <Icon name="bell" size={24} />}
+          {pill ? t.finish.staffComing : t.common.callStaff}
+        </button>
+      )}
+      <Dialog
+        open={phase !== "closed"}
+        title={phase === "confirm" ? t.finish.staffConfirmTitle : t.common.callStaffTitle}
+        onClose={() => setPhase("closed")}
+        variant="sheet"
       >
-        <Icon name={isCalled ? "check" : "bell"} size={24} />
-        {isCalled ? t.common.callStaffCalled : t.common.callStaff}
-      </button>
-      <Dialog open={open} title={t.common.callStaffTitle} onClose={() => setOpen(false)}>
-        <p className="pw-lead" role="status">
-          {body}
-        </p>
-        <p className="pw-staffcall__sign" lang="tr" dir="ltr">
-          {tr.staff.helpWanted}
-        </p>
-        <div className="pw-actions">
-          <Button variant="primary" size="lg" onClick={() => setOpen(false)}>
-            {t.common.callStaffBack}
-          </Button>
-        </div>
+        {phase === "confirm" ? (
+          <>
+            <p className="pw-lead">{t.finish.staffConfirmBody}</p>
+            <div className="pw-actions fin-sheet__actions">
+              <Button variant="ghost" size="lg" onClick={() => setPhase("closed")} disabled={sending}>
+                {t.common.cancel}
+              </Button>
+              <Button variant="primary" size="lg" loading={sending} onClick={() => void send()}>
+                {t.finish.staffConfirmYes}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="pw-lead" role="status">
+              {body}
+            </p>
+            <p className="pw-staffcall__sign" lang="tr" dir="ltr">
+              {tr.staff.helpWanted}
+            </p>
+            <div className="pw-actions fin-sheet__actions">
+              {sessionId && outcome === "already" ? (
+                <Button variant="ghost" size="lg" loading={sending} onClick={() => void send()}>
+                  {t.finish.staffAgain}
+                </Button>
+              ) : null}
+              <Button variant="primary" size="lg" onClick={() => setPhase("closed")}>
+                {t.common.callStaffBack}
+              </Button>
+            </div>
+          </>
+        )}
       </Dialog>
     </>
   );

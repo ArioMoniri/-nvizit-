@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
+import { AnswerChecklist } from "@/components/AnswerChecklist";
+import { StaffCall } from "@/components/StaffCall";
 import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
@@ -14,7 +16,9 @@ import type { ScreenProps } from "@/booth/types";
 
 /**
  * P8 (second half) — readback: the patient reads `readback_text_tr` aloud while it is recorded
- * (only with voice_recording consent), then attestations + finger signature, then the signed receipt.
+ * (only with voice_recording consent), checks the answer checklist and says "Evet, doğru" (or
+ * "Düzeltmek istiyorum": the summary is already approved, so a staff member corrects it with them),
+ * then attestations + finger signature, then the signed receipt.
  */
 export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents }: ScreenProps) {
   const { t, lang } = useI18n();
@@ -29,6 +33,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
   const [signed, setSigned] = useState<SignatureResponse | null>(null);
+  // The patient's answer to "Bu bilgiler doğru mu?"; the pad and attestations open on "yes".
+  const [choice, setChoice] = useState<"yes" | "fix" | null>(null);
 
   if (loading && !data) return <Skeleton variant="card" label={t.common.loading} />;
   if (error && !data) return <InlineError title={error} onRetry={() => void reload()} retryLabel={t.common.retry} />;
@@ -49,6 +55,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
 
   const readDone = !aloud || upload.state === "done";
   const allAttested = att.read_aloud && att.content_correct && att.kvkk_ack;
+  const canSign = readDone && choice === "yes";
 
   const sign = async () => {
     const png = signaturePng(signature);
@@ -178,7 +185,52 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         </div>
       ) : null}
 
-      <fieldset className="pw-fieldset" disabled={!readDone}>
+      <section className="fin-answers glass-thick" aria-labelledby="fin-answers-title">
+        <h2 id="fin-answers-title" className="pw-card-title">
+          {t.finish.answersTitle}
+        </h2>
+        <AnswerChecklist summary={data} t={t} labelledBy="fin-answers-title" />
+      </section>
+
+      <div className="fin-confirm" role="group" aria-labelledby="fin-confirm-q">
+        <p id="fin-confirm-q" className="fin-confirm__q">
+          {t.finish.confirmQuestion}
+        </p>
+        <div className="fin-confirm__choices">
+          <Button
+            variant="accent"
+            size="booth"
+            aria-pressed={choice === "yes"}
+            disabled={!readDone}
+            onClick={() => {
+              setChoice("yes");
+              setAtt((a) => ({ ...a, content_correct: true }));
+            }}
+          >
+            {t.finish.confirmYes}
+          </Button>
+          <Button variant="secondary" size="booth" aria-pressed={choice === "fix"} disabled={!readDone} onClick={() => setChoice("fix")}>
+            {t.finish.confirmFix}
+          </Button>
+        </div>
+        <p className="fin-confirm__status" role="status">
+          {choice === "yes" ? t.finish.confirmed : ""}
+        </p>
+        {choice === "fix" ? (
+          <Card padding="lg" className="fin-fix glass-thick">
+            <h2 className="pw-card-title">{t.finish.fixTitle}</h2>
+            <p className="pw-lead">{t.finish.fixBody}</p>
+            <div className="pw-row">
+              <StaffCall sessionId={sessionId} variant="inline" label={t.finish.fixCall} onCalled={() => void refresh()} />
+              <Button variant="ghost" size="lg" onClick={() => setChoice(null)}>
+                {t.finish.fixBack}
+              </Button>
+            </div>
+          </Card>
+        ) : null}
+      </div>
+
+      <fieldset className="pw-fieldset" disabled={!canSign}>
         <legend className="pw-card-title">{t.readback.attestTitle}</legend>
         <div className="pw-stack">
           <Checkbox className="pw-choice glass" checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={aloud ? t.readback.attestReadAloud : t.readback.attestReadTyped} />
@@ -189,17 +241,21 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
 
       <SignaturePad
         label={t.readback.signLabel}
-        hint={t.readback.signHint}
+        hint={t.finish.signHint}
         clearLabel={t.readback.clearSignature}
+        undoLabel={t.finish.undo}
+        disabled={!canSign}
         typedLabel={t.readback.typedSignature}
         drawLabel={t.readback.drawSignature}
         typedHint={t.readback.typedSignatureHint}
         onChange={setSignature}
         height={220}
+        className="fin-sig"
       />
+      <p className="fin-legal">{t.finish.legal}</p>
       {signError ? <InlineError title={signError} onRetry={() => void sign()} retryLabel={t.common.retry} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
-        <Button variant="primary" size="booth" disabled={!readDone || !allAttested || !signature} loading={signing} onClick={() => void sign()}>
+        <Button variant="primary" size="booth" disabled={!canSign || !allAttested || !signature} loading={signing} onClick={() => void sign()}>
           {signing ? t.readback.signing : t.readback.sign}
         </Button>
       </div>

@@ -19,6 +19,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   amount + unit, pain score/frequency/site/quality, past history, fall risk, blood group, height and
   weight, obstetric module. All pending clinical sign-off (`docs/review/pack-wording-2026-12.md`).
 - Research records carry the session language. Pre-visit intake research notes in `docs/research`.
+- Booth finish flow (`finish.css`, i18n group `finish`): readback shows a question/answer checklist
+  (skips read "Atlandı"), asks "Bu bilgiler doğru mu?" and opens attestations and the signature box only
+  after "Evet, doğru"; "Düzeltmek istiyorum" calls a staff member (an approved summary cannot be edited
+  at readback). Signature pad: speed/pressure-varied ink, "Geri al" (undo), "Adınızı kutuya imzalayın",
+  one-line note on what the signature means (wording pending compliance review). Done: "Her şey tamam"
+  with the department, a "Sıradaki adım" block and the 45 s auto-return as a ring inside "Kapat" (still
+  under reduced motion). SuccessMark: self-drawing check with a soft burst (no confetti).
+- "Görevli çağır" asks first in a bottom sheet ("Bir görevli çağrılsın mı?"), then a solid green
+  "Görevli geliyor" pill stays until the session moves to another screen. Same `POST /staff-call`.
+- Follow-up: the existing typed-name signature ("Klavye ile imzala") still needs a compliance decision;
+  no new typed alternative was added.
 
 ### Changed
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
