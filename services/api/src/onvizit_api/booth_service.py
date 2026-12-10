@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import logging
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from onvizit_obs import SafeError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit, consent, eventstore, medlog
@@ -20,6 +21,7 @@ from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (
+    catalogue,
     department_code,
     departments_list,
     eligible_ids,
@@ -42,11 +44,12 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED,
     SIGNATURES,
 )
-from onvizit_api.models import ReadbackText, Recording, SignedDocument
+from onvizit_api.models import ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
 from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
+_BACKGROUND: set[asyncio.Task[Any]] = set()
 
 ENGINE_CARE_ALIAS = "care"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
@@ -308,7 +311,25 @@ class BoothService:
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
+        await self.report_activity(db)
         return await self.render_state(db, loaded, projection.progress_fraction)
+
+    async def report_activity(self, db: AsyncSession) -> None:
+        """Keep the inference GPU controller informed that booth sessions are live (throttled, best effort)."""
+        client = self.s.inference
+        if not client.activity_due():
+            return
+        window = utcnow() - timedelta(minutes=self.s.settings.idle_minutes)
+        active = (
+            await db.execute(
+                select(func.count())
+                .select_from(SessionProjection)
+                .where(SessionProjection.status == "active", SessionProjection.last_event_at >= window)
+            )
+        ).scalar_one()
+        task = asyncio.create_task(client.report_activity(int(active)))
+        _BACKGROUND.add(task)
+        task.add_done_callback(_BACKGROUND.discard)
 
     # ------------------------------------------------------------------ rendering
 
@@ -542,14 +563,16 @@ class BoothService:
         run_id: str | None = None
         skipped: str | None = None
         dept = department_code(loaded.state) or ""
-        catalogue_ids = eligible_ids(loaded.state)
+        specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
+        catalogue_ids = [c["item_id"] for c in specs]
         if not await self.ai_allowed(db, session_id, "extraction"):
             skipped = "no_ai_consent"
+        elif not specs:
+            skipped = "empty_catalogue"
         else:
-            safe_text = anonymise(text, await self.known_identifiers(db, loaded))
-            res = await self.s.inference.extract(
-                session_id, safe_text, dept, [{"item_id": i} for i in catalogue_ids]
-            )
+            idents = await self.known_identifiers(db, loaded)
+            safe_text = anonymise(text, idents)
+            res = await self.s.inference.extract(session_id, safe_text, dept, specs, idents)
             run_id = str(res.run_id)
             if not res.ok:
                 skipped = "lane_unavailable"
@@ -613,14 +636,21 @@ class BoothService:
                 }
             )
         yellow_raw = body.get("yellow_review_candidates") or []
-        yellow = [y for y in yellow_raw if isinstance(y, str) and y in allowed]
+        yellow: list[Any] = []
+        for y in yellow_raw:
+            if isinstance(y, str) and y in allowed:
+                yellow.append(y)
+            elif isinstance(y, dict) and y.get("item_id") in allowed:
+                yellow.append({"item_id": y["item_id"]})
         return facts, yellow, valid
 
     async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
         if not await self.ai_allowed(db, loaded.session_id, "planner"):
             return
-        context = {"department": dept, "eligible": eligible_ids(loaded.state)}
-        res = await self.s.inference.plan(loaded.session_id, dept, context)
+        planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
+        specs = [c for c in catalogue(self.s.registry, dept, []) if c["item_id"] not in planned]
+        context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        res = await self.s.inference.plan(loaded.session_id, dept, specs, planned, context)
         add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
         if not res.ok:
             await self.medlog_lane(db, loaded, res, False, None)
@@ -787,8 +817,19 @@ class BoothService:
         run_id = None
         if await self.ai_allowed(db, loaded.session_id, "summary"):
             idents = await self.known_identifiers(db, loaded)
-            safe = anonymise_obj(base, idents)
-            res = await self.s.inference.summarise(loaded.session_id, safe)
+            facts = [
+                {
+                    "item_id": str(i.get("item_id")),
+                    "label_tr": str(i.get("label_tr") or ""),
+                    "value_tr": str(i.get("value_tr") or ""),
+                }
+                for sec in base.get("sections") or []
+                for i in sec.get("items") or []
+                if i.get("status") == "answered"
+            ]
+            res = await self.s.inference.summarise(
+                loaded.session_id, anonymise_obj(facts, idents), department_code(loaded.state)
+            )
             generated = (res.body or {}).get("readback_text_tr")
             valid = isinstance(generated, str) and bool(generated.strip())
             await self.medlog_lane(

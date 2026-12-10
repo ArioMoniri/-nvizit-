@@ -1,5 +1,10 @@
 import logging
 
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
 from onvizit_obs.redaction import (
     REDACTED,
     PiiLogFilter,
@@ -7,10 +12,6 @@ from onvizit_obs.redaction import (
     redact_text,
     sanitize_attributes,
 )
-from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 
 def test_redact_text_removes_identifiers():

@@ -36,4 +36,5 @@ def test_downgrade_and_upgrade(db_url, raw_dsn, monkeypatch):
     finally:
         get_settings.cache_clear()
     assert {"events", "medlog", "audit_log", "consent_ledger", "pii_vault", "export_grants"} <= asyncio.run(
-        _tables(raw_dsn))
+        _tables(raw_dsn)
+    )

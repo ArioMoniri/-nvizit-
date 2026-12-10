@@ -1,8 +1,9 @@
 import logging
 
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
 from onvizit_obs.redaction import PiiLogFilter
 from onvizit_obs.telemetry import setup_telemetry
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 
 def test_setup_without_endpoint_installs_redaction(monkeypatch):

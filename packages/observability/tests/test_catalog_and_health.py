@@ -2,6 +2,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from prometheus_client import CollectorRegistry, Counter, Histogram
+
 from onvizit_obs.health import health_router
 from onvizit_obs.metrics_catalog import (
     CatalogError,
@@ -10,7 +12,6 @@ from onvizit_obs.metrics_catalog import (
     registered_metric_names,
     uncatalogued_metrics,
 )
-from prometheus_client import CollectorRegistry, Counter, Histogram
 
 FIX = Path(__file__).parent / "fixtures" / "metrics_catalog.yaml"
 

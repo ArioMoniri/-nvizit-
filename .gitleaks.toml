@@ -47,4 +47,6 @@ regexes = [
   '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
   # Python keyword arguments bound to attributes (generic-api-key false positives).
   '''^[a-z_]+=self\._?[a-z_]+$''',
+  # ExternalSecret remoteRef paths in infra/k8s (an OpenBao KV path, never a value).
+  '''^onvizit/k8s/[a-z0-9_-]+$''',
 ]
