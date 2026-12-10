@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     resume_days: int = 7
     idle_minutes: int = 10
+    # Minimum seconds between two staff calls from one booth session (429 rate_limited inside it).
+    staff_call_interval_s: int = 60
     four_eyes_minutes: int = 15
     research_enabled: bool = False
     ethics_approval_ref: str | None = None

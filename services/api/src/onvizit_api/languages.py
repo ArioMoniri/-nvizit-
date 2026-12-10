@@ -199,6 +199,11 @@ PATIENT_ERRORS: dict[str, dict[str, str]] = {
         "ar": "نص الموافقة لا يطابق لغة الجلسة. يُرجى البدء من جديد.",
         "ru": "Текст согласия не совпадает с языком сеанса. Пожалуйста, начните заново.",
     },
+    "not_answered": {
+        "en": "This question has not been answered yet.",
+        "ar": "لم تتم الإجابة عن هذا السؤال بعد.",
+        "ru": "На этот вопрос ещё нет ответа.",
+    },
     "rate_limited": {
         "en": "Please wait a moment and try again.",
         "ar": "يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى.",

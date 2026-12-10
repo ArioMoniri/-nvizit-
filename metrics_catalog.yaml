@@ -280,6 +280,16 @@ metrics:
     help: Finish-early requests.
     labels: []
     emitted_by: [api]
+  - name: onvizit_api_staff_calls_total
+    type: counter
+    help: Patient calls for a staff member (outcome raised or rate_limited).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_answer_corrections_total
+    type: counter
+    help: Confirmed answers corrected mid-interview.
+    labels: []
+    emitted_by: [api]
   - name: onvizit_api_inference_calls_total
     type: counter
     help: Inference lane calls made by api.

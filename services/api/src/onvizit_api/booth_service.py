@@ -40,6 +40,7 @@ from onvizit_api.inference import LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
+    ANSWER_CORRECTIONS,
     ANSWERS,
     CONSENT_DENIED,
     FINISH_EARLY,
@@ -52,6 +53,7 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED,
     SESSIONS_STARTED_TOTAL,
     SIGNATURES,
+    STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
@@ -396,6 +398,7 @@ class BoothService:
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(await consent.current_scopes(db, loaded.session_id)),
+            "staff_call": last_staff_call(loaded),
         }
 
     def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
@@ -848,6 +851,87 @@ class BoothService:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         return await self.finish(db, loaded, *before)
+
+    async def correct_answer(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        value: Any,
+        mode: str,
+        client_ts: str,
+    ) -> dict[str, Any]:
+        """Replace an answer the patient already confirmed, mid-interview, and re-run the engine.
+        Triage re-evaluates; a RED already raised stays latched until staff acknowledge it."""
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        for e in loaded.events:
+            if (
+                e.type == "summary_edited"
+                and e.payload.get("item_id") == item_id
+                and e.payload.get("client_ts") == client_ts
+            ):
+                return await self.render_state(db, loaded)
+        if mode == "voice":
+            await self.require_scope(db, session_id, consent.VOICE)
+        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red"}:
+            raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        if item_id not in answers:
+            raise conflict("not_answered", "Bu soru henüz yanıtlanmadı.")
+        spec = self.item_spec(loaded, item_id)
+        if isinstance(value, dict):
+            stored = await self.typed_edit_value(db, session_id, spec, value)
+        else:
+            raw = (
+                text_to_value(spec, value)
+                if isinstance(value, str) and spec.get("kind") != "free_text"
+                else value
+            )
+            stored = await self._validate_answer(db, session_id, spec, raw, False)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        # The engine's answer-replacing event; RED stays latched (engine invariant).
+        await self.append(
+            db,
+            loaded,
+            "summary_edited",
+            {"item_id": item_id, "value": stored, "via": "correction", "mode": mode, "client_ts": client_ts},
+        )
+        ANSWER_CORRECTIONS.inc()
+        return await self.finish(db, loaded, *before)
+
+    async def call_staff(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
+        """The patient asks for a staff member: a non-RED staff alert on the RED path (session state
+        for the booth takeover, the ops safety view, a metric), rate limited per session."""
+        loaded = await self.load_open(db, session_id)
+        previous = last_staff_call(loaded)
+        now = utcnow()
+        if previous is not None:
+            elapsed = (now - datetime.fromisoformat(previous["at"].replace("Z", "+00:00"))).total_seconds()
+            if elapsed < self.s.settings.staff_call_interval_s:
+                STAFF_CALLS.labels(outcome="rate_limited").inc()
+                raise SafeError(
+                    "rate_limited",
+                    "Lütfen biraz bekleyip yeniden deneyin.",
+                    status_code=429,
+                    retryable=True,
+                )
+        event = await eventstore.append(
+            db, session_id, "staff_called", {"reason": reason, "screen": get(loaded.state, "screen")}
+        )
+        loaded.events.append(event)
+        STAFF_CALLS.labels(outcome="raised").inc()
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub="booth",
+            actor_realm="booth",
+            action="staff.called",
+            target_type="session",
+            target_id=str(session_id),
+            details={"reason": reason, "seq": event.seq, "severity": "staff_call"},
+        )
+        return {"status": "accepted", "called_at": iso(event.at)}
 
     async def _validate_answer(
         self, db: AsyncSession, session_id: uuid.UUID, q: dict[str, Any], value: Any, skipped: bool
@@ -1507,6 +1591,14 @@ def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> 
 
 def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
+
+
+def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
+    """The latest patient call for staff: ``{"at", "reason"}`` (None when never called)."""
+    for e in reversed(loaded.events):
+        if e.type == "staff_called":
+            return {"at": iso(e.at), "reason": e.payload.get("reason")}
+    return None
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:

@@ -226,7 +226,7 @@ async def test_empty_ops_data_is_null_not_invented(client):
         "value_per_minute": [],
     }
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
-    assert safety == {"red_events_today": [], "under_triage": [], "agreement": []}
+    assert safety == {"red_events_today": [], "staff_calls_today": [], "under_triage": [], "agreement": []}
     assert (await client.get(f"/internal/medlog/{uuid.uuid4()}", headers=INTERNAL)).status_code == 404
     assert (await client.get("/internal/ops/voice/evals/hb-c10", headers=INTERNAL)).json() == {}
     assert (await client.get("/internal/ops/voice/build-jobs", headers=INTERNAL)).json() == []

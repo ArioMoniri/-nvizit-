@@ -69,7 +69,8 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
            "clip_url": "string|null" } | null,
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
-  "consents": ["health_data_processing", "voice_recording"]
+  "consents": ["health_data_processing", "voice_recording"],
+  "staff_call": { "at": "ts", "reason": "patient_request" } | null
 }
 ```
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
@@ -150,6 +151,26 @@ free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false }` → `SessionState`
 Idempotent on `(session_id, item_id, client_ts)`.
+
+### `PUT /sessions/{id}/answers/{item_id}`
+`{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
+The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
+`question`, `red`). `value` as for `POST /answers`, or `{ "value": … }` / `{ "text": … }` as for confirmation
+edits. Replaces the answer (engine event `summary_edited`, `via: "correction"`) and re-runs the deterministic
+engine, so eligibility and triage re-evaluate. A correction can raise RED; it never clears it: once RED, the
+session stays on `red` until staff acknowledge (`POST /red/acknowledge`). `409 not_answered` for an item without
+an answer, `409 invalid_screen` elsewhere, `422 invalid_answer` for a bad value. Idempotent on
+`(session_id, item_id, client_ts)`. Metric `onvizit_api_answer_corrections_total`.
+
+### `POST /sessions/{id}/staff-call`
+`{ "reason": "patient_request" }` → `202 { "status": "accepted", "called_at": "ts" }`
+The patient asks for a staff member. Booth cookie required. Raised on the RED path at a lower severity: an
+API-only `staff_called` event (not replayed by the engine; the interview and triage are unchanged),
+`SessionState.staff_call = { "at": "ts", "reason": "patient_request" }` for the booth takeover UI, an entry in
+the ops safety view (`staff_calls_today`, `severity: "staff_call"`, next to `red_events_today`), an
+`admin_audit.v1` record and the metric `onvizit_api_staff_calls_total{outcome="raised|rate_limited"}`. Rate
+limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) seconds, else
+`429 rate_limited` (retryable).
 
 ### `POST /sessions/{id}/answers/{item_id}/interpret`
 `{ "text": "string (≤ 2000)" }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",

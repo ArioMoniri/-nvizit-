@@ -38,7 +38,7 @@ ENGINE_EVENT_TYPES = frozenset(
     }
 )
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.
-API_ONLY_EVENTS = frozenset({"red_acknowledged"})
+API_ONLY_EVENTS = frozenset({"red_acknowledged", "staff_called"})
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
 
 

@@ -481,7 +481,27 @@ async def safety_view(
                 "time_to_staff_alert_ms": int((ack - r.created_at).total_seconds() * 1000) if ack else None,
             }
         )
-    return {"red_events_today": events, "under_triage": [], "agreement": []}
+    # Patient calls for staff ride the same safety view at a lower severity than RED.
+    calls = (
+        await db.execute(
+            select(Event)
+            .where(Event.type == "staff_called", Event.at >= today_start, Event.at < end)
+            .order_by(Event.at)
+        )
+    ).scalars()
+    staff_calls = []
+    for c in calls:
+        proj = await db.get(SessionProjection, c.session_id)
+        staff_calls.append(
+            {
+                "session_id": str(c.session_id),
+                "at": iso(c.at),
+                "department": proj.department if proj else None,
+                "severity": "staff_call",
+                "reason": (c.payload or {}).get("reason"),
+            }
+        )
+    return {"red_events_today": events, "staff_calls_today": staff_calls, "under_triage": [], "agreement": []}
 
 
 def _medlog_outcome(stages: dict[str, MedlogRecord]) -> str:
