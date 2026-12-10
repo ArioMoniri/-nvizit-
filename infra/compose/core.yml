@@ -72,6 +72,8 @@ services:
       KC_OPS_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
+      # Önvizit login theme (realms set loginTheme=onvizit).
+      - ./infra/keycloak/themes/onvizit:/opt/keycloak/themes/onvizit:ro
     ports:
       - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8081}:8080"
     depends_on:

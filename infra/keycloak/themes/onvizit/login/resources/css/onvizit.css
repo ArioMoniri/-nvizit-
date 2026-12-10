@@ -1,0 +1,616 @@
+/*
+ * Önvizit login theme: liquid glass over a soft ambient canvas, in the style of packages/ui
+ * (tokens.css, glass.css). Loaded after keycloak.v2's PatternFly 5 styles and overrides them.
+ * Values are copied, not imported: the theme ships on its own inside the Keycloak container.
+ *
+ * Realms: body[data-realm="staff"] is the booth kiosk (blue/teal, 18 px text, 72 px button);
+ * body[data-realm="ops"] is the ops console (indigo). Anything else gets the staff look at desk size.
+ */
+
+/* Manrope (SIL OFL 1.1, see ../fonts/OFL.txt); latin-ext carries ğ ş İ for Turkish. */
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 500;
+  src: url("../fonts/manrope-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 500;
+  src: url("../fonts/manrope-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 600;
+  src: url("../fonts/manrope-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 600;
+  src: url("../fonts/manrope-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 700;
+  src: url("../fonts/manrope-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 700;
+  src: url("../fonts/manrope-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 800;
+  src: url("../fonts/manrope-latin-ext-800-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 800;
+  src: url("../fonts/manrope-latin-800-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ---------- Tokens (mirrors packages/ui/src/tokens.css + glass.css, light theme) ---------- */
+:root {
+  color-scheme: light;
+  --c-blue: #0062D6;
+  --c-blue-fg: #0058C2;
+  --c-teal: #007A92;
+  --c-indigo: #4B48C9;
+  --c-indigo-fg: #3F3CB0;
+  --c-red: #D11A2A;
+  --c-red-fg: #B5121F;
+  --c-red-bg: #FCE4E6;
+  --c-orange: #B84A00;
+  --c-orange-fg: #A34100;
+  --c-orange-bg: #FDEBDD;
+  --c-green: #1F7A35;
+  --c-green-fg: #1A6E2F;
+  --c-green-bg: #E2F3E6;
+  --c-blue-bg: #E3EEFC;
+  --c-canvas: #F2F2F7;
+  --c-surface: #FFFFFF;
+  --c-surface-2: #F7F7FA;
+  --c-hairline: rgba(60, 60, 67, 0.14);
+  --c-hairline-strong: #8A8A90;
+  --c-text: #1C1C1E;
+  --c-text-2: #48484A;
+  --c-text-3: #636366;
+  --c-ink: #1C1C1E;
+  --c-ink-on: #FFFFFF;
+  --c-focus: #0062D6;
+
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-fill-thick: rgba(255, 255, 255, 0.78);
+  --glass-tint: linear-gradient(160deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 46%, rgba(255, 255, 255, 0.3) 100%);
+  --glass-rim: rgba(255, 255, 255, 0.85);
+  --glass-edge: rgba(17, 17, 26, 0.08);
+  --glass-blur: 28px;
+  --glass-saturate: 180%;
+  --glass-shadow: 0 1px 1px rgba(17, 17, 26, 0.04), 0 10px 36px rgba(17, 17, 26, 0.08);
+
+  --r-card: 32px;
+  --r-control: 16px;
+  --r-pill: 999px;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+
+  /* Module accent: staff/booth = blue + teal wash. */
+  --accent: var(--c-blue);
+  --accent-fg: var(--c-blue-fg);
+  --wash-a: var(--c-blue);
+  --wash-b: var(--c-teal);
+  --orb: radial-gradient(circle at 34% 30%, #BFE6FF 0%, #5AB0FF 26%, var(--c-blue) 58%, var(--c-teal) 100%);
+
+  /* Sizes: desk default, the staff realm bumps them for the kiosk. */
+  --field-h: 56px;
+  --field-text: 17px;
+  --button-h: 56px;
+  --button-text: 17px;
+  --label-text: 15px;
+  --title-size: 32px;
+
+  /* PatternFly 5 hooks. */
+  --pf-v5-global--FontFamily--text: var(--font-sans);
+  --pf-v5-global--FontFamily--heading: var(--font-sans);
+  --pf-v5-global--FontFamily--redhatfont--text: var(--font-sans);
+  --pf-v5-global--FontFamily--redhatfont--heading: var(--font-sans);
+  --pf-v5-global--Color--100: var(--c-text);
+  --pf-v5-global--Color--200: var(--c-text-2);
+  --pf-v5-global--link--Color: var(--accent-fg);
+  --pf-v5-global--link--Color--hover: var(--accent-fg);
+  --pf-v5-global--primary-color--100: var(--accent);
+  --pf-v5-global--BackgroundColor--100: transparent;
+}
+
+body[data-realm="staff"] {
+  --field-h: 64px;
+  --field-text: 18px;
+  --button-h: 72px;
+  --button-text: 20px;
+  --label-text: 16px;
+  --title-size: 36px;
+}
+
+body[data-realm="ops"] {
+  --accent: var(--c-indigo);
+  --accent-fg: var(--c-indigo-fg);
+  --c-focus: var(--c-indigo);
+  --wash-a: var(--c-indigo);
+  --wash-b: var(--c-indigo);
+  --orb: radial-gradient(circle at 34% 30%, #E0DFFF 0%, #8F8CF2 28%, var(--c-indigo) 62%, #2E2B8F 100%);
+}
+
+/* ---------- Page ---------- */
+html.login-pf,
+.login-pf body {
+  height: auto;
+  min-height: 100%;
+}
+
+.login-pf body {
+  margin: 0;
+  color: var(--c-text);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+  background:
+    radial-gradient(60% 50% at 12% 8%, color-mix(in srgb, var(--wash-a) 22%, transparent), transparent 70%),
+    radial-gradient(55% 45% at 92% 18%, color-mix(in srgb, var(--wash-b) 18%, transparent), transparent 70%),
+    radial-gradient(70% 60% at 60% 110%, rgba(255, 214, 190, 0.35), transparent 70%),
+    var(--c-canvas);
+  background-attachment: fixed;
+}
+
+.login-pf .pf-v5-c-login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px 20px;
+  box-sizing: border-box;
+  background: none;
+}
+
+.login-pf .pf-v5-c-login__container {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  padding: 0;
+  margin: 0 auto;
+}
+body[data-realm="staff"] .pf-v5-c-login__container { max-width: 540px; }
+
+/* ---------- Glass card ---------- */
+.login-pf .pf-v5-c-login__main {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  padding: 36px 40px 40px;
+  border-radius: var(--r-card);
+  background: var(--glass-tint), var(--glass-fill-thick);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 rgba(255, 255, 255, 0.06), var(--glass-shadow);
+  color: var(--c-text);
+}
+
+/* Brand mark */
+.login-pf #kc-header.onv-brand {
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  background: none;
+}
+.onv-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 28px;
+}
+.onv-brand__orb {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--orb);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), inset 0 -2px 4px rgba(0, 0, 0, 0.12), 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
+  flex: none;
+}
+.onv-brand__word {
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--c-text);
+}
+
+/* Title */
+.login-pf .pf-v5-c-login__main-header {
+  display: block;
+  padding: 0;
+  margin: 0 0 28px;
+  border: 0;
+  background: none;
+}
+.login-pf .pf-v5-c-login__main-header .pf-v5-c-title,
+.login-pf #kc-page-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: var(--title-size);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--c-text);
+}
+.onv-subtitle {
+  margin: 10px 0 0;
+  font-size: var(--label-text);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--c-text-2);
+}
+.login-pf .pf-v5-c-login__main-header-utilities { display: none; }
+
+.login-pf .pf-v5-c-login__main-body {
+  padding: 0;
+  margin: 0;
+}
+.login-pf .pf-v5-c-login__main-footer {
+  padding: 0;
+  margin: 0;
+}
+.login-pf .pf-v5-c-login__main-footer:empty { display: none; }
+
+/* ---------- Form ---------- */
+.login-pf .pf-v5-c-form {
+  --pf-v5-c-form--GridGap: 20px;
+  gap: 20px;
+}
+.login-pf .pf-v5-c-form__group-label { padding-bottom: 8px; }
+.login-pf .pf-v5-c-form__label,
+.login-pf .pf-v5-c-form__label-text {
+  font-family: var(--font-sans);
+  font-size: var(--label-text);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--c-text);
+}
+.login-pf .pf-v5-c-form__label-required { color: var(--c-red-fg); }
+
+/* Field shell: a plain input's wrapper, or the input group that pairs an input with a button. */
+.login-pf .pf-v5-c-form__group > .pf-v5-c-form-control,
+.login-pf .pf-v5-c-input-group {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: var(--field-h);
+  box-sizing: border-box;
+  border-radius: var(--r-control);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--c-hairline-strong);
+  box-shadow: inset 0 1px 2px rgba(17, 17, 26, 0.05);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.login-pf .pf-v5-c-form__group > .pf-v5-c-form-control:hover,
+.login-pf .pf-v5-c-input-group:hover { border-color: var(--c-text-3); }
+.login-pf .pf-v5-c-form__group > .pf-v5-c-form-control:focus-within,
+.login-pf .pf-v5-c-input-group:focus-within {
+  background: var(--c-surface);
+  border-color: var(--c-focus);
+  box-shadow: 0 0 0 3px var(--c-surface), 0 0 0 6px var(--c-focus);
+}
+.login-pf .pf-v5-c-form__group > .pf-v5-c-form-control.pf-m-error,
+.login-pf .pf-v5-c-input-group:has(.pf-m-error) {
+  border-color: var(--c-red);
+  border-width: 2px;
+}
+
+/* Inner PF controls become transparent: the shell draws the border. */
+.login-pf .pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: transparent;
+  --pf-v5-c-form-control--before--BorderStyle: none;
+  --pf-v5-c-form-control--after--BorderStyle: none;
+  --pf-v5-c-form-control--before--BorderWidth: 0;
+  --pf-v5-c-form-control--after--BorderWidth: 0;
+  --pf-v5-c-form-control--BorderRadius: var(--r-control);
+  background: transparent;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.login-pf .pf-v5-c-form-control::before,
+.login-pf .pf-v5-c-form-control::after { content: none; display: none; border: 0; }
+.login-pf .pf-v5-c-input-group__item,
+.login-pf .pf-v5-c-input-group__item.pf-m-fill { display: flex; align-items: stretch; }
+.login-pf .pf-v5-c-input-group__item.pf-m-fill { flex: 1 1 auto; min-width: 0; }
+
+.login-pf .pf-v5-c-form-control > input {
+  height: 100%;
+  min-height: calc(var(--field-h) - 2px);
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 18px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--field-text);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--c-text);
+  border-radius: var(--r-control);
+}
+.login-pf .pf-v5-c-form-control > input::placeholder { color: var(--c-text-3); }
+.login-pf .pf-v5-c-form-control.pf-m-readonly > input { color: var(--c-text-2); }
+/* Keep autofill legible and on-brand. */
+.login-pf .pf-v5-c-form-control > input:-webkit-autofill {
+  -webkit-text-fill-color: var(--c-text);
+  -webkit-box-shadow: 0 0 0 100px var(--c-blue-bg) inset;
+  caret-color: var(--c-text);
+}
+
+/* Error icon inside the field. */
+.login-pf .pf-v5-c-form-control__utilities {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 14px;
+}
+.login-pf .pf-v5-c-form-control__icon.pf-m-status {
+  color: var(--c-red);
+  font-size: 18px;
+}
+
+/* Show/hide password and restart-login buttons inside the shell. */
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--field-h) - 2px);
+  min-height: calc(var(--field-h) - 2px);
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0 var(--r-control) var(--r-control) 0;
+  background: transparent;
+  color: var(--c-text-2);
+  font-size: 19px;
+}
+.login-pf .pf-v5-c-button.pf-m-control::after { content: none; border: 0; }
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover { color: var(--c-text); }
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: -5px;
+  border-radius: 12px;
+}
+.login-pf .kc-login-tooltip .kc-tooltip-text { display: none; }
+
+/* Inline field errors read as a calm alert under the field. */
+.login-pf .pf-v5-c-form__helper-text { margin-top: 8px; }
+.login-pf .pf-v5-c-helper-text__item.pf-m-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c-red-bg) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-red) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.login-pf .pf-v5-c-helper-text__item.pf-m-error::before {
+  content: "";
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-top: 1px;
+  background: var(--c-red-fg);
+  -webkit-mask: var(--icon-alert) center / contain no-repeat;
+  mask: var(--icon-alert) center / contain no-repeat;
+}
+.login-pf .pf-v5-c-helper-text__item-text,
+.login-pf .kc-feedback-text {
+  font-family: var(--font-sans);
+  font-size: var(--label-text);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.login-pf .pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text { color: var(--c-red-fg); }
+.login-pf .pf-v5-c-helper-text__item a {
+  font-weight: 700;
+  color: var(--accent-fg);
+}
+
+/* ---------- Alerts (message.summary): calm glass, AA text ---------- */
+:root {
+  --icon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Zm0 11.75a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2ZM10 5a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V6a1 1 0 0 0-1-1Z'/%3E%3C/svg%3E");
+  --icon-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Zm0 7.5a1 1 0 0 0-1 1v4a1 1 0 1 0 2 0v-4a1 1 0 0 0-1-1Zm0-4.25a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z'/%3E%3C/svg%3E");
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Zm3.7 5.3a1 1 0 0 0-1.4 0L9 10.1 7.7 8.8a1 1 0 1 0-1.4 1.4l2 2a1 1 0 0 0 1.4 0l4-4a1 1 0 0 0 0-1.4Z'/%3E%3C/svg%3E");
+}
+.login-pf .pf-v5-c-alert {
+  --alert-fg: var(--c-blue-fg);
+  --alert-bg: var(--c-blue-bg);
+  --alert-edge: var(--c-blue);
+  --alert-icon: var(--icon-info);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--alert-edge) 22%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--alert-edge) 22%, transparent);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1)), color-mix(in srgb, var(--alert-bg) 90%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 4px 16px rgba(17, 17, 26, 0.05);
+  color: var(--alert-fg);
+}
+.login-pf .pf-v5-c-alert.pf-m-danger { --alert-fg: var(--c-red-fg); --alert-bg: var(--c-red-bg); --alert-edge: var(--c-red); --alert-icon: var(--icon-alert); }
+.login-pf .pf-v5-c-alert.pf-m-warning { --alert-fg: var(--c-orange-fg); --alert-bg: var(--c-orange-bg); --alert-edge: var(--c-orange); --alert-icon: var(--icon-alert); }
+.login-pf .pf-v5-c-alert.pf-m-success { --alert-fg: var(--c-green-fg); --alert-bg: var(--c-green-bg); --alert-edge: var(--c-green); --alert-icon: var(--icon-check); }
+.login-pf .pf-v5-c-alert__icon {
+  flex: none;
+  margin: 1px 0 0;
+  inline-size: 20px;
+  block-size: 20px;
+  background: currentColor;
+  -webkit-mask: var(--alert-icon) center / contain no-repeat;
+  mask: var(--alert-icon) center / contain no-repeat;
+}
+.login-pf .pf-v5-c-alert__icon > * { display: none; }
+.login-pf .pf-v5-c-alert__title {
+  margin: 0;
+  font-size: var(--label-text);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--alert-fg);
+}
+
+/* ---------- Buttons ---------- */
+.login-pf .pf-v5-c-form__actions {
+  margin: 8px 0 0;
+  padding: 0;
+}
+.login-pf .pf-v5-c-form__group:has(> .pf-v5-c-form__actions) { margin-top: 4px; }
+
+.login-pf .pf-v5-c-button.pf-m-primary,
+.login-pf .pf-v5-c-button.pf-m-secondary,
+.login-pf input.pf-v5-c-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--button-h);
+  margin: 0;
+  padding: 0 28px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-sans);
+  font-size: var(--button-text);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.login-pf .pf-v5-c-button.pf-m-block { width: 100%; }
+.login-pf .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--after--BorderWidth: 0;
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+  border: 1px solid var(--c-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(17, 17, 26, 0.18);
+}
+.login-pf .pf-v5-c-button.pf-m-primary:hover { background: #000; color: var(--c-ink-on); }
+.login-pf .pf-v5-c-button.pf-m-primary:active { transform: scale(0.985); }
+.login-pf .pf-v5-c-button.pf-m-primary:disabled { background: var(--c-text-3); border-color: var(--c-text-3); color: var(--c-ink-on); }
+.login-pf .pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--after--BorderWidth: 0;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--c-text);
+  border: 1px solid var(--c-hairline-strong);
+}
+.login-pf .pf-v5-c-button.pf-m-secondary:hover { background: var(--c-surface); color: var(--c-text); }
+.login-pf .pf-v5-c-button::after { border: 0; }
+.login-pf .pf-v5-c-button:focus-visible,
+.login-pf a:focus-visible,
+.login-pf input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 3px;
+}
+.login-pf a {
+  color: var(--accent-fg);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.login-pf #try-another-way { margin-top: 16px; }
+
+/* Checkboxes (e.g. "sign out other devices") get a touch-sized box. */
+.login-pf .pf-v5-c-check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.login-pf .pf-v5-c-check .pf-v5-c-check { min-height: 0; cursor: pointer; }
+.login-pf .pf-v5-c-check__input {
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0;
+  align-self: center;
+  transform: none;
+  accent-color: var(--c-ink);
+}
+.login-pf .pf-v5-c-check__label {
+  margin: 0;
+  padding: 0;
+  align-self: center;
+  line-height: 1.3;
+  font-size: var(--label-text);
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+/* ---------- Footer ---------- */
+.onv-footer {
+  margin: 24px 0 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--c-text-2);
+}
+body[data-realm="staff"] .onv-footer { font-size: 15px; }
+
+/* ---------- WebAuthn / authenticator lists ---------- */
+.login-pf .pf-v5-c-data-list {
+  --pf-v5-c-data-list--BorderTopColor: transparent;
+  border: 0;
+  background: transparent;
+}
+.login-pf .pf-v5-c-data-list__item {
+  margin-bottom: 10px;
+  border-radius: 18px;
+  border: 1px solid var(--c-hairline);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.login-pf .pf-v5-c-data-list__item::before { display: none; }
+.login-pf .pf-v5-c-icon svg { color: var(--accent); }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 520px) {
+  .login-pf .pf-v5-c-login { padding: 20px 14px; place-items: start center; }
+  .login-pf .pf-v5-c-login__container { margin-top: 4vh; }
+  .login-pf .pf-v5-c-login__main { padding: 28px 22px 28px; border-radius: 28px; }
+  body[data-realm="staff"] { --title-size: 32px; }
+  :root { --title-size: 28px; }
+}
+
+/* ---------- Reduced transparency / more contrast: solid surfaces ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .login-pf .pf-v5-c-login__main { background: var(--c-surface); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .login-pf body { background: var(--c-canvas); }
+  .login-pf .pf-v5-c-login__main {
+    background: var(--c-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--c-hairline-strong);
+    box-shadow: var(--glass-shadow);
+  }
+  .login-pf .pf-v5-c-alert,
+  .login-pf .pf-v5-c-helper-text__item.pf-m-error {
+    background: var(--alert-bg, var(--c-red-bg));
+    box-shadow: none;
+  }
+  .login-pf .pf-v5-c-form__group > .pf-v5-c-form-control,
+  .login-pf .pf-v5-c-input-group { background: var(--c-surface); }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --c-text-2: #1C1C1E;
+    --c-text-3: #3A3A3C;
+    --c-hairline-strong: #3A3A3C;
+  }
+  .login-pf .pf-v5-c-login__main { border: 2px solid var(--c-text); }
+  .login-pf .pf-v5-c-form__group > .pf-v5-c-form-control,
+  .login-pf .pf-v5-c-input-group { border-width: 2px; border-color: var(--c-text); }
+  .login-pf .pf-v5-c-alert,
+  .login-pf .pf-v5-c-helper-text__item.pf-m-error { border: 2px solid currentColor; }
+  .login-pf .pf-v5-c-helper-text__item.pf-m-error { color: var(--c-red-fg); }
+  .login-pf .pf-v5-c-button.pf-m-primary { box-shadow: none; }
+}
+@media (forced-colors: active) {
+  .login-pf .pf-v5-c-login__main,
+  .login-pf .pf-v5-c-form__group > .pf-v5-c-form-control,
+  .login-pf .pf-v5-c-input-group,
+  .login-pf .pf-v5-c-alert { border: 2px solid CanvasText; }
+  .onv-brand__orb { forced-color-adjust: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; }
+}

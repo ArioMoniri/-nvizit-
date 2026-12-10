@@ -276,6 +276,7 @@ compose_up() {
 }
 
 sync_keycloak_origins() {
+  # Also re-applies the staff/ops realm settings (login theme, Turkish UI): realm import runs only once.
   # shellcheck disable=SC1091
   set -a; . "$SRC/.env"; set +a
   docker run --rm --network onvizit_default \
