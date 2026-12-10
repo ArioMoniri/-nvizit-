@@ -12,6 +12,7 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install /src/services/inference
 
 FROM python:3.12-slim
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 onvizit \
  && useradd --system --uid 10001 --gid onvizit --no-create-home --shell /usr/sbin/nologin onvizit \
  && mkdir -p /var/lib/onvizit/clips /app/infra/lambda \

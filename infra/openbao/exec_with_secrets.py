@@ -65,6 +65,8 @@ def main(argv: list[str]) -> None:
             print(f"exec_with_secrets: {env_name} not provisioned", file=sys.stderr)
     for k in ("OPENBAO_TOKEN_FILE", "OPENBAO_KV_ENV", "OPENBAO_TOKEN_ENV"):
         os.environ.pop(k, None)
+    # argv is the container's own fixed command line from the image/compose file, never request input.
+    # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
     os.execvp(argv[1], argv[1:])  # noqa: S606
 
 

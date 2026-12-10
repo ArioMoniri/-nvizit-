@@ -12,6 +12,7 @@ RUN python -m venv /opt/venv \
 
 FROM python:3.12-slim
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8000
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 onvizit \
  && useradd --system --uid 10001 --gid onvizit --no-create-home --shell /usr/sbin/nologin onvizit
 COPY --from=build /opt/venv /opt/venv

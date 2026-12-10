@@ -22,8 +22,9 @@ import os
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET  # noqa: S405  (CI-generated junit files only)
 from pathlib import Path
+
+from defusedxml import ElementTree as ET
 
 PROPS = [f"P{i}" for i in range(1, 16)]
 TOKEN = re.compile(r"(?i)(?:(?<![a-z0-9])|(?<=test))p0?(1[0-5]|[1-9])(?![0-9])")
@@ -41,7 +42,7 @@ def property_status(junit_files: list[Path]) -> dict[str, dict]:
     for f in junit_files:
         if not f.exists():
             continue
-        root = ET.parse(f).getroot()  # noqa: S314
+        root = ET.parse(f).getroot()
         for case in root.iter("testcase"):
             label = f"{case.get('classname', '')} {case.get('name', '')}"
             ids = {f"P{m}" for m in TOKEN.findall(label)}

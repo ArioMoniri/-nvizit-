@@ -112,13 +112,15 @@ jobs:
       contents: write # release asset
     steps:
       - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}" }
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
       - name: write build-info.json
         run: |
           args=()
           for f in artifacts/image-*/digest-*.txt; do args+=(--image "$(cat "$f")"); done
-          python3 scripts/ci/build_info.py --junit artifacts/properties-junit/properties.xml \
+          uvx --with defusedxml python scripts/ci/build_info.py --junit artifacts/properties-junit/properties.xml \
             --out build-info.json "${args[@]}"
           cat build-info.json
       - uses: actions/upload-artifact@v4

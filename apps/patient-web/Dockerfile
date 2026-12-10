@@ -19,7 +19,11 @@ RUN pnpm --filter @onvizit/patient-web build
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
-RUN addgroup -S -g 10001 onvizit && adduser -S -u 10001 -G onvizit onvizit
+# The standalone server needs only node: drop the package managers (and their vulnerable deps) from the runtime image.
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+ && addgroup -S -g 10001 onvizit && adduser -S -u 10001 -G onvizit onvizit
 COPY --from=build --chown=onvizit:onvizit /repo/apps/patient-web/.next/standalone ./
 COPY --from=build --chown=onvizit:onvizit /repo/apps/patient-web/.next/static ./apps/patient-web/.next/static
 COPY --from=build --chown=onvizit:onvizit /repo/apps/patient-web/public ./apps/patient-web/public
