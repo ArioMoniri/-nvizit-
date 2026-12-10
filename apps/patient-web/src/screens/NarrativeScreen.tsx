@@ -13,9 +13,11 @@ import type { ScreenProps } from "@/booth/types";
 export const NARRATIVE_SECONDS = 90;
 
 /** P4 Anlatın — ~90 s open narrative, live transcript (voice) or a text box (typed). */
-export default function NarrativeScreen({ sessionId, act, busy, mode, voiceAllowed, presence }: ScreenProps) {
+export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voiceAllowed, presence }: ScreenProps) {
+  // Raw audio is only useful (and only accepted) when research is on; it is deleted unless the patient joins.
+  const recordIntake = voiceAllowed && booth.features.research_enabled;
   // Record what is spoken only with voice_recording consent.
-  const stt = useStt(sessionId, { record: voiceAllowed });
+  const stt = useStt(sessionId, { record: recordIntake });
   // Audio of each listening segment, uploaded only once the narrative is sent as voice.
   const segments = useRef<Promise<Blob | null>[]>([]);
   const [text, setText] = useState("");
@@ -69,7 +71,7 @@ export default function NarrativeScreen({ sessionId, act, busy, mode, voiceAllow
       // storage unavailable; P6 then shows facts without the transcript
     }
     const usedVoice = mode === "voice" && !!stt.sttRunId.current;
-    if (usedVoice && voiceAllowed) for (const a of segments.current.splice(0)) void uploadIntake(sessionId, a);
+    if (usedVoice && recordIntake) for (const a of segments.current.splice(0)) void uploadIntake(sessionId, a);
     void act((api) =>
       api.narrative(sessionId, { text: value, source: usedVoice ? "voice" : "typed", stt_run_id: usedVoice ? stt.sttRunId.current : null }),
     );

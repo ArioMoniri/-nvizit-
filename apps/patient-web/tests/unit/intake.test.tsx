@@ -10,7 +10,9 @@ import ctx from "../fixtures/context_session.json";
  * recorded from the STT microphone stream and uploaded to /recordings/intake, best effort.
  */
 
-const booth = ctx as BoothContext;
+// Raw intake audio is only kept for research, so recording needs research on as well as voice consent.
+const booth = { ...(ctx as BoothContext), features: { research_enabled: true } };
+const noResearch = { ...booth, features: { research_enabled: false } };
 const sid = booth.session_id ?? "";
 
 async function stateFixture(name: string) {
@@ -127,6 +129,19 @@ async function narrative(voice: boolean) {
 }
 
 describe("intake recording", () => {
+  it("records nothing when research is off, even with voice consent", async () => {
+    const calls = mockApi(await narrative(true));
+    render(<SessionRunner booth={noResearch} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Konuşmaya başla" }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    expect(recorders).toHaveLength(0);
+    sockets[0]!.say("İki gündür göğsümde ağrı var");
+    await userEvent.click(await screen.findByRole("button", { name: "Bitirdim" }));
+    await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/narrative"))).toBe(true));
+    expect(intakePosts(calls)).toHaveLength(0);
+  });
+
   it("narrative by voice: records the mic stream and uploads it once the narrative is sent", async () => {
     const calls = mockApi(await narrative(true));
     render(<SessionRunner booth={booth} sessionId={sid} />);

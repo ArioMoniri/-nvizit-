@@ -4,6 +4,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- The pre-visit summary goes nowhere: no hospital system, no doctor delivery. The booth shows the signed
+  summary to the patient at the end; all "sent to your doctor" copy is gone and consent texts match.
+- Research (with consent): the API stores an anonymised record under a random research id with no link
+  to the visit: transcript and free text with names/ID/protocol number removed, coded answers, summary
+  text, and audio converted to a synthetic voice. Raw intake audio is deleted at the research answer,
+  at session end, on consent withdrawal, or after 24 h. The withdrawal code deletes the record.
+- `POST /research` no longer takes `recording_id`; the read-back recording stays signature evidence only.
+- Packs: triage texts no longer promise delivery (sign-off revision 2 in `content/packs/SIGNOFF.md`).
+
+### Added
+- `POST /sessions/{id}/recordings/intake`: temporary raw intake audio (voice consent, research on).
+- Inference `POST /internal/voice/anonymise` (caller api only): ElevenLabs voice changer,
+  `eleven_multilingual_sts_v2`, one fixed synthetic voice (`ONVIZIT_RESEARCH_VOICE_ID`), noise removed.
+- MEDLOG lane `voice_anonymise`; metrics for intake recordings, research records and voice anonymising.
+
+### Removed
+- FHIR/HIS export, export grants and the `export.fhir` four-eyes action (migration 0003 drops the table).
+- Roles `his_integration` and `ops_break_glass`, the `onvizit-his` client and its secret.
+- Clinician note and FHIR mappers (protocols, clinical-schemas); clinician review metrics and the
+  clinician rates on the ops MEDLOG screen; the unused clinician realm label.
+
+### Fixed
+- Pod bootstrap: a non-healthy status report aborted the deploy (`report()` ended in a bare `[[ ]] &&`).
+
+## Initial build (#17, merged 2026-12-10)
+
 ### Added
 - Monorepo scaffold, shared API/UI/safety contracts, and the no-placeholders CI gate.
 - Protocol engine: pack DSL and compiler, deterministic triage, question frontier with an 800 ms ranker
@@ -27,6 +54,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   with the signed pack hashes; CI now fails on any unsigned value.
 - Extraction evals: 10 negative cases (other person, hypothetical, questions, admin talk); evals run in CI.
 
+### Security
+- The inference HTTP client honours `HTTPS_PROXY`/`NO_PROXY` while keeping the egress allow-list.
+- Container images drop packages with known HIGH/CRITICAL CVEs.
+
 ### Fixed
 - Single-box pod never served the booth: the API refused filesystem storage in staging and crash-looped.
   The prod profile now uses on-box S3; the pod's status check catches this class of failure.
@@ -38,12 +69,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   It is now formatted once and bound under `/var/lib/docker` and `/var/lib/containerd`.
 - Pod bootstrap: Docker Hub pulls go through `mirror.gcr.io` (anonymous rate limit), with retries; the
   failure tag names the service that did not become healthy.
-
-### Security
-- The inference HTTP client honours `HTTPS_PROXY`/`NO_PROXY` while keeping the egress allow-list.
-- Container images drop packages with known HIGH/CRITICAL CVEs.
-
-### Fixed
 - A red-flag question could become unanswerable after finish-early or the time cap (P6/P8).
 - Booth BFF now relays the API booth cookie; clips and TTS go to the inference service.
 - RED takeovers record `red_acknowledged` with the staff identity and the actual RED rule.
