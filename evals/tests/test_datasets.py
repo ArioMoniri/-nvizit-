@@ -95,7 +95,7 @@ def test_multilingual_set_covers_every_language_and_the_invented_value_regressio
 
 
 def test_gold_facts_are_supported_and_traps_are_not():
-    """The answer-support check keeps every gold fact and drops every trap (no LLM involved)."""
+    """The answer-support check keeps every gold fact (no LLM involved)."""
     from onvizit_protocols.answer_support import supports
 
     catalogues = load_catalogues()
@@ -105,7 +105,165 @@ def test_gold_facts_are_supported_and_traps_are_not():
             item = items[fact.item_id]
             value = normalise_value(item, fact.value)[0]
             assert supports(item.terms(), value, fact.quote, case.text) is not None, (case.id, fact.item_id)
+        # Traps: see test_gold_facts_pass_the_lane_polarity_check_and_traps_never_survive.
+
+
+def _polarity_ok(item, value, quote, language):
+    from onvizit_inference.lanes.polarity import polarity_drop_reason
+
+    return item.kind != "yes_no" or polarity_drop_reason(value, quote, language) is None
+
+
+def test_gold_facts_pass_the_lane_polarity_check_and_traps_never_survive():
+    """Gold "no"/"unknown" quote a negation/hedge in the case language; every trap fails the
+    answer-support check or the polarity check, so the lane can never return it."""
+    from onvizit_protocols.answer_support import supports
+
+    catalogues = load_catalogues()
+    for case in load_extraction():
+        items = {i.item_id: i for i in catalogues[case.department]}
+        for fact in case.expected:
+            item = items[fact.item_id]
+            value = normalise_value(item, fact.value)[0]
+            assert _polarity_ok(item, value, fact.quote, case.language), (case.id, fact.item_id)
         for trap in case.traps:
             item = items[trap.item_id]
             value = normalise_value(item, trap.value)[0]
-            assert supports(item.terms(), value, trap.quote, case.text) is None, (case.id, trap.item_id)
+            survives = supports(item.terms(), value, trap.quote, case.text) is not None and _polarity_ok(
+                item, value, trap.quote, case.language
+            )
+            assert not survives, (case.id, trap.item_id)
+
+
+def _gold(case_id):
+    case = next(c for c in load_extraction() if c.id == case_id)
+    return {f.item_id: f.value for f in case.expected}
+
+
+def test_documented_rules_are_applied_to_the_gold_labels():
+    # A specific pain also yields the generic `pain: yes` (genel catalogue), in every language.
+    for case_id in ("ml-01", "ml-02", "ml-04", "ml-05", "ml-06", "ml-08", "ml-10"):
+        assert _gold(case_id).get("pain") == "yes", case_id
+    # main_complaint is the patient's stated reason for the visit.
+    for case_id in ("gen-03", "gen-09", "ml-09"):
+        assert "main_complaint" in _gold(case_id), case_id
+    # "no" needs an explicit negation: quitting or "normal" is not one.
+    assert "smoking" not in _gold("kar-08") and "vision_problem" not in _gold("nor-04")
+    # Questions, hypotheticals and other people's symptoms stay empty.
+    for case_id in ("neg-01", "neg-02", "neg-03", "neg-05", "neg-08", "neg-10"):
+        assert _gold(case_id) == {}, case_id
+
+
+def test_genel_cases_with_a_pain_carry_the_generic_pain_item():
+    pain_words = ("agri", "agriyo", "hurt", "болит", "يؤلم")
+    from onvizit_protocols.answer_support import fold
+
+    for case in load_extraction():
+        if case.department != "genel" or "pain" in {t.item_id for t in case.traps}:
+            continue
+        gold = {f.item_id: f.value for f in case.expected}
+        if any(w in fold(case.text) for w in pain_words) and "main_complaint" in gold:
+            assert gold.get("pain") in {"yes", "no"}, case.id
+
+
+def test_hard_cases_cover_every_language():
+    hard = [c for c in load_extraction() if c.id.startswith("hard-")]
+    assert len(hard) >= 15
+    assert {c.language for c in hard} == {"tr", "en", "ar", "ru"}
+    tags = Counter(t for c in hard for t in c.tags)
+    for tag in ("hypothetical", "third_person", "question", "denial_list", "uncertainty"):
+        assert tags[tag] >= 2, tag
+    assert any(not c.expected for c in hard) and any(c.expected for c in hard)
+
+
+def test_ascii_turkish_cases_have_gold_values_in_proper_orthography():
+    cases = [c for c in load_extraction() if "ascii_turkish" in c.tags]
+    assert len(cases) >= 4
+    catalogues = load_catalogues()
+    turkish_letters = set("çğıöşüÇĞİÖŞÜ")
+    for case in cases:
+        assert case.language == "tr" and not set(case.text) & turkish_letters, case.id
+        kinds = {i.item_id: i.kind for i in catalogues[case.department]}
+        free = [f for f in case.expected if kinds[f.item_id] == "free_text"]
+        assert free, case.id
+        for fact in free:
+            assert set(fact.value) & turkish_letters, (case.id, fact.value)
+
+
+def test_every_gold_change_is_documented():
+    import re
+    from pathlib import Path
+
+    changes = (Path(__file__).resolve().parents[1] / "datasets" / "CHANGES.md").read_text(encoding="utf-8")
+    ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()}
+    listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|rk)-[a-z0-9-]+)`", changes))
+    assert listed and listed <= ids, listed - ids
+    for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04"):
+        assert case_id in listed, case_id
+
+
+NEW_RANKER = {
+    "rk-kar-05",
+    "rk-kar-06",
+    "rk-kar-07",
+    "rk-kar-08",
+    "rk-dah-04",
+    "rk-dah-05",
+    "rk-dah-06",
+    "rk-nor-04",
+    "rk-nor-05",
+    "rk-nor-06",
+    "rk-gog-04",
+    "rk-gog-05",
+    "rk-gog-06",
+    "rk-ort-03",
+    "rk-ort-04",
+    "rk-ort-05",
+    "rk-gen-03",
+    "rk-gen-04",
+}
+
+
+def test_ranker_set_for_the_hypothesis_driven_ranker():
+    cases = load_ranker()
+    ids = {c.id for c in cases}
+    assert len(ids) == len(cases) and NEW_RANKER <= ids
+    assert len({c.department for c in cases if c.id in NEW_RANKER}) >= 5
+    # The eval double finds a case by its eligible list: each list is unique.
+    assert len({c.eligible for c in cases}) == len(cases)
+    for case in cases:
+        assert set(case.acceptable) <= set(case.informative) <= set(case.eligible), case.id
+    # Form-filling is never top-1 in the new cases: lifestyle/history items are not acceptable.
+    lifestyle = {"smoking", "smoking_years", "cigarettes_per_day", "current_medications", "allergies"}
+    for case in cases:
+        if case.id in NEW_RANKER:
+            assert not set(case.acceptable) & lifestyle, case.id
+
+
+def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
+    """Short replies: `rules` cases are read with no model (GPU cold); `model` cases return nothing from
+    the rules, so only the interpret lane's enum classification can read them."""
+    from pathlib import Path
+
+    from onvizit_evals.data import ANSWER_INTENTS, load_answers
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.understand import understand
+
+    reg = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
+    pack = reg.pack("dahiliye")
+    locs = [reg.localized("dahiliye", lang) for lang in ("tr", "en", "ar", "ru")]
+    cases = load_answers()
+    assert len({c.id for c in cases}) == len(cases) >= 40
+    intents = Counter(c.intent for c in cases if c.intent)
+    assert set(intents) == ANSWER_INTENTS and min(intents.values()) >= 2
+    assert sum("ascii" in c.tags for c in cases) >= 10
+    for case in cases:
+        got = understand(item_terms(pack, case.item_id, locs), case.text)
+        if case.layer == "model":
+            assert got.intent is None and not got.candidates, case.id
+        elif case.intent:
+            assert got.intent == case.intent and not got.candidates, case.id
+        else:
+            assert [c.value for c in got.candidates] == list(case.values), case.id
+            assert {c.confidence for c in got.candidates} == {case.confidence}, case.id

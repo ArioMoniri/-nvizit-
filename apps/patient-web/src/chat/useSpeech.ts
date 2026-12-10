@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
+import { applySpeechRate } from "@/lib/speechRate";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -58,6 +59,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
           a.onerror = done;
           if (!current()) return done();
           a.src = url;
+          applySpeechRate(a);
           try {
             const playing = a.play() as Promise<void> | undefined;
             // A play() that resolves after a newer turn started is silenced at once.

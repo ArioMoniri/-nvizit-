@@ -8,6 +8,9 @@
   locates the quote in the text it sent, maps it back to the original text and emits character
   spans. Facts whose quote cannot be found, that touch a redacted identifier, or whose value does
   not fit the item kind are dropped.
+* A yes/no "no" is kept only when its quote holds a negation, an "unknown" only when it holds an
+  uncertainty cue, in the session language (``lanes.polarity``): an item the patient never
+  mentioned is not proposed as "no" or "unknown".
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
   levels are produced exclusively by the rules engine over confirmed answers.
 """
@@ -25,6 +28,7 @@ from pydantic import BaseModel, Field
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.lanes.polarity import polarity_drop_reason
 from onvizit_inference.llm import LlmError, parse_json_object
 from onvizit_inference.pii import ScrubResult, scrub, tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
@@ -224,6 +228,12 @@ def validate_output(
         support = supports(item.terms(), norm[0], str(raw.get("quote")), scrubbed.text)
         if support is None:
             drop("value_unsupported")
+            continue
+        polarity = (
+            polarity_drop_reason(norm[0], str(raw.get("quote")), language) if item.kind == "yes_no" else None
+        )
+        if polarity is not None:
+            drop(polarity)
             continue
         seen.add(item.item_id)
         fact = {

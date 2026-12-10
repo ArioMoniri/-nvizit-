@@ -174,13 +174,34 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 
 ### `POST /sessions/{id}/answers/{item_id}/interpret`
 `{ "text": "string (≤ 2000)" }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
-"value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool } ],
-"needs_confirmation": true, "source": "llm|rules|none" }`
-Maps a free spoken or typed answer to candidate values of the current question; records nothing. The patient
-confirms one and the booth sends it through `POST /answers`, so only confirmed codes reach triage. The model
-lane must quote the patient's words supporting each value and never infers a value the patient did not say;
-unsupported candidates are dropped and a deterministic matcher is the fallback. Red-flag items always have
-`confirm_explicitly: true` (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
+"value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
+"confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
+"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
+"source": "llm|rules|none" }`
+Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
+sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
+1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
+   diacritic folding (Turkish İ/ı; "gunderu", "hayir", "birkac gun once" match), typos at edit distance ≤1
+   for words of ≥4 letters and ≤2 for ≥8, durations/onset in tr/en/ar/ru, colloquial yes/no/unknown, numbers,
+   scale ranges, weight/height, option texts. Onset rule: under one day → `today`; 1–6 days → `few_days`;
+   7–27 days → `weeks`; 28 days or more, months or years → `months`.
+2. Only if that finds nothing, the model lane (`/internal/interpret`), which returns candidates or one intent
+   code (an enum; never text shown or spoken to the patient). Unknown intents and unsupported candidates are
+   dropped.
+3. If the model is unavailable or returns nothing, the older keyword matcher; else no candidates (the booth
+   asks again).
+
+`confidence`: `confident` only when the deterministic reader matched unambiguously (folded option text, a clear
+duration/number/yes-no in a single onset bucket); `needs_check` for typo-corrected matches, ranges ("8-9 arası",
+"1-2 hafta"; a range spanning two onset buckets returns both), bucket boundaries (exactly 7 or 28 days, 24 hours
+or more), anything from the model lane, and every red-flag item. Missing on older servers: treat as
+`needs_check`. `related`: values of other items the same words state ("6 gündür" on `onset` → `onset_unit: gun`,
+`onset_amount: 6`), only for items of the session's pack and only as candidates.
+`intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
+soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
+`off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
+answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
+(an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
 
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
@@ -393,7 +414,10 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     (`value_original`, `original_language`) with a Turkish machine translation (`value_tr`) flagged
     `value_machine_translated`.
   - `POST /internal/interpret` `{ "session_id", "item": item spec, "text" (anonymised), "language", "identifiers" }` →
-    `{ "candidates": [ { "value", "quote", "confirm_explicitly" } ], "run_id" }` or `{ "degraded": true }`.
+    `{ "candidates": [ { "value", "quote", "confirm_explicitly" } ], "run_id" }`, or
+    `{ "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic", "candidates": [], "run_id" }`
+    (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
+    deterministic reader found neither an answer nor an intent.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `POST /internal/voice/anonymise` (caller `api` only; research consent checked by the API) — raw body is the

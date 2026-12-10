@@ -70,10 +70,10 @@ export const InterpretCandidate = z
     quote: z.string().optional(),
     /** Ask an explicit yes/no before using it (always true for red-flag items). */
     confirm_explicitly: z.boolean().optional(),
-    /** Per-candidate confidence (newer api); see `Interpretation.confidence`. */
-    confidence: z.string().optional(),
-    /** Related findings the api noticed (newer api); shown nowhere yet, kept for the contract. */
-    related: z.unknown().optional(),
+    /** confident: read unambiguously by the deterministic reader; needs_check (or anything else): ask. */
+    confidence: z.enum(["confident", "needs_check"]).catch("needs_check").optional(),
+    /** Other items the same words state ("6 gündür" → onset_unit, onset_amount); candidates too. */
+    related: z.array(z.object({ item_id: z.string(), value: z.unknown() })).catch([]).optional(),
   })
   .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
 export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
@@ -89,14 +89,14 @@ export const Interpretation = z.object({
       return r.success ? [r.data] : [];
     })),
   source: z.string().optional(),
+  /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
+  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"]).nullable().catch(null).optional(),
   needs_confirmation: z.boolean().default(true),
   /**
-   * Deterministic understander (newer api): "confident" = a direct answer, taken at once with a receipt;
-   * anything else (or absent) = "needs_check", shown in the one check card.
+   * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
+   * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */
   confidence: z.string().optional(),
-  /** Not an answer but a request about the question (newer api): why_asked, not_understood, repeat, call_staff, stop, off_topic; candidates are then empty. */
-  intent: z.string().nullable().optional(),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
 

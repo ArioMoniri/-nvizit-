@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { applySpeechRate } from "@/lib/speechRate";
 
 /**
  * Plays `queue` in order on `a`, reporting playing state. Unplayable clips are skipped. `current()` is
@@ -15,6 +16,7 @@ function runQueue(a: HTMLAudioElement, queue: string[], setPlaying: (v: boolean)
   a.onended = () => runQueue(a, queue, setPlaying, current);
   a.onerror = () => runQueue(a, queue, setPlaying, current);
   a.src = next;
+  applySpeechRate(a);
   setPlaying(true);
   a.play().then(
     () => {

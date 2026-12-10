@@ -1,7 +1,7 @@
 import type { Dict, Lang } from "@/i18n";
 import { fmtNumber, intlLocale } from "@/i18n/format";
 import type { InterpretCandidate, Question } from "@/lib/schemas";
-import { matchSpoken, norm, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
+import { fold as foldText, matchSpoken, metaIntent, norm, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
 import type { Candidate } from "./model";
 import { daysAgo, heightCm, readDate, readDuration, wordNumber, type Duration } from "./spoken";
 
@@ -141,13 +141,8 @@ export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | nu
   return hit === "yes" || hit === "no" ? hit : null;
 }
 
-/** Lower case, punctuation off and Turkish letters folded ("Başım" → "basim"), for exact matches only. */
-export function fold(text: string, lang: Lang): string {
-  return norm(text, lang)
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ı/g, "i");
-}
+/** Lower case, punctuation off and Turkish letters folded ("Başım" → "basim"); shared with voiceMatch (#31). */
+export const fold = (text: string, lang: Lang): string => foldText(text, lang);
 
 /**
  * A direct answer the booth can take at once (no read-back): an option or example label said exactly
@@ -195,5 +190,6 @@ export function intentOf(text: string, t: Dict, lang: Lang, api?: string | null)
     const words = t.booth2.guide.intents[k as keyof typeof INTENTS];
     if (words.some((w) => fold(w, lang) === said)) return v;
   }
-  return null;
+  // The shared reader's meta phrases (mirrors the server's deterministic reader), short replies only.
+  return metaIntent(text, lang);
 }

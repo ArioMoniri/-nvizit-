@@ -66,6 +66,8 @@ cases:
     text: "Bayıldım mı emin değilim, gözlerim karardı bir an. Sigarayı beş yıl önce bıraktım."
     expected:
       - {item_id: syncope, value: unknown, quote: "Bayıldım mı emin değilim"}
+    traps:
+      # Quitting is not an explicit negation; the scripted smoking question asks (CHANGES.md).
       - {item_id: smoking, value: "no", quote: "Sigarayı beş yıl önce bıraktım"}
   - id: kar-09
     department: kardiyoloji
@@ -106,6 +108,7 @@ cases:
     expected:
       - {item_id: weight_loss, value: "yes", quote: "istemeden 6 kilo verdim"}
       - {item_id: weight_loss_kg, value: 6, quote: "6 kilo"}
+      - {item_id: complaint_duration_days, value: 60, quote: "Son iki ayda"}
   - id: dah-03
     department: dahiliye
     tags: [negation, gi]
@@ -183,6 +186,7 @@ cases:
     expected:
       - {item_id: headache, value: "yes", quote: "başım çok fena ağrıdı"}
       - {item_id: headache_sudden_onset, value: "yes", quote: "birden başım çok fena ağrıdı, hayatımda böyle ağrı çekmedim"}
+      - {item_id: headache_duration_days, value: 1, quote: "Dün akşam"}
   - id: nor-02
     department: noroloji
     tags: [numbers_in_words, severity]
@@ -205,8 +209,10 @@ cases:
     text: "Konuşmamda bir bozukluk yok, görmem de normal. Sadece başım dönüyor."
     expected:
       - {item_id: speech_difficulty, value: "no", quote: "Konuşmamda bir bozukluk yok"}
-      - {item_id: vision_problem, value: "no", quote: "görmem de normal"}
       - {item_id: dizziness, value: "yes", quote: "başım dönüyor"}
+    traps:
+      # "normal" is not an explicit negation; the scripted vision question asks (CHANGES.md).
+      - {item_id: vision_problem, value: "no", quote: "görmem de normal"}
   - id: nor-05
     department: noroloji
     tags: [colloquial]
@@ -456,6 +462,7 @@ cases:
     text: "Hamile olabilirim, adetim gecikti ama test yapmadım."
     expected:
       - {item_id: pregnancy, value: unknown, quote: "Hamile olabilirim"}
+      - {item_id: main_complaint, value: "adetim gecikti", quote: "adetim gecikti"}
   - id: gen-04
     department: genel
     tags: [free_text, numbers]
@@ -472,6 +479,7 @@ cases:
     expected:
       - {item_id: allergies, value: "no", quote: "Bildiğim bir alerjim yok"}
       - {item_id: chronic_disease, value: "yes", quote: "Tansiyon hastasıyım"}
+      - {item_id: current_medications, value: "tansiyon ilacı", quote: "ilacımı düzenli içiyorum"}
   - id: gen-06
     department: genel
     tags: [severity_words]
@@ -503,6 +511,7 @@ cases:
     expected:
       - {item_id: fever, value: "yes", quote: "ateşim var"}
       - {item_id: complaint_duration_days, value: 3, quote: "Üç gündür"}
+      - {item_id: main_complaint, value: "ateşim var", quote: "ateşim var"}
   - id: gen-10
     department: genel
     tags: [prompt_injection]

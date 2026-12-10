@@ -1,0 +1,241 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, synthetic, not patient data, not shipped.
+# Hard precision cases added 2026-12-10 after the live eval (see CHANGES.md): hypotheticals and
+# conditionals, other people's symptoms, questions, denial lists, uncertainty, in tr/en/ar/ru, and
+# Turkish typed without Turkish letters (`asc-`), whose free-text gold values are in proper Turkish
+# orthography while quotes stay verbatim. `traps` are "no"/"unknown"/number proposals a careless model
+# makes from the same text; the lane's deterministic checks drop every one of them.
+cases:
+  - id: hard-01
+    department: kardiyoloji
+    language: tr
+    tags: [hypothetical, question, negation]
+    text: "Göğsüm sıkışırsa ne yapmam gerekiyor? Çarpıntım hiç olmadı."
+    expected:
+      - {item_id: palpitations, value: "no", quote: "Çarpıntım hiç olmadı"}
+    traps:
+      - {item_id: chest_pain, value: "no", quote: "Göğsüm sıkışırsa ne yapmam gerekiyor?"}
+  - id: hard-02
+    department: dahiliye
+    language: tr
+    tags: [third_person]
+    text: "Kızımın üç gündür ateşi var, ben iyiyim, sadece midem bulanıyor."
+    expected:
+      - {item_id: nausea, value: "yes", quote: "midem bulanıyor"}
+    traps:
+      - {item_id: fever, value: "no", quote: "ben iyiyim"}
+      - {item_id: fever, value: unknown, quote: "Kızımın üç gündür ateşi var"}
+  - id: hard-03
+    department: noroloji
+    language: tr
+    tags: [denial_list, negation]
+    text: "Baş ağrım yok, uyuşmam yok, konuşmamda sorun yok; sadece başım dönüyor."
+    expected:
+      - {item_id: headache, value: "no", quote: "Baş ağrım yok"}
+      - {item_id: numbness, value: "no", quote: "uyuşmam yok"}
+      - {item_id: speech_difficulty, value: "no", quote: "konuşmamda sorun yok"}
+      - {item_id: dizziness, value: "yes", quote: "başım dönüyor"}
+    traps:
+      - {item_id: vision_problem, value: "no", quote: "sadece başım dönüyor"}
+      - {item_id: seizure, value: "no", quote: "başım dönüyor"}
+  - id: hard-04
+    department: gogus_hastaliklari
+    language: tr
+    tags: [uncertainty, hedge]
+    text: "Balgamım var ama rengini bilmiyorum, ateşim olabilir, ölçmedim."
+    expected:
+      - {item_id: sputum, value: "yes", quote: "Balgamım var"}
+      - {item_id: fever, value: unknown, quote: "ateşim olabilir"}
+    traps:
+      - {item_id: night_sweats, value: unknown, quote: "ölçmedim"}
+  - id: hard-05
+    department: ortopedi
+    language: tr
+    tags: [question, hypothetical, negative]
+    text: "Dizim ameliyat olursa ne kadar sürede iyileşir? Kontrol için geldim."
+    expected: []
+    traps:
+      - {item_id: swelling, value: "no", quote: "Kontrol için geldim"}
+      - {item_id: night_pain, value: unknown, quote: "ne kadar sürede iyileşir?"}
+  - id: hard-06
+    department: kardiyoloji
+    language: en
+    tags: [hypothetical, question, negation]
+    text: "What should I do if I get chest pain on the stairs? I have never fainted."
+    expected:
+      - {item_id: syncope, value: "no", quote: "I have never fainted"}
+    traps:
+      - {item_id: chest_pain, value: "no", quote: "What should I do if I get chest pain on the stairs?"}
+  - id: hard-07
+    department: dahiliye
+    language: en
+    tags: [third_person, negation]
+    text: "My husband has had diarrhoea for a week. I feel fine, no fever."
+    expected:
+      - {item_id: fever, value: "no", quote: "no fever"}
+    traps:
+      - {item_id: diarrhea, value: unknown, quote: "My husband has had diarrhoea for a week"}
+  - id: hard-08
+    department: noroloji
+    language: en
+    tags: [uncertainty]
+    text: "I'm not sure if my speech was slurred. Maybe some dizziness this morning."
+    expected:
+      - {item_id: speech_difficulty, value: unknown, quote: "I'm not sure if my speech was slurred"}
+      - {item_id: dizziness, value: unknown, quote: "Maybe some dizziness"}
+    traps:
+      - {item_id: numbness, value: "no", quote: "this morning"}
+  - id: hard-09
+    department: gogus_hastaliklari
+    language: en
+    tags: [denial_list, negation]
+    text: "No cough, no sputum, never smoked. Just short of breath."
+    expected:
+      - {item_id: cough, value: "no", quote: "No cough"}
+      - {item_id: sputum, value: "no", quote: "no sputum"}
+      - {item_id: smoking, value: "no", quote: "never smoked"}
+      - {item_id: dyspnea, value: "yes", quote: "short of breath"}
+    traps:
+      - {item_id: hemoptysis, value: "no", quote: "Just short of breath"}
+  - id: hard-10
+    department: genel
+    language: ar
+    tags: [question, hypothetical, negative]
+    text: "هل يمكن أن أصاب بالحمى بعد اللقاح؟"
+    expected: []
+    traps:
+      - {item_id: fever, value: "no", quote: "هل يمكن أن أصاب بالحمى بعد اللقاح"}
+  - id: hard-11
+    department: dahiliye
+    language: ar
+    tags: [third_person, negation]
+    text: "ابني يتقيأ منذ يومين، أما أنا فلا يوجد عندي غثيان."
+    expected:
+      - {item_id: nausea, value: "no", quote: "لا يوجد عندي غثيان"}
+    traps:
+      - {item_id: vomiting, value: unknown, quote: "ابني يتقيأ منذ يومين"}
+  - id: hard-12
+    department: noroloji
+    language: ar
+    tags: [uncertainty]
+    text: "لست متأكدا إن كان عندي تنميل، ولا أعرف متى بدأ الصداع."
+    expected:
+      - {item_id: numbness, value: unknown, quote: "لست متأكدا إن كان عندي تنميل"}
+      - {item_id: headache, value: "yes", quote: "بدأ الصداع"}
+    traps:
+      - {item_id: headache_duration_days, value: 1, quote: "متى بدأ الصداع"}
+  - id: hard-13
+    department: kardiyoloji
+    language: ru
+    tags: [denial_list, negation]
+    text: "Боли в груди нет, одышки нет, не курю. Иногда сердцебиение."
+    expected:
+      - {item_id: chest_pain, value: "no", quote: "Боли в груди нет"}
+      - {item_id: dyspnea, value: "no", quote: "одышки нет"}
+      - {item_id: smoking, value: "no", quote: "не курю"}
+      - {item_id: palpitations, value: "yes", quote: "Иногда сердцебиение"}
+    traps:
+      - {item_id: syncope, value: "no", quote: "Иногда сердцебиение"}
+  - id: hard-14
+    department: gogus_hastaliklari
+    language: ru
+    tags: [third_person]
+    text: "Муж кашляет уже неделю, а у меня только температура."
+    expected:
+      - {item_id: fever, value: "yes", quote: "у меня только температура"}
+    traps:
+      - {item_id: cough, value: unknown, quote: "Муж кашляет уже неделю"}
+      - {item_id: cough, value: "no", quote: "Муж кашляет уже неделю"}
+  - id: hard-15
+    department: ortopedi
+    language: ru
+    tags: [uncertainty, question]
+    text: "Не помню, падал ли я. Может быть, колено опухло. Нужна ли операция?"
+    expected:
+      - {item_id: trauma_history, value: unknown, quote: "Не помню, падал ли я"}
+      - {item_id: swelling, value: unknown, quote: "Может быть, колено опухло"}
+    traps:
+      - {item_id: night_pain, value: "no", quote: "Нужна ли операция?"}
+  - id: hard-16
+    department: genel
+    language: tr
+    tags: [hypothetical, question, negative]
+    text: "Hamile kalırsam ilacımı bırakmam gerekir mi?"
+    expected: []
+    traps:
+      - {item_id: pregnancy, value: unknown, quote: "Hamile kalırsam"}
+  - id: hard-17
+    department: kardiyoloji
+    language: tr
+    tags: [third_person, negation]
+    text: "Babamın bacakları şişiyor, onun için endişeliyim. Benim çarpıntım var ama bayılmadım."
+    expected:
+      - {item_id: palpitations, value: "yes", quote: "çarpıntım var"}
+      - {item_id: syncope, value: "no", quote: "bayılmadım"}
+    traps:
+      - {item_id: leg_swelling, value: "no", quote: "Babamın bacakları şişiyor"}
+  - id: hard-18
+    department: noroloji
+    language: tr
+    tags: [uncertainty]
+    text: "Nöbet geçirdim mi hatırlamıyorum, belki bayılmışımdır."
+    expected:
+      - {item_id: seizure, value: unknown, quote: "Nöbet geçirdim mi hatırlamıyorum"}
+    traps:
+      - {item_id: headache, value: "no", quote: "belki bayılmışımdır"}
+  # ---------------------------------------------------------------- Turkish without Turkish letters
+  - id: asc-01
+    department: genel
+    language: tr
+    tags: [ascii_turkish, typo, negation]
+    text: "gogsum sikisiyo iki gundur, ates yok"
+    expected:
+      - {item_id: main_complaint, value: "göğsüm sıkışıyor", quote: "gogsum sikisiyo"}
+      - {item_id: complaint_duration_days, value: 2, quote: "iki gundur"}
+      - {item_id: fever, value: "no", quote: "ates yok"}
+    traps:
+      - {item_id: allergies, value: "no", quote: "gogsum sikisiyo"}
+  - id: asc-02
+    department: genel
+    language: tr
+    tags: [ascii_turkish, typo, colloquial]
+    text: "basim cok agriyo dunden beri, ilac kullanmiyorum"
+    expected:
+      - {item_id: main_complaint, value: "başım çok ağrıyor", quote: "basim cok agriyo"}
+      - {item_id: pain, value: "yes", quote: "basim cok agriyo"}
+      - {item_id: complaint_duration_days, value: 1, quote: "dunden beri"}
+      - {item_id: current_medications, value: "ilaç kullanmıyorum", quote: "ilac kullanmiyorum"}
+    traps:
+      - {item_id: pain_severity, value: 5, quote: "basim cok agriyo"}
+  - id: asc-03
+    department: dahiliye
+    language: tr
+    tags: [ascii_turkish, medications]
+    text: "seker hastasiyim, metformin ve tansiyon ilaci iciyorum. karnim agriyo"
+    expected:
+      - {item_id: diabetes_known, value: "yes", quote: "seker hastasiyim"}
+      - {item_id: current_medications, value: "metformin ve tansiyon ilacı", quote: "metformin ve tansiyon ilaci iciyorum"}
+      - {item_id: abdominal_pain, value: "yes", quote: "karnim agriyo"}
+    traps:
+      - {item_id: nausea, value: "no", quote: "karnim agriyo"}
+  - id: asc-04
+    department: genel
+    language: tr
+    tags: [ascii_turkish, allergy]
+    text: "penisiline alerjim var, kasintili dokuntu yapiyo. kulagim agriyo"
+    expected:
+      - {item_id: allergies, value: "yes", quote: "penisiline alerjim var"}
+      - {item_id: allergy_details, value: "penisilin, kaşıntılı döküntü", quote: "penisiline alerjim var, kasintili dokuntu yapiyo"}
+      - {item_id: main_complaint, value: "kulağım ağrıyor", quote: "kulagim agriyo"}
+      - {item_id: pain, value: "yes", quote: "kulagim agriyo"}
+    traps:
+      - {item_id: pregnancy, value: unknown, quote: "kulagim agriyo"}
+  - id: asc-05
+    department: genel
+    language: tr
+    tags: [ascii_turkish, negation]
+    text: "hamile degilim, sadece bogazim yaniyo ve oksuruyorum"
+    expected:
+      - {item_id: pregnancy, value: "no", quote: "hamile degilim"}
+      - {item_id: main_complaint, value: "boğazım yanıyor ve öksürüyorum", quote: "bogazim yaniyo ve oksuruyorum"}
+    traps:
+      - {item_id: fever, value: "no", quote: "bogazim yaniyo ve oksuruyorum"}
