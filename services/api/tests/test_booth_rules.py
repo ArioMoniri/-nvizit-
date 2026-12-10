@@ -106,6 +106,12 @@ async def test_anonymiser_applied_before_extraction(client, staff_headers, infer
     for leak in ("Ayşe", "Yılmaz", "P-778899", "0532", "1980"):
         assert leak not in body["text"]
     assert "Göğsüm ağrıyor" in body["text"]
+    # identifiers travel transiently for the inference-side scrub; consent flag on every lane call
+    assert body["identifiers"] == ["Ayşe", "Yılmaz", "P-778899"]
+    assert body["catalogue"] and all("item_id" in c for c in body["catalogue"])
+    assert all(b["ai_processing_cross_border"] is True for _, b in inference.calls)
+    assert all(h["x-onvizit-actor-role"] == "api" for h in inference.headers)
+    assert inference.activity, "session activity is reported to the GPU controller"
     assert state["screen"] == "question"
     r = await client.get("/internal/ops/medlog?lane=extraction", headers=INTERNAL)
     stats = r.json()["data"][0]

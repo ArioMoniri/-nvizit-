@@ -209,33 +209,7 @@ class BoothService:
     async def medlog_judge(
         self, db: AsyncSession, loaded: Loaded, run_id: uuid.UUID, lane: str, stage: str, output_ref: str
     ) -> None:
-        stages = (await medlog.runs_for_session(db, loaded.session_id)).get(run_id, set())
-        if "validated" not in stages or {"contradicted", "partial"} & stages:
-            return
-        first = await self._first_stage(db, run_id)
-        await medlog.write(
-            db,
-            MedlogEntry(
-                run_id=run_id,
-                lane=lane,
-                stage=stage,
-                model_id=first["model_id"],
-                model_version=first["model_version"],
-                input_ref=first["input_ref"],
-                output_ref=output_ref,
-                session_id=loaded.session_id,
-            ),
-        )
-
-    async def _first_stage(self, db: AsyncSession, run_id: uuid.UUID) -> dict[str, str]:
-        from onvizit_api.models import MedlogRecord
-
-        row = (
-            await db.execute(
-                select(MedlogRecord).where(MedlogRecord.run_id == run_id).order_by(MedlogRecord.id).limit(1)
-            )
-        ).scalar_one()
-        return {"model_id": row.model_id, "model_version": row.model_version, "input_ref": row.input_ref}
+        await medlog.judge(db, run_id, lane, stage, output_ref, loaded.session_id)
 
     async def medlog_triage(self, db: AsyncSession, loaded: Loaded, before: dict[str, Any]) -> None:
         after = triage_of(loaded.state)
@@ -1021,28 +995,20 @@ class BoothService:
     async def link_outcomes(self, db: AsyncSession, loaded: Loaded, outcome_ref: str) -> None:
         for run_id, stages in (await medlog.runs_for_session(db, loaded.session_id)).items():
             if "validated" in stages and "outcome_linked" not in stages:
-                first = await self._first_stage(db, run_id)
-                lane = await self._lane_of(db, run_id)
+                first = await medlog.first_record(db, run_id)
                 await medlog.write(
                     db,
                     MedlogEntry(
                         run_id=run_id,
-                        lane=lane,
+                        lane=first.lane,
                         stage="outcome_linked",
-                        model_id=first["model_id"],
-                        model_version=first["model_version"],
-                        input_ref=first["input_ref"],
+                        model_id=first.model_id,
+                        model_version=first.model_version,
+                        input_ref=first.input_ref,
                         output_ref=outcome_ref,
                         session_id=loaded.session_id,
                     ),
                 )
-
-    async def _lane_of(self, db: AsyncSession, run_id: uuid.UUID) -> str:
-        from onvizit_api.models import MedlogRecord
-
-        return (
-            await db.execute(select(MedlogRecord.lane).where(MedlogRecord.run_id == run_id).limit(1))
-        ).scalar_one()
 
     async def research(
         self,

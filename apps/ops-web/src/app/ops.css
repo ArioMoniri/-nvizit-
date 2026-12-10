@@ -74,7 +74,7 @@ body {
 .ops-table caption { text-align: left; font: var(--t-meta); color: var(--c-text-2); padding-bottom: 8px; }
 .ops-table th, .ops-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--c-hairline); vertical-align: middle; }
 .ops-table thead th { font: var(--t-meta); color: var(--c-text-2); }
-.ops-table td.num, .ops-table th.num { text-align: right; }
+.ops-table td.num, .ops-table th.num { text-align: right; white-space: nowrap; }
 .ops-table code { font-size: 13px; }
 
 

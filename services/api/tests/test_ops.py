@@ -206,6 +206,81 @@ async def test_post_medlog_from_inference(client):
     assert detail[0]["lane"] == "stt" and len(detail[0]["hash"]) == 64
 
 
+async def test_stage_less_medlog_record_from_inference_writer(client):
+    """services/inference MedlogWriter posts one record per call with Bearer auth and an outcome."""
+    run = str(uuid.uuid4())
+    record = {
+        "run_id": run,
+        "lane": "planner",
+        "model_id": "qwen",
+        "model_version": "q1+prompt:p1",
+        "input_ref": "sha256:in",
+        "output_ref": "sha256:out",
+        "schema_valid": True,
+        "latency_ms": 40,
+        "outcome": "ok",
+        "session_id": None,
+    }
+    bearer = {"Authorization": f"Bearer {INTERNAL['X-Internal-Token']}"}
+    assert (
+        await client.post("/internal/medlog", json=record, headers={"Authorization": "Bearer x"})
+    ).status_code == 401
+    r = await client.post("/internal/medlog", json=record, headers=bearer)
+    assert r.status_code == 201 and r.json()["stages"] == ["requested", "responded", "validated"]
+    assert (await client.post("/internal/medlog", json=record, headers=bearer)).json()["created"] is False
+    failed = {**record, "run_id": str(uuid.uuid4()), "outcome": "timeout", "schema_valid": True}
+    assert (await client.post("/internal/medlog", json=failed, headers=bearer)).json()["stages"] == [
+        "requested"
+    ]
+    no_outcome = {k: v for k, v in record.items() if k != "outcome"}
+    assert (await client.post("/internal/medlog", json=no_outcome, headers=bearer)).status_code == 422
+    detail = (await client.get(f"/internal/ops/medlog?run_id={run}", headers=INTERNAL)).json()["data"]
+    assert [d["stage"] for d in detail] == ["requested", "responded", "validated"]
+
+
+async def test_judgement_waits_for_remote_validated_stage(client, app):
+    from onvizit_api import medlog
+
+    sm = app.state.services.sessionmaker
+
+    run = uuid.uuid4()
+    async with sm() as db, db.begin():
+        assert await medlog.judge(db, run, "planner", "partial", "accepted:1/2", None) == "pending"
+        assert await medlog.judge(db, run, "planner", "partial", "accepted:1/2", None) == "pending"
+        assert await medlog.apply_pending(db, uuid.uuid4()) is False
+    record = {
+        "run_id": str(run),
+        "lane": "planner",
+        "model_id": "qwen",
+        "model_version": "q1",
+        "input_ref": "sha256:in",
+        "output_ref": "sha256:out",
+        "schema_valid": True,
+        "latency_ms": 40,
+        "outcome": "ok",
+    }
+    assert (await client.post("/internal/medlog", json=record, headers=INTERNAL)).status_code == 201
+    detail = (await client.get(f"/internal/ops/medlog?run_id={run}", headers=INTERNAL)).json()["data"]
+    assert [d["stage"] for d in detail][-1] == "partial"
+    async with sm() as db, db.begin():
+        assert await medlog.judge(db, run, "planner", "contradicted", "x", None) == "skipped"
+        failed = uuid.uuid4()
+        await medlog.write(
+            db,
+            medlog.MedlogEntry(
+                run_id=failed,
+                lane="ranker",
+                stage="requested",
+                model_id="m",
+                model_version="v",
+                input_ref="sha256:i",
+            ),
+        )
+        assert await medlog.judge(db, failed, "ranker", "contradicted", "x", None) == "skipped"
+        with pytest.raises(ValueError):
+            await medlog.judge(db, failed, "ranker", "validated", "x", None)
+
+
 async def test_health_endpoints(client):
     assert (await client.get("/healthz")).json() == {"status": "ok"}
     assert (await client.get("/readyz")).status_code == 200

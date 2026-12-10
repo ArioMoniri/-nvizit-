@@ -1,9 +1,12 @@
 import "server-only";
 
-function required(name: string): string {
-  const v = process.env[name]?.trim();
-  if (!v) throw new Error(`missing environment variable ${name}`);
-  return v;
+/** First non-empty of the given names; the second name is the one infra/compose/apps.yml sets. */
+function required(...names: string[]): string {
+  for (const name of names) {
+    const v = process.env[name]?.trim();
+    if (v) return v;
+  }
+  throw new Error(`missing environment variable ${names.join(" or ")}`);
 }
 
 const list = (name: string, fallback: string) =>
@@ -13,17 +16,21 @@ const list = (name: string, fallback: string) =>
     .filter(Boolean);
 
 export const env = {
-  publicOrigin: () => required("OPS_PUBLIC_ORIGIN").replace(/\/$/, ""),
-  issuer: () => required("OPS_OIDC_ISSUER"),
-  clientId: () => required("OPS_OIDC_CLIENT_ID"),
-  clientSecret: () => required("OPS_OIDC_CLIENT_SECRET"),
+  publicOrigin: () => required("OPS_PUBLIC_ORIGIN", "PUBLIC_ORIGIN").replace(/\/$/, ""),
+  issuer: () => required("OPS_OIDC_ISSUER", "OPS_ISSUER"),
+  clientId: () => required("OPS_OIDC_CLIENT_ID", "OPS_CLIENT_ID"),
+  clientSecret: () => required("OPS_OIDC_CLIENT_SECRET", "OPS_CLIENT_SECRET"),
   acrValues: () => process.env.OPS_OIDC_ACR_VALUES?.trim() || undefined,
   sessionSecret: () => {
-    const s = required("OPS_SESSION_SECRET");
+    const s = required("OPS_SESSION_SECRET", "SESSION_SECRET");
     if (s.length < 32) throw new Error("OPS_SESSION_SECRET must be at least 32 characters");
     return s;
   },
-  metricsUrl: () => required("OPS_METRICS_URL").replace(/\/$/, ""),
+  /** services/metrics base URL; a trailing /ops/v1 (as METRICS_BASE_URL carries it) is accepted. */
+  metricsUrl: () =>
+    required("OPS_METRICS_URL", "METRICS_BASE_URL")
+      .replace(/\/$/, "")
+      .replace(/\/ops\/v1$/, ""),
   webauthnAmr: () => list("OPS_WEBAUTHN_AMR", "webauthn,hwk,passkey"),
   webauthnAcr: () => list("OPS_WEBAUTHN_ACR", "webauthn,urn:onvizit:acr:webauthn"),
 };

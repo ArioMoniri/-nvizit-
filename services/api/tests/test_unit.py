@@ -343,7 +343,10 @@ async def test_inference_client_outcomes():
     async with network(IssuerDouble(), inf) as http:
         c = InferenceClient("http://inference.test", "tok", http, rank_deadline_ms=300)
         ok = await c.rank(uuid.uuid4(), ["a", "b"], {})
-        assert ok.ok and ok.body["item_id"] == "b" and ok.model_id == "test-model"
+        assert ok.ok and ok.body["item_id"] == "b" and ok.remote_run
+        sent = inf.headers[-1]
+        assert sent["x-onvizit-actor-role"] == "api" and sent["authorization"] == "Bearer tok"
+        assert inf.calls[-1][1]["ai_processing_cross_border"] is True
         inf.rank_delay_s = 1.0
         slow = await c.rank(uuid.uuid4(), ["a"], {})
         assert not slow.ok and slow.outcome == "deadline" and slow.latency_ms < 900

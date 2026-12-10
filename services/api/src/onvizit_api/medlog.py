@@ -10,13 +10,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api.canonical import GENESIS_HASH, chain_hash, iso, utcnow
 from onvizit_api.chain import ChainReport, lock_chain
 from onvizit_api.metrics import MEDLOG_RECORDS
-from onvizit_api.models import MedlogRecord
+from onvizit_api.models import MedlogPendingJudgement, MedlogRecord
 
 LANES = ("ranker", "planner", "extraction", "summary", "stt", "triage")
 STAGES = ("requested", "responded", "validated", "contradicted", "partial", "outcome_linked")
@@ -139,3 +139,82 @@ async def runs_for_session(db: AsyncSession, session_id: uuid.UUID) -> dict[uuid
     for r in (await db.execute(select(MedlogRecord).where(MedlogRecord.session_id == session_id))).scalars():
         out.setdefault(r.run_id, set()).add(r.stage)
     return out
+
+
+async def first_record(db: AsyncSession, run_id: uuid.UUID) -> MedlogRecord:
+    return (
+        await db.execute(
+            select(MedlogRecord).where(MedlogRecord.run_id == run_id).order_by(MedlogRecord.id).limit(1)
+        )
+    ).scalar_one()
+
+
+async def judge(
+    db: AsyncSession,
+    run_id: uuid.UUID,
+    lane: str,
+    stage: str,
+    output_ref: str,
+    session_id: uuid.UUID | None,
+) -> str:
+    """Record a contradicted/partial judgement. Returns "written", "pending" or "skipped".
+
+    If the run's validated stage is not in MEDLOG yet (remote runs are logged by the inference
+    service after it answers), the judgement waits and is applied by :func:`apply_pending`.
+    """
+    if stage not in ("contradicted", "partial"):
+        raise ValueError("judgement stage must be contradicted or partial")
+    rows = list(
+        (
+            await db.execute(
+                select(MedlogRecord).where(MedlogRecord.run_id == run_id).order_by(MedlogRecord.id)
+            )
+        ).scalars()
+    )
+    stages = {r.stage for r in rows}
+    if {"contradicted", "partial"} & stages:
+        return "skipped"
+    if "validated" not in stages:
+        if rows and "responded" not in stages:
+            return "skipped"  # the call failed: nothing was produced that could be contradicted
+        exists = await db.get(MedlogPendingJudgement, run_id)
+        if exists is None:
+            db.add(
+                MedlogPendingJudgement(
+                    run_id=run_id,
+                    lane=lane,
+                    stage=stage,
+                    output_ref=output_ref,
+                    session_id=session_id,
+                    created_at=utcnow(),
+                )
+            )
+            await db.flush()
+        return "pending"
+    first = rows[0]
+    await write(
+        db,
+        MedlogEntry(
+            run_id=run_id,
+            lane=lane,
+            stage=stage,
+            model_id=first.model_id,
+            model_version=first.model_version,
+            input_ref=first.input_ref,
+            output_ref=output_ref,
+            session_id=session_id,
+        ),
+    )
+    return "written"
+
+
+async def apply_pending(db: AsyncSession, run_id: uuid.UUID) -> bool:
+    """Write a waiting judgement once its run has been validated."""
+    pending = await db.get(MedlogPendingJudgement, run_id)
+    if pending is None:
+        return False
+    outcome = await judge(db, run_id, pending.lane, pending.stage, pending.output_ref, pending.session_id)
+    if outcome == "pending":
+        return False
+    await db.execute(delete(MedlogPendingJudgement).where(MedlogPendingJudgement.run_id == run_id))
+    return outcome == "written"

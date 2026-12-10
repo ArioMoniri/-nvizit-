@@ -71,6 +71,8 @@ async def post_medlog(body: MedlogBody, request: Request) -> dict[str, Any]:
                     ),
                 )
                 created = created or made
+            if "validated" in stages:
+                await medlog.apply_pending(db, run_id)
             return {"id": row.id, "hash": row.hash, "created": created, "stages": stages}
     except MedlogConflict:
         raise SafeError("medlog_conflict", "Kayıt zaten farklı içerikle yazılmış.", status_code=409) from None

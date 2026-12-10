@@ -84,8 +84,10 @@ class InferenceDouble:
                 "lane": lane,
                 "model_id": "test-model",
                 "model_version": "1+prompt:test",
-                "input_ref": "sha256:" + hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
-                "output_ref": "sha256:" + hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest(),
+                "input_ref": "sha256:"
+                + hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
+                "output_ref": "sha256:"
+                + hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest(),
                 "schema_valid": outcome != "invalid",
                 "latency_ms": 5,
                 "outcome": outcome,
