@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   instruction, the warm Turkish wording, the 26-department packs with their numbers, and the English,
   Arabic and Russian translations of the packs and UI phrases. Production can now start with all
   four languages without `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS`.
+- Booth voice plays 15 % faster (pitch kept): the default ElevenLabs pace felt slow. Playback-only, so
+  no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
 - Chat interview polish: a recording capsule (cancel, visible "Dinliyorum…", timer, live waveform,
