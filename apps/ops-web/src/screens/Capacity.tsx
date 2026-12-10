@@ -59,9 +59,9 @@ export function CapacityScreen() {
               }
             : { state: "loading" }
       }
-      side={
+      kpis={
         <>
-          <KpiCard
+          <KpiCard className="glass"
             label="Kalan hata bütçesi"
             icon="alert"
             tone={f?.state === "alarm" ? "red" : f?.state === "warning" ? "orange" : "green"}
@@ -71,8 +71,8 @@ export function CapacityScreen() {
             status={f ? <StatusBadge status={MONITOR_BADGE[f.state].status} label={MONITOR_BADGE[f.state].label} size="sm" /> : undefined}
             href="#slo-tablosu"
           />
-          <KpiCard label="Yanma hızı" icon="spark" meta="1 saat" value={num(f?.burn_rate_1h ?? null)} unit="×" context={`6 saatte ${num(f?.burn_rate_6h ?? null)}×`} href="#slo-tablosu" />
-          <KpiCard
+          <KpiCard className="glass" label="Yanma hızı" icon="spark" meta="1 saat" value={num(f?.burn_rate_1h ?? null)} unit="×" context={`6 saatte ${num(f?.burn_rate_6h ?? null)}×`} href="#slo-tablosu" />
+          <KpiCard className="glass"
             label="Ses tanıma RTF p95"
             icon="mic"
             value={num(d?.stt_rtf.p95 ?? null, 2)}
@@ -82,7 +82,7 @@ export function CapacityScreen() {
             trendRole="teal"
             href="#stt"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="Sıralayıcı geri dönüş"
             icon="retry"
             value={pct(d?.ranker_fallback.rate ?? null)}

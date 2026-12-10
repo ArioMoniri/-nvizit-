@@ -57,7 +57,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
     return (
       <section className="pw-panel" aria-labelledby="confirm-title">
         <ScreenHead meta={tr.confirm.meta} title={tr.confirm.title} body={tr.confirm.none} id="confirm-title" />
-        <div className="pw-actions pw-actionbar">
+        <div className="pw-actions pw-actionbar glass-pill">
           <Button variant="primary" size="booth" loading={busy} onClick={() => send(true)}>
             {tr.common.continue}
           </Button>
@@ -70,7 +70,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
     <section className="pw-panel pw-panel--wide" aria-labelledby="confirm-title">
       <ScreenHead meta={tr.confirm.meta} title={tr.confirm.title} body={tr.confirm.body} id="confirm-title" />
       <div className="pw-confirm">
-        <Card variant="focal" padding="md" className="pw-confirm__list">
+        <Card variant="focal" padding="md" className="pw-confirm__list glass-thick">
           <ul className="pw-checklist">
             {facts.map((f, i) => {
               const d = decisions[f.fact_id];
@@ -126,7 +126,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
           </ul>
         </Card>
         {narrative ? (
-          <figure className="pw-source">
+          <figure className="pw-source glass">
             <figcaption className="pw-meta pw-dotlabel">{tr.confirm.sourceLabel}</figcaption>
             <p>
               {runs.map((r, i) =>
@@ -142,7 +142,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
           </figure>
         ) : null}
       </div>
-      <div className="pw-actions pw-actionbar">
+      <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="ghost" size="lg" disabled={busy} onClick={() => send(false)}>
           {tr.confirm.later}
         </Button>

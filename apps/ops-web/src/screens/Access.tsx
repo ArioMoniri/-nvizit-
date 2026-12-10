@@ -66,7 +66,7 @@ export function AccessScreen() {
               }
             : { state: "loading" }
       }
-      side={<KpiCard label="Bekleyen onay" value={pending.status === "ready" ? fmtNumber(actions.length) : "—"} context="dört göz" href="#bekleyen" />}
+      side={<KpiCard className="glass" label="Bekleyen onay" value={pending.status === "ready" ? fmtNumber(actions.length) : "—"} context="dört göz" href="#bekleyen" />}
     >
       <DataCard id="bekleyen" title="Bekleyen dört göz onayları" meta="Farklı kişi ve farklı güvenlik anahtarı · 15 dakika" state={pending} skeleton="row">
         {(list) => <PendingTable actions={list} now={now} onDone={pending.reload} />}

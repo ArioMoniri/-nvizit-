@@ -48,39 +48,41 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
     <Shell right={<LanguageSelect />}>
       <form className="pw-panel" onSubmit={submit} noValidate aria-labelledby="identity-title">
         <ScreenHead meta={tr.identity.staffGreeting(booth.staff?.display_name ?? "")} title={tr.identity.title} id="identity-title" />
-        <div className="pw-grid-2">
+        <div className="pw-form-card glass-thick">
+          <div className="pw-grid-2">
+            <TextField
+              label={tr.identity.firstName}
+              autoComplete="off"
+              autoCapitalize="words"
+              value={form.first_name}
+              size="lg"
+              error={missing("first_name")}
+              onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+            />
+            <TextField
+              label={tr.identity.lastName}
+              autoComplete="off"
+              autoCapitalize="words"
+              value={form.last_name}
+              size="lg"
+              error={missing("last_name")}
+              onChange={(e) => setForm({ ...form, last_name: e.target.value })}
+            />
+          </div>
           <TextField
-            label={tr.identity.firstName}
+            label={tr.identity.protocolNo}
             autoComplete="off"
-            autoCapitalize="words"
-            value={form.first_name}
+            inputMode="numeric"
+            pattern="[0-9 ]*"
             size="lg"
-            error={missing("first_name")}
-            onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-          />
-          <TextField
-            label={tr.identity.lastName}
-            autoComplete="off"
-            autoCapitalize="words"
-            value={form.last_name}
-            size="lg"
-            error={missing("last_name")}
-            onChange={(e) => setForm({ ...form, last_name: e.target.value })}
+            value={form.protocol_no}
+            error={protocolError}
+            onChange={(e) => setForm({ ...form, protocol_no: e.target.value })}
           />
         </div>
-        <TextField
-          label={tr.identity.protocolNo}
-          autoComplete="off"
-          inputMode="numeric"
-          pattern="[0-9 ]*"
-          size="lg"
-          value={form.protocol_no}
-          error={protocolError}
-          onChange={(e) => setForm({ ...form, protocol_no: e.target.value })}
-        />
         <p className="pw-notice pw-notice--info">{tr.identity.handOverNote}</p>
         {error ? <InlineError title={error} /> : null}
-        <div className="pw-actions pw-actionbar">
+        <div className="pw-actions pw-actionbar glass-pill">
           <Button type="button" variant="ghost" size="lg" onClick={() => void resetBooth()}>
             {tr.identity.signOut}
           </Button>

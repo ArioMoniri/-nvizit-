@@ -26,7 +26,7 @@ export function DataCard<T>({ id, title, icon, tone = "accent", headline, meta, 
   const autoId = useId();
   const headingId = id ? `${id}-title` : autoId;
   return (
-    <Card as="section" aria-labelledby={headingId} className="ops-card" id={id}>
+    <Card as="section" aria-labelledby={headingId} className="ops-card glass-thick" id={id}>
       <CardHeader
         label={
           <span role="heading" aria-level={3} id={headingId}>

@@ -27,7 +27,7 @@ export function Milestone({ kind, id }: { kind: MilestoneKind | null; id: number
   return (
     <div className="pw-milestone-slot" role="status" aria-live="polite">
       {shown != null && text ? (
-        <div className="pw-milestone" key={shown}>
+        <div className="pw-milestone glass-pill" key={shown}>
           <CheckDraw size={36} />
           <div>
             <p className="pw-milestone__title">{text.title}</p>

@@ -39,7 +39,7 @@ export function CallBar({ screen, state, store, busy }: CallBarProps) {
   const valueText = isQuestion ? tr.question.progress(state.progress.answered, state.progress.estimated_total) : tr.presence.sectionNow(tr.presence.sections.story);
 
   return (
-    <aside className="pw-callbar" aria-label={tr.presence.region} data-state={orbState}>
+    <aside className="pw-callbar glass-chrome" aria-label={tr.presence.region} data-state={orbState}>
       <ProgressRing fill={peak} value={journeyValue(peak)} label={tr.question.progressLabel} valueText={valueText} size={124}>
         <VoiceOrb size={84} showLabel={false} level={level} state={orbState} labels={{ ...tr.presence.state }} />
       </ProgressRing>
@@ -56,8 +56,10 @@ export function CallBar({ screen, state, store, busy }: CallBarProps) {
         <ol className="pw-legend" aria-label={tr.presence.sectionsLabel}>
           {SECTIONS.map((s) => (
             <li key={s} className={peak[s] >= 1 ? "is-done" : peak[s] > 0 ? "is-now" : undefined} data-section={s}>
-              <span className="pw-legend__dot" aria-hidden="true" />
               {tr.presence.sections[s]}
+              <span className="pw-legend__bar" aria-hidden="true">
+                <span className="pw-legend__fill" style={{ transform: `scaleX(${Math.min(1, Math.max(0, peak[s]))})` }} />
+              </span>
               {peak[s] >= 1 ? <span className="pw-sr-only"> ({tr.presence.sectionDone})</span> : null}
             </li>
           ))}

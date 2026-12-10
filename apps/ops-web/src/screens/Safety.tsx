@@ -76,9 +76,9 @@ export function SafetyScreen() {
               }
             : { state: "loading" }
       }
-      side={
+      kpis={
         <>
-          <KpiCard
+          <KpiCard className="glass"
             label="Kırmızı bayrak kapsamı"
             value={!health || health.coverageComplete === null ? "—" : health.coverageComplete ? "%100" : "Eksik"}
             context={
@@ -95,7 +95,7 @@ export function SafetyScreen() {
             }
             href="#kapsam"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="P1–P15"
             value={failing === null ? "—" : failing === 0 ? "Hepsi geçti" : health!.failed.length ? `${fmtNumber(health!.failed.length)} kaldı` : `${fmtNumber(failing)} sonuçsuz`}
             context={d?.build?.build_id ? `derleme ${d.build.build_id}` : "derleme bilgisi yok"}
@@ -108,7 +108,7 @@ export function SafetyScreen() {
             }
             href="#ozellikler"
           />
-          <KpiCard label="Eksik triyaj uyarısı" value={d ? fmtNumber(d.under_triage.length) : "—"} context="kurallar < hemşire EK-4" href="#eksik-triyaj" />
+          <KpiCard className="glass" label="Eksik triyaj uyarısı" value={d ? fmtNumber(d.under_triage.length) : "—"} context="kurallar < hemşire EK-4" href="#eksik-triyaj" />
         </>
       }
     >

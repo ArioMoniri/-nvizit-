@@ -87,7 +87,7 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
 
       {voice && !editing ? (
         <div className="pw-call">
-          <div className="pw-transcript" data-live={live || undefined} aria-label={tr.narrative.transcriptLabel} role="region">
+          <div className="pw-transcript glass-thick" data-live={live || undefined} aria-label={tr.narrative.transcriptLabel} role="region">
             <div className="pw-transcript__head">
               <span className="pw-dotlabel pw-transcript__status">{orbLabel}</span>
               {stt.status === "listening" ? (
@@ -123,7 +123,7 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
           </div>
         </div>
       ) : (
-        <div className="pw-stack">
+        <div className="pw-stack pw-compose glass-thick">
           {mode === "voice" && stt.status === "denied" ? (
             <p className="pw-notice" role="status">
               {tr.narrative.micDenied}

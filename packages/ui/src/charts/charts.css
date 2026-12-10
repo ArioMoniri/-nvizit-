@@ -2,11 +2,12 @@
 .ov-chart { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
 .ov-chart__bar { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); min-height: 28px; }
 .ov-chart__title { font: var(--t-label); color: var(--c-text); }
-.ov-chart__toggle { margin-left: auto; min-height: var(--hit); padding: 0 var(--s-2); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--c-text-3); font: var(--t-micro); cursor: pointer; }
+.ov-chart__toggle { margin-left: auto; min-height: var(--hit); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--c-text-2); font: var(--t-micro); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
 .ov-chart__toggle:hover { color: var(--c-blue-fg); background: var(--c-blue-bg); }
+.ov-chart__toggle:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 .ov-chart__plot { width: 100%; position: relative; }
 .ov-chart__svg { display: block; overflow: visible; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
-.ov-chart__grid line { stroke: var(--c-hairline); }
+.ov-chart__grid line { stroke: var(--c-hairline); stroke-dasharray: 2 4; }
 .ov-chart__baseline { stroke: var(--c-hairline); }
 .ov-chart__axis text, .ov-chart__axis tspan { fill: var(--c-text-3); font: 600 10px var(--font-sans); font-variant-numeric: tabular-nums; }
 .ov-chart__axis line { stroke: var(--c-hairline); }
@@ -44,7 +45,7 @@
 .ov-funnel__value { fill: var(--c-text-2); font: 700 12px var(--font-sans); font-variant-numeric: tabular-nums; }
 .ov-spark__empty { stroke: var(--c-hairline-strong); stroke-width: 2px; stroke-dasharray: 3 4; }
 
-.ov-chart__legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); list-style: none; margin: 0; padding: 0; font: 600 10px/1.3 var(--font-sans); color: var(--c-text-2); }
+.ov-chart__legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); list-style: none; margin: 0; padding: 0; font: 600 11px/1.3 var(--font-sans); color: var(--c-text-2); }
 .ov-chart__legend li { display: inline-flex; align-items: center; gap: 5px; --key: var(--c-text-2); }
 .ov-chart__legend li[data-role="blue"] { --key: var(--c-blue); }
 .ov-chart__legend li[data-role="green"] { --key: var(--c-green); }
@@ -68,6 +69,7 @@
 .ov-chart__table { width: 100%; border-collapse: collapse; font: 500 13px/1.35 var(--font-sans); font-variant-numeric: tabular-nums; }
 .ov-chart__table th, .ov-chart__table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--c-hairline); white-space: nowrap; }
 .ov-chart__table thead th { position: sticky; top: 0; background: var(--c-surface-2); font: var(--t-micro); color: var(--c-text-2); }
+.ov-chart__table tbody tr:last-child > * { border-bottom: 0; }
 .ov-chart__table tbody th { font-weight: 600; }
 .ov-chart__foot { display: flex; align-items: center; gap: var(--s-3); min-height: 0; }
 .ov-chart__foot:empty { display: none; }

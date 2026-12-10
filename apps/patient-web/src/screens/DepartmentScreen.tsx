@@ -17,7 +17,7 @@ export default function DepartmentScreen({ sessionId, state, booth, act, busy }:
       <ScreenHead meta={tr.department.meta} title={tr.department.title} id="dept-title" />
       {booked && !changing ? (
         <>
-          <div className="pw-focal">
+          <div className="pw-focal glass-thick">
             <p className="pw-lead">{tr.department.booked}</p>
             <p className="pw-focal__value">{booked.name_tr}</p>
           </div>

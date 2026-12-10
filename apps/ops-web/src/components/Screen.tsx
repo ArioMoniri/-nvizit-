@@ -30,23 +30,28 @@ type Props = {
   primary?: ReactNode;
   focal: FocalSpec;
   side?: ReactNode;
+  /** KPI tiles shown as a uniform strip under the page header (Cloudflare-style metrics row). */
+  kpis?: ReactNode;
   feedTopic?: string;
   source?: Envelope<unknown> | null;
   children?: ReactNode;
 };
 
 /** Page anatomy shared by A1–A9: meta, title, range + primary, focal card, side KPIs, feed, sections, source. */
-export function Screen({ title, meta, range, primary, focal, side, feedTopic, source, children }: Props) {
+export function Screen({ title, meta, range, primary, focal, side, kpis, feedTopic, source, children }: Props) {
   const { bump } = useContext(RefreshContext);
   return (
     <>
       <PageHeader
+        className="ops-header"
         module="ops"
         meta={meta}
         title={title}
         range={
           range ? (
-            <SegmentedControl<RangeName> label="Zaman aralığı" options={RANGE_OPTIONS} value={range.value} onChange={range.onChange} />
+            <div className="ops-range glass-pill">
+              <SegmentedControl<RangeName> label="Zaman aralığı" options={RANGE_OPTIONS} value={range.value} onChange={range.onChange} />
+            </div>
           ) : undefined
         }
         primaryAction={
@@ -57,6 +62,11 @@ export function Screen({ title, meta, range, primary, focal, side, feedTopic, so
           )
         }
       />
+      {kpis ? (
+        <section className="ops-kpis" aria-label="Temel göstergeler">
+          {kpis}
+        </section>
+      ) : null}
       <div className="ops-grid">
         <div className="ops-grid__main">
           <section aria-label="Özet" className="ops-focal" aria-busy={focal.state === "loading"}>
@@ -65,6 +75,7 @@ export function Screen({ title, meta, range, primary, focal, side, feedTopic, so
                 label={focal.label}
                 icon={focal.icon}
                 tone={focal.tone ?? "accent"}
+                className="glass-thick"
                 meta={source ? fmtTime(source.updated_at) : undefined}
                 headline={<SentenceText sentence={focal.sentence} />}
                 kpis={focal.kpis}

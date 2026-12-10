@@ -36,7 +36,7 @@ export default function SignInScreen({ notice }: { notice: string | null }) {
           <p className="pw-meta">{tr.welcome.steps}</p>
           <ol className="pw-steps__list">
             {steps.map((s, i) => (
-              <li key={s} className="pw-step" data-section={["story", "questions", "summary"][i]}>
+              <li key={s} className="pw-step glass" data-section={["story", "questions", "summary"][i]}>
                 <span className="pw-step__n" aria-hidden="true">
                   {i + 1}
                 </span>

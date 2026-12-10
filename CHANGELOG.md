@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- Liquid glass design: translucent material (`packages/ui/src/glass.css`) with solid fallbacks for
+  reduced transparency, more contrast and no backdrop-filter. Booth: glass cards, floating bars, glass
+  answer chips with a check ring, section progress bars; the RED takeover stays solid. Ops: glass
+  sidebar and top bar, KPI tile strip, glass chart/table cards, pill filters. Visual only.
+- Research audio defaults to the stock gender-neutral ElevenLabs voice "River".
+
 ### Fixed
 - Database migrations never ran on deploy: the api served on an empty schema (first session would
   fail). Compose now runs `python -m onvizit_api.migrate` before uvicorn; k8s runs it as an api
