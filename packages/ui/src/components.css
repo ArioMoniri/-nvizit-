@@ -521,6 +521,13 @@
 .ov-numunit__input { padding-right: 5.5em; }
 .ov-numunit__unit { position: absolute; right: var(--s-4); font: 700 16px/1 var(--font-sans); color: var(--c-text-2); pointer-events: none; }
 .ov-field--lg .ov-numunit__unit { font-size: 20px; }
+.ov-numunit__suggest {
+  align-self: flex-start; min-height: var(--hit); padding: 0 var(--s-4); border-radius: var(--r-pill);
+  border: 1px solid var(--c-hairline-strong); background: var(--c-surface); color: var(--c-blue-fg);
+  font: 700 16px/1 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.ov-field--lg .ov-numunit__suggest { min-height: 56px; font-size: 19px; }
+.ov-numunit__suggest:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 2px; }
 
 .ov-check { display: flex; align-items: flex-start; gap: var(--s-3); min-height: var(--hit); padding: 10px 0; cursor: pointer; position: relative; }
 .ov-check--lg { min-height: 64px; font-size: 19px; }

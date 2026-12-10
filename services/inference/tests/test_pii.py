@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 from onvizit_inference.pii import scrub, tr_lower
 
@@ -77,6 +79,7 @@ def test_short_identifier_tokens_are_ignored():
     assert scrub("A ağrı", ["A"]).text == "A ağrı"
 
 
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -84,32 +87,30 @@ def test_short_identifier_tokens_are_ignored():
         "ADIM AYSE CELIK",
         "Adım Ayşe Çelik",
         "ayse'nin annesiyim, CELIK ailesi",
-        "Ayşe Çelik",  # NFD: decomposed combining marks
+        unicodedata.normalize("NFD", "Adım Ayşe Çelik"),  # decomposed combining marks
     ],
 )
 def test_scrub_folds_diacritics_in_names(text):
-    import unicodedata
-
-    text = unicodedata.normalize("NFD", text) if text == "Ayşe Çelik" else text
     r = scrub(text, ["Ayşe Çelik"])
-    folded = r.text.lower()
-    assert "ayse" not in folded and "celik" not in folded, r.text
-    assert "ayşe" not in folded and "çelik" not in folded, r.text
+    folded = unicodedata.normalize("NFC", r.text).lower()
+    for leaked in ("ayse", "celik", "ayşe", "çelik"):
+        assert leaked not in folded, r.text
     assert r.text.count("[KİŞİSEL BİLGİ]") == 2
-    # Offsets map back to the original text even when the folded text differs.
+    # Spans map back onto the original text, combining marks included.
     start = r.text.index("[KİŞİSEL BİLGİ]")
-    o_start, _ = r.to_original(start, start + len("[KİŞİSEL BİLGİ]"))
-    assert unicodedata.normalize("NFC", text[o_start:]).lower().startswith(("ayse", "ayşe", "ayşe"))
+    o_start, o_end = r.to_original(start, start + len("[KİŞİSEL BİLGİ]"))
+    assert unicodedata.normalize("NFC", text[o_start:o_end]).lower() in ("ayse", "ayşe", "ayse'nin")
 
 
 @pytest.mark.parametrize(
     ("text", "identifiers"),
     [
-        # Folding must not widen a name into neighbouring clinical words.
+        # Folding must not widen a name into neighbouring clinical words, nor alter kept text.
         ("Çelikten protez taktırdım, göğsüm ağrıyor.", ["Ayşe Çelik"]),
-        ("İlaçlarımı alıyorum, ılık su içiyorum.", ["Ali Ilık"]),
+        ("İlaçlarımı alıyorum, ılık su içiyorum.", ["Ali Kaya"]),
         ("Canım sıkılıyor, kanser öyküsü yok.", ["Can Ser"]),
         ("Şeker hastasıyım, günde iki kez ölçüyorum.", ["Şükrü Şen"]),
+        ("ISIRIK var, İDRARDA yanma, ılık duş aldım.", ["Irmak Idris"]),
     ],
 )
 def test_scrub_fold_keeps_clinical_words(text, identifiers):

@@ -11,6 +11,7 @@ spans the model reports against the scrubbed text can be mapped back onto the or
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -22,12 +23,36 @@ def tr_lower(text: str) -> str:
     return "".join(ch.lower() if len(ch.lower()) == 1 else ch for ch in text.translate(_TR_LOWER))
 
 
+# Turkish letters (after Turkish lower-casing) and their ASCII base letters. ``ı`` has no Unicode
+# decomposition, so a plain NFKD/ASCII strip would drop it instead of folding it to ``i``.
+_FOLD = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"})
+
+
+def fold(text: str) -> tuple[str, list[int]]:
+    """Turkish-aware lower-casing plus ASCII folding, for matching only (never sent anywhere).
+
+    Returns the folded text and, for each folded character, its index in ``text`` (plus a final
+    entry for ``len(text)``). Combining marks (decomposed input) are dropped, so the folded text can
+    be shorter than the original; the index map keeps match offsets exact.
+    """
+    out: list[str] = []
+    index: list[int] = []
+    for i, ch in enumerate(text):
+        low = tr_lower(ch)
+        for part in unicodedata.normalize("NFD", low):
+            if unicodedata.combining(part):
+                continue
+            out.append(part.translate(_FOLD))
+            index.append(i)
+    index.append(len(text))
+    return "".join(out), index
+
+
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _TCKN = re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")
 _PHONE = re.compile(
     r"(?<![\d/])(?:\+?90[\s\-.]?)?\(?0?\s?[2-5]\d{2}\)?[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}(?![\d/])"
 )
-_WORD_CHARS = r"0-9a-zçğıöşüâîû"
 _LONG_NUMBER = re.compile(r"(?<!\d)(?<![.,]\d)\d{7,}(?!\d|[.,]\d)")
 _UP = "A-ZÇĞİÖŞÜ"
 _LETTER = "A-Za-zÇĞİÖŞÜçğıöşüâîû"
@@ -91,15 +116,25 @@ class ScrubResult:
         return any(seg.redacted and seg.scrub_start < end and start < seg.scrub_end for seg in self.segments)
 
 
+# Word characters of folded text (ASCII letters, digits and any letter folding leaves as is).
+_FOLDED_WORD = r"\w"
+
+
 def _name_pattern(term: str) -> re.Pattern[str] | None:
-    term = tr_lower(term.strip())
+    """Whole-word match of one name token on folded text (an apostrophe suffix is included)."""
+    term = fold(term.strip())[0]
     if len(term) < 2:
         return None
-    return re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(term)}(?:['’][{_WORD_CHARS}]*)?(?![{_WORD_CHARS}])")
+    return re.compile(
+        rf"(?<![{_FOLDED_WORD}]){re.escape(term)}(?:['’][{_FOLDED_WORD}]*)?(?![{_FOLDED_WORD}])"
+    )
 
 
 def scrub(text: str, identifiers: Iterable[str] = ()) -> ScrubResult:
-    lowered = tr_lower(text)
+    # Names are matched on folded text so "ayse celik" typed without Turkish letters, upper case
+    # "AYŞE", or decomposed "s\u0327" all hit "Ayşe Çelik". Only the matched spans change; the rest of
+    # the text (clinical words included) is passed on exactly as written.
+    folded, index = fold(text)
     matches: list[tuple[int, int, str]] = []
     tokens: set[str] = set()
     for ident in identifiers:
@@ -107,7 +142,9 @@ def scrub(text: str, identifiers: Iterable[str] = ()) -> ScrubResult:
     for token in sorted(tokens, key=len, reverse=True):
         pattern = _name_pattern(token)
         if pattern is not None:
-            matches.extend((m.start(), m.end(), "[KİŞİSEL BİLGİ]") for m in pattern.finditer(lowered))
+            matches.extend(
+                (index[m.start()], index[m.end()], "[KİŞİSEL BİLGİ]") for m in pattern.finditer(folded)
+            )
     matches.extend((m.start(), m.end(), "[E-POSTA]") for m in _EMAIL.finditer(text))
     matches.extend((m.start(), m.end(), "[KİMLİK NO]") for m in _TCKN.finditer(text))
     matches.extend((m.start(), m.end(), "[TELEFON]") for m in _PHONE.finditer(text))

@@ -92,6 +92,13 @@ class RegistryDouble:
     def pack_hash(self, dept: str) -> str:
         return f"sha256:double-{dept}"
 
+    def pack(self, dept: str) -> dict[str, Any]:
+        items = {
+            item_id: {"label_tr": spec["text_tr"], "red_flag": False, **spec}
+            for item_id, spec in ALL_ITEMS.items()
+        }
+        return {"department_code": dept, "version": "1.0.0", "items": items}
+
 
 class NoteDouble(BaseModel):
     session_items: dict[str, Any]

@@ -232,16 +232,16 @@ async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_ap
         state = await drive(client, sid, state)
         assert state["screen"] == "summary"
         r = await client.post(
-            f"/api/v1/sessions/{sid}/summary/edits", json={"item_id": "chest_pain_present", "value": "yes"}
-        )
-        assert r.status_code == 200, r.text
-        r = await client.post(
             f"/api/v1/sessions/{sid}/summary/edits",
             json={"item_id": "chief_complaint", "value": "Başım da ağrıyor"},
         )
         assert r.status_code == 200, r.text
         bad = {"item_id": "chest_pain_present", "value": "belki"}
         assert (await client.post(f"/api/v1/sessions/{sid}/summary/edits", json=bad)).status_code == 422
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/summary/edits", json={"item_id": "chest_pain_present", "value": "Evet"}
+        )
+        assert r.status_code == 200, r.text
         items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
         assert items["chest_pain_present"]["value_tr"] == "Evet"
     async with real_app.state.services.sessionmaker() as db:

@@ -24,7 +24,7 @@ export { ChatBubble, type ChatBubbleProps } from "./components/ChatBubble";
 export { SignaturePad, type SignaturePadProps, type SignatureValue, type SignaturePoint } from "./components/SignaturePad";
 export { Checkbox, type CheckboxProps } from "./components/Checkbox";
 export { TextField, type TextFieldProps } from "./components/TextField";
-export { NumberUnitField, parseClinicalNumber, type NumberUnitFieldProps } from "./components/NumberUnitField";
+export { NumberUnitField, parseClinicalInput, parseClinicalNumber, type ClinicalParse, type NumberUnitFieldProps } from "./components/NumberUnitField";
 export { ModeSwitch, type ModeSwitchProps, type InputMode } from "./components/ModeSwitch";
 export { QuestionStage, type QuestionStageProps } from "./components/QuestionStage";
 export { AlarmTakeover, type AlarmTakeoverProps } from "./components/AlarmTakeover";

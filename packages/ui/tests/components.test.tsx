@@ -231,6 +231,36 @@ describe("behaviour", () => {
     expect(screen.getByRole("alert").textContent).toContain("arasında");
   });
 
+  it("NumberUnitField reports invalid (null) instead of keeping the last valid value", () => {
+    const onChange = vi.fn();
+    const onValidity = vi.fn();
+    render(<NumberUnitField label="Ateş" unit="°C" value={null} onChange={onChange} onValidityChange={onValidity} min={34} max={43} />);
+    const input = screen.getByLabelText("Ateş") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "38" } });
+    expect(onChange).toHaveBeenLastCalledWith(38);
+    expect(onValidity).toHaveBeenLastCalledWith(true);
+    fireEvent.change(input, { target: { value: "50" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onValidity).toHaveBeenLastCalledWith(false);
+    fireEvent.change(input, { target: { value: "38x" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(input.value).toBe("38x");
+  });
+
+  it("NumberUnitField reads 1.000 as one thousand and asks about 37.5", () => {
+    const onChange = vi.fn();
+    render(<NumberUnitField label="Doz" unit="mg" value={null} onChange={onChange} digits={0} />);
+    const input = screen.getByLabelText("Doz") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "1.000" } });
+    expect(onChange).toHaveBeenLastCalledWith(1000);
+    fireEvent.change(input, { target: { value: "37.5" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(screen.getByRole("alert").textContent).toContain("virgül");
+    fireEvent.click(screen.getByRole("button", { name: "37,5 kullan" }));
+    expect(input.value).toBe("37,5");
+    expect(onChange).toHaveBeenLastCalledWith(37.5);
+  });
+
   it("CompareTable colours by meaning, not direction", () => {
     const { container } = render(<CompareTable caption="Bekleme" meaning="good-down" rows={[{ id: "x", label: "X", value: 1, display: "1", delta: 2 }]} />);
     expect(container.querySelector(".ov-delta")?.getAttribute("data-tone")).toBe("bad");

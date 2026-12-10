@@ -14,7 +14,7 @@ import {
   fmtTime,
   NBSP,
 } from "../src/format";
-import { parseClinicalNumber } from "../src/components/NumberUnitField";
+import { parseClinicalInput, parseClinicalNumber } from "../src/components/NumberUnitField";
 
 const at = new Date("2026-12-09T11:20:00Z"); // 14:20 in Istanbul (UTC+3)
 
@@ -65,11 +65,24 @@ describe("tr-TR formatting", () => {
     expect(fmtDuration(260_000)).toBe(`4${NBSP}dk 20${NBSP}sn`);
     expect(fmtDuration(3_900_000)).toBe(`1${NBSP}sa 5${NBSP}dk`);
   });
-  it("parseClinicalNumber accepts comma decimals and rejects grouping", () => {
+  it("parseClinicalNumber reads tr-TR: comma decimal, dot thousands", () => {
     expect(parseClinicalNumber("37,5")).toBe(37.5);
     expect(parseClinicalNumber("120")).toBe(120);
     expect(parseClinicalNumber("")).toBeNull();
-    expect(parseClinicalNumber("1.200,5")).toBeNaN();
+    expect(parseClinicalNumber("1.000")).toBe(1000);
+    expect(parseClinicalNumber("12.345")).toBe(12345);
+    expect(parseClinicalNumber("1.234.567")).toBe(1234567);
+    expect(parseClinicalNumber("1.200,5")).toBe(1200.5);
+    expect(parseClinicalNumber("1 000")).toBe(1000);
+    expect(parseClinicalNumber("1.20,5")).toBeNaN();
+    expect(parseClinicalNumber("1,2,3")).toBeNaN();
+    expect(parseClinicalNumber("abc")).toBeNaN();
+  });
+  it("parseClinicalInput flags a dot that cannot be a thousands separator as ambiguous", () => {
+    expect(parseClinicalInput("37.5")).toEqual({ kind: "ambiguous", suggestion: 37.5 });
+    expect(parseClinicalInput("0.500")).toEqual({ kind: "ambiguous", suggestion: 0.5 });
+    expect(parseClinicalInput("1.000")).toEqual({ kind: "ok", value: 1000 });
+    expect(parseClinicalNumber("37.5")).toBeNaN();
   });
 });
 
