@@ -40,11 +40,6 @@ metrics:
     help: "Session events appended"
     labels: [type]
     service: api
-  - name: onvizit_api_fhir_exports_total
-    type: counter
-    help: "FHIR exports served"
-    labels: [basis]
-    service: api
   - name: onvizit_api_finish_early_total
     type: counter
     help: "Finish-early requests"
@@ -59,6 +54,11 @@ metrics:
     type: histogram
     help: "Inference lane call latency"
     labels: [lane]
+    service: api
+  - name: onvizit_api_intake_recordings_total
+    type: counter
+    help: "Raw intake audio clips stored, deleted or purged"
+    labels: [outcome]
     service: api
   - name: onvizit_api_medlog_records_total
     type: counter
@@ -79,6 +79,11 @@ metrics:
     type: counter
     help: "Sessions that moved to the RED screen"
     labels: [department]
+    service: api
+  - name: onvizit_api_research_records_total
+    type: counter
+    help: "Anonymised research records by outcome"
+    labels: [outcome]
     service: api
   - name: onvizit_api_sessions_started_total
     type: counter

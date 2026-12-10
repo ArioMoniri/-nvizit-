@@ -23,7 +23,6 @@ class P15Machine(SessionMachine):
         random.Random(len(events)).shuffle(shuffled)
         assert ENGINE.replay(shuffled) == self.state
         assert ENGINE.patient_summary(again) == ENGINE.patient_summary(self.state)
-        assert ENGINE.clinician_note(again) == ENGINE.clinician_note(self.state)
 
     @precondition(lambda self: len(self.events) > 1)
     @invariant()

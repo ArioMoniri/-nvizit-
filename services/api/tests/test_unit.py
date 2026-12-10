@@ -130,6 +130,10 @@ async def test_filesystem_storage(tmp_path):
     s = FilesystemStorage(tmp_path)
     await s.put("a/b.bin", b"x", "application/octet-stream")
     assert await s.get("a/b.bin") == b"x"
+    await s.delete("a/b.bin")
+    await s.delete("a/b.bin")  # missing is fine
+    with pytest.raises(FileNotFoundError):
+        await s.get("a/b.bin")
     for bad in ("../x", "/abs", "a//b", ""):
         with pytest.raises(ValueError):
             await s.put(bad, b"", "x")
@@ -148,12 +152,17 @@ class S3ClientDouble:
 
         return {"Body": io.BytesIO(self.objects[(Bucket, Key)])}
 
+    def delete_object(self, Bucket, Key):  # noqa: N803
+        self.objects.pop((Bucket, Key), None)
+
 
 async def test_s3_storage():
     c = S3ClientDouble()
     s = S3Storage(c, "bucket")
     await s.put("k/1", b"data", "audio/webm")
     assert await s.get("k/1") == b"data"
+    await s.delete("k/1")
+    assert c.objects == {}
 
 
 # ---------------------------------------------------------------- config / builders
@@ -328,12 +337,12 @@ async def test_resource_access_roles_and_alg_none():
             "sub": "s",
             "iat": int(time.time()),
             "exp": int(time.time()) + 60,
-            "resource_access": {"onvizit": {"roles": ["his_integration"]}},
+            "resource_access": {"onvizit": {"roles": ["auditor"]}},
             "amr": "pwd",
         }
         token = pyjwt.encode(claims, issuer.key, algorithm="RS256", headers={"kid": issuer.kid})
         p = await v.validate(token, "ops")
-        assert "his_integration" in p.roles and p.amr == ("pwd",)
+        assert "auditor" in p.roles and p.amr == ("pwd",)
 
 
 # ---------------------------------------------------------------- inference client

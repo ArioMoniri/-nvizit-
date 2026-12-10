@@ -7,8 +7,8 @@
 egress:
   - host: api.elevenlabs.io
     components: [services/inference]
-    purpose: Realtime STT relay (wss) and TTS synthesis for scripted Turkish prompts.
-    data: Patient audio (STT, consent scope voice_recording) and scripted text (TTS). No identifiers.
+    purpose: Realtime STT relay (wss), TTS for scripted Turkish prompts, and voice changer (speech-to-speech) that anonymises research audio.
+    data: Patient audio (STT, consent scope voice_recording; voice changer only with research consent) and scripted text (TTS). No identifiers.
   - host: cloud.lambdalabs.com
     components: [services/inference]
     purpose: Managed GPU lifecycle (launch/terminate) for the self-hosted LLM.
@@ -51,10 +51,6 @@ internal:
 
 # URIs that appear in source as identifiers or attributions and are never fetched.
 identifiers:
-  - host: terminology.hl7.org
-    reason: FHIR CodeSystem URIs.
-  - host: hl7.org
-    reason: FHIR structure/extension URIs.
   - host: www.w3.org
     reason: XML/SVG namespace URIs.
   - host: scripts.sil.org

@@ -1,0 +1,241 @@
+"""Research data: temporary raw intake audio and anonymised research records.
+
+A research record is never linked to a session: random research id, no session id, no names or
+protocol number, date only. The withdrawal code (domain-separated hash) is the only way back to it.
+Raw intake audio never enters ``research/``; only voice-converted audio from services/inference does.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from onvizit_api import audit, consent
+from onvizit_api.anonymise import anonymise
+from onvizit_api.canonical import sha256_hex, utcnow
+from onvizit_api.engine_adapter import department_code, get, to_plain, triage_of
+from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_RECORDS
+from onvizit_api.models import IntakeRecording, ResearchRecord
+from onvizit_api.storage import ObjectStorage
+from onvizit_api.vault import parse_text_ref
+
+if TYPE_CHECKING:
+    from onvizit_api.booth_service import BoothService, Loaded
+
+logger = logging.getLogger("onvizit.research")
+
+INTAKE_TTL = timedelta(hours=24)
+AUDIO_TYPES = ("audio/webm", "audio/ogg")
+# onvizit_protocols.dsl.PackSpec accepts dsl_version 2 only.
+DSL_VERSION = 2
+RECORD_SCHEMA = "onvizit.research_record.v1"
+
+
+def record_code_hash(code: str) -> str:
+    """Domain-separated from the consent ledger's code hash, so the two tables cannot be joined."""
+    return sha256_hex(b"onvizit-research-record\x00" + code.strip().upper().encode())
+
+
+def coded_answers(state: Any) -> dict[str, Any]:
+    """Coded values from the replayed state; vaulted free text (txt_ references) is not coded."""
+    out: dict[str, Any] = {}
+    for item_id, entry in (to_plain(get(state, "answers")) or {}).items():
+        value = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
+        if isinstance(value, str) and parse_text_ref(value) is not None:
+            continue
+        if value in (None, "not_understood"):
+            continue
+        out[str(item_id)] = value
+    return out
+
+
+def free_text_refs(state: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item_id, entry in (to_plain(get(state, "answers")) or {}).items():
+        value = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
+        if isinstance(value, str) and parse_text_ref(value) is not None:
+            out[str(item_id)] = value
+    return out
+
+
+# ---------------------------------------------------------------- intake audio
+
+
+async def intake_for_session(db: AsyncSession, session_id: uuid.UUID) -> list[IntakeRecording]:
+    rows = await db.execute(
+        select(IntakeRecording)
+        .where(IntakeRecording.session_id == session_id)
+        .order_by(IntakeRecording.created_at, IntakeRecording.id)
+    )
+    return list(rows.scalars())
+
+
+async def delete_intake(
+    db: AsyncSession, storage: ObjectStorage, rows: list[IntakeRecording], outcome: str = "deleted"
+) -> int:
+    for row in rows:
+        await storage.delete(row.object_key)
+    if rows:
+        await db.execute(delete(IntakeRecording).where(IntakeRecording.id.in_([r.id for r in rows])))
+        INTAKE_RECORDINGS.labels(outcome=outcome).inc(len(rows))
+    return len(rows)
+
+
+async def delete_session_intake(db: AsyncSession, storage: ObjectStorage, session_id: uuid.UUID) -> int:
+    return await delete_intake(db, storage, await intake_for_session(db, session_id))
+
+
+async def purge_intake(db: AsyncSession, storage: ObjectStorage, now: datetime | None = None) -> int:
+    """Delete raw intake audio older than 24 h (called at session creation)."""
+    cutoff = (now or utcnow()) - INTAKE_TTL
+    stale = select(IntakeRecording).where(IntakeRecording.created_at < cutoff)
+    rows = list((await db.execute(stale.with_for_update(skip_locked=True))).scalars())
+    return await delete_intake(db, storage, rows, "purged")
+
+
+# ---------------------------------------------------------------- research records
+
+
+@dataclass(frozen=True)
+class ResearchJob:
+    session_id: uuid.UUID
+    agree: bool
+    research_id: uuid.UUID | None = None
+    code_hash: str | None = None
+    terms_version: str | None = None
+
+
+async def build_record(
+    booth: BoothService, db: AsyncSession, loaded: Loaded, job: ResearchJob
+) -> dict[str, Any]:
+    idents = await booth.known_identifiers(db, loaded)
+    vault = booth.s.vault
+    narrative: list[str] = []
+    for e in loaded.events:
+        ref = parse_text_ref(e.payload.get("text_ref")) if e.type == "narrative_submitted" else None
+        if ref is not None:
+            narrative.append(anonymise(str(await vault.get(db, ref)), idents))
+    answers = {
+        item_id: anonymise(str(await vault.resolve_refs(db, ref)), idents)
+        for item_id, ref in free_text_refs(loaded.state).items()
+    }
+    summary = await booth.summary(db, loaded.session_id, loaded)
+    return {
+        "schema": RECORD_SCHEMA,
+        "research_id": str(job.research_id),
+        "created_at": utcnow().date().isoformat(),
+        "department": department_code(loaded.state),
+        "pack_hash": booth.model_version(loaded),
+        "dsl_version": DSL_VERSION,
+        "triage_level": triage_of(loaded.state)["level"],
+        "terms_version": job.terms_version,
+        "transcript": {"narrative": narrative, "free_text_answers": answers},
+        "coded_answers": coded_answers(loaded.state),
+        "summary_text_tr": anonymise(str(summary.get("readback_text_tr") or ""), idents),
+    }
+
+
+async def _convert_audio(
+    booth: BoothService, research_id: uuid.UUID, clips: list[tuple[str, str]]
+) -> tuple[list[str], str | None]:
+    """Voice-convert every clip or keep none. Returns (stored keys, omission reason)."""
+    if not clips:
+        return [], "no_recordings"
+    storage = booth.s.storage
+    stored: list[str] = []
+    for n, (key, content_type) in enumerate(clips, start=1):
+        mp3, reason = await booth.s.inference.anonymise_voice(await storage.get(key), content_type)
+        if mp3 is None:
+            for k in stored:
+                await storage.delete(k)
+            return [], reason
+        out = f"research/{research_id}/audio/{n:03d}.mp3"
+        await storage.put(out, mp3, "audio/mpeg")
+        stored.append(out)
+    return stored, None
+
+
+async def process(booth: BoothService, job: ResearchJob) -> None:
+    """Runs after the research answer is committed. Raw intake audio is deleted in every case."""
+    services = booth.s
+    try:
+        if job.agree and job.research_id is not None and job.code_hash is not None:
+            await _store(booth, job, job.research_id, job.code_hash)
+    except Exception as exc:  # noqa: BLE001 - background job: log without PHI, never raise
+        RESEARCH_RECORDS.labels(outcome="failed").inc()
+        logger.warning("research_record_failed error=%s", type(exc).__name__)
+    try:
+        async with services.sessionmaker() as db, db.begin():
+            await delete_session_intake(db, services.storage, job.session_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("intake_delete_failed error=%s", type(exc).__name__)
+
+
+async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, code_hash: str) -> None:
+    services = booth.s
+    async with services.sessionmaker() as db, db.begin():
+        if await db.get(ResearchRecord, research_id) is not None:
+            return
+        loaded = await booth.load(db, job.session_id)
+        record = await build_record(booth, db, loaded, job)
+        clips = [(r.object_key, r.content_type) for r in await intake_for_session(db, job.session_id)]
+    audio, reason = await _convert_audio(booth, research_id, clips)
+    record["audio"] = audio if reason is None else {"omitted": reason}
+    record_key = f"research/{research_id}/record.json"
+    keys = [*audio, record_key]
+    await services.storage.put(
+        record_key, json.dumps(record, ensure_ascii=False, sort_keys=True).encode(), "application/json"
+    )
+    async with services.sessionmaker() as db, db.begin():
+        if consent.RESEARCH not in await consent.current_scopes(db, job.session_id):
+            for key in keys:  # withdrawn while the record was being built
+                await services.storage.delete(key)
+            return
+        db.add(
+            ResearchRecord(
+                research_id=research_id,
+                withdrawal_code_sha256=code_hash,
+                object_keys=keys,
+                created_at=utcnow().date(),
+            )
+        )
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub="api",
+            actor_realm="system",
+            action="research.record_stored",
+            target_type="research_record",
+            target_id=str(research_id),
+            details={"audio_clips": len(audio), "audio_omitted": reason},
+        )
+    RESEARCH_RECORDS.labels(outcome="stored" if audio else "omitted_audio").inc()
+
+
+async def withdraw_record(db: AsyncSession, storage: ObjectStorage, code: str) -> bool:
+    query = select(ResearchRecord).where(ResearchRecord.withdrawal_code_sha256 == record_code_hash(code))
+    row = (await db.execute(query)).scalar_one_or_none()
+    if row is None:
+        return False
+    for key in row.object_keys:
+        await storage.delete(key)
+    research_id = row.research_id
+    await db.delete(row)
+    await audit.write(
+        db,
+        audit.DATA_ACCESS,
+        actor_sub="patient_code",
+        actor_realm="booth",
+        action="research.record_withdrawn",
+        target_type="research_record",
+        target_id=str(research_id),
+        details={"objects_deleted": len(row.object_keys)},
+    )
+    return True

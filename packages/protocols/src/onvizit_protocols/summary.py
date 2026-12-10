@@ -1,28 +1,16 @@
-"""Summary projections: the patient-view summary and the clinician PreVisitNote (P9)."""
+"""Summary projection: the patient-view summary (P9)."""
 
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping
-from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from onvizit_schemas import (
-    NOT_ASKED_TR,
-    NoteItem,
-    NoteSection,
-    NoteTiming,
-    NoteTriage,
-    PatientSummary,
-    PreVisitNote,
-)
+from onvizit_schemas import NOT_ASKED_TR, PatientSummary
 
 from .compiler import CompiledPack
 from .dsl import Item
 
-if TYPE_CHECKING:
-    from .engine import EngineState
-
-__all__ = ["build_clinician_note", "build_patient_summary", "item_status", "render_value"]
+__all__ = ["build_patient_summary", "item_status", "render_value"]
 
 _YES_NO_TR = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
 _SKIPPED_TR = "Boş bırakıldı"
@@ -115,71 +103,4 @@ def build_patient_summary(
     )
     return model.model_dump(
         mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}}
-    )
-
-
-def _parse(ts: str | None) -> datetime | None:
-    return None if ts is None else datetime.fromisoformat(ts)
-
-
-def build_clinician_note(pack: CompiledPack, state: EngineState, session_id: str | None) -> PreVisitNote:
-    shown = _shown_items(pack, state.active_items, state.answers, state.skipped)
-    sections: list[NoteSection] = []
-    not_asked: list[str] = []
-    for section in pack.sections:
-        items: list[NoteItem] = []
-        for item_id in (i for i in shown if pack.items[i].section == section.id):
-            item = pack.items[item_id]
-            status = item_status(item_id, state.answers, state.skipped)
-            answer = state.answers.get(item_id)
-            if status == "not_asked":
-                not_asked.append(item_id)
-            value_tr = (
-                render_value(item, answer["value"])
-                if answer is not None
-                else _SKIPPED_TR
-                if status == "skipped"
-                else NOT_ASKED_TR
-            )
-            items.append(
-                NoteItem.model_validate(
-                    {
-                        "item_id": item_id,
-                        "label_tr": item.label_tr,
-                        "kind": item.kind,
-                        "tier": item.tier,
-                        "red_flag": item.red_flag,
-                        "status": status,
-                        "value": answer["value"] if answer else None,
-                        "value_tr": value_tr,
-                        "evidence": answer["evidence"] if answer else [],
-                    }
-                )
-            )
-        if items:
-            sections.append(NoteSection(section_id=section.id, title_tr=section.title_tr, items=items))
-    started, completed = _parse(state.started_at), _parse(state.stopped_at)
-    return PreVisitNote(
-        session_id=session_id,
-        department=pack.department_code,
-        pack_id=pack.pack_id,
-        pack_version=pack.version,
-        pack_hash=pack.hash,
-        language=state.language,
-        sections=sections,
-        triage=NoteTriage(
-            level=state.triage["level"],
-            rules_fired=list(state.triage["rules_fired"]),
-            yellow_review=list(state.triage["yellow_review"]),
-            red_script_id=state.red["script_id"] if state.red else None,
-        ),
-        not_asked=not_asked,
-        timings=NoteTiming(
-            started_at=state.started_at,
-            completed_at=state.stopped_at,
-            duration_s=(completed - started).total_seconds() if started and completed else None,
-            questions_presented=len(state.presented),
-            questions_answered=state.questions_answered,
-        ),
-        generated_from_seq=state.last_seq,
     )

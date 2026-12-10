@@ -140,6 +140,9 @@ export const ReadbackResponse = z.object({
 });
 export type ReadbackResponse = z.infer<typeof ReadbackResponse>;
 
+export const IntakeRecordingResponse = z.object({ recording_id: z.string() });
+export type IntakeRecordingResponse = z.infer<typeof IntakeRecordingResponse>;
+
 export const SignatureResponse = z.object({
   signed_document_id: z.string(),
   server_signature: z.string(),
@@ -147,7 +150,7 @@ export const SignatureResponse = z.object({
 });
 export type SignatureResponse = z.infer<typeof SignatureResponse>;
 
-export const ResearchResponse = z.object({ withdrawal_code: z.string() });
+export const ResearchResponse = z.object({ withdrawal_code: z.string().nullable() });
 export type ResearchResponse = z.infer<typeof ResearchResponse>;
 
 export const DoneInfo = z.object({

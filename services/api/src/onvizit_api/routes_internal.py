@@ -154,7 +154,8 @@ async def ops_red(request: Request, range: Range = "day") -> dict[str, Any]:  # 
 async def ops_medlog(
     request: Request,
     range: Range = "day",  # noqa: A002
-    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"] | None = None,
+    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage", "voice_anonymise"]
+    | None = None,
     run_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     require_internal(request, "ops")
@@ -271,16 +272,6 @@ async def ops_request_action(body: ActionBody, request: Request) -> dict[str, An
         )
 
 
-@router.post("/ops/exports/{session_id}/request", status_code=202)
-async def ops_request_export(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
-    require_internal(request, "ops")
-    who = await strong_ops_principal(request, *OPERATOR)
-    async with tx(request) as db:
-        return await ops_service.request_action(
-            db, who, "export.fhir", str(session_id), {}, services(request).settings.four_eyes_minutes
-        )
-
-
 @router.get("/ops/actions/pending")
 async def ops_pending(request: Request) -> list[dict[str, Any]]:
     require_internal(request, "ops")
@@ -293,9 +284,7 @@ async def ops_approve(action_id: uuid.UUID, request: Request) -> dict[str, Any]:
     require_internal(request, "ops")
     who = await strong_ops_principal(request, *APPROVERS)
     async with tx(request) as db:
-        result = await ops_service.approve_action(
-            db, action_id, who, services(request).settings.export_grant_minutes
-        )
+        result = await ops_service.approve_action(db, action_id, who)
     if result.get("error") == "expired":
         raise SafeError("action_expired", "Onay süresi doldu.", status_code=410)
     return result

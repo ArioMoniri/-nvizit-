@@ -4,7 +4,6 @@ import { Button, Card, Checkbox, InlineError, SignaturePad, Skeleton, SuccessMar
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
-import { RECORDING_KEY } from "@/lib/reset";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
 import { signaturePng } from "@/lib/signature";
@@ -38,12 +37,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
     if (!r) return;
     setUpload({ state: "sending" });
     try {
-      const res = await api.readback(sessionId, r.blob, data.document_hash, r.durationMs);
-      try {
-        window.sessionStorage.setItem(RECORDING_KEY, res.recording_id);
-      } catch {
-        // storage unavailable; research step then sends no recording id
-      }
+      await api.readback(sessionId, r.blob, data.document_hash, r.durationMs);
       setUpload({ state: "done" });
     } catch (e) {
       setUpload({ state: "error", error: errorText(e) });
@@ -83,7 +77,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         <div className="pw-success-hero">
           <SuccessMark label={tr.readback.signedTitle} showLabel={false} size={112} />
         </div>
-        {/* The triage line already says where the summary went; do not repeat "iletildi" above it. */}
+        {/* One message under the title: the pack's triage line when there is one, else the stored note. */}
         <ScreenHead meta={tr.summary.meta} title={tr.readback.signedTitle} body={data.triage.patient_text_tr ? undefined : tr.readback.signedBody} id="signed-title" />
         <Card variant="focal" padding="lg">
           {data.triage.patient_text_tr ? (

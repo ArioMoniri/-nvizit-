@@ -17,7 +17,7 @@ export function consentText(scope: ProcessingScope): string {
 
 /** Exact text shown on the research screen. */
 export function researchText(): string {
-  return [tr.research.title, tr.research.body, tr.research.passage, tr.research.consent].join("\n");
+  return [tr.research.title, tr.research.body, tr.research.detailsTitle, ...tr.research.details, tr.research.consent].join("\n");
 }
 
 export async function sha256Hex(text: string): Promise<string> {

@@ -598,11 +598,10 @@ async def medlog(
 ) -> dict:
     w = ctx.window(range_name)
     cat = ctx.catalogue
-    records, results, confirm, review = await asyncio.gather(
+    records, results, confirm = await asyncio.gather(
         ctx.prom.query(cat.expr("medlog_by_lane", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("lane_results", range=w.range_expr), w.end),
         ctx.prom.query(cat.expr("patient_confirmations", range=w.range_expr), w.end),
-        ctx.prom.query(cat.expr("clinician_reviews", range=w.range_expr), w.end),
     )
     record = None
     if run_id:
@@ -636,7 +635,6 @@ async def medlog(
         "range": w.name,
         "lanes": lanes,
         "patient_confirmations": rates(confirm, "result"),
-        "clinician_reviews": rates(review, "action"),
         "record": record,
     }
 

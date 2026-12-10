@@ -15,6 +15,7 @@ from onvizit_api.ids import uuid7
 from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
 
 ACTOR_ROLE = "api"
+VOICE_TIMEOUT_S = 120.0
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,33 @@ class InferenceClient:
             "ai_processing_cross_border": True,
         }
         return await self.call("summary", "/internal/summarise", body, self.lane_timeout_ms, facts)
+
+    async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
+        """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
+        is sent: research audio must not be linkable to a visit."""
+        reason = "voice_anonymiser_failed"
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/voice/anonymise",
+                content=audio,
+                headers={**self._headers(), "Content-Type": content_type},
+                timeout=VOICE_TIMEOUT_S,
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="error").inc()
+            return None, reason
+        mpeg = resp.headers.get("content-type", "").split(";")[0].strip() == "audio/mpeg"
+        if resp.status_code == 200 and mpeg and resp.content:
+            INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="ok").inc()
+            return resp.content, "ok"
+        body = _json_or_none(resp)
+        if isinstance(body, dict):
+            nested = body.get("error")
+            code = body.get("code") or (nested.get("code") if isinstance(nested, dict) else None)
+            if code == "voice_anonymiser_unavailable":
+                reason = code
+        INFERENCE_CALLS.labels(lane="voice_anonymise", outcome=f"http_{resp.status_code // 100}xx").inc()
+        return None, reason
 
     def activity_due(self) -> bool:
         return time.monotonic() - self._last_activity >= self.activity_interval_s

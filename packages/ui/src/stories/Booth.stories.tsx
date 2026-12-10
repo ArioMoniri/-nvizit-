@@ -212,7 +212,7 @@ export const SignatureComplete: StoryObj = {
 
 export const SuccessMarkStory: StoryObj = {
   name: "SuccessMark",
-  render: () => <SuccessMark label="Özetiniz doktorunuza iletildi" />,
+  render: () => <SuccessMark label="Özetiniz imzalandı" />,
 };
 
 export const AlarmTakeoverStory: StoryObj = {

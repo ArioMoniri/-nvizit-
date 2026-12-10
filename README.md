@@ -2,7 +2,8 @@
 
 Pre-visit history taking for one private hospital in Türkiye. A patient sits at a booth before seeing
 the doctor, answers questions in Turkish by voice or by typing, reads their own summary back aloud,
-and signs it. The doctor opens the visit with a structured note and a triage level already in hand.
+and signs it. The summary is shown only to the patient: it is not sent to the doctor, the hospital
+information system or anywhere else.
 
 Booth staff start each session with the patient's name and protocol number. Nothing else is asked of
 staff.
@@ -21,6 +22,9 @@ staff.
    shows a fixed script until staff acknowledge it.
 6. The patient sees a first-person summary, can correct it, reads it aloud, and signs. The server
    signs the document, triage included, and appends it to a hash-chained audit log.
+7. With research consent (only when research is enabled with an ethics approval), an anonymised
+   transcript and voice-converted audio are stored for research under a random id with no link to the
+   visit; raw voice is deleted at that answer or within 24 h. The patient gets a withdrawal code.
 
 Without AI consent the same flow runs with static question order and no extraction.
 
@@ -32,7 +36,7 @@ Without AI consent the same flow runs with static question order and no extracti
 | `apps/ops-web` | Ops console at `ops.<domain>`; Keycloak realm `ops`, WebAuthn required |
 | `packages/ui` | Shared design system (Manrope, semantic colours, charts) |
 | `packages/protocols` | Protocol DSL, compiler, triage rules, question frontier, event replay |
-| `packages/clinical-schemas` | Pre-visit note, patient summary, FHIR R4 mapping |
+| `packages/clinical-schemas` | Patient-view summary models |
 | `packages/observability` | OTel setup, HTTP metrics middleware, PHI-safe logging |
 | `services/api` | FastAPI + Postgres 16: sessions, event store, consent, signing, audit, ops routes |
 | `services/inference` | Model lanes (ranker, extraction), STT/TTS, GPU lifecycle, clip cache |

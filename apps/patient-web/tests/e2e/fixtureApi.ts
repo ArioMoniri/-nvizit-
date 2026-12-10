@@ -11,7 +11,7 @@ const dir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const load = <T = unknown>(name: string): T => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as T;
 
 type Json = Record<string, unknown>;
-type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red" | "summary" | "readback" | "done";
+type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red" | "summary" | "readback" | "research" | "done";
 
 export interface Recorded {
   method: string;
@@ -25,6 +25,8 @@ export interface Scenario {
   /** Start already signed in with a running session at this state (resume). */
   resumeAt?: StateName;
   mode?: "voice" | "typed";
+  /** Booth has research switched on (enables intake audio recording). */
+  research?: boolean;
 }
 
 export class FixtureApi {
@@ -69,7 +71,9 @@ export class FixtureApi {
 
     if (path === "/bff/context") {
       const name = this.phase === "signed_out" ? "context_signed_out.json" : this.phase === "staff" ? "context_staff.json" : "context_session.json";
-      return this.json(route, load(name));
+      const ctx = load<Json>(name);
+      if (this.scenario.research) ctx.features = { ...(ctx.features as Json), research_enabled: true };
+      return this.json(route, ctx);
     }
     if (path === "/bff/auth/login") {
       // Staff identity provider round trip, condensed: signed in, back to the booth.
@@ -132,6 +136,11 @@ export class FixtureApi {
         return this.json(route, this.state());
       case "POST readback":
         return this.json(route, { recording_id: "0193a1b2-0003-7000-8000-000000000001", transcript_match: 0.94 });
+      case "POST recordings/intake":
+        return this.json(route, { recording_id: `0193a1b2-0005-7000-8000-${String(this.posts("/recordings/intake").length).padStart(12, "0")}` }, 201);
+      case "POST research":
+        this.current = "done";
+        return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
       case "POST signature":
         this.current = "done";
         return this.json(route, load("signature.json"));

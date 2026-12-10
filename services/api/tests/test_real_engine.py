@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -110,9 +111,6 @@ async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, infer
         )
         assert r.status_code == 200, r.text
         assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["screen"] == "done"
-        his = {"Authorization": f"Bearer {issuer.token('ops', 'svc', ['his_integration'])}"}
-        bundle = (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)).json()
-        assert bundle["entry"][1]["resource"]["resourceType"] == "QuestionnaireResponse"
         chains = (await client.get("/internal/ops/chains", headers=INTERNAL)).json()["data"]
         assert all(v["ok"] for v in chains.values())
 
@@ -285,8 +283,12 @@ async def sign_from_summary(client, sid: str) -> None:
     assert r.status_code == 200, r.text
 
 
-async def test_fhir_codes_come_from_replayed_answers(real_app, staff_headers, issuer, inference):
-    """Review finding 9: answers from confirmed facts and summary edits are coded too."""
+async def test_research_codes_come_from_replayed_answers(real_app, staff_headers, inference, tmp_path):
+    """Answers from confirmed facts are coded in the research record too."""
+    services = real_app.state.services
+    services.settings = services.settings.model_copy(
+        update={"research_enabled": True, "ethics_approval_ref": "ETK-1"}
+    )
     fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
     inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
     inference.rank_status = 500
@@ -305,12 +307,15 @@ async def test_fhir_codes_come_from_replayed_answers(real_app, staff_headers, is
         state = await drive(client, sid, state)
         assert state["screen"] == "summary", state
         await sign_from_summary(client, sid)
-        his = {"Authorization": f"Bearer {issuer.token('ops', 'svc', ['his_integration'])}"}
-        bundle = (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)).json()
-    qr = bundle["entry"][1]["resource"]
-    item = next(i for i in qr["item"] if i["linkId"] == "chest_pain_present")
-    codings = [a["valueCoding"]["code"] for a in item["answer"] if "valueCoding" in a]
-    assert codings == ["yes"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/research",
+            json={"consent": True, "terms_version": "r1", "text_sha256": "a" * 64},
+        )
+        assert r.status_code == 200, r.text
+    (path,) = (tmp_path / "objects" / "research").rglob("record.json")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["coded_answers"]["chest_pain_present"] == "yes"
+    assert record["dsl_version"] == 2 and len(record["pack_hash"]) == 64
 
 
 async def test_sign_requires_full_approval(real_app, staff_headers, inference):

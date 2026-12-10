@@ -538,6 +538,24 @@ textarea,
 .pw-done .pw-actions {
   justify-content: center;
 }
+/* The patient's summary on P10: left-aligned, large readable text, read-only. */
+.pw-done__summary {
+  align-self: stretch;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.pw-done__items dd {
+  font-size: 24px;
+  line-height: 1.45;
+}
+.pw-research-list {
+  margin: 0;
+  padding-left: 1.2em;
+  font: var(--t-booth);
+  line-height: 1.5;
+}
 
 /* Dialog + toast */
 .pw-dialog {

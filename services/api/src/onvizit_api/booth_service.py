@@ -16,7 +16,7 @@ from onvizit_obs import SafeError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, medlog
+from onvizit_api import audit, consent, eventstore, medlog, research
 from onvizit_api.anonymise import anonymise, fold_tr
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.container import Services
@@ -39,6 +39,7 @@ from onvizit_api.metrics import (
     ANSWERS,
     CONSENT_DENIED,
     FINISH_EARLY,
+    INTAKE_RECORDINGS,
     RANKER_FALLBACK,
     RED_TRIGGERS,
     SESSION_DURATION,
@@ -48,7 +49,7 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED_TOTAL,
     SIGNATURES,
 )
-from onvizit_api.models import ReadbackText, Recording, SessionProjection, SignedDocument
+from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
 from onvizit_api.vault import parse_text_ref, text_ref
 
@@ -419,6 +420,7 @@ class BoothService:
         booked_department: str | None,
         mode: str = "typed",
     ) -> tuple[uuid.UUID, datetime, dict[str, Any]]:
+        await research.purge_intake(db, self.s.storage)
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
             db,
@@ -516,6 +518,8 @@ class BoothService:
                 raise invalid("unknown_scope")
             if scope in current:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        if consent.VOICE in scopes or consent.HEALTH_DATA in scopes:
+            await research.delete_session_intake(db, self.s.storage, session_id)
         if consent.HEALTH_DATA in scopes:
             await self.append(db, loaded, "session_closed", {"reason": "consent_withdrawn"})
             if not _terminal_recorded(loaded):
@@ -950,6 +954,38 @@ class BoothService:
         await self.finish(db, loaded, *before)
         return {"recording_id": str(recording_id), "transcript_match": match}
 
+    async def intake_recording(
+        self, db: AsyncSession, session_id: uuid.UUID, audio: bytes, content_type: str
+    ) -> dict[str, Any]:
+        """Raw voice during the conversation, kept only until the research answer (or 24 h)."""
+        if not self.s.settings.research_available:
+            raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.VOICE)
+        self.require_screen(loaded, "narrative", "confirm", "question")
+        if len(audio) == 0 or len(audio) > self.s.settings.max_audio_bytes:
+            raise invalid("invalid_audio")
+        media = content_type.split(";")[0].strip().lower()
+        if media not in research.AUDIO_TYPES:
+            raise SafeError("unsupported_media_type", "Ses kaydı biçimi desteklenmiyor.", status_code=415)
+        recording_id = uuid7()
+        key = f"intake/{session_id}/{recording_id}.webm"
+        await self.s.storage.put(key, audio, media)
+        db.add(
+            IntakeRecording(
+                id=recording_id,
+                session_id=session_id,
+                object_key=key,
+                content_type=media,
+                sha256=sha256_hex(audio),
+                bytes=len(audio),
+                created_at=utcnow(),
+            )
+        )
+        await db.flush()
+        INTAKE_RECORDINGS.labels(outcome="stored").inc()
+        return {"recording_id": str(recording_id)}
+
     async def sign(
         self,
         db: AsyncSession,
@@ -1065,10 +1101,10 @@ class BoothService:
         db: AsyncSession,
         session_id: uuid.UUID,
         agree: bool,
-        recording_id: str | None,
         terms_version: str | None,
         text_sha256: str | None,
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], research.ResearchJob]:
+        """Records the answer; the caller runs the returned job after commit (research.process)."""
         if not self.s.settings.research_available:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
@@ -1076,11 +1112,8 @@ class BoothService:
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")
-        if agree and recording_id is not None:
-            rec = await db.get(Recording, _uuid_or_none(recording_id))
-            if rec is None or rec.session_id != session_id:
-                raise invalid("unknown_recording")
         code: str | None = None
+        job = research.ResearchJob(session_id=session_id, agree=False)
         if agree:
             if not text_sha256 or not _HEX64.match(text_sha256):
                 raise invalid("consent_text_hash_required")
@@ -1095,19 +1128,22 @@ class BoothService:
                 text_sha256=text_sha256,
                 withdrawal_code=code,
             )
+            job = research.ResearchJob(
+                session_id=session_id,
+                agree=True,
+                research_id=uuid.uuid4(),
+                code_hash=research.record_code_hash(code),
+                terms_version=terms_version,
+            )
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
             loaded,
             "research_consented",
-            {
-                "consent": agree,
-                "recording_id": recording_id if agree else None,
-                "ethics_approval_ref": self.s.settings.ethics_approval_ref,
-            },
+            {"consent": agree, "ethics_approval_ref": self.s.settings.ethics_approval_ref},
         )
         await self.finish(db, loaded, *before)
-        return {"withdrawal_code": code}
+        return {"withdrawal_code": code}, job
 
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
@@ -1146,6 +1182,8 @@ class BoothService:
                 record_terminal(loaded, "abandoned")
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
+        if not any(e.type == "research_consented" for e in loaded.events):
+            await research.delete_session_intake(db, self.s.storage, session_id)
         return {"visit_time": None, "location_tr": None}
 
 
@@ -1218,13 +1256,6 @@ def document_hash(summary: dict[str, Any]) -> str:
 
 def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
-
-
-def _uuid_or_none(value: str) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        return None
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:

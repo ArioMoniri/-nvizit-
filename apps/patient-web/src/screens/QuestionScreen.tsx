@@ -7,6 +7,7 @@ import { fmtNumber, matchSpoken, parseDecimal, spokenNumber, toggleMulti } from 
 import { Dialog } from "@/components/Dialog";
 import { useClip } from "@/hooks/useClip";
 import { useStt } from "@/hooks/useStt";
+import { uploadIntake } from "@/lib/intake";
 import { CheckDraw } from "@/components/CheckDraw";
 import { LiveTranscript } from "@/components/LiveTranscript";
 import { usePublishPresence } from "@/components/presence";
@@ -61,9 +62,10 @@ function syncedInterval(duration: number | null, words: number): number {
   return Math.min(420, Math.max(90, ((duration * 1000) / words) * 0.9));
 }
 
-function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q, presence }: ScreenProps & { q: Question }) {
+function QuestionTurn({ sessionId, state, booth, act, busy, mode, voiceAllowed, pushTurn, q, presence }: ScreenProps & { q: Question }) {
   const clip = useClip();
-  const stt = useStt(sessionId);
+  const recordIntake = voiceAllowed && booth.features.research_enabled;
+  const stt = useStt(sessionId, { record: recordIntake });
   const voice = mode === "voice";
   const clientTs = useRef<string | null>(null);
   const [tired, setTired] = useState(false);
@@ -90,7 +92,9 @@ function QuestionTurn({ sessionId, state, act, busy, mode, pushTurn, q, presence
   const submit: Submit = (value, label, skipped = false, choice) => {
     clientTs.current ??= new Date().toISOString();
     const ts = clientTs.current;
-    stt.stop();
+    const heard = stt.stop();
+    // Upload the utterance only if the patient actually spoke (not for a silent tap/typed answer).
+    if (voice && recordIntake && heard.text) void uploadIntake(sessionId, heard.audio);
     clip.stop();
     setChosen(choice ?? "__submit");
     void act((api) => api.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped })).then((ok) => {

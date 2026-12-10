@@ -142,6 +142,9 @@ class InferenceDouble:
     plan_items: list[str] = field(default_factory=list)
     plan_status: int = 200
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
+    voice_status: int = 200
+    voice_code: str = "voice_anonymiser_unavailable"
+    voice_audio: list[tuple[str, bytes]] = field(default_factory=list)
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
@@ -182,8 +185,15 @@ class InferenceDouble:
         return httpx.Response(200, json={**out, "run_id": run_id})
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content or b"{}")
         path = request.url.path
+        if path == "/internal/voice/anonymise":
+            self.headers.append(dict(request.headers))
+            self.voice_audio.append((request.headers["content-type"], request.content))
+            if self.voice_status != 200:
+                return httpx.Response(self.voice_status, json={"code": self.voice_code})
+            out = b"ID3" + hashlib.sha256(request.content).digest()
+            return httpx.Response(200, content=out, headers={"Content-Type": "audio/mpeg"})
+        body = json.loads(request.content or b"{}")
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))
             return httpx.Response(200, json={"ok": True})

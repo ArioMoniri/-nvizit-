@@ -1,4 +1,4 @@
-"""Clinical document models shared by the API, the clinician app and the protocols engine."""
+"""Patient-view summary models shared by the protocols engine and the API."""
 
 from __future__ import annotations
 
@@ -12,12 +12,7 @@ __all__ = [
     "NOT_ASKED_TR",
     "Evidence",
     "ItemStatus",
-    "NoteItem",
-    "NoteSection",
-    "NoteTiming",
-    "NoteTriage",
     "PatientSummary",
-    "PreVisitNote",
     "SummaryItem",
     "SummarySection",
     "SummaryTriage",
@@ -27,8 +22,6 @@ __all__ = [
 
 ItemStatus = Literal["answered", "not_asked", "unknown", "skipped"]
 TriageLevel = Literal["GREEN", "YELLOW", "RED"]
-Tier = Literal["T0", "T1", "T2"]
-ItemKind = Literal["yes_no", "single_choice", "multi_choice", "free_text", "number", "scale"]
 
 
 #: The only value text an unasked item may show: "not asked", never a negative.
@@ -92,68 +85,3 @@ class PatientSummary(_Model):
             mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}}
         )
         return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
-
-
-class NoteItem(_Model):
-    item_id: str
-    label_tr: str
-    kind: ItemKind
-    tier: Tier
-    red_flag: bool
-    status: ItemStatus
-    value: Any = None
-    value_tr: str
-    evidence: list[Evidence] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _not_asked_is_not_negative(self) -> Self:
-        if self.status == "not_asked" and (
-            self.value is not None or self.evidence or self.value_tr != NOT_ASKED_TR
-        ):
-            raise ValueError(f"a not_asked item shows '{NOT_ASKED_TR}' and carries no value and no evidence")
-        return self
-
-
-class NoteSection(_Model):
-    section_id: str
-    title_tr: str
-    items: list[NoteItem]
-
-
-class NoteTriage(_Model):
-    level: TriageLevel
-    rules_fired: list[str]
-    yellow_review: list[str]
-    red_script_id: str | None = None
-
-
-class NoteTiming(_Model):
-    started_at: str | None
-    completed_at: str | None
-    duration_s: float | None
-    questions_presented: int
-    questions_answered: int
-
-
-class PreVisitNote(_Model):
-    """Clinician-facing pre-visit note (``GET /clinician/notes/{session_id}``)."""
-
-    schema_version: Literal["1"] = "1"
-    session_id: str | None = None
-    department: str
-    pack_id: str
-    pack_version: str
-    pack_hash: str
-    language: str
-    sections: list[NoteSection]
-    triage: NoteTriage
-    not_asked: list[str]
-    timings: NoteTiming
-    generated_from_seq: int
-
-    @model_validator(mode="after")
-    def _not_asked_matches_items(self) -> Self:
-        listed = [i.item_id for s in self.sections for i in s.items if i.status == "not_asked"]
-        if sorted(listed) != sorted(self.not_asked):
-            raise ValueError("not_asked must list exactly the items whose status is not_asked")
-        return self

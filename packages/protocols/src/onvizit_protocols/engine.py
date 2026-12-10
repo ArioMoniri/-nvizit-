@@ -12,14 +12,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from onvizit_schemas import PreVisitNote
 from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
 from .compiler import CompiledPack
 from .frontier import Frontier, FrontierInput, apply_plan, apply_rank, compute_frontier
 from .registry import PackRegistry
-from .summary import build_clinician_note, build_patient_summary, render_value
+from .summary import build_patient_summary, render_value
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -549,6 +548,3 @@ class SessionEngine:
             set(state.approved_sections),
             state.triage["level"],
         )
-
-    def clinician_note(self, state: EngineState, session_id: str | None = None) -> PreVisitNote:
-        return build_clinician_note(self._pack(state), state, session_id)

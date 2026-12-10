@@ -132,9 +132,12 @@ class SignatureResult(BaseModel):
 
 class ResearchBody(Strict):
     consent: bool
-    recording_id: str | None = Field(default=None, max_length=64)
     terms_version: str | None = Field(default=None, max_length=64)
     text_sha256: str | None = Field(default=None, max_length=64)
+
+
+class IntakeRecordingResult(BaseModel):
+    recording_id: str
 
 
 class ResearchResult(BaseModel):
@@ -178,7 +181,7 @@ class AuditBody(Strict):
 
 class MedlogBody(Strict):
     run_id: str
-    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"]
+    lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage", "voice_anonymise"]
     stage: (
         Literal["requested", "responded", "validated", "contradicted", "partial", "outcome_linked"] | None
     ) = None

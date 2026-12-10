@@ -75,6 +75,12 @@ class Settings:
     tts_seed: int = 20260101
     stt_model_id: str = "scribe_v2_realtime"
     stt_language: str = "tr"
+    # Research voice anonymiser (ElevenLabs Speech-to-Speech). Empty voice id = the TTS voice.
+    research_voice_id: str = ""
+    voice_anonymise_model_id: str = "eleven_multilingual_sts_v2"
+    voice_anonymise_output_format: str = "mp3_44100_128"
+    voice_anonymise_max_bytes: int = 10 * 1024 * 1024
+    voice_anonymise_timeout_s: float = 120.0
     # Clip store
     clip_store: str = "fs"  # fs | s3
     clip_fs_root: str = "/var/lib/onvizit/clips"
@@ -125,6 +131,10 @@ class Settings:
         )
 
     @property
+    def research_voice(self) -> str:
+        return self.research_voice_id or self.tts_voice_id
+
+    @property
     def gpu_enabled(self) -> bool:
         return bool(self.lambda_api_key)
 
@@ -149,6 +159,11 @@ def load_settings() -> Settings:
         tts_seed=_env_int("ONVIZIT_TTS_SEED", 20260101),
         stt_model_id=_env("ONVIZIT_STT_MODEL_ID", "scribe_v2_realtime"),
         stt_language=_env("ONVIZIT_STT_LANGUAGE", "tr"),
+        research_voice_id=_env("ONVIZIT_RESEARCH_VOICE_ID"),
+        voice_anonymise_model_id=_env("ONVIZIT_VOICE_ANONYMISE_MODEL_ID", "eleven_multilingual_sts_v2"),
+        voice_anonymise_output_format=_env("ONVIZIT_VOICE_ANONYMISE_OUTPUT_FORMAT", "mp3_44100_128"),
+        voice_anonymise_max_bytes=_env_int("ONVIZIT_VOICE_ANONYMISE_MAX_BYTES", 10 * 1024 * 1024),
+        voice_anonymise_timeout_s=_env_float("ONVIZIT_VOICE_ANONYMISE_TIMEOUT_S", 120.0),
         clip_store=_env("ONVIZIT_CLIP_STORE", "fs"),
         clip_fs_root=_env("ONVIZIT_CLIP_FS_ROOT", "/var/lib/onvizit/clips"),
         clip_bucket=_env("ONVIZIT_CLIP_BUCKET"),

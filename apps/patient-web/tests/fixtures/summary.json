@@ -87,7 +87,7 @@
   "readback_text_tr": "İki gündür göğsümde baskı gibi bir ağrı var. Ağrı merdiven çıkınca artıyor ve dinlenince geçiyor. Ağrı koluma, çeneme ya da sırtıma yayılmıyor. Bugün 100 miligram aspirin aldım. Ağrıyla birlikte terleme oluyor.",
   "triage": {
     "level": "YELLOW",
-    "patient_text_tr": "Özetiniz doktorunuza öncelikli olarak iletildi. Lütfen bekleme alanında kalın."
+    "patient_text_tr": "Teşekkür ederiz. Lütfen bekleme alanında kalın."
   },
   "document_hash": "9f2c4a7be1d03856c2a9e4f17b0d6c3a8e5f1b2d4c6a8e0f1a3b5c7d9e1f2a3b"
 }

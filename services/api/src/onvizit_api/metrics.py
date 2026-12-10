@@ -43,5 +43,10 @@ CONSENT_DENIED = Counter("onvizit_api_consent_denied", "Requests refused for mis
 SIGNATURES = Counter("onvizit_api_signatures", "Signed documents created")
 BOOTH_COOKIES_EXPIRED = Counter("onvizit_api_booth_cookies_expired", "Booth cookies destroyed", ["reason"])
 PENDING_ACTIONS = Counter("onvizit_api_pending_actions", "Four-eyes actions", ["kind", "outcome"])
-FHIR_EXPORTS = Counter("onvizit_api_fhir_exports", "FHIR exports served", ["basis"])
+INTAKE_RECORDINGS = Counter(
+    "onvizit_api_intake_recordings", "Raw intake audio clips stored, deleted or purged", ["outcome"]
+)
+RESEARCH_RECORDS = Counter(
+    "onvizit_api_research_records", "Anonymised research records by outcome", ["outcome"]
+)
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])

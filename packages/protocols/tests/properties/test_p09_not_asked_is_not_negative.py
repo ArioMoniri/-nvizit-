@@ -25,8 +25,6 @@ class P09Machine(SessionMachine):
             if item["status"] == "not_asked":
                 assert item["value_tr"] not in {"Hayır", "Yok", "Evet"}
                 assert f"{item['label_tr']}:" not in summary["readback_text_tr"]
-        note = ENGINE.clinician_note(s)
-        assert sorted(note.not_asked) == sorted(k for k, v in items.items() if v["status"] == "not_asked")
 
 
 TestP09Machine = P09Machine.TestCase

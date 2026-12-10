@@ -70,7 +70,6 @@ services:
       KC_STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
       KC_OPS_CLIENT_SECRET: ${KC_OPS_CLIENT_SECRET:?}
       KC_OPS_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
-      KC_OPS_HIS_CLIENT_SECRET: ${KC_OPS_HIS_CLIENT_SECRET:?}
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
     ports:

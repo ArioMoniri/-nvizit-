@@ -76,7 +76,7 @@ def test_access_csv(client, auth):
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert "erisim-gozden-gecirme-20261209.csv" in r.headers["content-disposition"]
     lines = r.text.strip().splitlines()
-    assert lines[0].startswith("realm,account_id") and len(lines) == 4
+    assert lines[0].startswith("realm,account_id") and len(lines) == 3
     assert "'=cmd" in r.text
 
 

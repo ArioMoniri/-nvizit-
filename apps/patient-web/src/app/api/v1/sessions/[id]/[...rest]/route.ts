@@ -16,6 +16,7 @@ const POST_PATHS = new Set([
   "summary/edits",
   "summary/approve",
   "readback",
+  "recordings/intake",
   "signature",
   "research",
   "red/acknowledge",

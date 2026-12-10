@@ -1,4 +1,4 @@
-"""Ops internal endpoints, four-eyes actions, model registry and FHIR export."""
+"""Ops internal endpoints, four-eyes actions, model registry and signed-document verification."""
 
 from __future__ import annotations
 
@@ -169,61 +169,27 @@ async def test_pack_promotion_four_eyes(client, issuer):
     ).status_code == 403
 
 
-async def test_fhir_export_service_account(client, staff_headers, issuer):
-    sid, signed = await to_signed(client, staff_headers)
-    his = {"Authorization": f"Bearer {issuer.token('ops', 'svc-his', ['his_integration'])}"}
-    r = await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)
-    assert r.status_code == 200
-    bundle = r.json()
-    kinds = [e["resource"]["resourceType"] for e in bundle["entry"]]
-    assert kinds == ["Patient", "QuestionnaireResponse", "DocumentReference"]
-    patient, qr, doc = (e["resource"] for e in bundle["entry"])
-    assert patient["identifier"][0]["value"] == "P-778899"
-    notes = next(i for i in qr["item"] if i["linkId"] == "notes")
-    assert notes["answer"][0]["valueString"] == "Geceleri daha kötü oluyor."
-    onset = next(i for i in qr["item"] if i["linkId"] == "onset_days")
-    assert {"valueInteger": 2} in onset["answer"]
-    assert doc["id"] == signed["signed_document_id"]
+async def test_signed_document_verify_roles(client, staff_headers, issuer):
+    _, signed = await to_signed(client, staff_headers)
+    url = f"/api/v1/signed-documents/{signed['signed_document_id']}/verify"
+    operator = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
+    assert (await client.get(url, headers=operator)).json()["valid"] is True
+    for role in ("his_integration", "ops_break_glass", "content_author"):
+        token = {"Authorization": f"Bearer {issuer.token('ops', 'x', [role])}"}
+        assert (await client.get(url, headers=token)).status_code == 403
+    r = await client.get(f"/api/v1/signed-documents/{uuid.uuid4()}/verify", headers=operator)
+    assert r.status_code == 404
     access = (await client.get("/internal/ops/data-access", headers=INTERNAL)).json()["data"]
-    assert access[0]["action"] == "export.fhir" and access[0]["details"] == {"basis": "service_account"}
+    assert access[0]["action"] == "signed_document.verify"
 
 
-async def test_fhir_export_needs_four_eyes_or_break_glass(client, staff_headers, issuer):
+async def test_no_fhir_export_routes(client, staff_headers, issuer):
     sid, _ = await to_signed(client, staff_headers)
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
-    r = await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "four_eyes_required"
-    action = (await client.post(f"/internal/ops/exports/{sid}/request", headers=alice)).json()
-    bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
-    await client.post(f"/internal/ops/actions/{action['action_id']}/approve", headers=bob)
-    assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)).status_code == 200
-    assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=bob)).status_code == 403
-    glass = ops_headers(issuer, "dan", ["ops_break_glass"], cred="key-dan")
-    r = await client.get(
-        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "X-Break-Glass-Reason": "x"}
-    )
-    assert r.status_code == 422
-    r = await client.get(
-        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "X-Break-Glass-Reason": "emergency_care"}
-    )
-    assert r.status_code == 200
-
-
-async def test_fhir_export_unsigned_and_unknown(client, staff_headers, issuer):
-    his = {"Authorization": f"Bearer {issuer.token('ops', 'svc-his', ['his_integration'])}"}
-    sid = await start(client, staff_headers)
-    from tests.flows import give_consent
-
-    await give_consent(client, sid)
-    r = await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=his)
-    assert r.status_code == 409 and r.json()["error"]["code"] == "not_signed"
-    r = await client.get(f"/api/v1/sessions/{uuid.uuid4()}/export/fhir", headers=his)
-    assert r.status_code == 404
-    other = await start(client, staff_headers)
-    r = await client.get(f"/api/v1/sessions/{other}/export/fhir", headers=his)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "consent_required"
-    r = await client.get(f"/api/v1/signed-documents/{uuid.uuid4()}/verify", headers=his)
-    assert r.status_code == 404
+    assert (await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers=alice)).status_code == 404
+    assert (await client.post(f"/internal/ops/exports/{sid}/request", headers=alice)).status_code == 404
+    action = {"kind": "export.fhir", "target": sid, "payload": {}}
+    assert (await client.post("/internal/ops/actions", json=action, headers=alice)).status_code == 422
 
 
 async def test_ops_counts(client, staff_headers):
@@ -446,26 +412,6 @@ async def test_access_review_from_keycloak(client, issuer):
     issuer.admin_available = False
     r = await client.get("/internal/ops/access", headers=INTERNAL)
     assert r.status_code == 503
-
-
-async def test_break_glass_export_requires_webauthn(client, staff_headers, issuer):
-    """Review finding 10: break-glass PHI export needs a hardware-key login and a resolvable key."""
-    sid, _ = await to_signed(client, staff_headers)
-    glass = {"X-Break-Glass-Reason": "emergency_care"}
-    pwd_only = issuer.token("ops", "dan", ["ops_break_glass"], acr="1", amr=["pwd"])
-    r = await client.get(
-        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "Authorization": f"Bearer {pwd_only}"}
-    )
-    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
-    no_key = issuer.token("ops", "dan", ["ops_break_glass"], acr="webauthn", amr=["pwd", "hwk"], sid="x")
-    r = await client.get(
-        f"/api/v1/sessions/{sid}/export/fhir", headers={**glass, "Authorization": f"Bearer {no_key}"}
-    )
-    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
-    ok = ops_headers(issuer, "dan", ["ops_break_glass"], cred="key-dan")
-    assert (
-        await client.get(f"/api/v1/sessions/{sid}/export/fhir", headers={**ok, **glass})
-    ).status_code == 200
 
 
 async def test_internal_role_is_bound_to_the_token(app, client, tmp_path):

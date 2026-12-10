@@ -60,8 +60,6 @@ queries:
     expr: sum by (lane) (increase(onvizit_medlog_records_total[{range}]))
   patient_confirmations:
     expr: sum by (result) (increase(onvizit_extraction_decisions_total[{range}]))
-  clinician_reviews:
-    expr: sum by (action) (increase(onvizit_clinician_reviews_total[{range}]))
   tts_cache:
     expr: sum by (cache) (increase(onvizit_tts_requests_total[{range}]))
   clip_mismatches:

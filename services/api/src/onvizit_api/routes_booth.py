@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
-from onvizit_api import consent
+from onvizit_api import consent, research
 from onvizit_api.booth_service import BoothService, conflict
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -32,6 +32,7 @@ from onvizit_api.schemas import (
     DepartmentBody,
     DoneResult,
     FinishEarlyBody,
+    IntakeRecordingResult,
     ModeBody,
     NarrativeBody,
     ReadbackResult,
@@ -232,6 +233,31 @@ async def post_readback(
         )
 
 
+@router.post(
+    "/sessions/{session_id}/recordings/intake",
+    status_code=status.HTTP_201_CREATED,
+    response_model=IntakeRecordingResult,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {t: {"schema": {"type": "string", "format": "binary"}} for t in research.AUDIO_TYPES},
+        }
+    },
+)
+async def post_intake_recording(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    limit = services(request).settings.max_audio_bytes
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            break
+    async with tx(request) as db:
+        return await booth(request).intake_recording(
+            db, session_id, bytes(data), request.headers.get("content-type", "")
+        )
+
+
 @router.post("/sessions/{session_id}/signature", response_model=SignatureResult)
 async def post_signature(session_id: uuid.UUID, body: SignatureBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
@@ -247,12 +273,16 @@ async def post_signature(session_id: uuid.UUID, body: SignatureBody, request: Re
 
 
 @router.post("/sessions/{session_id}/research", response_model=ResearchResult)
-async def post_research(session_id: uuid.UUID, body: ResearchBody, request: Request) -> dict[str, Any]:
+async def post_research(
+    session_id: uuid.UUID, body: ResearchBody, request: Request, background: BackgroundTasks
+) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    svc = booth(request)
     async with tx(request) as db:
-        return await booth(request).research(
-            db, session_id, body.consent, body.recording_id, body.terms_version, body.text_sha256
-        )
+        result, job = await svc.research(db, session_id, body.consent, body.terms_version, body.text_sha256)
+    # anonymisation, voice conversion and raw-audio deletion run after the answer is committed
+    background.add_task(research.process, svc, job)
+    return result
 
 
 @router.post("/research/withdraw")
@@ -264,6 +294,7 @@ async def research_withdraw(body: ResearchWithdrawBody, request: Request) -> dic
         if consent.RESEARCH not in await consent.current_scopes(db, sid):
             raise conflict("already_withdrawn")
         await consent.record(db, sid, consent.RESEARCH, "withdrawn", actor="patient_code")
+        await research.withdraw_record(db, services(request).storage, body.withdrawal_code)
     return {"withdrawn": True}
 
 

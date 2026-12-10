@@ -40,4 +40,26 @@ describe("api client", () => {
     }) as unknown as typeof fetch);
     await expect(api.state("x")).rejects.toMatchObject({ code: "network", retryable: true });
   });
+
+  it("research: sends consent (+ terms/text hash), never a recording_id", async () => {
+    const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => ok({ withdrawal_code: "ABCD-EFGH-IJKL" }));
+    const api = createApi(f as unknown as typeof fetch);
+    await api.research("s1", { consent: true, terms_version: "v1", text_sha256: "a".repeat(64) });
+    await api.research("s1", { consent: false });
+    const [join, decline] = f.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+    expect(join).toEqual({ consent: true, terms_version: "v1", text_sha256: "a".repeat(64) });
+    expect(decline).toEqual({ consent: false });
+  });
+
+  it("intake recording: raw audio body to /recordings/intake", async () => {
+    const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => ok({ recording_id: "r1" }, 201));
+    const api = createApi(f as unknown as typeof fetch);
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/webm;codecs=opus" });
+    expect(await api.intakeRecording("s1", blob)).toEqual({ recording_id: "r1" });
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe("/api/v1/sessions/s1/recordings/intake");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(blob);
+    expect(new Headers(init?.headers).get("content-type")).toBe("audio/webm");
+  });
 });

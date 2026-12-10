@@ -75,8 +75,3 @@ at them with `INACTIVITY_REALM`.
 ### API service account (`ops` realm)
 
 `onvizit-api-admin` is a confidential, service-account-only client with `realm-management` roles `view-users` and `view-events`. The API uses it for four-eyes: it reads the `LOGIN` event matching the token's `sid` to find which WebAuthn credential signed in, falling back to the user's only WebAuthn key. The secret is `KC_OPS_ADMIN_CLIENT_SECRET` in compose and `onvizit/k8s/api#keycloak_admin_client_secret` in OpenBao.
-
-### HIS export and break-glass roles (ops realm)
-
-- `his_integration`: held only by the service account of client `onvizit-his`, which ships **disabled** (this deployment has no HIS integration; signed documents stay in Önvizit) (client-credentials, 5-minute tokens, audience `onvizit-api`). The HIS uses it to fetch signed documents. Secret: `KC_OPS_HIS_CLIENT_SECRET` in compose; on Kubernetes, Keycloak runs outside the cluster: set the same variable when importing the realm, and store the value in OpenBao `onvizit/keycloak#ops_his_client_secret` for rotation.
-- `ops_break_glass`: grant to named people only, for emergency exports. The API still requires a WebAuthn login and `X-Break-Glass-Reason`, and writes every use to `admin_audit.v1`. Review holders monthly.

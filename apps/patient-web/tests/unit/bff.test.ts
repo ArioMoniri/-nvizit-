@@ -77,6 +77,10 @@ function api(req: IncomingMessage, res: ServerResponse) {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
     return send(res, 200, redState);
   }
+  if (m[2] === "recordings/intake" && req.method === "POST") {
+    if (req.headers["content-type"] !== "audio/webm") return send(res, 415, { error: { code: "unsupported_media_type" } });
+    return send(res, 201, { recording_id: "rec-1" });
+  }
   if (m[2] === "done") {
     return send(res, 200, { visit_time: null, location_tr: null }, {
       "set-cookie": '__Host-onvizit_booth=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=strict; Secure',
@@ -168,6 +172,21 @@ describe("finding 4: the booth BFF relays the API booth cookie", () => {
     expect(res.status).toBe(200);
     expect(jar.has(BOOTH_COOKIE)).toBe(false);
     expect(jar.has(API_BOOTH_COOKIE)).toBe(false);
+  });
+
+  it("forwards the intake recording (raw audio) with the booth cookie", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const req = new Request(`https://onvizit.test/api/v1/sessions/${SID}/recordings/intake`, {
+      method: "POST",
+      headers: { "content-type": "audio/webm" },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    const res = await route.POST(req, ctx({ id: SID, rest: ["recordings", "intake"] }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ recording_id: "rec-1" });
+    const sent = apiSeen.at(-1)!;
+    expect([sent.method, sent.path, boothCookieOf(sent.headers)]).toEqual(["POST", `/api/v1/sessions/${SID}/recordings/intake`, API_TOKEN]);
   });
 
   it("serves /tts and /clips from services/inference with the booth BFF's caller token", async () => {

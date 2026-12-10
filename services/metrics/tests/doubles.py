@@ -55,7 +55,6 @@ INSTANT_RULES: list[Rule] = [
     (_has("onvizit_red_flag_coverage_ratio"), "red_flag_coverage"),
     (_has("onvizit_medlog_records_total"), "medlog_by_lane"),
     (_has("onvizit_extraction_decisions_total"), "patient_confirmations"),
-    (_has("onvizit_clinician_reviews_total"), "clinician_reviews"),
     (_has("onvizit_tts_requests_total"), "tts_cache"),
     (_has("onvizit_clip_manifest_mismatches_total"), "clip_mismatches"),
     (_has("onvizit_stt_first_partial_seconds_bucket"), "stt_latency_buckets"),

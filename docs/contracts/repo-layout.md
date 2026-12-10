@@ -5,9 +5,9 @@ Monorepo. Python via a `uv` workspace (root `pyproject.toml`), TypeScript via a 
 | Path | Language | Import name / package | Owns |
 |---|---|---|---|
 | `packages/protocols` | Python 3.12+ | `onvizit_protocols` | DSL v2 loader, pack compiler, Turkish number expander, triage rules engine, CAF frontier, stop rule, budget |
-| `packages/clinical-schemas` | Python | `onvizit_schemas` | `PreVisitNote`, patient-view summary, FHIR R4 mappers |
+| `packages/clinical-schemas` | Python | `onvizit_schemas` | Patient-view summary models |
 | `packages/observability` | Python | `onvizit_obs` | One OTel setup, PII-redaction span/log processor, `SafeError`, metrics catalogue loader |
-| `services/api` | Python (FastAPI) | `onvizit_api` | Sessions, event store + projections, MEDLOG writer, audit chain, consent ledger, signatures, booth/clinician/ops REST |
+| `services/api` | Python (FastAPI) | `onvizit_api` | Sessions, event store + projections, MEDLOG writer, audit chain, consent ledger, signatures, research records, booth/ops REST |
 | `services/inference` | Python (FastAPI) | `onvizit_inference` | Lanes: ranker, planner, extraction, summary; model registry; ElevenLabs STT proxy + TTS clip cache |
 | `services/metrics` | Python (FastAPI) | `onvizit_metrics` | Server-side Prometheus/Loki/Tempo queries for the ops console |
 | `packages/ui` | TS/React | `@onvizit/ui` | Tokens, components, charts (`@onvizit/ui/charts`), Storybook |

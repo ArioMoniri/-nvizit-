@@ -1,15 +1,10 @@
-"""Önvizit clinical schemas: PreVisitNote, patient-view summary and FHIR R4 mappers."""
+"""Önvizit clinical schemas: the patient-view summary."""
 
 from .models import (
     NOT_ASKED_TR,
     Evidence,
     ItemStatus,
-    NoteItem,
-    NoteSection,
-    NoteTiming,
-    NoteTriage,
     PatientSummary,
-    PreVisitNote,
     SummaryItem,
     SummarySection,
     SummaryTriage,
@@ -21,12 +16,7 @@ __all__ = [
     "NOT_ASKED_TR",
     "Evidence",
     "ItemStatus",
-    "NoteItem",
-    "NoteSection",
-    "NoteTiming",
-    "NoteTriage",
     "PatientSummary",
-    "PreVisitNote",
     "SummaryItem",
     "SummarySection",
     "SummaryTriage",

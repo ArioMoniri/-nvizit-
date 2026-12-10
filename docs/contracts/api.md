@@ -83,7 +83,7 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
 |---|---|---|
 | `health_data_processing` | yes (KVKK md.6 açık rıza) | `422 consent_required`; session cannot start |
 | `ai_processing_cross_border` | no (KVKK md.9) | no AI lanes: static question order, no extraction, no planner, deterministic read-back text |
-| `voice_recording` | no | voice mode, voice narrative, STT and read-back recording are refused (`403 consent_required`); the read-back is attested by checkbox only |
+| `voice_recording` | no | voice mode, voice narrative, STT, intake and read-back recordings are refused (`403 consent_required`); the read-back is attested by checkbox only |
 | `research` | separate, later (`POST /research`) | — |
 
 The ledger stores terms version and text hash per scope; both go into the signed document. Text sent to
@@ -92,7 +92,10 @@ Consent errors: `403 { "error": { "code": "consent_required", "scope": "<scope>"
 
 ### `POST /sessions/{id}/consent/withdraw`
 `{ "scopes": ["voice_recording" | "ai_processing_cross_border" | "health_data_processing" | "research"] }` → `SessionState`.
-Withdrawing `health_data_processing` closes the session and clears the cookie.
+Withdrawing `health_data_processing` closes the session and clears the cookie. Withdrawing `voice_recording` or
+`health_data_processing` deletes the session's raw intake recordings. Withdrawing `research` here records the
+withdrawal only; a stored research record is deleted with its code (`POST /research/withdraw`), because it carries
+no session link.
 
 ### `POST /sessions/{id}/department`
 `{ "code": "string" }` → `SessionState`
@@ -137,7 +140,8 @@ Idempotent on `(session_id, item_id, client_ts)`.
   "document_hash": "sha256"
 }
 ```
-Unasked T2 items render with status `not_asked`, never as negatives.
+Unasked T2 items render with status `not_asked`, never as negatives. The summary is shown to the patient only;
+it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
 ### `POST /sessions/{id}/summary/edits`
 `{ "item_id": "string", "value": any }` → `PatientSummary`. `value` is the typed value for the item's kind, or
@@ -171,13 +175,50 @@ The server signs canonical JSON of {summary, triage, readback recording hash (nu
 signature image hash, attestations, consents (scope, terms version, text hash), pack hash, timestamps}.
 All three attestations are required. `document_hash` covers summary content, not per-section approval flags.
 
+### `POST /sessions/{id}/recordings/intake`
+Raw request body: the audio clip, `Content-Type: audio/webm` or `audio/ogg` (a `codecs` parameter is allowed;
+else `415 unsupported_media_type`), 1 byte to `ONVIZIT_MAX_AUDIO_BYTES` (20 MiB; else `422 invalid_audio`).
+Booth cookie as for every `/sessions/{id}/…` call. Only while research is available (`404 research_disabled`
+otherwise), with `voice_recording` consent (`403 consent_required`) and on `screen = narrative|confirm|question`
+(`409 invalid_screen`). → `201 { "recording_id": "uuid" }`. The booth uploads the patient's speech during the
+conversation; it is used only for the research record.
+Raw intake audio is temporary: stored at `intake/{session_id}/{recording_id}.webm` (table `intake_recordings`)
+and deleted, objects and rows, when the patient answers the research question (either way), at `GET /done`
+when research was not answered, when `voice_recording`/`health_data_processing` is withdrawn, and by a purge of
+anything older than 24 h (run at every `POST /booth/sessions`).
+
 ### `POST /sessions/{id}/research`
-`{ "consent": true, "recording_id": "uuid|null", "terms_version": "string", "text_sha256": "sha256" }` →
-`{ "withdrawal_code": "string|null" }` (only when flag `research_enabled` and ethics approval recorded; `404
-research_disabled` otherwise). `recording_id` must be this session's read-back recording (`422 unknown_recording`).
+`{ "consent": bool, "terms_version": "string|null", "text_sha256": "sha256|null" }` → `{ "withdrawal_code":
+"string|null" }` (code only when `consent` is true). Only after signing (`409 not_signed`), once (`409
+research_already_answered`), and only when flag `research_enabled` and an ethics approval reference are set
+(`404 research_disabled` otherwise). `text_sha256` is required when `consent` is true (`422
+consent_text_hash_required`). The read-back recording is signature evidence and is never research data.
+
+After the response (background, the booth is not blocked):
+- consent true: a research record with a random `research_id` (UUIDv4, not derived from the session) is written
+  to `research/{research_id}/record.json`:
+  ```json
+  { "schema": "onvizit.research_record.v1", "research_id": "uuid", "created_at": "YYYY-MM-DD",
+    "department": "code", "pack_hash": "string", "dsl_version": 2, "triage_level": "GREEN|YELLOW|RED",
+    "terms_version": "string",
+    "transcript": { "narrative": ["anonymised text"], "free_text_answers": { "item_id": "anonymised text" } },
+    "coded_answers": { "item_id": "value" }, "summary_text_tr": "anonymised read-back text",
+    "audio": ["research/{research_id}/audio/001.mp3"] | { "omitted": "no_recordings|voice_anonymiser_unavailable|voice_anonymiser_failed" } }
+  ```
+  No session id, protocol number, names or times (date only). Text goes through the same anonymiser as the AI
+  lanes, with the patient's own names and protocol number. Each intake recording (oldest first) is sent to
+  `services/inference` `POST /internal/voice/anonymise` (api caller token, raw body, the stored content type);
+  `200 audio/mpeg` is stored as `research/{research_id}/audio/{n:03d}.mp3`. If any clip cannot be converted
+  (`503 voice_anonymiser_unavailable`, other errors) no audio is kept and `audio` holds the reason; raw voice
+  never enters `research/`. Table `research_records(research_id, withdrawal_code_sha256, object_keys,
+  created_at date)` has no session column; its code hash is domain-separated from the consent ledger's.
+  `data_access.v1` gets `research.record_stored` (target `research_record`/`research_id`).
+- in all cases the session's raw intake recordings are deleted.
 
 ### `POST /research/withdraw`
-`{ "withdrawal_code": "XXXX-XXXX-XXXX" }` → `{ "withdrawn": true }`. No cookie needed.
+`{ "withdrawal_code": "XXXX-XXXX-XXXX" }` → `{ "withdrawn": true }` (`404 withdrawal_code_unknown`, `409
+already_withdrawn`). No cookie needed. Records the withdrawal in the consent ledger and deletes the research
+record's objects and row (`data_access.v1` `research.record_withdrawn`).
 
 ### `GET /sessions/{id}/done` → `{ "visit_time": "ts|null", "location_tr": "string|null" }`
 
@@ -191,19 +232,11 @@ research_disabled` otherwise). `recording_id` must be this session's read-back r
 - `POST /tts` `{ "text_tr": "string" }` → `{ "clip_url": "string" }` (dynamic text; normalised by the number expander first; cached by hash).
   Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.
 
-## HIS export and signed documents — realm `ops`
-There is no clinician app or clinician realm.
-- `GET /sessions/{id}/export/fhir` → FHIR R4 `Bundle` (collection): `Patient` (protocol number, name),
-  `QuestionnaireResponse` (items from the signed summary, coded answers), `DocumentReference` (signed document:
-  payload SHA-256, Ed25519 signature, key id). Allowed for: a service account with role `his_integration`; an
-  `platform_operator` holding a four-eyes export grant (`POST /internal/ops/exports/{id}/request` + approval by a second
-  user, valid 15 min); or role `ops_break_glass` with header `X-Break-Glass-Reason: emergency_care|patient_safety|legal_request`
-  (written to `admin_audit.v1`). Human (non-`his_integration`) exports need a WebAuthn ops token (`acr=webauthn`,
-  `"hwk"` in `amr`, credential resolved as for four-eyes; else `403`). Coded answers come from the replayed
-  session state (answers and confirmed/edited facts). Requires `health_data_processing` consent and a signed session. Every export is
-  written to `data_access.v1`.
-- `GET /signed-documents/{id}/verify` (`his_integration`, `platform_operator`, `auditor`) →
-  `{ "valid": bool, "payload_sha256", "document_hash", "key_id", "server_signature", "signed_at" }`.
+## Signed documents — realm `ops`
+The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS) link or FHIR export.
+- `GET /signed-documents/{id}/verify` (`platform_operator`, `auditor`) → `{ "signed_document_id", "valid": bool,
+  "payload_sha256", "document_hash", "key_id", "server_signature", "signed_at" }`. Integrity check of the
+  patient's signed attestation; written to `data_access.v1`.
 
 ## Ops — origin `ops.<domain>`, realm `ops`, served by `services/metrics` under `/ops/v1`
 - `GET /ops/v1/overview?range=day|week|month|6m`
@@ -241,8 +274,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   requested_at, expires_at}]`.
 - `POST /internal/ops/actions` `{kind: "pack.promote", target: "dept@version", payload: {canary_percent}}` (roles
   platform_operator, content_author, content_reviewer) or `{kind: "model.update", target: lane, payload: {provider,
-  endpoint, model, timeout_ms, enabled}}` (platform_operator) → `202` action. `POST /internal/ops/exports/{session_id}/request`
-  (platform_operator) requests a FHIR export grant.
+  endpoint, model, timeout_ms, enabled}}` (platform_operator) → `202` action.
 - `POST /internal/ops/actions/{id}/approve` `{}` → executed action; `pack.*` may be approved by platform_operator or
   content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
   `410 action_expired`.
@@ -264,7 +296,7 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
   (`ONVIZIT_INTERNAL_TOKENS="caller=token,…"`). The caller name is the role; a self-asserted
   `X-Onvizit-Actor-Role` header grants nothing (if sent it must equal the token's caller, else `403`).
   `services/inference` accepts `api` (lanes, `WS /internal/stt/{id}`, `gpu/activity`, `gpu/warm`, `gpu/status`,
-  `/internal/models`, `/tts`), `booth_bff` (`/tts`, `gpu/warm`) and `metrics` (`gpu/status`, `gpu/warm`,
+  `/internal/models`, `/tts`, `/internal/voice/anonymise`), `booth_bff` (`/tts`, `gpu/warm`) and `metrics` (`gpu/status`, `gpu/warm`,
   `gpu/terminate`, `/internal/models`; the ops console checks `platform_operator` and audits before calling);
   `GET /clips/*` needs no token. Unknown token `401` (`4401` on the WebSocket), caller not allowed `403` (`4403`).
   Its own token (`ONVIZIT_INTERNAL_TOKEN`) is what it presents to `services/api` as caller `inference`.
@@ -284,6 +316,14 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "catalogue": [item specs], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
+  - `POST /internal/voice/anonymise` (caller `api` only; research consent checked by the API) — raw body is the
+    recording (`Content-Type` `audio/webm`, `audio/ogg` or `audio/mpeg`, codecs parameter allowed; 1 byte ..
+    `ONVIZIT_VOICE_ANONYMISE_MAX_BYTES`, default 10 MiB) → `200` `audio/mpeg`: the same words in one fixed synthetic
+    voice (ElevenLabs Speech-to-Speech `eleven_multilingual_sts_v2`, voice `ONVIZIT_RESEARCH_VOICE_ID`, default the
+    TTS voice; background noise removed). `X-Onvizit-Run-Id` header on `200`/`502`. Errors (body `{ "code" }`):
+    `415 unsupported_media_type`, `413 payload_too_large`, `422 empty_audio`, `503 voice_anonymiser_unavailable`
+    (no ElevenLabs key), `502 voice_anonymiser_failed` (upstream error/timeout). MEDLOG lane `voice_anonymise`
+    with model id and byte sizes only (`input_ref`/`output_ref` = `bytes:<n>`); audio is never logged or kept.
 - `GET /internal/models` (served by api to caller `inference`, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
 - `POST /internal/medlog` (served by api to caller `inference`, `Authorization: Bearer <inference token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
   — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`

@@ -3,6 +3,7 @@ import {
   ApiErrorBody,
   BoothContext,
   DoneInfo,
+  IntakeRecordingResponse,
   PatientSummary,
   ReadbackResponse,
   ResearchResponse,
@@ -137,10 +138,15 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       id: string,
       b: { document_hash: string; attestations: Attestation[]; signature_png_b64: string; signed_at_client: string },
     ) => request(fetcher, `${s(id)}/signature`, SignatureResponse, post(b)),
-    research: (
-      id: string,
-      b: { consent: boolean; recording_id: string | null; terms_version: string | null; text_sha256: string | null },
-    ) =>
+    /** One spoken utterance of the interview (voice_recording consent); raw audio body, best effort. */
+    intakeRecording: (id: string, audio: Blob) =>
+      request(fetcher, `${s(id)}/recordings/intake`, IntakeRecordingResponse, {
+        method: "POST",
+        body: audio,
+        // The API takes audio/webm or audio/ogg; drop codec parameters.
+        headers: { "Content-Type": audio.type.startsWith("audio/ogg") ? "audio/ogg" : "audio/webm" },
+      }),
+    research: (id: string, b: { consent: boolean; terms_version?: string; text_sha256?: string }) =>
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     tts: (text_tr: string) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr })),

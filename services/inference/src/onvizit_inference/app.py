@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,16 +23,23 @@ from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
-from onvizit_inference.medlog import MedlogWriter
+from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.registry import LLM_LANES, ModelRegistry
+from onvizit_inference.voice.anonymise import (
+    ElevenLabsVoiceChanger,
+    TargetVoice,
+    VoiceAnonymiseError,
+    media_type,
+)
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import SHA_RE, ClipStore, FsClipStore, S3ClipStore
 from onvizit_inference.voice.stt import Connector, SttRelay, default_connector
@@ -44,6 +52,7 @@ STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
 GPU_TERMINATE_CALLERS = frozenset({"metrics"})
 TTS_CALLERS = frozenset({"api", "booth_bff"})
+VOICE_ANONYMISE_CALLERS = frozenset({"api"})
 ACTOR_ROLE_HEADER = "x-onvizit-actor-role"
 
 
@@ -86,6 +95,7 @@ class Services:
     clips: ClipService
     store: ClipStore
     relay: SttRelay
+    voice_changer: ElevenLabsVoiceChanger
     closers: list[Callable[[], Any]]
 
 
@@ -93,6 +103,23 @@ def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
     return JSONResponse(
         {"error": {"code": code, "message_tr": "", "retryable": retryable}}, status_code=status
     )
+
+
+def _code(status: int, code: str) -> JSONResponse:
+    return JSONResponse({"code": code}, status_code=status)
+
+
+async def _read_capped(request: Request, limit: int) -> bytes | None:
+    """The request body, or None once it exceeds ``limit`` bytes (Content-Length is not trusted)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        return None
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > limit:
+            return None
+    return bytes(buf)
 
 
 def build_services(
@@ -140,8 +167,22 @@ def build_services(
         record=medlog.write,
         connector=stt_connector,
     )
+    voice_changer = ElevenLabsVoiceChanger(
+        http, settings.elevenlabs_base_url, settings.elevenlabs_api_key, settings.voice_anonymise_timeout_s
+    )
     return Services(
-        settings, metrics, policy, deps, registry, medlog, gpu, clips, clip_store, relay, [http.aclose]
+        settings,
+        metrics,
+        policy,
+        deps,
+        registry,
+        medlog,
+        gpu,
+        clips,
+        clip_store,
+        relay,
+        voice_changer,
+        [http.aclose],
     )
 
 
@@ -291,6 +332,57 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)
+
+    @app.post("/internal/voice/anonymise", dependencies=callers(VOICE_ANONYMISE_CALLERS))
+    async def voice_anonymise(request: Request, background: BackgroundTasks) -> Response:
+        counter = svc.metrics.voice_anonymise
+        mtype = media_type(request.headers.get("content-type", ""))
+        if mtype is None:
+            counter.labels(outcome="rejected").inc()
+            return _code(415, "unsupported_media_type")
+        audio = await _read_capped(request, settings.voice_anonymise_max_bytes)
+        if audio is None:
+            counter.labels(outcome="rejected").inc()
+            return _code(413, "payload_too_large")
+        if not audio:
+            counter.labels(outcome="rejected").inc()
+            return _code(422, "empty_audio")
+        if not svc.voice_changer.configured:
+            counter.labels(outcome="unavailable").inc()
+            return _code(503, "voice_anonymiser_unavailable")
+        voice = TargetVoice(
+            voice_id=settings.research_voice,
+            model_id=settings.voice_anonymise_model_id,
+            output_format=settings.voice_anonymise_output_format,
+        )
+        run_id = uuid7()
+        started = time.perf_counter()
+        converted, outcome = b"", "ok"
+        try:
+            converted = await svc.voice_changer.convert(audio, mtype, voice)
+        except VoiceAnonymiseError as exc:
+            outcome = "timeout" if exc.code == "timeout" else "error"
+        elapsed = time.perf_counter() - started
+        label = "ok" if outcome == "ok" else "failed"
+        counter.labels(outcome=label).inc()
+        svc.metrics.voice_anonymise_duration.labels(outcome=label).observe(elapsed)
+        # Model id and byte sizes only: no audio, audio hash or transcript leaves this service.
+        record = MedlogRecord(
+            run_id=run_id,
+            lane="voice_anonymise",
+            model_id=voice.model_id,
+            model_version=f"{voice.model_id}:{voice.output_format}",
+            input_ref=f"bytes:{len(audio)}",
+            output_ref=f"bytes:{len(converted)}",
+            schema_valid=outcome == "ok",
+            latency_ms=int(elapsed * 1000),
+            outcome=outcome,
+        )
+        background.add_task(svc.medlog.write, record)
+        headers = {"X-Onvizit-Run-Id": run_id}
+        if outcome != "ok":
+            return JSONResponse({"code": "voice_anonymiser_failed"}, status_code=502, headers=headers)
+        return Response(converted, media_type="audio/mpeg", headers=headers)
 
     @app.websocket("/internal/stt/{session_id}")
     async def stt(websocket: WebSocket, session_id: str) -> None:

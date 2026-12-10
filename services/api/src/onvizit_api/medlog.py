@@ -18,7 +18,7 @@ from onvizit_api.chain import ChainReport, lock_chain
 from onvizit_api.metrics import MEDLOG_RECORDS
 from onvizit_api.models import MedlogPendingJudgement, MedlogRecord
 
-LANES = ("ranker", "planner", "extraction", "summary", "stt", "triage")
+LANES = ("ranker", "planner", "extraction", "summary", "stt", "triage", "voice_anonymise")
 STAGES = ("requested", "responded", "validated", "contradicted", "partial", "outcome_linked")
 _REQUIRES: dict[str, tuple[str, ...]] = {
     "requested": (),
