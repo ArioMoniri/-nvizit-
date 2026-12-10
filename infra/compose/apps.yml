@@ -70,7 +70,9 @@ services:
       ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID: onvizit-api-admin
       ONVIZIT_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
       ONVIZIT_COOKIE_SECURE: ${ONVIZIT_COOKIE_SECURE:-true}
-      ONVIZIT_RESEARCH_ENABLED: "false"
+      # Research capture is live only with both set (Settings.research_available).
+      ONVIZIT_RESEARCH_ENABLED: ${ONVIZIT_RESEARCH_ENABLED:-false}
+      ONVIZIT_ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
       # Consumed by the shim, then removed from the environment.
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
@@ -186,7 +188,8 @@ services:
       STAFF_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/staff
       STAFF_CLIENT_ID: patient-web
       STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
-      RESEARCH_ENABLED: "false"
+      RESEARCH_ENABLED: ${ONVIZIT_RESEARCH_ENABLED:-false}
+      ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
       TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v1}
       BOOTH_DEPARTMENTS: ${BOOTH_DEPARTMENTS:-}
     depends_on:

@@ -63,7 +63,8 @@ function api(req: IncomingMessage, res: ServerResponse) {
   if (req.headers.authorization !== "Bearer booth-device-token") return send(res, 401, { error: { code: "unauthorized" } });
   if (req.method === "POST" && path === "/api/v1/booth/sessions") {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
-    return send(res, 201, startSession, {
+    // resume_until is relative to now: a fixed instant would expire the booth cookie once it passes.
+    return send(res, 201, { ...startSession, resume_until: new Date(Date.now() + 60 * 60 * 1000).toISOString() }, {
       "set-cookie": `__Host-onvizit_booth=${API_TOKEN}; HttpOnly; Max-Age=600; Path=/; SameSite=strict; Secure`,
     });
   }

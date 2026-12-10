@@ -118,8 +118,7 @@
       "frontchannelLogout": true,
       "fullScopeAllowed": true,
       "redirectUris": [
-        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_OPS}/api/auth/callback/*",
-        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_OPS}/auth/callback"
+        "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_OPS}/bff/auth/callback"
       ],
       "webOrigins": [
         "${ONVIZIT_PUBLIC_SCHEME}://${PUBLIC_HOST_OPS}"
