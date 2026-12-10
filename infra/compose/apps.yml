@@ -44,7 +44,8 @@ services:
     image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-api:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
-    command: ["uvicorn", "onvizit_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    # Schema first, then serve: one api replica per host, so no migration race.
+    command: ["sh", "-c", "python -m onvizit_api.migrate && exec uvicorn onvizit_api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: api
