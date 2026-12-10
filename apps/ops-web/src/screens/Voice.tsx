@@ -57,15 +57,15 @@ export function VoiceScreen() {
               }
             : { state: "loading" }
       }
-      side={
+      kpis={
         <>
-          <KpiCard
+          <KpiCard className="glass"
             label="HB-C10 değerlendirmesi"
             value={d?.hb_c10 ? (d.hb_c10.passed ? "Geçti" : "Kaldı") : "—"}
             context={d?.hb_c10?.wer !== undefined ? `WER ${fmtPercent(d.hb_c10.wer, { digits: 1 })}` : "henüz değerlendirme yok"}
             href="#hb-c10"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="Klip derlemeleri"
             value={d ? fmtNumber(d.build_jobs.length) : "—"}
             context="ElevenLabs derleme işi"

@@ -114,7 +114,7 @@ export function PacksScreen() {
             : { state: "loading" }
       }
       side={
-        <KpiCard
+        <KpiCard className="glass"
           label="Bekleyen dört göz"
           value={pending.status === "ready" ? fmtNumber(packActions.length) : "—"}
           context="içerik terfisi"
@@ -160,7 +160,7 @@ export function PacksScreen() {
           )
         }
       </DataCard>
-      <Card as="section" aria-labelledby="fark-title" className="ops-card">
+      <Card as="section" aria-labelledby="fark-title" className="ops-card glass-thick">
         <CardHeader title="Fark görüntüleyici" id="fark-title" meta="Etkin sürüme göre değişen soru metinleri" />
         {candidates.length ? (
           <div className="ops-form">
@@ -216,7 +216,7 @@ export function PacksScreen() {
           )
         ) : null}
       </Card>
-      <Card as="section" aria-labelledby="terfi-title" className="ops-card" id="terfi">
+      <Card as="section" aria-labelledby="terfi-title" className="ops-card glass-thick" id="terfi">
         <CardHeader title="Dört göz ile terfi" id="terfi-title" meta="İstek siz yaparsınız; onayı başka bir kişi verir" />
         {current ? (
           <form className="ops-form" onSubmit={promote}>

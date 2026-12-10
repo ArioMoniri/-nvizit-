@@ -67,7 +67,7 @@ export function ModelsScreen() {
       side={
         <>
           <GpuCard state={gpu} />
-          <KpiCard label="Azaltılmış mod" value={g?.degraded_today == null ? "—" : fmtNumber(g.degraded_today)} context="bugün GPU olmadan yanıt" href="#gpu" />
+          <KpiCard className="glass" label="Azaltılmış mod" value={g?.degraded_today == null ? "—" : fmtNumber(g.degraded_today)} context="bugün GPU olmadan yanıt" href="#gpu" />
         </>
       }
     >
@@ -156,7 +156,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
   };
 
   return (
-    <Card as="section" aria-labelledby="gpu-title" className="ops-card" id="gpu">
+    <Card as="section" aria-labelledby="gpu-title" className="ops-card glass-thick" id="gpu">
       <CardHeader title="LLM GPU" id="gpu-title" meta="İsteğe bağlı, boşta kapanır" />
       {state.status === "loading" ? <Skeleton variant="kpi" label="GPU durumu yükleniyor" /> : null}
       {state.status === "error" ? <InlineError reason={state.error.message} onRetry={state.reload} /> : null}

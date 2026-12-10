@@ -87,7 +87,7 @@ export function MedlogScreen() {
             : { state: "loading" }
       }
       side={
-        <KpiCard
+        <KpiCard className="glass"
           label="Hasta ret oranı"
           value={rate(d?.patient_confirmations.rates.reject)}
           context={d?.patient_confirmations.total ? `${fmtNumber(d.patient_confirmations.total)} karar` : "karar yok"}
@@ -95,12 +95,19 @@ export function MedlogScreen() {
         />
       }
     >
-      <SegmentedControl<LaneFilter>
-        label="Hat"
-        value={lane}
-        onChange={setLane}
-        options={LANES.map((l) => ({ value: l, label: l === "all" ? "Tümü" : laneLabel(l) }))}
-      />
+      <div className="ops-filterbar">
+        <span className="ops-filterbar__label" aria-hidden="true">
+          Hat
+        </span>
+        <div className="ops-range glass-pill">
+          <SegmentedControl<LaneFilter>
+            label="Hat"
+            value={lane}
+            onChange={setLane}
+            options={LANES.map((l) => ({ value: l, label: l === "all" ? "Tümü" : laneLabel(l) }))}
+          />
+        </div>
+      </div>
       <DataCard title="Hatlara göre çağrılar" meta="Çağrı sayısı, şemaya uygunluk, sonuç dağılımı" state={medlog} skeleton="row">
         {(m) =>
           m.lanes.length ? (
@@ -130,7 +137,7 @@ export function MedlogScreen() {
           )
         }
       </DataCard>
-      <Card as="section" aria-labelledby="kayit-title" className="ops-card">
+      <Card as="section" aria-labelledby="kayit-title" className="ops-card glass-thick">
         <CardHeader title="Kayıt gezgini" id="kayit-title" />
         <p className="ops-sub">run_id ile tek bir MEDLOG kaydını açın. Yalnızca kimlikler ve kodlar gösterilir; hasta içeriği gösterilmez.</p>
         <form className="ops-form ops-actions" onSubmit={search} role="search">

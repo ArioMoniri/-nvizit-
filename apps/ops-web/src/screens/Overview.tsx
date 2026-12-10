@@ -67,12 +67,9 @@ export function OverviewScreen() {
               }
             : { state: "loading" }
       }
-      side={
+      kpis={
         <>
-      <DataCard id="monitorler" title="Monitörler" meta={monitors.status === "ready" ? `${mons.length} monitör · son 24 saat` : "son 24 saat"} state={monitors} skeleton="row">
-        {(rows) => <MonitorTable rows={rows} />}
-      </DataCard>
-          <KpiCard
+          <KpiCard className="glass"
             label="Etkin oturum"
             icon="platform"
             meta="Şimdi"
@@ -84,7 +81,7 @@ export function OverviewScreen() {
             trendLabel="Saatlik tamamlanan önvizit eğilimi"
             href="/hasta-yuku"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="Monitörler"
             icon="bell"
             tone={alarming ? "red" : warning ? "orange" : "green"}
@@ -94,7 +91,7 @@ export function OverviewScreen() {
             status={alarming ? <StatusBadge status="alarm" label="Alarm" size="sm" /> : undefined}
             href="#monitorler"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="Tur gecikmesi p95"
             icon="clock"
             meta="Son saat"
@@ -108,6 +105,11 @@ export function OverviewScreen() {
             href="/kapasite"
           />
         </>
+      }
+      side={
+        <DataCard id="monitorler" title="Monitörler" meta={monitors.status === "ready" ? `${mons.length} monitör · son 24 saat` : "son 24 saat"} state={monitors} skeleton="row">
+          {(rows) => <MonitorTable rows={rows} />}
+        </DataCard>
       }
     >
       {d && d.range === "day" ? (

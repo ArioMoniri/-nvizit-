@@ -90,15 +90,15 @@ export function LoadScreen() {
               }
             : { state: "loading" }
       }
-      side={
+      kpis={
         <>
-          <KpiCard
+          <KpiCard className="glass"
             label="Tamamlama oranı"
             value={f && f.steps.length ? fmtPercent((f.steps.at(-1)?.count ?? 0) / (f.steps[0]?.count || 1)) : "—"}
             context="bağlantıdan onaya"
             href="#huni"
           />
-          <KpiCard
+          <KpiCard className="glass"
             label="“Yoruldum, bitir”"
             value={fat?.finish_early ? fmtPercent(fat.finish_early.rate, { digits: 1 }) : "—"}
             context={fat?.finish_early ? `${fmtNumber(fat.finish_early.count)} / ${fmtNumber(fat.finish_early.sessions)} oturum` : "ölçüm yok"}
