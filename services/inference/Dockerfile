@@ -3,11 +3,12 @@
 FROM python:3.12-slim AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
+COPY packages/clinical-schemas /src/packages/clinical-schemas
 COPY packages/protocols /src/packages/protocols
 COPY services/inference /src/services/inference
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
- && if [ -f /src/packages/protocols/pyproject.toml ]; then /opt/venv/bin/pip install /src/packages/protocols; fi \
+ && /opt/venv/bin/pip install /src/packages/clinical-schemas /src/packages/protocols \
  && /opt/venv/bin/pip install /src/services/inference
 
 FROM python:3.12-slim
