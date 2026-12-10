@@ -156,6 +156,30 @@ export const en: Dict = {
   textSize: {
     label: "Larger text",
   },
+  // DRAFT — needs native review.
+  intro: {
+    label: "How does the pre-visit talk work?",
+    greeting: { morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Welcome" },
+    step: (n: number, total: number) => `Step ${n} of ${total}`,
+    s1: {
+      title: (greeting: string) => `${greeting}.\nWe'll have a short talk before your visit.`,
+      body: "Before your examination, we listen to you and turn your answers into a short summary. It takes a few minutes. This is not an examination and gives no diagnosis.",
+    },
+    s2: {
+      title: "Talk or type, whichever you like.",
+      body: "You can tap the microphone and speak as you normally would. If you prefer to type, there is a keyboard too. On the next screen we will ask before using your voice.",
+    },
+    s3: {
+      title: "At the end, we'll check it together.",
+      body: "You will read your summary, confirm it and then sign it. If you need help, tap “Call staff”. Your information is cleared from this screen when the talk ends.",
+    },
+    listen: "Listen",
+    stopListen: "Stop",
+    next: "Next",
+    back: "Back",
+    start: "Let's start",
+    skip: "Start now",
+  },
   consent: {
     meta: "Before we start",
     title: "Information and consent",

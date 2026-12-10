@@ -191,6 +191,31 @@ export const tr = {
     language: "Hastanın dili",
     draft: "taslak çeviri",
   },
+  /** Patient intro before consent: how the talk goes, in three short steps. Greeting by hospital clock, never by name. */
+  intro: {
+    label: "Ön görüşme nasıl ilerler?",
+    // "İyi geceler" is a goodbye in Turkish: late at night the booth simply welcomes.
+    greeting: { morning: "Günaydın", day: "İyi günler", evening: "İyi akşamlar", night: "Hoş geldiniz" },
+    step: (n: number, total: number) => `Adım ${n} / ${total}`,
+    s1: {
+      title: (greeting: string) => `${greeting}.\nBirlikte kısa bir ön görüşme yapacağız.`,
+      body: "Muayeneden önce sizi dinleyip yanıtlarınızla kısa bir özet hazırlıyoruz. Birkaç dakika sürer. Bu bir muayene değildir, tanı koymaz.",
+    },
+    s2: {
+      title: "Konuşarak ya da yazarak anlatın.",
+      body: "Mikrofona dokunup her zamanki gibi konuşabilirsiniz. Yazmak isterseniz klavye de var. Bir sonraki ekranda sesli yanıt için izninizi soracağız.",
+    },
+    s3: {
+      title: "Sonunda birlikte kontrol edeceğiz.",
+      body: "Özetinizi okuyup onaylayacak, sonra imzalayacaksınız. Takılırsanız “Görevli çağır” düğmesine dokunun. Bilgileriniz görüşme bitince bu ekrandan silinir.",
+    },
+    listen: "Dinle",
+    stopListen: "Sesi durdur",
+    next: "İleri",
+    back: "Geri",
+    start: "Başlayalım",
+    skip: "Hemen başla",
+  },
   consent: {
     meta: "Başlamadan önce",
     title: "Bilgilendirme ve onay",

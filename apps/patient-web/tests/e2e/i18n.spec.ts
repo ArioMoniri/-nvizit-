@@ -57,6 +57,16 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
     language: "ar",
   });
 
+  // Intro (patient): Arabic, mirrored. The big next button sits at the inline end (left in RTL).
+  await expect(page.getByText(ar.intro.step(1, 3))).toBeVisible();
+  await expect.poll(() => htmlLangDir(page)).toEqual(["ar", "rtl"]);
+  const skip = await page.getByRole("button", { name: ar.intro.skip }).boundingBox();
+  const onward = await page.getByRole("button", { name: ar.intro.next }).boundingBox();
+  expect(skip && onward && onward.x + onward.width <= skip.x).toBe(true);
+  await expectNoAxeViolations(page, "Tanışma (ar)");
+  await designShot(page, "intro-ar");
+  await page.getByRole("button", { name: ar.intro.skip }).click();
+
   // Consent (patient): Arabic, RTL, language shown but fixed, no draft marker.
   await expect(page.getByRole("heading", { level: 1, name: ar.consent.title })).toBeVisible();
   await expect.poll(() => htmlLangDir(page)).toEqual(["ar", "rtl"]);
@@ -135,6 +145,8 @@ test("English session: started from P2, English patient screens left-to-right", 
   const api = new FixtureApi();
   await api.install(page);
   await signInAndStart(page, api, "English");
+  await expect(page.getByText(en.intro.step(1, 3))).toBeVisible();
+  await page.getByRole("button", { name: en.intro.skip }).click();
   await expect(page.getByRole("heading", { level: 1, name: en.consent.title })).toBeVisible();
   await expect.poll(() => htmlLangDir(page)).toEqual(["en", "ltr"]);
   await page.getByRole("button", { name: en.consent.readFull }).click();

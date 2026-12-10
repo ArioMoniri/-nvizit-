@@ -48,6 +48,20 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await page.getByLabel("Protokol numarası").fill("20261210");
   await page.getByRole("button", { name: "Oturumu başlat" }).click();
 
+  // Intro (patient): three calm steps before consent; never the patient's name.
+  await expect(page.getByRole("heading", { level: 1, name: /Birlikte kısa bir ön görüşme yapacağız/ })).toBeVisible();
+  await expect(page.getByText("Adım 1 / 3")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  expect(await page.locator("main").innerText()).not.toMatch(/Deniz|Kaya/);
+  await expectNoAxeViolations(page, "Tanışma 1/3");
+  await page.getByRole("button", { name: "İleri" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Konuşarak ya da yazarak anlatın." })).toBeFocused();
+  await expectNoAxeViolations(page, "Tanışma 2/3");
+  await page.getByRole("button", { name: "İleri" }).click();
+  await expect(page.getByText("Adım 3 / 3")).toBeVisible();
+  await expectNoAxeViolations(page, "Tanışma 3/3");
+  await page.getByRole("button", { name: "Başlayalım" }).click();
+
   // P2 consent (patient)
   await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
   const proceed = page.getByRole("button", { name: "Devam et" });
@@ -379,8 +393,6 @@ test("low vision: booth text is at least 18 px, chat bubbles 20 px, and 'Yazıy�
   const api = new FixtureApi({ resumeAt: "consent" });
   await api.install(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
-  await page.waitForTimeout(500);
   const smallest = () =>
     page.evaluate(() => {
       const out: { px: number; text: string }[] = [];
@@ -396,6 +408,14 @@ test("low vision: booth text is at least 18 px, chat bubbles 20 px, and 'Yazıy�
       }
       return out.sort((a, b) => a.px - b.px)[0];
     });
+  // The intro first, then consent: both keep every text at 18 px or more.
+  await expect(page.getByText("Adım 1 / 3")).toBeVisible();
+  await page.waitForTimeout(500);
+  const intro = await smallest();
+  expect(intro?.px, intro?.text).toBeGreaterThanOrEqual(18);
+  await page.getByRole("button", { name: "Hemen başla" }).click();
+  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+  await page.waitForTimeout(500);
   const min = await smallest();
   expect(min?.px, min?.text).toBeGreaterThanOrEqual(18);
 

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import "@onvizit/ui/tokens.css";
 import "./booth.css";
+import "./intro.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

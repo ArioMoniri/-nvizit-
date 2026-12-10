@@ -19,6 +19,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   amount + unit, pain score/frequency/site/quality, past history, fall risk, blood group, height and
   weight, obstetric module. All pending clinical sign-off (`docs/review/pack-wording-2026-12.md`).
 - Research records carry the session language. Pre-visit intake research notes in `docs/research`.
+- Patient intro before consent (booth): three short steps in the patient's language on how the talk
+  goes, greeting by the hospital clock (never by name), a quiet CSS-only daypart tint, "Dinle" reads
+  each step aloud through the booth's own TTS on tap only, "Hemen başla" skips. Shown once per session.
 
 ### Changed
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
