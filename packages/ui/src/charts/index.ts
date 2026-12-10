@@ -1,6 +1,6 @@
-export { ChartFrame, NowMarker, type ChartBaseProps, type ChartTable, type LegendItem } from "./ChartFrame";
-export { AnomalyBand, type AnomalyBandProps, type AnomalyPoint } from "./AnomalyBand";
-export { ForecastBand, type ForecastBandProps, type ForecastActual, type ForecastPoint } from "./ForecastBand";
+export { ChartFrame, NowMarker, EventMarker, LineTag, type ChartBaseProps, type ChartTable, type LegendItem } from "./ChartFrame";
+export { AnomalyBand, type AnomalyBandProps, type AnomalyPoint, type ChartEvent } from "./AnomalyBand";
+export { ForecastBand, type ForecastBandProps, type ForecastActual, type ForecastPoint, type ForecastThreshold } from "./ForecastBand";
 export { StackedArea, type StackedAreaProps, type StackSeries, type StackDatum } from "./StackedArea";
 export { HeatMap, type HeatMapProps } from "./HeatMap";
 export { Histogram, type HistogramProps, type HistogramBin, type Percentiles } from "./Histogram";
