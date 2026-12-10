@@ -1,6 +1,9 @@
+import type { Widen } from "./widen";
+
 /**
- * All booth UI strings (Turkish, B1, "siz" form). No diagnosis or treatment language.
+ * Source dictionary: all booth UI strings (Turkish, B1, "siz" form). No diagnosis or treatment language.
  * Scripted clinical questions and RED scripts are NOT here: they come verbatim from the server.
+ * Staff-only groups (STAFF_KEYS) stay Turkish in every session; the rest is translated in en/ar/ru.
  */
 export const tr = {
   platform: "Önvizit",
@@ -31,17 +34,23 @@ export const tr = {
   },
   language: {
     label: "Dil",
-    tr: "Türkçe",
+  },
+  chat: {
+    assistant: "Önvizit",
+    you: "Siz",
+  },
+  /** Words that suggest a yes/no button from a spoken answer (lower case, whole words). Suggestion only. */
+  voice: {
+    yes: ["evet", "var", "oldu", "olur"],
+    no: ["hayır", "hayir", "yok", "olmadı", "değil"],
+    unknown: ["bilmiyorum", "emin değilim", "hatırlamıyorum"],
+    notUnderstood: ["anlamadım", "anlamadim", "tekrar"],
   },
   idle: {
     title: "Hâlâ burada mısınız?",
     body: (s: number) => `“Devam ediyorum” düğmesine dokunmazsanız ${s} saniye içinde oturum kapanacak ve bilgileriniz ekrandan silinecek.`,
     stay: "Devam ediyorum",
     notMe: "Ben değilim / yeni hasta",
-    staffTitle: "Görevli ekranı kilitlenecek",
-    staffBody: (s: number) => `İşlem yapılmazsa ${s} saniye içinde görevli girişine dönülecek.`,
-    staffStay: "Devam ediyorum",
-    staffLock: "Şimdi kilitle",
   },
   textSize: {
     label: "Yazıyı büyüt",
@@ -68,11 +77,12 @@ export const tr = {
     signOut: "Çıkış yap",
     protocolDigits: "Protokol numarası yalnızca rakamlardan oluşmalı.",
     handOverNote: "Oturumu başlattıktan sonra ekranı hastaya verin. Hasta onay ekranını kendisi okuyup işaretleyecek.",
+    language: "Hastanın dili",
+    draft: "taslak çeviri",
   },
   consent: {
     meta: "Başlamadan önce",
     title: "Bilgilendirme ve onay",
-    handOver: "Ekranı şimdi hastaya verebilirsiniz.",
     intro: "Yanıtlarınızla size bir ön görüşme özeti hazırlarız. Aşağıdaki onayları tek tek okuyup seçin. Hiçbiri önceden seçili değildir.",
     readFull: "Tamamını oku",
     hideFull: "Metni kısalt",
@@ -163,6 +173,7 @@ export const tr = {
     done: "Tamam",
     textLabel: "Yanıtınız",
     numberLabel: "Sayı",
+    numberInvalid: "Lütfen yalnızca sayı girin (örneğin 37,5).",
     confirmTitle: "Doğru anladık mı?",
     confirmYes: "Evet, doğru",
     confirmNo: "Değiştir",
@@ -220,7 +231,6 @@ export const tr = {
   red: {
     title: "Lütfen görevliye haber verin",
     body: "Hemen bir sağlık çalışanının sizinle ilgilenmesi gerekiyor. Lütfen yerinizden ayrılmayın.",
-    staff: "Görevli onayı",
     replay: "Tekrar dinle",
   },
   summary: {
@@ -300,6 +310,20 @@ export const tr = {
     reset: (s: number) => `Bu ekran ${s} saniye sonra kapanacak.`,
     finish: "Kapat",
   },
+  /** Staff-only: idle lock of the staff screen, RED hand-over. */
+  staff: {
+    idleTitle: "Görevli ekranı kilitlenecek",
+    idleBody: (s: number) => `İşlem yapılmazsa ${s} saniye içinde görevli girişine dönülecek.`,
+    idleStay: "Devam ediyorum",
+    idleLock: "Şimdi kilitle",
+    redAck: "Görevli onayı",
+    redCopy: "Görevli için (Türkçe)",
+  },
 } as const;
 
-export type Tr = typeof tr;
+/** Top-level groups only staff reads; they are never translated. */
+export const STAFF_KEYS = ["signin", "identity", "welcome", "staff"] as const;
+export type StaffKey = (typeof STAFF_KEYS)[number];
+
+/** Shape every patient-language dictionary must have: the Turkish keys, any string values. */
+export type Dict = Widen<Omit<typeof tr, StaffKey>>;

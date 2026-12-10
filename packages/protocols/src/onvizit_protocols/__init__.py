@@ -7,6 +7,7 @@ from .events import EventError
 from .frontier import arank_with_deadline, rank_with_deadline
 from .registry import DepartmentInfo, PackRegistry
 from .spoken import to_spoken_tr
+from .spoken_i18n import to_spoken
 from .triage import TriageResult, evaluate
 
 __all__ = [
@@ -25,6 +26,7 @@ __all__ = [
     "compile_pack",
     "evaluate",
     "rank_with_deadline",
+    "to_spoken",
     "to_spoken_tr",
     "verify_chain",
 ]

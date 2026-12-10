@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, SuccessMark } from "@onvizit/ui";
-import { fmtDate, fmtTime } from "@onvizit/ui/format";
-import { tr } from "@/i18n/tr";
+import { useI18n } from "@/i18n/context";
+import { fmtDayMonth, fmtTime } from "@/i18n/format";
 import { api } from "@/lib/api";
 import type { DoneInfo, PatientSummary } from "@/lib/schemas";
 import { resetBooth } from "@/lib/reset";
@@ -31,10 +31,11 @@ async function loadDone(sessionId: string): Promise<{ summary: PatientSummary | 
 
 /** Read-only signed summary in large text. The summary is only shown here; it is sent nowhere. */
 function SummaryDocument({ summary }: { summary: PatientSummary }) {
+  const { t } = useI18n();
   return (
     <section className="pw-done__summary glass-thick" aria-labelledby="done-summary">
       <h2 id="done-summary" className="pw-card-title">
-        {tr.done.summaryTitle}
+        {t.done.summaryTitle}
       </h2>
       {summary.sections.map((s) => (
         <Card key={s.section_id} padding="md" className="pw-section">
@@ -43,7 +44,7 @@ function SummaryDocument({ summary }: { summary: PatientSummary }) {
             {s.items.map((it) => (
               <div key={it.item_id}>
                 <dt>{it.label_tr}</dt>
-                <dd>{it.status === "answered" ? it.value_tr : tr.summary.status[it.status]}</dd>
+                <dd>{it.status === "answered" ? it.value_tr : t.summary.status[it.status]}</dd>
               </div>
             ))}
           </dl>
@@ -55,6 +56,7 @@ function SummaryDocument({ summary }: { summary: PatientSummary }) {
 
 /** P10 Bitti — the patient's own summary, visit time/location, then a full reset to P1 after 45 s (or at once with "Kapat"). */
 export default function DoneScreen({ sessionId }: ScreenProps) {
+  const { t, lang } = useI18n();
   const load = useCallback(() => loadDone(sessionId), [sessionId]);
   const { data: loaded } = useLoad(load);
   const data = loaded?.info ?? null;
@@ -72,23 +74,23 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
   return (
     <section className="pw-panel pw-done" aria-labelledby="done-title">
       <div className="pw-success-hero">
-        <SuccessMark label={tr.done.title} showLabel={false} size={96} />
+        <SuccessMark label={t.done.title} showLabel={false} size={96} />
       </div>
-      <ScreenHead title={tr.done.title} body={tr.done.body} id="done-title" />
+      <ScreenHead title={t.done.title} body={t.done.body} id="done-title" />
       {data && (data.visit_time || data.location_tr) ? (
         <Card variant="focal" padding="lg" className="pw-done__visit glass-thick">
           <dl className="pw-dl">
             {data.visit_time ? (
               <div>
-                <dt>{tr.done.visitTime}</dt>
+                <dt>{t.done.visitTime}</dt>
                 <dd className="pw-figure">
-                  {fmtTime(data.visit_time)} <span className="pw-figure__sub">{fmtDate(data.visit_time, { withYear: false })}</span>
+                  {fmtTime(data.visit_time, lang)} <span className="pw-figure__sub">{fmtDayMonth(data.visit_time, lang)}</span>
                 </dd>
               </div>
             ) : null}
             {data.location_tr ? (
               <div>
-                <dt>{tr.done.location}</dt>
+                <dt>{t.done.location}</dt>
                 <dd className="pw-figure">{data.location_tr}</dd>
               </div>
             ) : null}
@@ -96,16 +98,16 @@ export default function DoneScreen({ sessionId }: ScreenProps) {
         </Card>
       ) : null}
       {loaded?.summary && loaded.summary.sections.length > 0 ? <SummaryDocument summary={loaded.summary} /> : null}
-      <p className="pw-lead">{tr.done.closing}</p>
+      <p className="pw-lead">{t.done.closing}</p>
       <p className="pw-meta pw-done__countdown" aria-hidden="true">
-        {tr.done.reset(left)}
+        {t.done.reset(left)}
       </p>
       <p className="pw-sr-only" aria-live="polite" aria-atomic="true">
-        {tr.done.reset(doneAnnouncement(left))}
+        {t.done.reset(doneAnnouncement(left))}
       </p>
       <div className="pw-actions">
         <Button variant="primary" size="booth" onClick={() => void resetBooth()}>
-          {tr.done.finish}
+          {t.done.finish}
         </Button>
       </div>
     </section>

@@ -1,6 +1,6 @@
 "use client";
-import type { ReactNode } from "react";
-import { tr } from "@/i18n/tr";
+import { useRef, type ReactNode } from "react";
+import { useI18n } from "@/i18n/context";
 import { useLargeText } from "@/lib/textSize";
 
 export type Wash = "ambient" | "calm" | "call";
@@ -24,6 +24,7 @@ export function Shell({
   textToggle?: boolean;
 }) {
   const [large] = useLargeText();
+  const { t } = useI18n();
   return (
     <div className="pw-shell ambient" data-tone={tone} data-text={large ? "large" : undefined}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
@@ -34,7 +35,7 @@ export function Shell({
       <header className="pw-top">
         <span className="pw-brand glass-pill">
           <span className="pw-brand__mark" aria-hidden="true" />
-          {tr.platform}
+          {t.platform}
         </span>
         {right || textToggle ? (
           <div className="pw-top__right">
@@ -53,36 +54,112 @@ export function Shell({
 /** Low-vision toggle: scales the booth text about 1.25×; persists for this patient's session. */
 export function TextSizeToggle() {
   const [large, setLarge] = useLargeText();
+  const { t } = useI18n();
   return (
     <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={large} onClick={() => setLarge(!large)}>
       <span className="pw-textsize__glyph" aria-hidden="true">
         A+
       </span>
-      {tr.textSize.label}
+      {t.textSize.label}
     </button>
   );
 }
 
-/** Session language. Türkçe is the only implemented language, so it is shown as a label, not a control
- * (a one-option switch looks broken). Add languages here and it becomes a radiogroup. */
-export function LanguageSelect({ value = "tr", onChange }: { value?: "tr"; onChange?: (v: "tr") => void }) {
-  const langs = [{ code: "tr" as const, label: tr.language.tr }];
-  const [only] = langs;
-  if (langs.length === 1 && only) {
+export interface LanguageOption {
+  code: string;
+  /** The language's own name. */
+  name: string;
+  dir?: "ltr" | "rtl";
+  reviewed?: boolean;
+}
+
+/**
+ * Session language. One option is shown as a label, not a control (a one-option switch looks broken);
+ * more become a radiogroup (arrow keys move and select). `draftLabel` marks unreviewed translations
+ * and is for staff screens only.
+ */
+export function LanguageSelect({
+  languages,
+  value,
+  onChange,
+  label,
+  labelledBy,
+  draftLabel,
+  className,
+}: {
+  languages: readonly LanguageOption[];
+  value: string;
+  onChange?: (code: string) => void;
+  label: string;
+  /** Id of a visible label; `label` then only names the static form. */
+  labelledBy?: string;
+  draftLabel?: string;
+  className?: string;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = languages.find((l) => l.code === value) ?? languages[0];
+  const draft = (l: LanguageOption) =>
+    draftLabel && l.reviewed === false ? (
+      <span className="pw-lang__draft" lang="tr" dir="ltr">
+        {draftLabel}
+      </span>
+    ) : null;
+  if (!current) return null;
+  if (languages.length === 1 || !onChange) {
     return (
-      <p className="pw-lang pw-lang--single glass-pill">
-        <span className="pw-sr-only">{tr.language.label}: </span>
-        {only.label}
+      <p className={["pw-lang pw-lang--single glass-pill", className].filter(Boolean).join(" ")}>
+        <span className="pw-sr-only">{label}: </span>
+        <span lang={current.code} dir={current.dir}>
+          {current.name}
+        </span>
+        {draft(current)}
       </p>
     );
   }
+  const move = (from: number, step: number) => {
+    const i = (from + step + languages.length) % languages.length;
+    const next = languages[i];
+    if (!next) return;
+    onChange(next.code);
+    refs.current[i]?.focus();
+  };
   return (
-    <div className="pw-lang glass-pill" role="radiogroup" aria-label={tr.language.label}>
-      {langs.map((l) => (
-        <button key={l.code} type="button" role="radio" aria-checked={value === l.code} className={value === l.code ? "is-on" : undefined} onClick={() => onChange?.(l.code)}>
-          {l.label}
-        </button>
-      ))}
+    <div
+      className={["pw-lang glass-pill", className].filter(Boolean).join(" ")}
+      role="radiogroup"
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
+    >
+      {languages.map((l, i) => {
+        const on = l.code === current.code;
+        return (
+          <button
+            key={l.code}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            className={on ? "is-on" : undefined}
+            onClick={() => onChange(l.code)}
+            onKeyDown={(e) => {
+              // Arrow keys follow the visual order, which flips under RTL.
+              const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+              if (e.key === "ArrowDown" || e.key === (rtl ? "ArrowLeft" : "ArrowRight")) move(i, 1);
+              else if (e.key === "ArrowUp" || e.key === (rtl ? "ArrowRight" : "ArrowLeft")) move(i, -1);
+              else return;
+              e.preventDefault();
+            }}
+          >
+            <span lang={l.code} dir={l.dir}>
+              {l.name}
+            </span>
+            {draft(l)}
+          </button>
+        );
+      })}
     </div>
   );
 }

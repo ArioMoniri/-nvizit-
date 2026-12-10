@@ -70,3 +70,16 @@ def test_canonical_json_is_sorted_and_compact() -> None:
 def test_not_asked_item_cannot_carry_a_value() -> None:
     with pytest.raises(ValidationError, match="not_asked"):
         SummaryItem(item_id="x", label_tr="x", value_tr="Hayır", status="not_asked", evidence=[])
+
+
+@pytest.mark.parametrize("language", ["tr", "en", "ar", "ru"])
+def test_not_asked_text_exists_per_language(language: str) -> None:
+    from onvizit_schemas import NOT_ASKED
+
+    item = SummaryItem(item_id="x", label_tr="L", value_tr=NOT_ASKED[language], status="not_asked")
+    assert item.value_tr == NOT_ASKED[language]
+
+
+def test_not_asked_rejects_a_negative_in_any_language() -> None:
+    with pytest.raises(ValidationError):
+        SummaryItem(item_id="x", label_tr="L", value_tr="No", status="not_asked")

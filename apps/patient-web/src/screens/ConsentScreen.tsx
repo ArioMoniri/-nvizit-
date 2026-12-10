@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { Button, Checkbox } from "@onvizit/ui";
-import { tr } from "@/i18n/tr";
+import { useI18n } from "@/i18n/context";
 import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
 import { consentHashes, type ProcessingScope } from "@/lib/consentText";
+import { termsVersionFor } from "@/lib/localize";
 import { ScreenHead } from "@/components/Shell";
 import type { ScreenProps } from "@/booth/types";
 
@@ -13,6 +14,7 @@ import type { ScreenProps } from "@/booth/types";
  * checkbox per consent scope. Only health data processing is required to continue.
  */
 export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenProps) {
+  const { t, lang } = useI18n();
   const [health, setHealth] = useState(false);
   const [ai, setAi] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -28,38 +30,39 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     const processing = scopes.filter((x): x is ProcessingScope => x !== "research");
     void act(async (api) =>
       api.consent(sessionId, {
-        terms_version: booth.terms_version,
+        // Hash of the text in the language it was shown in; the version says which translation.
+        terms_version: termsVersionFor(booth.terms_version, lang),
         scopes: processing,
-        text_sha256: await consentHashes(processing),
+        text_sha256: await consentHashes(processing, t),
       }),
     );
   };
 
   return (
     <section className="pw-panel" aria-labelledby="consent-title">
-      <ScreenHead meta={tr.consent.meta} title={tr.consent.title} body={tr.consent.intro} id="consent-title" />
+      <ScreenHead meta={t.consent.meta} title={t.consent.title} body={t.consent.intro} id="consent-title" />
       <div className="pw-terms glass-thick">
-        <h2 className="pw-terms__title">{tr.consent.textTitle}</h2>
+        <h2 className="pw-terms__title">{t.consent.textTitle}</h2>
         <div className="pw-terms__body" id="terms-body">
-          {[...tr.consent.short, ...(open ? tr.consent.text : [])].map((p) => (
+          {[...t.consent.short, ...(open ? t.consent.text : [])].map((p) => (
             <p key={p}>{p}</p>
           ))}
         </div>
         <Button variant="ghost" size="lg" aria-expanded={open} aria-controls="terms-body" onClick={() => setOpen(!open)}>
-          {open ? tr.consent.hideFull : tr.consent.readFull}
+          {open ? t.consent.hideFull : t.consent.readFull}
         </Button>
       </div>
       <div className="pw-stack">
-        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={tr.consent.scopeHealth} description={tr.consent.scopeHealthHint} required />
-        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={tr.consent.scopeAi} description={tr.consent.scopeAiHint} />
-        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={tr.consent.scopeVoice} description={tr.consent.scopeVoiceHint} />
+        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={t.consent.scopeHealthHint} required />
+        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={t.consent.scopeAiHint} />
+        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={t.consent.scopeVoiceHint} />
         {booth.features.research_enabled ? (
-          <Checkbox className="pw-choice glass" checked={research} onChange={(e) => setResearch(e.target.checked)} label={tr.consent.scopeResearch} description={tr.consent.scopeResearchHint} />
+          <Checkbox className="pw-choice glass" checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
         ) : null}
       </div>
       <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="primary" size="booth" disabled={!health} loading={busy} onClick={submit}>
-          {tr.consent.accept}
+          {t.consent.accept}
         </Button>
       </div>
     </section>

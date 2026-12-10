@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Button, Card, TextField } from "@onvizit/ui";
-import { tr } from "@/i18n/tr";
+import { useI18n } from "@/i18n/context";
 import type { ExtractedFact } from "@/lib/schemas";
 import { highlight } from "@/lib/highlight";
 import { ScreenHead } from "@/components/Shell";
@@ -24,7 +24,8 @@ function readNarrative(): string {
  * One tap confirms all; per-item fix. Facts left untouched fold into the final summary approval.
  */
 export default function ConfirmScreen({ sessionId, state, act, busy, presence }: ScreenProps) {
-  usePublishPresence(presence, "idle", 0, tr.presence.confirmIdle);
+  const { t } = useI18n();
+  usePublishPresence(presence, "idle", 0, t.presence.confirmIdle);
   const facts = state.pending_confirmations;
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -56,10 +57,10 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
   if (facts.length === 0) {
     return (
       <section className="pw-panel" aria-labelledby="confirm-title">
-        <ScreenHead meta={tr.confirm.meta} title={tr.confirm.title} body={tr.confirm.none} id="confirm-title" />
+        <ScreenHead meta={t.confirm.meta} title={t.confirm.title} body={t.confirm.none} id="confirm-title" />
         <div className="pw-actions pw-actionbar glass-pill">
           <Button variant="primary" size="booth" loading={busy} onClick={() => send(true)}>
-            {tr.common.continue}
+            {t.common.continue}
           </Button>
         </div>
       </section>
@@ -68,7 +69,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
 
   return (
     <section className="pw-panel pw-panel--wide" aria-labelledby="confirm-title">
-      <ScreenHead meta={tr.confirm.meta} title={tr.confirm.title} body={tr.confirm.body} id="confirm-title" />
+      <ScreenHead meta={t.confirm.meta} title={t.confirm.title} body={t.confirm.body} id="confirm-title" />
       <div className="pw-confirm">
         <Card variant="focal" padding="md" className="pw-confirm__list glass-thick">
           <ul className="pw-checklist">
@@ -85,13 +86,13 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
                         setEditing(null);
                       }}
                     >
-                      <TextField size="lg" label={tr.confirm.editLabel(f.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+                      <TextField size="lg" label={t.confirm.editLabel(f.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
                       <div className="pw-row">
                         <Button variant="ghost" size="lg" onClick={() => setEditing(null)}>
-                          {tr.common.cancel}
+                          {t.common.cancel}
                         </Button>
                         <Button type="submit" variant="primary" size="lg">
-                          {tr.common.save}
+                          {t.common.save}
                         </Button>
                       </div>
                     </form>
@@ -100,20 +101,20 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
                       <div className="pw-checklist__text">
                         <span className="pw-checklist__label">{f.label_tr}</span>
                         <span className="pw-checklist__value">{d?.decision === "edit" ? d.text : f.value_tr}</span>
-                        {d ? <span className="pw-checklist__state">{d.decision === "reject" ? tr.confirm.rejected : tr.confirm.edited}</span> : null}
+                        {d ? <span className="pw-checklist__state">{d.decision === "reject" ? t.confirm.rejected : t.confirm.edited}</span> : null}
                       </div>
                       <div className="pw-row">
                         {d ? (
                           <Button variant="ghost" size="lg" onClick={() => { const n = { ...decisions }; delete n[f.fact_id]; setDecisions(n); }}>
-                            {tr.confirm.undo}
+                            {t.confirm.undo}
                           </Button>
                         ) : (
                           <>
-                            <Button variant="secondary" size="lg" onClick={() => startEdit(f)} aria-label={`${tr.confirm.fix}: ${f.label_tr}`}>
-                              {tr.confirm.fix}
+                            <Button variant="secondary" size="lg" onClick={() => startEdit(f)} aria-label={`${t.confirm.fix}: ${f.label_tr}`}>
+                              {t.confirm.fix}
                             </Button>
-                            <Button variant="ghost" size="lg" onClick={() => setDecisions({ ...decisions, [f.fact_id]: { decision: "reject" } })} aria-label={`${tr.confirm.wrong}: ${f.label_tr}`}>
-                              {tr.confirm.wrong}
+                            <Button variant="ghost" size="lg" onClick={() => setDecisions({ ...decisions, [f.fact_id]: { decision: "reject" } })} aria-label={`${t.confirm.wrong}: ${f.label_tr}`}>
+                              {t.confirm.wrong}
                             </Button>
                           </>
                         )}
@@ -127,7 +128,7 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
         </Card>
         {narrative ? (
           <figure className="pw-source glass">
-            <figcaption className="pw-meta pw-dotlabel">{tr.confirm.sourceLabel}</figcaption>
+            <figcaption className="pw-meta pw-dotlabel">{t.confirm.sourceLabel}</figcaption>
             <p>
               {runs.map((r, i) =>
                 r.mark ? (
@@ -144,11 +145,11 @@ export default function ConfirmScreen({ sessionId, state, act, busy, presence }:
       </div>
       <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="ghost" size="lg" disabled={busy} onClick={() => send(false)}>
-          {tr.confirm.later}
+          {t.confirm.later}
         </Button>
         <Button variant="primary" size="booth" loading={busy} onClick={() => send(true)}>
           {/* Once anything is marked wrong or fixed, "Hepsi doğru" is no longer true. */}
-          {Object.keys(decisions).length > 0 ? tr.confirm.proceed : tr.confirm.allCorrect}
+          {Object.keys(decisions).length > 0 ? t.confirm.proceed : t.confirm.allCorrect}
         </Button>
       </div>
     </section>

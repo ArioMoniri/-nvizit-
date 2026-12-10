@@ -1,9 +1,10 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, InlineError, TextField } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
 import { api } from "@/lib/api";
-import type { BoothContext } from "@/lib/schemas";
+import type { BoothContext, LanguageInfo } from "@/lib/schemas";
+import { toLang } from "@/i18n";
 import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
 import { errorText } from "@/booth/errors";
 import { resetBooth } from "@/lib/reset";
@@ -13,12 +14,34 @@ export function normalizeProtocolNo(raw: string): string {
   return raw.replace(/[\s\u00a0]/g, "");
 }
 
-/** P2 Kimlik — staff enters the patient's identifiers and starts one session. */
+/** What the booth offers when the language list cannot be loaded (older api): Turkish only. */
+export const TURKISH_ONLY: LanguageInfo[] = [{ code: "tr", name: "Türkçe", dir: "ltr", reviewed: true }];
+
+/** Enabled languages the client also has a dictionary for, in api order; Turkish always available. */
+export function usableLanguages(list: readonly LanguageInfo[]): LanguageInfo[] {
+  const known = list.filter((l) => toLang(l.code) === l.code);
+  return known.some((l) => l.code === "tr") ? known : [...TURKISH_ONLY, ...known];
+}
+
+/** P2 Kimlik — staff enters the patient's identifiers, picks the patient's language and starts one session. */
 export default function IdentityScreen({ booth, onStarted }: { booth: BoothContext; onStarted: (sessionId: string) => void }) {
   const [form, setForm] = useState({ first_name: "", last_name: "", protocol_no: "" });
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [languages, setLanguages] = useState<LanguageInfo[]>(TURKISH_ONLY);
+  const [language, setLanguage] = useState("tr");
+
+  useEffect(() => {
+    let live = true;
+    api.languages().then(
+      (list) => live && setLanguages(usableLanguages(list)),
+      () => undefined, // stays Turkish only
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const missing = (k: keyof typeof form) => (touched && !form[k].trim() ? tr.identity.required : null);
   const protocol = normalizeProtocolNo(form.protocol_no);
@@ -35,7 +58,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         protocol_no: protocol,
-        language: "tr",
+        language: toLang(language),
       });
       onStarted(res.session_id);
     } catch (err) {
@@ -45,7 +68,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
   }
 
   return (
-    <Shell right={<LanguageSelect />}>
+    <Shell>
       <form className="pw-panel" onSubmit={submit} noValidate aria-labelledby="identity-title">
         <ScreenHead meta={tr.identity.staffGreeting(booth.staff?.display_name ?? "")} title={tr.identity.title} id="identity-title" />
         <div className="pw-form-card glass-thick">
@@ -79,6 +102,19 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
             error={protocolError}
             onChange={(e) => setForm({ ...form, protocol_no: e.target.value })}
           />
+          <div className="pw-langfield">
+            <span className="ov-field__label" id="patient-lang-label">
+              {tr.identity.language}
+            </span>
+            <LanguageSelect
+              languages={languages}
+              value={language}
+              onChange={setLanguage}
+              label={tr.identity.language}
+              labelledBy="patient-lang-label"
+              draftLabel={tr.identity.draft}
+            />
+          </div>
         </div>
         <p className="pw-notice pw-notice--info">{tr.identity.handOverNote}</p>
         {error ? <InlineError title={error} /> : null}

@@ -1,9 +1,11 @@
 import { z } from "zod";
+import type { Lang } from "@/i18n";
 import {
   ApiErrorBody,
   BoothContext,
   DoneInfo,
   IntakeRecordingResponse,
+  LanguageList,
   PatientSummary,
   ReadbackResponse,
   ResearchResponse,
@@ -101,7 +103,9 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** BFF: clears booth cookies (P10 reset, idle timeout, RED acknowledged). */
     reset: () => request(fetcher, "/bff/reset", z.object({ ok: z.literal(true) }), { method: "POST" }),
 
-    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: "tr" }) =>
+    /** Enabled session languages, in order (staff picks one on P2). */
+    languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
+    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
     consent: (

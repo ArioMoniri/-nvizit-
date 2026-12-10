@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { tr } from "@/i18n/tr";
+import { useI18n } from "@/i18n/context";
 
 export interface LiveTranscriptProps {
   /** Finalised words from the recogniser. */
@@ -19,11 +19,12 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean);
  * lifted. Each word fades in once (CSS only). The full text is one live region for screen readers.
  */
 export function LiveTranscript({ finalText, partial, live, placeholder, size = "booth" }: LiveTranscriptProps) {
+  const { t } = useI18n();
   const fin = words(finalText);
   const part = words(partial);
   const total = fin.length + part.length;
   if (total === 0) {
-    return <p className={`pw-live pw-live--${size} pw-live--empty`}>{placeholder ?? (live ? tr.presence.listeningHint : "")}</p>;
+    return <p className={`pw-live pw-live--${size} pw-live--empty`}>{placeholder ?? (live ? t.presence.listeningHint : "")}</p>;
   }
   return (
     <p className={`pw-live pw-live--${size}`} aria-live="polite" aria-busy={live}>

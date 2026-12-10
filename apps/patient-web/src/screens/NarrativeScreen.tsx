@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Button, TextField } from "@onvizit/ui";
-import { tr } from "@/i18n/tr";
+import { useI18n } from "@/i18n/context";
 import { ScreenHead } from "@/components/Shell";
 import { LiveTranscript } from "@/components/LiveTranscript";
 import { usePublishPresence } from "@/components/presence";
@@ -14,6 +14,7 @@ export const NARRATIVE_SECONDS = 90;
 
 /** P4 Anlatın — ~90 s open narrative, live transcript (voice) or a text box (typed). */
 export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voiceAllowed, presence }: ScreenProps) {
+  const { t } = useI18n();
   // Raw audio is only useful (and only accepted) when research is on; it is deleted unless the patient joins.
   const recordIntake = voiceAllowed && booth.features.research_enabled;
   // Record what is spoken only with voice_recording consent.
@@ -78,45 +79,45 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
   };
 
   const orbState = stt.status === "listening" ? "listening" : stt.status === "connecting" ? "thinking" : "idle";
-  const orbLabel = stt.status === "listening" ? tr.narrative.listening : stt.status === "connecting" ? tr.narrative.connecting : tr.narrative.paused;
-  usePublishPresence(presence, orbState, stt.level, orbState === "idle" ? (voice && !editing ? tr.presence.narrativeIdle : tr.presence.typedIdle) : orbLabel);
+  const orbLabel = stt.status === "listening" ? t.narrative.listening : stt.status === "connecting" ? t.narrative.connecting : t.narrative.paused;
+  usePublishPresence(presence, orbState, stt.level, orbState === "idle" ? (voice && !editing ? t.presence.narrativeIdle : t.presence.typedIdle) : orbLabel);
 
   return (
     <section className="pw-panel" aria-labelledby="narr-title">
-      <ScreenHead meta={tr.narrative.meta} title={tr.narrative.title} body={voice ? tr.narrative.hintVoice : tr.narrative.hintTyped} id="narr-title" />
+      <ScreenHead meta={t.narrative.meta} title={t.narrative.title} body={voice ? t.narrative.hintVoice : t.narrative.hintTyped} id="narr-title" />
 
       {voice && !editing ? (
         <div className="pw-call">
-          <div className="pw-transcript glass-thick" data-live={live || undefined} aria-label={tr.narrative.transcriptLabel} role="region">
+          <div className="pw-transcript glass-thick" data-live={live || undefined} aria-label={t.narrative.transcriptLabel} role="region">
             <div className="pw-transcript__head">
               <span className="pw-dotlabel pw-transcript__status">{orbLabel}</span>
               {stt.status === "listening" ? (
                 <span className="pw-call__timer" aria-live="off">
-                  {tr.narrative.timeLeft(secondsLeft)}
+                  {t.narrative.timeLeft(secondsLeft)}
                 </span>
               ) : null}
             </div>
-            <LiveTranscript finalText={stt.finalText} partial={stt.partial} live={live} placeholder={live ? undefined : tr.narrative.transcriptLabel} />
+            <LiveTranscript finalText={stt.finalText} partial={stt.partial} live={live} placeholder={live ? undefined : t.narrative.transcriptLabel} />
           </div>
           {stt.status === "error" ? (
             <p className="pw-notice" role="alert">
-              {tr.narrative.sttFailed}
+              {t.narrative.sttFailed}
             </p>
           ) : null}
           <div className="pw-actions">
             {live ? (
               <Button variant="primary" size="booth" onClick={finishListening}>
-                {tr.narrative.stop}
+                {t.narrative.stop}
               </Button>
             ) : (
               <>
                 {stt.text ? (
                   <Button variant="secondary" size="lg" onClick={() => { setText(stt.text); setEditing(true); }}>
-                    {tr.narrative.editTranscript}
+                    {t.narrative.editTranscript}
                   </Button>
                 ) : null}
                 <Button variant="primary" size="booth" onClick={() => void stt.start()}>
-                  {tr.narrative.start}
+                  {t.narrative.start}
                 </Button>
               </>
             )}
@@ -126,16 +127,16 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
         <div className="pw-stack pw-compose glass-thick">
           {mode === "voice" && stt.status === "denied" ? (
             <p className="pw-notice" role="status">
-              {tr.narrative.micDenied}
+              {t.narrative.micDenied}
             </p>
           ) : null}
           <TextField
             multiline
             size="lg"
-            label={editing ? tr.narrative.transcriptLabel : tr.narrative.textLabel}
+            label={editing ? t.narrative.transcriptLabel : t.narrative.textLabel}
             rows={6}
             value={text}
-            error={empty ? tr.narrative.empty : undefined}
+            error={empty ? t.narrative.empty : undefined}
             onChange={(e) => {
               setText(e.target.value);
               setEmpty(false);
@@ -143,7 +144,7 @@ export default function NarrativeScreen({ sessionId, booth, act, busy, mode, voi
           />
           <div className="pw-actions">
             <Button variant="primary" size="booth" loading={busy} onClick={submit}>
-              {tr.narrative.submit}
+              {t.narrative.submit}
             </Button>
           </div>
         </div>

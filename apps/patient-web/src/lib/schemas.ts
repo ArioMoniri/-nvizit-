@@ -4,7 +4,10 @@ import { z } from "zod";
 
 export const Department = z.object({
   code: z.string(),
+  /** Turkish name: staff screens and the fallback for patients. */
   name_tr: z.string(),
+  /** Optional names in other session languages (`{ en, ar, ru }`). */
+  names: z.record(z.string(), z.string()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 
@@ -67,11 +70,20 @@ export type Screen = z.infer<typeof Screen>;
 export const Mode = z.enum(["voice", "typed"]);
 export type Mode = z.infer<typeof Mode>;
 
-export const RedScript = z.object({
-  script_id: z.string(),
-  text_tr: z.string(),
-  clip_url: z.string().nullable().optional().default(null),
-});
+/**
+ * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
+ * session language (`text`, or `text_tr` like every other patient field) plus a Turkish copy for staff
+ * (`text_tr` beside `text`, or `staff_text_tr`). See `redTexts`.
+ */
+export const RedScript = z
+  .object({
+    script_id: z.string(),
+    text: z.string().optional(),
+    text_tr: z.string().optional(),
+    staff_text_tr: z.string().optional(),
+    clip_url: z.string().nullable().optional().default(null),
+  })
+  .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
 
 export const SessionState = z.object({
@@ -86,6 +98,8 @@ export const SessionState = z.object({
   }),
   time_left_s: z.number().nullable().optional().default(null),
   mode: Mode,
+  /** Session language (BCP 47 primary tag); absent on an older api, which is Turkish only. */
+  language: z.string().optional().default("tr"),
   question: Question.nullable().optional().default(null),
   red: RedScript.nullable().optional().default(null),
   pending_confirmations: z.array(ExtractedFact).default([]),
@@ -178,6 +192,16 @@ export const ApiErrorBody = z.object({
     retryable: z.boolean(),
   }),
 });
+
+/** `GET /booth/languages`: enabled session languages, in order; `name` is the language's own name. */
+export const LanguageInfo = z.object({
+  code: z.string(),
+  name: z.string(),
+  dir: z.enum(["ltr", "rtl"]).default("ltr"),
+  reviewed: z.boolean().default(true),
+});
+export type LanguageInfo = z.infer<typeof LanguageInfo>;
+export const LanguageList = z.array(LanguageInfo);
 
 /** BFF-only: who is at the booth right now. Not part of services/api. */
 export const BoothContext = z.object({

@@ -1,6 +1,7 @@
 """Önvizit clinical schemas: the patient-view summary."""
 
 from .models import (
+    NOT_ASKED,
     NOT_ASKED_TR,
     Evidence,
     ItemStatus,
@@ -13,6 +14,7 @@ from .models import (
 )
 
 __all__ = [
+    "NOT_ASKED",
     "NOT_ASKED_TR",
     "Evidence",
     "ItemStatus",

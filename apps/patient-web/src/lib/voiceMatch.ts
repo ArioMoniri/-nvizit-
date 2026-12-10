@@ -1,40 +1,49 @@
 import { parseClinicalInput } from "@onvizit/ui";
+import type { Dict, Lang } from "@/i18n";
+import { tr } from "@/i18n/tr";
+import { fmtNumber as fmtLocal } from "@/i18n/format";
 import type { Question, YesNoValue } from "./schemas";
 
-/** Turkish-aware normalisation for matching a spoken answer to on-screen choices. */
-export function norm(s: string): string {
+/** Language-aware normalisation (Turkish İ/ı casing) for matching a spoken answer to on-screen choices. */
+export function norm(s: string, lang: Lang = "tr"): string {
   return s
-    .toLocaleLowerCase("tr-TR")
+    .toLocaleLowerCase(lang === "tr" ? "tr-TR" : lang)
     .replace(/[.,!?;:"'()]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** Whole-word alternation; `\b` is ASCII-only in JS, so Turkish letters need explicit boundaries. */
-const words = (...ws: string[]) => new RegExp(`(?:^|\\s)(?:${ws.join("|")})(?=\\s|$)`);
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const YES_NO: [YesNoValue, RegExp][] = [
-  ["not_understood", words("anlamadım", "anlamadim", "tekrar")],
-  ["unknown", words("bilmiyorum", "emin değilim", "hatırlamıyorum")],
-  ["no", words("hayır", "hayir", "yok", "olmadı", "değil")],
-  ["yes", words("evet", "var", "oldu", "olur")],
-];
+/** Whole-word alternation; `\b` is ASCII-only in JS, so non-ASCII letters need explicit boundaries. */
+const words = (lang: Lang, ws: readonly string[]) =>
+  new RegExp(`(?:^|\\s)(?:${ws.map((w) => escape(norm(w, lang))).join("|")})(?=\\s|$)`);
+
+/** Yes/no word patterns from the session dictionary, most specific first. */
+function yesNo(t: Dict, lang: Lang): [YesNoValue, RegExp][] {
+  return [
+    ["not_understood", words(lang, t.voice.notUnderstood)],
+    ["unknown", words(lang, t.voice.unknown)],
+    ["no", words(lang, t.voice.no)],
+    ["yes", words(lang, t.voice.yes)],
+  ];
+}
 
 /**
  * Suggests which button a spoken answer refers to. Only a single unambiguous match is returned;
  * the patient still taps to answer. Nothing here interprets clinical meaning.
  */
-export function matchSpoken(q: Question, spoken: string): string | null {
-  const t = norm(spoken);
+export function matchSpoken(q: Question, spoken: string, dict: Dict = tr, lang: Lang = "tr"): string | null {
+  const t = norm(spoken, lang);
   if (!t) return null;
   if (q.kind === "yes_no") {
-    const hits = YES_NO.filter(([, re]) => re.test(t)).map(([v]) => v);
+    const hits = yesNo(dict, lang).filter(([, re]) => re.test(t)).map(([v]) => v);
     if (hits.includes("not_understood")) return "not_understood";
     if (hits.includes("unknown")) return q.allow_unknown ? "unknown" : null;
     return hits.length === 1 ? (hits[0] ?? null) : null;
   }
   if (q.kind === "single_choice" || q.kind === "scale") {
-    const hits = q.options.filter((o) => t.includes(norm(o.text_tr)));
+    const hits = q.options.filter((o) => t.includes(norm(o.text_tr, lang)));
     return hits.length === 1 ? (hits[0]?.code ?? null) : null;
   }
   return null;
@@ -46,14 +55,21 @@ export function spokenNumber(spoken: string): string | null {
   return m ? m[0] : null;
 }
 
-/** tr-TR reading (comma decimal, dot thousands); null when empty, invalid or ambiguous ("2.5"). */
-export function parseDecimal(s: string): number | null {
+/**
+ * Turkish: tr-TR reading (comma decimal, dot thousands); null when empty, invalid or ambiguous ("2.5").
+ * Other languages: a plain number with either "," or "." as the decimal mark ("37.5", "37,5").
+ */
+export function parseDecimal(s: string, lang: Lang = "tr"): number | null {
+  if (lang !== "tr") {
+    const t = s.trim();
+    return /^\d+(?:[.,]\d+)?$/.test(t) ? Number(t.replace(",", ".")) : null;
+  }
   const r = parseClinicalInput(s);
   return r.kind === "ok" ? r.value : null;
 }
 
-export function fmtNumber(n: number): string {
-  return new Intl.NumberFormat("tr-TR", { useGrouping: false, maximumFractionDigits: 3 }).format(n);
+export function fmtNumber(n: number, lang: Lang = "tr"): string {
+  return fmtLocal(n, lang);
 }
 
 /** Option codes that mean "none of these" (content packs use `none` for "Hiçbiri"): exclusive with every other option. */

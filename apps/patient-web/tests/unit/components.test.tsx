@@ -68,7 +68,7 @@ describe("CallBar", () => {
 describe("LanguageSelect", () => {
   it("shows the only language as a label, not a control that does nothing", async () => {
     const { LanguageSelect } = await import("@/components/Shell");
-    render(<LanguageSelect />);
+    render(<LanguageSelect languages={[{ code: "tr", name: "Türkçe" }]} value="tr" onChange={() => undefined} label="Hastanın dili" />);
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText("Türkçe")).toBeInTheDocument();
