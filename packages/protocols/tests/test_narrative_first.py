@@ -9,6 +9,7 @@ from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
+from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, FREE_TEXT_MAX, complaint_from_narrative
 
 
 def fi(**kw: Any) -> FrontierInput:
@@ -338,3 +339,47 @@ def test_precedence_tells_the_ranker_each_candidates_group(engine: SessionEngine
     assert state.precedence["palpitations"] == 1  # same section as the described chest pain
     groups = [state.precedence[i] for i in state.eligible]
     assert groups == sorted(groups)
+
+
+# ---------------------------------------------------------------- no complaint question after a narrative
+
+
+def test_complaint_from_narrative_keeps_the_patients_words() -> None:
+    assert complaint_from_narrative("  basim catliyo \n") == ("basim catliyo", 2, 15)
+    assert complaint_from_narrative("") is None and complaint_from_narrative(" \n\t ") is None
+    words, start, end = complaint_from_narrative("a" * 2500) or ("", 0, 0)
+    assert len(words) == FREE_TEXT_MAX and (start, end) == (0, FREE_TEXT_MAX)
+    assert COMPLAINT_ITEM == "chief_complaint"
+
+
+def _fallback_log() -> Log:
+    """The live bug: extraction found nothing, so the API filled the complaint from the turn."""
+    log = _opened()
+    fallback = {**_fact("c1", "chief_complaint", "ref:words"), "spans": [{"start": 0, "end": 13}]}
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=[fallback])
+    log.add("narrative_finished")
+    return log
+
+
+def test_narrative_complaint_is_checked_once_and_not_asked(engine: SessionEngine) -> None:
+    log = _fallback_log()
+    state = engine.replay(log.events)
+    assert state.screen == "confirm" and state.answers == {}  # P2: pending until the batched check
+    assert [f["item_id"] for f in state.pending_confirmations] == ["chief_complaint"]
+    assert state.pending_confirmations[0]["confidence"] == "needs_check"
+    log.add("fact_decided", fact_id="c1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen == "question" and state.question is not None
+    assert state.question["item_id"] != "chief_complaint"
+    assert "chief_complaint" not in state.eligible
+    answer = state.answers["chief_complaint"]
+    assert answer["source"] == "narrative"
+    assert answer["evidence"] == [{"kind": "narrative_span", "ref": "t1#0-13"}]
+
+
+def test_rejected_narrative_complaint_goes_back_into_the_questions(engine: SessionEngine) -> None:
+    log = _fallback_log()
+    log.add("fact_decided", fact_id="c1", decision="reject")
+    state = engine.replay(log.events)
+    assert state.screen == "question"
+    assert "chief_complaint" in state.eligible and "chief_complaint" not in state.answers

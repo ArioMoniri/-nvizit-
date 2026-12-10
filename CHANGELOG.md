@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The booth no longer asks "Sizi bugün buraya ne getirdi?" right after the patient told their story
+  (staging: "basim catliyo" was noted, then the complaint question came first). When extraction gives no
+  `chief_complaint` fact (no facts, inference down/cold, no AI consent, ASCII Turkish), the API fills it from
+  the patient's own words of the first narrative turn with text (`onvizit_protocols.narrative_fill`): a
+  pending `needs_check` fact in the same `facts_extracted` event (`run_id: null`), checked in the single
+  batched check (P2) and replayed the same (P15); rejected, the item is asked as usual. Same item id in
+  `common.yaml` and `common_cocuk.yaml`. Pending facts in `SessionState` now carry `confidence` (as the
+  contract already said) and show vaulted free text as the patient's words.
+
 ### Changed
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s

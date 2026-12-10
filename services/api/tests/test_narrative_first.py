@@ -99,7 +99,9 @@ async def test_narrative_ends_after_the_signed_turn_limit(real_app, staff_header
         for n in range(4):
             state = (await say(client, sid, text=f"Anlatım {n}.")).json()
         assert state["narrative"]["closed_reason"] == "max_turns"
-        assert state["screen"] == "question"
+        # Extraction found nothing: only the complaint, filled from the first turn, is checked.
+        assert state["screen"] == "confirm"
+        assert [f["value_tr"] for f in state["pending_confirmations"]] == ["Anlatım 0."]
         r = await say(client, sid, text="Bir şey daha.")
         assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen"
 
@@ -118,6 +120,16 @@ async def test_reply_fills_other_items_which_are_not_asked_again(real_app, staff
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="Halsizim.", done=True)).json()
+        # The complaint is filled from the narrative (extraction found nothing); rejecting it puts
+        # the item back in the questions.
+        [filled] = state["pending_confirmations"]
+        assert filled["item_id"] == "chief_complaint" and filled["value_tr"] == "Halsizim."
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/confirmations",
+                json={"decisions": [{"fact_id": filled["fact_id"], "decision": "reject"}]},
+            )
+        ).json()
         n = 0
         while state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint":
             n += 1
@@ -168,18 +180,47 @@ async def test_reply_fills_other_items_which_are_not_asked_again(real_app, staff
         assert items["diabetes"]["source"] == "narrative" and items["diabetes"]["confirmed"] is True
 
 
+@pytest.mark.parametrize("failure", ["no_facts", "inference_down"])
+async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
+    real_app, staff_headers, inference, failure
+):
+    """Staging bug: "basim catliyo" was noted, then "Sizi bugün buraya ne getirdi?" was asked."""
+    if failure == "inference_down":
+        inference.extract_status = 503
+    async with client_for(real_app) as client:
+        sid = await at_narrative(client, staff_headers)
+        state = (await say(client, sid, text="  basim catliyo ")).json()
+        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint"]
+        state = (await say(client, sid, done=True)).json()
+        assert state["screen"] == "confirm"
+        [pending] = state["pending_confirmations"]
+        assert pending["item_id"] == "chief_complaint" and pending["confidence"] == "needs_check"
+        assert pending["value_tr"] == "basim catliyo" and pending["label_tr"] == "Ana şikâyet"
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/confirmations",
+                json={"decisions": [{"fact_id": pending["fact_id"], "decision": "confirm"}]},
+            )
+        ).json()
+        assert state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint"
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
+        complaint = items["chief_complaint"]
+        assert complaint["value_tr"] == "basim catliyo"
+        assert complaint["source"] == "narrative" and complaint["confirmed"] is True
+
+
 async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_headers, inference):
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         inference.extract_facts = [fact("pain_present", "yes")]
         state = (await say(client, sid, text="Çok ağrım var.", done=True)).json()
         assert state["screen"] == "confirm"
-        fid = state["pending_confirmations"][0]["fact_id"]
+        # The pain fact, and the complaint filled from the patient's words.
+        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+        assert len(decisions) == 2
         state = (
-            await client.post(
-                f"/api/v1/sessions/{sid}/confirmations",
-                json={"decisions": [{"fact_id": fid, "decision": "confirm"}]},
-            )
+            await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         ).json()
         n = 0
         seen = None
@@ -196,7 +237,9 @@ async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_header
             state = r.json()
         assert seen is not None
         # Only the signed label of the related narrative fact; never free text.
-        assert seen["context"] == {"about_item": "pain_present", "about_label": "Ağrı"}
+        signed = {"pain_present": "Ağrı", "chief_complaint": "Ana şikâyet"}
+        about = seen["context"]["about_item"]
+        assert seen["context"] == {"about_item": about, "about_label": signed[about]}
 
 
 # ---------------------------------------------------------------- ranker.v2 inputs and fallback

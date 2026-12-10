@@ -78,7 +78,13 @@ async def to_questions_in(client, staff_headers, language: str, dept: str = "kar
         f"/api/v1/sessions/{sid}/narrative", json={"text": "It hurts.", "source": "typed", "done": True}
     )
     assert r.status_code == 200, r.text
-    return sid, r.json()
+    state = r.json()
+    if state["screen"] == "confirm":  # the complaint filled from the narrative
+        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+        assert r.status_code == 200, r.text
+        state = r.json()
+    return sid, state
 
 
 def safe_value(q: dict[str, Any]) -> Any:
@@ -174,7 +180,11 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
         assert "record_tr" not in summary  # no separate Turkish copy
         assert ": No." in summary["readback_text_tr"]  # explicit negatives are read back
         answered = [i for s in summary["sections"] for i in s["items"] if i["status"] == "answered"]
-        assert answered and all(i["source"] == "answer" and i["confirmed"] is True for i in answered)
+        assert answered and all(i["confirmed"] is True for i in answered)
+        # The complaint comes from the narrative in the patient's own words; the rest were asked.
+        complaint = next(i for i in answered if i["item_id"] == "chief_complaint")
+        assert complaint["source"] == "narrative" and complaint["value_tr"] == "It hurts."
+        assert all(i["source"] == "answer" for i in answered if i is not complaint)
         assert summary["unconfirmed"] == []
         r = await client.post(
             f"/api/v1/sessions/{sid}/summary/approve",

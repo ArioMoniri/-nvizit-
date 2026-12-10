@@ -43,7 +43,12 @@ async def to_questions(client, staff_headers) -> tuple[str, dict[str, Any]]:
     r = await client.post(
         f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrım var.", "source": "typed", "done": True}
     )
-    return sid, r.json()
+    state = r.json()
+    if state["screen"] == "confirm":  # the complaint filled from the narrative
+        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+        state = r.json()
+    return sid, state
 
 
 async def answer(client, sid: str, item_id: str, value: Any, ts: str) -> Any:

@@ -49,6 +49,16 @@ def safe_value(q: dict[str, Any]) -> Any:
     return "Ek bilgim yok."
 
 
+async def confirm_all(client, sid: str, state: dict[str, Any]) -> dict[str, Any]:
+    """The batched check: confirm every pending fact (the complaint is filled from the narrative)."""
+    if state["screen"] != "confirm":
+        return state
+    decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+    r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 async def drive(client, sid: str, state: dict[str, Any], limit: int = 80) -> dict[str, Any]:
     n = 0
     while state["screen"] == "question" and n < limit:
@@ -82,6 +92,7 @@ async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, infer
                 json={"text": "Göğsümde baskı var.", "source": "typed", "done": True},
             )
         ).json()
+        state = await confirm_all(client, sid, state)
         assert state["screen"] == "question"
         assert state["question"]["clip_url"].startswith("/api/v1/clips/")
         state = await drive(client, sid, state)
@@ -125,8 +136,11 @@ async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inferenc
                 json={"text": "Ağrım var.", "source": "typed", "done": True},
             )
         ).json()
+        state = await confirm_all(client, sid, state)
         rank_calls = [b for p, b in inference.calls if p == "/internal/rank"]
-        assert rank_calls and state["question"]["item_id"] == rank_calls[-1]["eligible"][-1]
+        assert rank_calls
+        first = [c["item_id"] for c in rank_calls[-1]["candidates"] if c["precedence"] == 0]
+        assert state["question"]["item_id"] == first[-1]
         # answer every T0 red-flag yes/no item "yes" until the engine raises RED
         n = 0
         while state["screen"] == "question" and n < 40:
@@ -159,6 +173,7 @@ async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, 
                 json={"text": "Midem bulanıyor.", "source": "typed", "done": True},
             )
         ).json()
+        state = await confirm_all(client, sid, state)
         n = 0
         while state["screen"] == "question" and state["question"]["item_id"] != "digestive_symptoms":
             n += 1
@@ -209,7 +224,12 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         fid = state["pending_confirmations"][0]["fact_id"]
         bad = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "belki"}}]}
         assert (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=bad)).status_code == 422
-        edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}]}
+        complaint = [
+            {"fact_id": f["fact_id"], "decision": "confirm"}
+            for f in state["pending_confirmations"]
+            if f["item_id"] == "chief_complaint"
+        ]
+        edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}, *complaint]}
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
         assert r.status_code == 200, r.text
         assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "question"
@@ -236,6 +256,7 @@ async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_ap
                 f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
             )
         ).json()
+        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         assert state["screen"] == "summary"
         r = await client.post(
@@ -306,9 +327,7 @@ async def test_research_codes_come_from_replayed_answers(real_app, staff_headers
                 json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
             )
         ).json()
-        fid = state["pending_confirmations"][0]["fact_id"]
-        confirm = {"decisions": [{"fact_id": fid, "decision": "confirm"}]}
-        state = (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=confirm)).json()
+        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         assert state["screen"] == "summary", state
         await sign_from_summary(client, sid)
@@ -335,6 +354,7 @@ async def test_sign_requires_full_approval(real_app, staff_headers, inference):
                 f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
             )
         ).json()
+        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         assert len(summary["sections"]) > 1

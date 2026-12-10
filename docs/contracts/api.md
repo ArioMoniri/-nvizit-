@@ -174,10 +174,20 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
-  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative" }
+  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative",
+  "confidence": "needs_check" }
 ```
 Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
 only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
+
+The complaint (`chief_complaint`, the free-text item of `common.yaml` and `common_cocuk.yaml`) is never asked
+after a narrative turn with text. When extraction gives no fact for it (no facts, inference down, no AI
+consent, ASCII Turkish such as "basim catliyo"), the server fills it deterministically from the first such
+turn: the patient's own words, trimmed (≤ 2000), vaulted as a `txt_` reference, span over that turn's
+`text_ref`. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
+(`run_id: null`, `filled_by: "narrative_text"`; never judged against a model run), so it goes through the
+single batched check (P2) and replays the same (P15). Rejected, the item is asked as a question as usual.
+`value_tr` of a pending fact whose value is a `txt_` reference is the decrypted text.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
