@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-
 from onvizit_inference.lanes.catalogue import CatalogueItem
 
 DATASETS = Path(__file__).resolve().parents[1] / "datasets"

@@ -194,3 +194,67 @@ def test_arank_with_deadline() -> None:
     assert time.monotonic() - t0 < 1.0
     assert asyncio.run(arank_with_deadline(boom)) is None
     assert asyncio.run(arank_with_deadline(nonstr)) is None
+
+
+def _pack_with(**budget: float) -> Any:
+    from conftest import load_raw
+
+    from onvizit_protocols.compiler import compile_pack
+    from onvizit_protocols.dsl import PackSpec
+
+    raw = load_raw("test_kardiyo")
+    for key, value in budget.items():
+        if key == "zero_cost":
+            next(i for i in raw["items"] if i["id"] == "exercise_tolerance")["cost_s"]["value"] = 0
+        else:
+            raw["budget"][key]["value"] = value
+    return compile_pack(
+        PackSpec.model_validate(raw), {"common_test": PackSpec.model_validate(load_raw("common_test"))}
+    )
+
+
+def test_ratio_of_empty_category_is_complete() -> None:
+    from onvizit_protocols.frontier import _ratio
+
+    assert _ratio(0, 0) == 1.0
+    assert _ratio(1, 4) == 0.25
+
+
+def test_initial_coverage_and_required_set(pack: Any) -> None:
+    f = compute_frontier(pack, fi())
+    assert f.coverage == {"t0": 0.0, "t1": 0.0, "red_flags": 0.0, "t2": 0.0}
+    assert f.required_pending == (
+        "severe_bleeding",
+        *[i for i in CORE if i != "severe_bleeding"],
+        "palpitations",
+    )
+    f = compute_frontier(pack, fi(answers={"severe_bleeding": "no", "palpitations": "no"}))
+    assert f.coverage["red_flags"] == 1.0 and f.coverage["t1"] == 1.0
+    assert f.coverage["t0"] == pytest.approx(1 / 6)
+
+
+def test_t2_item_fits_exactly_at_the_time_cap(pack: Any) -> None:
+    # exercise_tolerance costs 12 s; cap 600 s.
+    assert "exercise_tolerance" in compute_frontier(pack, fi(elapsed_s=588.0)).eligible
+    assert "exercise_tolerance" not in compute_frontier(pack, fi(elapsed_s=588.5)).eligible
+
+
+def test_time_cap_reached_blocks_even_free_t2() -> None:
+    free = _pack_with(zero_cost=0)
+    assert "exercise_tolerance" in compute_frontier(free, fi(elapsed_s=599.0)).eligible
+    assert "exercise_tolerance" not in compute_frontier(free, fi(elapsed_s=600.0)).eligible
+
+
+def test_t2_coverage_target_is_exclusive() -> None:
+    half = _pack_with(t2_coverage_target=0.5)
+    # Two active T2 items (planner added cp_radiation), one covered: coverage 0.5 == target -> T2 done.
+    f = compute_frontier(half, fi(planner_added=("cp_radiation",), answers={"exercise_tolerance": "evet"}))
+    assert f.coverage["t2"] == 0.5
+    assert not f.t2_allowed
+    f = compute_frontier(half, fi(planner_added=("cp_radiation",)))
+    assert f.t2_allowed
+
+
+def test_fatigue_cap_is_exclusive(pack: Any) -> None:
+    assert compute_frontier(pack, fi(questions_answered=24)).t2_allowed
+    assert not compute_frontier(pack, fi(questions_answered=25)).t2_allowed

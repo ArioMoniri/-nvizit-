@@ -419,8 +419,9 @@ async def test_metrics_service_contract(client, staff_headers, issuer):
 
 
 async def _any_run(client, lane: str) -> str:
-    from onvizit_api.models import MedlogRecord
     from sqlalchemy import select
+
+    from onvizit_api.models import MedlogRecord
 
     async with client._transport.app.state.services.sessionmaker() as db:
         return str(

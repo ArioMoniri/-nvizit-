@@ -38,3 +38,14 @@ Plus `session_id` (nullable), `stage`, and the chain columns `prev_hash`, `hash`
 Ordering is enforced (`responded` needs `requested`, `validated` needs `responded`, the rest need `validated`).
 An identical re-write is idempotent; a different one is a conflict (`409`). Rows are append-only (DB trigger
 rejects UPDATE/DELETE/TRUNCATE). `onvizit-audit-verify` checks this chain together with the audit and event chains.
+
+## Who writes which stage
+
+- AI lanes (ranker, planner, extraction, summary, stt): `services/inference` mints the `run_id` and posts one
+  record per call to `POST /internal/medlog` without a `stage`; its `outcome` (ok, invalid, degraded,
+  short_circuit) becomes `requested`+`responded`+`validated`, any failure outcome only `requested`. The API
+  writes stages itself only for calls that never reached the inference service (timeout, connection error).
+- `contradicted` / `partial` / `outcome_linked` are written by the API. A judgement made before the remote
+  `validated` stage has arrived waits in `medlog_pending_judgements` (migration 0002) and is chained as soon
+  as `validated` lands; that table is a queue, not part of the record.
+- `triage` (rules engine) is written entirely by the API.

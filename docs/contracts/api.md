@@ -11,10 +11,10 @@ Auth: the booth device holds a Keycloak `booth` realm client credential (server 
 From the loaded `PackRegistry`. No authentication (no personal data).
 
 ### `POST /booth/sessions`
-Staff starts a session. Staff JWT (realm `booth`, role `booth_staff`) in `X-Staff-Authorization: Bearer <jwt>`
+Staff starts a session. Staff JWT (realm `staff`, role `booth_staff`, audience `onvizit-api`) in `X-Staff-Authorization: Bearer <jwt>`
 (sent by the booth BFF) or, if absent, `Authorization: Bearer <jwt>`.
 ```json
-{ "first_name": "string", "last_name": "string", "protocol_no": "string", "language": "tr", "booked_department": "code|null" }
+{ "first_name": "string", "last_name": "string", "protocol_no": "string", "language": "tr", "booked_department": "code|null", "mode": "typed|voice (default typed)" }
 ```
 → `201 { "session_id": "uuid", "resume_until": "ts", "state": SessionState }`
 Identifiers are stored encrypted (column-level, key from OpenBao). Never logged.
@@ -176,11 +176,11 @@ There is no clinician app or clinician realm.
 - `GET /sessions/{id}/export/fhir` → FHIR R4 `Bundle` (collection): `Patient` (protocol number, name),
   `QuestionnaireResponse` (items from the signed summary, coded answers), `DocumentReference` (signed document:
   payload SHA-256, Ed25519 signature, key id). Allowed for: a service account with role `his_integration`; an
-  `ops_admin` holding a four-eyes export grant (`POST /internal/ops/exports/{id}/request` + approval by a second
+  `platform_operator` holding a four-eyes export grant (`POST /internal/ops/exports/{id}/request` + approval by a second
   user, valid 15 min); or role `ops_break_glass` with header `X-Break-Glass-Reason: emergency_care|patient_safety|legal_request`
   (written to `admin_audit.v1`). Requires `health_data_processing` consent and a signed session. Every export is
   written to `data_access.v1`.
-- `GET /signed-documents/{id}/verify` (`his_integration`, `ops_admin`, `ops_viewer`) →
+- `GET /signed-documents/{id}/verify` (`his_integration`, `platform_operator`, `auditor`) →
   `{ "valid": bool, "payload_sha256", "document_hash", "key_id", "server_signature", "signed_at" }`.
 
 ## Ops — origin `ops.<domain>`, realm `ops`, served by `services/metrics` under `/ops/v1`
@@ -196,22 +196,61 @@ There is no clinician app or clinician realm.
 - `GET /ops/v1/access`, `GET /ops/v1/actions/pending`, `POST /ops/v1/actions/{id}/approve`
 Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog", "updated_at": "ts", "data": ... }`. Empty data is `[]`/`null`, never invented.
 
-`services/api` serves the event-store/MEDLOG side to `services/metrics` under `/internal/ops/*` (header
-`X-Internal-Token`; mutating calls also forward the ops user's JWT in `Authorization`): `funnel`, `durations`,
-`fatigue`, `red`, `medlog?lane=&run_id=`, `access`, `chains`, `models`, `PUT models/{lane}`, `packs`,
-`POST packs/{dept}/promote`, `POST exports/{session_id}/request`, `actions/pending`, `POST actions/{id}/approve`
-(all `?range=day|week|month|6m`). Four-eyes: approver must be a different `sub` with a different credential id
-(`cred_id` claim), within 15 minutes; requester and approver assertions are written to `admin_audit.v1` before
-execution.
+`services/api` serves the event-store/MEDLOG side to `services/metrics` under `/internal/*` (header
+`X-Onvizit-Internal-Token`, or `X-Internal-Token`; mutating calls also forward the ops user's JWT in
+`Authorization`). Bodies are bare JSON (services/metrics wraps them in the envelope); ids and codes only, no PHI.
+- `GET /internal/ops/fatigue?start&end` → `{ per_turn: [{turn, fatigue_mean, n}], finish_early: {rate, count, sessions},
+  where: [{dimension: department|triage|previous_questions, key, count, rate}], value_per_minute: [{dimension, key, value, usual}] }`.
+  `fatigue_mean` = share of sessions reaching turn t that stopped there without signing; `value` = answers per
+  minute of signed sessions, `usual` = the same over the 30 days before `start`.
+- `GET /internal/ops/safety?start&end&today_start` → `{ red_events_today: [{session_id, at, department, rule_id,
+  time_to_staff_alert_ms}], under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth).
+- `GET /internal/medlog/{run_id}` → `{ run_id, lane, session_id, model_id, model_version, schema_valid, outcome:
+  ok|invalid|contradicted|partial|responded|failed, latency_ms, stages, input_ref, output_ref, hash, created_at }`; 404.
+- `GET /internal/ops/packs` → `[{pack_id: "dept@version", department, version, hash, signer, canary_percent, state, pipeline}]`;
+  `GET /internal/ops/packs/{pack_id}/diff` → `{from_version, to_version, changes}` (only the loaded pack; else 404).
+- `GET /internal/ops/models` → `[{lane, provider, endpoint, model, timeout_ms, enabled, updated_at, updated_by}]`.
+- `GET /internal/ops/access` → `{ realms: [{realm: "ops", accounts: [{account_id, username, roles, last_login_at,
+  disabled, inactivity_disable_at}]}], inactivity_days: 60 }` from the Keycloak admin API.
+- `GET /internal/ops/voice/evals/hb-c10` → `{}` and `GET /internal/ops/voice/build-jobs` → `[]` (the API holds no voice
+  pipeline data).
+- `GET /internal/ops/actions/pending` → `[{action_id, kind, target, summary_tr, requested_by, requested_authenticator,
+  requested_at, expires_at}]`.
+- `POST /internal/ops/actions` `{kind: "pack.promote", target: "dept@version", payload: {canary_percent}}` (roles
+  platform_operator, content_author, content_reviewer) or `{kind: "model.update", target: lane, payload: {provider,
+  endpoint, model, timeout_ms, enabled}}` (platform_operator) → `202` action. `POST /internal/ops/exports/{session_id}/request`
+  (platform_operator) requests a FHIR export grant.
+- `POST /internal/ops/actions/{id}/approve` `{}` → executed action; `pack.*` may be approved by platform_operator or
+  content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
+  `410 action_expired`.
+- `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
+- Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
+  enveloped).
+
+Four-eyes: requester and approver tokens must have `acr=webauthn` and `"hwk"` in `amr`. Stock Keycloak puts no
+WebAuthn credential id in tokens, so the API resolves it through the Keycloak admin API (service-account client
+with view-users/view-events, `ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID/SECRET`): the `LOGIN` event whose `sessionId` equals
+the token's `sid` (`details.public_key_credential_id`), else the user's only WebAuthn credential; otherwise `403
+authenticator_unresolved` (`503 auth_unavailable` if Keycloak is unreachable). The approver must be a different
+`sub` with a different credential id, within 15 minutes; both assertions are written to `admin_audit.v1` before
+execution. All realms issue tokens with audience `onvizit-api`, which the API verifies.
 
 ## Service-to-service
 - `services/api` → `services/inference` (internal, mTLS in k8s, shared token in compose):
+  Every call carries `Authorization: Bearer <token>`, `X-Onvizit-Actor-Role: api` and
+  `"ai_processing_cross_border": true` (sent only when that consent is granted; lanes refuse without it).
   - `POST /internal/rank` `{ "session_id", "eligible": ["item_id"], "context": {...ids and codes only...}, "deadline_ms": 800 }` → `{ "item_id": "one of eligible", "run_id" }` or 504 → caller uses static order.
-  - `POST /internal/plan` → `{ "add_items": ["item_id"], "run_id" }` (may only add from the pack's catalogue)
-  - `POST /internal/extract` `{ "session_id", "text", "department", "catalogue": [item specs] }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
-  - `POST /internal/summarise` → patient-view `readback_text_tr`, constrained to confirmed facts.
+  - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
+  - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "catalogue": [item specs], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`
+  - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
+  - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
 - `GET /internal/models` (api, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
-- `POST /internal/medlog` (api, `X-Internal-Token`) `{ run_id, lane, stage, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
-  — idempotent per `(run_id, stage)`; `409` if the stage exists with different content. See `services/api/MEDLOG.md`.
-- The api sends `run_id` in every lane request body; inference should echo it.
+- `POST /internal/medlog` (api, `Authorization: Bearer <internal token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
+  — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`
+  ok|invalid|degraded|short_circuit writes requested+responded+validated, any other outcome writes requested.
+  Idempotent per `(run_id, stage)`; `409` if the stage exists with different content. A contradicted/partial
+  judgement the API makes before the remote validated stage arrives is held and written when it lands.
+  See `services/api/MEDLOG.md`.
+- Inference mints the `run_id` for its own runs and returns it (also in error bodies); the API uses it for later
+  MEDLOG stages.
 - Every lane call writes a MEDLOG record via `services/api` `POST /internal/medlog` (or direct DB write through the shared writer in `onvizit_api.medlog`).

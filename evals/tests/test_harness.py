@@ -9,7 +9,6 @@ import httpx
 import respx
 from onvizit_evals import evaluate, optimise
 from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
-
 from onvizit_inference.prompts import PROMPT_DIR
 
 BASE = "https://llm.eval.invalid/v1"

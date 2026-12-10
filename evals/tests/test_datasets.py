@@ -11,7 +11,6 @@ from onvizit_evals.data import (
     load_summary,
     split,
 )
-
 from onvizit_inference.lanes.extract import normalise_value
 from onvizit_inference.lanes.summarise import SummaryFact, template_summary, validate_sentences
 

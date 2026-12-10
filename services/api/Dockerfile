@@ -9,15 +9,12 @@ COPY packages/observability packages/observability
 COPY packages/protocols packages/protocols
 COPY packages/clinical-schemas packages/clinical-schemas
 COPY services/api services/api
+# --no-sources: the workspace packages are installed from their copied directories first, so the api's
+# own dependency list (services/api/pyproject.toml) is resolved from PyPI plus those installed packages.
 RUN uv venv /opt/venv \
- && VIRTUAL_ENV=/opt/venv uv pip install --no-cache \
+ && VIRTUAL_ENV=/opt/venv uv pip install --no-cache --no-sources \
       ./packages/clinical-schemas ./packages/protocols ./packages/observability \
- && VIRTUAL_ENV=/opt/venv uv pip install --no-cache --no-deps ./services/api \
- && VIRTUAL_ENV=/opt/venv uv pip install --no-cache \
-      "fastapi>=0.115" "uvicorn[standard]>=0.30" "pydantic>=2.7" "pydantic-settings>=2.4" \
-      "sqlalchemy[asyncio]>=2.0.30" "asyncpg>=0.29" "alembic>=1.13" "cryptography>=43" "hvac>=2.3" \
-      "boto3>=1.35" "httpx>=0.27" "pyjwt[crypto]>=2.9" "prometheus-client>=0.20" "python-multipart>=0.0.9" \
-      "pyyaml>=6.0"
+ && VIRTUAL_ENV=/opt/venv uv pip install --no-cache --no-sources ./services/api
 
 FROM python:3.12-slim AS runtime
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \

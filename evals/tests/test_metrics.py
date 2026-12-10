@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from onvizit_evals.data import GoldFact
 from onvizit_evals.metrics import PRF, item_counts, percentile, score_extraction, score_ranker, span_counts
-
 from onvizit_inference.lanes.catalogue import CatalogueItem
 
 CAT = [

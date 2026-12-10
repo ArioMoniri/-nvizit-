@@ -13,7 +13,6 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.lanes.common import LaneDeps
