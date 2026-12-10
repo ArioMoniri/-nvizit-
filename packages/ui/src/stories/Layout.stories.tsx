@@ -21,11 +21,11 @@ export const CardStory: StoryObj = {
   render: () => (
     <div style={{ padding: 24, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16 }}>
       <Card>
-        <CardHeader meta="Dahiliye" title="Bekleyen özetler" action={<Button variant="ghost">Tümü</Button>} />
-        <p style={{ margin: 0, color: "var(--c-text-2)" }}>Hekim onayı bekleyen 4 özet var.</p>
+        <CardHeader label="Özetler" icon="inbox" tone="accent" meta="Dahiliye" metaHref="#" title="Hekim onayı bekleyen 4 özet var." />
+        <p style={{ margin: 0, color: "var(--c-text-2)" }}>En eskisi 38 dakikadır bekliyor.</p>
       </Card>
       <Card variant="focal">
-        <CardHeader title="Odak kart" />
+        <CardHeader label="Odak" icon="spark" tone="indigo" meta="14:20" title="Sayfanın tek kahraman kartı." />
         <p style={{ margin: 0 }}>Sayfanın tek kahraman kartı.</p>
       </Card>
       <Card variant="inset">İç yüzey</Card>
@@ -37,7 +37,8 @@ export const ButtonStory: StoryObj = {
   name: "Button",
   render: () => (
     <div style={{ padding: 24, display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-      <Button>Özeti onayla</Button>
+      <Button>Rapor al</Button>
+      <Button variant="accent">Özeti onayla</Button>
       <Button variant="secondary">Düzenle</Button>
       <Button variant="ghost" iconAfter={<Icon name="arrow-right" size={18} />}>Ayrıntı</Button>
       <Button variant="danger">Personel çağır</Button>
@@ -85,6 +86,7 @@ export const GlassNavStory: StoryObj = {
     return (
       <div style={{ padding: 16, minHeight: 200, background: "linear-gradient(160deg, var(--c-blue-bg), var(--c-canvas) 60%)" }}>
         <GlassNav
+          brand={{ icon: "hospital", label: "Önvizit ana sayfa", href: "#" }}
           context={{ label: "Birim", current: "Dahiliye Polikliniği", onOpen: () => undefined }}
           tabs={[
             { id: "genel", label: "Genel bakış" },

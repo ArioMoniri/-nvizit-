@@ -122,6 +122,7 @@ export function LoadScreen() {
           return (
             <CompareTable
               caption="Bölümlere göre tamamlama oranı"
+              hideCaption
               meaning="good-up"
               columns={{ label: "Bölüm", value: "Tamamlama", delta: "6 aya göre" }}
               max={1}

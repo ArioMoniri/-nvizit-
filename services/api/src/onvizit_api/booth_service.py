@@ -315,7 +315,7 @@ class BoothService:
         return await self.render_state(db, loaded, projection.progress_fraction)
 
     async def report_activity(self, db: AsyncSession) -> None:
-        """Keep the inference GPU controller informed that booth sessions are live (throttled, best effort)."""
+        """Tell the inference GPU controller that booth sessions are live (throttled, best effort)."""
         client = self.s.inference
         if not client.activity_due():
             return

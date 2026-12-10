@@ -192,6 +192,9 @@ class InferenceClient:
         }
         return await self.call("summary", "/internal/summarise", body, self.lane_timeout_ms, facts)
 
+    def activity_due(self) -> bool:
+        return time.monotonic() - self._last_activity >= self.activity_interval_s
+
     async def report_activity(self, active_sessions: int) -> bool:
         """Tell the GPU idle-terminate controller how many sessions are live. Best effort, throttled."""
         now = time.monotonic()

@@ -54,6 +54,9 @@ async def staff_principal(request: Request, *roles: str) -> Principal:
 def require_internal(request: Request) -> None:
     expected = services(request).settings.internal_token
     given = request.headers.get("x-internal-token", "")
+    if not given:
+        scheme, _, value = request.headers.get("authorization", "").partition(" ")
+        given = value.strip() if scheme.lower() == "bearer" else ""
     if not expected or not hmac.compare_digest(expected.encode(), given.encode()):
         raise SafeError("unauthorized", "Oturum açmanız gerekiyor.", status_code=401)
 

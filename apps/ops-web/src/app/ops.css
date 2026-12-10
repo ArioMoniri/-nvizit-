@@ -77,7 +77,6 @@ body {
 .ops-table td.num, .ops-table th.num { text-align: right; }
 .ops-table code { font-size: 13px; }
 
-.ops-monitor-spark { width: 120px; }
 
 .ops-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .ops-kv dt { color: var(--c-text-2); font: var(--t-meta); }
@@ -136,7 +135,12 @@ body {
 .ops-statuscount [data-state="alarm"] { color: var(--c-red-fg); }
 .ops-monitors th[scope="row"] { font-weight: 700; font-size: 14px; }
 .ops-monitors td { padding: 8px 4px; }
-.ops-monitor-spark { width: 100px; }
+.ops-monitors { table-layout: fixed; }
+.ops-monitors th[scope="row"] { overflow-wrap: anywhere; }
+.ops-monitors td.num { width: 64px; white-space: nowrap; }
+.ops-monitors td:last-child { width: 84px; text-align: right; }
+.ops-monitor-spark { width: 72px; }
+.ops-monitor-threshold { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 12px; }
 .ops-budgetbar { height: 8px; border-radius: var(--r-pill); background: var(--c-hairline); overflow: hidden; margin: 6px 0 10px; }
 .ops-budgetbar > span { display: block; height: 100%; border-radius: inherit; background: var(--c-green); }
 .ops-budgetbar[data-tone="warning"] > span { background: var(--c-orange); }

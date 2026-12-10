@@ -149,10 +149,11 @@ export function OverviewScreen() {
         )}
       </DataCard>
       </div>
-      <DataCard title="Bölümlere göre" meta="Önceki eşit döneme göre değişim" state={overview} skeleton="row">
+      <DataCard title="Bölümlere göre tamamlanan önvizit" meta="Önceki eşit döneme göre değişim" state={overview} skeleton="row">
         {(o) => (
           <CompareTable
             caption="Bölümlere göre tamamlanan önvizit"
+            hideCaption
             meaning="good-up"
             columns={{ label: "Bölüm", value: "Önvizit", delta: "Önceki döneme göre" }}
             deltaUnit="önvizit"
@@ -218,12 +219,15 @@ export function MonitorTable({ rows }: { rows: Monitor[] }) {
                 <th scope="row">
                   {m.summary ?? m.name}
                   <div className="ops-sub">
-                    {m.kind === "slo" ? "SLO" : "Alarm"} · eşik <code>{m.threshold}</code>
+                    {m.kind === "slo" ? "SLO" : "Alarm"} · eşik{" "}
+                    <code className="ops-monitor-threshold" title={m.threshold}>
+                      {m.threshold}
+                    </code>
                   </div>
                 </th>
                 <td className="ops-monitor-spark">
                   {m.series.length > 1 ? (
-                    <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={96} height={26} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
+                    <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={64} height={24} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
                   ) : (
                     <span className="ops-sub">veri yok</span>
                   )}

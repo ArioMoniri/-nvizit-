@@ -9,10 +9,10 @@ import { InlineError } from "../components/InlineError";
 import { EmptyState } from "../components/EmptyState";
 import { StatusBadge } from "../components/StatusBadge";
 import { Delta } from "../components/Delta";
-import { Card } from "../components/Card";
+import { Card, CardHeader } from "../components/Card";
 import { Button } from "../components/Button";
-import { Sparkline } from "../charts/Sparkline";
-import { NOW, compareRows, feedEvents, sparkTrend } from "../../tests/fixtures/data";
+import { ForecastBand } from "../charts/ForecastBand";
+import { NOW, compareRows, feedEvents, forecastSeries, forecastThresholds, sparkTrend } from "../../tests/fixtures/data";
 
 const meta: Meta = { title: "Components/Data" };
 export default meta;
@@ -21,9 +21,9 @@ export const KpiCardStory: StoryObj = {
   name: "KpiCard",
   render: () => (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
-      <KpiCard label="Tamamlanan görüşme" value="42" context={<Delta value={3} meaning="good-up" suffix="düne göre" />} trend={sparkTrend} trendLabel="7 günde 31'den 42'ye yükseldi" href="#" />
-      <KpiCard label="Ortalama bekleme" value="6 dk" context={<Delta value={2} meaning="good-down" unit="dk" suffix="düne göre" />} trend={[5, 5, 6, 4, 5, 6, 6]} trendRole="orange" trendLabel="7 günde 5 ile 6 dakika arası" />
-      <KpiCard label="Kırmızı bayrak" value="1" status={<StatusBadge status="alarm" label="Açık" size="sm" />} context="Personel yanıtladı" />
+      <KpiCard label="Görüşmeler" icon="check" tone="green" meta="Bugün" value="42" unit="görüşme" context={<Delta value={3} meaning="good-up" suffix="düne göre" />} trend={sparkTrend} trendRole="green" trendLabel="7 günde 31'den 42'ye yükseldi" href="#" />
+      <KpiCard label="Bekleme" icon="clock" tone="orange" meta="Şimdi" value="6" unit="dk" context={<Delta value={2} meaning="good-down" unit="dk" suffix="düne göre" />} trend={[5, 5, 6, 4, 5, 6, 6]} trendRole="orange" trendLabel="7 günde 5 ile 6 dakika arası" />
+      <KpiCard label="Kırmızı bayrak" icon="alert" tone="red" meta="Şimdi" value="1" unit="açık" status={<StatusBadge status="alarm" label="Açık" size="sm" />} context="Personel yanıtladı" />
     </div>
   ),
 };
@@ -32,18 +32,23 @@ export const FocalCardStory: StoryObj = {
   name: "FocalCard",
   render: () => (
     <FocalCard
-      meta="Bugün · 14:20 itibarıyla"
+      label="Bekleyen hasta"
+      icon="clock"
+      tone="indigo"
+      meta="14:20"
+      metaHref="#"
       headline={
         <>
-          Bugün <Highlight>42 ön görüşme</Highlight> tamamlandı; hekimler özetlerin <Highlight tone="green">%94'ünü</Highlight> düzeltmeden onayladı.
+          Bu hızla 17:00'de bekleyen hasta sayısı <Highlight>44</Highlight>'e çıkacak; kapasiteye 4 kişi kalıyor.
         </>
       }
       kpis={[
-        { label: "Ortalama süre", value: "6 dk 20 sn", context: <Delta value={-1} meaning="good-down" unit="dk" /> },
-        { label: "Özet onayı", value: "%94", context: <Delta value={3} meaning="good-up" /> },
-        { label: "Yarıda kalan", value: "%4", context: <Delta value={1} meaning="good-down" /> },
+        { label: "Şimdi", value: "36", unit: "hasta", tone: "accent" },
+        { label: "17:00 tahmini", value: "44", unit: "hasta", tone: "indigo", marker: "dash" },
+        { label: "Kapasite", value: "48", unit: "hasta", tone: "red", marker: "dash" },
       ]}
-      chart={<Sparkline data={sparkTrend} ariaLabel="Son 7 gün tamamlanan görüşmeler" width={320} height={56} />}
+      chart={<ForecastBand ariaLabel="Bekleyen hasta sayısı ve 6 saatlik tahmin" {...forecastSeries()} thresholds={forecastThresholds} now={NOW} height={200} />}
+      footer={<SourceFooter source="Önvizit olay deposu" updatedAt={new Date(NOW.getTime() - 5_000)} now={NOW} />}
     />
   ),
 };
@@ -52,7 +57,8 @@ export const EventFeedStory: StoryObj = {
   name: "EventFeed",
   render: () => (
     <Card>
-      <EventFeed label="Son olaylar" events={feedEvents()} />
+      <CardHeader label="Olay akışı" icon="bell" tone="accent" meta="14:20" metaHref="#" />
+      <EventFeed label="Son olaylar" events={feedEvents()} showHeading={false} />
     </Card>
   ),
 };
@@ -61,7 +67,8 @@ export const CompareTableStory: StoryObj = {
   name: "CompareTable",
   render: () => (
     <Card>
-      <CompareTable caption="Bölüme göre tamamlama oranı" rows={compareRows} meaning="good-up" />
+      <CardHeader label="Tamamlama" icon="check" tone="green" meta="Geçen haftaya göre" />
+      <CompareTable caption="Bölüme göre tamamlama oranı" hideCaption rows={compareRows} meaning="good-up" columns={{ label: "Bölüm", bar: "Oran", value: "Bu hafta", previous: "Geçen hafta", delta: "Fark" }} />
     </Card>
   ),
 };

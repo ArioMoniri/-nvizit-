@@ -1,5 +1,5 @@
 /* Deterministic fixture series for stories, tests and visual baselines. Never imported from src/. */
-import type { AnomalyPoint, ForecastActual, ForecastPoint, StackDatum, HistogramBin, TimelineItem, FunnelStep } from "../../src/charts";
+import type { AnomalyPoint, ChartEvent, ForecastActual, ForecastPoint, ForecastThreshold, StackDatum, HistogramBin, TimelineItem, FunnelStep } from "../../src/charts";
 import type { FeedEvent, CompareRow } from "../../src";
 
 export const NOW = new Date("2026-12-09T11:20:00Z"); // 14:20 Istanbul
@@ -95,10 +95,16 @@ export function feedEvents(): FeedEvent[] {
 }
 
 export const compareRows: CompareRow[] = [
-  { id: "dahiliye", label: "Dahiliye", value: 0.86, display: "%86", delta: 4 },
-  { id: "kardiyoloji", label: "Kardiyoloji", value: 0.78, display: "%78", delta: -3 },
-  { id: "noroloji", label: "Nöroloji", value: 0.71, display: "%71", delta: 0 },
-  { id: "ortopedi", label: "Ortopedi", value: 0.64, display: "%64", delta: 7 },
+  { id: "dahiliye", label: "Dahiliye", sublabel: "3 kiosk", value: 0.86, display: "%86", previous: "%82", delta: 4, status: "ok" },
+  { id: "kardiyoloji", label: "Kardiyoloji", sublabel: "2 kiosk", value: 0.78, display: "%78", previous: "%81", delta: -3, status: "ok" },
+  { id: "noroloji", label: "Nöroloji", sublabel: "1 kiosk", value: 0.71, display: "%71", previous: "%71", delta: 0, status: "waiting" },
+  { id: "ortopedi", label: "Ortopedi", sublabel: "1 kiosk", value: 0.58, display: "%58", previous: "%65", delta: -7, status: "alarm" },
 ];
+
+export function anomalyEvents(): ChartEvent[] {
+  return [{ t: new Date(NOW.getTime() - 15 * hour), label: "Sürüm 2.4", role: "indigo" }];
+}
+
+export const forecastThresholds: ForecastThreshold[] = [{ value: 48, label: "Kapasite 48", style: "dashed", role: "red" }];
 
 export const sparkTrend = [31, 33, 32, 36, 35, 39, 42];

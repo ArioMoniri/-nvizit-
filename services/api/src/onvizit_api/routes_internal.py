@@ -26,28 +26,52 @@ async def models_for_inference(request: Request) -> list[dict[str, Any]]:
         return await ops_service.list_models(db)
 
 
+# Outcomes reported by the inference service for which the model produced (and we validated) a response.
+RESPONDED_OUTCOMES = frozenset({"ok", "invalid", "degraded", "short_circuit"})
+
+
+def _medlog_stages(body: MedlogBody) -> list[str]:
+    """Explicit stage, or the stages implied by a single per-call record from the inference service."""
+    if body.stage is not None:
+        return [body.stage]
+    if body.outcome is None:
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+    if body.outcome in RESPONDED_OUTCOMES:
+        return ["requested", "responded", "validated"]
+    return ["requested"]
+
+
 @router.post("/medlog", status_code=201)
 async def post_medlog(body: MedlogBody, request: Request) -> dict[str, Any]:
     require_internal(request)
+    stages = _medlog_stages(body)
     try:
-        entry = MedlogEntry(
-            run_id=uuid.UUID(body.run_id),
-            lane=body.lane,
-            stage=body.stage,
-            model_id=body.model_id,
-            model_version=body.model_version,
-            input_ref=body.input_ref,
-            output_ref=body.output_ref,
-            schema_valid=body.schema_valid,
-            latency_ms=body.latency_ms,
-            session_id=uuid.UUID(body.session_id) if body.session_id else None,
-        )
+        run_id = uuid.UUID(body.run_id)
+        session_id = uuid.UUID(body.session_id) if body.session_id else None
     except ValueError:
         raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422) from None
     try:
         async with tx(request) as db:
-            row, created = await medlog.write(db, entry)
-            return {"id": row.id, "hash": row.hash, "created": created}
+            created = False
+            for stage in stages:
+                done = stage != "requested" or len(stages) == 1
+                row, made = await medlog.write(
+                    db,
+                    MedlogEntry(
+                        run_id=run_id,
+                        lane=body.lane,
+                        stage=stage,
+                        model_id=body.model_id,
+                        model_version=body.model_version,
+                        input_ref=body.input_ref,
+                        output_ref=body.output_ref if done else None,
+                        schema_valid=body.schema_valid if stage == "validated" or body.stage else None,
+                        latency_ms=body.latency_ms if done else None,
+                        session_id=session_id,
+                    ),
+                )
+                created = created or made
+            return {"id": row.id, "hash": row.hash, "created": created, "stages": stages}
     except MedlogConflict:
         raise SafeError("medlog_conflict", "Kayıt zaten farklı içerikle yazılmış.", status_code=409) from None
 
