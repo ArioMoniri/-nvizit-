@@ -31,9 +31,13 @@ class P07Machine(SessionMachine):
                 elapsed_s=elapsed,
                 questions_answered=self.state.questions_answered,
                 finish_early=self.state.finish_early,
+                deferred=frozenset(self.state.deferred),
             ),
         )
-        assert self.state.stop == (frontier.stop or self.state.red is not None)
+        # Coverage-based: the frontier is empty, the narrative has ended and no fact waits for the
+        # patient's check (items a reply mentioned are deferred, not covered).
+        settled = not self.state.narrative["open"] and not self.state.pending_confirmations
+        assert self.state.stop == ((frontier.stop and settled) or self.state.red is not None)
 
     def _first_at(self) -> Any:
         import datetime as dt

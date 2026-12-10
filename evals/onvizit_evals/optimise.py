@@ -44,6 +44,14 @@ LANE_PROMPT = {"extraction": "extraction", "ranker": "ranker"}
 # ---------------------------------------------------------------- feedback metrics (pure, unit-tested)
 
 
+_DROP_HINT = "quotes must be verbatim substrings"
+_DROP_HINTS = {
+    "no_without_negation": 'a "no" needs a quote with an explicit negation; do not emit unmentioned items',
+    "unknown_without_uncertainty": 'an "unknown" needs a quote with an explicit hedge',
+    "value_unsupported": "the quote must contain the words that state the value",
+}
+
+
 def extraction_feedback(
     case: ExtractionCase, catalogue: list[CatalogueItem], raw_output: str
 ) -> tuple[float, str]:
@@ -55,7 +63,7 @@ def extraction_feedback(
             0.0,
             "Output was not a JSON object with 'facts' and 'yellow_review_candidates'. Return only JSON.",
         )
-    validated = validate_output(parsed, catalogue, scrubbed)
+    validated = validate_output(parsed, catalogue, scrubbed, case.language)
     kinds = {c.item_id: c.kind for c in catalogue}
     tp, fp, fn = item_counts(list(case.expected), validated.facts, kinds)
     precision = tp / (tp + fp) if tp + fp else 1.0
@@ -76,7 +84,8 @@ def extraction_feedback(
         if item_id not in gold_ids:
             notes.append(f"EXTRA {item_id}: not stated in the text; do not infer")
     for reason, count in validated.dropped.items():
-        notes.append(f"DROPPED {count} fact(s) by validator: {reason} (quotes must be verbatim substrings)")
+        hint = _DROP_HINTS.get(reason, _DROP_HINT)
+        notes.append(f"DROPPED {count} fact(s) by validator: {reason} ({hint})")
     if not notes:
         notes.append("All facts correct.")
     return round(f1, 4), "\n".join(notes)
@@ -84,6 +93,9 @@ def extraction_feedback(
 
 def ranker_feedback(case: RankerCase, choice: str) -> tuple[float, str]:
     choice = (choice or "").strip().strip('"')
+    parsed = parse_json_object(choice) if choice.startswith("{") else None
+    if parsed is not None and isinstance(parsed.get("pick"), str):  # ranker.v2 JSON output
+        choice = parsed["pick"]
     if choice in case.acceptable:
         return 1.0, "Good choice."
     if choice not in case.eligible:

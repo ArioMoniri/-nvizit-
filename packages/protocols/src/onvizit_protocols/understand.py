@@ -1,0 +1,971 @@
+"""Deterministic understanding of a short typed or spoken answer, before any model. tr first; en/ar/ru basics.
+
+BLUF: ``understand(item, text)`` reads one reply to one scripted question and returns either a meta
+intent ("why are you asking?", "I did not understand", "repeat", "call staff", "stop") or candidate
+values with a ``confidence``. It never records anything: the booth shows or applies a candidate only
+through ``POST /answers``, so triage still runs on confirmed answers only (safety property P2). When it
+returns nothing the caller may ask the model lane; when that is unavailable the booth asks again.
+
+Rules, all on case- and diacritic-folded text (Turkish İ/ı aware: "GÜNDÜR", "gundur" and "gündür" are
+the same word):
+
+* Typos: a word matches a known word (unit, number word, option label word, intent word) at edit
+  distance ≤ 1 when the known word has ≥ 4 letters and ≤ 2 when it has ≥ 8; shorter words must match
+  exactly (or as stem + a known Turkish suffix). A typo-corrected match is ``needs_check``.
+* Durations: a number (digits or words, "yarım", "bir buçuk", "birkaç") before a unit (saat, gün,
+  hafta, ay, yıl/sene, with -dür/-dir/-den beri/önce …), or a relative word (bugün, bu sabah, dün,
+  evvelsi gün, geçen hafta/ay/yıl). Onset buckets (``ONSET_RULE``): under one day → ``today``;
+  1–6 days → ``few_days``; 7–27 days → ``weeks``; 28 days or more, any months or years → ``months``.
+  Exactly 7 or 28 days, 24 hours or more, and explicit ranges ("1-2 hafta") are ``needs_check``; a
+  range that spans two buckets returns both for the patient to choose.
+* Yes/no/unknown, colloquial and ASCII ("evt", "hı hı", "yoq", "bilmiyom", "ağrım yok" → no).
+* Numbers and scales: one number is ``confident``; a range ("8-9 arası") returns both, ``needs_check``.
+* Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``.
+
+Red-flag items are never ``confident``: the patient always confirms them explicitly.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from .answer_support import ItemTerms, fold
+
+__all__ = [
+    "INTENTS",
+    "ONSET_RULE",
+    "Duration",
+    "Understanding",
+    "Understood",
+    "detect_intent",
+    "edit_distance",
+    "onset_buckets",
+    "parse_duration",
+    "tokens",
+    "understand",
+]
+
+Confidence = Literal["confident", "needs_check"]
+INTENTS = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
+ONSET_RULE = "today: < 1 day; few_days: 1-6 days; weeks: 7-27 days; months: >= 28 days, months, years"
+
+_TOK = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+|\?")
+_APOSTROPHE = re.compile(r"(?<=[^\W\d_])['`](?=[^\W\d_])")
+
+
+def tokens(text: str) -> list[str]:
+    """Folded words and numbers ("6'dır" → ["6", "dir"], "1,5" → ["1.5"]); a "?" is kept as a token."""
+    folded = _APOSTROPHE.sub("", fold(text))  # "don't" → "dont"; "6'dır" keeps its split
+    return [t.replace(",", ".") for t in _TOK.findall(folded)]
+
+
+def edit_distance(a: str, b: str) -> int:
+    """Optimal string alignment distance (insert, delete, substitute, swap two neighbours)."""
+    prev2: list[int] = []
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return prev[len(b)]
+
+
+def _limit(known: str) -> int:
+    return 2 if len(known) >= 8 else 1 if len(known) >= 4 else 0
+
+
+def _close(word: str, known: str) -> int | None:
+    """0 for the same word, the distance for a tolerated typo, None otherwise."""
+    if word == known:
+        return 0
+    limit = _limit(known)
+    if not limit or abs(len(word) - len(known)) > limit or word.isdigit():
+        return None
+    d = edit_distance(word, known)
+    return d if d <= limit else None
+
+
+# Turkish endings on a unit or number word, folded ("gün-dür", "hafta-dan", "ay-lar-dır", "iki-den").
+_NUM_SUFFIXES = frozenset("dir dur tir tur den dan ten tan de da te ta".split())
+_TR_SUFFIXES = (
+    _NUM_SUFFIXES
+    | frozenset(
+        "lerdir lardir ler lar lerce larca luk luktur lik liktir dur e a i u si su ye ya yi yu".split()
+    )
+    | {""}
+)
+
+# --------------------------------------------------------------------------- numbers
+
+_UNITS_W: dict[str, int] = {}
+_TEENS_W: dict[str, int] = {}
+_TENS_W: dict[str, int] = {}
+for _words, _vals, _table in (
+    ("sifir bir iki uc dort bes alti yedi sekiz dokuz", range(10), _UNITS_W),
+    ("zero one two three four five six seven eight nine", range(10), _UNITS_W),
+    ("ноль один два три четыре пять шесть семь восемь девять", range(10), _UNITS_W),
+    ("_ одна две трех четырех пяти шести семи восьми девяти", range(10), _UNITS_W),
+    ("_ одну двух", range(3), _UNITS_W),
+    ("_ одного", range(2), _UNITS_W),
+    ("صفر واحد اثنين ثلاثه اربعه خمسه سته سبعه ثمانيه تسعه", range(10), _UNITS_W),
+    ("_ واحده اثنان ثلاث اربع خمس ست سبع ثماني تسع", range(10), _UNITS_W),
+    (
+        "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen",
+        range(10, 20),
+        _TEENS_W,
+    ),
+    (
+        "десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать "
+        "восемнадцать девятнадцать",
+        range(10, 20),
+        _TEENS_W,
+    ),
+    ("عشره", range(10, 11), _TEENS_W),
+    ("_ عشر", range(9, 11), _TEENS_W),
+    ("on yirmi otuz kirk elli altmis yetmis seksen doksan", range(10, 100, 10), _TENS_W),
+    ("_ twenty thirty forty fifty sixty seventy eighty ninety", range(10, 100, 10), _TENS_W),
+    (
+        "_ двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто",
+        range(10, 100, 10),
+        _TENS_W,
+    ),
+    ("_ عشرين ثلاثين اربعين خمسين ستين سبعين ثمانين تسعين", range(10, 100, 10), _TENS_W),
+):
+    for _w, _v in zip(_words.split(), _vals, strict=False):
+        if _w != "_":
+            _table[_w] = _v
+_HUNDRED = {"yuz", "hundred", "сто", "مئه", "مايه"}
+_HALF_WORDS = {"yarim": 0.5, "half": 0.5, "полчаса": 0.5, "пол": 0.5, "نصف": 0.5}
+_ONE_AND_HALF = {"полтора", "полторы"}
+_PLUS_HALF = {"bucuk", "half", "половиной", "ونصف", "نصف"}
+_AND = {"and", "и", "و"}
+_FEW = {"birkac", "kac", "few", "several", "несколько", "нескольких", "بضع", "بضعه", "عده"}
+_COUPLE = {"couple", "пару", "пара"}
+# Words that only say "a/one" before a unit: "a week", "an hour".
+_ARTICLE_ONE = {"a", "an"}
+
+
+@dataclass(frozen=True)
+class _Num:
+    value: float
+    start: int
+    end: int  # exclusive token index
+    typo: bool = False
+
+
+def _word_value(word: str, typo_ok: bool) -> tuple[int, str, bool, bool] | None:
+    """(value, class, typo, suffixed) of one number word; a Turkish case ending is allowed ("ikiden",
+    "ondan") but ends the number: "ondan yedi" is 10 then 7, not 17."""
+    for table, cls in ((_UNITS_W, "unit"), (_TEENS_W, "teen"), (_TENS_W, "tens")):
+        if word in table:
+            return table[word], cls, False, False
+    if word in _HUNDRED:
+        return 100, "hundred", False, False
+    for table, cls in ((_UNITS_W, "unit"), (_TENS_W, "tens")):
+        for known, v in table.items():
+            if known.isascii() and word.startswith(known) and word[len(known) :] in _NUM_SUFFIXES:
+                return v, cls, False, True
+    if typo_ok and len(word) >= 4:
+        for table, cls in ((_UNITS_W, "unit"), (_TEENS_W, "teen"), (_TENS_W, "tens")):
+            for known, v in table.items():
+                if len(known) >= 4 and _close(word, known):
+                    return v, cls, True, False
+    return None
+
+
+def _number_at(toks: Sequence[str], i: int, typo_ok: bool = False) -> _Num | None:
+    """The number said at token ``i`` ("38", "otuz sekiz", "one hundred and seventy", "bir buçuk")."""
+    t = toks[i]
+    typo = False
+    if re.fullmatch(r"\d+(?:\.\d+)?", t):
+        value, j = float(t), i + 1
+    elif t in _ONE_AND_HALF:
+        return _Num(1.5, i, i + 1)
+    elif t in _HALF_WORDS and not (i > 0 and _number_at(toks, i - 1) is not None):
+        j = i + 1
+        if j < len(toks) and toks[j] in _ARTICLE_ONE:
+            j += 1  # "half an hour"
+        return _Num(_HALF_WORDS[t], i, j)
+    else:
+        if _word_value(t, typo_ok) is None:
+            return None
+        value, j = 0.0, i
+        stage = 0  # 0: start, 1: after hundreds, 2: after tens, 3: done
+        while j < len(toks):
+            w = _word_value(toks[j], typo_ok)
+            if w is None and toks[j] in _AND and stage in (1, 2) and j + 1 < len(toks):
+                if _word_value(toks[j + 1], typo_ok) is not None:
+                    j += 1
+                    continue
+            if w is None:
+                break
+            v, cls, fuzzy, suffixed = w
+            if cls == "hundred" and stage == 0:
+                value = (value or 1) * 100
+                stage = 1
+            elif cls == "unit" and stage == 0 and j + 1 < len(toks) and toks[j + 1] in _HUNDRED:
+                value = float(v)
+            elif cls == "tens" and stage <= 1:
+                value += v
+                stage = 2
+            elif cls in ("unit", "teen") and stage <= 2:
+                value += v
+                stage = 3
+            else:
+                break
+            typo = typo or fuzzy
+            j += 1
+            if stage == 3 or suffixed:
+                break
+        if j == i:
+            return None
+    # "bir buçuk", "two and a half", "три с половиной"
+    rest = list(toks[j : j + 3])
+    if rest[:1] and rest[0] in _PLUS_HALF and rest[0] != "half":
+        return _Num(value + 0.5, i, j + 1, typo)
+    if rest == ["and", "a", "half"]:
+        return _Num(value + 0.5, i, j + 3, typo)
+    if rest[:2] == ["с", "половинои"]:  # folded "с половиной"
+        return _Num(value + 0.5, i, j + 2, typo)
+    if rest[:1] and rest[0] in _ARTICLE_ONE and len(rest) > 1 and rest[1] in _UNIT_WORDS:
+        j += 1
+    return _Num(value, i, j, typo)
+
+
+def _numbers(toks: Sequence[str], typo_ok: bool = False) -> list[_Num]:
+    out: list[_Num] = []
+    i = 0
+    while i < len(toks):
+        n = _number_at(toks, i, typo_ok)
+        if n is None:
+            i += 1
+            continue
+        out.append(n)
+        i = n.end
+    return out
+
+
+# --------------------------------------------------------------------------- durations
+
+_DAYS = {"hour": 1 / 24, "day": 1.0, "week": 7.0, "month": 30.0, "year": 365.0}
+_UNIT_CODE = {"day": "gun", "week": "hafta", "month": "ay", "year": "yil"}
+# Exact (folded) unit words; Arabic duals carry their own number ("يومين" = two days).
+_UNIT_WORDS: dict[str, tuple[str, int | None]] = {}
+for _unit, _ws in (
+    ("hour", "hour hours hr hrs h saat час часа часов ساعه ساعات"),
+    ("day", "day days d gun день дня дней сутки суток يوم ايام"),
+    ("week", "week weeks wk hafta неделя неделю недели недель неделе اسبوع اسابيع"),
+    ("month", "month months ay месяц месяца месяцев месяце شهر اشهر شهور"),
+    ("year", "year years yr yil sene год года лет году سنه سنوات سنين عام اعوام"),
+):
+    for _w in _ws.split():
+        _UNIT_WORDS[_w] = (_unit, None)
+for _w, _unit in (
+    ("ساعتين", "hour"),
+    ("يومين", "day"),
+    ("اسبوعين", "week"),
+    ("شهرين", "month"),
+    ("سنتين", "year"),
+):
+    _UNIT_WORDS[_w] = (_unit, 2)
+_SINCE = ("dir", "dur", "tir", "tur")
+_EVERY = {"her", "every", "each", "каждый", "каждые", "каждую", "كل"}
+_TR_STEMS = {"saat": "hour", "gun": "day", "hafta": "week", "ay": "month", "yil": "year", "sene": "year"}
+# Full Turkish forms a typo is measured against ("gundr" → "gundur", "haftdir" → "haftadir").
+_TR_FORMS = {
+    stem + suf: unit
+    for stem, unit in _TR_STEMS.items()
+    for suf in ("dir", "dur", "tir", "tur", "den", "dan", "ten", "tan", "lerdir", "lardir", "luk", "lik")
+}
+
+
+@dataclass(frozen=True)
+class _UnitHit:
+    unit: str
+    implied: int | None
+    typo: bool
+    plural: bool  # "günlerdir", "haftalardır", "days": several, no number said
+    since: bool = False  # "-dır/-dür" ("haftadır": for a week)
+
+
+def _unit_of(word: str, after_number: bool) -> _UnitHit | None:
+    if word in _UNIT_WORDS:
+        unit, implied = _UNIT_WORDS[word]
+        return _UnitHit(unit, implied, False, word in {"days", "weeks", "months", "years", "hours"})
+    for stem, unit in _TR_STEMS.items():
+        if word.startswith(stem) and word[len(stem) :] in _TR_SUFFIXES:
+            rest = word[len(stem) :]
+            return _UnitHit(unit, None, False, rest.startswith(("ler", "lar")), rest in _SINCE)
+    for form, unit in _TR_FORMS.items():
+        if len(word) >= 4 and _close(word, form):
+            return _UnitHit(unit, None, True, "ler" in form or "lar" in form, form.endswith(_SINCE))
+    if after_number:
+        # "6 gunderu": a unit stem right after a number, with an ending mistyped beyond recognition.
+        for stem, unit in _TR_STEMS.items():
+            rest = word[len(stem) :]
+            if len(stem) >= 3 and word.startswith(stem) and 0 < len(rest) <= 5 and rest.isalpha():
+                return _UnitHit(unit, None, True, False)
+        for known, (unit, implied) in _UNIT_WORDS.items():
+            if len(known) >= 4 and _close(word, known):
+                return _UnitHit(unit, implied, True, False)
+    return None
+
+
+@dataclass(frozen=True)
+class Duration:
+    """How long ago something started, as said: ``amount`` of ``unit`` (``amount_high`` for a range)."""
+
+    unit: str  # hour | day | week | month | year
+    amount: float | None  # None: "a few"/"for days" (no number said)
+    amount_high: float | None = None
+    low_days: float = 0.0
+    high_days: float = 0.0
+    typo: bool = False
+    relative: bool = False  # "dün", "geçen hafta"
+    quote: str = ""
+
+    @property
+    def is_range(self) -> bool:
+        return self.amount_high is not None and self.amount_high != self.amount
+
+
+# (phrase tokens, unit, amount, low_days, high_days), most specific first.
+_RELATIVE: list[tuple[tuple[str, ...], str, float, float, float]] = []
+for _phrases, _unit, _amount, _low, _high in (
+    ("evvelsi gun|evvelki gun|onceki gun|day before yesterday|позавчера|اول امس", "day", 2, 2, 2),
+    (
+        "gecen hafta|gectigimiz hafta|last week|прошлой неделе|الاسبوع الماضي|اسبوع الماضي",
+        "week",
+        1,
+        7,
+        13,
+    ),
+    ("gecen ay|gectigimiz ay|last month|прошлом месяце|الشهر الماضي|شهر الماضي", "month", 1, 30, 59),
+    (
+        "gecen yil|gecen sene|gectigimiz yil|last year|прошлом году|العام الماضي|السنه الماضيه",
+        "year",
+        1,
+        365,
+        729,
+    ),
+    ("dun|dunku|yesterday|last night|вчера|امس|البارحه", "day", 1, 1, 1),
+    (
+        "bugun|bu sabah|bu aksam|bu gece|bu ogle|az once|demin|sabahtan|ogleden|today|this morning|"
+        "this evening|this afternoon|tonight|сегодня|утром|с утра|اليوم|هذا الصباح|الصباح",
+        "hour",
+        0,
+        0,
+        0.5,
+    ),
+):
+    for _p in _phrases.split("|"):
+        _RELATIVE.append((tuple(_p.split()), _unit, float(_amount), float(_low), float(_high)))
+
+
+def _word_is(word: str, known: str) -> int | None:
+    """``word`` is ``known`` (0), ``known`` + a Turkish suffix (0), or a tolerated typo of it (> 0)."""
+    if word == known:
+        return 0
+    if known.isascii() and word.startswith(known) and word[len(known) :] in _TR_SUFFIXES:
+        return 0
+    return _close(word, known)
+
+
+def _find_phrase(toks: Sequence[str], phrase: Sequence[str]) -> tuple[int, int, bool] | None:
+    """(start, end, typo) of ``phrase`` in ``toks``, word by word with suffixes and typos tolerated."""
+    n = len(phrase)
+    for i in range(len(toks) - n + 1):
+        ds = [_word_is(toks[i + k], phrase[k]) for k in range(n)]
+        if all(d is not None for d in ds):
+            return i, i + n, any(d for d in ds)
+    return None
+
+
+_RANGE_JOIN = {"ile", "veya", "ya", "yada", "da", "or", "to", "или", "до", "-", "او", "الى"}
+
+
+def parse_duration(text: str) -> Duration | None:
+    """The duration or start time said in ``text``; None when there is none or it is contradictory."""
+    toks = tokens(text)
+    relative = _relative(text, toks)
+    groups: list[Duration] = []
+    i = 0
+    while i < len(toks):
+        num = _number_at(toks, i, typo_ok=True)
+        amount: float | None = None
+        high: float | None = None
+        typo = False
+        j = i
+        if num is not None:
+            amount, typo, j = num.value, num.typo, num.end
+            # "1-2 hafta", "iki üç gün", "3 ile 5 gün", "two or three weeks"
+            k = j
+            while k < len(toks) and toks[k] in _RANGE_JOIN:
+                k += 1
+            other = _number_at(toks, k, typo_ok=True) if k < len(toks) and k - j <= 2 else None
+            if other is not None and other.value > amount and k < len(toks):
+                if other.end < len(toks) and _unit_of(toks[other.end], True):
+                    high, typo, j = other.value, typo or other.typo, other.end
+        elif toks[i] in _FEW or (toks[i] == "bir" and i + 1 < len(toks) and toks[i + 1] == "kac"):
+            j = i + (2 if toks[i] == "bir" else 1)
+            amount = None
+            if j < len(toks) and toks[j] == "of":
+                j += 1
+        elif toks[i] in _COUPLE or (toks[i] == "a" and i + 1 < len(toks) and toks[i + 1] == "couple"):
+            j = i + (2 if toks[i] == "a" else 1)
+            if j < len(toks) and toks[j] == "of":
+                j += 1
+            amount = 2.0
+        elif toks[i] in _ARTICLE_ONE and i + 1 < len(toks) and _unit_of(toks[i + 1], False):
+            amount, j = 1.0, i + 1
+        if j >= len(toks):
+            break
+        said_count = j > i
+        hit = _unit_of(toks[j], after_number=said_count)
+        if hit is None:
+            i = j if j > i else i + 1
+            continue
+        if hit.implied is not None and amount is None and not said_count:
+            amount = float(hit.implied)
+        if not said_count and hit.implied is None and relative is not None:
+            i = j + 1  # "geçen ay", "dünden": the unit word belongs to the relative phrase
+            continue
+        before = toks[i - 1] if i > 0 else ""
+        if before in _EVERY or (not said_count and hit.implied is None and not (hit.plural or hit.since)):
+            i = j + 1  # "her gün", "haftada bir", "günlük": how often, not since when
+            continue
+        few = said_count and amount is None
+        if not said_count and amount is None:
+            if hit.plural:
+                few = True  # "günlerdir", "for days"
+            else:
+                amount = 1.0  # "haftadır" (for a week)
+                typo = True
+        per = _DAYS[hit.unit]
+        if few:
+            low_d, high_d = 2 * per, (6 if hit.unit == "day" else 3) * per
+            if hit.unit == "hour":
+                low_d, high_d = 2 * per, 6 * per
+        else:
+            assert amount is not None
+            low_d = amount * per
+            high_d = (high if high is not None else amount) * per
+        groups.append(
+            Duration(
+                unit=hit.unit,
+                amount=None if few else amount,
+                amount_high=high,
+                low_days=low_d,
+                high_days=high_d,
+                typo=typo or hit.typo,
+                quote=text.strip(),
+            )
+        )
+        i = j + 1
+    if groups:
+        if len(groups) == 1:
+            return groups[0]
+        # "1 hafta 2 gün": a composite from larger to smaller units adds up; anything else is unclear.
+        order = list(_DAYS)
+        units = [order.index(g.unit) for g in groups]
+        if all(a > b for a, b in zip(units, units[1:], strict=False)) and all(
+            g.amount is not None and not g.is_range for g in groups
+        ):
+            total = sum(g.low_days for g in groups)
+            return Duration(
+                unit="day",
+                amount=total,
+                low_days=total,
+                high_days=total,
+                typo=any(g.typo for g in groups),
+                quote=text.strip(),
+            )
+        return None
+    return relative
+
+
+def _relative(text: str, toks: Sequence[str]) -> Duration | None:
+    for exact_only in (True, False):
+        for phrase, unit, amount, low, high in _RELATIVE:
+            found = _find_phrase(toks, phrase)
+            if found is not None and not (exact_only and found[2]):
+                return Duration(
+                    unit=unit,
+                    amount=amount if unit != "hour" else None,
+                    low_days=low,
+                    high_days=high,
+                    typo=found[2],
+                    relative=True,
+                    quote=text.strip(),
+                )
+    return None
+
+
+def _bucket(days: float) -> str:
+    if days < 1:
+        return "today"
+    if days < 7:
+        return "few_days"
+    if days < 28:
+        return "weeks"
+    return "months"
+
+
+def onset_buckets(d: Duration) -> tuple[list[str], bool]:
+    """Onset option codes for ``d`` (``ONSET_RULE``) and whether the reading is a boundary case."""
+    if d.unit in {"month", "year"} and (d.amount is None or d.amount >= 1):
+        return ["months"], d.is_range
+    codes = list(dict.fromkeys([_bucket(d.low_days), _bucket(d.high_days)]))
+    if d.relative or d.amount is None:
+        return codes[:1], len(codes) > 1
+    boundary = d.is_range or d.low_days in {7.0, 28.0} or (d.unit == "hour" and d.low_days >= 1)
+    return codes, boundary
+
+
+# --------------------------------------------------------------------------- intents
+
+_INTENT_PHRASES: dict[str, tuple[str, ...]] = {
+    "why_asked": (
+        "ne alakasi var",
+        "ne alaka",
+        "alakasi yok",
+        "alakasiz",
+        "ne ilgisi var",
+        "ilgisi yok",
+        "ne ilgisi",
+        "neden soruyorsunuz",
+        "neden soruyorsun",
+        "niye soruyorsunuz",
+        "niye soruyorsun",
+        "neden sordunuz",
+        "niye sordunuz",
+        "bunu neden",
+        "bunu niye",
+        "why are you asking",
+        "why do you ask",
+        "why ask",
+        "what does that have to do",
+        "what has that got to do",
+        "not relevant",
+        "irrelevant",
+        "зачем вы спрашиваете",
+        "зачем спрашиваете",
+        "почему вы спрашиваете",
+        "при чем тут",
+        "причем тут",
+        "при чем здесь",
+        "какое это имеет отношение",
+        "لماذا تسال",
+        "لماذا هذا السوال",
+        "ما علاقه",
+        "ما دخل",
+    ),
+    "not_understood": (
+        "anlamadim",
+        "anlayamadim",
+        "anlamiyorum",
+        "ne demek",
+        "ne demek istiyorsunuz",
+        "nasil yani",
+        "hangisi ne",
+        "ne diyorsunuz",
+        "i dont understand",
+        "i do not understand",
+        "dont understand",
+        "didnt understand",
+        "what do you mean",
+        "what does that mean",
+        "не понимаю",
+        "не понял",
+        "не поняла",
+        "что это значит",
+        "что значит",
+        "لم افهم",
+        "لا افهم",
+        "ماذا تقصد",
+        "ما معنى",
+        "ما المقصود",
+    ),
+    "repeat": (
+        "tekrar eder misiniz",
+        "tekrar eder misin",
+        "tekrarlar misiniz",
+        "tekrar soyler misiniz",
+        "tekrar soyle",
+        "bir daha soyler misiniz",
+        "bir daha soyle",
+        "bir daha sorar misiniz",
+        "ne dediniz",
+        "duyamadim",
+        "duymadim",
+        "say that again",
+        "say it again",
+        "repeat",
+        "pardon",
+        "повторите",
+        "повтори",
+        "еще раз",
+        "не расслышал",
+        "اعد",
+        "كرر",
+        "مره اخرى",
+    ),
+    "call_staff": (
+        "gorevli",
+        "gorevliyi",
+        "yardim istiyorum",
+        "yardim edin",
+        "yardim lazim",
+        "hemsire",
+        "birini cagirin",
+        "call staff",
+        "call someone",
+        "i need help",
+        "help me",
+        "nurse",
+        "позовите",
+        "помогите",
+        "медсестр",
+        "ساعدني",
+        "اريد مساعده",
+        "ممرضه",
+    ),
+    "stop": (
+        "yoruldum",
+        "bitirmek istiyorum",
+        "devam etmek istemiyorum",
+        "birakmak istiyorum",
+        "yeter artik",
+        "i want to stop",
+        "i am tired",
+        "im tired",
+        "stop",
+        "хватит",
+        "я устал",
+        "я устала",
+        "хочу закончить",
+        "تعبت",
+        "اريد التوقف",
+        "كفى",
+    ),
+}
+# Intents checked in this order: "anlamadım, tekrar eder misiniz" is not understood.
+_INTENT_ORDER = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
+# A "stop"/"help" word may be the answer itself ("Yorgunluk var mı?" → "yoruldum").
+_INTENT_TOPICS = {
+    "stop": ("yorgun", "halsiz", "yorul", "bitkin", "fatigue", "tired", "устал", "слабост", "تعب", "ارهاق"),
+    "call_staff": ("yardim", "help", "помощ", "مساعد"),
+}
+
+
+# Short generic words that are an intent only as (nearly) the whole reply: "it doesn't stop" is not "stop".
+_WHOLE_REPLY_ONLY = frozenset(
+    {"stop", "repeat", "pardon", "nurse", "irrelevant", "كفى", "хватит", "اعد", "كرر"}
+)
+
+
+def _intent_said(toks: Sequence[str], phrase: str) -> bool:
+    if phrase in _WHOLE_REPLY_ONLY and len(toks) > 3:
+        return False
+    return _find_phrase(toks, tuple(tokens(phrase))) is not None
+
+
+def detect_intent(text: str, labels: Sequence[str] = ()) -> str | None:
+    """A meta reply that is never an answer: ``why_asked``, ``not_understood``, ``repeat``,
+    ``call_staff`` or ``stop``. A lone "?" is ``not_understood``."""
+    toks = [t for t in tokens(text) if t != "?"]
+    if not toks:
+        return "not_understood" if "?" in text else None
+    folded_labels = " ".join(fold(label) for label in labels)
+    for intent in _INTENT_ORDER:
+        if any(t in folded_labels for t in _INTENT_TOPICS.get(intent, ())):
+            continue
+        for phrase in _INTENT_PHRASES[intent]:
+            if _intent_said(toks, phrase):
+                return intent
+    return None
+
+
+# --------------------------------------------------------------------------- yes / no / unknown
+
+_YES = (
+    "evet evt eet ewet hihi aynen tabii tabi tabiki elbette olur dogru var vardi "
+    "oldu oluyor yes yeah yep yup sure correct да есть бывает конечно угу نعم اجل بلى ايوه ايه يوجد"
+).split()
+_YES_PHRASES = (("hi", "hi"), ("ha", "ha"), ("of", "course"))
+_NO = (
+    "hayir hayr hayi yok yoq yook yo yoo degil olmadi olmuyor hic asla no nope not never none dont "
+    "didnt doesnt havent hasnt isnt нет не ни никогда لا ليس ليست لم لن"
+).split()
+_UNKNOWN_PHRASES = tuple(
+    tuple(p.split())
+    for p in (
+        "bilmiyorum|bilmiyom|bilmiyorm|bilmem|bilemiyorum|bilemedim|emin degilim|emin degil|olabilir|belki|"
+        "galiba|sanirim|herhalde|hatirlamiyorum|hatirlamiyom|fikrim yok|dont know|do not know|not sure|"
+        "unsure|maybe|perhaps|no idea|не знаю|не уверен|не уверена|может быть|наверное|возможно|"
+        "не помню|لا اعرف|لا ادري|ربما|مش عارف|غير متاكد"
+    ).split("|")
+)
+# Turkish negative verb forms: ağrı-mı-yor, bayıl-ma-dım, gel-me-di, ol-mu-yo.
+_TR_NEG_VERB = re.compile(r"^\w{2,}(m[aeiu]yo|m[aeiu]d[iu]|mam|mem|m[aeiu]z)\w*$")
+
+
+def _yes_no(toks: Sequence[str]) -> tuple[str, bool] | None:
+    """("yes"|"no"|"unknown", typo) or None when nothing or both polarities are said."""
+    unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
+    if unknown:
+        return "unknown", all(f[2] for f in unknown)
+    yes = no = False
+    typo = False
+    for k, w in enumerate(toks):
+        if w in _NO or (w.isascii() and _TR_NEG_VERB.match(w) and len(w) >= 6):
+            no = True
+        elif w in _YES or (k == 0 and w in {"he", "hee", "heee", "hii"}):
+            yes = True
+        else:
+            for known in ("evet", "hayir"):
+                if _close(w, known):
+                    yes, no = (True, no) if known == "evet" else (yes, True)
+                    typo = True
+    if any(_find_phrase(toks, p) for p in _YES_PHRASES):
+        yes = True
+    if yes and no:
+        return None
+    if no:
+        return "no", typo
+    if yes:
+        return "yes", typo
+    return None
+
+
+# --------------------------------------------------------------------------- results
+
+
+@dataclass(frozen=True)
+class Understood:
+    value: Any
+    quote: str
+    confidence: Confidence
+    # Values of related items the same words state, still only candidates: (item_id, value).
+    related: tuple[tuple[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class Understanding:
+    candidates: tuple[Understood, ...] = ()
+    intent: str | None = None
+    duration: Duration | None = None
+
+    @property
+    def empty(self) -> bool:
+        return not self.candidates and self.intent is None
+
+
+@dataclass(frozen=True)
+class _Ctx:
+    item: ItemTerms
+    text: str
+    toks: list[str] = field(default_factory=list)
+
+
+def _conf(typo: bool, boundary: bool = False) -> Confidence:
+    return "needs_check" if typo or boundary else "confident"
+
+
+_ONSET_CODES = {"today", "few_days", "weeks", "months"}
+_UNIT_ITEM_CODES = {"gun", "hafta", "ay", "yil"}
+
+
+def _related_onset(d: Duration) -> tuple[tuple[str, Any], ...]:
+    code = _UNIT_CODE.get(d.unit)
+    if code is None or d.is_range:
+        return ()
+    if d.amount is None:
+        return (("onset_unit", code),)
+    if d.amount == int(d.amount) and 1 <= d.amount <= 100:
+        return (("onset_unit", code), ("onset_amount", int(d.amount)))
+    return (("onset_unit", code),)
+
+
+def _in_range(item: ItemTerms, v: float) -> bool:
+    return (item.min is None or v >= item.min) and (item.max is None or v <= item.max)
+
+
+def _num(v: float) -> int | float:
+    return int(v) if v == int(v) else v
+
+
+def _option_match(c: _Ctx) -> list[Understood]:
+    """Option texts said in full after folding (confident) or with small typos (needs_check)."""
+    exact: dict[str, int] = {}
+    fuzzy: dict[str, int] = {}
+    for code, texts in c.item.options.items():
+        for t in texts:
+            phrase = [w for w in tokens(t) if w != "?"]
+            if not phrase:
+                continue
+            n = len(phrase)
+            for i in range(len(c.toks) - n + 1):
+                ds = [_word_is(w, p) for w, p in zip(c.toks[i : i + n], phrase, strict=True)]
+                if all(d is not None for d in ds):
+                    into = fuzzy if any(ds) else exact
+                    into[code] = max(into.get(code, 0), n)
+    hits = exact or fuzzy
+    if not hits:
+        return []
+    if c.item.kind == "single_choice" and len(hits) > 1:
+        longest = max(hits.values())
+        # "Birkaç hafta önce" said in full also contains no other option; ties are ambiguous.
+        hits = {k: v for k, v in hits.items() if v == longest}
+    conf: Confidence = "confident" if exact and len(hits) == 1 else "needs_check"
+    if c.item.kind == "multi_choice" and exact:
+        conf = "confident"
+    return [Understood(code, c.text.strip(), conf) for code in hits]
+
+
+def _understand_onset(c: _Ctx, d: Duration) -> list[Understood]:
+    codes, boundary = onset_buckets(d)
+    codes = [k for k in codes if k in c.item.options]
+    conf = _conf(d.typo, boundary or len(codes) > 1)
+    related = _related_onset(d) if len(codes) == 1 else ()
+    return [Understood(code, c.text.strip(), conf, related) for code in codes]
+
+
+def _understand_number(c: _Ctx) -> list[Understood]:
+    item = c.item
+    toks = c.toks
+    unit = (item.unit or "").lower()
+    conf: Confidence
+    if unit in {"gun", "day", "days", "hafta", "week"} or item.item_id == "onset_amount":
+        d = parse_duration(c.text)
+        if d is not None and d.amount is not None and d.unit != "hour":
+            if item.item_id == "onset_amount":
+                # The unit was asked separately: "3 hafta" after "Gün" must be checked.
+                values = [d.amount] + ([d.amount_high] if d.is_range and d.amount_high else [])
+                conf = "needs_check"
+            else:
+                per = 7.0 if unit in {"hafta", "week"} else 1.0
+                values = [d.low_days / per] + ([d.high_days / per] if d.is_range else [])
+                conf = _conf(d.typo, d.is_range or _DAYS[d.unit] != per)
+            return [
+                Understood(_num(v), c.text.strip(), conf)
+                for v in values
+                if v == round(v, 1) and _in_range(item, v)
+            ]
+    nums = _numbers(toks)
+    if item.kind == "scale":
+        nums = _scale_numbers(c.text, toks, nums)
+    if not nums:
+        return []
+    values = list(dict.fromkeys(n.value for n in nums))
+    conf = "confident"
+    if unit == "cm":
+        values, conf = _height(toks, nums)
+    elif len(values) > 1:
+        conf = "needs_check"  # "8-9 arası", "yedi sekiz": ask which
+    if any(n.typo for n in nums):
+        conf = "needs_check"
+    out = [Understood(_num(v), c.text.strip(), conf) for v in values if _in_range(item, v)]
+    return out[:3]
+
+
+_SLASH_TEN = re.compile(r"(?<![\d.])(\d{1,2})\s*/\s*10(?![\d.])")
+
+
+def _scale_numbers(text: str, toks: Sequence[str], nums: list[_Num]) -> list[_Num]:
+    """ "8/10", "7 out of 10", "10 üzerinden 7", "ondan yedi", "7 из 10": the ten is the scale."""
+    slash = _SLASH_TEN.search(fold(text))
+    if slash:
+        return [n for n in nums if n.value == float(slash.group(1))][:1]
+    if len(nums) == 2:
+        a, b = nums
+        between = list(toks[a.end : b.start])
+        if b.value == 10 and a.value < 10 and between in (["out", "of"], ["из"], ["من"]):
+            return [a]
+        if a.value == 10 and b.value < 10 and (between == ["uzerinden"] or toks[a.start] == "ondan"):
+            return [b]
+    return nums
+
+
+def _height(toks: Sequence[str], nums: list[_Num]) -> tuple[list[float], Confidence]:
+    """Height in cm: "170", "1.70", "1,70 m", "1 metre 70", "bir yetmiş"."""
+    vals = [n.value for n in nums]
+    if len(vals) == 1:
+        v = vals[0]
+        if 0.5 <= v < 3 and v != int(v):
+            return [round(v * 100)], "needs_check"
+        return [v], "confident"
+    if len(vals) == 2 and vals[0] in (1, 2) and 0 <= vals[1] < 100:
+        return [vals[0] * 100 + vals[1]], "needs_check"
+    return list(dict.fromkeys(vals)), "needs_check"
+
+
+def understand(item: ItemTerms, text: str) -> Understanding:
+    """Deterministic reading of a reply to ``item``: an intent, candidates, or nothing."""
+    toks = tokens(text)
+    if not [t for t in toks if t != "?"] and "?" not in text:
+        return Understanding()
+    intent = detect_intent(text, item.labels)
+    if intent is not None:
+        return Understanding(intent=intent)
+    c = _Ctx(item, text, [t for t in toks if t != "?"])
+    found: list[Understood] = []
+    duration: Duration | None = None
+    if item.kind in {"single_choice", "multi_choice"}:
+        found = _option_match(c)
+        codes = set(item.options)
+        if not found and (_ONSET_CODES <= codes or item.item_id == "onset"):
+            duration = parse_duration(text)
+            if duration is not None:
+                found = _understand_onset(c, duration)
+        elif not found and codes and codes <= _UNIT_ITEM_CODES | {"unknown"}:
+            duration = parse_duration(text)
+            if duration is not None and duration.unit in _UNIT_CODE:
+                found = [Understood(_UNIT_CODE[duration.unit], text.strip(), _conf(duration.typo))]
+        if not found and item.kind == "single_choice":
+            yn = _yes_no(c.toks)  # "bilmiyorum": offered only where the question allows unknown
+            if yn and yn[0] == "unknown":
+                found = [Understood("unknown", text.strip(), _conf(yn[1]))]
+    elif item.kind == "yes_no":
+        yn = _yes_no(c.toks)
+        if yn is not None:
+            found = [Understood(yn[0], text.strip(), _conf(yn[1]))]
+    elif item.kind in {"number", "scale"}:
+        yn = _yes_no(c.toks)
+        if yn is not None and yn[0] == "unknown" and not _numbers(c.toks):
+            found = [Understood("unknown", text.strip(), _conf(yn[1]))]
+        else:
+            found = _understand_number(c)
+    if item.red_flag:
+        found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
+    return Understanding(candidates=tuple(found), duration=duration)
+
+
+# Word tables are written in plain spelling; compare them in the same folded form as the input
+# ("половиной" → "половинои", "أسبوع" → "اسبوع").
+def _f(word: str) -> str:
+    return " ".join(tokens(word))
+
+
+_UNITS_W = {_f(k): v for k, v in _UNITS_W.items()}
+_TEENS_W = {_f(k): v for k, v in _TEENS_W.items()}
+_TENS_W = {_f(k): v for k, v in _TENS_W.items()}
+_HUNDRED = {_f(k) for k in _HUNDRED}
+_HALF_WORDS = {_f(k): v for k, v in _HALF_WORDS.items()}
+_ONE_AND_HALF = {_f(k) for k in _ONE_AND_HALF}
+_PLUS_HALF = {_f(k) for k in _PLUS_HALF}
+_FEW = {_f(k) for k in _FEW}
+_COUPLE = {_f(k) for k in _COUPLE}
+_EVERY = {_f(k) for k in _EVERY}
+_UNIT_WORDS = {_f(k): v for k, v in _UNIT_WORDS.items()}
+_RELATIVE = [(tuple(tokens(" ".join(p))), u, a, lo, hi) for p, u, a, lo, hi in _RELATIVE]
+_YES = [_f(w) for w in _YES]
+_NO = [_f(w) for w in _NO]
+_UNKNOWN_PHRASES = tuple(tuple(tokens(" ".join(p))) for p in _UNKNOWN_PHRASES)

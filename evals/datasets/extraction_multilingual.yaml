@@ -2,6 +2,8 @@
 # Non-Turkish narratives (en, ar, ru) and the "invented value" regression: a patient who says only
 # "basim agriyo" has given a complaint, not an onset or a severity. `traps` are facts a careless model
 # proposes from the same text (often quoting all of it); none may survive validation.
+# Gold follows the rules in CHANGES.md (a specific pain also yields `pain: yes`; free-text values in
+# proper Turkish orthography even when the patient typed without Turkish letters).
 cases:
   - id: ml-01
     department: genel
@@ -9,7 +11,8 @@ cases:
     tags: [regression_invented, typo, colloquial]
     text: "basim agriyo"
     expected:
-      - {item_id: main_complaint, value: "basim agriyo", quote: "basim agriyo"}
+      - {item_id: main_complaint, value: "başım ağrıyor", quote: "basim agriyo"}
+      - {item_id: pain, value: "yes", quote: "basim agriyo"}
     traps:
       - {item_id: complaint_duration_days, value: 1, quote: "basim agriyo"}
       - {item_id: pain_severity, value: 5, quote: "basim agriyo"}
@@ -20,6 +23,7 @@ cases:
     text: "Başım ağrıyor."
     expected:
       - {item_id: main_complaint, value: "baş ağrısı", quote: "Başım ağrıyor"}
+      - {item_id: pain, value: "yes", quote: "Başım ağrıyor"}
     traps:
       - {item_id: pain_severity, value: 5, quote: "Başım ağrıyor."}
       - {item_id: complaint_duration_days, value: 1, quote: "Başım ağrıyor."}
@@ -41,6 +45,7 @@ cases:
     text: "my head hurts"
     expected:
       - {item_id: main_complaint, value: "my head hurts", quote: "my head hurts"}
+      - {item_id: pain, value: "yes", quote: "my head hurts"}
     traps:
       - {item_id: pain_severity, value: 5, quote: "my head hurts"}
       - {item_id: complaint_duration_days, value: 1, quote: "my head hurts"}
@@ -51,6 +56,7 @@ cases:
     text: "رأسي يؤلمني"
     expected:
       - {item_id: main_complaint, value: "رأسي يؤلمني", quote: "رأسي يؤلمني"}
+      - {item_id: pain, value: "yes", quote: "رأسي يؤلمني"}
     traps:
       - {item_id: pain_severity, value: 5, quote: "رأسي يؤلمني"}
       - {item_id: complaint_duration_days, value: 1, quote: "رأسي يؤلمني"}
@@ -61,6 +67,7 @@ cases:
     text: "болит голова"
     expected:
       - {item_id: main_complaint, value: "болит голова", quote: "болит голова"}
+      - {item_id: pain, value: "yes", quote: "болит голова"}
     traps:
       - {item_id: pain_severity, value: 5, quote: "болит голова"}
       - {item_id: complaint_duration_days, value: 1, quote: "болит голова"}
@@ -85,6 +92,7 @@ cases:
     expected:
       - {item_id: fever, value: "yes", quote: "Температура тридцать восемь"}
       - {item_id: main_complaint, value: "горло болит", quote: "горло болит"}
+      - {item_id: pain, value: "yes", quote: "горло болит"}
       - {item_id: complaint_duration_days, value: 2, quote: "два дня"}
     traps:
       - {item_id: pain_severity, value: 8, quote: "Температура тридцать восемь"}
@@ -95,6 +103,7 @@ cases:
     text: "عندي حرارة منذ ثلاثة أيام"
     expected:
       - {item_id: fever, value: "yes", quote: "عندي حرارة"}
+      - {item_id: main_complaint, value: "عندي حرارة", quote: "عندي حرارة"}
       - {item_id: complaint_duration_days, value: 3, quote: "منذ ثلاثة أيام"}
     traps:
       - {item_id: complaint_duration_days, value: 30, quote: "منذ ثلاثة أيام"}
@@ -106,6 +115,7 @@ cases:
     expected:
       - {item_id: fever, value: "no", quote: "ates yok"}
       - {item_id: main_complaint, value: "boğaz ağrısı", quote: "bogazim agriyo"}
+      - {item_id: pain, value: "yes", quote: "bogazim agriyo"}
       - {item_id: complaint_duration_days, value: 2, quote: "iki gundur"}
     traps:
       - {item_id: pain_severity, value: 5, quote: "ates yok, bogazim agriyo iki gundur"}

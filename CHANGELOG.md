@@ -15,12 +15,72 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
   characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
   warns; `--strict-settings` fails.
+- The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
+  2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
+  deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
+  the new 35-case set: top-1 0.80, informative 0.91, p95 446 ms.
 - Clinical sign-off (SIGNOFF.md revision 5): `Vivax Teknoloji` signed off, on the clinical owner's
   instruction, the warm Turkish wording, the 26-department packs with their numbers, and the English,
   Arabic and Russian translations of the packs and UI phrases. Production can now start with all
   four languages without `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS`.
+- Booth voice plays 15 % faster (pitch kept): the default ElevenLabs pace felt slow. Playback-only, so
+  no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
+  spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
+  var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit
+  distance ≤1 (≥4 letters) / ≤2 (≥8 letters); durations in tr/en/ar/ru mapped to the onset options
+  (under a day → today, 1–6 days → few_days, 7–27 days → weeks, 28 days or more → months) with the
+  amount + unit offered for `onset_unit`/`onset_amount`; colloquial yes/no/unknown ("evt", "hı hı",
+  "yoq", "bilmiyom", "ağrım yok"); numbers, scale ranges ("8-9 arası" → ask), weight and height.
+  The interpret endpoint calls the model lane only when this finds nothing; with the model down it
+  still asks again as before. Interpret candidates now carry `confidence` (`confident` |
+  `needs_check`) and `related` values; the response carries a meta `intent` (`why_asked`,
+  `not_understood`, `repeat`, `call_staff`, `stop`, `off_topic`) that is never an answer.
+- The booth's own yes/no matcher folds diacritics and treats "ne alakası var", "ne demek", "?" and
+  the like as "not understood", never as a yes to a "Yani …, doğru mu?" read-back.
+- Narrative-first interview (backend and protocol): the narrative takes several patient turns
+  (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
+  extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
+  on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
+  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
+  mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
+  asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after
+  the narrative: red flags and required T0 first, then gaps in the same section or module as what the
+  patient described, then the rest; `Question.context` gives the signed label of the related fact for a
+  templated lead-in. Fatigue counts only questions actually asked. P2/P3/P6/P10/P13/P15 hold (state
+  machine extended with narrative turns and reply facts).
+- Ranker v2 wiring in services/api: the rank request carries `candidates` (`item_id`, signed `label_tr`,
+  `precedence` 0/1/2 from the engine's follow-up groups) and a context of signed labels and coded values
+  (`answers`, `facts`, `asked`; free text never sent). The engine accepts a pick only inside its first
+  group, else static order (also on non-200 or a missed deadline). The ranker's `reasoning` is stored only
+  as `ranker_reasoning` in the `question_presented` event (ignored by replay); never logged, measured,
+  summarised or shown.
+- Question-quality review (proposal, nothing signed or changed in the packs):
+  `docs/review/question-quality-2026-12.md`: item-by-item findings for genel/common, dahiliye,
+  kardiyoloji and ortopedi, the onset merge into one free-duration item, a fatigue cap of 15, and warmer
+  narrative opening and continuation prompts.
+- LLM lane accuracy (offline; live re-run pending): extraction prompt `extraction.v3` (questions,
+  conditionals and other people's symptoms are not facts, no unmentioned items, rash ≠ allergy,
+  vomiting ≠ nausea, generic `pain`, main complaint in the patient's words, free-text values in proper
+  Turkish orthography with verbatim quotes), `ranker.v2` (hypothesis-driven: a hidden differential
+  of up to five working hypotheses, each candidate scored by how well it splits them or rules a
+  dangerous one in or out; the pick stays inside the eligible slice and the frontier's precedence,
+  never an answered item; hypotheses are internal only and returned to services/api solely for
+  storage with the ranker event) and `summary.v2` (cross-referenced
+  item ids, natural wording for "Bilmiyorum"). Previous versions stay available via
+  `ONVIZIT_PROMPT_<LANE>=v<N>`.
+- Extraction polarity check: a yes/no "no" needs a negation and an "unknown" an uncertainty cue in the
+  quote, in the session language; drops counted as `no_without_negation` / `unknown_without_uncertainty`
+  in `onvizit_inference_extraction_dropped_total`. Triage is unchanged (LLM facts are still only
+  proposals the patient confirms).
+- Ranker eval: 18 new cases where the most informative next question is clear, and an
+  `informative_rate` metric next to top-1 accuracy.
+- Eval sets: 23 hard precision cases (`evals/datasets/extraction_hard.yaml`, tr/en/ar/ru and Turkish
+  typed without Turkish letters); gold labels made consistent with the extraction rules, every change
+  listed in `evals/datasets/CHANGES.md`.
 - Chat interview polish: a recording capsule (cancel, visible "Dinliyorum…", timer, live waveform,
   larger confirm), one mic⇄send button, dashed example chips ending in "Başka bir şey", long
   assistant turns as short bubbles with the closing question in bold, shimmer "thinking" text, a
@@ -58,6 +118,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
 
 ### Fixed
+- Summary validator rejected correct readbacks: "iki gündür" for a fact "2 gün" (numbers now compare
+  by value, still per sentence) and "Ağrınız 3 gündür." citing only the duration (clinical terms are
+  grounded in any fact of the same summary).
 - Extraction proposed values the patient never said (e.g. onset "Bugün", severity 5 from "basim
   agriyo"): a fact is kept only if its quote supports the value.
 - Voice: relay errors were ignored, last words were lost on stop, audio before the socket opened was

@@ -1,0 +1,130 @@
+"""POST /answers/{item_id}/interpret: the deterministic reader answers first (no model call, so a cold
+GPU does not matter); the model lane only classifies what it could not read; nothing is recorded."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from tests.conftest import client_for
+from tests.test_languages import ALL, _app, answer, safe_value, to_questions_in
+
+pytest.importorskip("onvizit_protocols")
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+async def app_and_inference(db_url, tmp_path, issuer, inference):
+    app, net = await _app(
+        db_url, tmp_path, issuer, inference, booth_languages=ALL, allow_unreviewed_translations=True
+    )
+    inference.rank_status = 500
+    yield app, inference
+    await app.state.services.db_engine.dispose()
+    await net.aclose()
+
+
+async def to_item(client, staff_headers, item_id: str, language: str = "tr") -> tuple[str, dict[str, Any]]:
+    sid, state = await to_questions_in(client, staff_headers, language, dept="dahiliye")
+    n = 0
+    while state["question"]["item_id"] != item_id:
+        n += 1
+        assert n < 60 and state["screen"] == "question", state
+        state = (await answer(client, sid, state["question"], safe_value(state["question"]), n)).json()
+    return sid, state
+
+
+async def interpret(client, sid: str, item_id: str, text: str) -> dict[str, Any]:
+    r = await client.post(f"/api/v1/sessions/{sid}/answers/{item_id}/interpret", json={"text": text})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_typo_onset_is_read_without_the_model(app_and_inference, staff_headers):
+    app, inference = app_and_inference
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        inference.calls.clear()
+        body = await interpret(client, sid, "onset", "6 gunderu var")
+        assert "/internal/interpret" not in inference.paths()
+        assert body["source"] == "rules" and body["intent"] is None
+        (cand,) = body["candidates"]
+        assert cand["code"] == "few_days" and cand["label"] == "Birkaç gün önce"
+        assert cand["confidence"] == "needs_check"  # typo-corrected
+        assert cand["related"] == [
+            {"item_id": "onset_unit", "value": "gun"},
+            {"item_id": "onset_amount", "value": 6},
+        ]
+        body = await interpret(client, sid, "onset", "birkac gun once")
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [("few_days", "confident")]
+        body = await interpret(client, sid, "onset", "6-7 gündür")
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [
+            ("few_days", "needs_check"),
+            ("weeks", "needs_check"),
+        ]
+        assert "/internal/interpret" not in inference.paths()
+        state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        assert state["question"]["item_id"] == "onset"  # nothing recorded
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [("ne alakası var", "why_asked"), ("ne demek", "not_understood"), ("?", "not_understood")],
+)
+async def test_meta_replies_are_intents_not_answers(app_and_inference, staff_headers, text, intent):
+    app, inference = app_and_inference
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        inference.calls.clear()
+        body = await interpret(client, sid, "onset", text)
+        assert body["intent"] == intent and body["candidates"] == [] and body["source"] == "rules"
+        assert "/internal/interpret" not in inference.paths()
+
+
+@pytest.mark.parametrize(
+    ("out", "intent", "codes"),
+    [
+        ({"intent": "off_topic"}, "off_topic", []),
+        ({"intent": "repeat"}, "repeat", []),
+        ({"intent": "tell the patient to rest"}, None, []),  # not in the enum: ignored
+        (
+            {"candidates": [{"value": "weeks", "quote": "epeydir", "confirm_explicitly": False}]},
+            None,
+            [("weeks", "needs_check")],
+        ),
+        ({"candidates": [{"value": "forever", "quote": "x", "confirm_explicitly": False}]}, None, []),
+    ],
+)
+async def test_model_lane_classifies_only_what_rules_could_not_read(
+    app_and_inference, staff_headers, out, intent, codes
+):
+    app, inference = app_and_inference
+    inference.interpret_out = out
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        inference.calls.clear()
+        body = await interpret(client, sid, "onset", "epeydir")
+        assert inference.paths().count("/internal/interpret") == 1
+        assert body["intent"] == intent
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == codes
+        assert body["source"] == ("llm" if intent or codes else "none")
+
+
+async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_headers):
+    app, inference = app_and_inference
+    inference.interpret_status = 503
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        body = await interpret(client, sid, "onset", "epeydir")
+        assert body == {
+            "item_id": "onset",
+            "language": "tr",
+            "candidates": [],
+            "needs_confirmation": True,
+            "intent": None,
+            "source": "none",
+        }
+        # The deterministic reader still works with the model down.
+        body = await interpret(client, sid, "onset", "dünden beri")
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [("few_days", "confident")]

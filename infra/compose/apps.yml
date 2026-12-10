@@ -118,6 +118,10 @@ services:
       ONVIZIT_INTERNAL_TOKENS: api=${INTERNAL_TOKEN_API:?},booth_bff=${INTERNAL_TOKEN_BOOTH_BFF:?},metrics=${INTERNAL_TOKEN_METRICS:?}
       ONVIZIT_LLM_BASE_URL: ${ONVIZIT_LLM_BASE_URL:-}
       ONVIZIT_LLM_MODEL: ${ONVIZIT_LLM_MODEL:-}
+      # Ranker prompt pin. ranker.v2 (hypothesis JSON) misses the 800 ms deadline on the A10 (p50 4.3 s,
+      # live eval 2026-12-10), so the booth would always fall back to static order; v1 stays until v2
+      # computes its hypotheses off the deadline path.
+      ONVIZIT_PROMPT_RANKER: ${ONVIZIT_PROMPT_RANKER:-1}
       ONVIZIT_CLIP_STORE: fs
       ONVIZIT_CLIP_FS_ROOT: /var/lib/onvizit/clips
       ONVIZIT_GPU_STATE_PATH: /var/lib/onvizit/state/gpu-state.json

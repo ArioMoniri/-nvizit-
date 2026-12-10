@@ -41,7 +41,11 @@ class RankerCase:
     department: str
     context: dict[str, Any]
     eligible: tuple[str, ...]
+    # Top-1: the clinically best next questions (any member counts as correct).
     acceptable: tuple[str, ...]
+    # Informative set: every question that would usefully split the working hypotheses here
+    # (a superset of ``acceptable``; defaults to it).
+    informative: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,10 +76,12 @@ def _facts(raw: dict[str, Any], key: str) -> tuple[GoldFact, ...]:
 def load_extraction(
     path: Path = DATASETS / "extraction_tr.yaml", *more: Path, multilingual: bool = True
 ) -> list[ExtractionCase]:
-    """Turkish set plus, by default, the non-Turkish/regression set (extraction_multilingual.yaml)."""
+    """Turkish set plus, by default, the non-Turkish/regression set (extraction_multilingual.yaml) and
+    the hard precision set (extraction_hard.yaml: hypotheticals, third person, questions, denial
+    lists, uncertainty, Turkish typed without Turkish letters)."""
     paths = [path, *more]
     if multilingual and path == DATASETS / "extraction_tr.yaml":
-        paths.append(DATASETS / "extraction_multilingual.yaml")
+        paths += [DATASETS / "extraction_multilingual.yaml", DATASETS / "extraction_hard.yaml"]
     cases = []
     for p in paths:
         for raw in yaml.safe_load(p.read_text(encoding="utf-8"))["cases"]:
@@ -95,10 +101,14 @@ def load_extraction(
 
 
 def load_ranker(path: Path = DATASETS / "ranker_tr.yaml") -> list[RankerCase]:
-    return [
-        RankerCase(r["id"], r["department"], r["context"], tuple(r["eligible"]), tuple(r["acceptable"]))
-        for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]
-    ]
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        acceptable = tuple(r["acceptable"])
+        informative = tuple(dict.fromkeys([*acceptable, *(r.get("informative") or [])]))
+        cases.append(
+            RankerCase(r["id"], r["department"], r["context"], tuple(r["eligible"]), acceptable, informative)
+        )
+    return cases
 
 
 def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]:
@@ -106,6 +116,49 @@ def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]
         SummaryCase(r["id"], tuple(r["facts"]))
         for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]
     ]
+
+
+ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"})
+
+
+@dataclass(frozen=True)
+class AnswerCase:
+    """One short reply to one scripted question: an answer (``values``) or a meta ``intent``."""
+
+    id: str
+    item_id: str
+    text: str
+    layer: str  # rules: the deterministic reader must get it; model: left to the interpret lane
+    values: tuple[Any, ...] = ()
+    confidence: str | None = None
+    intent: str | None = None
+    language: str = "tr"
+    tags: tuple[str, ...] = ()
+
+
+def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        exp = r["expected"]
+        intent = exp.get("intent")
+        if (intent is None) == (not exp.get("values")) or (intent and intent not in ANSWER_INTENTS):
+            raise FixtureError(f"{r['id']}: expected needs exactly one of values or a known intent")
+        if r["layer"] not in {"rules", "model"}:
+            raise FixtureError(f"{r['id']}: layer must be rules or model")
+        cases.append(
+            AnswerCase(
+                r["id"],
+                r["item_id"],
+                r["text"],
+                r["layer"],
+                tuple(exp.get("values") or ()),
+                exp.get("confidence"),
+                intent,
+                r.get("language", "tr"),
+                tuple(r.get("tags") or ()),
+            )
+        )
+    return cases
 
 
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:

@@ -23,3 +23,23 @@ Each property is a CI test in `packages/protocols/tests/properties/` (Hypothesis
 | P13 | Progress never goes backwards. | Monotonic `progress.fraction` across any sequence including planner additions. |
 | P14 | Red-flag items are never rendered as multi-select. | Compiler rejects packs that put a red-flag item in a multi-select group. |
 | P15 | Replay equality: replaying the event log yields identical state, triage and summary; the audit and MEDLOG hash chains verify. | Record → replay → compare; tamper one event ⇒ chain verification fails. |
+
+## Narrative-first interview (2026-12)
+
+The multi-turn narrative and replies that fill other items are exercised by the same state machine
+(`properties/machine.py`: extra narrative turns, "done", signed turn and time limits, reply facts in the
+question phase). How each property holds:
+
+- **P2**: narrative turns and replies only add *pending* facts; they reach triage only through the batched
+  check (`fact_decided`). Items waiting for that check (`deferred`) are neither covered nor answered.
+- **P3/P4**: the engine exposes an ordered `candidates` slice of `eligible` (red flags and required T0 first,
+  then gaps related to what the patient described, then the rest); a ranker pick outside the slice, an
+  error or a deadline miss falls back to the head of that order, which is always eligible.
+- **P6/P9**: red flags are never deferred: a reply that mentions one is not turned into a fact, and the
+  item is still asked directly. The stop rule (and `stop`) waits until no fact is pending.
+- **P8**: fatigue counts questions actually presented and answered; items filled from the narrative or a
+  reply never count, and T0/T1 are still never dropped.
+- **P10**: a RED rule satisfied by a confirmed reply or narrative fact fires on the confirming event.
+- **P13**: items waiting for the check count as done for progress; the fraction stays latched.
+- **P15**: the signed narrative limits are written into the first `narrative_submitted` event; the ranker's
+  reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged.

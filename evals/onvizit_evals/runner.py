@@ -17,7 +17,7 @@ from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.lanes.common import LaneDeps
 from onvizit_inference.lanes.extract import ExtractRequest, extract
-from onvizit_inference.lanes.rank import RankRequest, rank
+from onvizit_inference.lanes.rank import RankCandidate, RankRequest, rank
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
 from onvizit_inference.metrics import Metrics
@@ -97,10 +97,14 @@ async def run_ranker(
     deadline_ms: int = 800,
     concurrency: int = 4,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    catalogues = load_catalogues()
+
     async def one(case: RankerCase) -> tuple[Any, ...]:
+        labels = {i.item_id: i.label_tr for i in catalogues[case.department]}
         req = RankRequest(
             session_id=f"eval-{case.id}",
             eligible=list(case.eligible),
+            candidates=[RankCandidate(item_id=i, label_tr=labels.get(i, "")) for i in case.eligible],
             context={"department": case.department, **case.context},
             deadline_ms=deadline_ms,
             ai_processing_cross_border=True,
@@ -114,9 +118,19 @@ async def run_ranker(
     details = []
     for case, outcome, latency in rows:
         chosen = outcome.body.get("item_id") if outcome.status_code == 200 else None
-        results.append((case.acceptable, chosen, latency))
+        results.append((case.acceptable, chosen, latency, case.informative))
         details.append(
-            {"id": case.id, "chosen": chosen, "status": outcome.status_code, "latency_ms": round(latency, 1)}
+            {
+                "id": case.id,
+                "chosen": chosen,
+                "status": outcome.status_code,
+                "latency_ms": round(latency, 1),
+                "hypotheses": [
+                    h.get("label")
+                    for h in (outcome.body.get("reasoning") or {}).get("hypotheses") or []
+                    if isinstance(h, dict)
+                ],
+            }
         )
     return score_ranker(results), details
 

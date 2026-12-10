@@ -1,0 +1,340 @@
+"""Narrative-first interview: multi-turn narrative, replies that fill other items, follow-up order."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from eventlog import Log
+
+from onvizit_protocols import EngineState, PackRegistry, SessionEngine
+from onvizit_protocols.frontier import FrontierInput, compute_frontier
+
+
+def fi(**kw: Any) -> FrontierInput:
+    base: dict[str, Any] = {
+        "answers": {},
+        "skipped": frozenset(),
+        "planner_added": (),
+        "elapsed_s": 0.0,
+        "questions_answered": 0,
+        "finish_early": False,
+    }
+    base.update(kw)
+    return FrontierInput(**base)
+
+
+@pytest.fixture
+def pack(registry: PackRegistry) -> Any:
+    return registry.pack("test_kardiyo")
+
+
+@pytest.fixture
+def engine(registry: PackRegistry) -> SessionEngine:
+    return SessionEngine(registry)
+
+
+REQUIRED_DONE: dict[str, Any] = {
+    "chest_pain_present": "yes",
+    "chief_complaint": "x",
+    "severity": 5,
+    "sex": "erkek",
+    "allergies": "yok",
+    "severe_bleeding": "no",
+    "cp_rest_20": "no",
+}
+
+
+def _required(pack: Any, i: str) -> bool:
+    return bool(pack.items[i].tier == "T0" or pack.items[i].red_flag)
+
+
+# ---------------------------------------------------------------- frontier
+
+
+def test_without_narrative_relations_order_and_candidates_are_unchanged(pack: Any) -> None:
+    plain = compute_frontier(pack, fi())
+    assert plain.candidates == plain.eligible
+    assert compute_frontier(pack, fi(related=frozenset())).eligible == plain.eligible
+
+
+def test_red_flags_and_t0_first_then_related_gaps(pack: Any) -> None:
+    answers = {"chest_pain_present": "yes", "chief_complaint": "x", "severity": 5}
+    related = frozenset({"palpitations", "exercise_tolerance"})
+    f = compute_frontier(pack, fi(answers=answers, related=related))
+    head = [i for i in f.eligible if _required(pack, i)]
+    assert list(f.eligible[: len(head)]) == head
+    assert f.eligible[len(head)] in related
+    # The ranker chooses inside the first non-empty slice only.
+    assert f.candidates == tuple(head)
+
+
+def test_candidates_are_the_related_slice_once_required_items_are_done(pack: Any) -> None:
+    related = frozenset({"cp_duration_days", "exercise_tolerance"})
+    f = compute_frontier(pack, fi(answers=REQUIRED_DONE, related=related))
+    assert f.candidates and set(f.candidates) <= related
+    assert f.eligible[: len(f.candidates)] == f.candidates
+    assert set(f.eligible) > set(f.candidates)
+
+
+def test_deferred_items_are_not_asked_and_not_covered(pack: Any) -> None:
+    f = compute_frontier(pack, fi(deferred=frozenset({"chief_complaint", "palpitations"})))
+    assert "chief_complaint" not in f.askable and "palpitations" not in f.askable
+    assert "chief_complaint" not in f.covered
+    assert f.coverage["t0"] == 0.0
+
+
+def test_red_flags_are_never_deferred(pack: Any) -> None:
+    """P6/P9: a red flag mentioned in passing is still asked directly."""
+    f = compute_frontier(pack, fi(deferred=frozenset({"severe_bleeding"})))
+    assert "severe_bleeding" in f.eligible
+    assert f.candidates[0] == "severe_bleeding"
+
+
+# ---------------------------------------------------------------- multi-turn narrative
+
+
+def _opened(max_turns: int = 3, time_cap_s: int = 180) -> Log:
+    log = Log()
+    log.add("session_started", department_booked="test_kardiyo", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="test_kardiyo")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=max_turns, time_cap_s=time_cap_s)
+    return log
+
+
+def _fact(fid: str, item: str, value: Any) -> dict[str, Any]:
+    return {"fact_id": fid, "item_id": item, "value": value, "spans": [{"start": 0, "end": 4}]}
+
+
+def test_legacy_single_turn_narrative_is_unchanged(engine: SessionEngine) -> None:
+    state = engine.replay(Log().start().events)
+    assert state.screen == "question"
+    assert state.narrative["open"] is False
+    assert state.narrative["turns"] == 1 and state.narrative["max_turns"] == 1
+
+
+def test_narrative_accepts_several_turns_and_reports_covered_items(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("facts_extracted", facts=[_fact("f1", "chief_complaint", "Göğsüm ağrıyor")])
+    state = engine.replay(log.events)
+    assert state.screen == "narrative"
+    assert state.narrative["open"] is True and state.narrative["turns"] == 1
+    assert [c["item_id"] for c in state.narrative["covered"]] == ["chief_complaint"]
+    assert state.narrative["covered"][0]["label_tr"]
+    log.add("narrative_submitted", text_ref="t2", source="voice")
+    log.add("facts_extracted", facts=[_fact("f2", "palpitations", "yes")])
+    state = engine.replay(log.events)
+    assert state.screen == "narrative" and state.narrative["turns"] == 2
+    assert {c["item_id"] for c in state.narrative["covered"]} == {"chief_complaint", "palpitations"}
+    # P2: nothing counts toward triage until the single batched check.
+    assert state.answers == {} and state.triage["level"] == "GREEN"
+
+
+def test_narrative_ends_when_the_patient_is_done(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("facts_extracted", facts=[_fact("f1", "palpitations", "yes")])
+    log.add("narrative_finished", reason="patient_done")
+    state = engine.replay(log.events)
+    assert state.screen == "confirm"
+    assert state.narrative["open"] is False and state.narrative["closed_reason"] == "patient_done"
+    assert [f["fact_id"] for f in state.pending_confirmations] == ["f1"]
+    assert state.pending_confirmations[0]["confidence"] == "needs_check"
+
+
+def test_narrative_ends_after_the_signed_turn_limit(engine: SessionEngine) -> None:
+    log = _opened(max_turns=2)
+    log.add("facts_extracted", facts=[])
+    log.add("narrative_submitted", text_ref="t2", source="typed")
+    log.add("facts_extracted", facts=[])
+    state = engine.replay(log.events)
+    assert state.screen == "question"
+    assert state.narrative["closed_reason"] == "max_turns"
+    log.add("narrative_submitted", text_ref="t3", source="typed")
+    assert {"seq": len(log.events), "reason": "narrative_closed"} in engine.replay(log.events).rejected_events
+
+
+def test_narrative_ends_after_the_signed_time_limit(engine: SessionEngine) -> None:
+    log = _opened(max_turns=5, time_cap_s=60)
+    log.add("facts_extracted", facts=[], advance_s=30)
+    assert engine.replay(log.events).screen == "narrative"
+    assert engine.replay(log.events).narrative["time_left_s"] == 30
+    log.add("narrative_submitted", text_ref="t2", source="typed", advance_s=40)
+    log.add("facts_extracted", facts=[], advance_s=1)
+    state = engine.replay(log.events)
+    assert state.narrative["closed_reason"] == "time_cap"
+    assert state.screen == "question"
+
+
+def test_done_before_extraction_waits_for_the_turn(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("narrative_finished", reason="patient_done")
+    assert engine.replay(log.events).screen == "narrative"
+    log.add("facts_extracted", facts=[])
+    assert engine.replay(log.events).screen == "question"
+
+
+def test_each_turn_cites_its_own_text(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("facts_extracted", facts=[])
+    log.add("narrative_submitted", text_ref="t2", source="voice")
+    log.add("facts_extracted", facts=[_fact("f2", "palpitations", "yes")])
+    log.add("narrative_finished")
+    log.add("fact_decided", fact_id="f2", decision="confirm")
+    answer = engine.replay(log.events).answers["palpitations"]
+    assert answer["source"] == "narrative"
+    assert answer["evidence"] == [{"kind": "audio_segment", "ref": "t2#0-4"}]
+
+
+# ---------------------------------------------------------------- replies that fill other items
+
+
+def _in_questions(engine: SessionEngine) -> tuple[Log, EngineState]:
+    log = Log().start()
+    log.answer("severe_bleeding", "no")
+    log.add("question_presented", item_id="chief_complaint", chosen_by="static")
+    return log, engine.replay(log.events)
+
+
+def test_reply_facts_are_not_asked_again_and_confirmed_in_one_batch(engine: SessionEngine) -> None:
+    log, state = _in_questions(engine)
+    log.add("answer_recorded", item_id="chief_complaint", value="ref:answer", skipped=False)
+    log.add(
+        "facts_extracted",
+        origin="reply",
+        text_ref="r1",
+        source="typed",
+        facts=[_fact("r1", "palpitations", "yes"), _fact("r2", "allergies", "Penisilin")],
+    )
+    state = engine.replay(log.events)
+    assert state.screen == "question"
+    assert set(state.deferred) == {"palpitations", "allergies"}
+    assert "palpitations" not in state.eligible and "allergies" not in state.eligible
+    assert "palpitations" not in state.answers  # P2
+    # Answer everything else; the reply facts are then checked in one batch.
+    while state.screen == "question":
+        item = engine.static_next(state)
+        assert item is not None
+        log.answer(item, {"severity": 3, "sex": "erkek", "chest_pain_present": "no"}.get(item, "evet"))
+        state = engine.replay(log.events)
+    assert state.screen == "confirm" and not state.stop
+    assert {f["fact_id"] for f in state.pending_confirmations} == {"r1", "r2"}
+    log.add("fact_decided", fact_id="r1", decision="confirm")
+    log.add("fact_decided", fact_id="r2", decision="reject")
+    state = engine.replay(log.events)
+    assert state.answers["palpitations"]["source"] == "narrative"
+    # A rejected fact puts its item back in the questions.
+    assert state.screen == "question" and engine.static_next(state) == "allergies"
+
+
+def test_reply_facts_never_cover_red_flags_presented_or_answered_items(engine: SessionEngine) -> None:
+    log, _ = _in_questions(engine)
+    log.add(
+        "facts_extracted",
+        origin="reply",
+        facts=[_fact("a", "severe_bleeding", "yes")],
+    )
+    log.add("facts_extracted", origin="reply", facts=[_fact("b", "chief_complaint", "x")])
+    state = engine.replay(log.events)
+    reasons = [r["reason"] for r in state.rejected_events]
+    assert reasons == ["red_flag_needs_question", "item_presented"]
+    assert state.deferred == []
+
+
+def test_reply_facts_before_the_question_phase_are_rejected(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("facts_extracted", origin="reply", facts=[_fact("a", "palpitations", "yes")])
+    assert engine.replay(log.events).rejected_events[-1]["reason"] == "not_in_questions"
+
+
+def test_answering_an_item_supersedes_its_pending_fact(engine: SessionEngine) -> None:
+    log, _ = _in_questions(engine)
+    log.add("answer_recorded", item_id="chief_complaint", value="x", skipped=False)
+    log.add("facts_extracted", origin="reply", facts=[_fact("a", "palpitations", "yes")])
+    log.add("summary_edited", item_id="palpitations", value="no", via="correction")
+    state = engine.replay(log.events)
+    assert state.pending_confirmations == [] and state.deferred == []
+    assert state.answers["palpitations"]["value"] == "no"
+
+
+def test_red_from_confirmed_reply_fact_fires_on_the_same_turn(engine: SessionEngine) -> None:
+    """P10 through the batched check: the RED fires on the confirming event."""
+    log, _ = _in_questions(engine)
+    log.add("answer_recorded", item_id="chief_complaint", value="x", skipped=False)
+    log.add("facts_extracted", origin="reply", facts=[_fact("a", "chest_pain_present", "yes")])
+    log.add("fact_decided", fact_id="a", decision="confirm")
+    state = engine.replay(log.events)
+    assert "cp_rest_20" in state.eligible  # the module opened from a confirmed answer only
+    log.answer("cp_rest_20", "yes")
+    assert engine.replay(log.events).screen == "red"
+
+
+# ---------------------------------------------------------------- fatigue and lead-in context
+
+
+def test_only_presented_questions_count_toward_fatigue(engine: SessionEngine) -> None:
+    log, _ = _in_questions(engine)
+    log.add("answer_recorded", item_id="chief_complaint", value="x", skipped=False)
+    log.add("answer_recorded", item_id="palpitations", value="no", skipped=False)  # never asked
+    log.add("facts_extracted", origin="reply", facts=[_fact("a", "allergies", "yok")])
+    log.add("fact_decided", fact_id="a", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.questions_answered == 2  # severe_bleeding and chief_complaint
+
+
+def test_question_context_names_a_related_narrative_fact_by_its_signed_label(
+    engine: SessionEngine, pack: Any
+) -> None:
+    log = _opened(max_turns=1)
+    log.add("facts_extracted", facts=[_fact("f1", "chest_pain_present", "yes")])
+    log.add("fact_decided", fact_id="f1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen == "question"
+    question = state.question
+    assert question is not None
+    item = pack.items[question["item_id"]]
+    context = question["context"]
+    if item.section == "complaint" or item.module == "chest_pain":
+        assert context == {"about_item": "chest_pain_present", "about_label": "Göğüs ağrısı"}
+    else:
+        assert context is None
+
+
+def test_follow_ups_prefer_the_module_the_patient_described(engine: SessionEngine) -> None:
+    log = _opened(max_turns=1)
+    log.add("facts_extracted", facts=[_fact("f1", "chest_pain_present", "yes")])
+    log.add("fact_decided", fact_id="f1", decision="confirm")
+    for item, value in REQUIRED_DONE.items():
+        if item != "chest_pain_present":
+            log.answer(item, value)
+    state = engine.replay(log.events)
+    assert state.screen == "question"
+    assert state.candidates and all(
+        engine.registry.pack("test_kardiyo").items[i].module == "chest_pain"
+        or engine.registry.pack("test_kardiyo").items[i].section == "complaint"
+        for i in state.candidates
+    )
+    assert state.question is not None
+    assert state.question["context"]["about_item"] == "chest_pain_present"
+
+
+def test_choose_next_accepts_the_ranker_only_inside_the_candidate_slice(engine: SessionEngine) -> None:
+    log = _opened(max_turns=1)
+    log.add("facts_extracted", facts=[_fact("f1", "chest_pain_present", "yes")])
+    log.add("fact_decided", fact_id="f1", decision="confirm")
+    state = engine.replay(log.events)
+    outside = next(i for i in state.eligible if i not in state.candidates)
+    assert engine.choose_next(state, outside) == state.candidates[0]
+    assert engine.choose_next(state, state.candidates[-1]) == state.candidates[-1]
+
+
+def test_precedence_tells_the_ranker_each_candidates_group(engine: SessionEngine) -> None:
+    log = _opened(max_turns=1)
+    log.add("facts_extracted", facts=[_fact("f1", "chest_pain_present", "yes")])
+    log.add("fact_decided", fact_id="f1", decision="confirm")
+    state = engine.replay(log.events)
+    assert set(state.precedence) == set(state.eligible)
+    assert all(state.precedence[i] == 0 for i in state.candidates)
+    assert state.precedence["palpitations"] == 1  # same section as the described chest pain
+    groups = [state.precedence[i] for i in state.eligible]
+    assert groups == sorted(groups)

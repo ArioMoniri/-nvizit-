@@ -24,6 +24,8 @@ __all__ = [
     "apply_rank",
     "arank_with_deadline",
     "compute_frontier",
+    "follow_up_group",
+    "follow_up_order",
     "rank_with_deadline",
     "static_order",
 ]
@@ -40,6 +42,12 @@ class FrontierInput:
     elapsed_s: float
     questions_answered: int
     finish_early: bool
+    #: Items a reply or narrative turn mentioned, waiting for the patient's batched check: not asked
+    #: again, not covered either (P2). Red flags are never deferred (P6, P9).
+    deferred: frozenset[str] = frozenset()
+    #: Items in the same section or module as what the patient described: asked right after the
+    #: red flags and required T0 items.
+    related: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,10 @@ class Frontier:
     t2_allowed: bool
     stop: bool
     coverage: dict[str, float]
+    #: The ordered slice of ``eligible`` the ranker may choose from: red flags and required T0 items
+    #: first, then the narrative-related gaps, then the rest (the first non-empty group). Without a
+    #: narrative relation it is all of ``eligible``.
+    candidates: tuple[str, ...] = ()
 
 
 def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -73,6 +85,23 @@ def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
         return (_TIER_RANK[item.tier], 0 if item.red_flag else 1, pack.order_index(i))
 
     return sorted(ids, key=key)
+
+
+def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
+    """0: red flag or required T0; 1: related to what the patient described; 2: the rest."""
+    item = pack.items[item_id]
+    if item.red_flag or item.tier == "T0":
+        return 0
+    return 1 if item_id in related else 2
+
+
+def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[str]) -> list[str]:
+    """Static order, or, once the patient described something, grouped by :func:`follow_up_group`
+    first (static order inside each group)."""
+    ordered = static_order(pack, ids)
+    if not related:
+        return ordered
+    return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
 
 
 def _ratio(done: int, total: int) -> float:
@@ -106,8 +135,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         and t2_cov < budget.t2_coverage_target.value
     )
 
+    deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
+
     def askable_item(i: str) -> bool:
-        if i in covered:
+        if i in covered or i in deferred:
             return False
         if items[i].tier != "T2":
             return True
@@ -122,11 +153,17 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         "red_flags": _ratio(*_count(of_kind(lambda i: items[i].red_flag), covered)),
         "t2": t2_cov,
     }
+    ordered = tuple(follow_up_order(pack, eligible, inp.related))
+    candidates = ordered
+    if inp.related and ordered:
+        head = follow_up_group(pack, inp.related, ordered[0])
+        candidates = tuple(i for i in ordered if follow_up_group(pack, inp.related, i) == head)
     return Frontier(
         active=active,
         covered=covered,
-        askable=tuple(static_order(pack, askable)),
-        eligible=tuple(static_order(pack, eligible)),
+        askable=tuple(follow_up_order(pack, askable, inp.related)),
+        eligible=ordered,
+        candidates=candidates,
         required_pending=tuple(static_order(pack, (i for i in required if i not in covered))),
         t2_allowed=t2_allowed,
         stop=not eligible,
