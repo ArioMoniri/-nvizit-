@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Chat interview polish: a recording capsule (cancel, visible "Dinliyorum…", timer, live waveform,
+  larger confirm), one mic⇄send button, dashed example chips ending in "Başka bir şey", long
+  assistant turns as short bubbles with the closing question in bold, shimmer "thinking" text, a
+  section eyebrow with "n / N" in the header, and "Neden soruyoruz?" when a question carries a reason.
 - Patient sessions in Turkish, English, Arabic (RTL) and Russian. Staff pick the patient's language;
   staff screens stay Turkish. Translations are AI drafts (`content/packs/i18n`), offered only with
   `ONVIZIT_BOOTH_LANGUAGES` and, until clinically signed off, `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS`

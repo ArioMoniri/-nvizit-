@@ -1,10 +1,11 @@
 "use client";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Icon } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { useStt } from "@/hooks/useStt";
 import { usePublishPresence, type PresenceStore } from "@/components/presence";
 import { mergeDictation, viaOf } from "./compose";
+import { Waveform } from "./Waveform";
 
 /** One message from the composer. `audio` holds each dictated segment (intake recording, best effort). */
 export interface Outgoing {
@@ -14,15 +15,26 @@ export interface Outgoing {
   audio: Promise<Blob | null>[];
 }
 
+/** What the conversation may do to the composer: focus the text box, or drop a recording in progress. */
+export interface ComposerHandle {
+  focus: () => void;
+  cancelRecording: () => void;
+}
+
 /** A single recording ends on its own after this long. */
 export const MAX_RECORDING_S = 90;
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
+/** Browsers without `field-sizing: content` grow the text box by script. */
+const fieldSizing = () => typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
+
 /**
- * WhatsApp-style composer: a text field, a large mic button and a send button. While recording the live
- * transcript fills the field (partial words soft); afterwards the text is editable. Typing and speaking
- * mix freely in one message. Without voice consent (or a microphone) it is a plain text composer.
+ * WhatsApp-style composer: a text field and one round button that is the microphone while the field is
+ * empty and "Gönder" once there is text (a smaller mic stays beside it, so typing and speaking mix in one
+ * message). While recording the row becomes a capsule: cancel, "Dinliyorum…" with a timer and a live
+ * waveform, and a larger stop/confirm button; the live words show above it. Afterwards the text is
+ * editable. Without voice consent (or a microphone) it is a plain text composer.
  */
 export function Composer({
   sessionId,
@@ -33,6 +45,7 @@ export function Composer({
   presence,
   onSend,
   onRecording,
+  handle,
 }: {
   sessionId: string;
   /** voice_recording consent: the mic is offered. */
@@ -46,9 +59,11 @@ export function Composer({
   presence?: PresenceStore;
   onSend: (m: Outgoing) => void;
   onRecording: (on: boolean) => void;
+  handle?: Ref<ComposerHandle>;
 }) {
   const { t } = useI18n();
   const c = t.chat.composer;
+  const x = t.chatx;
   const stt = useStt(sessionId, { record });
   const [text, setText] = useState("");
   const [typed, setTyped] = useState(false);
@@ -59,6 +74,8 @@ export function Composer({
   const [late, setLate] = useState<string | null>(null);
   const segments = useRef<Promise<Blob | null>[]>([]);
   const field = useRef<HTMLTextAreaElement>(null);
+  /** Focus the text box once it is back (after a cancelled recording). */
+  const refocus = useRef(false);
   const live = stt.status === "listening" || stt.status === "connecting";
   const { stop: sttStop } = stt;
 
@@ -87,12 +104,54 @@ export function Composer({
     stopRef.current = stopRec;
   });
 
+  /** Throws this recording away (audio and words); what was typed before it stays. */
+  const cancelRec = () => {
+    sttStop();
+    setText(base);
+    setLate(null);
+    stt.reset();
+    refocus.current = true;
+  };
+  const cancelRef = useRef(cancelRec);
+  useEffect(() => {
+    cancelRef.current = cancelRec;
+  });
+  const liveRef = useRef(live);
+  useEffect(() => {
+    liveRef.current = live;
+  });
+  useImperativeHandle(
+    handle,
+    () => ({
+      focus: () => field.current?.focus(),
+      cancelRecording: () => {
+        if (liveRef.current) cancelRef.current();
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!live && refocus.current) {
+      refocus.current = false;
+      field.current?.focus();
+    }
+  }, [live]);
+
   // Long recordings end on their own; the text stays for the patient to send.
   useEffect(() => {
     if (stt.status !== "listening") return;
     const id = window.setTimeout(() => stopRef.current(), MAX_RECORDING_S * 1000);
     return () => window.clearTimeout(id);
   }, [stt.status]);
+
+  // Auto-grow fallback where `field-sizing: content` is not supported (the CSS caps the height).
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el || fieldSizing()) return;
+    el.style.height = "auto";
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [text, live]);
 
   const startRec = () => {
     setBase(text);
@@ -118,7 +177,8 @@ export function Composer({
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // An IME (e.g. Arabic, Japanese) uses Enter to commit a word: never send then.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       send();
     }
@@ -129,9 +189,11 @@ export function Composer({
   const note = stt.status === "denied" ? c.micDenied : stt.status === "error" ? c.sttFailed : null;
   const dictation = words(stt.finalText);
   const partial = words(stt.partial);
-  const canSend = !busy && (live ? !!(text.trim() || stt.text) : !!text.trim());
+  const hasText = !!text.trim();
   // After speaking: the words wait for "✓ Gönder" or "✕ Sil" (and stay editable).
-  const review = !live && dictated && !!text.trim();
+  const review = !live && dictated && hasText;
+  /** The one round button: the microphone while there is nothing to send. */
+  const morphMic = voice && !hasText;
   const clear = () => {
     setText("");
     setTyped(false);
@@ -143,17 +205,13 @@ export function Composer({
     field.current?.focus();
   };
 
-  return (
-    <div className="pw-composer glass-chrome" data-live={live || undefined} data-review={review || undefined}>
-      {note ? (
-        <p className="pw-composer__note" role="status">
-          {note}
-        </p>
-      ) : null}
-      {review ? <p className="pw-composer__review">{c.review}</p> : null}
-      <div className="pw-composer__row">
-        {live ? (
-          <div className="pw-composer__field pw-composer__live" role="textbox" aria-readonly="true" aria-label={c.label} aria-live="polite" aria-busy={stt.status === "connecting"}>
+  if (live) {
+    const label = stt.status === "connecting" ? c.connecting : c.listening;
+    return (
+      <div className="pw-composer glass-chrome" data-live>
+        <div className="pw-composer__row">
+          {/* The live words are shown, not announced word by word (the patient is speaking). */}
+          <div className="pw-composer__field pw-composer__live" role="textbox" aria-readonly="true" aria-label={c.label} aria-busy={stt.status === "connecting"}>
             {base ? (
               <>
                 <span className="pw-live__w is-final">{base}</span>{" "}
@@ -169,54 +227,107 @@ export function Composer({
                 <span className="pw-live__w is-partial">{w}</span>{" "}
               </Fragment>
             ))}
-            {!base && dictation.length + partial.length === 0 ? <span className="pw-composer__hint">{stt.status === "connecting" ? c.connecting : c.listening}…</span> : null}
+            {!base && dictation.length + partial.length === 0 ? <span className="pw-composer__hint">{label}…</span> : null}
             <span className="pw-live__caret" aria-hidden="true" />
           </div>
-        ) : (
-          <textarea
-            ref={field}
-            className="pw-composer__field"
-            rows={1}
-            value={text}
-            aria-label={c.label}
-            placeholder={voice ? c.placeholder : c.placeholderTyped}
-            autoComplete="off"
-            onKeyDown={onKey}
-            onChange={(e) => {
-              setText(e.target.value);
-              setTyped(true);
-              setLate(null);
-            }}
-          />
-        )}
-        {voice ? (
-          <button
-            type="button"
-            className="pw-mic"
-            aria-pressed={live}
-            aria-label={live ? c.micStop : c.mic}
-            onClick={() => (live ? stopRec() : startRec())}
-          >
-            <Icon name={live ? "stop" : "mic"} size={34} />
-            {stt.status === "listening" ? <span className="pw-mic__level" style={{ transform: `scale(${1 + Math.min(1, stt.level) * 0.35})` }} aria-hidden="true" /> : null}
+        </div>
+        <div className="chatx-capsule" role="group" aria-label={x.recording}>
+          <button type="button" className="chatx-capsule__cancel" aria-label={x.cancelRecording} onClick={cancelRec}>
+            <Icon name="close" size={28} />
+          </button>
+          <span className="chatx-capsule__mid">
+            <span className="chatx-capsule__label">
+              <span className="chatx-capsule__dot" aria-hidden="true" />
+              {label}…
+            </span>
+            <Waveform source={stt.analyser} />
+            <Elapsed running={stt.status === "listening"} label={x.elapsed} />
+          </span>
+          <button type="button" className="pw-mic chatx-capsule__stop" aria-pressed="true" aria-label={c.micStop} onClick={() => stopRec()}>
+            <Icon name="check" size={38} />
+            {stt.status === "listening" ? <span className="pw-mic__level" style={{ transform: `scale(${1 + Math.min(1, stt.level) * 0.25})` }} aria-hidden="true" /> : null}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pw-composer glass-chrome" data-review={review || undefined}>
+      {note ? (
+        <p className="pw-composer__note" role="status">
+          {note}
+        </p>
+      ) : null}
+      {review ? <p className="pw-composer__review">{c.review}</p> : null}
+      <div className="pw-composer__row">
+        <textarea
+          ref={field}
+          className="pw-composer__field"
+          rows={1}
+          value={text}
+          aria-label={c.label}
+          placeholder={voice ? c.placeholder : c.placeholderTyped}
+          autoComplete="off"
+          onKeyDown={onKey}
+          onChange={(e) => {
+            setText(e.target.value);
+            setTyped(true);
+            setLate(null);
+          }}
+        />
+        {voice && hasText ? (
+          <button key="mic" type="button" className="pw-mic chatx-mic--side" aria-pressed="false" aria-label={c.mic} onClick={startRec}>
+            <Icon name="mic" size={28} />
           </button>
         ) : null}
         {review ? (
-          <button type="button" className="pw-clear" onClick={clear}>
+          <button key="clear" type="button" className="pw-clear" onClick={clear}>
             <Icon name="close" size={24} />
             {c.clear}
           </button>
         ) : null}
-        <button type="button" className={review ? "pw-send pw-send--labelled" : "pw-send"} aria-label={review ? undefined : c.send} disabled={!canSend} onClick={send}>
-          <Icon name={review ? "check" : "arrow-up"} size={30} />
-          {review ? c.send : null}
-        </button>
+        {review ? (
+          <button key="morph" type="button" className="pw-send pw-send--labelled" disabled={busy} onClick={send}>
+            <Icon name="check" size={30} />
+            {c.send}
+          </button>
+        ) : voice ? (
+          <button
+            key="morph"
+            type="button"
+            className="chatx-morph"
+            data-mode={morphMic ? "mic" : "send"}
+            aria-pressed={morphMic ? "false" : undefined}
+            aria-label={morphMic ? c.mic : c.send}
+            disabled={!morphMic && busy}
+            onClick={morphMic ? startRec : send}
+          >
+            <Icon name="mic" size={34} className="chatx-morph__icon chatx-morph__icon--mic" />
+            <Icon name="arrow-up" size={32} className="chatx-morph__icon chatx-morph__icon--send" />
+          </button>
+        ) : (
+          <button key="morph" type="button" className="pw-send" aria-label={c.send} disabled={busy || !hasText} onClick={send}>
+            <Icon name="arrow-up" size={30} />
+          </button>
+        )}
       </div>
-      {live ? (
-        <p className="pw-composer__status pw-dotlabel" aria-hidden="true">
-          {stt.status === "connecting" ? c.connecting : c.listening}
-        </p>
-      ) : null}
     </div>
+  );
+}
+
+/** m:ss since listening began; only this re-renders each second. */
+function Elapsed({ running, label }: { running: boolean; label: string }) {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const from = Date.now();
+    const id = window.setInterval(() => setS(Math.floor((Date.now() - from) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+  return (
+    <span className="chatx-capsule__time" role="timer" aria-label={label}>
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+    </span>
   );
 }

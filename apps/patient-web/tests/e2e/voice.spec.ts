@@ -79,6 +79,12 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   await expect(live).toContainText("göğsümde", { timeout: 15_000 });
   await expect(live.locator(".is-partial").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Konuşmayı bitir" })).toHaveAttribute("aria-pressed", "true");
+  // The recording capsule: cancel, a visible "Dinliyorum…", a timer and the live waveform.
+  const capsule = page.getByRole("group", { name: "Ses kaydı" });
+  await expect(capsule.getByText("Dinliyorum…")).toBeVisible();
+  await expect(capsule.getByRole("timer")).toBeVisible();
+  await expect(capsule.getByRole("button", { name: "Kaydı iptal et" })).toBeVisible();
+  await expect(capsule.locator(".chatx-wave__bar").first()).toBeAttached();
   await expectNoAxeViolations(page, "Sohbet: canlı ses");
   await designShot(page, "chat-voice");
   await page.getByRole("button", { name: "Konuşmayı bitir" }).click();

@@ -141,6 +141,14 @@ export const ru: Dict = {
       almost: "Почти всё, ещё несколько вопросов.",
     },
   },
+  chatx: {
+    recording: "Запись голоса",
+    cancelRecording: "Отменить запись",
+    elapsed: "Время записи",
+    somethingElse: "Другое",
+    whyAsk: "Почему мы спрашиваем?",
+    count: (n: number, total: number) => `${n} / ${total}`,
+  },
   voice: {
     yes: ["да", "есть", "было", "бывает"],
     no: ["нет", "не было", "не бывает", "никогда"],

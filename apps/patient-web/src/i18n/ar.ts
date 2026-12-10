@@ -142,6 +142,14 @@ export const ar: Dict = {
       almost: "اقتربنا، بقيت بعض الأسئلة فقط.",
     },
   },
+  chatx: {
+    recording: "تسجيل صوتي",
+    cancelRecording: "إلغاء التسجيل",
+    elapsed: "مدة التسجيل",
+    somethingElse: "شيء آخر",
+    whyAsk: "لماذا نسأل؟",
+    count: (n: number, total: number) => `${n} / ${total}`,
+  },
   voice: {
     yes: ["نعم", "أجل", "يوجد", "حدث"],
     no: ["لا", "كلا", "لا يوجد", "لم يحدث"],
