@@ -20,6 +20,10 @@ MODEL = {
 }
 
 
+def model_action(lane: str, model: dict) -> dict:
+    return {"kind": "model.update", "target": lane, "payload": model}
+
+
 async def test_internal_token_required(client):
     assert (await client.get("/internal/models")).status_code == 401
     assert (await client.get("/internal/models", headers={"X-Internal-Token": "wrong"})).status_code == 401
@@ -29,11 +33,13 @@ async def test_internal_token_required(client):
 
 async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
-    r = await client.put("/internal/ops/models/ranker", json=MODEL, headers=alice)
+    r = await client.post("/internal/ops/actions", json=model_action("ranker", MODEL), headers=alice)
     assert r.status_code == 202
     action_id = r.json()["action_id"]
-    pending = (await client.get("/internal/ops/actions/pending", headers=INTERNAL)).json()["data"]
+    pending = (await client.get("/internal/ops/actions/pending", headers=INTERNAL)).json()
     assert [p["action_id"] for p in pending] == [action_id]
+    assert pending[0]["requested_authenticator"] == "key-alice" and pending[0]["requested_by"] == "alice"
+    assert pending[0]["summary_tr"] == "ranker modeli: ranker-small (800 ms)"
     r = await client.post(f"/internal/ops/actions/{action_id}/approve", headers=alice)
     assert r.status_code == 403 and r.json()["error"]["code"] == "four_eyes_same_user"
     bob_same_key = ops_headers(issuer, "bob", ["platform_operator"], cred="key-alice")
@@ -64,17 +70,17 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
     approved = json.loads(rows[1]["details"])
     assert approved["requester"]["credential_id"] == "key-alice"
     assert approved["approver"]["credential_id"] == "key-bob"
-    r = await client.put("/internal/ops/models/ranker", json={**MODEL, "timeout_ms": 900}, headers=alice)
+    r = await client.post("/internal/ops/actions", json=model_action("ranker", {**MODEL, "timeout_ms": 900}), headers=alice)
     await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=bob)
-    assert (await client.get("/internal/ops/models", headers=INTERNAL)).json()["data"][0]["timeout_ms"] == 900
+    assert (await client.get("/internal/ops/models", headers=INTERNAL)).json()[0]["timeout_ms"] == 900
 
 
 async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn):
     nocred = ops_headers(issuer, "alice", ["platform_operator"], cred=None)
-    r = await client.put("/internal/ops/models/planner", json=MODEL, headers=nocred)
+    r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=nocred)
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
-    action_id = (await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)).json()[
+    action_id = (await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=alice)).json()[
         "action_id"
     ]
     conn = await asyncpg.connect(raw_dsn)
@@ -94,10 +100,7 @@ async def test_four_eyes_needs_hardware_key_login(client, issuer):
     for acr, amr in (("2", ["pwd", "hwk"]), ("webauthn", ["pwd", "otp"])):
         sid = issuer.login("alice", "key-alice")
         token = issuer.token("ops", "alice", ["platform_operator"], acr=acr, amr=amr, sid=sid)
-        r = await client.put(
-            "/internal/ops/models/planner",
-            json=MODEL,
-            headers={"Authorization": f"Bearer {token}", **INTERNAL},
+        r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers={"Authorization": f"Bearer {token}", **INTERNAL},
         )
         assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
 
@@ -106,7 +109,7 @@ async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
     # Login event for this session wins, even with several registered keys.
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     issuer.webauthn["alice"].append("key-alice-backup")
-    r = await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)
+    r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=alice)
     assert r.status_code == 202
     assert issuer.admin_token_requests == 1 and issuer.admin_calls == ["events"]
     # No login event for the token's session: the user's only WebAuthn credential is used.
@@ -120,25 +123,42 @@ async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
     assert issuer.admin_calls[-2:] == ["events", "credentials"] and issuer.admin_token_requests == 1
     # Several keys and no matching login event: ambiguous, refused.
     issuer.webauthn["bob"].append("key-bob-2")
-    r = await client.put(
-        "/internal/ops/models/planner", json=MODEL, headers={"Authorization": f"Bearer {token}", **INTERNAL}
+    r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers={"Authorization": f"Bearer {token}", **INTERNAL}
     )
     assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
     # Admin API down: fail closed with a retryable 503.
     issuer.admin_available = False
-    r = await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)
+    r = await client.post("/internal/ops/actions", json=model_action("planner", MODEL), headers=alice)
     assert r.status_code == 503 and r.json()["error"]["code"] == "auth_unavailable"
 
 
 async def test_pack_promotion_four_eyes(client, issuer):
     alice = ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
     bob = ops_headers(issuer, "bob", ["platform_operator"], cred="key-bob")
-    r = await client.post(
-        "/internal/ops/packs/kardiyoloji/promote", json={"pack_hash": "sha256:abc"}, headers=alice
-    )
-    await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=bob)
-    packs = (await client.get("/internal/ops/packs", headers=INTERNAL)).json()["data"]
-    assert packs[0]["department"] == "kardiyoloji" and packs[0]["pack_hash"] == "sha256:abc"
+    promote = {"kind": "pack.promote", "target": "kardiyoloji@2.5.0", "payload": {"canary_percent": 10}}
+    bad = {**promote, "target": "kardiyoloji"}
+    assert (await client.post("/internal/ops/actions", json=bad, headers=alice)).status_code == 422
+    bad = {**promote, "payload": {"canary_percent": 101}}
+    assert (await client.post("/internal/ops/actions", json=bad, headers=alice)).status_code == 422
+    r = await client.post("/internal/ops/actions", json=promote, headers=alice)
+    assert r.status_code == 202
+    # content_reviewer may approve pack.* actions; auditors may not.
+    auditor = ops_headers(issuer, "eve", ["auditor"], cred="key-eve")
+    assert (
+        await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=auditor)
+    ).status_code == 403
+    reviewer = ops_headers(issuer, "rita", ["content_reviewer"], cred="key-rita")
+    approved = await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=reviewer)
+    assert approved.json()["status"] == "executed"
+    packs = (await client.get("/internal/ops/packs", headers=INTERNAL)).json()
+    canary = next(p for p in packs if p["pack_id"] == "kardiyoloji@2.5.0")
+    assert canary["canary_percent"] == 10 and canary["state"] == "canary"
+    assert any(p["state"] == "active" for p in packs)
+    # a reviewer cannot approve a model change
+    r = await client.post("/internal/ops/actions", json=model_action("ranker", MODEL), headers=bob)
+    assert (
+        await client.post(f"/internal/ops/actions/{r.json()['action_id']}/approve", headers=reviewer)
+    ).status_code == 403
 
 
 async def test_fhir_export_service_account(client, staff_headers, issuer):
@@ -156,7 +176,7 @@ async def test_fhir_export_service_account(client, staff_headers, issuer):
     onset = next(i for i in qr["item"] if i["linkId"] == "onset_days")
     assert {"valueInteger": 2} in onset["answer"]
     assert doc["id"] == signed["signed_document_id"]
-    access = (await client.get("/internal/ops/access", headers=INTERNAL)).json()["data"]
+    access = (await client.get("/internal/ops/data-access", headers=INTERNAL)).json()["data"]
     assert access[0]["action"] == "export.fhir" and access[0]["details"] == {"basis": "service_account"}
 
 
@@ -214,14 +234,30 @@ async def test_ops_counts(client, staff_headers):
     assert lanes["ranker"]["stages"]["outcome_linked"] >= 1
     r = await client.get("/internal/ops/medlog", headers=INTERNAL, params={"run_id": str(uuid.uuid4())})
     assert r.json()["data"] == []
-    assert (await client.get("/internal/ops/fatigue", headers=INTERNAL)).json()["data"]["rate"] == 0.0
+    fatigue = (await client.get("/internal/ops/fatigue", headers=INTERNAL)).json()
+    assert fatigue["finish_early"] == {"rate": 0.0, "count": 0, "sessions": 2}
+    assert fatigue["per_turn"][0]["turn"] == 1 and fatigue["where"] == []
+    assert fatigue["value_per_minute"][0]["dimension"] == "department"
     assert (await client.get("/internal/ops/durations?range=day&x=1", headers=INTERNAL)).status_code == 200
     assert (await client.get("/internal/ops/funnel?range=year", headers=INTERNAL)).status_code == 422
 
 
 async def test_empty_ops_data_is_null_not_invented(client):
     assert (await client.get("/internal/ops/durations", headers=INTERNAL)).json()["data"] is None
-    assert (await client.get("/internal/ops/fatigue", headers=INTERNAL)).json()["data"]["rate"] is None
+    fatigue = (await client.get("/internal/ops/fatigue", headers=INTERNAL)).json()
+    assert fatigue == {
+        "per_turn": [],
+        "finish_early": {"rate": None, "count": 0, "sessions": 0},
+        "where": [],
+        "value_per_minute": [],
+    }
+    safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
+    assert safety == {"red_events_today": [], "under_triage": [], "agreement": []}
+    assert (await client.get(f"/internal/medlog/{uuid.uuid4()}", headers=INTERNAL)).status_code == 404
+    assert (await client.get("/internal/ops/voice/evals/hb-c10", headers=INTERNAL)).json() == {}
+    assert (await client.get("/internal/ops/voice/build-jobs", headers=INTERNAL)).json() == []
+    window = {"start": "2026-12-10T00:00:00Z", "end": "2026-12-09T00:00:00Z"}
+    assert (await client.get("/internal/ops/fatigue", params=window, headers=INTERNAL)).status_code == 422
     assert (await client.get("/internal/ops/red", headers=INTERNAL)).json()["data"] == []
 
 
@@ -328,3 +364,58 @@ async def test_health_endpoints(client):
     assert (await client.get("/version")).json()["service"] == "onvizit-api"
     metrics = (await client.get("/metrics")).text
     assert "onvizit_http_requests_total" in metrics
+
+
+async def test_metrics_service_contract(client, staff_headers, issuer):
+    """services/metrics sends X-Onvizit-Internal-Token and forwards the operator's JWT."""
+    metrics_headers = {"X-Onvizit-Internal-Token": INTERNAL["X-Internal-Token"]}
+    await to_signed(client, staff_headers)
+    runs = (await client.get("/internal/ops/medlog?lane=ranker", headers=metrics_headers)).json()
+    assert runs["data"][0]["lane"] == "ranker"
+    detail = await client.get("/internal/ops/medlog?range=day", headers=metrics_headers)
+    assert detail.status_code == 200
+    run = await _any_run(client, "triage")
+    record = (await client.get(f"/internal/medlog/{run}", headers=metrics_headers)).json()
+    assert record["lane"] == "triage" and record["outcome"] == "ok" and record["schema_valid"] is True
+    assert record["stages"][:3] == ["requested", "responded", "validated"] and len(record["hash"]) == 64
+    assert "prompt" not in record
+    # audit of operator actions performed through services/metrics
+    op = ops_headers(issuer, "olga", ["platform_operator"], cred="key-olga")
+    body = {"action": "gpu.warm", "target": "llm_gpu"}
+    r = await client.post("/internal/ops/audit", json=body, headers=op)
+    assert r.status_code == 201 and len(r.json()["hash"]) == 64
+    staff = {**metrics_headers, **staff_headers}
+    assert (await client.post("/internal/ops/audit", json=body, headers=staff)).status_code == 401
+    bad = {"action": "gpu warm", "target": "llm_gpu"}
+    assert (await client.post("/internal/ops/audit", json=bad, headers=op)).status_code == 422
+    # wrong audience is refused
+    wrong = issuer.token("ops", "olga", ["platform_operator"], acr="webauthn", amr=["pwd", "hwk"], aud="other")
+    r = await client.post("/internal/ops/audit", json=body, headers={"Authorization": f"Bearer {wrong}", **INTERNAL})
+    assert r.status_code == 401
+
+
+async def _any_run(client, lane: str) -> str:
+    from onvizit_api.models import MedlogRecord
+    from sqlalchemy import select
+
+    async with client._transport.app.state.services.sessionmaker() as db:
+        return str((await db.execute(select(MedlogRecord.run_id).where(MedlogRecord.lane == lane))).scalars().first())
+
+
+async def test_access_review_from_keycloak(client, issuer):
+    ops_headers(issuer, "alice", ["platform_operator"], cred="key-alice")
+    issuer.users = [
+        {"id": "alice", "username": "a.yilmaz", "enabled": True, "createdTimestamp": 1764000000000},
+        {"id": "ghost", "username": "eski", "enabled": False, "createdTimestamp": 1764000000000},
+    ]
+    issuer.realm_roles = {"alice": ["platform_operator", "default-roles-ops"], "ghost": ["auditor"]}
+    body = (await client.get("/internal/ops/access", headers=INTERNAL)).json()
+    assert body["inactivity_days"] == 60 and body["realms"][0]["realm"] == "ops"
+    alice, ghost = body["realms"][0]["accounts"]
+    assert alice["roles"] == ["platform_operator"] and alice["last_login_at"].endswith("Z")
+    assert alice["inactivity_disable_at"] > alice["last_login_at"] and alice["disabled"] is False
+    assert ghost["last_login_at"] is None and ghost["disabled"] is True
+    assert ghost["inactivity_disable_at"].startswith("2026-01-23")
+    issuer.admin_available = False
+    r = await client.get("/internal/ops/access", headers=INTERNAL)
+    assert r.status_code == 503

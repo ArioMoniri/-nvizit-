@@ -269,6 +269,16 @@ async def test_red_flag_moves_to_red_and_logs_triage(client, staff_headers):
     assert triage["stages"]["validated"] == 1
     red = (await client.get("/internal/ops/red", headers=INTERNAL)).json()["data"]
     assert red == [{"department": "kardiyoloji", "sessions": 1}]
+    safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
+    event = safety["red_events_today"][0]
+    assert event["department"] == "kardiyoloji" and event["rule_id"]
+    assert event["time_to_staff_alert_ms"] is None
+    staff = {"X-Staff-Authorization": staff_headers["Authorization"]}
+    assert (await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff)).status_code == 200
+    event = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()["red_events_today"][0]
+    assert event["time_to_staff_alert_ms"] >= 0 and set(event) == {
+        "session_id", "at", "department", "rule_id", "time_to_staff_alert_ms"
+    }
 
 
 async def test_finish_early_keeps_t0_t1(client, staff_headers):
@@ -295,8 +305,10 @@ async def test_finish_early_keeps_t0_t1(client, staff_headers):
     summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
     statuses = {i["item_id"]: i["status"] for i in summary["sections"][0]["items"]}
     assert statuses["smoker"] == "not_asked"
-    fatigue = (await client.get("/internal/ops/fatigue?range=week", headers=INTERNAL)).json()["data"]
-    assert fatigue["finish_early"] == 1
+    fatigue = (await client.get("/internal/ops/fatigue", headers=INTERNAL)).json()
+    assert fatigue["finish_early"] == {"rate": 1.0, "count": 1, "sessions": 1}
+    keys = {(w["dimension"], w["key"]) for w in fatigue["where"]}
+    assert ("department", "kardiyoloji") in keys and any(d == "previous_questions" for d, _ in keys)
 
 
 async def test_progress_never_decreases_when_plan_adds_items(client, staff_headers, inference):

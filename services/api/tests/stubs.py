@@ -36,6 +36,8 @@ class IssuerDouble:
         self.admin_available = True
         self.admin_calls: list[str] = []
         self.admin_token_requests = 0
+        self.users: list[dict[str, Any]] = []
+        self.realm_roles: dict[str, list[str]] = {}
 
     def login(self, sub: str, credential_id: str | None) -> str:
         """Register a WebAuthn login; returns the Keycloak session id to put in the token's sid."""
@@ -64,13 +66,19 @@ class IssuerDouble:
             sub = request.url.params.get("user")
             template = _recorded("events.json")[0]
             events = []
+            limit = int(request.url.params.get("max", "100"))
             for user, sid, cred in reversed(self.logins):
                 if user == sub:
                     event = json.loads(json.dumps(template))
                     event.update({"userId": user, "sessionId": sid})
                     event["details"].update({"code_id": sid, "public_key_credential_id": cred})
                     events.append(event)
-            return httpx.Response(200, json=events)
+            return httpx.Response(200, json=events[:limit])
+        if path.endswith("/role-mappings/realm"):
+            sub = path.split("/users/")[1].split("/")[0]
+            return httpx.Response(200, json=[{"id": n, "name": n} for n in self.realm_roles.get(sub, [])])
+        if path.endswith("/users"):
+            return httpx.Response(200, json=self.users)
         if path.endswith("/credentials"):
             sub = path.split("/users/")[1].split("/")[0]
             password, key = _recorded("credentials.json")

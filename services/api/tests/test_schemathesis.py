@@ -40,7 +40,7 @@ def test_no_server_errors(case):
     }
     if case.path.startswith(
         (
-            "/internal/ops/models/",
+            "/internal/ops/audit",
             "/internal/ops/actions",
             "/internal/ops/packs",
             "/internal/ops/exports",
@@ -48,5 +48,5 @@ def test_no_server_errors(case):
             "/api/v1/signed-documents",
         )
     ):
-        headers["Authorization"] = f"Bearer {ISSUER.token('ops', 'ops-a', ['ops_admin'], cred_id='k')}"
+        headers["Authorization"] = f"Bearer {ISSUER.token('ops', 'ops-a', ['platform_operator'], acr='webauthn', amr=['pwd', 'hwk'])}"
     case.call_and_validate(headers=headers, checks=[not_a_server_error])
