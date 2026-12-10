@@ -41,6 +41,8 @@ export interface Scenario {
   redOnCorrectionYes?: boolean;
   /** Replace fields of the question served at question_1 (typed-tray checks: onset strip, 0–10 scale). */
   firstQuestion?: Json;
+  /** Multi-turn narrative (#32): the narrative stays open for up to this many turns, until `done: true`. */
+  narrativeTurns?: number;
 }
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
@@ -107,9 +109,21 @@ export class FixtureApi {
   }
 
   /** The scripted state in the session language, the way the multi-language api serves it. */
+  /** Narrative turns taken so far (multi-turn scenario). */
+  narrativeTurn = 0;
+
   state(): Json {
     const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
+    if (this.current === "narrative" && this.scenario.narrativeTurns)
+      s.narrative = {
+        open: true,
+        turns: this.narrativeTurn,
+        max_turns: this.scenario.narrativeTurns,
+        time_left_s: 120,
+        closed_reason: null,
+        covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
+      };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;
@@ -223,6 +237,7 @@ export class FixtureApi {
         this.current = "narrative";
         return this.json(route, this.state());
       case "POST narrative":
+        if (this.scenario.narrativeTurns && !b.done && ++this.narrativeTurn < this.scenario.narrativeTurns) return this.json(route, this.state());
         this.current = "confirm";
         return this.json(route, this.state());
       case "POST confirmations":

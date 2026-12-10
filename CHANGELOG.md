@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- Booth motion v2 (motion2, designer P8/P10): new tokens `--ease-emph`, `--ease-exit`, `--blur-in`,
+  `--rise`, `--stagger`, `--seq-gap`, `--dur-fade` and keyframes `ov-enter`/`ov-swap-in`/`ov-swap-out`/
+  `ov-fade-in` in packages/ui (MOTION.md "Entrance, sequence and swap"); `--ease-spring` retired in the
+  booth only; cards lead and their content follows, chips 40 ms apart (max 6); a tapped chip morphs into
+  the patient's bubble (View Transitions, feature detected); readback rows tick as they are read (never
+  gates signing); "İmzala" → "İmzalanıyor…" → "✓ İmzalandı" in place, then the signed view; the staff
+  sheet enters and exits with `@starting-style` (keyframe fallback); intro steps crossfade; the done
+  screen arrives one thing at a time and its countdown starts after it. Reduced motion: only ≤ 120 ms
+  fades. No dashed borders, no confetti.
+- Narrative-first (#32): the narrative composer stays open while `narrative.open`; covered items show as
+  "✓" chips with "Bu kadar, başka yok" (`done: true`) and the remaining turns; answers carry the
+  patient's own words (`text`); facts a reply filled show as "Cevabınızdan not aldım: …" and are checked
+  in the batched card; `context.about_label` gets "{label} hakkında birkaç şey daha soracağım."
 - Booth composer (designer P7): [+] [quiet field pill] [mic]. The "+" ("Diğer seçenekler") holds
   "A− | A+", "Sesli okuma" and "Bu soruyu geçeyim"; the chat header keeps only "Görevli çağır",
   "Yoruldum" and "Sustur" while speaking. The mic stays visible at rest (ink fill); the

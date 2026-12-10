@@ -76,7 +76,7 @@ export type Guide = "why" | "explain" | "repeat" | "unclear";
 export type Ask =
   | { kind: "department"; choosing: boolean }
   | { kind: "narrative" }
-  | { kind: "narrativeMore" }
+  | { kind: "narrativeMore"; covered: string[]; left: number | null }
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
@@ -93,6 +93,8 @@ export interface FactsCheck {
 }
 
 export interface ChatState {
+  /** Pending fact ids already announced (narrative or "Cevabınızdan not aldım"). */
+  seenFacts: string[];
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -115,7 +117,7 @@ export interface ChatState {
   next: number;
 }
 
-export const initialChat: ChatState = { msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1 };
+export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1 };
 
 export type ChatEvent =
   | { type: "server"; state: SessionState; copy: Copy }
@@ -275,10 +277,22 @@ function resumeAfterFix(st: ChatState, resume: Ask | null, fallback: Ask | null,
 /** After a narrative turn the server stayed on the narrative: what was noted, then "anything else?". */
 function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatState {
   const b = copy.t.booth2;
-  const labels = [...new Set(factsToConfirm(state.pending_confirmations).map((f) => f.label_tr.trim()).filter(Boolean))];
-  let s = labels.length ? say(st, b.narrativeNoted(labels.join(", "))) : say(st, copy.p.ack_short_1);
+  const n = state.narrative;
+  // #32: the covered items' signed labels (shown as chips); an api without them: the pending facts' labels.
+  const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
+  let s = covered.length ? say(st, b.narrativeNoted(covered.join(", "))) : say(st, copy.p.ack_short_1);
   s = say(s, b.narrativeMore);
-  return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore" } };
+  const left = n && n.max_turns > 1 ? Math.max(0, n.max_turns - n.turns) : null;
+  return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore", covered, left } };
+}
+
+/** Facts a question-phase reply already filled (#32): "Cevabınızdan not aldım: …", checked at the end. */
+function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
+  const fresh = state.pending_confirmations.filter((f) => !st.seenFacts.includes(f.fact_id) && (f.origin === "reply" || state.deferred.includes(f.item_id)));
+  const seenFacts = [...st.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id).filter((id) => !st.seenFacts.includes(id))];
+  const labels = [...new Set(fresh.map((f) => f.label_tr.trim()).filter(Boolean))];
+  const s = { ...st, seenFacts };
+  return labels.length ? say(s, copy.t.booth2.replyNoted(labels.join(", "))) : s;
 }
 
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
@@ -334,11 +348,14 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
+      const before = s.msgs.length + s.queue.length;
+      s = prev === "question" ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
+      const noted = s.msgs.length + s.queue.length > before;
       if (prev && prev !== "question") {
         s = say(s, p.transition_questions);
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
-      } else if (prev === "question" && state.progress.answered % 3 === 1) {
+      } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
         // A brief acknowledgement now and then (never every turn, never echoing the answer).
         const acks = t.booth2.guide.acks;
         s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);

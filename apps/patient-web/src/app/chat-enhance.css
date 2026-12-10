@@ -594,8 +594,9 @@
       background-color 180ms var(--ease-out);
   }
   .pw-chip.chatx-chip {
-    animation: chatx-chip-in var(--dur-3) var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 60ms);
+    animation: chatx-chip-in var(--dur-3) var(--ease-emph) both;
+    /* Container first: the card leads, chips follow; 40 ms apart, at most 6 staggered. */
+    animation-delay: calc(var(--dur-1) + min(var(--i, 0), 5) * var(--stagger));
   }
   .chatx-capsule {
     animation: chatx-capsule-in 220ms var(--ease-out) both;
@@ -729,6 +730,37 @@
   .pw-composer .pw-composer__field,
   .pw-plus,
   .pw-helpers {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ── What the narrative covers so far (#32): quiet "✓" chips, not buttons ── */
+.chatx-covered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chatx-covered__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 40px;
+  padding-inline: var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--c-green-bg);
+  color: var(--c-green-fg);
+  font: 600 var(--pw-fs-min, 18px) / 1.2 var(--font-sans);
+}
+@media (prefers-contrast: more) {
+  .chatx-covered__chip {
+    outline: 1px solid var(--c-green-fg);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-covered__chip {
     border: 1px solid CanvasText;
   }
 }

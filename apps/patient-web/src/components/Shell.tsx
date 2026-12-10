@@ -191,7 +191,7 @@ export function ScreenHead({ meta, title, body, id }: { meta?: string; title: Re
   return (
     <div className="pw-head">
       {meta ? <p className="pw-meta pw-dotlabel">{meta}</p> : null}
-      <h1 className="pw-title" id={id}>
+      <h1 className="pw-title" id={id} tabIndex={-1}>
         {title}
       </h1>
       {body ? <p className="pw-lead">{body}</p> : null}

@@ -12,6 +12,8 @@ import { departmentName } from "@/lib/localize";
 import { useLoad } from "@/hooks/useLoad";
 import type { ScreenProps } from "@/booth/types";
 
+/** The arrival sequence runs first; the auto-return countdown starts after it. */
+export const DONE_LEAD_MS = 900;
 export const DONE_RESET_S = 45;
 /** Seconds left at which the countdown is announced to screen readers (politely, not every second). */
 export const DONE_ANNOUNCE_AT: readonly number[] = [30, 15, 5];
@@ -85,8 +87,15 @@ export default function DoneScreen({ sessionId, phrases, state }: ScreenProps) {
   const [left, setLeft] = useState(DONE_RESET_S);
 
   useEffect(() => {
-    const t = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(t);
+    // Time starts running only once the patient has seen where to go (motion2 P7).
+    let t = 0;
+    const lead = window.setTimeout(() => {
+      t = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    }, DONE_LEAD_MS);
+    return () => {
+      window.clearTimeout(lead);
+      window.clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {

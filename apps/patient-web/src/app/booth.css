@@ -281,7 +281,7 @@ textarea,
   margin-inline-start: calc(var(--s-6) * -1);
 }
 .ov-answer[data-suggested] {
-  outline: 3px dashed var(--accent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -348,7 +348,7 @@ textarea,
   text-align: start;
   font: inherit;
   cursor: pointer;
-  transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
+  transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-emph);
 }
 .pw-summary-item:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--c-hairline));
@@ -974,8 +974,8 @@ textarea,
 
 /* P8: lists arrive in a gentle cascade */
 .pw-summary-items > li {
-  animation: pw-fade-up var(--dur-3) var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation: pw-fade-up var(--dur-3) var(--ease-emph) both;
+  animation-delay: calc(min(var(--i, 0), 5) * var(--stagger));
 }
 .pw-summary-items > li:nth-child(2) {
   --i: 1;

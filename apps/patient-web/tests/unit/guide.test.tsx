@@ -254,18 +254,64 @@ describe("the guide on the page", () => {
     expect(document.querySelector(".chatx-answers")).toBeNull();
   });
 
-  it("a multi-turn narrative: what was noted (signed labels) and 'Başka eklemek…?' with two buttons", async () => {
+  it("#32 multi-turn narrative: covered labels as '✓' chips, the composer stays open, 'Bu kadar, başka yok' sends done: true", async () => {
     const n = await stateFixture("narrative");
     const c = await stateFixture("confirm");
-    const after = { ...structuredClone(n), pending_confirmations: c.pending_confirmations };
-    const calls = mockApi(n, { "/narrative/done": () => json(c), "/narrative": () => json(after) });
+    const after = {
+      ...structuredClone(n),
+      narrative: { open: true, turns: 1, max_turns: 4, time_left_s: 95, closed_reason: null, covered: [{ item_id: "chief_complaint", label_tr: "Ana şikâyet", status: "pending" }, { item_id: "pain_present", label_tr: "Ağrı", status: "pending" }] },
+    };
+    const calls = mockApi(n, {
+      "/narrative": (body) => json((body as { done?: boolean }).done ? c : after),
+    });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/Bugün sizi buraya ne getirdi/);
     await userEvent.type(composer(), "basim agriyo iki gundur{Enter}");
-    expect(await bubble(/Not aldım: Göğüs ağrısı, Eforla artma, Dinlenince geçme/)).toBeInTheDocument();
+    expect(await bubble(/Not aldım: Ana şikâyet, Ağrı/)).toBeInTheDocument();
+    expect(await bubble(/Başka eklemek istediğiniz bir şey var mı\?/)).toBeInTheDocument();
     const group = await screen.findByRole("group", { name: tr.booth2.narrativeMore });
-    await userEvent.click(within(group).getByRole("button", { name: tr.booth2.narrativeMoreNo }));
-    await waitFor(() => expect(posts(calls, "/narrative/done")).toHaveLength(1));
+    const covered = within(group).getByRole("list", { name: tr.booth2.narrativeCovered });
+    expect(within(covered).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ana şikâyet", "Ağrı"]);
+    // Covered items are not buttons; remaining turns are said softly.
+    expect(within(group).queryByRole("button", { name: "Ağrı" })).toBeNull();
+    expect(within(group).getByText(tr.booth2.narrativeLeft(3))).toBeInTheDocument();
+    // The roomy composer stays open for another turn.
+    expect(composer()).toHaveAttribute("rows", "3");
+    await userEvent.click(within(group).getByRole("button", { name: "Bu kadar, başka yok" }));
+    await waitFor(() => expect(posts(calls, "/narrative").at(-1)).toMatchObject({ done: true }));
+    expect(calls.some((x) => x.url.endsWith("/narrative/done"))).toBe(false);
+  });
+
+  it("#32 the patient's own words go with the answer (text), never a chip label; reply facts are noted and not asked", async () => {
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    const after = {
+      ...q2,
+      deferred: ["onset_unit"],
+      pending_confirmations: [{ fact_id: "f-reply-1", item_id: "onset_unit", label_tr: "Ne zamandır", value_tr: "2 gündür", spans: [], origin: "reply" }],
+    };
+    const calls = mockApi(q1, { "/answers": () => json(after) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "yok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", text: "yok" });
+    expect(await bubble(/Cevabınızdan not aldım: Ne zamandır\./)).toBeInTheDocument();
+    // Never the value the model read, only the signed label.
+    expect(screen.queryByText(/2 gündür/)).toBeNull();
+  });
+
+  it("#32 a chip tap sends no text", async () => {
+    const calls = mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).not.toHaveProperty("text");
+  });
+
+  it("#32 context.about_label: '{label} hakkında birkaç şey daha soracağım.' (that field only)", () => {
+    expect(tr.booth2.guide.about("Ağrı")).toBe("Ağrı hakkında birkaç şey daha soracağım.");
   });
 });
 

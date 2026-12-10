@@ -78,3 +78,27 @@ ripples. The orb label (`aria-live="polite"`) states the mode in words.
 Skeleton shimmer 1.6 s while loading; content replaces it without a slide. Drawer slides in from the right
 (`--dur-3`, `--ease-out`) and out in `--dur-2`; the command palette scales from .98 in `--dur-2` and leaves in 120 ms. KPI link cards lift 2 px on hover.
 Toasts enter from 16 px below with `--ease-spring`; alarm toasts do not auto-dismiss. Charts do not animate on data refresh.
+
+### Entrance, sequence and swap (booth, v2)
+Tokens (tokens.css): `--ease-emph` `cubic-bezier(.22,1,.36,1)`, `--ease-exit` `cubic-bezier(.4,0,1,1)`, `--blur-in` 6px,
+`--rise` 10px, `--stagger` 40ms, `--seq-gap` 160ms, `--dur-fade` 120ms. Keyframes: `ov-enter`, `ov-swap-in`, `ov-swap-out`,
+`ov-fade-in`.
+- **Enter** = opacity + translateY(var(--rise)) + scale .98 + blur(var(--blur-in)) → none, `--dur-3`, `--ease-emph`.
+  Booth surfaces never overshoot: in the patient app `--ease-spring` is remapped to `--ease-emph` on `.pw-shell`;
+  `--ease-spring` stays for console toggles only (segmented thumb in clinician and ops).
+- **Container first**: inline content starts `--dur-1` after its bubble or card. Stagger is `min(i,5) × --stagger (40ms)`.
+- **Swap, never cut**: text or label changes = old `ov-swap-out` (`--dur-1`, `--ease-exit`) + new `ov-swap-in` (`--dur-2`)
+  in one grid cell, with the width held.
+- **State-driven sequences** (readback ticks, sign → signed): steps follow real state, one at a time, with a gap of
+  `--seq-gap` 160ms. Each step ≤ `--dur-2`. **Approved exception to rule 2**: the six-item limit does not apply because
+  the patient's own progress (reading, scrolling, speaking) paces them, not a timer. Never fake progress, and a sequence
+  never gates an action (signing works with no row ticked).
+- **Shared element**: a tapped chip becomes the patient's bubble through the View Transitions API (`pw-echo`), feature
+  detected. Without it: the bubble enters from 8 px. Reduced motion: cut.
+- **Discrete exits** use `@starting-style` + `transition-behavior: allow-discrete` (dialogs, sheets), with a keyframe fallback
+  where `@starting-style` is unsupported.
+- **Celebration**: only SuccessMark's soft burst plus one 600 ms green ring on the sign button. No confetti, anywhere.
+- **Reduced motion**: `--dur-*`, `--blur-in`, `--rise` and `--seq-gap` collapse to 0. Only opacity crossfades of at most
+  `--dur-fade` (120 ms) remain. `data-perf="lite"` removes blur only.
+- **Announce state, not motion**: every sequence ends in one polite `role="status"` message. The motion never carries meaning alone.
+- **While the assistant speaks** nothing moves except the speaking indicator; the thinking orb is the only loop in the chat.

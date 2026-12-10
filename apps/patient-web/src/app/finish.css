@@ -65,7 +65,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pw-dialog.fin-sheet[open] {
-    animation: fin-sheet-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
+    animation: fin-sheet-in var(--dur-3) var(--ease-emph);
   }
 }
 @keyframes fin-sheet-in {
@@ -262,7 +262,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .fin-checklist__mark {
     animation: fin-mark-in var(--dur-2) var(--ease-out) both;
-    animation-delay: calc(min(var(--i, 0), 6) * 40ms);
+    animation-delay: calc(min(var(--i, 0), 5) * var(--stagger));
   }
 }
 @keyframes fin-mark-in {
@@ -383,7 +383,7 @@
   content: "";
   position: absolute;
   inset: 10px;
-  border: 1px dashed var(--c-hairline-strong);
+  border: 1px solid var(--c-hairline);
   border-radius: calc(var(--r-card) - 8px);
   pointer-events: none;
   opacity: 0.7;

@@ -1,4 +1,5 @@
 "use client";
+import { flushSync } from "react-dom";
 import { Children, isValidElement, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, ChatBubble, Icon, VoiceOrb, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
@@ -134,7 +135,9 @@ export default function ChatScreen({
     const ts = timestamps.get(q.item_id) ?? new Date().toISOString();
     timestamps.set(q.item_id, ts);
     dispatch({ type: "wait" });
-    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped }));
+    // The patient's own words go along (never a chip label), so the reply can fill other items (#32).
+    const text = !skipped && said?.trim() ? said.trim().slice(0, 2000) : undefined;
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}) }));
     dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
   };
 
@@ -340,8 +343,10 @@ export default function ChatScreen({
       // and the assistant stops talking at once.
       composer.current?.cancelRecording();
       hush();
-      dispatch({ type: "patient", text: label, via: "chip", reply });
-      run();
+      echo(reduced, () => {
+        dispatch({ type: "patient", text: label, via: "chip", reply });
+        run();
+      });
     };
     switch (a.kind) {
       case "department":
@@ -363,7 +368,7 @@ export default function ChatScreen({
         );
       case "narrativeMore":
         return (
-          <ChipGroup label={b2.narrativeMore}>
+          <ChipGroup label={b2.narrativeMore} hint={a.left != null && a.left > 0 ? b2.narrativeLeft(a.left) : null} widget={a.covered.length ? <CoveredChips labels={a.covered} /> : undefined}>
             <ChipButton
               onClick={() => {
                 tap(b2.narrativeMoreYes, () => dispatch({ type: "narrativeMore", more: true, copy }))();
@@ -494,7 +499,7 @@ export default function ChatScreen({
           onSend={onSend}
           onRecording={onRecording}
           handle={composer}
-          roomy={chat.ask?.kind === "narrative"}
+          roomy={chat.ask?.kind === "narrative" || chat.ask?.kind === "narrativeMore"}
           helpers={(close) => (
             <>
               <TextSizeToggle />
@@ -939,5 +944,39 @@ function QuestionChips({
         {t.chatx.somethingElse}
       </ChipButton>
     </ChipGroup>
+  );
+}
+
+/**
+ * The tapped answer becomes the patient's bubble (motion2 P2): a View Transition morphs the focused
+ * chip into the new bubble. Feature detected; reduced motion or no support runs the update directly.
+ * The update itself (bubble, then the answer) runs in the same order either way.
+ */
+function echo(reduced: boolean, update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+  const chip = document.activeElement instanceof HTMLElement && document.activeElement.closest(".chatx-answers") ? document.activeElement : null;
+  if (reduced || !chip || typeof doc.startViewTransition !== "function") return update();
+  chip.style.viewTransitionName = "pw-echo";
+  const root = document.documentElement;
+  const vt = doc.startViewTransition(() => {
+    chip.style.viewTransitionName = "";
+    root.classList.add("pw-echoing");
+    flushSync(update);
+  });
+  void vt.finished.finally(() => root.classList.remove("pw-echoing"));
+}
+
+/** What the narrative covers so far (#32): signed labels as quiet "✓" chips, not buttons. */
+function CoveredChips({ labels }: { labels: string[] }) {
+  const { t } = useI18n();
+  return (
+    <ul className="chatx-covered" aria-label={t.booth2.narrativeCovered}>
+      {labels.map((l) => (
+        <li key={l} className="chatx-covered__chip">
+          <Icon name="check" size={20} />
+          {l}
+        </li>
+      ))}
+    </ul>
   );
 }

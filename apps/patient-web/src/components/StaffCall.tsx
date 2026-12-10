@@ -122,7 +122,9 @@ export function StaffCall({
       >
         {phase === "confirm" ? (
           <>
-            <p className="pw-lead">{t.finish.staffConfirmBody}</p>
+            <p key="confirm" className="pw-lead fin-sheet__swap" data-phase="confirm">
+              {t.finish.staffConfirmBody}
+            </p>
             <div className="ov-btnpair fin-sheet__actions">
               <Button variant="quiet" size="lg" onClick={() => setPhase("closed")} disabled={sending}>
                 {t.common.cancel}
@@ -134,7 +136,7 @@ export function StaffCall({
           </>
         ) : (
           <>
-            <p className="pw-lead" role="status">
+            <p key="result" className="pw-lead fin-sheet__swap" data-phase="result" role="status">
               {body}
             </p>
             {/* Staff were told: a green status (not a button). Not told: a dark sign to show to anyone nearby. */}

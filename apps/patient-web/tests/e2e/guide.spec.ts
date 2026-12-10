@@ -155,3 +155,25 @@ test("P7 in Arabic: '+' at the inline start (right), the send/mic at the inline 
   await plus.click();
   await expectNoAxeViolations(page, "Besteci (ar)");
 });
+
+test("#32 narrative-first: the composer stays open, covered labels as '✓' chips, 'Bu kadar, başka yok' ends it; axe clean", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "narrative", narrativeTurns: 4 });
+  await api.install(page);
+  await page.goto("/");
+  await expect(said(page, "Bugün sizi buraya ne getirdi?")).toBeVisible();
+  await composer(page).fill("İki gündür göğsüm ağrıyor.");
+  await composer(page).press("Enter");
+  await expect(said(page, "Başka eklemek istediğiniz bir şey var mı?")).toBeVisible();
+  const covered = page.getByRole("list", { name: "Not aldıklarım" });
+  await expect(covered.getByRole("listitem")).toHaveText(["Göğüs ağrısı", "Ne zamandır"]);
+  // Still the roomy narrative composer: another turn is welcome.
+  await expect(composer(page)).toHaveAttribute("rows", "3");
+  await expectNoAxeViolations(page, "Anlatım: devam");
+  await designShot(page, "chat-narrative-more");
+  await composer(page).fill("Bir de nefesim daralıyor.");
+  await composer(page).press("Enter");
+  await expect.poll(() => api.posts("/narrative").length).toBe(2);
+  await page.getByRole("button", { name: "Bu kadar, başka yok" }).click();
+  await expect.poll(() => api.posts("/narrative").at(-1)).toMatchObject({ done: true });
+  await expect(page.getByRole("group", { name: "Not aldıklarım" })).toBeVisible();
+});

@@ -117,8 +117,25 @@ export const ExtractedFact = z.object({
   value: z.unknown().optional(),
   spans: z.array(Span).default([]),
   source_text_ref: z.string().optional(),
+  /** "reply": noticed in a question-phase reply (deferred to the batched check); else the narrative. */
+  origin: z.string().nullable().optional(),
 });
 export type ExtractedFact = z.infer<typeof ExtractedFact>;
+
+/** Multi-turn narrative (#32): turns, limits in force and the items the patient's words cover so far. */
+export const NarrativeState = z.object({
+  open: z.boolean(),
+  turns: z.number().int().default(0),
+  max_turns: z.number().int().default(1),
+  time_left_s: z.number().nullable().optional(),
+  closed_reason: z.string().nullable().optional(),
+  /** Signed labels in the session language; never model text. */
+  covered: z
+    .array(z.object({ item_id: z.string(), label_tr: z.string(), status: z.string().optional() }))
+    .catch([])
+    .default([]),
+});
+export type NarrativeState = z.infer<typeof NarrativeState>;
 
 export const Screen = z.enum([
   "consent",
@@ -181,6 +198,10 @@ export const SessionState = z.object({
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
   staff_call: StaffCallInfo.nullable().optional().default(null),
+  /** Absent on an older api (single-turn narrative). */
+  narrative: NarrativeState.nullable().optional().catch(null),
+  /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
+  deferred: z.array(z.string()).catch([]).default([]),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

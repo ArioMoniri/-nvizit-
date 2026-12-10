@@ -132,16 +132,14 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/department`, SessionState, post({ code })),
     narrative: (id: string, b: { text: string; source: "typed" | "voice"; stt_run_id: string | null }) =>
       request(fetcher, `${s(id)}/narrative`, SessionState, post(b)),
-    /**
-     * Multi-turn narrative (newer api): the patient has nothing more to add. Only reached when the server
-     * stayed on the narrative after a turn; the path is the booth's assumption until docs/contracts has it.
-     */
-    narrativeDone: (id: string) => request(fetcher, `${s(id)}/narrative/done`, SessionState, post({})),
+    /** Multi-turn narrative (#32): "Bu kadar, başka yok" ends the narrative (`done: true`). */
+    narrativeDone: (id: string) => request(fetcher, `${s(id)}/narrative`, SessionState, post({ done: true, source: "typed" })),
     confirmations: (
       id: string,
       decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
+    /** `text`: the patient's own words for this reply (typed or the STT transcript), so it can fill other items. */
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>

@@ -119,6 +119,8 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   await page.getByRole("textbox", { name: ar.chat.composer.label }).press("Enter");
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
   await expect(page.locator(".pw-receipt").last()).toContainText("100");
+  // Scan once the next question (and its tray) has arrived, not while it enters.
+  await expect(said(page, "أيٌّ من هذه يحدث مع الألم؟")).toBeVisible();
   await expectNoAxeViolations(page, "Sohbet: not aldım (ar)");
 });
 
