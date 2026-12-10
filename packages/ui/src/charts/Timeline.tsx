@@ -27,7 +27,7 @@ export type TimelineProps = ChartBaseProps & {
 };
 
 /** Gantt-style lanes. Status is carried by colour + a pattern (running items are striped) + the table/tooltip label. */
-export function Timeline({ items, now, domain, laneWidth = 96, ...base }: TimelineProps) {
+export function Timeline({ items, now, domain, laneWidth = 64, ...base }: TimelineProps) {
   const stripeId = `ov-tl-${useId().replace(/:/g, "")}`;
   const nowDate = now !== undefined ? toDate(now) : undefined;
   const rows = items.map((it) => {
@@ -36,12 +36,16 @@ export function Timeline({ items, now, domain, laneWidth = 96, ...base }: Timeli
     return { ...it, s, e, running: it.end === undefined };
   });
   const lanes = Array.from(new Set(rows.map((r) => r.lane)));
-  const h = base.height ?? Math.max(120, lanes.length * 40 + 52);
+  const legend = Array.from(
+    new Map(rows.filter((r) => r.statusLabel).map((r) => [r.statusLabel!, { label: r.statusLabel!, role: statusStyle[r.status ?? "action"].role ?? "blue", shape: "dot-swatch" as const }])).values(),
+  ).map((l) => ({ label: l.label, role: l.role, shape: "swatch" as const }));
+  const h = base.height ?? Math.max(120, lanes.length * 30 + 52);
   return (
     <ChartFrame
       {...base}
       height={h}
       isEmpty={rows.length === 0}
+      legend={legend}
       table={() => ({
         columns: ["Satır", "İş", "Başlangıç", "Bitiş", "Süre", "Durum"],
         rows: rows.map((r) => [
@@ -61,7 +65,7 @@ export function Timeline({ items, now, domain, laneWidth = 96, ...base }: Timeli
           ? [toDate(domain[0]).getTime(), toDate(domain[1]).getTime()]
           : [Math.min(...rows.map((r) => r.s.getTime())), Math.max(...rows.map((r) => r.e.getTime()), nowDate?.getTime() ?? 0)];
         const x = scaleTime<number>({ domain: [new Date(d0), new Date(d1 === d0 ? d0 + 60000 : d1)], range: [laneWidth, width - 12] });
-        const y = scaleBand<string>({ domain: lanes, range: [top, h - bottom], padding: 0.28 });
+        const y = scaleBand<string>({ domain: lanes, range: [top, h - bottom], padding: 0.22 });
         return (
           <g className="ov-timeline">
             <defs>
@@ -71,7 +75,7 @@ export function Timeline({ items, now, domain, laneWidth = 96, ...base }: Timeli
             </defs>
             {lanes.map((l) => (
               <g key={l}>
-                <line x1={laneWidth} x2={width - 12} y1={(y(l) ?? 0) + y.bandwidth() / 2} y2={(y(l) ?? 0) + y.bandwidth() / 2} className="ov-timeline__lane" />
+                <rect x={laneWidth} width={Math.max(0, width - 12 - laneWidth)} y={y(l) ?? 0} height={y.bandwidth()} rx={4} className="ov-timeline__lane" />
                 <text x={laneWidth - 10} y={(y(l) ?? 0) + y.bandwidth() / 2} dominantBaseline="middle" textAnchor="end" className="ov-heat__row">
                   {l}
                 </text>
@@ -84,10 +88,15 @@ export function Timeline({ items, now, domain, laneWidth = 96, ...base }: Timeli
               const by = y(r.lane) ?? 0;
               return (
                 <g key={r.id}>
-                  <rect x={bx} y={by} width={bw} height={y.bandwidth()} rx={Math.min(8, y.bandwidth() / 2)} style={{ fill: `var(--c-${role})` }}>
+                  <rect x={bx + 1} y={by} width={Math.max(2, bw - 2)} height={y.bandwidth()} rx={4} style={{ fill: `var(--c-${role})` }}>
                     <title>{`${r.lane} · ${r.label}: ${fmtDateTime(r.s)} – ${r.running ? "sürüyor" : fmtDateTime(r.e)}${r.statusLabel ? ` · ${r.statusLabel}` : ""}`}</title>
                   </rect>
-                  {r.running ? <rect x={bx} y={by} width={bw} height={y.bandwidth()} rx={Math.min(8, y.bandwidth() / 2)} fill={`url(#${stripeId})`} pointerEvents="none" /> : null}
+                  {r.running ? <rect x={bx + 1} y={by} width={Math.max(2, bw - 2)} height={y.bandwidth()} rx={4} fill={`url(#${stripeId})`} pointerEvents="none" /> : null}
+                  {bw > r.label.length * 6.2 + 14 ? (
+                    <text x={bx + 7} y={by + y.bandwidth() / 2} dominantBaseline="central" className="ov-timeline__label" style={{ fill: `var(--c-${role}-on)` }} aria-hidden="true">
+                      {r.label}
+                    </text>
+                  ) : null}
                 </g>
               );
             })}

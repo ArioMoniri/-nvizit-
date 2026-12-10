@@ -33,8 +33,8 @@ export function HeatMap({ rows, columns, values, now, role = "indigo", unit, lab
       height={base.height ?? Math.max(120, rows.length * 30 + 44)}
       isEmpty={flat.length === 0}
       legend={[
-        { label: `Düşük (${fv(min)})`, role, shape: "swatch", opacity: 0.15 },
-        { label: `Yüksek (${fv(max)})`, role, shape: "swatch" },
+        { label: `az · ${fv(min)}`, role, shape: "swatch", opacity: 0.15 },
+        { label: `çok · ${fv(max)}`, role, shape: "swatch" },
       ]}
       table={() => ({
         columns: [rowHeader, ...columns],
@@ -44,8 +44,8 @@ export function HeatMap({ rows, columns, values, now, role = "indigo", unit, lab
       {(width) => {
         const h = base.height ?? Math.max(120, rows.length * 30 + 44);
         const top = 22;
-        const x = scaleBand<string>({ domain: [...columns], range: [labelWidth, width - 4], padding: 0.08 });
-        const y = scaleBand<string>({ domain: [...rows], range: [top, h - 4], padding: 0.08 });
+        const x = scaleBand<string>({ domain: [...columns], range: [labelWidth, width - 4], padding: 0.14 });
+        const y = scaleBand<string>({ domain: [...rows], range: [top, h - 4], padding: 0.14 });
         const step = Math.max(1, Math.ceil(columns.length / Math.max(1, Math.floor((width - labelWidth) / 36))));
         return (
           <g className="ov-heat">
@@ -72,7 +72,7 @@ export function HeatMap({ rows, columns, values, now, role = "indigo", unit, lab
                       y={cy}
                       width={x.bandwidth()}
                       height={y.bandwidth()}
-                      rx={4}
+                      rx={3}
                       className={v === null ? "ov-heat__cell ov-heat__cell--na" : "ov-heat__cell"}
                       style={v === null ? undefined : { fill: `var(--c-${role})`, fillOpacity: intensity(v) }}
                     >

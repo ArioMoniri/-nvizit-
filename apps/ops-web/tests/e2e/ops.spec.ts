@@ -1,0 +1,114 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const UPSTREAM = `http://localhost:${process.env.E2E_UPSTREAM_PORT ?? 3391}`;
+// The recorded fixtures were taken at this instant (services/metrics/tests/conftest.py NOW).
+const RECORDED_AT = new Date("2026-12-09T11:20:05Z");
+
+async function upstream(control: Record<string, unknown>) {
+  const r = await fetch(`${UPSTREAM}/__control`, { method: "POST", body: JSON.stringify(control) });
+  expect(r.ok).toBe(true);
+}
+
+async function login(page: Page, to = "/") {
+  await page.goto(`/giris?geri=${encodeURIComponent(to)}`);
+  await page.getByRole("link", { name: "Güvenlik anahtarıyla giriş yap" }).click();
+  await page.waitForURL((u) => u.pathname === to);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  const result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+const SCREENS = [
+  { path: "/", title: "İzleme merkezi", headline: /Bugün 42 önvizit tamamlandı/ },
+  { path: "/kapasite", title: "Kapasite ve SLO", headline: /./ },
+  { path: "/hasta-yuku", title: "Hasta yükü ve tamamlama", headline: /./ },
+  { path: "/guvenlik", title: "Güvenlik ve triyaj", headline: /./ },
+  { path: "/medlog", title: "Yapay zekâ kayıtları", headline: /./ },
+  { path: "/icerik", title: "İçerik sürümleri", headline: /./ },
+  { path: "/ses", title: "Ses", headline: /./ },
+  { path: "/modeller", title: "Modeller", headline: /./ },
+  { path: "/erisim", title: "Erişim", headline: /./ },
+];
+
+test.beforeEach(async ({ page }) => {
+  await upstream({ variant: "ops" });
+  await page.clock.setFixedTime(new Date(RECORDED_AT.getTime() + 60_000));
+});
+
+test("headers keep the console out of indexes and frames", async ({ request }) => {
+  const r = await request.get("/giris");
+  expect(r.headers()["x-robots-tag"]).toContain("noindex");
+  expect(r.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  const robots = await request.get("/robots.txt");
+  expect(await robots.text()).toContain("Disallow: /");
+  expect((await request.get("/sitemap.xml")).status()).toBe(404);
+});
+
+test("console redirects to login without a session", async ({ page }) => {
+  await page.goto("/kapasite");
+  await expect(page).toHaveURL(/\/giris/);
+  await expect(page.getByRole("heading", { level: 1, name: "İzleme merkezi" })).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test("login without a security key is refused", async ({ page }) => {
+  await upstream({ variant: "ops", amr: ["pwd"] });
+  await page.goto("/giris");
+  await page.getByRole("link", { name: "Güvenlik anahtarıyla giriş yap" }).click();
+  await expect(page).toHaveURL(/neden=anahtar/);
+  await expect(page.getByRole("alert")).toContainText("WebAuthn");
+  const cookies = await page.context().cookies();
+  expect(cookies.find((c) => c.name === "__Host-ops_session")).toBeUndefined();
+});
+
+test("session cookie is host-only, Secure, HttpOnly, SameSite=Strict", async ({ page }) => {
+  await login(page);
+  const c = (await page.context().cookies()).find((x) => x.name === "__Host-ops_session");
+  expect(c).toBeDefined();
+  expect(c).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict", path: "/" });
+  expect(c!.domain.startsWith(".")).toBe(false);
+});
+
+for (const s of SCREENS) {
+  test(`${s.title}: anatomy and accessibility`, async ({ page }) => {
+    await login(page, s.path);
+    await expect(page.getByRole("heading", { level: 1, name: s.title })).toBeVisible();
+    const headline = page.locator("h2.ov-focal__headline");
+    await expect(headline).toHaveText(s.headline);
+    await expect(page.getByRole("radiogroup").first()).toBeVisible();
+    await expect(page.getByText(/Kaynak/).first()).toBeVisible();
+    await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
+    await expectNoAxeViolations(page);
+  });
+}
+
+test("empty upstream data stays empty", async ({ page }) => {
+  await upstream({ variant: "ops-empty" });
+  await login(page);
+  await expect(page.locator("h2.ov-focal__headline")).toHaveText("Bugün henüz tamamlanan önvizit yok.");
+  await expectNoAxeViolations(page);
+});
+
+test("range switch asks the server for the new window", async ({ page }) => {
+  await login(page, "/kapasite");
+  await page.getByRole("radio", { name: "Hafta" }).click();
+  await expect(page).toHaveURL(/aralik=hafta/);
+  await expect
+    .poll(async () => ((await (await fetch(`${UPSTREAM}/__calls`)).json()) as Array<{ path: string }>).some((c) => c.path.includes("slo?range=week")))
+    .toBe(true);
+});
+
+test("screenshots", async ({ page }) => {
+  await login(page, "/");
+  await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
+  await page.screenshot({ path: "tests/screenshots/a1-izleme-merkezi.png", fullPage: true });
+  await page.goto("/kapasite");
+  await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
+  await page.screenshot({ path: "tests/screenshots/a2-kapasite-slo.png", fullPage: true });
+  await page.goto("/modeller");
+  await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
+  await page.screenshot({ path: "tests/screenshots/a8-modeller-gpu.png", fullPage: true });
+});

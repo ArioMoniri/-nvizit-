@@ -147,4 +147,4 @@ const server = createServer(async (req, res) => {
   return send(res, 404, { error: "not_found" });
 });
 
-server.listen(PORT, "127.0.0.1", () => process.stdout.write(`ops e2e upstream on ${PORT}\n`));
+server.listen(PORT, () => process.stdout.write(`ops e2e upstream on ${PORT}\n`));

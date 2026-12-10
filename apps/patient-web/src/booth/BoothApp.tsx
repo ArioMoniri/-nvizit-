@@ -9,7 +9,6 @@ import { readConsents } from "@/lib/consents";
 import { resetBooth } from "@/lib/reset";
 import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
-import { CallBar } from "@/components/CallBar";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
 import { beatDelay, CALL_SCREENS, milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
@@ -20,6 +19,8 @@ import type { ScreenProps, Turn } from "./types";
 const loading = () => <Skeleton variant="card" label={tr.common.loading} />;
 
 // Route-level code splitting: each screen is its own chunk, loaded when the server asks for it.
+// The live-call bar ships with the first conversation screen, not with the idle P1 screen.
+const CallBar = dynamic(() => import("@/components/CallBar").then((m) => m.CallBar));
 const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading });
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
 const SCREENS: Record<Screen, ComponentType<ScreenProps>> = {

@@ -14,6 +14,8 @@ from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
 from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
 
+ACTOR_ROLE = "api"
+
 
 @dataclass(frozen=True)
 class LaneResult:
@@ -26,6 +28,14 @@ class LaneResult:
     input_ref: str
     model_id: str = "unknown"
     model_version: str = "unknown"
+    remote_run: bool = False
+
+
+def _json_or_none(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except ValueError:
+        return None
 
 
 class InferenceClient:
@@ -43,6 +53,11 @@ class InferenceClient:
         self._client = client
         self.rank_deadline_ms = rank_deadline_ms
         self.lane_timeout_ms = lane_timeout_ms
+        self.activity_interval_s = 30.0
+        self._last_activity = float("-inf")
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
 
     async def call(
         self, lane: str, path: str, body: dict[str, Any], deadline_ms: int, input_ref_obj: Any
@@ -53,13 +68,14 @@ class InferenceClient:
         started = time.perf_counter()
         outcome = "ok"
         data: dict[str, Any] | None = None
+        error_body: Any = None
         try:
             resp = await asyncio.wait_for(
                 self._client.post(
                     f"{self.base_url}{path}",
                     json=payload,
                     timeout=deadline_ms / 1000,
-                    headers={"Authorization": f"Bearer {self._token}"},
+                    headers=self._headers(),
                 ),
                 timeout=deadline_ms / 1000,
             )
@@ -67,6 +83,7 @@ class InferenceClient:
                 outcome = "deadline"
             elif resp.status_code >= 400:
                 outcome = f"http_{resp.status_code // 100}xx"
+                error_body = _json_or_none(resp)
             else:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
@@ -83,9 +100,12 @@ class InferenceClient:
         INFERENCE_CALLS.labels(lane=lane, outcome=outcome).inc()
         INFERENCE_LATENCY.labels(lane=lane).observe(latency_ms / 1000)
         rid = run_id
-        if data is not None and data.get("run_id"):
+        remote = False
+        echoed = (data or error_body or {}).get("run_id") if isinstance(data or error_body, dict) else None
+        if echoed:
             try:
-                rid = uuid.UUID(str(data["run_id"]))
+                rid = uuid.UUID(str(echoed))
+                remote = True
             except ValueError:
                 rid = run_id
         return LaneResult(
@@ -98,6 +118,7 @@ class InferenceClient:
             input_ref=input_ref,
             model_id=str((data or {}).get("model_id", "unknown")),
             model_version=str((data or {}).get("model_version", "unknown")),
+            remote_run=remote,
         )
 
     async def rank(self, session_id: uuid.UUID, eligible: list[str], context: dict[str, Any]) -> LaneResult:
@@ -106,31 +127,70 @@ class InferenceClient:
             "eligible": eligible,
             "context": context,
             "deadline_ms": self.rank_deadline_ms,
+            "ai_processing_cross_border": True,
         }
         return await self.call(
-            "ranker",
-            "/internal/rank",
-            body,
-            self.rank_deadline_ms,
-            {"eligible": eligible, "context": context},
+            "ranker", "/internal/rank", body, self.rank_deadline_ms, {"eligible": eligible, "context": context}
         )
 
-    async def plan(self, session_id: uuid.UUID, department: str, context: dict[str, Any]) -> LaneResult:
-        body = {"session_id": str(session_id), "department": department, "context": context}
+    async def plan(
+        self, session_id: uuid.UUID, department: str, catalogue: list[dict[str, Any]], planned: list[str],
+        context: dict[str, Any],
+    ) -> LaneResult:
+        body = {
+            "session_id": str(session_id),
+            "department": department,
+            "catalogue": catalogue,
+            "planned": planned,
+            "context": context,
+            "ai_processing_cross_border": True,
+        }
         return await self.call("planner", "/internal/plan", body, self.lane_timeout_ms, body)
 
     async def extract(
-        self, session_id: uuid.UUID, text: str, department: str, catalogue: list[dict[str, Any]]
+        self, session_id: uuid.UUID, text: str, department: str, catalogue: list[dict[str, Any]],
+        identifiers: list[str],
     ) -> LaneResult:
-        body = {"session_id": str(session_id), "text": text, "department": department, "catalogue": catalogue}
+        """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
+        never part of the MEDLOG input hash or any log line."""
+        body = {
+            "session_id": str(session_id),
+            "text": text,
+            "department": department,
+            "catalogue": catalogue,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+        }
         return await self.call(
-            "extraction",
-            "/internal/extract",
-            body,
-            self.lane_timeout_ms,
+            "extraction", "/internal/extract", body, self.lane_timeout_ms,
             {"text_sha256": hash_obj(text), "department": department},
         )
 
-    async def summarise(self, session_id: uuid.UUID, summary: dict[str, Any]) -> LaneResult:
-        body = {"session_id": str(session_id), "summary": summary}
-        return await self.call("summary", "/internal/summarise", body, self.lane_timeout_ms, summary)
+    async def summarise(self, session_id: uuid.UUID, facts: list[dict[str, str]], department: str | None
+                        ) -> LaneResult:
+        body = {
+            "session_id": str(session_id),
+            "facts": facts,
+            "department": department,
+            "ai_processing_cross_border": True,
+        }
+        return await self.call("summary", "/internal/summarise", body, self.lane_timeout_ms, facts)
+
+    async def report_activity(self, active_sessions: int) -> bool:
+        """Tell the GPU idle-terminate controller how many sessions are live. Best effort, throttled."""
+        now = time.monotonic()
+        if now - self._last_activity < self.activity_interval_s:
+            return False
+        self._last_activity = now
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/gpu/activity",
+                json={"active_sessions": max(0, min(active_sessions, 10000))},
+                headers=self._headers(),
+                timeout=2.0,
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane="gpu_activity", outcome="error").inc()
+            return False
+        INFERENCE_CALLS.labels(lane="gpu_activity", outcome="ok" if resp.status_code < 400 else "error").inc()
+        return resp.status_code < 400
