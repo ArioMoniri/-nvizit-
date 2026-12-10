@@ -130,14 +130,27 @@ export function Composer({
   const dictation = words(stt.finalText);
   const partial = words(stt.partial);
   const canSend = !busy && (live ? !!(text.trim() || stt.text) : !!text.trim());
+  // After speaking: the words wait for "✓ Gönder" or "✕ Sil" (and stay editable).
+  const review = !live && dictated && !!text.trim();
+  const clear = () => {
+    setText("");
+    setTyped(false);
+    setDictated(false);
+    setLate(null);
+    setBase("");
+    segments.current = [];
+    stt.reset();
+    field.current?.focus();
+  };
 
   return (
-    <div className="pw-composer glass-chrome" data-live={live || undefined}>
+    <div className="pw-composer glass-chrome" data-live={live || undefined} data-review={review || undefined}>
       {note ? (
         <p className="pw-composer__note" role="status">
           {note}
         </p>
       ) : null}
+      {review ? <p className="pw-composer__review">{c.review}</p> : null}
       <div className="pw-composer__row">
         {live ? (
           <div className="pw-composer__field pw-composer__live" role="textbox" aria-readonly="true" aria-label={c.label} aria-live="polite" aria-busy={stt.status === "connecting"}>
@@ -184,8 +197,15 @@ export function Composer({
             {stt.status === "listening" ? <span className="pw-mic__level" style={{ transform: `scale(${1 + Math.min(1, stt.level) * 0.35})` }} aria-hidden="true" /> : null}
           </button>
         ) : null}
-        <button type="button" className="pw-send" aria-label={c.send} disabled={!canSend} onClick={send}>
-          <Icon name="arrow-up" size={30} />
+        {review ? (
+          <button type="button" className="pw-clear" onClick={clear}>
+            <Icon name="close" size={24} />
+            {c.clear}
+          </button>
+        ) : null}
+        <button type="button" className={review ? "pw-send pw-send--labelled" : "pw-send"} aria-label={review ? undefined : c.send} disabled={!canSend} onClick={send}>
+          <Icon name={review ? "check" : "arrow-up"} size={30} />
+          {review ? c.send : null}
         </button>
       </div>
       {live ? (

@@ -85,5 +85,16 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     [queue, tts],
   );
 
-  return { say, speaking };
+  /** Explicit "Tekrar dinle" / "Bu ne demek?": plays now, even with the speaker off, replacing what was playing. */
+  const replay = useCallback(
+    (item: SpeechItem) => {
+      queue.clear();
+      if (!item.clip) void tts(item.text);
+      queue.enqueue(item);
+    },
+    [queue, tts],
+  );
+  const stop = useCallback(() => queue.clear(), [queue]);
+
+  return { say, replay, stop, speaking };
 }

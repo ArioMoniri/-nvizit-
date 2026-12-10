@@ -961,6 +961,7 @@ class BoothService:
         language = self.language_of(loaded)
         base = await self._summary_view(db, loaded, language)
         if language == "tr":
+            await self._clinical_annotations(db, loaded, base)
             if not base.get("readback_text_tr"):
                 base["readback_text_tr"] = await self._readback_text(db, loaded, base)
         else:
@@ -968,12 +969,15 @@ class BoothService:
             base["readback_text_tr"] = deterministic_readback(base)
             record = await self._summary_view(db, loaded, "tr")
             await self._mark_translations(db, loaded, record, language)
+            await self._clinical_annotations(db, loaded, record)
             record["readback_text_tr"] = await self._readback_text(db, loaded, record)
             base["language"] = language
             base["record_tr"] = {
                 "sections": record["sections"],
                 "readback_text_tr": record["readback_text_tr"],
                 "triage": record["triage"],
+                "negatives_tr": record["negatives_tr"],
+                "unconfirmed_tr": record["unconfirmed_tr"],
             }
         base["document_hash"] = document_hash(base)
         return base
@@ -989,6 +993,53 @@ class BoothService:
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
+
+    async def _quote(self, db: AsyncSession, evidence: list[dict[str, Any]]) -> str | None:
+        """The patient's own words behind a narrative fact (``txt_<id>#start-end``)."""
+        for ev in evidence:
+            ref, _, span = str(ev.get("ref") or "").partition("#")
+            text_id = parse_text_ref(ref)
+            start, _, end = span.partition("-")
+            if text_id is None or not (start.isdigit() and end.isdigit()):
+                continue
+            text = await self.s.vault.get(db, text_id)
+            if isinstance(text, str):
+                return text[int(start) : int(end)]
+        return None
+
+    async def _clinical_annotations(self, db: AsyncSession, loaded: Loaded, record: dict[str, Any]) -> None:
+        """Hospital-copy provenance, deterministic and inside the document hash:
+        every answered item says where it came from (``anlatımdan`` with the patient's words, or
+        ``soruya yanıt``) and that the patient confirmed it; facts still awaiting confirmation are
+        listed as unconfirmed; "Hayır" answers are listed as explicit negatives."""
+        negatives: list[str] = []
+        for section in record.get("sections") or []:
+            for item in section.get("items") or []:
+                if item.get("status") != "answered":
+                    continue
+                evidence = [e for e in item.get("evidence") or [] if isinstance(e, dict)]
+                narrative = any(e.get("kind") in ("narrative_span", "audio_segment") for e in evidence)
+                item["source_tr"] = "anlatımdan" if narrative else "soruya yanıt"
+                item["confirmed"] = True  # the engine records an answer only after confirmation
+                if narrative:
+                    item["quote"] = await self._quote(db, evidence)
+                if item.get("value_tr") == "Hayır":
+                    negatives.append(f"{item.get('label_tr')}: yok (hasta beyanı)")
+        unconfirmed = []
+        for fact in to_plain(get(loaded.state, "pending_confirmations")) or []:
+            shown = await self.render_fact(db, fact)
+            unconfirmed.append(
+                {
+                    "item_id": shown["item_id"],
+                    "label_tr": shown["label_tr"],
+                    "value_tr": shown["value_tr"],
+                    "source_tr": "anlatımdan",
+                    "confirmed": False,
+                    "note_tr": "Hasta onaylamadı",
+                }
+            )
+        record["negatives_tr"] = negatives
+        record["unconfirmed_tr"] = unconfirmed
 
     async def _mark_translations(
         self, db: AsyncSession, loaded: Loaded, record: dict[str, Any], language: str

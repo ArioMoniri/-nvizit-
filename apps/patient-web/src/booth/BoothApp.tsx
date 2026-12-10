@@ -10,6 +10,7 @@ import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type S
 import { readConsents } from "@/lib/consents";
 import { resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
+import { StaffCall } from "@/components/StaffCall";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
@@ -290,11 +291,15 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const Current = SCREENS[screen as keyof typeof SCREENS];
   if (screen === "red") return <Current {...props} />;
 
-  const right =
-    screen === "consent" ? (
-      // Shown, not changeable: the language was chosen by staff when the session started.
-      <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
-    ) : undefined;
+  const right = (
+    <>
+      {screen === "consent" ? (
+        // Shown, not changeable: the language was chosen by staff when the session started.
+        <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
+      ) : null}
+      <StaffCall />
+    </>
+  );
 
   return (
     <Shell right={right} textToggle>

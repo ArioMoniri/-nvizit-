@@ -5,7 +5,13 @@ import { useI18n } from "@/i18n/context";
 import { sectionFill, SECTIONS, type Section } from "@/lib/journey";
 import type { SessionState } from "@/lib/schemas";
 
-/** Anlatım · Sorular · Özet as three thin bars; never goes backwards when the estimate grows. */
+/** Questions left at which the header says "Birkaç soru kaldı". */
+export const FEW_LEFT = 3;
+
+/**
+ * Anlatım · Sorular · Özet as three thin bars (never backwards when the estimate grows), with a count
+ * inside the questions section ("Sorular 3/8") and "Birkaç soru kaldı" near the end. Never a percent.
+ */
 export function ChatProgress({ state }: { state: SessionState }) {
   const { t } = useI18n();
   const now = sectionFill(state.screen, state.progress.fraction);
@@ -13,32 +19,50 @@ export function ChatProgress({ state }: { state: SessionState }) {
   if (SECTIONS.some((s) => now[s] > peak[s])) {
     setPeak(Object.fromEntries(SECTIONS.map((s) => [s, Math.max(now[s], peak[s])])) as Record<Section, number>);
   }
+  const { answered, estimated_total: total } = state.progress;
+  const asking = state.screen === "question" && total > 0;
+  const shown = Math.min(answered + 1, total);
+  const few = asking && total - answered <= FEW_LEFT;
   return (
-    <ol className="pw-legend pw-legend--header" aria-label={t.chat.progress}>
-      {SECTIONS.map((s) => {
-        const f = Math.min(1, Math.max(0, peak[s]));
-        const state = f >= 1 ? "done" : f > 0 ? "now" : undefined;
-        return (
-          <li key={s} className={state ? `is-${state}` : undefined} data-section={s} aria-current={state === "now" ? "step" : undefined}>
-            {t.chat.sections[s]}
-            <span className="pw-legend__bar" aria-hidden="true">
-              <span className="pw-legend__fill" style={{ transform: `scaleX(${f})` }} />
-            </span>
-            {state ? <span className="pw-sr-only"> ({state === "done" ? t.chat.sectionDone : t.chat.sectionNow})</span> : null}
-          </li>
-        );
-      })}
-    </ol>
+    <div className="pw-progress">
+      <ol className="pw-legend pw-legend--header" aria-label={t.chat.progress}>
+        {SECTIONS.map((s) => {
+          const f = Math.min(1, Math.max(0, peak[s]));
+          const st = f >= 1 ? "done" : f > 0 ? "now" : undefined;
+          return (
+            <li key={s} className={st ? `is-${st}` : undefined} data-section={s} aria-current={st === "now" ? "step" : undefined}>
+              <span className="pw-legend__name">
+                {t.chat.sections[s]}
+                {s === "questions" && asking ? <span className="pw-legend__count"> · {t.chat.count(shown, total)}</span> : null}
+              </span>
+              <span className="pw-legend__bar" aria-hidden="true">
+                <span className="pw-legend__fill" style={{ transform: `scaleX(${f})` }} />
+              </span>
+              {st ? <span className="pw-sr-only"> ({st === "done" ? t.chat.sectionDone : t.chat.sectionNow})</span> : null}
+            </li>
+          );
+        })}
+      </ol>
+      {few ? <p className="pw-progress__few">{t.chat.fewLeft}</p> : null}
+    </div>
   );
 }
 
-/** The assistant's voice on/off; a toggle button like "Yazıyı büyüt". */
-export function SpeakerToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+/** The assistant's voice on/off; while it speaks, a "Sesi durdur" button stops just this bubble. */
+export function SpeakerToggle({ on, onChange, speaking, onStop }: { on: boolean; onChange: (on: boolean) => void; speaking: boolean; onStop: () => void }) {
   const { t } = useI18n();
   return (
-    <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={on} onClick={() => onChange(!on)}>
-      <Icon name={on ? "speaker" : "speaker-off"} size={24} />
-      {t.chat.speaker}
-    </button>
+    <>
+      {speaking ? (
+        <button type="button" className="pw-textsize glass-pill glass-interactive" onClick={onStop}>
+          <Icon name="stop" size={24} />
+          {t.chat.stopSpeaking}
+        </button>
+      ) : null}
+      <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={on} onClick={() => onChange(!on)}>
+        <Icon name={on ? "speaker" : "speaker-off"} size={24} />
+        {t.chat.speaker}
+      </button>
+    </>
   );
 }

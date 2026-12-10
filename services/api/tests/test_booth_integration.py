@@ -196,4 +196,4 @@ def test_upstream_url():
     sid = uuid.UUID(int=1)
     assert upstream_url("https://inf:8000/", sid) == f"wss://inf:8000/internal/stt/{sid}?language=tr"
     assert upstream_url("http://inf", sid, "ar") == f"ws://inf/internal/stt/{sid}?language=ar"
-    assert upstream_url("http://inf", sid) == f"ws://inf/internal/stt/{sid}"
+    assert upstream_url("http://inf", sid) == f"ws://inf/internal/stt/{sid}?language=tr"

@@ -25,14 +25,23 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; clip?: string | null; question?: boolean }
-  | { id: number; from: "patient"; text: string; via: Via; noted?: string | null };
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; clip?: string | null; question?: boolean }
+  | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
+
+/** A finished exchange, collapsed: what was asked, what was written down, and whether to fix it in the summary. */
+export interface FactCard {
+  label: string;
+  value: string;
+  fix?: boolean;
+}
 
 /** An answer read back to the patient; only a confirmed one is submitted. */
 export interface Pending {
   value: unknown;
   label: string;
   mode: Mode;
+  /** The patient's own words behind it ("Sizin sözleriniz: …"); none for a tapped chip. */
+  quote?: string;
 }
 
 export interface Candidate {
@@ -77,11 +86,12 @@ export const initialChat: ChatState = { msgs: [], queue: [], ask: null, waiting:
 export type ChatEvent =
   | { type: "server"; state: SessionState; copy: Copy }
   | { type: "reveal" }
-  | { type: "patient"; text: string; via: Via }
+  | { type: "patient"; text: string; via: Via; reply?: boolean }
   | { type: "say"; text: string }
   | { type: "wait" }
   | { type: "settled" }
-  | { type: "noted"; label: string | null }
+  | { type: "noted"; label: string | null; question?: string }
+  | { type: "fixLater"; id: number; copy: Copy }
   | { type: "deptChoose"; copy: Copy }
   | { type: "deptPick"; copy: Copy }
   | { type: "confirm"; q: Question; answer: Pending; copy: Copy; choice: boolean }
@@ -179,7 +189,7 @@ function onServer(st: ChatState, state: SessionState, copy: Copy): ChatState {
     case "department":
       return askDepartment(s, state, copy);
     case "narrative":
-      return { ...say(s, p.narrative_prompt), ask: { kind: "narrative" } };
+      return { ...say(s, t.chat.notEmergency, { text: p.narrative_prompt, sub: t.chat.narrativeExamples }), ask: { kind: "narrative" } };
     case "confirm": {
       if (prev === "narrative") s = say(s, p.ack_short_1);
       const list = factsToConfirm(state.pending_confirmations);
@@ -197,7 +207,7 @@ function onServer(st: ChatState, state: SessionState, copy: Copy): ChatState {
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
       }
-      s = say(s, { text: q.text_tr, sub: q.help_tr, clip: q.clip_url, question: true });
+      s = say(s, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true });
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
     default:
@@ -229,7 +239,8 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "patient": {
       const s = flush(st);
-      return { ...s, next: s.next + 1, msgs: [...s.msgs, { id: s.next, from: "patient", text: e.text, via: e.via }] };
+      const m: Msg = { id: s.next, from: "patient", text: e.text, via: e.via, ...(e.reply ? { reply: true } : {}) };
+      return { ...s, next: s.next + 1, msgs: [...s.msgs, m] };
     }
     case "say":
       return say(st, e.text);
@@ -239,13 +250,18 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // A request failed: the turn comes back as it was (the error toast says what happened).
       return { ...st, waiting: false, ask: st.ask ?? st.held, held: null };
     case "noted": {
+      // The answer itself, not the "Evet, doğru" that confirmed it.
       let i = st.msgs.length - 1;
-      while (i >= 0 && st.msgs[i]?.from !== "patient") i -= 1;
+      while (i >= 0 && !(st.msgs[i]?.from === "patient" && !(st.msgs[i] as { reply?: boolean }).reply)) i -= 1;
       const m = st.msgs[i];
       if (!m || m.from !== "patient") return st;
       const msgs = [...st.msgs];
-      msgs[i] = { ...m, noted: e.label ?? "" };
+      msgs[i] = { ...m, noted: e.label ?? "", card: e.question && e.label ? { label: e.question, value: e.label } : m.card };
       return { ...st, msgs };
+    }
+    case "fixLater": {
+      const msgs = st.msgs.map((m) => (m.id === e.id && m.from === "patient" && m.card ? { ...m, card: { ...m.card, fix: true } } : m));
+      return say({ ...st, msgs }, e.copy.t.chat.fixLater);
     }
     case "deptChoose":
       return { ...say(st, e.copy.t.chat.deptChoose), ask: { kind: "department", choosing: true } };

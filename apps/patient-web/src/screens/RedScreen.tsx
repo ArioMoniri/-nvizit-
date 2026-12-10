@@ -1,5 +1,6 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { AlarmTakeover, Button } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { tr } from "@/i18n/tr";
@@ -17,11 +18,30 @@ export default function RedScreen({ state }: ScreenProps) {
   const red = state.red;
   const text = red ? redTexts(red, lang) : null;
   const { play } = useClip();
-  const url = red?.clip_url ?? null;
+  const stored = red?.clip_url ?? null;
+  const said = text ? text.patient : t.red.body;
+  // Always spoken: the stored clip, else the script through dynamic TTS in the session language.
+  const [spoken, setSpoken] = useState<string | null>(null);
+  const url = stored ?? spoken;
 
   useEffect(() => {
-    if (url) play(url);
-  }, [url, play]);
+    if (stored) {
+      play(stored);
+      return;
+    }
+    let live = true;
+    api.tts(said, lang).then(
+      (r) => {
+        if (!live || !r.clip_url) return;
+        setSpoken(r.clip_url);
+        play(r.clip_url);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [stored, said, lang, play]);
 
   return (
     <main className="pw-red">
@@ -29,7 +49,7 @@ export default function RedScreen({ state }: ScreenProps) {
         title={t.red.title}
         message={
           <>
-            <p className="pw-red__script">{text ? text.patient : t.red.body}</p>
+            <p className="pw-red__script">{said}</p>
             {lang !== "tr" ? (
               <div className="pw-red__staff" lang="tr" dir="ltr">
                 <p className="pw-red__staff-label">{tr.staff.redCopy}</p>
