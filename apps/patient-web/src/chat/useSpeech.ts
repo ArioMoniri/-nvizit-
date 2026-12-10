@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
+import { applySpeechRate } from "@/lib/speechRate";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -52,6 +53,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
           a.onended = done;
           a.onerror = done;
           a.src = url;
+          applySpeechRate(a);
           try {
             const playing = a.play() as Promise<void> | undefined;
             if (playing && typeof playing.then === "function") playing.catch(done);
