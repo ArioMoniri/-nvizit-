@@ -46,6 +46,8 @@ export function AccessScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Hesaplar",
+                icon: "platform",
                 sentence: accessSentence(d, actions, now),
                 kpis: [
                   { label: "Etkin hesap", value: fmtNumber(accounts.filter((a) => !a.disabled).length), context: "tüm alanlar" },

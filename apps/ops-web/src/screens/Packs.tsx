@@ -65,6 +65,8 @@ export function PacksScreen() {
           : packs.status === "ready"
             ? {
                 state: "ready",
+                label: "İçerik sürümleri",
+                icon: "archive",
                 sentence: packsSentence(list),
                 kpis: [
                   { label: "Etkin", value: fmtNumber(active.length), context: "paket" },

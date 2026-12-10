@@ -1,6 +1,6 @@
 "use client";
 import { EmptyState, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
-import { Histogram } from "@onvizit/ui/charts";
+import { Histogram } from "@onvizit/ui/charts/Histogram";
 import { fmtDateTime, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
@@ -36,6 +36,8 @@ export function VoiceScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Ses hattı",
+                icon: "mic",
                 sentence: voiceSentence(d),
                 kpis: [
                   { label: "Şimdi", value: d.clips.coverage === null ? "—" : fmtPercent(d.clips.coverage, { digits: 1 }), context: "hazır klip kapsamı" },

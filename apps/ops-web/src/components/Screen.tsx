@@ -1,5 +1,6 @@
 "use client";
 import { Button, FocalCard, PageHeader, SegmentedControl, Skeleton, SourceFooter, type FocalKpi } from "@onvizit/ui";
+import { fmtTime } from "@onvizit/ui/format";
 import { useContext, type ReactNode } from "react";
 import { SOURCE_LABEL } from "@/lib/labels";
 import { RANGE_OPTIONS } from "@/lib/range";
@@ -11,6 +12,10 @@ import { SentenceText } from "./Sentence";
 
 export type FocalSpec = {
   state: "loading" | "error" | "ready";
+  /** Small coloured card label (icon + words), as in the ops reference anatomy. */
+  label?: string;
+  icon?: "check" | "clock" | "alert" | "info" | "archive" | "platform" | "bell" | "mic" | "spark" | "hospital";
+  tone?: "accent" | "green" | "orange" | "red" | "neutral";
   sentence?: Sentence;
   kpis?: FocalKpi[];
   chart?: ReactNode;
@@ -56,7 +61,15 @@ export function Screen({ title, meta, range, primary, focal, side, feedTopic, so
         <div className="ops-grid__main">
           <section aria-label="Özet" className="ops-focal" aria-busy={focal.state === "loading"}>
             {focal.state === "ready" && focal.sentence ? (
-              <FocalCard headline={<SentenceText sentence={focal.sentence} />} kpis={focal.kpis} chart={focal.chart} />
+              <FocalCard
+                label={focal.label}
+                icon={focal.icon}
+                tone={focal.tone ?? "accent"}
+                meta={source ? fmtTime(source.updated_at) : undefined}
+                headline={<SentenceText sentence={focal.sentence} />}
+                kpis={focal.kpis}
+                chart={focal.chart}
+              />
             ) : focal.state === "error" ? (
               focal.error
             ) : (

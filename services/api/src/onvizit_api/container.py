@@ -13,6 +13,7 @@ from onvizit_api.auth import TokenValidator
 from onvizit_api.config import Settings
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
+from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
 from onvizit_api.vault import PiiVault
@@ -32,3 +33,4 @@ class Services:
     validator: TokenValidator
     http: httpx.AsyncClient
     stt_connect: Callable[[str, dict[str, str]], Any]
+    credentials: KeycloakCredentialResolver

@@ -1,6 +1,11 @@
 "use client";
 import { CompareTable, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
-import { AnomalyBand, ForecastBand, HeatMap, Histogram, Sparkline, StackedArea } from "@onvizit/ui/charts";
+import { AnomalyBand } from "@onvizit/ui/charts/AnomalyBand";
+import { ForecastBand } from "@onvizit/ui/charts/ForecastBand";
+import { HeatMap } from "@onvizit/ui/charts/HeatMap";
+import { Histogram } from "@onvizit/ui/charts/Histogram";
+import { Sparkline } from "@onvizit/ui/charts/Sparkline";
+import { StackedArea } from "@onvizit/ui/charts/StackedArea";
 import { fmtNumber, fmtTime } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
@@ -41,6 +46,8 @@ export function OverviewScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Tamamlanan önvizit",
+                icon: "check",
                 sentence: overviewSentence(d),
                 kpis: [
                   { label: "Şimdi", value: d.completed.now === null ? "—" : fmtNumber(d.completed.now), context: "tamamlanan önvizit" },
@@ -67,23 +74,34 @@ export function OverviewScreen() {
       </DataCard>
           <KpiCard
             label="Etkin oturum"
+            icon="platform"
+            meta="Şimdi"
             value={d?.active_sessions == null ? "—" : fmtNumber(d.active_sessions)}
+            unit={d?.active_sessions == null ? undefined : "oturum"}
             context="şu anda açık"
+            trendVariant="bars"
             trend={d ? d.intakes.flatMap((p) => (p.value === null ? [] : [p.value])) : undefined}
             trendLabel="Saatlik tamamlanan önvizit eğilimi"
             href="/hasta-yuku"
           />
           <KpiCard
             label="Monitörler"
-            value={monitors.status === "ready" ? `${alarming} alarm` : "—"}
+            icon="bell"
+            tone={alarming ? "red" : warning ? "orange" : "green"}
+            value={monitors.status === "ready" ? fmtNumber(alarming) : "—"}
+            unit={monitors.status === "ready" ? "alarm" : undefined}
             context={monitors.status === "ready" ? `${warning} uyarı · ${mons.length} kural` : "yükleniyor"}
             status={alarming ? <StatusBadge status="alarm" label="Alarm" size="sm" /> : undefined}
             href="#monitorler"
           />
           <KpiCard
             label="Tur gecikmesi p95"
-            value={lastHeat ? `${fmtNumber(lastHeat.p95_ms)} ms` : "—"}
-            context="son saat"
+            icon="clock"
+            meta="Son saat"
+            value={lastHeat ? fmtNumber(lastHeat.p95_ms) : "—"}
+            unit={lastHeat ? "ms" : undefined}
+            context="yanıt gönderme"
+            trendVariant="bars"
             trend={d?.turn_latency_heatmap.map((c) => c.p95_ms)}
             trendLabel="Tur gecikmesi p95 eğilimi"
             trendRole="teal"

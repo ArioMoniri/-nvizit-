@@ -37,7 +37,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
         İçeriğe geç
       </a>
       <header className="ops-nav">
-        <GlassNav label="İzleme merkezi bölümleri" tabs={TABS} activeTab={activeTab(pathname)} avatar={{ initials: initials(name), name }} />
+        <GlassNav brand={{ icon: "platform", label: "İzleme merkezi ana sayfa", href: "/" }} label="İzleme merkezi bölümleri" tabs={TABS} activeTab={activeTab(pathname)} avatar={{ initials: initials(name), name }} />
         <form method="post" action="/bff/auth/logout" className="ops-logout">
           <span className="ops-logout__who">
             {name} · {roles}

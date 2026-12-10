@@ -7,6 +7,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import timedelta
 
 from fastapi import Request, Response, WebSocket
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from onvizit_api.auth import Principal, bearer_token, forbidden, unauthorized
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.container import Services
+from onvizit_api.keycloak_admin import CredentialLookupError
 from onvizit_api.metrics import BOOTH_COOKIES_EXPIRED
 from onvizit_api.models import BoothCookie
 
@@ -49,6 +51,30 @@ async def staff_principal(request: Request, *roles: str) -> Principal:
     """Booth staff: ``X-Staff-Authorization`` (sent by the booth BFF) or, failing that, ``Authorization``."""
     header = STAFF_HEADER if request.headers.get(STAFF_HEADER) else "authorization"
     return await principal(request, "booth", *roles, header=header)
+
+
+async def strong_ops_principal(request: Request, *roles: str) -> Principal:
+    """Ops user authenticated with a hardware key (acr=webauthn, "hwk" in amr), with the WebAuthn
+    credential id resolved server-side, for four-eyes requests and approvals."""
+    p = await principal(request, "ops", *roles)
+    settings = services(request).settings
+    if p.acr != settings.ops_required_acr or settings.ops_required_amr not in p.amr:
+        raise SafeError("authenticator_required", "Güçlü kimlik doğrulaması gerekiyor.", status_code=403)
+    if p.credential_id:
+        return p
+    resolver = services(request).credentials
+    if not resolver.configured:
+        raise SafeError("authenticator_unresolved", "Doğrulayıcı belirlenemedi.", status_code=403)
+    sid = p.claims.get("sid") or p.claims.get("session_state")
+    try:
+        found = await resolver.resolve(p.sub, str(sid) if sid else None)
+    except CredentialLookupError as exc:
+        raise SafeError(
+            "auth_unavailable", "Kimlik doğrulama şu an yapılamıyor.", status_code=503, retryable=True
+        ) from exc
+    if found is None:
+        raise SafeError("authenticator_unresolved", "Doğrulayıcı belirlenemedi.", status_code=403)
+    return replace(p, credential_id=found.credential_id)
 
 
 def require_internal(request: Request) -> None:

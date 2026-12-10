@@ -45,7 +45,13 @@ class Settings(BaseSettings):
     oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
     oidc_ops_issuer: str = "http://keycloak:8080/realms/ops"
     oidc_audience: str | None = None
-    oidc_credential_claim: str = "cred_id"
+    # Custom token claim carrying the WebAuthn credential id; empty (stock Keycloak) means resolve it
+    # server-side through the Keycloak admin API with the service-account client below.
+    oidc_credential_claim: str = ""
+    keycloak_admin_client_id: str = ""
+    keycloak_admin_client_secret: str = ""
+    ops_required_acr: str = "webauthn"
+    ops_required_amr: str = "hwk"
     jwks_ttl_s: int = 300
 
     cookie_secure: bool = True

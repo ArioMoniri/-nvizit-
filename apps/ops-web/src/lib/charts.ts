@@ -1,4 +1,7 @@
-import type { AnomalyPoint, ForecastActual, ForecastPoint, HistogramBin, StackDatum } from "@onvizit/ui/charts";
+import type { AnomalyPoint } from "@onvizit/ui/charts/AnomalyBand";
+import type { ForecastActual, ForecastPoint } from "@onvizit/ui/charts/ForecastBand";
+import type { HistogramBin } from "@onvizit/ui/charts/Histogram";
+import type { StackDatum } from "@onvizit/ui/charts/StackedArea";
 import type { BandPoint, ForecastPt, Hist, Overview, Point } from "./types";
 
 /** Points that have both an observation and an expected band; others cannot be drawn honestly. */

@@ -1,6 +1,7 @@
 "use client";
 import { InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
-import { ForecastBand, Sparkline } from "@onvizit/ui/charts";
+import { ForecastBand } from "@onvizit/ui/charts/ForecastBand";
+import { Sparkline } from "@onvizit/ui/charts/Sparkline";
 import { fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
@@ -35,6 +36,8 @@ export function CapacityScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Zamanında önvizit",
+                icon: "clock",
                 sentence: sloSentence(d),
                 kpis: [
                   { label: "Şimdi", value: pct(current), context: "son 1 saat" },
@@ -60,14 +63,18 @@ export function CapacityScreen() {
         <>
           <KpiCard
             label="Kalan hata bütçesi"
+            icon="alert"
+            tone={f?.state === "alarm" ? "red" : f?.state === "warning" ? "orange" : "green"}
+            meta="28 gün"
             value={pct(f?.error_budget_left ?? null, 0)}
             context="28 gün"
             status={f ? <StatusBadge status={MONITOR_BADGE[f.state].status} label={MONITOR_BADGE[f.state].label} size="sm" /> : undefined}
             href="#slo-tablosu"
           />
-          <KpiCard label="Yanma hızı" value={num(f?.burn_rate_1h ?? null)} context={`1 sa · 6 sa: ${num(f?.burn_rate_6h ?? null)}`} href="#slo-tablosu" />
+          <KpiCard label="Yanma hızı" icon="spark" meta="1 saat" value={num(f?.burn_rate_1h ?? null)} unit="×" context={`6 saatte ${num(f?.burn_rate_6h ?? null)}×`} href="#slo-tablosu" />
           <KpiCard
             label="Ses tanıma RTF p95"
+            icon="mic"
             value={num(d?.stt_rtf.p95 ?? null, 2)}
             context={d ? `hedef ≤ ${fmtNumber(d.stt_rtf.target_max, { digits: 1 })}` : undefined}
             trend={d ? values(d.stt_rtf.series) : undefined}
@@ -77,6 +84,7 @@ export function CapacityScreen() {
           />
           <KpiCard
             label="Sıralayıcı geri dönüş"
+            icon="retry"
             value={pct(d?.ranker_fallback.rate ?? null)}
             context="statik sıraya dönülen kararlar"
             trend={d ? values(d.ranker_fallback.series) : undefined}

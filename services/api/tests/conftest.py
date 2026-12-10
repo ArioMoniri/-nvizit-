@@ -169,10 +169,11 @@ def staff_headers(issuer: IssuerDouble) -> dict[str, str]:
 def ops_headers(
     issuer: IssuerDouble, sub: str, roles: list[str], cred: str | None = "cred-a"
 ) -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {issuer.token('ops', sub, roles, cred_id=cred)}",
-        "X-Internal-Token": INTERNAL_TOKEN,
-    }
+    """Ops user after a WebAuthn login. Stock Keycloak tokens carry no credential id: the API resolves
+    ``cred`` from the (recorded) Keycloak admin API by the token's sid."""
+    sid = issuer.login(sub, cred)
+    token = issuer.token("ops", sub, roles, acr="webauthn", amr=["pwd", "hwk"], sid=sid)
+    return {"Authorization": f"Bearer {token}", "X-Internal-Token": INTERNAL_TOKEN}
 
 
 INTERNAL = {"X-Internal-Token": INTERNAL_TOKEN}

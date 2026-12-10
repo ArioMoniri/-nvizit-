@@ -63,6 +63,8 @@ export function MedlogScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Yapay zekâ çağrıları",
+                icon: "spark",
                 sentence: medlogSentence(d),
                 kpis: [
                   { label: "Şimdi", value: calls === null ? "—" : fmtNumber(calls), context: "model çağrısı" },

@@ -1,6 +1,6 @@
 "use client";
 import { InlineError, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
-import { Timeline } from "@onvizit/ui/charts";
+import { Timeline } from "@onvizit/ui/charts/Timeline";
 import { fmtDateTime, fmtDuration, fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
@@ -45,6 +45,8 @@ export function SafetyScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Triyaj güvenliği",
+                icon: "alert",
                 sentence: safetySentence(d),
                 kpis: [
                   { label: "Şimdi", value: fmtNumber(d.red_events_today.length), context: "bugün KIRMIZI olay" },

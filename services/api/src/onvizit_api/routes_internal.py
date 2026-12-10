@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from onvizit_obs import SafeError
 
 from onvizit_api import audit, medlog, ops_service
-from onvizit_api.deps import principal, require_internal, services, tx
+from onvizit_api.deps import require_internal, services, strong_ops_principal, tx
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.schemas import MedlogBody, ModelPut, PackPromoteBody
 
@@ -149,7 +149,7 @@ async def ops_put_model(
     lane: Literal["ranker", "planner", "extraction", "summary", "stt"], body: ModelPut, request: Request
 ) -> dict[str, Any]:
     require_internal(request)
-    who = await principal(request, "ops", *OPS_ADMIN)
+    who = await strong_ops_principal(request, *OPS_ADMIN)
     async with tx(request) as db:
         return await ops_service.request_action(
             db, who, "model.put", lane, body.model_dump(), services(request).settings.four_eyes_minutes
@@ -166,7 +166,7 @@ async def ops_packs(request: Request) -> dict[str, Any]:
 @router.post("/ops/packs/{department}/promote", status_code=202)
 async def ops_promote_pack(department: str, body: PackPromoteBody, request: Request) -> dict[str, Any]:
     require_internal(request)
-    who = await principal(request, "ops", *OPS_ADMIN)
+    who = await strong_ops_principal(request, *OPS_ADMIN)
     async with tx(request) as db:
         return await ops_service.request_action(
             db,
@@ -181,7 +181,7 @@ async def ops_promote_pack(department: str, body: PackPromoteBody, request: Requ
 @router.post("/ops/exports/{session_id}/request", status_code=202)
 async def ops_request_export(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
     require_internal(request)
-    who = await principal(request, "ops", *OPS_ADMIN)
+    who = await strong_ops_principal(request, *OPS_ADMIN)
     async with tx(request) as db:
         return await ops_service.request_action(
             db, who, "export.fhir", str(session_id), {}, services(request).settings.four_eyes_minutes
@@ -198,7 +198,7 @@ async def ops_pending(request: Request) -> dict[str, Any]:
 @router.post("/ops/actions/{action_id}/approve")
 async def ops_approve(action_id: uuid.UUID, request: Request) -> dict[str, Any]:
     require_internal(request)
-    who = await principal(request, "ops", *OPS_ADMIN)
+    who = await strong_ops_principal(request, *OPS_ADMIN)
     async with tx(request) as db:
         result = await ops_service.approve_action(
             db, action_id, who, services(request).settings.export_grant_minutes

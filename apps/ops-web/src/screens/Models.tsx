@@ -31,6 +31,8 @@ export function ModelsScreen() {
           : models.status === "ready"
             ? {
                 state: "ready",
+                label: "Model hatları",
+                icon: "spark",
                 sentence: modelsSentence(lanes, g),
                 kpis: [
                   { label: "Açık hat", value: `${lanes.filter((l) => l.enabled).length}/${lanes.length}`, context: "model kaydı" },

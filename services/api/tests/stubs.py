@@ -8,6 +8,7 @@ import json
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -16,6 +17,11 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 ISSUER_BASE = "https://kc.test/realms"
+KC_FIXTURES = Path(__file__).parent / "fixtures" / "keycloak"
+
+
+def _recorded(name: str) -> Any:
+    return json.loads((KC_FIXTURES / name).read_text(encoding="utf-8"))
 
 
 class IssuerDouble:
@@ -24,6 +30,57 @@ class IssuerDouble:
         self.kid = "kid-1"
         self.jwks_hits = 0
         self.available = True
+        # Keycloak admin API state, served from recorded responses (tests/fixtures/keycloak).
+        self.webauthn: dict[str, list[str]] = {}
+        self.logins: list[tuple[str, str, str]] = []  # (sub, sid, credential id), oldest first
+        self.admin_available = True
+        self.admin_calls: list[str] = []
+        self.admin_token_requests = 0
+
+    def login(self, sub: str, credential_id: str | None) -> str:
+        """Register a WebAuthn login; returns the Keycloak session id to put in the token's sid."""
+        sid = str(uuid.uuid4())
+        if credential_id:
+            self.logins.append((sub, sid, credential_id))
+            self.webauthn.setdefault(sub, [])
+            if credential_id not in self.webauthn[sub]:
+                self.webauthn[sub].append(credential_id)
+        return sid
+
+    def admin(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/protocol/openid-connect/token"):
+            form = dict(x.split("=", 1) for x in request.content.decode().split("&"))
+            if form.get("grant_type") != "client_credentials" or form.get("client_secret") != "kc-secret":
+                return httpx.Response(401, json={"error": "unauthorized_client"})
+            self.admin_token_requests += 1
+            return httpx.Response(200, json=_recorded("token.json"))
+        if not self.admin_available:
+            return httpx.Response(503)
+        if request.headers.get("authorization") != "Bearer " + _recorded("token.json")["access_token"]:
+            return httpx.Response(401)
+        self.admin_calls.append(path.rsplit("/", 1)[-1])
+        if path.endswith("/events"):
+            sub = request.url.params.get("user")
+            template = _recorded("events.json")[0]
+            events = []
+            for user, sid, cred in reversed(self.logins):
+                if user == sub:
+                    event = json.loads(json.dumps(template))
+                    event.update({"userId": user, "sessionId": sid})
+                    event["details"].update({"code_id": sid, "public_key_credential_id": cred})
+                    events.append(event)
+            return httpx.Response(200, json=events)
+        if path.endswith("/credentials"):
+            sub = path.split("/users/")[1].split("/")[0]
+            password, key = _recorded("credentials.json")
+            out = [password]
+            for cred in self.webauthn.get(sub, []):
+                item = json.loads(json.dumps(key))
+                item["credentialData"] = key["credentialData"].replace("RECORDED_CREDENTIAL_ID", cred)
+                out.append(item)
+            return httpx.Response(200, json=out)
+        return httpx.Response(404)
 
     def jwks(self) -> dict[str, Any]:
         jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key()))
@@ -38,6 +95,8 @@ class IssuerDouble:
         *,
         cred_id: str | None = None,
         amr: list[str] | None = None,
+        acr: str | None = None,
+        sid: str | None = None,
         exp_in: int = 300,
         issuer: str | None = None,
         kid: str | None = None,
@@ -50,11 +109,13 @@ class IssuerDouble:
             "exp": now + exp_in,
             "realm_access": {"roles": roles},
             "amr": amr or ["pwd", "otp"],
-            "acr": "2",
+            "acr": acr or "2",
             "jti": str(uuid.uuid4()),
         }
         if cred_id:
             claims["cred_id"] = cred_id
+        if sid:
+            claims["sid"] = sid
         return jwt.encode(claims, self.key, algorithm="RS256", headers={"kid": kid or self.kid})
 
 
@@ -148,9 +209,13 @@ class InferenceDouble:
 def network(issuer: IssuerDouble, inference: InferenceDouble) -> httpx.AsyncClient:
     async def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        if request.url.host == "kc.test" and request.url.path.startswith("/admin/realms/"):
+            return issuer.admin(request)
         if url.startswith(ISSUER_BASE):
             if not issuer.available:
                 return httpx.Response(503)
+            if url.endswith("/protocol/openid-connect/token"):
+                return issuer.admin(request)
             realm = request.url.path.split("/")[2]
             if url.endswith("/.well-known/openid-configuration"):
                 return httpx.Response(

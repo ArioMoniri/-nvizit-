@@ -1,6 +1,7 @@
 "use client";
 import { CompareTable, InlineError, KpiCard } from "@onvizit/ui";
-import { Funnel as FunnelChart, Sparkline } from "@onvizit/ui/charts";
+import { Funnel as FunnelChart } from "@onvizit/ui/charts/Funnel";
+import { Sparkline } from "@onvizit/ui/charts/Sparkline";
 import { fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
@@ -47,6 +48,8 @@ export function LoadScreen() {
           : d
             ? {
                 state: "ready",
+                label: "Tamamlama",
+                icon: "hospital",
                 sentence: loadSentence(d),
                 kpis: [
                   { label: "Şimdi", value: dur(overallMedian(d.completion)), context: "ortanca süre (ağırlıklı)" },

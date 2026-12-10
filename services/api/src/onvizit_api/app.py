@@ -20,6 +20,7 @@ from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
+from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_export import router as export_router
 from onvizit_api.routes_internal import router as internal_router
@@ -111,6 +112,12 @@ def create_app(
         ),
         http=http,
         stt_connect=stt_connect or connect_upstream,
+        credentials=KeycloakCredentialResolver(
+            settings.oidc_ops_issuer,
+            settings.keycloak_admin_client_id,
+            settings.keycloak_admin_client_secret,
+            http,
+        ),
     )
 
     @asynccontextmanager
