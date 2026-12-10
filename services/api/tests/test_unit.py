@@ -393,3 +393,56 @@ def test_iso_format():
     from datetime import UTC, datetime
 
     assert iso(datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)) == "2026-01-02T03:04:05Z"
+
+
+# ---------------------------------------------------------------- Keycloak admin credential lookup
+
+
+async def test_keycloak_resolver_edges():
+    from onvizit_api.keycloak_admin import CredentialLookupError, KeycloakCredentialResolver, split_issuer
+
+    assert split_issuer("https://kc/realms/ops/") == ("https://kc", "ops")
+    with pytest.raises(ValueError):
+        split_issuer("https://kc/ops")
+    issuer = IssuerDouble()
+    async with network(issuer, InferenceDouble()) as http:
+        r = KeycloakCredentialResolver(f"{ISSUER_BASE}/ops", "", "", http)
+        assert not r.configured
+        r = KeycloakCredentialResolver(f"{ISSUER_BASE}/ops", "c", "wrong", http)
+        with pytest.raises(CredentialLookupError):
+            await r.resolve("u", None)
+        r = KeycloakCredentialResolver(f"{ISSUER_BASE}/ops", "c", "kc-secret", http)
+        assert await r.resolve("u", None) is None
+        issuer.webauthn["u"] = ["k1"]
+        found = await r.resolve("u", None)
+        assert found is not None and (found.credential_id, found.source) == ("k1", "only_credential")
+        sid = issuer.login("u", "k2")
+        found = await r.resolve("u", sid)
+        assert found is not None and (found.credential_id, found.source) == ("k2", "login_event")
+        r._token = "stale"  # expired admin token: one retry with a fresh token
+        assert (await r.resolve("u", sid)).credential_id == "k2"
+
+    calls = {"n": 0}
+
+    async def odd(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 300})
+        if request.url.path.endswith("/credentials"):
+            return httpx.Response(
+                200, json=[{"type": "webauthn", "credentialData": "{not json"}, {"type": "webauthn"}]
+            )
+        return httpx.Response(401)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(odd)) as http:
+        r = KeycloakCredentialResolver("https://kc/realms/ops", "c", "s", http)
+        assert await r.resolve("u", None) is None
+        with pytest.raises(CredentialLookupError):
+            await r.resolve("u", "sid")
+
+    async def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(down)) as http:
+        with pytest.raises(CredentialLookupError):
+            await KeycloakCredentialResolver("https://kc/realms/ops", "c", "s", http).resolve("u", "x")

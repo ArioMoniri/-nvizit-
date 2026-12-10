@@ -84,7 +84,6 @@ def test_overview_ranges(client, auth, rng, step):
 def test_overview_target_from_env(monkeypatch, settings, upstreams, make_token):
     from conftest import NOW
     from fastapi.testclient import TestClient
-
     from onvizit_metrics.app import create_app
 
     monkeypatch.setenv("OPS_TARGET_INTAKES_PER_DAY", "60")
@@ -166,7 +165,6 @@ def test_slo_unknown_focal(settings, upstreams, make_token):
 
     from conftest import NOW
     from fastapi.testclient import TestClient
-
     from onvizit_metrics.app import create_app
 
     with TestClient(create_app(replace(settings, focal_slo="x/y"), clock=lambda: NOW, telemetry=False)) as c:
@@ -228,7 +226,6 @@ def test_safety_without_build_info(settings, upstreams, make_token):
 
     from conftest import NOW
     from fastapi.testclient import TestClient
-
     from onvizit_metrics.app import create_app
 
     with TestClient(

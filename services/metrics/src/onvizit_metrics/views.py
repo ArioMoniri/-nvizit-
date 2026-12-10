@@ -191,7 +191,11 @@ async def overview(ctx: Context, range_name: str) -> dict:
     departments = sorted(s.labels["department"] for s in by_dept if "department" in s.labels and s.value)
     previous = {s.labels.get("department"): s.value for s in prev_dept}
     by_department = [
-        {"department": s.labels["department"], "count": s.value, "previous": previous.get(s.labels["department"])}
+        {
+            "department": s.labels["department"],
+            "count": s.value,
+            "previous": previous.get(s.labels["department"]),
+        }
         for s in sorted(by_dept, key=lambda s: -(s.value or 0))
         if "department" in s.labels and s.value
     ]

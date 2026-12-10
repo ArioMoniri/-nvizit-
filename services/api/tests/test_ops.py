@@ -72,7 +72,7 @@ async def test_four_eyes_model_registry(client, issuer, raw_dsn):
 async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn):
     nocred = ops_headers(issuer, "alice", ["ops_admin"], cred=None)
     r = await client.put("/internal/ops/models/planner", json=MODEL, headers=nocred)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
+    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
     alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
     action_id = (await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)).json()[
         "action_id"
@@ -87,6 +87,47 @@ async def test_four_eyes_requires_credential_and_expires(client, issuer, raw_dsn
     assert r.status_code == 410
     r = await client.post(f"/internal/ops/actions/{uuid.uuid4()}/approve", headers=bob)
     assert r.status_code == 404
+
+
+async def test_four_eyes_needs_hardware_key_login(client, issuer):
+    """acr=webauthn and "hwk" in amr are required of requester and approver."""
+    for acr, amr in (("2", ["pwd", "hwk"]), ("webauthn", ["pwd", "otp"])):
+        sid = issuer.login("alice", "key-alice")
+        token = issuer.token("ops", "alice", ["ops_admin"], acr=acr, amr=amr, sid=sid)
+        r = await client.put(
+            "/internal/ops/models/planner",
+            json=MODEL,
+            headers={"Authorization": f"Bearer {token}", **INTERNAL},
+        )
+        assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_required"
+
+
+async def test_credential_resolved_from_keycloak_admin_api(client, issuer):
+    # Login event for this session wins, even with several registered keys.
+    alice = ops_headers(issuer, "alice", ["ops_admin"], cred="key-alice")
+    issuer.webauthn["alice"].append("key-alice-backup")
+    r = await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)
+    assert r.status_code == 202
+    assert issuer.admin_token_requests == 1 and issuer.admin_calls == ["events"]
+    # No login event for the token's session: the user's only WebAuthn credential is used.
+    token = issuer.token("ops", "bob", ["ops_admin"], acr="webauthn", amr=["pwd", "hwk"], sid="other")
+    issuer.webauthn["bob"] = ["key-bob"]
+    r = await client.post(
+        f"/internal/ops/actions/{r.json()['action_id']}/approve",
+        headers={"Authorization": f"Bearer {token}", **INTERNAL},
+    )
+    assert r.status_code == 200 and r.json()["status"] == "executed"
+    assert issuer.admin_calls[-2:] == ["events", "credentials"] and issuer.admin_token_requests == 1
+    # Several keys and no matching login event: ambiguous, refused.
+    issuer.webauthn["bob"].append("key-bob-2")
+    r = await client.put(
+        "/internal/ops/models/planner", json=MODEL, headers={"Authorization": f"Bearer {token}", **INTERNAL}
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "authenticator_unresolved"
+    # Admin API down: fail closed with a retryable 503.
+    issuer.admin_available = False
+    r = await client.put("/internal/ops/models/planner", json=MODEL, headers=alice)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "auth_unavailable"
 
 
 async def test_pack_promotion_four_eyes(client, issuer):

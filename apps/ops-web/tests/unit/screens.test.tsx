@@ -76,7 +76,7 @@ describe.each(SCREENS)("%s page anatomy", (_id, C, title) => {
     const focal = await screen.findByRole("heading", { level: 2 });
     expect(focal.textContent?.length).toBeGreaterThan(10);
     expect(focal.textContent).toMatch(/[.]$/);
-    await screen.findByText("Olay akışı", { selector: "h3" });
+    await screen.findByRole("heading", { level: 3, name: "Olay akışı" });
     await waitFor(() => expect(screen.getAllByText(/Kaynak|Prometheus|Olay deposu|MEDLOG|Loki/).length).toBeGreaterThan(0));
     expect(document.body.textContent).toMatch(/(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar), 9 Aralık/);
   });

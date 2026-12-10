@@ -10,7 +10,6 @@ import respx
 from cryptography.hazmat.primitives.asymmetric import rsa
 from doubles import API, BUILD_INFO, INFERENCE, ISSUER, JWKS, LOKI, PROM, TEMPO, Upstreams
 from fastapi.testclient import TestClient
-
 from onvizit_metrics.app import create_app
 from onvizit_metrics.config import Settings
 

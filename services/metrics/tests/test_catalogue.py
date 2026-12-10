@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from onvizit_metrics import catalogue
 from onvizit_metrics.config import Settings
 
@@ -70,7 +69,6 @@ def test_settings_from_env(monkeypatch):
 
 def test_app_with_telemetry(monkeypatch, settings, upstreams):
     from fastapi.testclient import TestClient
-
     from onvizit_metrics.app import create_app
 
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")

@@ -28,10 +28,11 @@ export function toFeed(events: OpsEvent[]): FeedEvent[] {
 export function OpsEventFeed({ topic }: { topic?: string }) {
   const state = useOps<OpsEvent[]>("events", { limit: "12", topic });
   return (
-    <DataCard id="olay-akisi" title="Olay akışı" state={state} skeleton="row">
+    <DataCard id="olay-akisi" title="Olay akışı" icon="bell" meta="Son 24 saat" state={state} skeleton="row">
       {(events) => (
         <EventFeed
           label="Olay akışı"
+          showHeading={false}
           events={toFeed(events)}
           empty={{ title: "Son 24 saatte olay yok", description: "Servisler bir olay kaydettiğinde burada en yenisi üstte görünür." }}
         />

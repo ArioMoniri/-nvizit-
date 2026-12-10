@@ -20,7 +20,6 @@ from conftest import NOW  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 from doubles import ISSUER, Upstreams  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-
 from onvizit_metrics.app import create_app  # noqa: E402
 
 OUT = HERE.parents[2] / "apps" / "ops-web" / "tests" / "fixtures"
@@ -35,9 +34,21 @@ def main() -> None:
     jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
     jwks = {"keys": [{**jwk, "kid": "rec", "use": "sig", "alg": "RS256"}]}
     now = int(time.time())
-    token = jwt.encode({"iss": ISSUER, "aud": "ops-console", "sub": "u-ops-2", "iat": now, "exp": now + 600,
-                        "amr": ["webauthn"], "realm_access": {"roles": ["platform_operator"]},
-                        "authenticator_id": "cred-B"}, key, algorithm="RS256", headers={"kid": "rec"})
+    token = jwt.encode(
+        {
+            "iss": ISSUER,
+            "aud": "ops-console",
+            "sub": "u-ops-2",
+            "iat": now,
+            "exp": now + 600,
+            "amr": ["webauthn"],
+            "realm_access": {"roles": ["platform_operator"]},
+            "authenticator_id": "cred-B",
+        },
+        key,
+        algorithm="RS256",
+        headers={"kid": "rec"},
+    )
     headers = {"Authorization": f"Bearer {token}"}
     settings = conftest.settings.__wrapped__()
     for variant in ("ops", "ops-empty"):
@@ -45,16 +56,24 @@ def main() -> None:
             ups = Upstreams(router, jwks)
             ups.empty = variant == "ops-empty"
             with TestClient(create_app(settings, clock=lambda: NOW, telemetry=False)) as c:
-                calls = [(f"{n}-{r}", f"/ops/v1/{n}?range={r}") for n in RANGED for r in ("day", "week", "month", "6m")]
+                calls = [
+                    (f"{n}-{r}", f"/ops/v1/{n}?range={r}")
+                    for n in RANGED
+                    for r in ("day", "week", "month", "6m")
+                ]
                 calls += [(n.replace("/", "-"), f"/ops/v1/{n}") for n in PLAIN]
-                calls += [("medlog-run", "/ops/v1/medlog?range=day&run_id=0193a1b2-0000-7000-8000-0000000000aa"),
-                          ("pack-diff", "/ops/v1/packs/kardiyoloji@2.5.0/diff")]
+                calls += [
+                    ("medlog-run", "/ops/v1/medlog?range=day&run_id=0193a1b2-0000-7000-8000-0000000000aa"),
+                    ("pack-diff", "/ops/v1/packs/kardiyoloji@2.5.0/diff"),
+                ]
                 for name, path in calls:
                     r = c.get(path, headers=headers)
                     assert r.status_code == 200, (path, r.text)
                     dest = OUT / variant / f"{name}.json"
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_text(json.dumps(r.json(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                    dest.write_text(
+                        json.dumps(r.json(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+                    )
 
 
 if __name__ == "__main__":

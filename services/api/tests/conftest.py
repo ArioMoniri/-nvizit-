@@ -92,6 +92,8 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         inference_token="inf",
         oidc_booth_issuer=f"{ISSUER_BASE}/booth",
         oidc_ops_issuer=f"{ISSUER_BASE}/ops",
+        keycloak_admin_client_id="onvizit-api-admin",
+        keycloak_admin_client_secret="kc-secret",  # noqa: S106
     )
     values.update(overrides)
     return Settings(**values)

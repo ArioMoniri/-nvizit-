@@ -1,7 +1,6 @@
 import math
 
 import pytest
-
 from onvizit_metrics import stats
 
 WEEK = 7 * 24 * 3600
