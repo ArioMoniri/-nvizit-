@@ -3,6 +3,7 @@
 * span-exact F1: (item_id, start, end) triples must match exactly;
 * span-overlap F1: a predicted span counts when it overlaps the gold span of the same item;
 * item-level precision/recall/F1 on (item_id, value); free_text values match on item_id only;
+* ranker: top-1 accuracy and the informative-set rate;
 * invalid-output rate: share of calls whose output failed the schema/validator;
 * latency p50/p95 (nearest-rank).
 """
@@ -159,15 +160,28 @@ def score_extraction(
     )
 
 
-def score_ranker(results: list[tuple[tuple[str, ...], str | None, float]]) -> dict[str, Any]:
-    """results: (acceptable ids, chosen id or None on error/timeout, latency_ms)."""
+def score_ranker(
+    results: list[tuple[tuple[str, ...], str | None, float]]
+    | list[tuple[tuple[str, ...], str | None, float, tuple[str, ...]]],
+) -> dict[str, Any]:
+    """results: (acceptable ids, chosen id or None on error/timeout, latency_ms[, informative ids]).
+
+    ``accuracy`` is top-1 (chosen in the acceptable set); ``informative_rate`` counts a choice in the
+    wider gold informative set (defaults to the acceptable set)."""
     n = len(results)
-    correct = sum(1 for ok, chosen, _ in results if chosen in ok)
-    failed = sum(1 for _, chosen, _ in results if chosen is None)
-    lat = [latency for *_, latency in results]
+    correct = informative = failed = 0
+    lat = []
+    for row in results:
+        ok, chosen, latency = row[0], row[1], row[2]
+        wider = row[3] if len(row) > 3 else ok
+        correct += chosen in ok
+        informative += chosen is not None and (chosen in ok or chosen in wider)
+        failed += chosen is None
+        lat.append(latency)
     return {
         "n": n,
         "accuracy": round(correct / n, 4) if n else 0.0,
+        "informative_rate": round(informative / n, 4) if n else 0.0,
         "invalid_or_timeout_rate": round(failed / n, 4) if n else 0.0,
         "latency_p50_ms": percentile(lat, 50),
         "latency_p95_ms": percentile(lat, 95),

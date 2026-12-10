@@ -1,8 +1,9 @@
 """Summary lane: patient-view Turkish readback built only from confirmed facts.
 
 The model writes sentences, each citing the fact ids it is based on. A validator rejects the whole
-output when a sentence cites an unknown fact, introduces a number or a clinical term that is not in
-its cited facts, uses diagnosis/treatment/assessment wording, or addresses the patient with "sen".
+output when a sentence cites an unknown fact, introduces a number that is not in its cited facts
+(digits and Turkish number words compare by value), a clinical term found in none of the summary's
+facts, uses diagnosis/treatment/assessment wording, or addresses the patient with "sen".
 On rejection, timeout, missing consent or a cold GPU, a deterministic template built from the same
 facts is returned instead.
 """
@@ -13,6 +14,7 @@ import json
 import re
 from typing import Any
 
+from onvizit_protocols import to_spoken_tr
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
@@ -123,30 +125,28 @@ CLINICAL_STEMS = (
     "eklem",
 )
 _STEM_RES = tuple((stem, re.compile(rf"(?<![a-zçğıöşü]){re.escape(stem)}")) for stem in CLINICAL_STEMS)
-_NUMBER_WORDS = (
-    "iki",
-    "üç",
-    "dört",
-    "beş",
-    "altı",
-    "yedi",
-    "sekiz",
-    "dokuz",
-    "on",
-    "yirmi",
-    "otuz",
-    "kırk",
-    "elli",
-    "altmış",
-    "yetmiş",
-    "seksen",
-    "doksan",
-    "yüz",
-    "bin",
-    "buçuk",
+_NUMBER_WORDS = frozenset(
+    "sıfır bir iki üç dört beş altı yedi sekiz dokuz on yirmi otuz kırk elli altmış yetmiş seksen doksan "
+    "yüz bin milyon buçuk virgül".split()
 )
-_NUMBER_WORD_RE = re.compile(r"(?<![a-zçğıöşü])(" + "|".join(_NUMBER_WORDS) + r")(?![a-zçğıöşü])")
-_DIGITS = re.compile(r"\d+(?:[.,]\d+)?")
+_WORD = re.compile(r"[a-zçğıöşüâîû0-9]+")
+
+
+def _number_runs(text: str) -> list[str]:
+    """Numbers said in ``text`` as normalised word runs: digits and number words compare equal
+    ("2 gün" ~ "iki gün", "38,5" ~ "otuz sekiz buçuk", "21" ~ "yirmi bir" but not "yirmi")."""
+    spoken = tr_lower(to_spoken_tr(text)).replace("virgül beş", "buçuk")
+    runs: list[str] = []
+    current: list[str] = []
+    for word in [*_WORD.findall(spoken), ""]:
+        if word in _NUMBER_WORDS:
+            current.append(word)
+            continue
+        # A lone "bir" is the article ("bir ağrı"), not the number one.
+        if current and current != ["bir"]:
+            runs.append(" ".join(current))
+        current = []
+    return runs
 
 
 class SummaryFact(BaseModel):
@@ -207,6 +207,7 @@ def validate_sentences(raw: Any, facts: list[SummaryFact]) -> list[str]:
     if not isinstance(raw, list) or not raw:
         return ["no_sentences"]
     by_id = {f.item_id: f for f in facts}
+    all_terms = tr_lower(" ".join(f"{f.label_tr} {f.value_tr}" for f in facts))
     violations: list[str] = []
     for sentence in raw:
         if not isinstance(sentence, dict):
@@ -221,23 +222,18 @@ def validate_sentences(raw: Any, facts: list[SummaryFact]) -> list[str]:
             violations.append("unknown_fact")
             continue
         low = tr_lower(text)
-        grounding = tr_lower(" ".join(f"{by_id[i].label_tr} {by_id[i].value_tr}" for i in ids))
+        # Numbers must come from the sentence's own facts; clinical terms from any fact of the summary
+        # ("Ağrınız 3 gündür." citing the duration is grounded by the main complaint "boğaz ağrısı").
+        cited = " ".join(f"{by_id[i].label_tr} {by_id[i].value_tr}" for i in ids)
         if _FORBIDDEN_RE.search(low):
             violations.append("forbidden_wording")
         if _SEN_FORM.search(low):
             violations.append("informal_address")
-        for num in _DIGITS.findall(low):
-            if (
-                num not in grounding
-                and num.replace(",", ".") not in grounding
-                and num.replace(".", ",") not in grounding
-            ):
-                violations.append("ungrounded_number")
-        for word in _NUMBER_WORD_RE.findall(low):
-            if not re.search(rf"(?<![a-zçğıöşü]){word}(?![a-zçğıöşü])", grounding):
-                violations.append("ungrounded_number")
+        grounded_numbers = set(_number_runs(cited))
+        if any(run not in grounded_numbers for run in _number_runs(text)):
+            violations.append("ungrounded_number")
         for stem, pattern in _STEM_RES:
-            if pattern.search(low) and stem not in grounding:
+            if pattern.search(low) and stem not in all_terms:
                 violations.append("ungrounded_term")
                 break
     return violations
