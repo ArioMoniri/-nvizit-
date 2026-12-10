@@ -42,7 +42,7 @@ EVENT_TEXT_TR = {
 _EVENT_LEVELS = {"info", "warning", "alarm"}
 _ID_VALUE = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
 _SAFE_KEY = re.compile(
-    r"(^|_)(id|ids|code|codes|hash|at|ms|lane|status|outcome|schema_valid|version|kind|count)$"
+    r"(^|_)(id|ids|code|codes|hash|at|ms|lane|status|outcome|schema_valid|version|kind|count|grade|level|department|reason|decision)$"
 )
 
 

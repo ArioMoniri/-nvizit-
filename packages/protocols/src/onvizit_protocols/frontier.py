@@ -1,0 +1,182 @@
+"""CAF runtime core: active set, eligible frontier, static order, rank/plan guards and the stop rule.
+
+Everything here is a pure function of the compiled pack and a :class:`FrontierInput`, so the stop
+decision is deterministic and replayable (P6, P7, P8, P15).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from .compiler import CompiledPack
+from .triage import evaluate_predicate
+
+__all__ = [
+    "DEFAULT_RANK_DEADLINE_MS",
+    "Frontier",
+    "FrontierInput",
+    "active_modules",
+    "apply_plan",
+    "apply_rank",
+    "arank_with_deadline",
+    "compute_frontier",
+    "rank_with_deadline",
+    "static_order",
+]
+
+DEFAULT_RANK_DEADLINE_MS = 800
+_TIER_RANK = {"T0": 0, "T1": 1, "T2": 2}
+
+
+@dataclass(frozen=True)
+class FrontierInput:
+    answers: Mapping[str, Any]
+    skipped: frozenset[str]
+    planner_added: tuple[str, ...]
+    elapsed_s: float
+    questions_answered: int
+    finish_early: bool
+
+
+@dataclass(frozen=True)
+class Frontier:
+    active: tuple[str, ...]
+    covered: frozenset[str]
+    askable: tuple[str, ...]
+    eligible: tuple[str, ...]
+    required_pending: tuple[str, ...]
+    t2_allowed: bool
+    stop: bool
+    coverage: dict[str, float]
+
+
+def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """Modules and items switched on by triggers over confirmed answers."""
+    modules: set[str] = set()
+    items: set[str] = set()
+    for trigger in pack.triggers:
+        if evaluate_predicate(trigger.when, answers):
+            modules.update(trigger.activate_modules)
+            items.update(trigger.activate_items)
+    return modules, items
+
+
+def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
+    """Tier first, red flags first within a tier, then catalogue order."""
+
+    def key(i: str) -> tuple[int, int, int]:
+        item = pack.items[i]
+        return (_TIER_RANK[item.tier], 0 if item.red_flag else 1, pack.order_index(i))
+
+    return sorted(ids, key=key)
+
+
+def _ratio(done: int, total: int) -> float:
+    return 1.0 if total == 0 else done / total
+
+
+def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
+    modules, trigger_items = active_modules(pack, inp.answers)
+    planned = set(inp.planner_added)
+    active = tuple(
+        i
+        for i in pack.item_order
+        if pack.items[i].module is None or pack.items[i].module in modules or i in trigger_items or i in planned
+    )
+    covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)
+    items = pack.items
+    budget = pack.budget
+
+    def of_kind(pred: Callable[[str], bool]) -> list[str]:
+        return [i for i in active if pred(i)]
+
+    t2 = of_kind(lambda i: items[i].tier == "T2")
+    t2_cov = _ratio(sum(i in covered for i in t2), len(t2))
+    t2_allowed = (
+        not inp.finish_early
+        and inp.questions_answered < budget.fatigue_max_questions.value
+        and inp.elapsed_s < budget.time_cap_s.value
+        and t2_cov < budget.t2_coverage_target.value
+    )
+
+    def askable_item(i: str) -> bool:
+        if i in covered:
+            return False
+        if items[i].tier != "T2":
+            return True
+        return t2_allowed and inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
+
+    askable = {i for i in active if askable_item(i)}
+    eligible = [i for i in askable if not any(p in askable for p in pack.predecessors.get(i, ()))]
+    required = [i for i in active if items[i].tier != "T2" or items[i].red_flag]
+    coverage = {
+        "t0": _ratio(*_count(of_kind(lambda i: items[i].tier == "T0"), covered)),
+        "t1": _ratio(*_count(of_kind(lambda i: items[i].tier == "T1"), covered)),
+        "red_flags": _ratio(*_count(of_kind(lambda i: items[i].red_flag), covered)),
+        "t2": t2_cov,
+    }
+    return Frontier(
+        active=active,
+        covered=covered,
+        askable=tuple(static_order(pack, askable)),
+        eligible=tuple(static_order(pack, eligible)),
+        required_pending=tuple(static_order(pack, (i for i in required if i not in covered))),
+        t2_allowed=t2_allowed,
+        stop=not eligible,
+        coverage=coverage,
+    )
+
+
+def _count(ids: list[str], covered: frozenset[str]) -> tuple[int, int]:
+    return sum(i in covered for i in ids), len(ids)
+
+
+def apply_rank(eligible: tuple[str, ...], ranked: Any) -> tuple[str | None, str]:
+    """P3: accept the ranker's choice only if it is a member of the eligible set."""
+    if isinstance(ranked, str) and ranked in eligible:
+        return ranked, "ranker"
+    return (eligible[0] if eligible else None), "static"
+
+
+def apply_plan(pack: CompiledPack, already: frozenset[str], add_items: Any) -> list[str]:
+    """P5: keep only catalogue items that are not already active or covered; never remove anything."""
+    if not isinstance(add_items, list | tuple):
+        return []
+    accepted: list[str] = []
+    for i in add_items:
+        if isinstance(i, str) and i in pack.items and i not in already and i not in accepted:
+            accepted.append(i)
+    return accepted
+
+
+def rank_with_deadline(fn: Callable[[], str | None], deadline_ms: int = DEFAULT_RANK_DEADLINE_MS) -> str | None:
+    """P4: run a ranker call with a hard deadline. Timeouts, errors and non-strings yield None."""
+    result: list[Any] = []
+
+    def run() -> None:
+        try:
+            result.append(fn())
+        except Exception:  # noqa: BLE001 - any ranker failure falls back to static order
+            result.append(None)
+
+    worker = threading.Thread(target=run, name="onvizit-ranker", daemon=True)
+    worker.start()
+    worker.join(deadline_ms / 1000)
+    if worker.is_alive() or not result or not isinstance(result[0], str):
+        return None
+    return result[0]
+
+
+async def arank_with_deadline(
+    fn: Callable[[], Awaitable[str | None]], deadline_ms: int = DEFAULT_RANK_DEADLINE_MS
+) -> str | None:
+    """Async twin of :func:`rank_with_deadline` for the FastAPI service."""
+    try:
+        value = await asyncio.wait_for(fn(), timeout=deadline_ms / 1000)
+    except Exception:  # noqa: BLE001 - includes TimeoutError
+        return None
+    return value if isinstance(value, str) else None
