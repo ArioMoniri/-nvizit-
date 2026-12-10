@@ -141,6 +141,14 @@ export const en: Dict = {
       almost: "Almost there, just a few more questions.",
     },
   },
+  chatx: {
+    recording: "Voice recording",
+    cancelRecording: "Cancel recording",
+    elapsed: "Recording time",
+    somethingElse: "Something else",
+    whyAsk: "Why do we ask?",
+    count: (n: number, total: number) => `${n} / ${total}`,
+  },
   voice: {
     yes: ["yes", "yeah", "i do", "i have", "it does"],
     no: ["no", "not", "never", "none"],

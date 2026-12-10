@@ -26,7 +26,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; clip?: string | null; question?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -193,7 +193,7 @@ function nextFact(st: ChatState, copy: Copy): ChatState {
 
 /** The question asked as a bubble (with its help and spoken clip). */
 function questionBubble(st: ChatState, q: Question): ChatState {
-  return say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true });
+  return say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) });
 }
 
 /** The index of the patient's latest answer (not a "Evet, doğru" reply), or -1. */

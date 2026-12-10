@@ -150,6 +150,15 @@ export const tr = {
       almost: "Az kaldı, birkaç soru daha.",
     },
   },
+  /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
+  chatx: {
+    recording: "Ses kaydı",
+    cancelRecording: "Kaydı iptal et",
+    elapsed: "Kayıt süresi",
+    somethingElse: "Başka bir şey",
+    whyAsk: "Neden soruyoruz?",
+    count: (n: number, total: number) => `${n} / ${total}`,
+  },
   /** Words that read as yes/no/unknown in the patient's own words (lower case, whole words); only offered for confirmation. */
   voice: {
     yes: ["evet", "var", "oldu", "olur"],

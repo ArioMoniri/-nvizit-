@@ -23,8 +23,15 @@ export function ChatProgress({ state }: { state: SessionState }) {
   const asking = state.screen === "question" && total > 0;
   const shown = Math.min(answered + 1, total);
   const few = asking && total - answered <= FEW_LEFT;
+  // Eyebrow: the section now, and "n / N" only while the server counts questions (never invented).
+  const current = SECTIONS.find((s) => peak[s] > 0 && peak[s] < 1) ?? [...SECTIONS].reverse().find((s) => peak[s] > 0) ?? SECTIONS[0];
+  const section = state.screen === "question" ? "questions" : current;
   return (
     <div className="pw-progress">
+      <p className="chatx-eyebrow" aria-hidden="true">
+        <span className="chatx-eyebrow__section">{t.chat.sections[section]}</span>
+        {asking ? <span className="chatx-eyebrow__count"> · {t.chatx.count(shown, total)}</span> : null}
+      </p>
       <ol className="pw-legend pw-legend--header" aria-label={t.chat.progress}>
         {SECTIONS.map((s) => {
           const f = Math.min(1, Math.max(0, peak[s]));
