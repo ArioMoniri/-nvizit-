@@ -121,6 +121,8 @@ class Settings:
     gpu_vllm_api_key: str = ""
     # Lane limits
     rank_default_deadline_ms: int = 800
+    # Background rank plan (POST /internal/rank/plan): its own generous deadline, never the ranker's.
+    rank_plan_deadline_ms: int = 15000
     plan_max_additions: int = 5
     extract_max_chars: int = 4000
 
@@ -211,6 +213,7 @@ def load_settings() -> Settings:
         gpu_user_data_template=_env("ONVIZIT_GPU_USER_DATA_TEMPLATE"),
         gpu_vllm_api_key=_env("ONVIZIT_GPU_VLLM_API_KEY"),
         rank_default_deadline_ms=_env_int("ONVIZIT_RANK_DEADLINE_MS", 800),
+        rank_plan_deadline_ms=_env_int("ONVIZIT_RANK_PLAN_DEADLINE_MS", 15000),
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
     )

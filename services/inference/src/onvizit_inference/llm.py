@@ -27,6 +27,8 @@ class LlmResult:
     text: str
     model: str
     finish_reason: str | None
+    # Output tokens as the server counted them (vLLM ``usage.completion_tokens``), when reported.
+    completion_tokens: int | None = None
 
 
 class LlmClient:
@@ -74,10 +76,15 @@ class LlmClient:
         try:
             data = resp.json()
             choice = data["choices"][0]
+            usage = data.get("usage")
+            tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
             return LlmResult(
                 text=str(choice["message"]["content"] or ""),
                 model=str(data.get("model", lane.config.model)),
                 finish_reason=choice.get("finish_reason"),
+                completion_tokens=tokens
+                if isinstance(tokens, int) and not isinstance(tokens, bool)
+                else None,
             )
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LlmError("bad_response") from exc

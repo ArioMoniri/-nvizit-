@@ -459,6 +459,30 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     (null). `reasoning` (ranker.v2 hypotheses) is stored only in the `question_presented` event
     (`ranker_reasoning`, ≤ 16 000 characters), which the engine ignores (P15); never logged, measured,
     summarised or shown.
+  - `POST /internal/rank/plan` (the background rank plan; the same body as `/internal/rank`, `deadline_ms`
+    1000..30000, default `ONVIZIT_RANK_PLAN_DEADLINE_MS` = 15000 in inference; the registry's ranker
+    `timeout_ms` does not cap it) → `{ "hypotheses": ["short label"] (≤ 5), "scores": [ { "item_id", "value":
+    0..1, "discriminates": [hypothesis index] } ], "completion_tokens": n | null, "run_id" }`. `scores` holds
+    every eligible item not yet answered or asked, in follow-up order and across all precedence groups (an
+    item the model did not score, or beyond the first 40 offered, has value 0). `409 no_rankable_item`,
+    `503 no_consent|lane_disabled|gpu_not_ready`, `504 deadline_exceeded`, `502 invalid_plan`. Prompt
+    `rank_plan.v<N>` (pin `ONVIZIT_PROMPT_RANK_PLAN`); MEDLOG lane `ranker`; metrics lane label
+    `ranker_plan`. The model writes a compact form (`{"h": [labels], "s": [{"i": index, "v": 0..9, "d":
+    [hypothesis index]}]}`, `max_tokens` = 100 + 24 per offered item) after a fixed system prompt and a user
+    message ordered for vLLM prefix caching (department, then the append-only answers).
+    **services/api use** (`ONVIZIT_RANK_PLANNER=on|off`, default `off`; `ONVIZIT_RANK_PLAN_DEADLINE_MS`,
+    default 15000): after every step that leaves the session on a question or the batched check (an answer,
+    reply facts, the end of the narrative, confirmations) the API fires the plan without awaiting it (one
+    run per session; a newer step supersedes a run in flight; timeout deadline + 2 s) and caches the result
+    in process memory, keyed to the event version (seq and hash of the last event). At question time a plan
+    applies if it was made at the current version, or after the question just answered was presented and
+    every item it scored is still eligible; the pick is then the highest-scored item of the engine's
+    candidate slice (an item that splits no hypothesis counts half; ties in follow-up order), with no model
+    call, recorded as `question_presented` `chosen_by: "ranker_plan"`, `run_id` of the plan run and
+    `ranker_reasoning: { "source": "plan", "plan_seq", "hypotheses", "scores" }`. No applicable plan, or no
+    positive score in the slice: `/internal/rank` as above, then static order. A restart or another worker
+    has no plan (the live ranker decides). Counter `onvizit_api_rank_plan_total{outcome}` carries outcomes
+    only (`started`, `ready`, `failed`, `timeout`, `superseded`, `used`, `missing`, `stale`, `no_pick`).
   - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "language", "catalogue": [item specs with label/option texts per language], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`.
     Facts carry codes, the patient's supporting quote and `confirm_explicitly`; a value its quote does not
