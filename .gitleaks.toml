@@ -43,6 +43,7 @@ paths = [
   '''(^|/)uv\.lock$''',
   '''(^|/)(node_modules|\.next|dist|coverage|\.venv)/''',
   '''^services/api/tests/fixtures/keycloak/[a-z_]+\.json$''',
+  '''^content/clips/manifest\.json$''',
 ]
 regexes = [
   '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
