@@ -1,0 +1,134 @@
+# Release: build and push the five service images to GHCR with SBOM + provenance, sign them keylessly
+# with cosign (GitHub OIDC), attest the SPDX SBOM, and publish build-info.json (git sha, image digests,
+# P1–P15 status) as a release asset. The ops console reads it via OPS_BUILD_INFO_URL (A4).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  safety-properties:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: pytest tests/properties (ci profile)
+        working-directory: packages/protocols
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts/ci
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/reports"
+          uv run --no-sync pytest tests/properties -p hypothesis_ci_profile --hypothesis-profile=ci \
+            --junitxml="$GITHUB_WORKSPACE/reports/properties.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: properties-junit, path: reports/properties.xml }
+
+  images:
+    name: image ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { image: api, dockerfile: services/api/Dockerfile }
+          - { image: inference, dockerfile: services/inference/Dockerfile }
+          - { image: metrics, dockerfile: services/metrics/Dockerfile }
+          - { image: patient-web, dockerfile: apps/patient-web/Dockerfile }
+          - { image: ops-web, dockerfile: apps/ops-web/Dockerfile }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/onvizit-${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,format=long
+            type=ref,event=branch
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            ONVIZIT_GIT_SHA=${{ github.sha }}
+      - uses: sigstore/cosign-installer@v3
+      - uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ github.repository_owner }}/onvizit-${{ matrix.image }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.image }}.spdx.json
+          upload-artifact: false
+      - name: cosign sign + attest SBOM (keyless)
+        env:
+          REF: ${{ env.REGISTRY }}/${{ github.repository_owner }}/onvizit-${{ matrix.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate "sbom-${{ matrix.image }}.spdx.json" "$REF"
+          cosign verify "$REF" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "${{ matrix.image }}=$REF" > "digest-${{ matrix.image }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.image }}
+          path: |
+            digest-${{ matrix.image }}.txt
+            sbom-${{ matrix.image }}.spdx.json
+
+  build-info:
+    needs: [safety-properties, images]
+    if: always() && needs.images.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # release asset
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: write build-info.json
+        run: |
+          args=()
+          for f in artifacts/image-*/digest-*.txt; do args+=(--image "$(cat "$f")"); done
+          python3 scripts/ci/build_info.py --junit artifacts/properties-junit/properties.xml \
+            --out build-info.json "${args[@]}"
+          cat build-info.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-info
+          path: build-info.json
+      - name: attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release upload "$GITHUB_REF_NAME" build-info.json artifacts/image-*/sbom-*.spdx.json --clobber

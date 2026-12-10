@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -29,3 +31,4 @@ class Services:
     inference: InferenceClient
     validator: TokenValidator
     http: httpx.AsyncClient
+    stt_connect: Callable[[str, dict[str, str]], Any]

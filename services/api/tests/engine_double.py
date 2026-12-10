@@ -104,7 +104,7 @@ class ProtocolEngineDouble:
                 continue
             elif t == "facts_extracted":
                 extracted = True
-                yellow_review = yellow_review or bool(ev.get("yellow_review_candidates"))
+                yellow_review = yellow_review or bool(ev.get("yellow_review"))
                 for f in ev.get("facts", []):
                     pending[f["fact_id"]] = f
             elif t == "fact_decided":
@@ -124,7 +124,7 @@ class ProtocolEngineDouble:
                 answers[ev["item_id"]] = ev.get("value")
                 current = None
             elif t == "plan_merged":
-                extras.extend(a for a in ev["add_items"] if a not in extras)
+                extras.extend(a for a in ev["added"] if a not in extras)
             elif t == "finish_early_requested":
                 early = True
             elif t == "summary_edited":

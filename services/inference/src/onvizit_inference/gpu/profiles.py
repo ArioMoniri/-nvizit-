@@ -34,6 +34,8 @@ class ServingProfile:
 PROFILES: dict[str, ServingProfile] = {
     # 24 GB: ~17 GB of 4-bit weights leaves ~4 GB of KV cache (~98 KB/token) -> 12k context, 8 seqs.
     "gpu_1x_a10": ServingProfile(*_AWQ, max_model_len=12288, gpu_memory_utilization=0.92, max_num_seqs=8),
+    # 48 GB Ampere: same 4-bit checkpoint with full 32k context; cheapest per GB on Lambda (opt-in).
+    "gpu_1x_a6000": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
     "gpu_1x_a100": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
     "gpu_1x_a100_sxm4": ServingProfile(*_AWQ, max_model_len=32768, gpu_memory_utilization=0.90, max_num_seqs=32),
     # Hopper has native FP8: better quality than 4-bit at the same speed.

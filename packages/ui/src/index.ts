@@ -30,5 +30,6 @@ export { QuestionStage, type QuestionStageProps } from "./components/QuestionSta
 export { AlarmTakeover, type AlarmTakeoverProps } from "./components/AlarmTakeover";
 export { SuccessMark, type SuccessMarkProps } from "./components/SuccessMark";
 export { Icon, type IconName } from "./internal/icons";
+export { MotionProvider, MotionScope } from "./internal/MotionScope";
 export { tokens, palette, contrastPairs, colorRoles, roleMeaning, moduleAccent, cssVar, type ColorRole, type ThemeName, type ModuleName, type ContrastPair } from "./tokens";
 export { usePrefersReducedMotion, questionVariants, riseVariants, confirmTransition } from "./motion";

@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
+import { MotionScope } from "../internal/MotionScope";
 import { useDialog, useMounted } from "../internal/useDialog";
 import { usePrefersReducedMotion } from "../motion";
-import { motion as m } from "../tokens";
+import { motion as mt } from "../tokens";
 import { Icon } from "../internal/icons";
 
 export type CommandItem = {
@@ -73,11 +74,12 @@ export function CommandPalette({ open, onClose, items, label = "Komut ara", plac
   if (!mounted) return null;
   let lastGroup: string | undefined;
   return createPortal(
+    <MotionScope>
     <AnimatePresence>
       {open ? (
         <div className="ov-layer ov-layer--center" key="cmdk">
-          <motion.div className="ov-scrim" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : m.dur1 }} />
-          <motion.div
+          <m.div className="ov-scrim" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : mt.dur1 }} />
+          <m.div
             ref={panel}
             className="ov-cmdk"
             role="dialog"
@@ -86,7 +88,7 @@ export function CommandPalette({ open, onClose, items, label = "Komut ara", plac
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
-            transition={{ duration: reduced ? m.dur1 : m.dur2, ease: m.easeOut }}
+            transition={{ duration: reduced ? mt.dur1 : mt.dur2, ease: mt.easeOut }}
           >
             <div className="ov-cmdk__input-row">
               <Icon name="search" size={20} />
@@ -141,10 +143,11 @@ export function CommandPalette({ open, onClose, items, label = "Komut ara", plac
                 })
               )}
             </ul>
-          </motion.div>
+          </m.div>
         </div>
       ) : null}
-    </AnimatePresence>,
+    </AnimatePresence>
+    </MotionScope>,
     document.body,
   );
 }

@@ -4,7 +4,8 @@
 #   auth.<domain>     Keycloak public endpoints only (admin console is not routed)
 # `*.internal` names are the canonical hosts used by the Cloudflare quick tunnels (--http-host-header)
 # and by the synthetic edge probes, so routing never depends on the random tunnel hostname.
-# Browsers reach only the BFFs; api/inference/metrics are internal and never routed here.
+# Browsers reach only the BFFs, plus the booth STT WebSocket (/api/v1/sessions/*/stt -> api);
+# inference and metrics are never routed here.
 {
 	admin off
 	auto_https off
@@ -53,6 +54,15 @@ http://onvizit.{$ONVIZIT_DOMAIN}, http://onvizit.internal {
 	import structural_csp {$KC_HOSTNAME}
 	header Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
 	header X-Robots-Tag "noindex, nofollow"
+	# Realtime STT WebSocket goes straight to the api (it authenticates the booth cookie itself);
+	# everything else is the patient-web BFF.
+	@stt path_regexp stt ^/api/v1/sessions/[^/]+/stt$
+	handle @stt {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
+			header_down -Server
+		}
+	}
 	reverse_proxy patient-web:3000 {
 		header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
 		header_down -Server

@@ -1,8 +1,5 @@
 "use client";
 import type { ReactNode } from "react";
-import { motion } from "motion/react";
-import { usePrefersReducedMotion } from "../motion";
-import { motion as m } from "../tokens";
 import { fmtTime } from "../format";
 import { cx } from "../internal/cx";
 
@@ -19,15 +16,9 @@ export type ChatBubbleProps = {
 
 /** One conversational turn. Assistant on the left, patient on the right in the accent tint. */
 export function ChatBubble({ role, children, speaker, at, pending, className }: ChatBubbleProps) {
-  const reduced = usePrefersReducedMotion();
   const who = speaker ?? (role === "assistant" ? "Önvizit" : "Siz");
   return (
-    <motion.div
-      className={cx("ov-bubble", `ov-bubble--${role}`, className)}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={reduced ? { duration: m.dur1 } : m.spring}
-    >
+    <div className={cx("ov-bubble", `ov-bubble--${role}`, className)}>
       <span className="ov-sr-only">{who}: </span>
       <div className="ov-bubble__body">
         {pending ? (
@@ -45,6 +36,6 @@ export function ChatBubble({ role, children, speaker, at, pending, className }: 
           {fmtTime(at)}
         </time>
       ) : null}
-    </motion.div>
+    </div>
   );
 }

@@ -16,17 +16,19 @@ from onvizit_api.deps import (
     clear_booth_cookie,
     destroy_cookies,
     issue_cookie,
-    principal,
     services,
     set_booth_cookie,
+    staff_principal,
     tx,
 )
+from onvizit_api.engine_adapter import departments_list
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
     ApproveBody,
     ConfirmationsBody,
     ConsentBody,
+    Department,
     DepartmentBody,
     DoneResult,
     FinishEarlyBody,
@@ -57,9 +59,22 @@ def cookie_age(request: Request) -> int:
     return services(request).settings.idle_minutes * 60
 
 
+@router.get("/booth/departments", response_model=list[Department])
+async def list_departments(request: Request) -> list[dict[str, str]]:
+    return departments_list(services(request).registry)
+
+
+@router.post("/sessions/{session_id}/red/acknowledge", response_model=SessionState)
+async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        return await booth(request).acknowledge_red(db, session_id, staff.sub)
+
+
 @router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionCreated)
 async def start_session(body: StartSession, request: Request, response: Response) -> dict[str, Any]:
-    staff = await principal(request, "booth", *STAFF_ROLES)
+    staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         sid, resume_until, state = await booth(request).start(
             db,
@@ -77,7 +92,7 @@ async def start_session(body: StartSession, request: Request, response: Response
 
 @router.post("/booth/sessions/{session_id}/resume", response_model=SessionState)
 async def resume_session(session_id: uuid.UUID, request: Request, response: Response) -> dict[str, Any]:
-    staff = await principal(request, "booth", *STAFF_ROLES)
+    staff = await staff_principal(request, *STAFF_ROLES)
     svc = booth(request)
     async with tx(request) as db:
         loaded = await svc.load_open(db, session_id)

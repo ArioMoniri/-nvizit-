@@ -1,5 +1,14 @@
 import { cpSync, mkdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { defineConfig } from "tsup";
+
+// One entry per component and chart so consumers of dist/ can import exactly what they use.
+const each = (dir: string) =>
+  Object.fromEntries(
+    readdirSync(`src/${dir}`)
+      .filter((f) => /\.tsx$/.test(f) && !f.includes(".stories."))
+      .map((f) => [`${dir}/${f.replace(/\.tsx$/, "")}`, `src/${dir}/${f}`]),
+  );
 
 export default defineConfig({
   entry: {
@@ -8,12 +17,13 @@ export default defineConfig({
     "format/index": "src/format/index.ts",
     "motion/index": "src/motion/index.ts",
     tokens: "src/tokens.ts",
+    ...each("components"),
+    ...each("charts"),
   },
   format: ["esm"],
   dts: true,
   sourcemap: true,
   clean: true,
-  treeshake: false,
   splitting: true,
   target: "es2022",
   external: ["react", "react-dom", "react/jsx-runtime", "motion", /^@visx\//],

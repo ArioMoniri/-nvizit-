@@ -48,6 +48,7 @@ from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
 
+ENGINE_CARE_ALIAS = "care"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
 YES_NO = frozenset({"yes", "no", "unknown", "not_understood"})
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -104,7 +105,10 @@ class BoothService:
     # ------------------------------------------------------------------ core helpers
 
     def replay(self, events: list[StoredEvent]) -> Any:
-        return self.s.engine.replay([e.as_engine_dict() for e in events])
+        """Fold the log through the protocol engine; API-only events (staff acknowledgements) are skipped."""
+        return self.s.engine.replay(
+            [e.as_engine_dict() for e in events if e.type not in eventstore.API_ONLY_EVENTS]
+        )
 
     async def load(self, db: AsyncSession, session_id: uuid.UUID) -> Loaded:
         events = await eventstore.load(db, session_id)
@@ -121,11 +125,15 @@ class BoothService:
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
         event = await eventstore.append(db, loaded.session_id, type_, payload)
         loaded.events.append(event)
+        rejected_before = len(get(loaded.state, "rejected_events") or [])
         try:
             loaded.state = self.replay(loaded.events)
         except (ValueError, KeyError, TypeError) as exc:
             logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
             raise conflict("invalid_transition") from exc
+        if len(get(loaded.state, "rejected_events") or []) > rejected_before:
+            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+            raise conflict("invalid_transition")
 
     def require_screen(self, loaded: Loaded, *screens: str) -> None:
         if get(loaded.state, "screen") not in screens:
@@ -312,7 +320,9 @@ class BoothService:
         answered, total, fraction = progress_of(state)
         dept = department_code(state)
         names = {d["code"]: d for d in departments_list(self.s.registry)}
-        booked = loaded.events[0].payload.get("booked_department")
+        if get(state, "department_name_tr") and dept:
+            names[dept] = {"code": dept, "name_tr": get(state, "department_name_tr")}
+        booked = loaded.events[0].payload.get("department_booked")
         screen = get(state, "screen") or "consent"
         question = to_plain(get(state, "question"))
         pending = [await self.render_fact(db, f) for f in to_plain(get(state, "pending_confirmations")) or []]
@@ -329,9 +339,11 @@ class BoothService:
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
             "question": self.render_question(question) if question else None,
-            "red": to_plain(get(state, "red")),
+            "red": self.render_red(to_plain(get(state, "red"))),
             "pending_confirmations": pending,
-            "can_finish_early": screen == "question" and not get(state, "stop", False),
+            "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
+            and screen == "question"
+            and not get(state, "stop", False),
         }
 
     @staticmethod
@@ -346,8 +358,20 @@ class BoothService:
             "allow_skip": bool(q.get("allow_skip", False)),
             "allow_unknown": bool(q.get("allow_unknown", True)),
             "tier": q.get("tier"),
-            "clip_url": q.get("clip_url"),
+            "clip_url": q.get("clip_url") or clip_url(q.get("clip_sha256")),
             "group_id": q.get("group_id"),
+            "min": q.get("min"),
+            "max": q.get("max"),
+        }
+
+    @staticmethod
+    def render_red(red: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not red:
+            return None
+        return {
+            "script_id": red.get("script_id"),
+            "text_tr": red.get("text_tr"),
+            "clip_url": red.get("clip_url") or clip_url(red.get("clip_sha256")),
         }
 
     async def render_fact(self, db: AsyncSession, fact: dict[str, Any]) -> dict[str, Any]:
@@ -392,7 +416,7 @@ class BoothService:
                 "language": language,
                 "identity_ref": str(identity_ref),
                 "staff_sub": staff_sub,
-                "booked_department": booked_department,
+                "department_booked": booked_department,
             },
         )
         loaded = Loaded(session_id, [event], self.replay([event]))
@@ -457,7 +481,7 @@ class BoothService:
             "consent_given",
             {
                 "terms_version": terms_version,
-                "scopes": wanted,
+                "scopes": [*wanted, ENGINE_CARE_ALIAS],
                 "text_sha256": {s: text_sha256[s] for s in wanted},
             },
         )
@@ -542,7 +566,7 @@ class BoothService:
             {
                 "run_id": run_id,
                 "facts": facts,
-                "yellow_review_candidates": yellow,
+                "yellow_review": yellow,
                 "skipped": skipped,
             },
         )
@@ -574,7 +598,7 @@ class BoothService:
             ]
             display = {"label_tr": str(f.get("label_tr") or ""), "value_tr": str(f.get("value_tr") or "")}
             display_ref = text_ref(await self.s.vault.put(db, session_id, "fact_display", display))
-            value = f.get("value") if isinstance(f.get("value"), dict) else {}
+            value = f.get("value")
             facts.append(
                 {
                     "fact_id": str(uuid7()),
@@ -610,7 +634,7 @@ class BoothService:
                 db, loaded, res.run_id, "planner", "partial", f"accepted:{len(accepted)}/{len(add)}"
             )
         if accepted:
-            await self.append(db, loaded, "plan_merged", {"run_id": str(res.run_id), "add_items": accepted})
+            await self.append(db, loaded, "plan_merged", {"run_id": str(res.run_id), "added": accepted})
 
     async def confirm(
         self, db: AsyncSession, session_id: uuid.UUID, decisions: list[dict[str, Any]]
@@ -993,6 +1017,10 @@ class BoothService:
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")
+        if agree and recording_id is not None:
+            rec = await db.get(Recording, _uuid_or_none(recording_id))
+            if rec is None or rec.session_id != session_id:
+                raise invalid("unknown_recording")
         code: str | None = None
         if agree:
             if not text_sha256 or not _HEX64.match(text_sha256):
@@ -1022,6 +1050,33 @@ class BoothService:
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}
 
+    async def acknowledge_red(
+        self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
+    ) -> dict[str, Any]:
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "red")
+        if not any(e.type == "red_acknowledged" for e in loaded.events):
+            red = self.render_red(to_plain(get(loaded.state, "red"))) or {}
+            event = await eventstore.append(
+                db,
+                session_id,
+                "red_acknowledged",
+                {"staff_sub": staff_sub, "script_id": red.get("script_id")},
+            )
+            loaded.events.append(event)
+            await audit.write(
+                db,
+                audit.ADMIN,
+                actor_sub=staff_sub,
+                actor_realm="booth",
+                action="red.acknowledged",
+                target_type="session",
+                target_id=str(session_id),
+                details={"script_id": red.get("script_id"), "seq": event.seq},
+            )
+            await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        return await self.render_state(db, loaded)
+
     async def done(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         loaded = await self.load(db, session_id)
         if not loaded.closed:
@@ -1029,6 +1084,17 @@ class BoothService:
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         return {"visit_time": None, "location_tr": None}
+
+
+def clip_url(sha256: Any) -> str | None:
+    return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
+
+
+def _uuid_or_none(value: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:

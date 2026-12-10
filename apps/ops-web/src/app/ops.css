@@ -116,3 +116,8 @@ body {
 
 .ops-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ops-sub { font: var(--t-meta); color: var(--c-text-2); margin-top: 2px; }
+.ops-ok { color: var(--c-green-fg); }
+.ops-bad { color: var(--c-red-fg); }
+.ops-lead { font: var(--t-card); margin: 0 0 12px; }
+.ops-form label.ops-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ops-form label.ops-check input { min-height: 0; width: 20px; height: 20px; }

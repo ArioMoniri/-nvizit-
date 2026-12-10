@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from fastapi import Request, Response
+from fastapi import Request, Response, WebSocket
 from onvizit_obs import SafeError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,7 @@ from onvizit_api.models import BoothCookie
 COOKIE_NAME = "__Host-onvizit_booth"
 
 
-def services(request: Request) -> Services:
+def services(request: Request | WebSocket) -> Services:
     return request.app.state.services
 
 
@@ -33,13 +33,22 @@ async def tx(request: Request) -> AsyncIterator[AsyncSession]:
         yield db
 
 
-async def principal(request: Request, realm: str, *roles: str) -> Principal:
-    token = bearer_token(request.headers.get("authorization"))
+STAFF_HEADER = "x-staff-authorization"
+
+
+async def principal(request: Request, realm: str, *roles: str, header: str = "authorization") -> Principal:
+    token = bearer_token(request.headers.get(header))
     p = await services(request).validator.validate(token, realm)
     if roles and not (p.roles & set(roles)):
         raise forbidden()
     request.state.principal_sub = p.sub
     return p
+
+
+async def staff_principal(request: Request, *roles: str) -> Principal:
+    """Booth staff: ``X-Staff-Authorization`` (sent by the booth BFF) or, failing that, ``Authorization``."""
+    header = STAFF_HEADER if request.headers.get(STAFF_HEADER) else "authorization"
+    return await principal(request, "booth", *roles, header=header)
 
 
 def require_internal(request: Request) -> None:
@@ -86,12 +95,10 @@ async def destroy_cookies(db: AsyncSession, session_id: uuid.UUID, reason: str) 
         BOOTH_COOKIES_EXPIRED.labels(reason=reason).inc()
 
 
-async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
-    """The booth cookie must belong to this session, be live and have been used in the last idle window."""
-    token = request.cookies.get(COOKIE_NAME)
+async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | None) -> str | None:
+    """Returns ``None`` when the cookie is valid for this session, else an error code."""
     if not token:
-        raise unauthorized("booth_cookie_missing")
-    svc = services(request)
+        return "booth_cookie_missing"
     async with svc.sessionmaker() as db, db.begin():
         row = (
             await db.execute(
@@ -101,19 +108,25 @@ async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
             )
         ).scalar_one_or_none()
         if row is None or row.session_id != session_id or row.destroyed_at is not None:
-            raise unauthorized("booth_cookie_invalid")
+            return "booth_cookie_invalid"
         now = utcnow()
         if now - row.last_seen_at > timedelta(minutes=svc.settings.idle_minutes):
             row.destroyed_at = now
             BOOTH_COOKIES_EXPIRED.labels(reason="idle").inc()
-            idle = True
-        else:
-            row.last_seen_at = now
-            idle = False
-    if idle:
+            return "session_idle"
+        row.last_seen_at = now
+    return None
+
+
+async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
+    """The booth cookie must belong to this session, be live and have been used in the last idle window."""
+    code = await check_booth_cookie(services(request), session_id, request.cookies.get(COOKIE_NAME))
+    if code == "session_idle":
         raise SafeError(
             "session_idle",
             "Oturum zaman aşımına uğradı.",
             status_code=401,
             headers={"Set-Cookie": f"{COOKIE_NAME}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"},
         )
+    if code is not None:
+        raise unauthorized(code)

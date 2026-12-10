@@ -9,7 +9,9 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./components/*": "./src/components/*.tsx",
     "./charts": "./src/charts/index.ts",
+    "./charts/*": "./src/charts/*.tsx",
     "./format": "./src/format/index.ts",
     "./motion": "./src/motion/index.ts",
     "./tokens": "./src/tokens.ts",
@@ -32,7 +34,8 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o storybook-static --quiet",
     "test:visual": "playwright test --trace off",
-    "test:visual:update": "playwright test --trace off --update-snapshots=all"
+    "test:visual:update": "playwright test --trace off --update-snapshots=all",
+    "size": "node scripts/size.mjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -61,6 +64,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "axe-core": "^4.14.1",
+    "esbuild": "^0.25.12",
     "jsdom": "^26.1.0",
     "react": "^19",
     "react-dom": "^19",

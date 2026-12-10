@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
+import { MotionScope } from "../internal/MotionScope";
 import { questionVariants, usePrefersReducedMotion } from "../motion";
 import { cx } from "../internal/cx";
 
@@ -16,7 +17,7 @@ export type QuestionStageProps = {
 };
 
 /**
- * Shared-element style question transition: the card keeps its frame while content slides
+ * Shared-element style question transition: the card frame stays put while its content slides
  * and fades (spring, ~380 ms). The app moves focus to the new question heading after the swap.
  */
 export function QuestionStage({ stepKey, direction = 1, immediate = false, children, className }: QuestionStageProps) {
@@ -31,20 +32,14 @@ export function QuestionStage({ stepKey, direction = 1, immediate = false, child
     );
   }
   return (
-    <motion.div className={cx("ov-stage", className)} layout={!reduced} transition={{ layout: { type: "spring", stiffness: 380, damping: 34 } }}>
-      <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-        <motion.div
-          key={stepKey}
-          className="ov-stage__slide"
-          custom={direction}
-          variants={questionVariants(reduced)}
-          initial="enter"
-          animate="center"
-          exit="exit"
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
-    </motion.div>
+    <div className={cx("ov-stage", className)}>
+      <MotionScope>
+        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+          <m.div key={stepKey} className="ov-stage__slide" custom={direction} variants={questionVariants(reduced)} initial="enter" animate="center" exit="exit">
+            {children}
+          </m.div>
+        </AnimatePresence>
+      </MotionScope>
+    </div>
   );
 }

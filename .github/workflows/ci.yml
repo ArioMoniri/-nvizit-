@@ -1,0 +1,332 @@
+# Önvizit CI gates. Every job is required for merge except the nightly-only ones (mutation, schemathesis),
+# which run on the schedule and on manual dispatch.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 1 * * *" # nightly 04:17 Europe/Istanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  FORCE_COLOR: "1"
+
+jobs:
+  no-placeholders:
+    name: no_placeholders + allow-list shrinks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: scripts/ci/no_placeholders.sh
+      - name: allow-list may only shrink
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+        run: scripts/ci/allowlist_shrinks.sh
+
+  python:
+    name: python (${{ matrix.package }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [protocols, clinical-schemas, observability, api, inference, metrics]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: uv sync
+        run: |
+          if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: ruff
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+      - name: pytest + coverage gate
+        run: scripts/ci/coverage_gates.sh ${{ matrix.package }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.package }}
+          path: reports/
+          retention-days: 14
+
+  import-linter:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: lint-imports (src never imports tests; libraries never import services)
+        run: uv run --no-sync --with import-linter lint-imports --config .importlinter
+
+  egress:
+    name: egress allow-list
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: uv run --no-project --with pyyaml python scripts/ci/check_egress.py
+
+  metrics-catalogue:
+    name: metrics catalogue + SLO rules
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: catalogue covers metrics_used.yaml, rule/SLO/dashboard queries and source registrations
+        run: uv run --no-project --with pyyaml python scripts/ci/check_metrics_catalog.py
+      - name: SLO rules are generated from docs/slo and every alert maps to an SLO
+        run: uv run --no-project --with pyyaml python scripts/ci/gen_slo_rules.py --check
+      - name: promtool check rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/observability/prometheus:/p:ro" \
+            prom/prometheus:v3.7.3 check rules /p/rules/*.yml
+
+  infra-config:
+    name: infra config (compose, k8s, observability)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: generate throwaway .env
+        run: infra/scripts/gen-env.sh .env
+      - name: docker compose config (dev, apps, prod)
+        run: |
+          docker compose config -q
+          docker compose --profile apps --profile prod config -q
+          docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod config -q
+      - name: prometheus / alertmanager / otel / caddy / loki / blackbox configs
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/observability/prometheus:/p:ro" prom/prometheus:v3.7.3 check config --syntax-only /p/prometheus.yml
+          docker run --rm --entrypoint amtool -v "$PWD/infra/observability/alertmanager:/a:ro" prom/alertmanager:v0.29.0 check-config /a/alertmanager.yml
+          docker run --rm -v "$PWD/infra/observability/otel-collector/config.yaml:/c.yaml:ro" otel/opentelemetry-collector-contrib:0.140.0 validate --config=/c.yaml
+          docker run --rm -e ONVIZIT_DOMAIN=example.org -e KC_HOSTNAME=https://auth.example.org -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm -v "$PWD/infra/observability/loki/config.yaml:/c.yaml:ro" grafana/loki:3.5.8 -config.file=/c.yaml -verify-config
+          docker run --rm -v "$PWD/infra/observability/blackbox/blackbox.yml:/b.yml:ro" prom/blackbox-exporter:v0.27.0 --config.file=/b.yml --config.check
+      - name: kustomize build + kubeconform
+        run: |
+          for overlay in staging prod; do
+            kubectl kustomize "infra/k8s/overlays/$overlay" > "/tmp/$overlay.yaml"
+            docker run --rm -v /tmp:/m:ro ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary \
+              -ignore-missing-schemas -kubernetes-version 1.31.0 "/m/$overlay.yaml"
+          done
+      - name: shellcheck
+        run: shellcheck -S warning scripts/ci/*.sh infra/scripts/*.sh infra/aws/*.sh infra/openbao/init.sh infra/unleash/init-flags.sh infra/postgres/init/*.sh
+
+  node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r lint
+      - run: pnpm -r test
+      - run: pnpm -r build
+
+  e2e:
+    name: e2e (Playwright + axe)
+    runs-on: ubuntu-24.04
+    needs: node
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm -r build
+      # Traces are off: they would capture screenshots of form inputs.
+      - run: pnpm -r --if-present e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/*/playwright-report/
+          retention-days: 7
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
+  semgrep:
+    runs-on: ubuntu-24.04
+    container:
+      image: semgrep/semgrep:1.140.0
+    steps:
+      - uses: actions/checkout@v5
+      - name: semgrep (p/ci, p/python, p/typescript, Önvizit PHI rules)
+        run: |
+          semgrep scan --metrics=off --error --severity ERROR \
+            --config p/ci --config p/python --config p/typescript --config .semgrep/ \
+            --exclude node_modules --exclude .next --exclude 'tests/' --exclude '**/tests/**'
+      - name: semgrep warnings (non-blocking)
+        run: semgrep scan --metrics=off --severity WARNING --config .semgrep/ --exclude node_modules --exclude '**/tests/**' || true
+
+  trivy-fs:
+    name: trivy (filesystem)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-dirs: node_modules,.next
+
+  trivy-image:
+    name: trivy (image ${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: api, dockerfile: services/api/Dockerfile }
+          - { image: inference, dockerfile: services/inference/Dockerfile }
+          - { image: metrics, dockerfile: services/metrics/Dockerfile }
+          - { image: patient-web, dockerfile: apps/patient-web/Dockerfile }
+          - { image: ops-web, dockerfile: apps/ops-web/Dockerfile }
+    steps:
+      - uses: actions/checkout@v5
+      - name: dockerfile present
+        id: present
+        run: test -f "${{ matrix.dockerfile }}" && echo "ok=true" >> "$GITHUB_OUTPUT" || echo "ok=false" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+        if: steps.present.outputs.ok == 'true'
+      - uses: docker/build-push-action@v6
+        if: steps.present.outputs.ok == 'true'
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          tags: onvizit/${{ matrix.image }}:ci
+          load: true
+          push: false
+      - uses: aquasecurity/trivy-action@0.33.1
+        if: steps.present.outputs.ok == 'true'
+        with:
+          image-ref: onvizit/${{ matrix.image }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: missing Dockerfile fails the gate
+        if: steps.present.outputs.ok != 'true'
+        run: echo "${{ matrix.dockerfile }} does not exist" && exit 1
+
+  clip-manifest:
+    name: clip manifest verify (P11)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - run: uv run --no-sync python services/inference/scripts/verify_manifest.py
+
+  safety-properties:
+    name: safety properties P1–P15 (Hypothesis ci profile)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: pytest tests/properties
+        working-directory: packages/protocols
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts/ci
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/reports"
+          uv run --no-sync pytest tests/properties -p hypothesis_ci_profile --hypothesis-profile=ci \
+            --junitxml="$GITHUB_WORKSPACE/reports/properties.xml"
+      - name: build-info (P1–P15 status)
+        if: always()
+        run: python3 scripts/ci/build_info.py --junit reports/properties.xml --out reports/build-info.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safety-properties
+          path: reports/
+          retention-days: 30
+
+  mutation:
+    name: mutation (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: mutmut (triage + frontier; every mutant must be killed)
+        working-directory: packages/protocols
+        run: |
+          uv run --no-sync mutmut run
+          uv run --no-sync mutmut results > mutmut-results.txt || true
+          cat mutmut-results.txt
+          survivors=$(grep -c ': survived' mutmut-results.txt || true)
+          echo "surviving mutants: $survivors"
+          test "$survivors" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutmut
+          path: packages/protocols/mutmut-results.txt
+
+  schemathesis:
+    name: schemathesis against api (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: infra/scripts/gen-env.sh .env && echo "ONVIZIT_ENV=test" >> .env
+      - name: start postgres, keycloak, openbao, api
+        run: docker compose --profile apps up -d --build --wait postgres keycloak openbao openbao-init api
+      - name: schemathesis
+        run: |
+          mkdir -p schemathesis-report && chmod a+w schemathesis-report
+          docker run --rm --network onvizit_default -v "$PWD/schemathesis-report:/app/schemathesis-report" \
+            ghcr.io/schemathesis/schemathesis:stable run http://api:8000/openapi.json \
+            --checks all --max-examples 50 --report junit --wait-for-schema 60
+      - if: always()
+        run: docker compose logs api --no-color | tail -n 300; docker compose down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schemathesis
+          path: schemathesis-report/

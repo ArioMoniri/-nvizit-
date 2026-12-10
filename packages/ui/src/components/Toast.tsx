@@ -1,10 +1,11 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
+import { MotionScope } from "../internal/MotionScope";
 import { Icon } from "../internal/icons";
 import { statusStyle, type Status } from "./StatusBadge";
 import { usePrefersReducedMotion } from "../motion";
-import { motion as m } from "../tokens";
+import { motion as mt } from "../tokens";
 import { cx } from "../internal/cx";
 
 export type ToastTone = Extract<Status, "ok" | "info" | "waiting" | "alarm">;
@@ -67,21 +68,22 @@ export function ToastProvider({ children, label = "Bildirimler" }: { children: R
     <ToastContext.Provider value={api}>
       {children}
       <section className="ov-toast-region" aria-label={label}>
+        <MotionScope>
         <AnimatePresence initial={false}>
           {items.map((t) => (
-            <motion.div
+            <m.div
               key={t.id}
-              layout={!reduced}
               initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, transition: { duration: m.dur1 } }}
-              transition={reduced ? { duration: m.dur1 } : m.spring}
+              exit={{ opacity: 0, transition: { duration: mt.dur1 } }}
+              transition={reduced ? { duration: mt.dur1 } : mt.spring}
             >
               <AutoDismiss ms={t.duration} onDone={() => dismiss(t.id)} />
               <Toast {...t} onDismiss={() => dismiss(t.id)} />
-            </motion.div>
+            </m.div>
           ))}
         </AnimatePresence>
+        </MotionScope>
       </section>
     </ToastContext.Provider>
   );

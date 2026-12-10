@@ -16,7 +16,7 @@ from onvizit_api.chain import ChainReport, lock_chain
 from onvizit_api.metrics import EVENTS_APPENDED
 from onvizit_api.models import Event
 
-EVENT_TYPES = frozenset(
+ENGINE_EVENT_TYPES = frozenset(
     {
         "session_started",
         "consent_given",
@@ -37,6 +37,9 @@ EVENT_TYPES = frozenset(
         "session_closed",
     }
 )
+# Appended by the API for staff/operational facts; never replayed through the protocol engine.
+API_ONLY_EVENTS = frozenset({"red_acknowledged"})
+EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
 
 
 class DuplicateAnswer(Exception):

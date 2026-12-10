@@ -27,6 +27,8 @@ from onvizit_api.routes_export import router as export_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import FilesystemStorage, ObjectStorage, S3Storage
+from onvizit_api.stt import connect_upstream
+from onvizit_api.stt import router as stt_router
 from onvizit_api.vault import PiiVault
 
 SERVICE_NAME = "onvizit-api"
@@ -79,6 +81,7 @@ def create_app(
     storage: ObjectStorage | None = None,
     http_client: httpx.AsyncClient | None = None,
     telemetry: bool = True,
+    stt_connect: Callable[[str, dict[str, str]], Any] | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     if engine is None or registry is None:
@@ -109,6 +112,7 @@ def create_app(
             ttl_s=settings.jwks_ttl_s,
         ),
         http=http,
+        stt_connect=stt_connect or connect_upstream,
     )
 
     @asynccontextmanager
@@ -150,4 +154,5 @@ def create_app(
     app.include_router(booth_router)
     app.include_router(export_router)
     app.include_router(internal_router)
+    app.include_router(stt_router)
     return app

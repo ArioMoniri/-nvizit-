@@ -39,14 +39,14 @@ credential and re-issues `webauthn-register`; the event is in the admin event lo
 ## Ops realm: 60-day inactivity policy
 
 An ops account with no successful login for **60 days** is disabled. Keycloak has no native inactivity lock,
-so `inactivity/disable_inactive.py` enforces it daily:
+so `infra/k8s/base/files/keycloak_disable_inactive.py` enforces it daily:
 
 - activity = stored `LOGIN` events (retained 90 days, longer than the window);
 - accounts younger than 60 days are skipped (enrolment window);
 - disabling writes an admin event; the script prints user ids only;
 - re-enabling requires a `platform_operator` and a second approver (four-eyes), recorded in the ops audit log.
 
-It runs as the k8s CronJob `keycloak-inactivity` (`infra/k8s/base/keycloak-inactivity-cronjob.yaml`) and,
+It runs as the k8s CronJob `keycloak-inactivity` (`infra/k8s/base/keycloak-inactivity.yaml`) and,
 on the single-box AWS pod, as the systemd timer installed by `infra/aws/pod-userdata.sh`.
 
 The staff realm follows the hospital's HR leaver process instead; the same script can be pointed

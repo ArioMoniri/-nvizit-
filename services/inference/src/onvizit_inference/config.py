@@ -83,7 +83,7 @@ class Settings:
     lambda_api_key: str = ""
     lambda_base_url: str = "https://cloud.lambdalabs.com"
     gpu_instance_types: tuple[str, ...] = ("gpu_1x_a10", "gpu_1x_a100", "gpu_1x_a100_sxm4", "gpu_1x_h100_pcie")
-    gpu_regions: tuple[str, ...] = ("us-east-1",)
+    gpu_regions: tuple[str, ...] = ("us-east-1", "us-west-1", "us-west-2", "us-south-2", "us-west-3")
     gpu_filesystems: dict[str, str] = field(default_factory=dict)
     gpu_ssh_key_name: str = "onvizit-llm"
     gpu_filesystem_name: str = "onvizit-models"
@@ -147,7 +147,7 @@ def load_settings() -> Settings:
         gpu_instance_types=_env_list(
             "ONVIZIT_GPU_INSTANCE_TYPES", "gpu_1x_a10,gpu_1x_a100,gpu_1x_a100_sxm4,gpu_1x_h100_pcie"
         ),
-        gpu_regions=_env_list("ONVIZIT_GPU_REGIONS", "us-east-1"),
+        gpu_regions=_env_list("ONVIZIT_GPU_REGIONS", "us-east-1,us-west-1,us-west-2,us-south-2,us-west-3"),
         gpu_filesystems=_env_map("ONVIZIT_GPU_FILESYSTEMS"),
         gpu_ssh_key_name=_env("ONVIZIT_GPU_SSH_KEY_NAME", "onvizit-llm"),
         gpu_filesystem_name=_env("ONVIZIT_GPU_FILESYSTEM_NAME", "onvizit-models"),

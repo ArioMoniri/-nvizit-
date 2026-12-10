@@ -1,10 +1,11 @@
 "use client";
 import { useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
+import { MotionScope } from "../internal/MotionScope";
 import { useDialog, useMounted } from "../internal/useDialog";
 import { usePrefersReducedMotion } from "../motion";
-import { motion as m } from "../tokens";
+import { motion as mt } from "../tokens";
 import { Icon } from "../internal/icons";
 import { cx } from "../internal/cx";
 
@@ -32,18 +33,19 @@ export function Drawer({ open, onClose, title, description, side = "right", foot
 
   const offset = side === "right" ? { x: "100%" } : { y: "100%" };
   return createPortal(
+    <MotionScope>
     <AnimatePresence>
       {open ? (
         <div className="ov-layer" key="drawer">
-          <motion.div
+          <m.div
             className="ov-scrim"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0 : m.dur2 }}
+            transition={{ duration: reduced ? 0 : mt.dur2 }}
           />
-          <motion.div
+          <m.div
             ref={panel}
             role="dialog"
             aria-modal="true"
@@ -54,7 +56,7 @@ export function Drawer({ open, onClose, title, description, side = "right", foot
             initial={reduced ? { opacity: 0 } : offset}
             animate={reduced ? { opacity: 1 } : { x: 0, y: 0 }}
             exit={reduced ? { opacity: 0 } : offset}
-            transition={reduced ? { duration: m.dur1 } : m.spring}
+            transition={reduced ? { duration: mt.dur1 } : mt.spring}
           >
             <div className="ov-drawer__head">
               <div>
@@ -73,10 +75,11 @@ export function Drawer({ open, onClose, title, description, side = "right", foot
             </div>
             <div className="ov-drawer__body">{children}</div>
             {footer ? <div className="ov-drawer__foot">{footer}</div> : null}
-          </motion.div>
+          </m.div>
         </div>
       ) : null}
-    </AnimatePresence>,
+    </AnimatePresence>
+    </MotionScope>,
     document.body,
   );
 }
