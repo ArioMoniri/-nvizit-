@@ -47,7 +47,7 @@ export function ProgressRing({ fill, value, label, valueText, size = 132, childr
                 cy={size / 2}
                 r={r}
                 strokeWidth={stroke}
-                style={{ strokeDasharray: `${Math.max(0.001, len * f)} ${c}` }}
+                style={{ strokeDasharray: `${len * f} ${c}`, opacity: f > 0 ? 1 : 0 }}
                 strokeDashoffset={offset}
               />
             </g>

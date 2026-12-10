@@ -30,8 +30,9 @@ import urllib.request
 DAY_MS = 86_400_000
 
 
-def _request(method: str, url: str, token: str | None = None, body: dict | None = None,
-             form: dict | None = None) -> object:
+def _request(
+    method: str, url: str, token: str | None = None, body: dict | None = None, form: dict | None = None
+) -> object:
     headers = {"Accept": "application/json"}
     data = None
     if token:
@@ -49,9 +50,16 @@ def _request(method: str, url: str, token: str | None = None, body: dict | None 
 
 
 def admin_token(base: str, user: str, password: str) -> str:
-    resp = _request("POST", f"{base}/realms/master/protocol/openid-connect/token", form={
-        "grant_type": "password", "client_id": "admin-cli", "username": user, "password": password,
-    })
+    resp = _request(
+        "POST",
+        f"{base}/realms/master/protocol/openid-connect/token",
+        form={
+            "grant_type": "password",
+            "client_id": "admin-cli",
+            "username": user,
+            "password": password,
+        },
+    )
     assert isinstance(resp, dict)
     return str(resp["access_token"])
 
@@ -60,8 +68,9 @@ def users(base: str, realm: str, token: str) -> list[dict]:
     out: list[dict] = []
     first = 0
     while True:
-        page = _request("GET", f"{base}/admin/realms/{realm}/users?first={first}&max=100&briefRepresentation=false",
-                        token)
+        page = _request(
+            "GET", f"{base}/admin/realms/{realm}/users?first={first}&max=100&briefRepresentation=false", token
+        )
         assert isinstance(page, list)
         out.extend(page)
         if len(page) < 100:

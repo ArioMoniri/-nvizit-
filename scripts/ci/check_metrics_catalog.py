@@ -30,18 +30,93 @@ CATALOG = ROOT / "metrics_catalog.yaml"
 OTEL_CONFIG = ROOT / "infra" / "observability" / "otel-collector" / "config.yaml"
 
 PROMQL_FUNCS = {
-    "abs", "absent", "absent_over_time", "avg", "avg_over_time", "bottomk", "ceil", "changes", "clamp",
-    "clamp_max", "clamp_min", "count", "count_over_time", "count_values", "day_of_month", "day_of_week",
-    "delta", "deriv", "exp", "floor", "group", "histogram_avg", "histogram_count", "histogram_fraction",
-    "histogram_quantile", "histogram_sum", "holt_winters", "hour", "idelta", "increase", "irate",
-    "label_join", "label_replace", "last_over_time", "ln", "log10", "log2", "max", "max_over_time", "min",
-    "min_over_time", "minute", "month", "predict_linear", "present_over_time", "quantile",
-    "quantile_over_time", "rate", "resets", "round", "scalar", "sgn", "sort", "sort_desc", "sqrt",
-    "stddev", "stddev_over_time", "stdvar", "stdvar_over_time", "sum", "sum_over_time", "time",
-    "timestamp", "topk", "vector", "year", "limitk", "limit_ratio", "double_exponential_smoothing",
+    "abs",
+    "absent",
+    "absent_over_time",
+    "avg",
+    "avg_over_time",
+    "bottomk",
+    "ceil",
+    "changes",
+    "clamp",
+    "clamp_max",
+    "clamp_min",
+    "count",
+    "count_over_time",
+    "count_values",
+    "day_of_month",
+    "day_of_week",
+    "delta",
+    "deriv",
+    "exp",
+    "floor",
+    "group",
+    "histogram_avg",
+    "histogram_count",
+    "histogram_fraction",
+    "histogram_quantile",
+    "histogram_sum",
+    "holt_winters",
+    "hour",
+    "idelta",
+    "increase",
+    "irate",
+    "label_join",
+    "label_replace",
+    "last_over_time",
+    "ln",
+    "log10",
+    "log2",
+    "max",
+    "max_over_time",
+    "min",
+    "min_over_time",
+    "minute",
+    "month",
+    "predict_linear",
+    "present_over_time",
+    "quantile",
+    "quantile_over_time",
+    "rate",
+    "resets",
+    "round",
+    "scalar",
+    "sgn",
+    "sort",
+    "sort_desc",
+    "sqrt",
+    "stddev",
+    "stddev_over_time",
+    "stdvar",
+    "stdvar_over_time",
+    "sum",
+    "sum_over_time",
+    "time",
+    "timestamp",
+    "topk",
+    "vector",
+    "year",
+    "limitk",
+    "limit_ratio",
+    "double_exponential_smoothing",
 }
-PROMQL_KEYWORDS = {"by", "without", "on", "ignoring", "group_left", "group_right", "and", "or", "unless",
-                   "bool", "offset", "atan2", "inf", "nan", "e"}
+PROMQL_KEYWORDS = {
+    "by",
+    "without",
+    "on",
+    "ignoring",
+    "group_left",
+    "group_right",
+    "and",
+    "or",
+    "unless",
+    "bool",
+    "offset",
+    "atan2",
+    "inf",
+    "nan",
+    "e",
+}
 GRAFANA_VARS = re.compile(r"\$\{?__?[a-zA-Z_]+\}?|\$[a-zA-Z_]+")
 
 REG_PATTERN = re.compile(
@@ -52,8 +127,10 @@ REG_PATTERN = re.compile(
     r"|createObservableCounter|createObservableGauge|createObservableUpDownCounter)"
     r"\s*\(\s*(?:\{\s*name\s*:\s*)?(?:name\s*=\s*)?[\"'`]([A-Za-z_:][\w:]*)[\"'`]"
 )
-SOURCE_EXCLUDE = re.compile(r"(^|/)(tests?|__tests__|node_modules|\.next|dist|build|coverage|\.venv)(/|$)"
-                            r"|\.(test|spec|stories)\.[jt]sx?$")
+SOURCE_EXCLUDE = re.compile(
+    r"(^|/)(tests?|__tests__|node_modules|\.next|dist|build|coverage|\.venv)(/|$)"
+    r"|\.(test|spec|stories)\.[jt]sx?$"
+)
 
 
 def load_catalog() -> tuple[dict, set[str], list[str]]:
@@ -67,7 +144,9 @@ def load_catalog() -> tuple[dict, set[str], list[str]]:
         if m["type"] == "counter" and not name.endswith("_total"):
             problems.append(f"catalogue: counter {name} must end in _total")
         if not name.startswith("onvizit_"):
-            problems.append(f"catalogue: {name} must start with onvizit_ (third-party metrics go under external)")
+            problems.append(
+                f"catalogue: {name} must start with onvizit_ (third-party metrics go under external)"
+            )
         metrics[name] = m
     accepted: set[str] = set()
     for name, m in metrics.items():
@@ -89,8 +168,12 @@ def otel_allowed_keys() -> set[str]:
 
 def check_labels(metrics: dict) -> list[str]:
     allowed = otel_allowed_keys()
-    return [f"catalogue: {n}: label '{lbl}' is not on the OTel redaction allow-list"
-            for n, m in metrics.items() for lbl in m.get("labels", []) if lbl not in allowed]
+    return [
+        f"catalogue: {n}: label '{lbl}' is not on the OTel redaction allow-list"
+        for n, m in metrics.items()
+        for lbl in m.get("labels", [])
+        if lbl not in allowed
+    ]
 
 
 def promql_metric_names(expr: str) -> set[str]:
@@ -113,7 +196,9 @@ def promql_metric_names(expr: str) -> set[str]:
 
 def rule_files() -> list[Path]:
     files = sorted((ROOT / "infra" / "observability" / "prometheus" / "rules").glob("*.y*ml"))
-    files += [p for p in sorted((ROOT / "infra" / "k8s").rglob("*.yaml")) if "PrometheusRule" in p.read_text()]
+    files += [
+        p for p in sorted((ROOT / "infra" / "k8s").rglob("*.yaml")) if "PrometheusRule" in p.read_text()
+    ]
     return files
 
 
@@ -136,7 +221,10 @@ def exprs_from_slo_docs() -> list[str]:
     for p in sorted((ROOT / "docs" / "slo").glob("*.yaml")):
         doc = yaml.safe_load(p.read_text())
         for slo in doc.get("slos", []):
-            out += [slo["sli"]["errors"].replace("$window", "5m"), slo["sli"]["total"].replace("$window", "5m")]
+            out += [
+                slo["sli"]["errors"].replace("$window", "5m"),
+                slo["sli"]["total"].replace("$window", "5m"),
+            ]
             out += [m["expr"] for m in slo.get("monitors", []) or []]
     return out
 
@@ -154,8 +242,15 @@ def exprs_from_dashboards() -> list[str]:
 
 
 def used_files() -> list[Path]:
-    return sorted(p for pat in ("services/*/metrics_used.yaml", "apps/*/metrics_used.yaml",
-                                "packages/*/metrics_used.yaml") for p in ROOT.glob(pat))
+    return sorted(
+        p
+        for pat in (
+            "services/*/metrics_used.yaml",
+            "apps/*/metrics_used.yaml",
+            "packages/*/metrics_used.yaml",
+        )
+        for p in ROOT.glob(pat)
+    )
 
 
 def names_from_used(path: Path) -> list[str]:
@@ -215,8 +310,10 @@ def main() -> int:
     if problems:
         print("metrics_catalog: FAIL")
         return 1
-    print(f"metrics_catalog: OK ({len(metrics)} metrics, {len(query_sources)} queries, "
-          f"{len(used_files())} metrics_used files, {len(regs)} source registrations)")
+    print(
+        f"metrics_catalog: OK ({len(metrics)} metrics, {len(query_sources)} queries, "
+        f"{len(used_files())} metrics_used files, {len(regs)} source registrations)"
+    )
     return 0
 
 

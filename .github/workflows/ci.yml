@@ -75,9 +75,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}" }
-      - run: uvx ruff check .
-      - run: uvx ruff format --check .
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
 
   import-linter:
     runs-on: ubuntu-24.04
@@ -87,7 +88,7 @@ jobs:
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
       - name: lint-imports (src never imports tests; libraries never import services)
-        run: uv run --no-sync --with import-linter lint-imports --config .importlinter
+        run: uv run --no-sync --with import-linter lint-imports .importlinter
 
   egress:
     name: egress allow-list
@@ -111,8 +112,9 @@ jobs:
         run: uv run --no-project --with pyyaml python scripts/ci/gen_slo_rules.py --check
       - name: promtool check rules
         run: |
+          files=(); for f in infra/observability/prometheus/rules/*.yml; do files+=("/p/rules/${f##*/}"); done
           docker run --rm --entrypoint promtool -v "$PWD/infra/observability/prometheus:/p:ro" \
-            prom/prometheus:v3.7.3 check rules $(cd infra/observability/prometheus && printf '/p/%s ' rules/*.yml)
+            prom/prometheus:v3.7.3 check rules "${files[@]}"
 
   infra-config:
     name: infra config (compose, k8s, observability)

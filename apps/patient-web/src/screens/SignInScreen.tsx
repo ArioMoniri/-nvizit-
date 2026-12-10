@@ -13,7 +13,7 @@ export default function SignInScreen({ notice }: { notice: string | null }) {
     <Shell right={<LanguageSelect />} wash="ambient">
       <section className="pw-welcome" aria-labelledby="welcome-title">
         <div className="pw-welcome__orb" aria-hidden="true">
-          <VoiceOrb size={132} state="idle" showLabel={false} />
+          <VoiceOrb size={280} state="idle" showLabel={false} />
         </div>
         <div className="pw-head">
           <p className="pw-meta pw-dotlabel">{tr.signin.meta}</p>

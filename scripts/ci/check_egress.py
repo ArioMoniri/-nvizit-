@@ -24,10 +24,26 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST = ROOT / "infra" / "egress-allowlist.yaml"
 URL = re.compile(r"\b(?:https?|wss?)://([A-Za-z0-9][A-Za-z0-9.\-_]*)(?::\d+)?", re.I)
-TEXT_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yaml", ".yml", ".toml", ".txt",
-                 ".css", ".html", ".md"}
-EXCLUDE = re.compile(r"(^|/)(tests?|__tests__|node_modules|\.next|dist|build|coverage|__pycache__)(/|$)"
-                     r"|\.(test|spec|stories)\.[jt]sx?$")
+TEXT_SUFFIXES = {
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".txt",
+    ".css",
+    ".html",
+    ".md",
+}
+EXCLUDE = re.compile(
+    r"(^|/)(tests?|__tests__|node_modules|\.next|dist|build|coverage|__pycache__)(/|$)"
+    r"|\.(test|spec|stories)\.[jt]sx?$"
+)
 
 
 def component_of(rel: str) -> str:
@@ -73,7 +89,10 @@ def main() -> int:
     for h in unused:
         print(f"check_egress: note: allow-listed host {h} is not referenced in source (consider removing)")
     if problems:
-        print("check_egress: FAIL — add the host to infra/egress-allowlist.yaml (with purpose/data) or configure it")
+        print(
+            "check_egress: FAIL — add the host to infra/egress-allowlist.yaml "
+            "(with purpose/data) or configure it"
+        )
         return 1
     print(f"check_egress: OK ({len(seen)} hosts referenced)")
     return 0

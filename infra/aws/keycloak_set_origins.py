@@ -36,15 +36,23 @@ def call(method: str, url: str, token: str | None = None, body: object = None, f
 
 def main(args: list[str]) -> int:
     base = os.environ["KEYCLOAK_URL"].rstrip("/")
-    tok = call("POST", f"{base}/realms/master/protocol/openid-connect/token", form={
-        "grant_type": "password", "client_id": "admin-cli",
-        "username": os.environ["KEYCLOAK_ADMIN_USER"], "password": os.environ["KEYCLOAK_ADMIN_PASSWORD"],
-    })["access_token"]
+    tok = call(
+        "POST",
+        f"{base}/realms/master/protocol/openid-connect/token",
+        form={
+            "grant_type": "password",
+            "client_id": "admin-cli",
+            "username": os.environ["KEYCLOAK_ADMIN_USER"],
+            "password": os.environ["KEYCLOAK_ADMIN_PASSWORD"],
+        },
+    )["access_token"]
     for spec in args:
         target, origin = spec.split("=", 1)
         realm, client_id = target.split(":", 1)
         origin = origin.rstrip("/")
-        clients = call("GET", f"{base}/admin/realms/{realm}/clients?clientId={urllib.parse.quote(client_id)}", tok)
+        clients = call(
+            "GET", f"{base}/admin/realms/{realm}/clients?clientId={urllib.parse.quote(client_id)}", tok
+        )
         if not clients:
             print(f"keycloak_set_origins: {realm}/{client_id} not found", file=sys.stderr)
             return 1

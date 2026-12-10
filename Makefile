@@ -41,7 +41,7 @@ test: ## Python tests with coverage gates + Node unit tests
 lint: ## ruff, import-linter, typecheck, eslint, semgrep (custom PHI rules)
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run --with import-linter lint-imports --config .importlinter
+	uv run --with import-linter lint-imports .importlinter
 	pnpm -r typecheck
 	pnpm -r lint
 	uvx --python 3.12 semgrep scan --metrics=off --error --severity ERROR --config .semgrep/ \

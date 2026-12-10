@@ -6,7 +6,8 @@
 
 P1–P15 status comes from the safety-property test run (packages/protocols/tests/properties, see
 docs/contracts/safety-properties.md). A test counts for property Pn when its class or test name contains
-a `p<n>` token, optionally zero-padded (test_p06_red_flag_coverage, TestP13Progress, ...). Status per property:
+a `p<n>` token, optionally zero-padded (test_p06_red_flag_coverage, TestP13Progress, ...).
+Status per property:
   pass     every mapped test passed
   fail     at least one mapped test failed or errored
   missing  no test maps to the property (a release with any `missing` or `fail` is not clinical-ready)
@@ -79,8 +80,12 @@ def main() -> int:
         "git_sha": os.environ.get("GITHUB_SHA") or git("rev-parse", "HEAD"),
         "git_ref": os.environ.get("GITHUB_REF_NAME") or git("rev-parse", "--abbrev-ref", "HEAD"),
         "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "ci_run_url": (f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-                       f"{os.environ['GITHUB_RUN_ID']}") if os.environ.get("GITHUB_RUN_ID") else None,
+        "ci_run_url": (
+            f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+            f"{os.environ['GITHUB_RUN_ID']}"
+        )
+        if os.environ.get("GITHUB_RUN_ID")
+        else None,
         "images": dict(i.split("=", 1) for i in args.image),
         "safety_properties": props,
         "safety_properties_all_pass": all(p["status"] == "pass" for p in props.values()),

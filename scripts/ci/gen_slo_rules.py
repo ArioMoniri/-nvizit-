@@ -75,19 +75,30 @@ def build(doc: dict) -> dict:
         for w in WINDOWS + [budget_window]:
             err = _one_line(slo["sli"]["errors"].replace("$window", w))
             tot = _one_line(slo["sli"]["total"].replace("$window", w))
-            rec.append({
-                "record": f"slo:sli_error:ratio_rate{w}",
-                "expr": f"(({err}) / clamp_min({tot}, 1e-12)) or vector(0)",
+            rec.append(
+                {
+                    "record": f"slo:sli_error:ratio_rate{w}",
+                    "expr": f"(({err}) / clamp_min({tot}, 1e-12)) or vector(0)",
+                    "labels": dict(labels),
+                }
+            )
+        rec.append(
+            {
+                "record": "slo:objective:ratio",
+                "expr": f"vector({float(slo['objective']) / 100})",
                 "labels": dict(labels),
-            })
-        rec.append({"record": "slo:objective:ratio", "expr": f"vector({float(slo['objective']) / 100})",
-                    "labels": dict(labels)})
-        rec.append({
-            "record": "slo:error_budget_remaining:ratio",
-            "expr": (f'1 - (slo:sli_error:ratio_rate{budget_window}{{service="{svc}",slo="{name}"}}'
-                     f" / {budget})"),
-            "labels": dict(labels),
-        })
+            }
+        )
+        rec.append(
+            {
+                "record": "slo:error_budget_remaining:ratio",
+                "expr": (
+                    f'1 - (slo:sli_error:ratio_rate{budget_window}{{service="{svc}",slo="{name}"}}'
+                    f" / {budget})"
+                ),
+                "labels": dict(labels),
+            }
+        )
         alerts = []
         for severity in ("page", "ticket"):
             terms = []
@@ -96,27 +107,34 @@ def build(doc: dict) -> dict:
                     continue
                 thr = round(factor * budget, 8)
                 sel = f'{{service="{svc}",slo="{name}"}}'
-                terms.append(f"(slo:sli_error:ratio_rate{long_w}{sel} > {thr}"
-                             f" and slo:sli_error:ratio_rate{short_w}{sel} > {thr})")
-            alerts.append({
-                "alert": f"{_camel(svc)}{_camel(name)}ErrorBudgetBurn{'Fast' if severity == 'page' else 'Slow'}",
-                "expr": "\n  or ".join(terms),
-                "for": "2m" if severity == "page" else "15m",
-                "labels": {"severity": severity, "slo": slo_id, "service": svc},
-                "annotations": {
-                    "summary": f"{svc} {name} SLO ({slo['objective']} %) burning error budget",
-                    "description": slo.get("description", ""),
-                    "runbook_url": f"docs/slo/{svc}.yaml",
-                },
-            })
+                terms.append(
+                    f"(slo:sli_error:ratio_rate{long_w}{sel} > {thr}"
+                    f" and slo:sli_error:ratio_rate{short_w}{sel} > {thr})"
+                )
+            speed = "Fast" if severity == "page" else "Slow"
+            alerts.append(
+                {
+                    "alert": f"{_camel(svc)}{_camel(name)}ErrorBudgetBurn{speed}",
+                    "expr": "\n  or ".join(terms),
+                    "for": "2m" if severity == "page" else "15m",
+                    "labels": {"severity": severity, "slo": slo_id, "service": svc},
+                    "annotations": {
+                        "summary": f"{svc} {name} SLO ({slo['objective']} %) burning error budget",
+                        "description": slo.get("description", ""),
+                        "runbook_url": f"docs/slo/{svc}.yaml",
+                    },
+                }
+            )
         for m in slo.get("monitors", []) or []:
-            alerts.append({
-                "alert": m["alert"],
-                "expr": _one_line(m["expr"]),
-                "for": m.get("for", "5m"),
-                "labels": {"severity": m.get("severity", "ticket"), "slo": slo_id, "service": svc},
-                "annotations": {"summary": m["summary"], "runbook_url": f"docs/slo/{svc}.yaml"},
-            })
+            alerts.append(
+                {
+                    "alert": m["alert"],
+                    "expr": _one_line(m["expr"]),
+                    "for": m.get("for", "5m"),
+                    "labels": {"severity": m.get("severity", "ticket"), "slo": slo_id, "service": svc},
+                    "annotations": {"summary": m["summary"], "runbook_url": f"docs/slo/{svc}.yaml"},
+                }
+            )
         groups.append({"name": f"slo-{svc}-{name}-recording", "interval": "30s", "rules": rec})
         groups.append({"name": f"slo-{svc}-{name}-alerts", "rules": alerts})
     return {"groups": groups}
@@ -135,8 +153,9 @@ _Dumper.add_representer(str, _str_repr)
 
 
 def render(doc: dict) -> str:
-    return HEADER.format(svc=doc["service"]) + yaml.dump(build(doc), Dumper=_Dumper, sort_keys=False,
-                                                         width=1000, allow_unicode=True)
+    return HEADER.format(svc=doc["service"]) + yaml.dump(
+        build(doc), Dumper=_Dumper, sort_keys=False, width=1000, allow_unicode=True
+    )
 
 
 def declared_slo_ids(docs: list[dict]) -> set[str]:
