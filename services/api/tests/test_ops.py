@@ -382,9 +382,9 @@ async def test_metrics_service_contract(client, staff_headers, issuer):
     assert runs["data"][0]["lane"] == "ranker"
     detail = await client.get("/internal/ops/medlog?range=day", headers=metrics_headers)
     assert detail.status_code == 200
-    run = await _any_run(client, "triage")
+    run = await _any_run(client, "ranker")
     record = (await client.get(f"/internal/medlog/{run}", headers=metrics_headers)).json()
-    assert record["lane"] == "triage" and record["outcome"] == "ok" and record["schema_valid"] is True
+    assert record["lane"] == "ranker" and record["outcome"] == "ok" and record["schema_valid"] is True
     assert record["stages"][:3] == ["requested", "responded", "validated"] and len(record["hash"]) == 64
     assert "prompt" not in record
     # audit of operator actions performed through services/metrics
