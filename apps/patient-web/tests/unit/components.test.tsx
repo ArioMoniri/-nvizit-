@@ -64,3 +64,13 @@ describe("CallBar", () => {
     expect(screen.getByRole("complementary")).toHaveAttribute("data-state", "thinking");
   });
 });
+
+describe("LanguageSelect", () => {
+  it("shows the only language as a label, not a control that does nothing", async () => {
+    const { LanguageSelect } = await import("@/components/Shell");
+    render(<LanguageSelect />);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Türkçe")).toBeInTheDocument();
+  });
+});

@@ -112,6 +112,14 @@ textarea,
   display: inline-flex;
   padding: 4px;
 }
+.pw-lang--single {
+  margin: 0;
+  align-items: center;
+  min-height: calc(var(--hit-booth) - 8px);
+  padding: 0 var(--s-5);
+  color: var(--c-text-2);
+  font: var(--t-card);
+}
 .pw-lang button {
   min-height: calc(var(--hit-booth) - 8px);
   min-width: 96px;

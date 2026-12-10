@@ -63,9 +63,19 @@ export function TextSizeToggle() {
   );
 }
 
-/** Language selector. Türkçe is the only implemented language; the control is ready for more. */
+/** Session language. Türkçe is the only implemented language, so it is shown as a label, not a control
+ * (a one-option switch looks broken). Add languages here and it becomes a radiogroup. */
 export function LanguageSelect({ value = "tr", onChange }: { value?: "tr"; onChange?: (v: "tr") => void }) {
   const langs = [{ code: "tr" as const, label: tr.language.tr }];
+  const [only] = langs;
+  if (langs.length === 1 && only) {
+    return (
+      <p className="pw-lang pw-lang--single glass-pill">
+        <span className="pw-sr-only">{tr.language.label}: </span>
+        {only.label}
+      </p>
+    );
+  }
   return (
     <div className="pw-lang glass-pill" role="radiogroup" aria-label={tr.language.label}>
       {langs.map((l) => (

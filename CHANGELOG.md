@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   Turkish only, glass card, kiosk-sized fields for staff; synced live by `keycloak_set_origins.py`.
 
 ### Fixed
+- Staff sign-in tokens were rejected by the api (booth "Oturum açmanız gerekiyor."): compose and the
+  k8s overlays never set `ONVIZIT_OIDC_STAFF_ISSUER`, so the api expected the internal issuer.
+  `check_oidc_callbacks.py` now fails CI when any realm's api issuer is unset.
+- The booth language pill showed one unclickable option; it is now a plain "Türkçe" label.
 - Booth could not start a session (503 "Sistem şu anda yanıt vermiyor"): the device token's discovery
   over the internal Keycloak address rejected the public issuer Keycloak advertises. It is now trusted.
 - `gen-env.sh` no longer fills `ONVIZIT_RESEARCH_VOICE_ID` / `ONVIZIT_ETHICS_APPROVAL_REF` with random
