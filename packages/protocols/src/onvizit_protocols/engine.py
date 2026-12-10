@@ -16,7 +16,15 @@ from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
 from .compiler import CompiledPack
-from .frontier import Frontier, FrontierInput, apply_plan, apply_rank, compute_frontier
+from .dsl import Predicate
+from .frontier import (
+    Frontier,
+    FrontierInput,
+    apply_plan,
+    apply_rank,
+    compute_frontier,
+    follow_up_group,
+)
 from .i18n import LocalizedPack
 from .registry import PackRegistry
 from .summary import build_patient_summary, render_value
@@ -39,6 +47,9 @@ Screen = Literal[
 _MODES = {"voice", "typed"}
 _SPECIAL = {"unknown", "not_understood"}
 _FREE_TEXT_MAX = 2000
+#: Without signed narrative limits in the log the narrative is one turn (the behaviour before
+#: multi-turn narratives; old logs replay unchanged).
+_LEGACY_NARRATIVE_TURNS = 1
 
 
 class EngineState(BaseModel):
@@ -55,6 +66,10 @@ class EngineState(BaseModel):
     pack_hash: str | None
     question: dict[str, Any] | None
     eligible: list[str]
+    candidates: list[str]
+    precedence: dict[str, int]
+    deferred: list[str]
+    narrative: dict[str, Any]
     active_items: list[str]
     progress: dict[str, Any]
     time_left_s: int | None
@@ -89,6 +104,7 @@ class _Fact:
     text_ref: str
     voice: bool
     status: str = "pending"
+    origin: str = "narrative"
 
 
 @dataclass
@@ -102,7 +118,15 @@ class _Acc:
     narrative_ref: str | None = None
     narrative_voice: bool = False
     narrative_done: bool = False
+    narrative_turns: int = 0
+    narrative_submitted: int = 0
+    narrative_max_turns: int = _LEGACY_NARRATIVE_TURNS
+    narrative_time_cap_s: int | None = None
+    narrative_started_at: datetime | None = None
+    narrative_close_requested: bool = False
+    narrative_closed: str | None = None
     extraction_done: bool = False
+    open_presentation: str | None = None
     facts: dict[str, _Fact] = field(default_factory=dict)
     review: list[Any] = field(default_factory=list)
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -206,6 +230,9 @@ class SessionEngine:
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
+        for fact in acc.facts.values():
+            if fact.item_id == item_id and fact.status == "pending":
+                fact.status = "superseded"
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.not_understood.pop(item_id, None)
@@ -250,23 +277,41 @@ class SessionEngine:
                 else:
                     self._reject(acc, e, "invalid_mode")
             case ev.NarrativeSubmitted():
+                if acc.narrative_closed is not None:
+                    self._reject(acc, e, "narrative_closed")
+                    return
+                if not acc.narrative_done:
+                    acc.narrative_started_at = e.at
+                    acc.narrative_max_turns = e.max_turns or _LEGACY_NARRATIVE_TURNS
+                    acc.narrative_time_cap_s = e.time_cap_s
                 acc.narrative_done = True
+                acc.narrative_submitted += 1
                 acc.narrative_ref, acc.narrative_voice = e.text_ref, e.source == "voice"
+            case ev.NarrativeFinished():
+                if acc.narrative_closed is not None:
+                    self._reject(acc, e, "narrative_closed")
+                else:
+                    acc.narrative_close_requested = True
+                    self._maybe_close_narrative(acc, e.at, e.reason)
             case ev.FactsExtracted():
                 assert pack is not None
-                acc.extraction_done = True
+                if e.origin == "reply":
+                    self._reply_facts(acc, pack, e)
+                    return
+                if acc.narrative_closed is not None:
+                    self._reject(acc, e, "narrative_closed")
+                    return
+                acc.narrative_turns += 1
                 acc.review.extend(e.yellow_review)
+                ref = e.text_ref or acc.narrative_ref or "narrative"
+                voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for f in e.facts:
                     if f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
-                        acc.facts[f.fact_id] = _Fact(
-                            f.item_id,
-                            f.value,
-                            [{"start": s.start, "end": s.end} for s in f.spans],
-                            acc.narrative_ref or "narrative",
-                            acc.narrative_voice,
-                        )
+                        spans = [{"start": s.start, "end": s.end} for s in f.spans]
+                        acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice)
                     else:
                         self._reject(acc, e, "fact_dropped")
+                self._maybe_close_narrative(acc, e.at, "patient_done")
             case ev.FactDecided():
                 assert pack is not None
                 fact = acc.facts.get(e.fact_id)
@@ -287,6 +332,7 @@ class SessionEngine:
                 assert pack is not None
                 if e.item_id in pack.items:
                     acc.presented.append({"item_id": e.item_id, "chosen_by": e.chosen_by})
+                    acc.open_presentation = e.item_id
                 else:
                     self._reject(acc, e, "unknown_item")
             case ev.AnswerRecorded():
@@ -329,7 +375,11 @@ class SessionEngine:
         if item is None:
             self._reject(acc, e, "unknown_item")
             return
-        acc.questions_answered += 1
+        if acc.open_presentation == e.item_id:
+            # Fatigue counts questions actually asked: an answer to the open presentation. Items
+            # filled from the narrative or a reply never count.
+            acc.questions_answered += 1
+            acc.open_presentation = None
         if e.skipped:
             if item.allow_skip and not item.red_flag:
                 if e.item_id not in acc.answers and e.item_id not in acc.skipped:
@@ -343,6 +393,100 @@ class SessionEngine:
         else:
             self._reject(acc, e, "invalid_value")
 
+    def _maybe_close_narrative(self, acc: _Acc, at: datetime, reason: str) -> None:
+        """Close the narrative once every submitted turn is extracted and the patient is done, the
+        signed turn limit is reached or the signed time limit has passed (event times only, P15)."""
+        if acc.narrative_closed is not None or acc.narrative_turns < acc.narrative_submitted:
+            return
+        started = acc.narrative_started_at or at
+        cap = acc.narrative_time_cap_s
+        if acc.narrative_close_requested:
+            acc.narrative_closed = reason
+        elif acc.narrative_turns >= acc.narrative_max_turns:
+            acc.narrative_closed = "max_turns"
+        elif cap is not None and (at - started).total_seconds() >= cap:
+            acc.narrative_closed = "time_cap"
+        if acc.narrative_closed is not None:
+            acc.extraction_done = True
+
+    def _reply_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
+        """Facts from a question-phase reply that mentioned other items: pending, not asked again."""
+        if not acc.extraction_done:
+            self._reject(acc, e, "not_in_questions")
+            return
+        acc.review.extend(e.yellow_review)
+        ref = e.text_ref or "reply"
+        for f in e.facts:
+            item = pack.items.get(f.item_id)
+            if item is None or not self._value_ok(pack, f.item_id, f.value):
+                self._reject(acc, e, "fact_dropped")
+            elif item.red_flag:
+                self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
+            elif f.item_id == acc.open_presentation:
+                self._reject(acc, e, "item_presented")
+            elif f.item_id in acc.answers or f.item_id in acc.skipped:
+                self._reject(acc, e, "item_covered")
+            elif f.fact_id in acc.facts:
+                self._reject(acc, e, "duplicate_fact")
+            else:
+                spans = [{"start": s.start, "end": s.end} for s in f.spans]
+                voice = e.source == "voice"
+                acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice, origin="reply")
+
+    @staticmethod
+    def _deferred(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        return frozenset(
+            f.item_id
+            for f in acc.facts.values()
+            if f.status == "pending" and f.origin == "reply" and not pack.items[f.item_id].red_flag
+        )
+
+    @staticmethod
+    def _described(acc: _Acc) -> list[_Fact]:
+        """Facts the patient told us about (not rejected), in the order they were extracted."""
+        return [f for f in acc.facts.values() if f.status != "rejected"]
+
+    def _related(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        """Items in the same section or module as a described fact, or in a module a trigger on a
+        described item would open."""
+        ids = {f.item_id for f in self._described(acc)}
+        if not ids:
+            return frozenset()
+        sections = {pack.items[i].section for i in ids}
+        modules = {pack.items[i].module for i in ids} - {None}
+        extra: set[str] = set()
+        for trigger in pack.triggers:
+            if _predicate_items(trigger.when) & ids:
+                modules.update(trigger.activate_modules)
+                extra.update(trigger.activate_items)
+        return frozenset(
+            i
+            for i, item in pack.items.items()
+            if i not in ids and (item.section in sections or item.module in modules or i in extra)
+        )
+
+    def _context(self, acc: _Acc, pack: CompiledPack, item_id: str) -> dict[str, str] | None:
+        """Lead-in context for a follow-up: the signed label of a related described fact (same
+        module first, then the fact whose answer opened the item's module, then same section).
+        Never free text from the patient or a model."""
+        item = pack.items[item_id]
+        facts = [f for f in self._described(acc) if f.item_id != item_id]
+        match = next((f for f in facts if item.module and pack.items[f.item_id].module == item.module), None)
+        if match is None and item.module:
+            openers = {
+                i
+                for t in pack.triggers
+                if item.module in t.activate_modules or item_id in t.activate_items
+                for i in _predicate_items(t.when)
+            }
+            match = next((f for f in facts if f.item_id in openers), None)
+        if match is None:
+            match = next((f for f in facts if pack.items[f.item_id].section == item.section), None)
+        if match is None:
+            return None
+        loc = self._localized(pack.department_code, acc.language)
+        return {"about_item": match.item_id, "about_label": loc.labels[match.item_id]}
+
     def _frontier(self, acc: _Acc, pack: CompiledPack) -> Frontier:
         elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
         return compute_frontier(
@@ -354,6 +498,8 @@ class SessionEngine:
                 elapsed_s=elapsed,
                 questions_answered=acc.questions_answered,
                 finish_early=acc.finish_early,
+                deferred=self._deferred(acc, pack),
+                related=self._related(acc, pack) if acc.extraction_done else frozenset(),
             ),
         )
 
@@ -368,22 +514,32 @@ class SessionEngine:
         if acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
         frontier = self._frontier(acc, pack)
-        questioning_done = acc.extraction_done and not self._pending(acc) and frontier.stop
+        questioning_done = self._questioning_done(acc, frontier)
         if acc.stop_at is None and (acc.red is not None or questioning_done):
             acc.stop_at = acc.last_at
         acc.progress_max = max(acc.progress_max, self._raw_fraction(acc, frontier))
         return frontier
 
     @staticmethod
-    def _pending(acc: _Acc) -> list[str]:
-        return [fid for fid, f in acc.facts.items() if f.status == "pending"]
+    def _pending(acc: _Acc, origin: str | None = None) -> list[str]:
+        return [
+            fid
+            for fid, f in acc.facts.items()
+            if f.status == "pending" and (origin is None or f.origin == origin)
+        ]
+
+    def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
+        return acc.extraction_done and not self._pending(acc) and frontier.stop
 
     @staticmethod
     def _answered_count(acc: _Acc) -> int:
-        return len(acc.answers) + len(acc.skipped)
+        """Answered, skipped, and items waiting for the batched check (for progress only)."""
+        done = set(acc.answers) | set(acc.skipped)
+        waiting = {f.item_id for f in acc.facts.values() if f.status == "pending" and f.origin == "reply"}
+        return len(done) + len(waiting - done)
 
     def _raw_fraction(self, acc: _Acc, frontier: Frontier) -> float:
-        if frontier.stop or acc.red is not None:
+        if self._questioning_done(acc, frontier) or acc.red is not None:
             return 1.0
         answered = self._answered_count(acc)
         return round(answered / (answered + len(frontier.askable)), 4)
@@ -400,10 +556,12 @@ class SessionEngine:
             return "department"
         if not acc.extraction_done:
             return "narrative"
-        if self._pending(acc):
+        if self._pending(acc, "narrative"):
             return "confirm"
         if not frontier.stop:
             return "question"
+        if self._pending(acc):
+            return "confirm"  # reply facts: one batched check once the questions are done
         summary_sections = {s["section_id"] for s in self._summary_sections(acc, pack, frontier)}
         if not summary_sections <= acc.approved:
             return "summary"
@@ -445,6 +603,7 @@ class SessionEngine:
             "max": item.max,
             "clarified": clarified,
             "clip_sha256": loc.clips[text_key].sha256,
+            "context": self._context(acc, pack, item_id),
         }
 
     def _project(self, acc: _Acc, frontier: Frontier | None) -> EngineState:
@@ -487,13 +646,15 @@ class SessionEngine:
                         "value": f.value,
                         "spans": f.spans,
                         "source_text_ref": "narrative",
+                        "origin": f.origin,
+                        "confidence": "needs_check",
                     }
                 )
             elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
             time_left = max(0, int(pack.budget.time_cap_s.value - elapsed))
         answered = self._answered_count(acc)
         askable = len(frontier.askable) if frontier else 0
-        stop = bool(frontier is not None and (frontier.stop or acc.red is not None))
+        stop = bool(frontier is not None and (acc.red is not None or self._questioning_done(acc, frontier)))
         return EngineState(
             screen=screen,
             department=acc.department,
@@ -506,6 +667,10 @@ class SessionEngine:
             if screen == "question" and pack and frontier
             else None,
             eligible=list(frontier.eligible) if frontier and acc.red is None else [],
+            candidates=list(frontier.candidates) if frontier and acc.red is None else [],
+            precedence=self._precedence(acc, pack, frontier),
+            deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
+            narrative=self._narrative(acc, pack),
             active_items=list(frontier.active) if frontier else [],
             progress={
                 "answered": answered,
@@ -538,6 +703,48 @@ class SessionEngine:
             rejected_events=list(acc.rejected),
         )
 
+    def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
+        """Eligible item → follow-up group: 0 red flag or required T0, 1 related to what the patient
+        described, 2 the rest (what the ranker is told about each candidate)."""
+        if pack is None or frontier is None or acc.red is not None:
+            return {}
+        related = self._related(acc, pack) if acc.extraction_done else frozenset()
+        return {i: follow_up_group(pack, related, i) for i in frontier.eligible}
+
+    def _narrative(self, acc: _Acc, pack: CompiledPack | None) -> dict[str, Any]:
+        """Narrative phase: turns, the signed limits in force, and the items the patient's words
+        cover so far (signed labels only)."""
+        time_left = None
+        if acc.narrative_time_cap_s is not None:
+            started = acc.narrative_started_at or acc.last_at
+            used = (acc.last_at - started).total_seconds() if acc.last_at and started else 0.0
+            time_left = max(0, int(acc.narrative_time_cap_s - used))
+        covered: list[dict[str, str]] = []
+        if pack is not None:
+            loc = self._localized(pack.department_code, acc.language)
+            seen: set[str] = set()
+            for f in self._described(acc):
+                if f.status == "superseded" or f.item_id in seen:
+                    continue
+                seen.add(f.item_id)
+                covered.append(
+                    {
+                        "item_id": f.item_id,
+                        "label_tr": loc.labels[f.item_id],
+                        "status": "pending" if f.status == "pending" else "confirmed",
+                        "origin": f.origin,
+                    }
+                )
+        return {
+            "open": not acc.extraction_done,
+            "turns": acc.narrative_turns,
+            "max_turns": acc.narrative_max_turns,
+            "time_cap_s": acc.narrative_time_cap_s,
+            "time_left_s": time_left,
+            "closed_reason": acc.narrative_closed,
+            "covered": covered,
+        }
+
     # ----------------------------------------------------------------- facade
     def static_next(self, state: EngineState) -> str | None:
         if state.screen != "question" or not state.eligible:
@@ -545,10 +752,11 @@ class SessionEngine:
         return state.eligible[0]
 
     def choose_next(self, state: EngineState, ranked: str | None) -> str | None:
-        """P3: the ranker's pick if it is eligible, else the static-order head."""
+        """P3: the ranker's pick if it is in the candidate slice (always eligible), else the head of
+        the follow-up order."""
         if state.screen != "question":
             return None
-        return apply_rank(tuple(state.eligible), ranked)[0]
+        return apply_rank(tuple(state.candidates or state.eligible), ranked)[0]
 
     def merge_plan(self, state: EngineState, add_items: list[str]) -> list[str]:
         """P5: the planner's additions that are catalogue items not yet active or covered."""
@@ -571,3 +779,11 @@ class SessionEngine:
             state.triage["level"],
             self._localized(pack.department_code, language or state.language),
         )
+
+
+def _predicate_items(p: Predicate) -> set[str]:
+    """Item ids a predicate reads."""
+    out = {p.item} if p.item else set()
+    for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
+        out |= _predicate_items(sub)
+    return out

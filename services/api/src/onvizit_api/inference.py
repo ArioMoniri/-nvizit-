@@ -122,20 +122,30 @@ class InferenceClient:
             remote_run=remote,
         )
 
-    async def rank(self, session_id: uuid.UUID, eligible: list[str], context: dict[str, Any]) -> LaneResult:
-        body = {
+    async def rank(
+        self,
+        session_id: uuid.UUID,
+        eligible: list[str],
+        context: dict[str, Any],
+        candidates: list[dict[str, Any]] | None = None,
+    ) -> LaneResult:
+        """``eligible``: the ids the pick must come from; ``candidates`` (ranker.v2): the same ids with
+        signed labels and follow-up precedence."""
+        body: dict[str, Any] = {
             "session_id": str(session_id),
             "eligible": eligible,
             "context": context,
             "deadline_ms": self.rank_deadline_ms,
             "ai_processing_cross_border": True,
         }
+        if candidates is not None:
+            body["candidates"] = candidates
         return await self.call(
             "ranker",
             "/internal/rank",
             body,
             self.rank_deadline_ms,
-            {"eligible": eligible, "context": context},
+            {"eligible": eligible, "context": context, "candidates": candidates},
         )
 
     async def plan(

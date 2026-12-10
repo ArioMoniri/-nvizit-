@@ -40,7 +40,9 @@ async def to_questions(client, staff_headers) -> tuple[str, dict[str, Any]]:
     sid = await start(client, staff_headers)
     await give_consent(client, sid)
     await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
-    r = await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrım var.", "source": "typed"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrım var.", "source": "typed", "done": True}
+    )
     return sid, r.json()
 
 
