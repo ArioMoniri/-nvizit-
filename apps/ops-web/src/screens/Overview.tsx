@@ -201,46 +201,33 @@ export function MonitorTable({ rows }: { rows: Monitor[] }) {
         <span data-state="alarm">{c.alarm} alarm</span>
         {c.unknown ? <> · <span>{c.unknown} veri yok</span></> : null}
       </p>
-      <table className="ops-table ops-monitors">
-        <caption className="ops-visually-hidden">Monitörler: ad, eşik, son 24 saat, değer ve durum</caption>
-        <thead className="ops-visually-hidden">
-          <tr>
-            <th scope="col">Ad ve eşik</th>
-            <th scope="col">Son 24 saat</th>
-            <th scope="col">Değer</th>
-            <th scope="col">Durum</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => {
-            const b = MONITOR_BADGE[m.state];
-            return (
-              <tr key={m.id}>
-                <th scope="row">
-                  {m.summary ?? m.name}
-                  <div className="ops-sub">
-                    {m.kind === "slo" ? "SLO" : "Alarm"} · eşik{" "}
-                    <code className="ops-monitor-threshold" title={m.threshold}>
-                      {m.threshold}
-                    </code>
-                  </div>
-                </th>
-                <td className="ops-monitor-spark">
-                  {m.series.length > 1 ? (
-                    <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={64} height={24} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
-                  ) : (
-                    <span className="ops-sub">veri yok</span>
-                  )}
-                </td>
-                <td className="num">{fmtMonitorValue(m)}</td>
-                <td>
-                  <StatusBadge status={b.status} label={b.label} size="sm" />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <ul className="ops-monlist" aria-label="Monitörler: ad, eşik, son 24 saat, değer ve durum">
+        {rows.map((m) => {
+          const b = MONITOR_BADGE[m.state];
+          return (
+            <li key={m.id} className="ops-monlist__row">
+              <span className="ops-monlist__name">{m.summary ?? m.name}</span>
+              <span className="ops-monlist__badge">
+                <StatusBadge status={b.status} label={b.label} size="sm" />
+              </span>
+              <span className="ops-monlist__meta">
+                {m.kind === "slo" ? "SLO" : "Alarm"} · eşik{" "}
+                <code className="ops-monitor-threshold" title={m.threshold}>
+                  {m.threshold}
+                </code>
+              </span>
+              <span className="ops-monlist__trend">
+                {m.series.length > 1 ? (
+                  <Sparkline data={values(m.series)} ariaLabel={`${m.name} son 24 saat`} width={64} height={22} area={false} role={m.state === "alarm" ? "red" : m.state === "warning" ? "orange" : "green"} />
+                ) : (
+                  <span className="ops-sub">24 saatlik veri yok</span>
+                )}
+                <span className="ops-monlist__value">{fmtMonitorValue(m)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }

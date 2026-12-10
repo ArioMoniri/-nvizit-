@@ -211,4 +211,4 @@ async def test_health_endpoints(client):
     assert (await client.get("/readyz")).status_code == 200
     assert (await client.get("/version")).json()["service"] == "onvizit-api"
     metrics = (await client.get("/metrics")).text
-    assert "onvizit_api_http_requests_total" in metrics
+    assert "onvizit_http_requests_total" in metrics

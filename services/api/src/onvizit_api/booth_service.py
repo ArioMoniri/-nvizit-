@@ -820,8 +820,8 @@ class BoothService:
             facts = [
                 {
                     "item_id": str(i.get("item_id")),
-                    "label_tr": str(i.get("label_tr") or ""),
-                    "value_tr": str(i.get("value_tr") or ""),
+                    "label_tr": str(i.get("label_tr") or "")[:200],
+                    "value_tr": str(i.get("value_tr") or "")[:400],
                 }
                 for sec in base.get("sections") or []
                 for i in sec.get("items") or []

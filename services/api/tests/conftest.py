@@ -110,6 +110,7 @@ async def app_factory(db_url: str, tmp_path: Any, issuer: IssuerDouble, inferenc
             http_client=net,
             telemetry=False,
         )
+        app.state.test_inference = inference
         created.append((app, net))
         return app
 
@@ -124,8 +125,34 @@ async def app(app_factory):
     return app_factory()
 
 
+class DrainingTransport(httpx.ASGITransport):
+    """Before each test request, deliver MEDLOG records the inference double queued (the real
+    inference service posts them to /internal/medlog right after each lane call)."""
+
+    def __init__(self, app: Any, inference: InferenceDouble | None) -> None:
+        super().__init__(app=app)
+        self.inference = inference
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self.inference is not None and self.inference.pending_medlog:
+            await self.inference.drain(self._post_medlog)
+        return await super().handle_async_request(request)
+
+    async def _post_medlog(self, record: dict[str, Any]) -> None:
+        req = httpx.Request(
+            "POST",
+            "https://testserver/internal/medlog",
+            json=record,
+            headers={"Authorization": f"Bearer {INTERNAL_TOKEN}"},
+        )
+        resp = await super().handle_async_request(req)
+        await resp.aread()
+        assert resp.status_code == 201, resp.status_code
+
+
 def client_for(app: Any) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://testserver")
+    transport = DrainingTransport(app, getattr(app.state, "test_inference", None))
+    return httpx.AsyncClient(transport=transport, base_url="https://testserver")
 
 
 @pytest_asyncio.fixture

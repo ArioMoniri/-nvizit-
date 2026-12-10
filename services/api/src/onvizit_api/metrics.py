@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from prometheus_client import Counter, Histogram
 
-HTTP_REQUESTS = Counter("onvizit_api_http_requests", "HTTP requests handled", ["route", "method", "status"])
-HTTP_DURATION = Histogram(
-    "onvizit_api_http_request_duration_seconds", "HTTP request duration", ["route", "method"]
-)
 EVENTS_APPENDED = Counter("onvizit_api_events_appended", "Session events appended", ["type"])
 SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions started")
 ANSWERS = Counter("onvizit_api_answers", "Answers recorded", ["mode", "skipped"])

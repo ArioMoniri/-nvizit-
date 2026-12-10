@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,6 +60,9 @@ class IssuerDouble:
 
 @dataclass
 class InferenceDouble:
+    """Speaks the services/inference lane contract: run ids are minted here, responses carry no model
+    ids, and one MEDLOG record per call is queued for POST /internal/medlog (as the real writer does)."""
+
     rank_item: str | None = None
     rank_delay_s: float = 0.0
     rank_status: int = 200
@@ -67,33 +72,72 @@ class InferenceDouble:
     plan_status: int = 200
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    headers: list[dict[str, str]] = field(default_factory=list)
+    activity: list[int] = field(default_factory=list)
+    pending_medlog: list[dict[str, Any]] = field(default_factory=list)
+
+    def _record(self, lane: str, body: dict[str, Any], outcome: str, out: Any) -> str:
+        run_id = str(uuid.uuid4())
+        self.pending_medlog.append(
+            {
+                "run_id": run_id,
+                "lane": lane,
+                "model_id": "test-model",
+                "model_version": "1+prompt:test",
+                "input_ref": "sha256:" + hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
+                "output_ref": "sha256:" + hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest(),
+                "schema_valid": outcome != "invalid",
+                "latency_ms": 5,
+                "outcome": outcome,
+                "session_id": body.get("session_id"),
+            }
+        )
+        return run_id
+
+    def _reply(
+        self, lane: str, body: dict[str, Any], status: int, out: dict[str, Any], valid: bool = True
+    ) -> httpx.Response:
+        if status != 200:
+            run_id = self._record(lane, body, "error", None)
+            return httpx.Response(
+                status, json={"error": {"code": "upstream", "retryable": True}, "run_id": run_id}
+            )
+        if not body.get("ai_processing_cross_border"):
+            run_id = self._record(lane, body, "no_consent", None)
+            return httpx.Response(503, json={"error": {"code": "no_consent"}, "run_id": run_id})
+        run_id = self._record(lane, body, "ok" if valid else "invalid", out)
+        return httpx.Response(200, json={**out, "run_id": run_id})
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content or b"{}")
         path = request.url.path
+        if path == "/internal/gpu/activity":
+            self.activity.append(int(body["active_sessions"]))
+            return httpx.Response(200, json={"ok": True})
         self.calls.append((path, body))
-        run_id = body.get("run_id")
-        meta = {"run_id": run_id, "model_id": "test-model", "model_version": "1"}
+        self.headers.append(dict(request.headers))
         if path == "/internal/rank":
             if self.rank_delay_s:
                 await asyncio.sleep(self.rank_delay_s)
-            if self.rank_status != 200:
-                return httpx.Response(self.rank_status)
             item = self.rank_item if self.rank_item is not None else (body["eligible"] or [None])[-1]
-            return httpx.Response(200, json={"item_id": item, **meta})
+            return self._reply("ranker", body, self.rank_status, {"item_id": item})
         if path == "/internal/extract":
-            if self.extract_status != 200:
-                return httpx.Response(self.extract_status)
-            return httpx.Response(
-                200, json={"facts": self.extract_facts, "yellow_review_candidates": [], **meta}
-            )
+            known = {c["item_id"] for c in body.get("catalogue", [])}
+            kept = [f for f in self.extract_facts if f.get("item_id") in known]
+            out = {"facts": kept, "yellow_review_candidates": []}
+            valid = len(kept) == len(self.extract_facts)
+            return self._reply("extraction", body, self.extract_status, out, valid)
         if path == "/internal/plan":
-            if self.plan_status != 200:
-                return httpx.Response(self.plan_status)
-            return httpx.Response(200, json={"add_items": self.plan_items, **meta})
+            return self._reply("planner", body, self.plan_status, {"add_items": self.plan_items})
         if path == "/internal/summarise":
-            return httpx.Response(200, json={"readback_text_tr": self.summary_text, **meta})
+            out = {"readback_text_tr": self.summary_text, "source": "llm"}
+            return self._reply("summary", body, 200, out)
         return httpx.Response(404)
+
+    async def drain(self, post: Callable[[dict[str, Any]], Awaitable[Any]]) -> None:
+        """Deliver queued MEDLOG records, as the inference MedlogWriter does after each call."""
+        while self.pending_medlog:
+            await post(self.pending_medlog.pop(0))
 
     def paths(self) -> list[str]:
         return [p for p, _ in self.calls]

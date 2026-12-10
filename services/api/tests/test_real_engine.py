@@ -29,6 +29,7 @@ async def real_app(db_url, tmp_path, issuer, inference):
         http_client=net,
         telemetry=False,
     )
+    app.state.test_inference = inference
     yield app
     await app.state.services.db_engine.dispose()
     await net.aclose()

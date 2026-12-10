@@ -41,6 +41,7 @@ test("voice narrative: live transcript over the STT socket, then editable text",
   const box = page.getByLabel("Söyledikleriniz");
   await expect(box).toHaveValue(/İki gündür göğsümde/);
   await page.getByRole("button", { name: "Gönder" }).click();
+  await expect.poll(() => api.posts("/narrative").length).toBe(1);
   const posted = api.posts("/narrative")[0] as { source: string; stt_run_id: string; text: string };
   expect(posted.source).toBe("voice");
   expect(posted.stt_run_id).toBe(runId);

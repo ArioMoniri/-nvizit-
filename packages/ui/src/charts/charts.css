@@ -69,3 +69,5 @@
 .ov-chart__table th, .ov-chart__table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--c-hairline); white-space: nowrap; }
 .ov-chart__table thead th { position: sticky; top: 0; background: var(--c-surface-2); font: var(--t-micro); color: var(--c-text-2); }
 .ov-chart__table tbody th { font-weight: 600; }
+.ov-chart__foot { display: flex; align-items: center; gap: var(--s-3); min-height: 0; }
+.ov-chart__foot:empty { display: none; }

@@ -163,9 +163,9 @@ class PackPromoteBody(Strict):
 class MedlogBody(Strict):
     run_id: str
     lane: Literal["ranker", "planner", "extraction", "summary", "stt", "triage"]
-    stage: Literal["requested", "responded", "validated", "contradicted", "partial", "outcome_linked"] | None = (
-        None
-    )
+    stage: (
+        Literal["requested", "responded", "validated", "contradicted", "partial", "outcome_linked"] | None
+    ) = None
     outcome: str | None = Field(default=None, pattern=r"^[a-z_]{1,32}$")
     model_id: str = Field(max_length=128)
     model_version: str = Field(max_length=128)

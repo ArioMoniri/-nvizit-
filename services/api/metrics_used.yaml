@@ -1,5 +1,21 @@
 # Prometheus metrics emitted by services/api (merge into /metrics_catalog.yaml).
 metrics:
+  # Shared HTTP metrics (onvizit_obs.install_http_metrics); service told apart by the scrape job.
+  - name: onvizit_http_requests_total
+    type: counter
+    help: "HTTP requests served, by route template."
+    labels: [route, method, status, status_class]
+    service: api
+  - name: onvizit_http_request_duration_seconds
+    type: histogram
+    help: "Server-side HTTP request latency, by route template."
+    labels: [route, method, status_class]
+    service: api
+  - name: onvizit_http_requests_in_flight
+    type: gauge
+    help: "Requests currently being served."
+    labels: []
+    service: api
   - name: onvizit_api_ai_lanes_skipped_total
     type: counter
     help: "AI lane calls skipped for missing consent"
@@ -49,16 +65,6 @@ metrics:
     type: counter
     help: "Finish-early requests"
     labels: []
-    service: api
-  - name: onvizit_api_http_request_duration_seconds
-    type: histogram
-    help: "HTTP request duration"
-    labels: [route, method]
-    service: api
-  - name: onvizit_api_http_requests_total
-    type: counter
-    help: "HTTP requests handled"
-    labels: [route, method, status]
     service: api
   - name: onvizit_api_inference_calls_total
     type: counter

@@ -13,10 +13,12 @@ type Props<T> = {
   skeleton?: SkeletonProps["variant"];
   children: (data: T) => ReactNode;
   footer?: boolean;
+  /** Overrides the envelope source when a card shows one upstream of a composite response (e.g. Tempo traces). */
+  source?: string;
 };
 
 /** A card that owns its loading (skeleton), error (reason + retry) and age (source footer) states. */
-export function DataCard<T>({ id, title, meta, action, state, skeleton = "chart", children, footer = true }: Props<T>) {
+export function DataCard<T>({ id, title, meta, action, state, skeleton = "chart", children, footer = true, source }: Props<T>) {
   const headingId = id ? `${id}-title` : undefined;
   return (
     <Card as="section" aria-labelledby={headingId} className="ops-card" id={id}>
@@ -29,7 +31,7 @@ export function DataCard<T>({ id, title, meta, action, state, skeleton = "chart"
         <>
           {children(state.data.data)}
           {footer ? (
-            <SourceFooter source={SOURCE_LABEL[state.data.source] ?? state.data.source} updatedAt={state.data.updated_at} />
+            <SourceFooter source={SOURCE_LABEL[source ?? state.data.source] ?? source ?? state.data.source} updatedAt={state.data.updated_at} />
           ) : null}
         </>
       ) : null}

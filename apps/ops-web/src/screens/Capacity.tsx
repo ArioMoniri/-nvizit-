@@ -43,9 +43,10 @@ export function CapacityScreen() {
                 ],
                 chart: (
                   <ForecastBand
-                    ariaLabel="Zamanında önvizit oranı ve kısa vadeli tahmin"
-                    actual={actualPoints(f?.series ?? [])}
-                    forecast={f?.forecast ?? []}
+                    ariaLabel="Zamanında önvizit oranı (yüzde) ve kısa vadeli tahmin"
+                    actual={actualPoints(f?.series ?? []).map((p) => ({ ...p, value: p.value * 100 }))}
+                    forecast={(f?.forecast ?? []).map((p) => ({ ...p, value: p.value * 100, lower: p.lower * 100, upper: Math.min(100, p.upper * 100) }))}
+                    thresholds={f ? [{ value: f.objective * 100, label: `Hedef ${fmtPercent(f.objective, { digits: 1 })}`, style: "dashed", role: "ink" }] : []}
                     now={slo.status === "ready" ? slo.data.updated_at : undefined}
                     unit=""
                     height={220}
@@ -152,7 +153,7 @@ export function CapacityScreen() {
             )
           }
         </DataCard>
-        <DataCard id="gecikme" title="En yavaş hatlar" meta="p95 · sıralayıcı bütçesi 800 ms" state={slo} skeleton="row">
+        <DataCard id="gecikme" title="En yavaş hatlar" meta="p95 · hat bütçeleri sorgu kataloğundan" state={slo} skeleton="row">
           {(x) => {
             const rows = x.lanes.filter((l) => l.p95_ms !== null).sort((a, b) => (b.p95_ms ?? 0) - (a.p95_ms ?? 0));
             if (!rows.length) return <p>Bu aralıkta model gecikmesi ölçümü yok.</p>;
@@ -227,11 +228,11 @@ export function CapacityScreen() {
           }
         </DataCard>
       </div>
-      <DataCard title="Yavaş model çağrıları" meta="Tempo · 800 ms üstü izler" state={slo} skeleton="row">
+      <DataCard title="Yavaş model çağrıları" meta="Tempo · sorgu kataloğundaki gecikme eşiğini aşan izler" state={slo} skeleton="row" source="tempo">
         {(s) =>
           s.slow_traces.length ? (
             <table className="ops-table">
-              <caption className="ops-visually-hidden">800 ms üstü süren izler</caption>
+              <caption className="ops-visually-hidden">Gecikme eşiğini aşan model çağrısı izleri</caption>
               <thead>
                 <tr>
                   <th scope="col">İz</th>

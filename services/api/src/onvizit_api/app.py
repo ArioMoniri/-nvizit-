@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import base64
-import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, Request, Response
-from onvizit_obs import health_router, install_exception_handlers, setup_telemetry
+from fastapi import FastAPI
+from onvizit_obs import health_router, install_exception_handlers, install_http_metrics, setup_telemetry
 
 from onvizit_api import __version__
 from onvizit_api.auth import TokenValidator
@@ -21,7 +20,6 @@ from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
-from onvizit_api.metrics import HTTP_DURATION, HTTP_REQUESTS
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_export import router as export_router
 from onvizit_api.routes_internal import router as internal_router
@@ -131,20 +129,7 @@ def create_app(
     app.state.services = services
     install_exception_handlers(app)
 
-    @app.middleware("http")
-    async def metrics_middleware(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        started = time.perf_counter()
-        status = 500
-        try:
-            response = await call_next(request)
-            status = response.status_code
-            return response
-        finally:
-            route = getattr(request.scope.get("route"), "path", "unmatched")
-            HTTP_REQUESTS.labels(route=route, method=request.method, status=str(status)).inc()
-            HTTP_DURATION.labels(route=route, method=request.method).observe(time.perf_counter() - started)
+    install_http_metrics(app)
 
     app.include_router(
         health_router(

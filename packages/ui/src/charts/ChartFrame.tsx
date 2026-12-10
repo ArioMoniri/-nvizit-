@@ -50,20 +50,27 @@ export function ChartFrame({ ariaLabel, title, height = 240, width, defaultView 
     );
   }
   const t = view === "table" ? table() : null;
+  const toggle = (
+    <button
+      type="button"
+      className="ov-chart__toggle"
+      aria-pressed={view === "table"}
+      aria-controls={view === "table" ? tableId : undefined}
+      onClick={() => setView(view === "table" ? "chart" : "table")}
+    >
+      {view === "table" ? "Grafik olarak göster" : "Tablo olarak göster"}
+    </button>
+  );
   return (
     <figure className={cx("ov-chart", className)}>
-      <div className="ov-chart__bar">
-        {title ? <figcaption className="ov-chart__title">{title}</figcaption> : <figcaption className="ov-sr-only">{ariaLabel}</figcaption>}
-        <button
-          type="button"
-          className="ov-chart__toggle"
-          aria-pressed={view === "table"}
-          aria-controls={view === "table" ? tableId : undefined}
-          onClick={() => setView(view === "table" ? "chart" : "table")}
-        >
-          {view === "table" ? "Grafik olarak göster" : "Tablo olarak göster"}
-        </button>
-      </div>
+      {title ? (
+        <div className="ov-chart__bar">
+          <figcaption className="ov-chart__title">{title}</figcaption>
+          {toggle}
+        </div>
+      ) : (
+        <figcaption className="ov-sr-only">{ariaLabel}</figcaption>
+      )}
       {t ? (
         <div className="ov-chart__table-wrap" id={tableId}>
           <table className="ov-chart__table">
@@ -101,16 +108,19 @@ export function ChartFrame({ ariaLabel, title, height = 240, width, defaultView 
           </svg>
         </div>
       )}
-      {legend && legend.length && !t ? (
-        <ul className="ov-chart__legend" aria-label="Gösterge">
-          {legend.map((l) => (
-            <li key={l.label} data-role={l.role}>
-              <span className={cx("ov-chart__key", `ov-chart__key--${l.shape ?? "swatch"}`)} style={l.opacity !== undefined ? { opacity: l.opacity } : undefined} aria-hidden="true" />
-              {l.label}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <div className="ov-chart__foot">
+        {legend && legend.length && !t ? (
+          <ul className="ov-chart__legend" aria-label="Gösterge">
+            {legend.map((l) => (
+              <li key={l.label} data-role={l.role}>
+                <span className={cx("ov-chart__key", `ov-chart__key--${l.shape ?? "swatch"}`)} style={l.opacity !== undefined ? { opacity: l.opacity } : undefined} aria-hidden="true" />
+                {l.label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {title ? null : toggle}
+      </div>
     </figure>
   );
 }

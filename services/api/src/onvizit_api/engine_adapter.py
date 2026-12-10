@@ -106,20 +106,19 @@ def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]
     out = []
     for item_id, item in items.items():
         unit = get(item, "unit")
-        out.append(
-            {
-                "item_id": item_id,
-                "label_tr": get(item, "label_tr") or "",
-                "kind": get(item, "kind"),
-                "options": [
-                    {"code": get(o, "code"), "text_tr": get(o, "text_tr") or ""}
-                    for o in get(item, "options") or []
-                ],
-                "unit": None
-                if unit is None
-                else {"code": get(unit, "code"), "text_tr": get(unit, "text_tr") or ""},
-                "red_flag": bool(get(item, "red_flag", False)),
-                "tier": get(item, "tier"),
-            }
-        )
+        spec = {
+            "item_id": item_id,
+            "label_tr": get(item, "label_tr") or "",
+            "kind": get(item, "kind"),
+            "options": [
+                {"code": get(o, "code"), "text_tr": get(o, "text_tr") or ""}
+                for o in get(item, "options") or []
+            ],
+            "unit": None
+            if unit is None
+            else {"code": get(unit, "code"), "text_tr": get(unit, "text_tr") or ""},
+            "red_flag": bool(get(item, "red_flag", False)),
+            "tier": get(item, "tier"),
+        }
+        out.append({k: v for k, v in spec.items() if v is not None})
     return out

@@ -1086,10 +1086,10 @@ textarea,
   background: var(--accent);
   animation: pw-blink 1.1s steps(2, start) infinite;
 }
+/* Transform-only: words stay full-contrast while they settle (no opacity flash mid-stream). */
 @keyframes pw-word-in {
   from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(0.35em) scale(0.94);
   }
 }
 @keyframes pw-blink {
