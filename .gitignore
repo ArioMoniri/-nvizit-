@@ -20,3 +20,4 @@ htmlcov/
 .turbo/
 playwright-report/
 test-results/
+*.tsbuildinfo
