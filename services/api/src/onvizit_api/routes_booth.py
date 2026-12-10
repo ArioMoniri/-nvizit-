@@ -186,7 +186,9 @@ async def post_department(session_id: uuid.UUID, body: DepartmentBody, request: 
 async def post_narrative(session_id: uuid.UUID, body: NarrativeBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
     async with tx(request) as db:
-        return await booth(request).narrative(db, session_id, body.text, body.source, body.stt_run_id)
+        return await booth(request).narrative(
+            db, session_id, body.text, body.source, body.stt_run_id, body.done
+        )
 
 
 @router.post("/sessions/{session_id}/confirmations", response_model=SessionState)
@@ -203,7 +205,7 @@ async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request)
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).answer(
-            db, session_id, body.item_id, body.value, body.mode, body.client_ts, body.skipped
+            db, session_id, body.item_id, body.value, body.mode, body.client_ts, body.skipped, body.text
         )
 
 

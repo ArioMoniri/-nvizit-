@@ -137,6 +137,7 @@ class InferenceDouble:
     rank_item: str | None = None
     rank_delay_s: float = 0.0
     rank_status: int = 200
+    rank_reasoning: Any = None
     extract_facts: list[dict[str, Any]] = field(default_factory=list)
     extract_status: int = 200
     plan_items: list[str] = field(default_factory=list)
@@ -203,7 +204,10 @@ class InferenceDouble:
             if self.rank_delay_s:
                 await asyncio.sleep(self.rank_delay_s)
             item = self.rank_item if self.rank_item is not None else (body["eligible"] or [None])[-1]
-            return self._reply("ranker", body, self.rank_status, {"item_id": item})
+            out = {"item_id": item}
+            if self.rank_reasoning is not None:
+                out["reasoning"] = self.rank_reasoning
+            return self._reply("ranker", body, self.rank_status, out)
         if path == "/internal/extract":
             known = {c["item_id"] for c in body.get("catalogue", [])}
             kept = [f for f in self.extract_facts if f.get("item_id") in known]

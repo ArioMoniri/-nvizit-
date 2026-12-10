@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # content/clips/manifest.json: when set, a clip URL is given only for rendered clips; otherwise the
     # booth uses on-demand TTS. Empty: Turkish clips are assumed rendered, other languages are not.
     clips_manifest: str = ""
+    # Signed narrative limits (content/interview/narrative.yaml); empty means content/interview beside
+    # packs_dir. No file, or unsigned values in production: a single-turn narrative.
+    narrative_policy: str = ""
 
     inference_url: str = "http://inference:8000"
     inference_token: str = ""

@@ -289,23 +289,23 @@ class BoothService:
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
+        # The ranker chooses inside the engine's ordered slice: red flags and required T0 first, then
+        # the gaps related to what the patient described, then the rest.
+        candidates = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible] or eligible
         ranked: str | None = None
         run_id: str | None = None
+        reasoning: Any = None
         reason = "no_consent"
         if await self.ai_allowed(db, loaded.session_id, "ranker"):
-            context = {
-                "department": department_code(loaded.state),
-                "answered": [e.payload.get("item_id") for e in loaded.events if e.type == "answer_recorded"],
-                "mode": get(loaded.state, "mode"),
-                "triage_level": triage_of(loaded.state)["level"],
-            }
-            res = await self.s.inference.rank(loaded.session_id, eligible, context)
+            specs, context = self.rank_inputs(loaded, candidates)
+            res = await self.s.inference.rank(loaded.session_id, candidates, context, specs)
             candidate = (res.body or {}).get("item_id")
-            valid = isinstance(candidate, str) and candidate in eligible
+            valid = isinstance(candidate, str) and candidate in candidates
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
                 ranked = candidate
+                reasoning = bounded_reasoning((res.body or {}).get("reasoning"))
             else:
                 reason = res.outcome if not res.ok else "out_of_set"
         choice = item_id_of(self.s.engine.choose_next(loaded.state, ranked))
@@ -320,9 +320,62 @@ class BoothService:
                 await self.medlog_judge(
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
-        await self.append(
-            db, loaded, "question_presented", {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
-        )
+        payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
+        if chosen_by == "ranker" and reasoning is not None:
+            # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
+            # engine ignores the field, so replay is unchanged, P15); never logged, measured,
+            # summarised or shown.
+            payload["ranker_reasoning"] = reasoning
+        await self.append(db, loaded, "question_presented", payload)
+
+    def rank_inputs(
+        self, loaded: Loaded, candidates: list[str]
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """What the ranker sees: the candidate slice with signed labels and follow-up precedence (0 red
+        flag or required T0, 1 related to the narrative, 2 the rest), and a context of signed labels
+        and coded values only (free text is never sent)."""
+        dept = department_code(loaded.state) or ""
+        specs = {c["item_id"]: c for c in catalogue(self.s.registry, dept, candidates)} if dept else {}
+        precedence = to_plain(get(loaded.state, "precedence")) or {}
+
+        def label(item_id: str) -> str:
+            return str((specs.get(item_id) or {}).get("label_tr") or item_id)
+
+        def coded(item_id: str, value: Any) -> Any:
+            kind = (specs.get(item_id) or {}).get("kind")
+            return None if kind in (None, "free_text") else value
+
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        pending = {
+            str(f.get("item_id")): f.get("value")
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+        }
+        covered = (to_plain(get(loaded.state, "narrative")) or {}).get("covered") or []
+        candidate_specs = [
+            {"id": i, "label": label(i), "precedence": int(precedence.get(i, 2))} for i in candidates
+        ]
+        context = {
+            "department": dept or None,
+            "answered": [e.payload.get("item_id") for e in loaded.events if e.type == "answer_recorded"],
+            "mode": get(loaded.state, "mode"),
+            "triage_level": triage_of(loaded.state)["level"],
+            "answers": [
+                {"id": i, "label": label(i), "value": coded(i, a.get("value") if isinstance(a, dict) else a)}
+                for i, a in answers.items()
+            ],
+            "facts": [
+                {
+                    "id": str(c.get("item_id")),
+                    "label": label(str(c.get("item_id"))),
+                    "status": c.get("status"),
+                    "value": coded(str(c.get("item_id")), pending.get(str(c.get("item_id")))),
+                }
+                for c in covered
+                if isinstance(c, dict)
+            ],
+            "asked": [e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"],
+        }
+        return candidate_specs, context
 
     async def finish(
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
@@ -399,6 +452,9 @@ class BoothService:
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(await consent.current_scopes(db, loaded.session_id)),
             "staff_call": last_staff_call(loaded),
+            "narrative": render_narrative(to_plain(get(state, "narrative")), screen),
+            # Items a reply mentioned, waiting for the batched check: not asked again.
+            "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
         }
 
     def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
@@ -419,6 +475,7 @@ class BoothService:
             "group_id": q.get("group_id"),
             "min": q.get("min"),
             "max": q.get("max"),
+            "context": render_context(q.get("context")),
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -612,46 +669,59 @@ class BoothService:
         return await self.finish(db, loaded, *before)
 
     async def narrative(
-        self, db: AsyncSession, session_id: uuid.UUID, text: str, source: str, stt_run_id: str | None
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        text: str | None,
+        source: str,
+        stt_run_id: str | None,
+        done: bool = False,
     ) -> dict[str, Any]:
+        """One turn of the opening narrative (``text``), and/or the patient saying they are done
+        (``done``, or a "nothing more" reply such as "Başka yok" after the first turn). Facts are
+        extracted after every turn and stay pending until the single batched check; the narrative
+        ends on done, the signed turn limit or the signed time limit, whichever comes first."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
-        if source == "voice":
+        if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
         self.require_screen(loaded, "narrative")
         before = triage_of(loaded.state), get(loaded.state, "screen")
-        ref = await self.s.vault.put_text(db, session_id, "narrative", text)
-        await self.append(
-            db, loaded, "narrative_submitted", {"text_ref": ref, "source": source, "stt_run_id": stt_run_id}
+        first = not any(e.type == "narrative_submitted" for e in loaded.events)
+        if text is not None and not first and is_done_phrase(text):
+            done = True
+        elif text is not None:
+            await self._narrative_turn(db, loaded, text, source, stt_run_id, first)
+        if done and get(loaded.state, "screen") == "narrative":
+            await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
+        if get(loaded.state, "screen") != "narrative" and self._narrative_extracted(loaded):
+            await self._plan(db, loaded, department_code(loaded.state) or "")
+        return await self.finish(db, loaded, *before)
+
+    @staticmethod
+    def _narrative_extracted(loaded: Loaded) -> bool:
+        """Whether any narrative turn reached the extraction lane (the planner then runs once)."""
+        return any(
+            e.type == "facts_extracted"
+            and e.payload.get("origin", "narrative") == "narrative"
+            and e.payload.get("skipped") is None
+            for e in loaded.events
         )
-        facts: list[dict[str, Any]] = []
-        yellow: list[str] = []
-        run_id: str | None = None
-        skipped: str | None = None
+
+    async def _narrative_turn(
+        self, db: AsyncSession, loaded: Loaded, text: str, source: str, stt_run_id: str | None, first: bool
+    ) -> None:
+        session_id = loaded.session_id
+        ref = await self.s.vault.put_text(db, session_id, "narrative", text)
+        payload: dict[str, Any] = {"text_ref": ref, "source": source, "stt_run_id": stt_run_id}
+        if first:
+            # The signed limits in force are written into the log, so replay never depends on the
+            # policy file of the day (P15).
+            payload |= narrative_limits(self.s.settings) or {}
+        await self.append(db, loaded, "narrative_submitted", payload)
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
-        catalogue_ids = [c["item_id"] for c in specs]
-        if not await self.ai_allowed(db, session_id, "extraction"):
-            skipped = "no_ai_consent"
-        elif not specs:
-            skipped = "empty_catalogue"
-        else:
-            idents = await self.known_identifiers(db, loaded)
-            safe_text = anonymise(text, idents)
-            res = await self.s.inference.extract(
-                session_id, safe_text, dept, specs, idents, self.language_of(loaded)
-            )
-            run_id = str(res.run_id)
-            if not res.ok:
-                skipped = "lane_unavailable"
-                await self.medlog_lane(db, loaded, res, False, None)
-            else:
-                facts, yellow, valid = await self._accept_facts(
-                    db, session_id, res.body or {}, catalogue_ids, ref, run_id
-                )
-                await self.medlog_lane(
-                    db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
-                )
+        facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
         await self.append(
             db,
             loaded,
@@ -661,11 +731,88 @@ class BoothService:
                 "facts": facts,
                 "yellow_review": yellow,
                 "skipped": skipped,
+                "text_ref": ref,
+                "source": source,
             },
         )
-        if skipped is None:
-            await self._plan(db, loaded, dept)
-        return await self.finish(db, loaded, *before)
+
+    async def _extract(
+        self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
+    ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
+        """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason)."""
+        session_id = loaded.session_id
+        if not await self.ai_allowed(db, session_id, "extraction"):
+            return [], [], None, "no_ai_consent"
+        if not specs:
+            return [], [], None, "empty_catalogue"
+        dept = department_code(loaded.state) or ""
+        idents = await self.known_identifiers(db, loaded)
+        res = await self.s.inference.extract(
+            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
+        )
+        run_id = str(res.run_id)
+        if not res.ok:
+            await self.medlog_lane(db, loaded, res, False, None)
+            return [], [], run_id, "lane_unavailable"
+        facts, yellow, valid = await self._accept_facts(
+            db, session_id, res.body or {}, [c["item_id"] for c in specs], ref, run_id
+        )
+        await self.medlog_lane(
+            db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+        )
+        return facts, yellow, run_id, None
+
+    async def _reply_facts(
+        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str
+    ) -> None:
+        """A question-phase reply that mentions other items fills them too: pending facts with
+        source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
+        batched check (P2). Red flags, the answered item and covered items are never offered."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        if not callable(validate) or get(loaded.state, "narrative") is None:
+            return  # an engine without reply facts
+        if get(loaded.state, "screen") not in {"question", "confirm"} or not text.strip():
+            return
+        dept = department_code(loaded.state)
+        if not dept:
+            return
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        skipped = set(to_plain(get(loaded.state, "skipped")) or [])
+        waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
+        active = set(to_plain(get(loaded.state, "active_items")) or eligible_ids(loaded.state))
+        outstanding = loaded.outstanding_question()
+        specs = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c["item_id"] in active
+            and not c.get("red_flag")
+            and c["item_id"] not in answers
+            and c["item_id"] not in skipped
+            and c["item_id"] not in waiting
+            and c["item_id"] not in {answered, outstanding}
+        ]
+        if not specs:
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+        facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+        facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
+        if skipped_reason is not None or not (facts or yellow):
+            return
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": run_id,
+                "facts": facts,
+                "yellow_review": yellow,
+                "skipped": None,
+                "origin": "reply",
+                "reply_to": answered,
+                "text_ref": ref,
+                "source": "voice" if mode == "voice" else "typed",
+            },
+        )
 
     async def _accept_facts(
         self,
@@ -814,7 +961,10 @@ class BoothService:
         mode: str,
         client_ts: str,
         skipped: bool,
+        text: str | None = None,
     ) -> dict[str, Any]:
+        """Record the answer to the presented question. ``text`` (the patient's own words, typed or
+        transcribed; a free-text answer is its own text) may also fill other items it mentions."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         for e in loaded.events:
@@ -850,6 +1000,9 @@ class BoothService:
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
+        said = text if text is not None else value if question.get("kind") == "free_text" else None
+        if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
+            await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
 
     async def correct_answer(
@@ -1500,6 +1653,112 @@ def text_to_value(spec: dict[str, Any], text: str) -> Any:
             return text
         return int(number) if number.is_integer() else number
     return text
+
+
+#: Replies after the first narrative turn that mean "nothing more to add" (folded, punctuation dropped).
+_DONE_PHRASES = frozenset(
+    _fold(p)
+    for p in (
+        "yok",
+        "hayır",
+        "hayır yok",
+        "başka yok",
+        "hayır başka yok",
+        "yok başka",
+        "başka bir şey yok",
+        "bu kadar",
+        "hepsi bu",
+        "hepsi bu kadar",
+        "yok bu kadar",
+        "no",
+        "nothing else",
+        "that's all",
+        "that is all",
+        "нет",
+        "это всё",
+        "это все",
+        "больше ничего",
+        "لا",
+        "لا شيء",
+    )
+)
+_PUNCT = re.compile(r"[^\w\s']+")
+
+
+def is_done_phrase(text: str) -> bool:
+    """Whether a narrative reply only says the patient has nothing to add."""
+    return " ".join(_PUNCT.sub(" ", _fold(text)).split()) in _DONE_PHRASES
+
+
+@cache
+def _policy(path: str, env: str) -> dict[str, int] | None:
+    from onvizit_protocols.narrative_policy import load_narrative_policy, read_policy_signoff
+
+    file = Path(path)
+    if not file.is_file():
+        return None
+    try:
+        policy = load_narrative_policy(file)
+    except (OSError, ValueError):
+        logger.warning("narrative_policy_invalid")
+        return None
+    signed = policy.signed and policy.hash in read_policy_signoff(file.parent / "SIGNOFF.md").signed
+    if not signed:
+        if env == "production":
+            logger.warning("narrative_policy_unsigned: single-turn narrative in production")
+            return None
+        logger.warning("narrative_policy_unsigned: serving proposed limits (%s)", env)
+    return policy.limits()
+
+
+def narrative_limits(settings: Any) -> dict[str, int] | None:
+    """``{"max_turns", "time_cap_s"}`` of the signed narrative policy; None means a single turn (no
+    file, or unsigned values in production)."""
+    path = settings.narrative_policy or str(Path(settings.packs_dir).parent / "interview" / "narrative.yaml")
+    return _policy(path, settings.env)
+
+
+_REASONING_MAX = 4000
+
+
+def bounded_reasoning(raw: Any) -> Any:
+    """The ranker's reasoning as stored in the event: JSON only, at most ``_REASONING_MAX`` characters
+    once serialised; anything else is dropped."""
+    if raw is None or not isinstance(raw, str | list | dict):
+        return None
+    try:
+        text = json.dumps(raw, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return None
+    return raw if len(text) <= _REASONING_MAX else None
+
+
+def render_narrative(raw: Any, screen: str) -> dict[str, Any]:
+    """The narrative block of the session state (signed labels only, never free text)."""
+    n = raw if isinstance(raw, dict) else {}
+    return {
+        "open": bool(n.get("open", screen == "narrative")),
+        "turns": int(n.get("turns") or 0),
+        "max_turns": int(n.get("max_turns") or 1),
+        "time_left_s": n.get("time_left_s"),
+        "closed_reason": n.get("closed_reason"),
+        "covered": [
+            {
+                "item_id": str(c.get("item_id")),
+                "label_tr": str(c.get("label_tr") or ""),
+                "status": str(c.get("status") or "pending"),
+            }
+            for c in n.get("covered") or []
+            if isinstance(c, dict)
+        ],
+    }
+
+
+def render_context(raw: Any) -> dict[str, str] | None:
+    """Lead-in context of a follow-up: only the item id and signed label of a related fact."""
+    if not isinstance(raw, dict) or not raw.get("about_item") or not raw.get("about_label"):
+        return None
+    return {"about_item": str(raw["about_item"]), "about_label": str(raw["about_label"])}
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:

@@ -17,6 +17,14 @@ class P03Machine(SessionMachine):
             assert chosen == ENGINE.static_next(self.state) == self.state.eligible[0]
 
     @invariant()
+    def candidates_are_an_eligible_prefix(self) -> None:
+        """The ranker's slice (red flags and T0, then narrative-related gaps, then the rest) is
+        always the head of the eligible order, so every pick stays eligible."""
+        s = self.state
+        assert s.eligible[: len(s.candidates)] == s.candidates
+        assert bool(s.candidates) == bool(s.eligible)
+
+    @invariant()
     def question_is_eligible(self) -> None:
         if self.state.question is not None:
             assert self.state.question["item_id"] in self.state.eligible

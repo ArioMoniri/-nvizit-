@@ -78,7 +78,8 @@ async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, infer
         assert state["booked_department"]["code"] == "kardiyoloji"
         state = (
             await client.post(
-                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsümde baskı var.", "source": "typed"}
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Göğsümde baskı var.", "source": "typed", "done": True},
             )
         ).json()
         assert state["screen"] == "question"
@@ -120,7 +121,8 @@ async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inferenc
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
         state = (
             await client.post(
-                f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrım var.", "source": "typed"}
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Ağrım var.", "source": "typed", "done": True},
             )
         ).json()
         rank_calls = [b for p, b in inference.calls if p == "/internal/rank"]
@@ -153,7 +155,8 @@ async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, 
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
         state = (
             await client.post(
-                f"/api/v1/sessions/{sid}/narrative", json={"text": "Midem bulanıyor.", "source": "typed"}
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Midem bulanıyor.", "source": "typed", "done": True},
             )
         ).json()
         n = 0
@@ -198,7 +201,8 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
         state = (
             await client.post(
-                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsüm ağrıyor", "source": "typed"}
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
             )
         ).json()
         assert state["screen"] == "confirm"
@@ -228,7 +232,9 @@ async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_ap
         await give_consent(client, sid)
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
         state = (
-            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed"})
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
+            )
         ).json()
         state = await drive(client, sid, state)
         assert state["screen"] == "summary"
@@ -296,7 +302,8 @@ async def test_research_codes_come_from_replayed_answers(real_app, staff_headers
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
         state = (
             await client.post(
-                f"/api/v1/sessions/{sid}/narrative", json={"text": "Göğsüm ağrıyor", "source": "typed"}
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
             )
         ).json()
         fid = state["pending_confirmations"][0]["fact_id"]
@@ -324,7 +331,9 @@ async def test_sign_requires_full_approval(real_app, staff_headers, inference):
         await give_consent(client, sid)
         await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
         state = (
-            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed"})
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
+            )
         ).json()
         state = await drive(client, sid, state)
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()

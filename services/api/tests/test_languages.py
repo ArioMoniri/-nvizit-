@@ -74,7 +74,9 @@ async def to_questions_in(client, staff_headers, language: str, dept: str = "kar
     assert r.status_code == 200, r.text
     r = await client.post(f"/api/v1/sessions/{sid}/department", json={"code": dept})
     assert r.status_code == 200, r.text
-    r = await client.post(f"/api/v1/sessions/{sid}/narrative", json={"text": "It hurts.", "source": "typed"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/narrative", json={"text": "It hurts.", "source": "typed", "done": True}
+    )
     assert r.status_code == 200, r.text
     return sid, r.json()
 
