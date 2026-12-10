@@ -112,3 +112,47 @@ test("screenshots", async ({ page }) => {
   await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
   await page.screenshot({ path: "tests/screenshots/a8-modeller-gpu.png", fullPage: true });
 });
+
+test("Modeller at 1280×800: the model registry table stays inside its card", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page, "/modeller");
+  const table = page.getByRole("table", { name: "Hatlara göre model ayarları ve sağlık" });
+  await expect(table).toBeVisible();
+  const card = page.locator("section.ops-card", { has: table });
+  const [cb, rb] = [await card.boundingBox(), await page.getByRole("region", { name: "Model kaydı tablosu" }).boundingBox()];
+  expect(cb && rb).toBeTruthy();
+  expect(rb!.x).toBeGreaterThanOrEqual(cb!.x);
+  expect(rb!.x + rb!.width).toBeLessThanOrEqual(cb!.x + cb!.width + 0.5);
+  // No page-level horizontal overflow.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // The GPU is never terminated by a single click.
+  await page.getByRole("button", { name: "Kapat" }).click();
+  await expect(page.getByRole("group", { name: "GPU kapatılsın mı?" })).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+for (const width of [1280, 1920]) {
+  test(`İzleme merkezi at ${width} px: the heat map's "Şimdi" label never overlaps an hour tick`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await login(page, "/");
+    const heat = page.locator(".ov-heat").first();
+    await expect(heat).toBeVisible();
+    const boxes = await heat.locator("text.ov-heat__col").evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { t: e.textContent, l: r.left, r: r.right };
+      }),
+    );
+    expect(boxes.some((b) => b.t?.includes("Şimdi"))).toBe(true);
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]!;
+        const b = boxes[j]!;
+        expect(a.r <= b.l || b.r <= a.l, `${a.t} / ${b.t}`).toBe(true);
+      }
+    if (width === 1920) {
+      const main = await page.locator("main").boundingBox();
+      expect(main!.width).toBeGreaterThan(1600);
+    }
+  });
+}
