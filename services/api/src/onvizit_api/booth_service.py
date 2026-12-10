@@ -17,6 +17,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.understand import INTENTS, understand
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +47,7 @@ from onvizit_api.metrics import (
     CONSENT_DENIED,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
+    RANK_PLAN,
     RANKER_FALLBACK,
     RED_TRIGGERS,
     SESSION_DURATION,
@@ -58,6 +60,7 @@ from onvizit_api.metrics import (
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
+from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
@@ -298,7 +301,13 @@ class BoothService:
         run_id: str | None = None
         reasoning: Any = None
         reason = "no_consent"
-        if await self.ai_allowed(db, loaded.session_id, "ranker"):
+        via = "ranker"
+        allowed = await self.ai_allowed(db, loaded.session_id, "ranker")
+        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        if planned is not None:
+            # A background plan for this step: deterministic pick, no model call (P4).
+            via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed:
             specs, context = self.rank_inputs(loaded, eligible, candidates)
             res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
             candidate = (res.body or {}).get("item_id")
@@ -315,7 +324,7 @@ class BoothService:
             choice = item_id_of(self.s.engine.static_next(loaded.state))
         if choice is None:
             return
-        chosen_by = "ranker" if ranked is not None and choice == ranked else "static"
+        chosen_by = via if ranked is not None and choice == ranked else "static"
         if chosen_by == "static":
             RANKER_FALLBACK.labels(reason=reason if ranked is None else "engine_override").inc()
             if ranked is not None and run_id:
@@ -323,12 +332,76 @@ class BoothService:
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
         payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
-        if chosen_by == "ranker" and reasoning is not None:
+        if chosen_by != "static" and reasoning is not None:
             # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
             # engine ignores the field, so replay is unchanged, P15); never logged, measured,
             # summarised or shown.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
+
+    def planned_pick(
+        self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
+    ) -> tuple[str, str, Any] | None:
+        """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
+        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        if not self.s.settings.rank_planner:
+            return None
+        plan = self.s.rank_plans.get(loaded.session_id)
+        if plan is None:
+            RANK_PLAN.labels(outcome="missing").inc()
+            return None
+        if not plan_applies(plan, loaded.events, eligible):
+            RANK_PLAN.labels(outcome="stale").inc()
+            return None
+        pick = plan_pick(plan.scores, slice_ids)
+        if pick is None:
+            RANK_PLAN.labels(outcome="no_pick").inc()
+            return None
+        RANK_PLAN.labels(outcome="used").inc()
+        return pick, plan.run_id, bounded_reasoning(plan.reasoning())
+
+    async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Fire the background rank plan for the session's current version (planner on, AI consent,
+        on a question or the batched check). Its inputs are computed now; the run itself touches no
+        session state and is never awaited by the request."""
+        settings = self.s.settings
+        if not settings.rank_planner or not loaded.events:
+            return
+        if get(loaded.state, "screen") not in ("question", "confirm"):
+            self.s.rank_plans.forget(loaded.session_id)
+            return
+        if consent.AI_CROSS_BORDER not in await self.scopes(db, loaded.session_id):
+            return
+        eligible = eligible_ids(loaded.state)
+        if not eligible:
+            return
+        candidates = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible] or eligible
+        specs, context = self.rank_inputs(loaded, eligible, candidates)
+        last = loaded.events[-1]
+        session_id, seq, hash_ = loaded.session_id, last.seq, last.hash
+        inference, sessionmaker = self.s.inference, self.s.sessionmaker
+
+        async def run() -> Plan | None:
+            res = await inference.rank_plan(session_id, eligible, context, specs)
+            body = res.body or {}
+            scores = body.get("scores")
+            hypotheses = body.get("hypotheses")
+            if not res.remote_run:
+                # The request never reached the lane (which MEDLOGs its own runs): record the attempt.
+                async with sessionmaker() as db2:
+                    await self.medlog_lane(db2, Loaded(session_id, [], None), res, False, None)
+                    await db2.commit()
+            if not res.ok or not isinstance(scores, list) or not isinstance(hypotheses, list):
+                return None
+            return Plan(
+                seq=seq,
+                hash=hash_,
+                run_id=str(res.run_id),
+                hypotheses=[str(h) for h in hypotheses],
+                scores=[s for s in scores if isinstance(s, dict)],
+            )
+
+        self.s.rank_plans.start(session_id, run, timeout_s=settings.rank_plan_deadline_ms / 1000 + 2)
 
     def rank_inputs(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
@@ -395,6 +468,7 @@ class BoothService:
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
     ) -> dict[str, Any]:
         await self.advance(db, loaded)
+        await self.start_rank_plan(db, loaded)
         await self.medlog_triage(db, loaded, triage_before)
         if get(loaded.state, "screen") == "red" and screen_before != "red":
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()

@@ -306,6 +306,11 @@ metrics:
     help: Static-order fallbacks (P3, P4).
     labels: [reason]
     emitted_by: [api]
+  - name: onvizit_api_rank_plan_total
+    type: counter
+    help: Background rank plans (ONVIZIT_RANK_PLANNER) - started, ready, failed, timeout, superseded, and at question time used, missing, stale or no_pick. Outcomes only, never plan content.
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_ai_lanes_skipped_total
     type: counter
     help: AI lane calls skipped for missing consent.

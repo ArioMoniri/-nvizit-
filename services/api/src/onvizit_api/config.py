@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # Legacy single shared token: test/dev only, and only when ONVIZIT_INTERNAL_TOKENS is not set.
     internal_token: str = ""
     rank_deadline_ms: int = 800
+    # Background rank plan (ONVIZIT_RANK_PLANNER=on|off, default off): the hypothesis-driven plan runs
+    # after each step with its own deadline; question time then picks from it without a model call.
+    rank_planner: bool = False
+    rank_plan_deadline_ms: int = Field(default=15000, ge=1000, le=30000)
     lane_timeout_ms: int = 8000
 
     vault_backend: Literal["openbao", "local"] = "openbao"
