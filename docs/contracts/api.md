@@ -70,9 +70,23 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
-  "staff_call": { "at": "ts", "reason": "patient_request" } | null
+  "staff_call": { "at": "ts", "reason": "patient_request" } | null,
+  "narrative": NarrativeState,
+  "deferred": ["item_id"]
 }
 ```
+`deferred`: items a question-phase reply already mentioned; they wait in `pending_confirmations` for the
+batched check and are not asked again (never red flags).
+
+`NarrativeState`:
+```json
+{ "open": true, "turns": 2, "max_turns": 4, "time_left_s": 95,
+  "closed_reason": "patient_done|max_turns|time_cap|null",
+  "covered": [ { "item_id": "chief_complaint", "label_tr": "Ana şikâyet", "status": "pending|confirmed" } ] }
+```
+`covered` lists the items the patient's own words (narrative turns and replies) cover so far, by their signed
+label in the session language; never model text. `max_turns` is 1 and `time_left_s` null when no signed
+narrative policy is in force.
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
@@ -93,9 +107,14 @@ names and carry the session language; `department` and `booked_department` also 
   "clip_url": "/api/v1/clips/<sha256>.mp3 | null",
   "clip_sha256": "sha256 of the spoken text; other languages hash \"<lang>:<spoken>\"",
   "language": "tr|en|ar|ru",
-  "group_id": "string|null"
+  "group_id": "string|null",
+  "context": { "about_item": "pain_present", "about_label": "Ağrı" } | null
 }
 ```
+`context` is set on a follow-up related to something the patient described (same module, the module a described
+answer opened, or the same section): `about_label` is the signed label of that fact in the session language, so
+the booth can say a templated lead-in ("Ağrı hakkında birkaç şey soracağım"). It never carries free text from the
+patient or a model.
 `clip_url` is null when no rendered clip exists for the text (always, for a non-Turkish session without
 `ONVIZIT_CLIPS_MANIFEST`); the booth then calls `POST /tts` with the text and the session language.
 `yes_no` answers are `"yes"|"no"|"unknown"|"not_understood"`. `multi_choice` is never used for red-flag items.
@@ -132,14 +151,33 @@ no session link.
 `{ "code": "string" }` → `SessionState`
 
 ### `POST /sessions/{id}/narrative`
-`{ "text": "string", "source": "typed|voice", "stt_run_id": "uuid|null" }` → `SessionState`
-Server runs extraction; facts land in `pending_confirmations`.
+`{ "text": "string|null", "source": "typed|voice", "stt_run_id": "uuid|null", "done": false }` → `SessionState`
+(`text` or `done` required, else 422). Screen `narrative` only (`409 invalid_screen` once it ended).
+
+The narrative takes several patient turns. Each `text` is one turn: the server runs extraction on it and the
+facts land in `pending_confirmations` (`confidence: "needs_check"`); `narrative.covered` reports which items
+are covered so far. The screen stays `narrative` until the narrative ends, whichever comes first:
+- the patient is done: `done: true` (with or without a last `text`), or a later turn that only says so
+  ("Hayır, başka yok", "Bu kadar", "Nothing else", "Нет"…; not extracted);
+- the signed turn limit (`narrative.max_turns`);
+- the signed time limit, counted from the first turn (`narrative.time_left_s`; checked when a turn is
+  extracted, so the turn that crosses it is still kept).
+
+Then the single batched check (`screen = confirm`) and the questions follow. The planner runs once, when the
+narrative ends. The limits come from `content/interview/narrative.yaml` (signed `Signed` values, record
+`content/interview/SIGNOFF.md`; path `ONVIZIT_NARRATIVE_POLICY`, default beside `ONVIZIT_PACKS_DIR`) and are
+written into the first `narrative_submitted` event, so replay never depends on the file (P15). Unsigned values
+serve in dev and staging with a warning; production then keeps a single-turn narrative. Engine events:
+`narrative_submitted` (per turn), `facts_extracted` (per turn, with `text_ref`), `narrative_finished`
+(`reason: "patient_done"`).
 
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
   "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative" }
 ```
+Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
+only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
@@ -149,8 +187,16 @@ free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes
 `text_tr`, numbers); text it cannot map is `422 invalid_answer`.
 
 ### `POST /sessions/{id}/answers`
-`{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false }` → `SessionState`
+`{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`
 Idempotent on `(session_id, item_id, client_ts)`.
+
+Any reply can fill any item: `text` is the patient's own words for this reply (typed, or the STT transcript
+sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. With `ai_processing_cross_border`, the
+server runs extraction over it against the active items that are not answered, skipped, waiting or presented,
+never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `confidence: "needs_check"`), their
+items go to `deferred` and are not asked. They are confirmed in one batch once the questions are done
+(`screen = confirm`); a rejected fact puts its item back in the questions. Red flags are always asked directly
+(P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
 
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
@@ -406,7 +452,13 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
 - `services/api` → `services/inference` (internal, mTLS in k8s, per-caller token):
   Every call carries `Authorization: Bearer <api token>`, `X-Onvizit-Actor-Role: api` and
   `"ai_processing_cross_border": true` (sent only when that consent is granted; lanes refuse without it).
-  - `POST /internal/rank` `{ "session_id", "eligible": ["item_id"], "context": {...ids and codes only...}, "deadline_ms": 800 }` → `{ "item_id": "one of eligible", "run_id" }` or 504 → caller uses static order.
+  - `POST /internal/rank` `{ "session_id", "eligible": ["item_id"], "candidates": [ { "item_id", "label_tr", "precedence": 0 } ], "context": { "department", "answered", "asked": ["item_id"], "answers": [ { "item_id", "label_tr", "value" } ], "facts": [ { "item_id", "label_tr", "value", "status" } ], "mode", "triage_level" }, "deadline_ms": 800 }` → `{ "item_id": "one of eligible", "reasoning": {...}, "run_id" }` or non-200 → caller uses static order.
+    `eligible` is in follow-up order; `precedence` is 0 for red flags and required T0 items, 1 for gaps related
+    to what the patient described, 2 for the rest. The engine accepts a pick only from its first group (the
+    candidate slice; P3), else the head of the follow-up order. `value` is a code or number, never free text
+    (null). `reasoning` (ranker.v2 hypotheses) is stored only in the `question_presented` event
+    (`ranker_reasoning`, ≤ 16 000 characters), which the engine ignores (P15); never logged, measured,
+    summarised or shown.
   - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "language", "catalogue": [item specs with label/option texts per language], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`.
     Facts carry codes, the patient's supporting quote and `confirm_explicitly`; a value its quote does not

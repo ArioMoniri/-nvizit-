@@ -65,14 +65,51 @@ class SessionMachine(RuleBasedStateMachine):
             self.oracle[item_id] = value
 
     # -------------------------------------------------------------- rules
-    @initialize(department=st.sampled_from(DEPARTMENTS), research=st.booleans())
-    def start(self, department: str, research: bool) -> None:
+    @initialize(
+        department=st.sampled_from(DEPARTMENTS),
+        research=st.booleans(),
+        max_turns=st.sampled_from([None, 1, 2, 3]),
+        time_cap_s=st.sampled_from([None, 20, 120]),
+    )
+    def start(self, department: str, research: bool, max_turns: int | None, time_cap_s: int | None) -> None:
         self.department = department
         self.pack = REGISTRY.pack(department)
         self.emit("session_started", department_booked=department, language="tr")
         self.emit("consent_given", scopes=["care", "research"] if research else ["care"], terms_version="v1")
         self.emit("department_set", code=department)
-        self.emit("narrative_submitted", text_ref="narr-1", source="typed")
+        limits = {k: v for k, v in (("max_turns", max_turns), ("time_cap_s", time_cap_s)) if v is not None}
+        self.emit("narrative_submitted", text_ref="narr-1", source="typed", **limits)
+
+    def _track_pending(self, facts: list[dict[str, Any]]) -> None:
+        """Remember the facts the engine kept pending (the oracle learns them only on confirm)."""
+        kept = {f["fact_id"] for f in self.state.pending_confirmations}
+        for f in facts:
+            if f["fact_id"] in kept:
+                self.pending[f["fact_id"]] = f
+
+    @precondition(lambda self: self.state.screen == "narrative")
+    @rule(source=st.sampled_from(["typed", "voice"]))
+    def narrative_turn(self, source: str) -> None:
+        """Another patient turn of the opening narrative."""
+        self.emit("narrative_submitted", text_ref=f"narr-{len(self.events)}", source=source)
+
+    @precondition(lambda self: self.state.screen == "narrative")
+    @rule()
+    def narrative_done(self) -> None:
+        self.emit("narrative_finished", reason="patient_done")
+
+    @precondition(lambda self: self.state.screen == "question")
+    @rule(data=st.data())
+    def reply_mentions_other_items(self, data: st.DataObject) -> None:
+        """A free-text or voice reply that mentions other items: pending facts, not answers (P2)."""
+        facts = data.draw(extractor_facts(self.p, len(self.events)))
+        review = data.draw(st.lists(st.sampled_from(TRIAGE_STRINGS), max_size=2))
+        self.emit("facts_extracted", facts=facts, yellow_review=review, origin="reply", text_ref="reply")
+        self._track_pending(facts)
+        for f in self.state.pending_confirmations:
+            assert not self.p.items[f["item_id"]].red_flag or f["origin"] == "narrative"
+        for item_id in self.state.deferred:
+            assert item_id not in self.state.eligible and item_id not in self.state.answers
 
     @precondition(lambda self: self.state.screen == "narrative")
     @rule(data=st.data())
@@ -80,9 +117,7 @@ class SessionMachine(RuleBasedStateMachine):
         facts = data.draw(extractor_facts(self.p, len(self.events)))
         review = data.draw(st.lists(st.sampled_from(TRIAGE_STRINGS), max_size=3))
         self.emit("facts_extracted", facts=facts, yellow_review=review)
-        for f in facts:
-            if f["item_id"] in self.p.items and ENGINE._value_ok(self.p, f["item_id"], f["value"]):
-                self.pending[f["fact_id"]] = f
+        self._track_pending(facts)
 
     @precondition(lambda self: self.state.screen == "confirm")
     @rule(data=st.data())

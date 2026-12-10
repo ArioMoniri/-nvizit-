@@ -72,15 +72,34 @@ class ModeSet(_Base):
 
 
 class NarrativeSubmitted(_Base):
+    """One patient turn of the opening narrative. The first turn may carry the signed narrative
+    limits in force (``max_turns``, ``time_cap_s``); without them the narrative is a single turn."""
+
     type: Literal["narrative_submitted"]
     text_ref: StrictStr
     source: StrictStr
+    max_turns: StrictInt | None = Field(default=None, ge=1)
+    time_cap_s: StrictInt | None = Field(default=None, ge=1)
+
+
+class NarrativeFinished(_Base):
+    """The patient said they are done talking (or the API closed the narrative)."""
+
+    type: Literal["narrative_finished"]
+    reason: StrictStr = "patient_done"
 
 
 class FactsExtracted(_Base):
+    """Facts from a narrative turn (``origin="narrative"``) or from a free-text/voice reply in the
+    question phase that mentioned other items (``origin="reply"``). Either way they stay pending
+    until the patient confirms them."""
+
     type: Literal["facts_extracted"]
     facts: list[Fact]
     yellow_review: list[Any] = Field(default_factory=list)
+    origin: Literal["narrative", "reply"] = "narrative"
+    text_ref: StrictStr | None = None
+    source: StrictStr | None = None
 
 
 class FactDecided(_Base):
@@ -149,6 +168,7 @@ Event = Annotated[
     | DepartmentSet
     | ModeSet
     | NarrativeSubmitted
+    | NarrativeFinished
     | FactsExtracted
     | FactDecided
     | QuestionPresented
