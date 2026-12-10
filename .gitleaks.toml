@@ -42,6 +42,7 @@ paths = [
   '''(^|/)pnpm-lock\.yaml$''',
   '''(^|/)uv\.lock$''',
   '''(^|/)(node_modules|\.next|dist|coverage|\.venv)/''',
+  '''^services/api/tests/fixtures/keycloak/[a-z_]+\.json$''',
 ]
 regexes = [
   '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
