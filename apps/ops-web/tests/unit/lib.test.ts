@@ -60,7 +60,7 @@ describe("sentences from recorded data", () => {
     expect(sentenceText(loadSentence(data<Load>("load-day", "ops-empty")))).toBe("Bugün süre ölçülen tamamlanmış önvizit yok.");
     expect(sentenceText(funnelSentence(data<Funnel>("funnel-day")))).toBe("Bugün açılan bağlantıların %51 kadarı onaylı özetle bitti.");
     expect(sentenceText(safetySentence(data<Safety>("safety-day")))).toBe(
-      "Bugün 1 KIRMIZI olay; personel uyarısı ortanca 18\u00a0sn içinde gitti. Kırmızı bayrak kapsamı %100.",
+      "1 güvenlik özelliği kaldı (P15). Bugün 1 KIRMIZI olay; personel uyarısı ortanca 18\u00a0sn içinde gitti. Kırmızı bayrak kapsamı %100.",
     );
     expect(sentenceText(safetySentence(data<Safety>("safety-day", "ops-empty")))).toBe("Bugün KIRMIZI olay yok. Kırmızı bayrak kapsamı ölçülmedi.");
     expect(sentenceText(medlogSentence(data<Medlog>("medlog-day")))).toMatch(/^Bugün 1\.075 model çağrısı kaydedildi; şemaya uygunluk %\d+,\d\.$/);

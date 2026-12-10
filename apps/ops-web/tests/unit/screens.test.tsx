@@ -213,13 +213,21 @@ describe("A4 Güvenlik: failed property and incomplete coverage", () => {
     serve("ops", { "safety-day": () => new Response(JSON.stringify(env), { status: 200, headers: { "Content-Type": "application/json" } }) });
   }
 
-  it("a failed P-property turns the headline and card critical and closes the gate", async () => {
+  it("a failed P-property turns the headline and card critical and closes the gate (recorded data: P15 failed, CI gate passed)", async () => {
+    renderScreen(SafetyScreen);
+    const h = await screen.findByRole("heading", { level: 2 });
+    await waitFor(() => expect(h).toHaveTextContent(/^1 güvenlik özelliği kaldı \(P15\)\./));
+    expect(document.querySelector(".ops-focal .ov-card__label")).toHaveAttribute("data-tone", "red");
+    expect(screen.queryByText("Kapı açık")).toBeNull();
+  });
+
+  it("several failed properties are all named", async () => {
     withSafety((d) => {
       d.build.properties.find((p: { id: string }) => p.id === "P6").status = "fail";
     });
     renderScreen(SafetyScreen);
     const h = await screen.findByRole("heading", { level: 2 });
-    await waitFor(() => expect(h).toHaveTextContent(/1 güvenlik özelliği kaldı \(P6\)/));
+    await waitFor(() => expect(h).toHaveTextContent(/2 güvenlik özelliği kaldı \(P6, P15\)/));
     expect(document.querySelector(".ops-focal .ov-card__label")).toHaveAttribute("data-tone", "red");
     expect(screen.queryByText("Kapı açık")).toBeNull();
     expect(screen.getAllByText("Kapı kapalı").length).toBeGreaterThan(0);
