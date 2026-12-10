@@ -1,0 +1,19 @@
+# DRAFT machine translation (en) of dis_hekimligi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dis_hekimligi
+language: en
+source_sha256: 6cc5792b5264cf9a06f24531627f454071267aa3c349c0a5e7461897892a2cd7
+draft: true
+signoff: null
+department_name: Dentistry (Oral and Dental Health)
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  face_neck_swelling_airway:
+    label: Face or neck swelling with trouble swallowing or breathing
+    text: Do you have swelling of your face or neck, together with trouble swallowing or breathing?
+red_scripts:
+  s_red_dis_hekimligi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

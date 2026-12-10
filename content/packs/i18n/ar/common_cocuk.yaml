@@ -1,0 +1,87 @@
+# DRAFT machine translation (ar) of common_cocuk.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: common_cocuk
+language: ar
+source_sha256: b89c19d6b44bf12e97081f6b03a22d5e9c9c3e8018b65fe8c1c87b675f923255
+draft: true
+signoff: null
+sections:
+  complaint: شكوى طفلكم
+  warning_signs: علامات مهمة
+  history: معلومات طفلكم الصحية
+  medications: الأدوية والحساسية
+  details: تفاصيل
+modules:
+  pregnancy: الحمل
+  allergy_detail: عن الحساسية
+  medicine_detail: عن الأدوية
+  infant: طفلكم الرضيع
+items:
+  chief_complaint:
+    label: الشكوى الرئيسية
+    text: ما الذي أتى بطفلكم إلى هنا اليوم؟ يمكنكم أن تخبرونا باختصار بكلماتكم الخاصة.
+    help: ابدؤوا بما يزعج طفلكم أكثر، ولا داعي للعجلة.
+  onset:
+    label: وقت البدء
+    text: ومتى بدأت شكوى طفلكم؟
+    options:
+      today: اليوم
+      few_days: قبل بضعة أيام
+      weeks: قبل بضعة أسابيع
+      months: قبل بضعة أشهر أو قبل ذلك
+  severity:
+    label: شدة الشكوى
+    text: برأيكم، ما مدى شدة شكوى طفلكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
+  age_years:
+    label: العمر
+    text: كم عمر طفلكم؟ إذا كان عمره أقل من سنة، يمكنكم قول صفر.
+    unit: سنة
+  sex:
+    label: الجنس
+    text: ما جنس طفلكم؟
+    options:
+      kadin: بنت
+      erkek: ولد
+      belirtmek_istemiyorum: أفضّل عدم الإجابة
+  infant_under_3_months:
+    label: رضيع عمره أقل من ثلاثة أشهر
+    text: هل عمر طفلكم أقل من ثلاثة أشهر؟
+  child_fever:
+    label: الحمّى
+    text: هل لدى طفلكم حمّى، أو أُصيب بها في الأيام الأخيرة؟
+  pregnancy:
+    label: احتمال الحمل
+    text: هل هناك احتمال أن تكون طفلتكم حاملًا الآن؟
+    help: نسأل عن ذلك لكي تكون الفحوص التي ستُجرى آمنة لطفلكم.
+  allergies:
+    label: الحساسية
+    text: هل لدى طفلكم حساسية من أي دواء أو طعام أو أي شيء آخر؟
+  allergy_list:
+    label: أنواع الحساسية
+    text: ممّ لدى طفلكم حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته.
+  current_medicines:
+    label: دواء يُستخدم بانتظام
+    text: هل يتناول طفلكم أي دواء كل يوم أو بانتظام؟
+  medicine_list:
+    label: الأدوية المستخدمة
+    text: ما الأدوية التي يتناولها طفلكم؟ يكفي أن تذكروا ما تتذكرونه منها.
+    help: إذا كانت علبة الدواء معكم، يمكنكم قراءة اسمه منها.
+  severe_bleeding:
+    label: نزيف لا يتوقف
+    text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسم طفلكم؟
+    clarify: هل يوجد الآن مكان في جسم طفلكم ينزف ولا يتوقف نزيفه؟
+  child_lethargy:
+    label: نعاس شديد وصعوبة في الإيقاظ
+    text: هل طفلكم أكثر نعاسًا وارتخاءً بكثير من المعتاد، أو تجدون صعوبة في إيقاظه؟
+  child_breathing_difficulty:
+    label: صعوبة في التنفس
+    text: هل يجد طفلكم صعوبة في التنفس، أو ينسحب الجلد بين الأضلاع إلى الداخل مع كل نفس؟
+  child_dehydration:
+    label: علامات نقص السوائل
+    text: هل يتبول طفلكم أقل بكثير من المعتاد، أو فمه جاف جدًا ولا تنزل دموعه عند البكاء؟
+  child_seizure:
+    label: نوبة (تشنج أو ارتعاش)
+    text: هل أُصيب طفلكم اليوم بنوبة تشنج أو ارتعاش مع فقدان الوعي؟
+red_scripts:
+  s_red_child: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى البقاء بجانب طفلكم.

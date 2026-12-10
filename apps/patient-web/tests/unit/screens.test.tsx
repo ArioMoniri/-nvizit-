@@ -30,10 +30,6 @@ function mockApi(state: Record<string, unknown>, extra: Record<string, unknown> 
 
 const cases: [string, RegExp][] = [
   ["consent", /Bilgilendirme ve onay/],
-  ["department", /Bugün hangi bölüme geldiniz/],
-  ["narrative", /kendi sözlerinizle/],
-  ["confirm", /Anlattıklarınızdan şunları anladık/],
-  ["question_1", /kolunuza, çenenize/],
   ["summary", /Ön görüşme özetiniz/],
   ["readback", /okuyup kontrol edin/],
   ["done", /Teşekkür ederiz/],
@@ -56,26 +52,16 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(screen.queryByRole("button", { name: "Yoruldum, bitir" })).toBeNull();
   });
 
-  it("hides the Sesli ⇄ Yazılı switch without voice consent and shows it with it", async () => {
+  it("offers the microphone only with voice consent; typing always works", async () => {
     mockApi(await stateFixture("question_1"));
     const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1 });
+    expect(await screen.findByRole("textbox", { name: "Mesajınız" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Konuşarak cevap ver" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Yanıt şekli" })).toBeNull();
     unmount();
     window.sessionStorage.setItem(CONSENTS_KEY, JSON.stringify(["health_data_processing", "voice_recording"]));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    expect(await screen.findByRole("radiogroup", { name: "Yanıt şekli" })).toBeInTheDocument();
-  });
-
-  it("question: Atla only when allow_skip; every answer is a POST", async () => {
-    const q1 = await stateFixture("question_1");
-    const calls = mockApi(q1);
-    render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1, name: /kolunuza/ });
-    expect(screen.queryByRole("button", { name: "Atla" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Bilmiyorum" }));
-    const post = calls.find((c) => c.url.endsWith("/answers"));
-    expect(post?.body).toMatchObject({ item_id: "cp_radiation_arm", value: "unknown", mode: "typed", skipped: false });
+    expect(await screen.findByRole("button", { name: "Konuşarak cevap ver" })).toBeInTheDocument();
   });
 
   it("consent: health data processing is required; nothing is pre-checked", async () => {
@@ -101,40 +87,24 @@ describe("SessionRunner renders by SessionState.screen", () => {
   it("shows a retryable error when the state cannot be loaded", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Bağlantı kurulamadı");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bağlantı koptu");
     expect(screen.getByRole("button", { name: "Tekrar deneyin" })).toBeInTheDocument();
   });
 });
 
-describe("live-call layout", () => {
-  it("question: the chosen answer confirms, then the answered pair joins the history", async () => {
-    const q1 = await stateFixture("question_1");
-    const q2 = await stateFixture("question_2");
-    let answered = false;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input).endsWith("/answers")) answered = true;
-      return new Response(JSON.stringify(answered ? q2 : q1), { status: 200, headers: { "content-type": "application/json" } });
-    });
-    render(<SessionRunner booth={booth} sessionId={sid} />);
-    expect(await screen.findByRole("complementary", { name: "Önvizit asistanı" })).toBeInTheDocument();
-    const no = await screen.findByRole("button", { name: "Hayır" });
-    await userEvent.click(no);
-    expect(no).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByRole("heading", { level: 1, name: /aspirin/ })).toBeInTheDocument();
-    const history = screen.getByRole("list", { name: "Önceki sorular" });
-    expect(within(history).getByText(/kolunuza/)).toBeInTheDocument();
-    expect(within(history).getByText("Hayır")).toBeInTheDocument();
-  });
-
-  it("summary has no call bar; the narrative has one", async () => {
-    mockApi(await stateFixture("narrative"));
-    const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
-    expect(await screen.findByRole("complementary", { name: "Önvizit asistanı" })).toBeInTheDocument();
-    unmount();
+describe("one conversation page", () => {
+  it("department, narrative, facts and questions are one chat; the summary is its own page", async () => {
+    for (const name of ["department", "narrative", "confirm", "question_1"]) {
+      mockApi(await stateFixture(name));
+      const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
+      expect(await screen.findByRole("region", { name: "Görüşmemiz" })).toBeInTheDocument();
+      unmount();
+    }
     mockApi(await stateFixture("summary"), { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: /Ön görüşme özetiniz/ });
-    expect(screen.queryByRole("complementary", { name: "Önvizit asistanı" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Görüşmemiz" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
   });
 });
 

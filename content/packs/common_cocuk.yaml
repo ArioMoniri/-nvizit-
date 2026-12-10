@@ -1,0 +1,215 @@
+# Core questions of the children's department, asked to the parent or companion about the child.
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: common
+pack_id: common_cocuk
+version: "0.1.0"
+sections:
+  - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
+  - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
+  - {id: medications, title_tr: "İlaçları ve alerjileri"}
+  - {id: warning_signs, title_tr: "Önemli belirtiler"}
+  - {id: details, title_tr: "Ayrıntılar"}
+modules:
+  - {id: pregnancy, title_tr: "Gebelik"}
+  - {id: allergy_detail, title_tr: "Alerjileri hakkında"}
+  - {id: medicine_detail, title_tr: "İlaçları hakkında"}
+  - {id: infant, title_tr: "Bebeğiniz"}
+items:
+  - id: chief_complaint
+    kind: free_text
+    tier: T0
+    section: complaint
+    label_tr: "Ana şikâyet"
+    text_tr: "Çocuğunuzu bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
+    help_tr: "Çocuğunuzu en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
+    allow_unknown: false
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+  - id: onset
+    kind: single_choice
+    tier: T0
+    section: complaint
+    label_tr: "Başlangıç zamanı"
+    text_tr: "Peki, çocuğunuzun bu şikâyeti ne zaman başladı?"
+    options:
+      - {code: today, text_tr: "Bugün"}
+      - {code: few_days, text_tr: "Birkaç gün önce"}
+      - {code: weeks, text_tr: "Birkaç hafta önce"}
+      - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}
+  - id: severity
+    kind: scale
+    tier: T0
+    section: complaint
+    label_tr: "Şikâyetin şiddeti"
+    text_tr: "Sizce çocuğunuzun şikâyeti şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    min: 0
+    max: 10
+  - id: age_years
+    kind: number
+    tier: T0
+    section: history
+    label_tr: "Yaş"
+    text_tr: "Çocuğunuz kaç yaşında? Bir yaşından küçükse sıfır diyebilirsiniz."
+    unit: {code: yil, text_tr: "yaş"}
+    min: 0
+    max: 17
+  - id: sex
+    kind: single_choice
+    tier: T0
+    section: history
+    label_tr: "Cinsiyet"
+    text_tr: "Çocuğunuzun cinsiyeti nedir?"
+    options:
+      - {code: kadin, text_tr: "Kız"}
+      - {code: erkek, text_tr: "Erkek"}
+      - {code: belirtmek_istemiyorum, text_tr: "Belirtmek istemiyorum"}
+  - id: infant_under_3_months
+    kind: yes_no
+    tier: T0
+    module: infant
+    section: history
+    label_tr: "Üç aylıktan küçük bebek"
+    text_tr: "Bebeğiniz üç aylıktan küçük mü?"
+  - id: child_fever
+    kind: yes_no
+    tier: T0
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Çocuğunuzun ateşi var mı, ya da son günlerde ateşlendi mi?"
+  - id: pregnancy
+    kind: yes_no
+    tier: T0
+    module: pregnancy
+    section: history
+    label_tr: "Gebelik olasılığı"
+    text_tr: "Çocuğunuzun şu anda hamile olma ihtimali var mı?"
+    help_tr: "Bunu, yapılacak tetkiklerin çocuğunuz için güvenli olması için soruyoruz."
+  - id: allergies
+    kind: yes_no
+    tier: T0
+    section: medications
+    label_tr: "Alerji"
+    text_tr: "Çocuğunuzun herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
+  - id: allergy_list
+    kind: free_text
+    tier: T1
+    module: allergy_detail
+    section: medications
+    label_tr: "Alerjiler"
+    text_tr: "Neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
+    allow_skip: true
+    cost_s: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  - id: current_medicines
+    kind: yes_no
+    tier: T0
+    section: medications
+    label_tr: "Düzenli kullanılan ilaç"
+    text_tr: "Çocuğunuzun her gün ya da düzenli kullandığı bir ilaç var mı?"
+  - id: medicine_list
+    kind: free_text
+    tier: T1
+    module: medicine_detail
+    section: medications
+    label_tr: "Kullanılan ilaçlar"
+    text_tr: "Hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
+    help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
+    allow_skip: true
+    cost_s: {value: 40, signoff: "TODO: requires clinical sign-off"}
+  - id: severe_bleeding
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Durmayan kanama"
+    text_tr: "Şu anda çocuğunuzun vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
+  - id: child_lethargy
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Aşırı uykulu, uyandırılması zor"
+    text_tr: "Çocuğunuz her zamankinden çok daha uykulu ve gevşek mi, ya da onu uyandırmakta zorlanıyor musunuz?"
+  - id: child_breathing_difficulty
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Nefes almada zorluk"
+    text_tr: "Çocuğunuz nefes almakta zorlanıyor mu, ya da nefes alırken kaburgaların arası içeri çekiliyor mu?"
+  - id: child_dehydration
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Sıvı kaybı belirtileri"
+    text_tr: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı çok kuru ve ağlarken gözyaşı gelmiyor mu?"
+  - id: child_seizure
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Nöbet (kasılma veya titreme)"
+    text_tr: "Bugün çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
+triggers:
+  - id: t_pregnancy
+    when:
+      all:
+        - {item: sex, in: [kadin, belirtmek_istemiyorum]}
+        - {item: age_years, gte: {value: 12, signoff: "TODO: requires clinical sign-off"}}
+    activate_modules: [pregnancy]
+  - id: t_infant
+    when:
+      any:
+        - {item: age_years, lt: {value: 1, signoff: "TODO: requires clinical sign-off"}}
+        - {item: age_years, eq: "unknown"}
+    activate_modules: [infant]
+  - id: t_allergy_detail
+    when: {item: allergies, eq: "yes"}
+    activate_modules: [allergy_detail]
+  - id: t_medicine_detail
+    when: {item: current_medicines, eq: "yes"}
+    activate_modules: [medicine_detail]
+precedence:
+  - {before: sex, after: pregnancy}
+  - {before: age_years, after: pregnancy}
+  - {before: age_years, after: infant_under_3_months}
+  - {before: allergies, after: allergy_list}
+  - {before: current_medicines, after: medicine_list}
+clarify_templates:
+  - item_id: severe_bleeding
+    text_tr: "Şu anda çocuğunuzun kanayan ve kanaması durmayan bir yeri var mı?"
+red_rules:
+  - id: r_severe_bleeding
+    when: {item: severe_bleeding, eq: "yes"}
+    script_id: s_red_child
+  - id: r_infant_fever
+    when:
+      all:
+        - {item: infant_under_3_months, eq: "yes"}
+        - {item: child_fever, eq: "yes"}
+    script_id: s_red_child
+  - id: r_child_lethargy
+    when: {item: child_lethargy, eq: "yes"}
+    script_id: s_red_child
+  - id: r_child_breathing_difficulty
+    when: {item: child_breathing_difficulty, eq: "yes"}
+    script_id: s_red_child
+  - id: r_child_dehydration
+    when: {item: child_dehydration, eq: "yes"}
+    script_id: s_red_child
+  - id: r_child_seizure
+    when: {item: child_seizure, eq: "yes"}
+    script_id: s_red_child
+yellow_rules:
+  - id: y_pregnancy_possible
+    when: {item: pregnancy, in: ["yes", "unknown"]}
+  - id: y_infant_fever_unknown
+    when:
+      all:
+        - {item: infant_under_3_months, in: ["yes", "unknown"]}
+        - {item: child_fever, eq: "unknown"}
+  - id: y_high_severity
+    when: {item: severity, gte: {value: 8, signoff: "TODO: requires clinical sign-off"}}
+red_scripts:
+  - id: s_red_child
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Lütfen çocuğunuzun yanından ayrılmayın."

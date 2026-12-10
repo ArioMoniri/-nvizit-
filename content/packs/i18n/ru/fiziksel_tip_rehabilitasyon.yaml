@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of fiziksel_tip_rehabilitasyon.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: fiziksel_tip_rehabilitasyon
+language: ru
+source_sha256: 10819f258a49c5e5f19a9761c22da9e062a21dd19d009c3f02411ee44477a592
+draft: true
+signoff: null
+department_name: Физическая медицина и реабилитация
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

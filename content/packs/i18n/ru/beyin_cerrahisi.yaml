@@ -1,0 +1,22 @@
+# DRAFT machine translation (ru) of beyin_cerrahisi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: beyin_cerrahisi
+language: ru
+source_sha256: 9521e30263730300b63e6571eb4b3e395354d158970a86b6eb9a9c5da1aa73a6
+draft: true
+signoff: null
+department_name: Нейрохирургия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  sudden_one_side_weakness:
+    label: Внезапная слабость или онемение с одной стороны
+    text: Была ли у Вас внезапная слабость или онемение с одной стороны лица, руки или ноги?
+  bladder_bowel_change:
+    label: Новые проблемы с удержанием мочи или стула при боли в пояснице
+    text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
+red_scripts:
+  s_red_beyin_cerrahisi: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

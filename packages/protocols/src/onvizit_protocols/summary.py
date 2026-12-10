@@ -11,7 +11,7 @@ from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
 
-__all__ = ["YES_NO_TEXT", "build_patient_summary", "item_status", "render_value"]
+__all__ = ["YES_NO_TEXT", "build_patient_summary", "composed_value", "item_status", "render_value"]
 
 #: Read-back words per patient language (non-Turkish entries are drafts, see content/packs/README.md).
 YES_NO_TEXT = {
@@ -57,6 +57,51 @@ def render_value(item: Item, value: Any, localized: LocalizedPack | None = None)
     return str(value)
 
 
+#: "N <unit> ago" per language for the onset amount; unit codes are those of ``onset_unit``.
+_AGO = {
+    "tr": {"gun": "{n} gün önce", "hafta": "{n} hafta önce", "ay": "{n} ay önce", "yil": "{n} yıl önce"},
+    "en": {"gun": "{n} days ago", "hafta": "{n} weeks ago", "ay": "{n} months ago", "yil": "{n} years ago"},
+    "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
+    "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
+}
+_WEEKS_DAYS = {
+    "tr": "{w} hafta, {d} gün önce",
+    "en": "{w} weeks and {d} days ago",
+    "ar": "قبل {w} أسبوع و{d} يوم",
+    "ru": "{w} нед. {d} дн. назад",
+}
+_BMI = {
+    "tr": "VKİ {b}, beyan",
+    "en": "BMI {b}, as told",
+    "ar": "مؤشر كتلة الجسم {b}، حسب القول",
+    "ru": "ИМТ {b}, со слов",
+}
+
+
+def _value(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> Any:
+    v = answers.get(item_id, {}).get("value")
+    return None if v in (None, "unknown") else v
+
+
+def composed_value(
+    item_id: str, rendered: str, answers: Mapping[str, Mapping[str, Any]], language: str
+) -> str:
+    """Values read together with another answer: "3 gün önce", "6 hafta, 2 gün önce", weight with BMI."""
+    if item_id == "onset_amount" and (n := _value(answers, "onset_amount")) is not None:
+        unit = _value(answers, "onset_unit")
+        if unit in _AGO[language]:
+            return _AGO[language][unit].format(n=_number(n, language))
+    if item_id == "lmp_days_ago" and (n := _value(answers, "lmp_days_ago")) is not None:
+        days = int(n)
+        return _WEEKS_DAYS[language].format(w=days // 7, d=days % 7)
+    if item_id == "weight_kg":
+        weight, height = _value(answers, "weight_kg"), _value(answers, "height_cm")
+        if weight is not None and height:
+            bmi = round(float(weight) / (float(height) / 100) ** 2, 1)
+            return f"{rendered} ({_BMI[language].format(b=_number(bmi, language))})"
+    return rendered
+
+
 def item_status(item_id: str, answers: Mapping[str, Mapping[str, Any]], skipped: Collection[str]) -> str:
     if item_id in answers:
         return "unknown" if answers[item_id]["value"] == "unknown" else "answered"
@@ -94,7 +139,9 @@ def build_patient_summary(
             status = item_status(item_id, answers, skipped)
             label = localized.labels[item_id] if localized is not None else item.label_tr
             if status in {"answered", "unknown"}:
-                value_tr = render_value(item, answers[item_id]["value"], localized)
+                value_tr = composed_value(
+                    item_id, render_value(item, answers[item_id]["value"], localized), answers, lang
+                )
                 readback.append(f"{label}: {value_tr}.")
             else:
                 value_tr = SKIPPED_TEXT[lang] if status == "skipped" else NOT_ASKED[lang]

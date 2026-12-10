@@ -128,9 +128,7 @@ async def build_record(
     }
     summary = await booth.summary(db, loaded.session_id, loaded)
     language = booth.language_of(loaded)
-    # Turkish readback for analysis; the patient's own-language readback alongside for non-tr sessions.
-    record_tr = summary.get("record_tr") or {}
-    summary_tr = record_tr.get("readback_text_tr") or summary.get("readback_text_tr") or ""
+    readback = str(summary.get("readback_text_tr") or "")
     out = {
         "schema": RECORD_SCHEMA,
         "research_id": str(job.research_id),
@@ -142,12 +140,11 @@ async def build_record(
         "terms_version": job.terms_version,
         "transcript": {"narrative": narrative, "free_text_answers": answers},
         "coded_answers": coded_answers(loaded.state),
-        "summary_text_tr": anonymise(str(summary_tr), idents),
-        # Narrative, free-text answers and audio are in this language (STT ran in it).
+        # Narrative, free-text answers, audio and the read-back are in this language.
         "language": language,
     }
-    if language != "tr":
-        out["summary_text"] = anonymise(str(summary.get("readback_text_tr") or ""), idents)
+    # The patient's read-back: ``summary_text_tr`` for Turkish sessions, ``summary_text`` otherwise.
+    out["summary_text_tr" if language == "tr" else "summary_text"] = anonymise(readback, idents)
     return out
 
 

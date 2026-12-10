@@ -10,11 +10,14 @@ import { SpeechQueue, type SpeechItem } from "./speech";
  * records. Turning it off silences it at once.
  */
 export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
+  const [speaking, setSpeaking] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
   const clips = useRef(new Map<string, Promise<string | null>>());
-  const [speaking, setSpeaking] = useState<number | null>(null);
   const langRef = useRef(lang);
+  const enabledRef = useRef(enabled);
+  const holdRef = useRef(hold);
+  const queue = useRef<SpeechQueue | null>(null);
   useEffect(() => {
     langRef.current = lang;
   });
@@ -30,71 +33,81 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     clips.current.set(text, p);
     return p;
   }, []);
-  const [queue] = useState(
-    () =>
-      new SpeechQueue({
-        resolve: (item) => tts(item.text),
-        play: (url) =>
-          new Promise<void>((resolve) => {
-            if (typeof Audio === "undefined") return resolve();
-            const a = (audio.current ??= new Audio());
-            const done = () => {
-              a.onended = null;
-              a.onerror = null;
-              settle.current = null;
-              resolve();
-            };
-            settle.current = done;
-            a.onended = done;
-            a.onerror = done;
-            a.src = url;
-            try {
-              const playing = a.play() as Promise<void> | undefined;
-              if (playing && typeof playing.then === "function") playing.catch(done);
-              else done();
-            } catch {
-              done();
-            }
-          }),
-        stop: () => {
-          const a = audio.current;
-          if (a) {
-            a.pause();
-            a.removeAttribute("src");
-          }
-          settle.current?.();
-        },
-        onSpeaking: setSpeaking,
-      }),
-  );
 
-  const enabledRef = useRef(enabled);
+  // One queue per mounted page, made after render (it holds the player).
+  useEffect(() => {
+    const q = new SpeechQueue({
+      resolve: (item) => tts(item.text),
+      play: (url) =>
+        new Promise<void>((resolve) => {
+          if (typeof Audio === "undefined") return resolve();
+          const a = (audio.current ??= new Audio());
+          const done = () => {
+            a.onended = null;
+            a.onerror = null;
+            settle.current = null;
+            resolve();
+          };
+          settle.current = done;
+          a.onended = done;
+          a.onerror = done;
+          a.src = url;
+          try {
+            const playing = a.play() as Promise<void> | undefined;
+            if (playing && typeof playing.then === "function") playing.catch(done);
+            else done();
+          } catch {
+            done();
+          }
+        }),
+      stop: () => {
+        const a = audio.current;
+        if (a) {
+          a.pause();
+          a.removeAttribute("src");
+        }
+        settle.current?.();
+      },
+      onSpeaking: setSpeaking,
+    });
+    q.hold(holdRef.current);
+    queue.current = q;
+    return () => {
+      q.clear();
+      queue.current = null;
+    };
+  }, [tts]);
+
   useEffect(() => {
     enabledRef.current = enabled;
-    if (!enabled) queue.clear();
-  }, [enabled, queue]);
-  useEffect(() => queue.hold(hold), [hold, queue]);
-  useEffect(() => () => queue.clear(), [queue]);
+    if (!enabled) queue.current?.clear();
+  }, [enabled]);
+  useEffect(() => {
+    holdRef.current = hold;
+    queue.current?.hold(hold);
+  }, [hold]);
 
   const say = useCallback(
     (item: SpeechItem) => {
-      if (!enabledRef.current) return;
+      if (!enabledRef.current || !queue.current) return;
       if (!item.clip) void tts(item.text);
-      queue.enqueue(item);
+      queue.current.enqueue(item);
     },
-    [queue, tts],
+    [tts],
   );
 
   /** Explicit "Tekrar dinle" / "Bu ne demek?": plays now, even with the speaker off, replacing what was playing. */
   const replay = useCallback(
     (item: SpeechItem) => {
-      queue.clear();
+      const q = queue.current;
+      if (!q) return;
+      q.clear();
       if (!item.clip) void tts(item.text);
-      queue.enqueue(item);
+      q.enqueue(item);
     },
-    [queue, tts],
+    [tts],
   );
-  const stop = useCallback(() => queue.clear(), [queue]);
+  const stop = useCallback(() => queue.current?.clear(), []);
 
   return { say, replay, stop, speaking };
 }

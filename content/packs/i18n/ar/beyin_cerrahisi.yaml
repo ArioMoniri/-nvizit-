@@ -1,0 +1,22 @@
+# DRAFT machine translation (ar) of beyin_cerrahisi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: beyin_cerrahisi
+language: ar
+source_sha256: 9521e30263730300b63e6571eb4b3e395354d158970a86b6eb9a9c5da1aa73a6
+draft: true
+signoff: null
+department_name: جراحة الدماغ والأعصاب
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  sudden_one_side_weakness:
+    label: ضعف أو خدر مفاجئ في جانب واحد
+    text: هل شعرتم فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق؟
+  bladder_bowel_change:
+    label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
+    text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
+red_scripts:
+  s_red_beyin_cerrahisi: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

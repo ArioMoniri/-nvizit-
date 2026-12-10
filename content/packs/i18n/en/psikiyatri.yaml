@@ -1,0 +1,20 @@
+# DRAFT machine translation (en) of psikiyatri.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: psikiyatri
+language: en
+source_sha256: bab346fa984f18ac077775f4f159bbf89d0f1c8a6663444c1fb5cd3e55dafdfa
+draft: true
+signoff: null
+department_name: Psychiatry
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  harm_to_others:
+    label: Thoughts of harming someone else
+    text: Lately, have you had thoughts of harming someone else?
+    help: Only the care team looking after you will see your answer.
+red_scripts:
+  s_red_harm_others: Thank you for telling us. Please tell a staff member right away. Someone who can help you will come to you straight away.

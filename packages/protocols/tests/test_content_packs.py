@@ -14,7 +14,19 @@ from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.i18n import RED_OPENING
 from onvizit_protocols.signoff import read_signoff_record, wording_status
 
-EXPECTED = {"kardiyoloji", "dahiliye", "noroloji", "gogus_hastaliklari", "ortopedi", "genel"}
+# The standard outpatient list of a private hospital in Türkiye.
+WITH_SPECIFIC_QUESTIONS = {
+    "kardiyoloji", "dahiliye", "noroloji", "gogus_hastaliklari", "ortopedi", "kadin_dogum",
+    "genel_cerrahi", "uroloji", "kulak_burun_bogaz", "goz_hastaliklari", "beyin_cerrahisi",
+    "kalp_damar_cerrahisi", "dermatoloji", "gastroenteroloji", "enfeksiyon_hastaliklari",
+    "psikiyatri", "tibbi_onkoloji", "dis_hekimligi", "pediatri",
+}  # fmt: skip
+# Only the common core plus the generic content of genel, awaiting department-specific clinical content.
+GENERIC_ONLY = {
+    "genel", "plastik_cerrahi", "endokrinoloji", "nefroloji", "romatoloji",
+    "fiziksel_tip_rehabilitasyon", "hematoloji",
+}  # fmt: skip
+EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY
 # Patient copy must not diagnose or prescribe.
 FORBIDDEN = re.compile(
     r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)"
@@ -60,6 +72,35 @@ def test_department_specific_red_flags(repo: PackRegistry) -> None:
     assert {"sudden_one_side_weakness", "sudden_speech_difficulty", "worst_headache"} <= flags("noroloji")
     assert {"breathless_at_rest", "coughing_blood"} <= flags("gogus_hastaliklari")
     assert {"self_harm_thoughts", "severe_bleeding"} <= flags("genel")
+    assert {
+        "preg_vaginal_bleeding", "preg_severe_abdominal_pain", "preg_reduced_movements", "preg_fluid_leak",
+    } <= flags("kadin_dogum")  # fmt: skip
+    assert {"severe_pain_rigid_abdomen", "vomiting_blood"} <= flags("genel_cerrahi")
+    assert {"urinary_retention", "sudden_testicular_pain"} <= flags("uroloji")
+    assert {"breathing_difficulty_noisy", "cannot_swallow_saliva"} <= flags("kulak_burun_bogaz")
+    assert {"sudden_vision_loss", "painful_red_eye_vision", "chemical_eye_injury"} <= flags(
+        "goz_hastaliklari"
+    )
+    assert {"sudden_one_side_weakness", "bladder_bowel_change"} <= flags("beyin_cerrahisi")
+    assert {"cold_painful_limb", "tearing_chest_back_pain"} <= flags("kalp_damar_cerrahisi")
+    assert {"rash_with_mouth_eye_sores", "sudden_face_swelling"} <= flags("dermatoloji")
+    assert {"blood_vomit_stool", "abd_sudden_severe"} <= flags("gastroenteroloji")
+    assert {"fever_stiff_neck", "fever_non_fading_rash"} <= flags("enfeksiyon_hastaliklari")
+    assert {"self_harm_thoughts", "harm_to_others"} <= flags("psikiyatri")
+    assert {"fever_after_chemo"} <= flags("tibbi_onkoloji")
+    assert {"face_neck_swelling_airway"} <= flags("dis_hekimligi")
+    assert {"child_lethargy", "child_breathing_difficulty", "child_dehydration", "child_seizure"} <= flags(
+        "pediatri"
+    )
+
+
+def test_generic_departments_carry_only_common_and_genel_content(repo: PackRegistry) -> None:
+    genel = set(repo.pack("genel").items)
+    for code in GENERIC_ONLY:
+        assert repo.pack(code).source_pack_ids == ("common", "common_genel", code)
+        assert set(repo.pack(code).items) == genel, code
+    for code in WITH_SPECIFIC_QUESTIONS - {"psikiyatri"}:
+        assert set(repo.pack(code).items) != genel, code
 
 
 def test_core_t0_items_everywhere(repo: PackRegistry) -> None:
@@ -91,11 +132,15 @@ def test_p11_clip_hashes_match_normalised_text(repo: PackRegistry) -> None:
     assert all(k == v.sha256 for k, v in manifest.items())
 
 
-def test_every_number_is_clinically_signed(repo: PackRegistry) -> None:
-    """Pilot gate: no shipped pack may carry an unsigned cap, weight or threshold."""
-    assert repo.unsigned_values() == []
+def test_unsigned_numbers_only_in_packs_awaiting_signoff(repo: PackRegistry) -> None:
+    """An unsigned cap, weight or threshold may only sit in a pack that was never signed and is listed
+    as pending in SIGNOFF.md (production refuses pending packs); signed packs keep every number signed."""
+    record = read_signoff_record(REPO_PACKS / "SIGNOFF.md")
+    for code in {u.pack_id for u in repo.unsigned_values()}:
+        digest = repo.pack_hash(code)
+        assert digest not in record.signed.get(code, frozenset()), code
+        assert digest in record.pending.get(code, frozenset()), code
     raw = "\n".join(p.read_text(encoding="utf-8") for p in REPO_PACKS.glob("*.yaml"))
-    assert "requires clinical sign-off" not in raw
     assert raw.count("signoff: {by:") >= 6 * 7
 
 
@@ -126,7 +171,8 @@ def test_raw_yaml_numbers_only_in_signed_fields_or_bounds() -> None:
 
 def test_unknown_department_falls_back_to_genel(repo: PackRegistry) -> None:
     assert repo.resolve("kardiyoloji") == "kardiyoloji"
-    assert repo.resolve("uroloji") == "genel"
+    assert repo.resolve("uroloji") == "uroloji"
+    assert repo.resolve("bilinmeyen_bolum") == "genel"
 
 
 def test_signoff_record_covers_shipped_packs(repo: PackRegistry) -> None:

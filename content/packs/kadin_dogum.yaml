@@ -1,0 +1,91 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: kadin_dogum
+version: "0.1.0"
+department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+modules:
+  - {id: obstetric_warning, title_tr: "Gebelikte önemli belirtiler"}
+items:
+  - id: preg_vaginal_bleeding
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: obstetric_warning
+    section: warning_signs
+    label_tr: "Gebelikte vajinal kanama"
+    text_tr: "Şu anda vajinanızdan kanama var mı?"
+  - id: preg_severe_abdominal_pain
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: obstetric_warning
+    section: warning_signs
+    label_tr: "Gebelikte şiddetli karın ağrısı"
+    text_tr: "Karnınızda çok şiddetli bir ağrı var mı?"
+  - id: preg_reduced_movements
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: obstetric_warning
+    section: warning_signs
+    label_tr: "Bebek hareketlerinde azalma"
+    text_tr: "Bebeğinizin hareketleri her zamankinden belirgin şekilde azaldı mı?"
+    help_tr: "Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz."
+  - id: preg_fluid_leak
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: obstetric_warning
+    section: warning_signs
+    label_tr: "Gebelikte su gelmesi"
+    text_tr: "Vajinanızdan su gibi bir sıvı geliyor mu?"
+triggers:
+  - id: t_kd_obstetric
+    when: {item: sex, in: [kadin, belirtmek_istemiyorum]}
+    activate_modules: [obstetric]
+  - id: t_kd_warning
+    when: {item: pregnancy, eq: "yes"}
+    activate_modules: [obstetric_warning]
+precedence:
+  - {before: pregnancy, after: preg_vaginal_bleeding}
+  - {before: pregnancy, after: preg_severe_abdominal_pain}
+  - {before: pregnancy, after: preg_reduced_movements}
+  - {before: pregnancy, after: preg_fluid_leak}
+red_rules:
+  - id: r_preg_vaginal_bleeding
+    when: {item: preg_vaginal_bleeding, eq: "yes"}
+    script_id: s_red_kadin_dogum
+  - id: r_preg_severe_abdominal_pain
+    when: {item: preg_severe_abdominal_pain, eq: "yes"}
+    script_id: s_red_kadin_dogum
+  - id: r_preg_reduced_movements
+    when: {item: preg_reduced_movements, eq: "yes"}
+    script_id: s_red_kadin_dogum
+  - id: r_preg_fluid_leak
+    when: {item: preg_fluid_leak, eq: "yes"}
+    script_id: s_red_kadin_dogum
+yellow_rules:
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: preg_vaginal_bleeding, eq: "unknown"}
+        - {item: preg_severe_abdominal_pain, eq: "unknown"}
+        - {item: preg_reduced_movements, eq: "unknown"}
+        - {item: preg_fluid_leak, eq: "unknown"}
+red_scripts:
+  - id: s_red_kadin_dogum
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

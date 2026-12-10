@@ -3,7 +3,7 @@ dsl_version: 2
 kind: department
 pack_id: dahiliye
 version: "0.1.0"
-department: {code: dahiliye, name_tr: "Dahiliye"}
+department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 includes: [common]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}

@@ -24,6 +24,7 @@ RUN groupadd --system --gid 10001 onvizit \
  && useradd --system --uid 10001 --gid onvizit --home-dir /app --shell /usr/sbin/nologin onvizit
 COPY --from=build /opt/venv /opt/venv
 COPY --chown=root:root content/packs /app/content/packs
+COPY --chown=root:root content/phrases /app/content/phrases
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000

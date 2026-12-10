@@ -81,7 +81,17 @@ def triage_of(state: Any) -> dict[str, Any]:
     }
 
 
+_TR_ALPHABET = "abcçdefgğhıijklmnoöprsştuüvyz"
+
+
+def turkish_sort_key(name: str) -> tuple[int, ...]:
+    """Turkish alphabetical order (ç after c, ı before i, ...); other characters sort after letters."""
+    folded = name.replace("I", "ı").replace("İ", "i").lower()
+    return tuple(_TR_ALPHABET.index(c) if c in _TR_ALPHABET else len(_TR_ALPHABET) + ord(c) for c in folded)
+
+
 def departments_list(registry: RegistryFacade) -> list[dict[str, Any]]:
+    """Every department, by Turkish name in Turkish alphabetical order, the general fallback last."""
     from onvizit_api.languages import department_names
 
     out: list[dict[str, Any]] = []
@@ -92,7 +102,7 @@ def departments_list(registry: RegistryFacade) -> list[dict[str, Any]]:
             code = get(d, "code")
             name = get(d, "name_tr", code)
         out.append({"code": code, "name_tr": name, "names": department_names(registry, code)})
-    return out
+    return sorted(out, key=lambda d: (d["code"] == "genel", turkish_sort_key(str(d["name_tr"]))))
 
 
 def _localized_packs(registry: RegistryFacade, department: str) -> list[Any]:

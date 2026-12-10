@@ -1,0 +1,31 @@
+# DRAFT machine translation (ru) of kadin_dogum.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kadin_dogum
+language: ru
+source_sha256: 5976b3af9762a93e776a56d907f70480e3051c811bd2ff005b129712ff3a5804
+draft: true
+signoff: null
+department_name: Акушерство и гинекология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  obstetric_warning: Важные признаки при беременности
+items:
+  preg_vaginal_bleeding:
+    label: Кровотечение из влагалища при беременности
+    text: Есть ли у Вас сейчас кровотечение из влагалища?
+  preg_severe_abdominal_pain:
+    label: Сильная боль в животе при беременности
+    text: Есть ли у Вас очень сильная боль в животе?
+  preg_reduced_movements:
+    label: Ребёнок шевелится меньше
+    text: Ваш ребёнок шевелится заметно меньше, чем обычно?
+    help: Если Вы ещё не чувствуете шевелений ребёнка, можете ответить «Не знаю».
+  preg_fluid_leak:
+    label: Подтекание жидкости при беременности
+    text: Подтекает ли у Вас из влагалища жидкость, похожая на воду?
+red_scripts:
+  s_red_kadin_dogum: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

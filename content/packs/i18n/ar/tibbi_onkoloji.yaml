@@ -1,0 +1,24 @@
+# DRAFT machine translation (ar) of tibbi_onkoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: tibbi_onkoloji
+language: ar
+source_sha256: 3c20d824e65fee204333b7de65ce3266ca3c30144e9e8b8b9eb2c0bdc7496fdf
+draft: true
+signoff: null
+department_name: الأورام الطبية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  after_chemo: بعد الكيماوي
+items:
+  recent_chemotherapy:
+    label: الكيماوي خلال الشهر الماضي
+    text: هل أخذتم الكيماوي خلال الشهر الماضي؟
+  fever_after_chemo:
+    label: حمّى أو قشعريرة بعد الكيماوي
+    text: هل لديكم حمّى الآن، أو تشعرون ببرد مع ارتجاف؟
+red_scripts:
+  s_red_tibbi_onkoloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

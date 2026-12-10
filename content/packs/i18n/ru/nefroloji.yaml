@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of nefroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: nefroloji
+language: ru
+source_sha256: e7018ad955c52ea3da68ee184830d0387472118b0a23148e21b4187426bc4d18
+draft: true
+signoff: null
+department_name: Нефрология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

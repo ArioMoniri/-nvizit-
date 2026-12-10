@@ -1,0 +1,22 @@
+# DRAFT machine translation (ru) of genel_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel_cerrahi
+language: ru
+source_sha256: a69e90471f1b1389f441fb60a2d7c99b1fcb28785349f293331cce1ec1fd558d
+draft: true
+signoff: null
+department_name: Общая хирургия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  severe_pain_rigid_abdomen:
+    label: Сильная боль в животе с твёрдым животом
+    text: Есть ли у Вас очень сильная боль в животе, и живот твёрдый, как доска?
+  vomiting_blood:
+    label: Рвота кровью
+    text: Была ли у Вас рвота кровью, или рвота была тёмной, как кофейная гуща?
+red_scripts:
+  s_red_genel_cerrahi: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

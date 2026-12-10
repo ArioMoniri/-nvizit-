@@ -12,7 +12,8 @@ export const MILESTONE_MS = 3600;
  */
 export function Milestone({ kind, id }: { kind: MilestoneKind | null; id: number }) {
   const { t } = useI18n();
-  const [shown, setShown] = useState<number | null>(null);
+  // Mounted fresh right after a forward step (the chat page has no milestone slot): show it at once.
+  const [shown, setShown] = useState<number | null>(kind ? id : null);
   const [prevId, setPrevId] = useState(id);
   if (id !== prevId) {
     setPrevId(id);

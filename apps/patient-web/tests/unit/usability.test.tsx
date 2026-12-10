@@ -40,43 +40,33 @@ beforeEach(() => {
   vi.mocked(resetBooth).mockClear();
 });
 
-describe("NumberAnswer (tr-TR numbers, range)", () => {
+describe("numbers in the patient's own words (tr-TR, range)", () => {
   async function renderNumber(min: number | null, max: number | null) {
     const q2 = await stateFixture("question_2");
     (q2.question as Record<string, unknown>).min = min;
     (q2.question as Record<string, unknown>).max = max;
     const calls = mockApi(q2);
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1, name: /aspirin/ });
+    await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
     return calls;
   }
+  const say = async (text: string) => userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), `${text}{Enter}`);
+  const last = () => [...document.querySelectorAll(".pw-bubble__text")].at(-1)?.textContent;
 
-  it("reads 1.000 as one thousand", async () => {
-    await renderNumber(0, 5000);
-    const field = screen.getByLabelText("Sayı");
-    await userEvent.type(field, "1.000");
-    await userEvent.click(screen.getByRole("button", { name: "Devam" }));
-    expect(screen.getByText(/^1000\smiligram$/)).toBeInTheDocument();
+  it("reads 1.000 as one thousand and reads it back", async () => {
+    const calls = await renderNumber(0, 5000);
+    await say("1.000");
+    await screen.findByText(/^Yani 1000 miligram, doğru mu\?$/, { selector: ".pw-bubble__text" });
+    expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(0);
   });
 
-  it("disables Devam while the field shows an error, instead of keeping the last valid value", async () => {
-    await renderNumber(0, 1000);
-    const field = screen.getByLabelText("Sayı");
-    const go = screen.getByRole("button", { name: "Devam" });
-    await userEvent.type(field, "100");
-    expect(go).toBeEnabled();
-    await userEvent.type(field, "0"); // 1000: still in range
-    expect(go).toBeEnabled();
-    await userEvent.type(field, "0"); // 10000: out of range
-    expect(screen.getByRole("alert")).toHaveTextContent("arasında");
-    expect(go).toBeDisabled();
-    await userEvent.clear(field);
-    await userEvent.type(field, "12a");
-    expect(go).toBeDisabled();
-    await userEvent.clear(field);
-    await userEvent.type(field, "2.5"); // ambiguous: asked, not guessed
-    expect(screen.getByRole("alert")).toHaveTextContent("virgül");
-    expect(go).toBeDisabled();
+  it("out of range or ambiguous: asked again kindly, never guessed or submitted", async () => {
+    const calls = await renderNumber(0, 1000);
+    await say("10000");
+    await screen.findByText(/1000 miligram arasında bir sayı/, { selector: ".pw-bubble__text" });
+    await say("2.5");
+    await vi.waitFor(() => expect(last()).toMatch(/tam anlayamadım/));
+    expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(0);
   });
 });
 
@@ -183,16 +173,6 @@ describe("Done screen", () => {
 });
 
 describe("copy", () => {
-  it("confirm: after 'Bu doğru değil' the button says Devam", async () => {
-    mockApi(await stateFixture("confirm"));
-    render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByRole("heading", { level: 1, name: /şunları anladık/ });
-    expect(screen.getByRole("button", { name: "Hepsi doğru" })).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole("button", { name: /^Bu doğru değil/ })[0]!);
-    expect(screen.queryByRole("button", { name: "Hepsi doğru" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Devam" })).toBeInTheDocument();
-  });
-
   it("typed readback asks to read and confirm, not to read aloud", async () => {
     mockApi(await stateFixture("readback"), { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
@@ -211,10 +191,11 @@ describe("error toast", () => {
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Evet, doğru/ }));
     const alerts = await screen.findAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.querySelectorAll('[role="alert"]')).toHaveLength(0);
-    expect(alerts[0]!.textContent?.match(/Bilgileriniz kaybolmadı/g)).toHaveLength(1);
+    expect(alerts[0]!.textContent?.match(/bilgileriniz kaybolmadı/gi)).toHaveLength(1);
   });
 });
 

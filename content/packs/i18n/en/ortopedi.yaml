@@ -3,10 +3,10 @@
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: 3c10ff36bc154a7275763d9ba22cbd6cc66d921c6542986dcf9ba5dadbbbb108
+source_sha256: 79220791639889aaf03ce12f50df48750d4cda39ecc5280322a259c6457d94e3
 draft: true
 signoff: null
-department_name: Orthopaedics
+department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.

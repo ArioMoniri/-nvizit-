@@ -3,11 +3,12 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 02da743dc6363f2a7f735670d63e35f3fc94e8db265b37c9acb3fc3c49eefecf
+source_sha256: 015301db072de2b8302918fb07938c8c6e16b16e2fa52b998e429a399746359f
 draft: true
 signoff: null
 sections:
   complaint: شكواكم
+  pain: الألم لديكم
   warning_signs: علامات مهمة
   history: معلوماتكم الصحية
   medications: أدويتكم والحساسية لديكم
@@ -16,6 +17,11 @@ modules:
   pregnancy: الحمل
   allergy_detail: عن الحساسية لديكم
   medicine_detail: عن أدويتكم
+  onset_detail: وقت البدء
+  pain: عن الألم لديكم
+  chronic_detail: حالاتكم الصحية المزمنة
+  surgery_detail: العمليات التي أُجريت لكم
+  obstetric: معلومات الحمل
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -66,5 +72,144 @@ items:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
+  onset_unit:
+    label: وحدة الزمن منذ البدء
+    text: وهل تحسبونها بالأيام أم بالأسابيع أم بالأشهر أم بالسنوات؟
+    options:
+      gun: أيام
+      hafta: أسابيع
+      ay: أشهر
+      yil: سنوات
+  onset_amount:
+    label: منذ متى بدأت
+    text: قبل كم تقريبًا بدأت؟ يكفي أن تذكروا الرقم فقط.
+  pain_present:
+    label: الألم
+    text: هل تشعرون الآن بألم في أي مكان من جسمكم؟
+  pain_score:
+    label: درجة الألم
+    text: من صفر إلى عشرة، كم درجة تعطون ألمكم؟ صفر يعني لا ألم، وعشرة تعني ألمًا لا يُحتمل.
+  pain_frequency:
+    label: تكرار الألم
+    text: هل ألمكم مستمر، أم يأتي ويذهب؟
+    options:
+      aralikli: يأتي ويذهب
+      surekli: مستمر
+  pain_sites:
+    label: مكان الألم
+    text: أين تشعرون بالألم؟ يمكنكم اختيار أكثر من مكان.
+    options:
+      bas: الرأس
+      boyun: الرقبة
+      sirt: الظهر
+      gogus: الصدر
+      bel: أسفل الظهر
+      karin: البطن
+      sag_kol: الذراع اليمنى
+      sol_kol: الذراع اليسرى
+      sag_bacak: الساق اليمنى
+      sol_bacak: الساق اليسرى
+      tum_vucut: الجسم كله
+      ameliyat_yeri: مكان العملية الجراحية
+      diger: مكان آخر
+  pain_qualities:
+    label: طبيعة الألم
+    text: أيّ هذه الكلمات تصف ألمكم أفضل؟ يمكنكم اختيار أكثر من واحدة.
+    options:
+      kunt: كليل
+      yanici: حارق
+      batici: واخز
+      derin: عميق
+      keskin: حاد
+      yayilan: منتشر
+      hassasiyet: مؤلم عند اللمس
+      dolgunluk: إحساس بالامتلاء
+      zonklayici: نابض
+      saplanici: طاعن
+      sikistirici: ضاغط
+      diger: شيء آخر
+  chronic_illness:
+    label: حالة صحية مزمنة معروفة
+    text: هل لديكم مشكلة صحية مستمرة منذ مدة طويلة أخبركم بها طبيب من قبل؟
+  chronic_illness_list:
+    label: الحالات الصحية المزمنة
+    text: هل يمكنكم ذكر أسماء هذه المشكلات الصحية؟ يكفي ما تتذكرونه.
+  diabetes:
+    label: السكري
+    text: هل قيل لكم من قبل إنكم مصابون بالسكري؟
+  hypertension:
+    label: ارتفاع ضغط الدم
+    text: هل قيل لكم من قبل إن ضغط دمكم مرتفع؟
+  previous_surgery:
+    label: عمليات جراحية سابقة
+    text: هل أُجريت لكم عملية جراحية من قبل؟
+  surgery_list:
+    label: العمليات التي أُجريت لكم
+    text: ما العمليات التي أُجريت لكم؟ يكفي أن تذكروا ما تتذكرونه منها.
+  fall_risk:
+    label: خطر السقوط
+    text: هل ينطبق عليكم أيٌّ مما يلي؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      yurume_guclugu: أجد صعوبة في المشي
+      gorme_guclugu: أجد صعوبة في الرؤية
+      yardimci_cihaz: أستخدم عصا أو مشّاية أو كرسيًا متحركًا
+      dusme_oykusu: سقطتُ خلال السنة الماضية
+      hicbiri: لا شيء مما سبق
+  blood_group:
+    label: فصيلة الدم
+    text: هل تعرفون فصيلة دمكم؟ إذا كنتم تعرفونها، يمكنكم اختيارها من القائمة.
+    options:
+      a_rh_pozitif: A موجب
+      a_rh_negatif: A سالب
+      b_rh_pozitif: B موجب
+      b_rh_negatif: B سالب
+      ab_rh_pozitif: AB موجب
+      ab_rh_negatif: AB سالب
+      sifir_rh_pozitif: O موجب
+      sifir_rh_negatif: O سالب
+      bilmiyorum: لا أعرف
+  height_cm:
+    label: الطول (حسب قولكم)
+    text: كم طولكم تقريبًا بالسنتيمتر؟
+    unit: سنتيمتر
+  weight_kg:
+    label: الوزن (حسب قولكم)
+    text: كم وزنكم تقريبًا بالكيلوغرام؟
+    unit: كيلوغرام
+  lmp_days_ago:
+    label: منذ بداية آخر دورة شهرية
+    text: قبل كم يومًا تقريبًا بدأت آخر دورة شهرية؟
+    unit: يوم
+  gravida:
+    label: عدد مرات الحمل
+    text: كم مرة حدث الحمل في المجموع حتى الآن؟ يُرجى احتساب الحمل الحالي إن وُجد.
+  parite:
+    label: عدد الولادات
+    text: كم عدد الولادات السابقة؟
+  abortus:
+    label: عدد مرات الإجهاض
+    text: كم مرة حدث إجهاض؟
+  dc_count:
+    label: عدد مرات الكحت
+    text: كم مرة أُجري لكم كحت للرحم؟
+  ectopic_count:
+    label: عدد مرات الحمل خارج الرحم
+    text: كم مرة حدث حمل خارج الرحم؟
+  living_children:
+    label: عدد الأطفال الأحياء
+    text: كم عدد أطفالكم الأحياء؟
+  father_blood_group:
+    label: فصيلة دم والد الطفل
+    text: هل تعرفون فصيلة دم والد الطفل؟ إذا كنتم تعرفونها، يمكنكم اختيارها من القائمة.
+    options:
+      a_rh_pozitif: A موجب
+      a_rh_negatif: A سالب
+      b_rh_pozitif: B موجب
+      b_rh_negatif: B سالب
+      ab_rh_pozitif: AB موجب
+      ab_rh_negatif: AB سالب
+      sifir_rh_pozitif: O موجب
+      sifir_rh_negatif: O سالب
+      bilmiyorum: لا أعرف
 red_scripts:
   s_red_bleeding: يُرجى إبلاغ أحد الموظفين فورًا. لا تقلقوا، سنساعدكم على الفور.

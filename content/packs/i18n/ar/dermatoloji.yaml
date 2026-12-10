@@ -1,0 +1,22 @@
+# DRAFT machine translation (ar) of dermatoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dermatoloji
+language: ar
+source_sha256: 527f740367c64a52f12b65c528616a76941f80502fa51b6afa823c34f2ecaa55
+draft: true
+signoff: null
+department_name: الأمراض الجلدية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  rash_with_mouth_eye_sores:
+    label: طفح جلدي مع تقرحات في الفم أو العينين
+    text: مع الطفح الجلدي، هل لديكم تقرحات أو فقاعات في الفم أو العينين أو المنطقة التناسلية؟
+  sudden_face_swelling:
+    label: تورم مفاجئ في الوجه أو الشفتين أو اللسان
+    text: هل لديكم تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
+red_scripts:
+  s_red_dermatoloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -1,0 +1,27 @@
+# DRAFT machine translation (en) of enfeksiyon_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: enfeksiyon_hastaliklari
+language: en
+source_sha256: 841e05a19beddbb536a6e8c78fa088a99863d9c7a587ae81603f098ba6967d60
+draft: true
+signoff: null
+department_name: Infectious Diseases
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  fever_signs: Signs with the fever
+items:
+  fever_present:
+    label: Fever
+    text: Do you have a fever, or have you had one in the last few days?
+  fever_stiff_neck:
+    label: Fever with a stiff neck
+    text: Along with the fever, is your neck stiff, so that bending your head forward is hard?
+  fever_non_fading_rash:
+    label: Fever with a purple rash that does not fade
+    text: Along with the fever, is there a purplish rash that does not fade when you press on it?
+red_scripts:
+  s_red_enfeksiyon_hastaliklari: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

@@ -269,7 +269,12 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return { ...say(st, e.copy.t.chat.deptPick), ask: st.ask };
     case "confirm": {
       const { t, p, lang } = e.copy;
-      const text = e.choice ? t.chat.confirmChoice(e.answer.label) : t.chat.confirmAnswer(p.confirm_prefix, lowerFirst(e.answer.label, lang));
+      // "Yani terleme, bulantı, doğru mu?": each listed answer reads as part of the sentence.
+      const spoken = e.answer.label
+        .split(", ")
+        .map((l) => lowerFirst(l, lang))
+        .join(", ");
+      const text = e.choice ? t.chat.confirmChoice(e.answer.label) : t.chat.confirmAnswer(p.confirm_prefix, spoken);
       return { ...say(st, text), waiting: false, ask: { kind: "confirm", q: e.q, answer: e.answer } };
     }
     case "choose":

@@ -1,0 +1,87 @@
+# DRAFT machine translation (en) of common_cocuk.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: common_cocuk
+language: en
+source_sha256: b89c19d6b44bf12e97081f6b03a22d5e9c9c3e8018b65fe8c1c87b675f923255
+draft: true
+signoff: null
+sections:
+  complaint: Your child's main concern
+  warning_signs: Important signs
+  history: Your child's health information
+  medications: Medicines and allergies
+  details: Details
+modules:
+  pregnancy: Pregnancy
+  allergy_detail: About the allergies
+  medicine_detail: About the medicines
+  infant: Your baby
+items:
+  chief_complaint:
+    label: Main concern
+    text: What brings your child here today? You can tell us briefly in your own words.
+    help: Start with what bothers your child most. Take your time.
+  onset:
+    label: When it started
+    text: And when did your child's problem start?
+    options:
+      today: Today
+      few_days: A few days ago
+      weeks: A few weeks ago
+      months: A few months ago or earlier
+  severity:
+    label: How strong it is
+    text: How strong do you think your child's problem is right now? Zero means not at all, ten means unbearable.
+  age_years:
+    label: Age
+    text: How old is your child? If your child is under one year old, you can say zero.
+    unit: years
+  sex:
+    label: Sex
+    text: What is your child's sex?
+    options:
+      kadin: Girl
+      erkek: Boy
+      belirtmek_istemiyorum: I prefer not to say
+  infant_under_3_months:
+    label: Baby under three months old
+    text: Is your baby younger than three months?
+  child_fever:
+    label: Fever
+    text: Does your child have a fever, or have they had one in the last few days?
+  pregnancy:
+    label: Possible pregnancy
+    text: Is there any chance your child is pregnant right now?
+    help: We ask this so that any tests are safe for your child.
+  allergies:
+    label: Allergy
+    text: Is your child allergic to any medicine, food or anything else?
+  allergy_list:
+    label: Allergies
+    text: What is your child allergic to? You can say or type whatever comes to mind.
+  current_medicines:
+    label: Regular medicine
+    text: Does your child take any medicine every day or regularly?
+  medicine_list:
+    label: Medicines taken
+    text: Which medicines does your child take? Just tell us the ones you remember.
+    help: If you have the box with you, you can read the name from it.
+  severe_bleeding:
+    label: Bleeding that does not stop
+    text: Right now, is there bleeding anywhere on your child's body that will not stop?
+    clarify: Is any part of your child's body bleeding right now and not stopping?
+  child_lethargy:
+    label: Very sleepy, hard to wake
+    text: Is your child much sleepier and floppier than usual, or is it hard to wake them?
+  child_breathing_difficulty:
+    label: Trouble breathing
+    text: Is your child struggling to breathe, or does the skin between the ribs pull in with each breath?
+  child_dehydration:
+    label: Signs of not having enough fluid
+    text: Is your child weeing much less than usual, or is their mouth very dry with no tears when crying?
+  child_seizure:
+    label: Fit (stiffening or shaking)
+    text: Today, has your child had a fit, with stiffening or shaking and not responding?
+red_scripts:
+  s_red_child: Please tell a staff member right away. Someone will come to you straight away. Please stay with your child.

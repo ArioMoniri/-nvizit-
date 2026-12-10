@@ -3,11 +3,12 @@ produced onset=today and severity=5 from a quote that said neither)."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer, item_terms, supports
-from pathlib import Path
 
 REPO_PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 

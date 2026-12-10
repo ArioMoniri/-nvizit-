@@ -51,9 +51,13 @@ def awaiting_review(packs: Path) -> dict[str, set[str]]:
     except (ImportError, ValueError, OSError):
         return {"files": set(), "phrases": phrases}
     status = wording_status(hashes, read_signoff_record(packs / "SIGNOFF.md"))
-    files = {code for code, state in status.items() if state == "pending"}
-    if files:
-        files.add("common")  # the shared core is part of every pack hash
+    # A pending pack hash covers every pack file it is built from (its includes).
+    files = {
+        source
+        for code, state in status.items()
+        if state == "pending"
+        for source in getattr(registry.pack(code), "source_pack_ids", (code, "common"))
+    }
     return {"files": files, "phrases": phrases}
 
 

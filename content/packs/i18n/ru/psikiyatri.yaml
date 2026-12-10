@@ -1,0 +1,20 @@
+# DRAFT machine translation (ru) of psikiyatri.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: psikiyatri
+language: ru
+source_sha256: bab346fa984f18ac077775f4f159bbf89d0f1c8a6663444c1fb5cd3e55dafdfa
+draft: true
+signoff: null
+department_name: Психиатрия
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  harm_to_others:
+    label: Мысли о причинении вреда другому человеку
+    text: В последнее время у Вас были мысли причинить вред другому человеку?
+    help: Ваш ответ увидит только медицинская команда, которая будет Вами заниматься.
+red_scripts:
+  s_red_harm_others: Спасибо, что поделились с нами. Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдёт человек, который поможет.

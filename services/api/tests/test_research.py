@@ -142,7 +142,7 @@ async def test_research_record_is_anonymised_and_raw_audio_deleted(
         assert "ağrı" in record["transcript"]["narrative"][0]
         assert record["transcript"]["free_text_answers"] == {"notes": "Geceleri daha kötü oluyor."}
         assert record["coded_answers"]["onset_days"] == 2 and "notes" not in record["coded_answers"]
-        assert record["summary_text_tr"]
+        assert record["summary_text_tr"] and record["language"] == "tr" and "summary_text" not in record
         assert record["audio"] == [f"research/{rid}/audio/001.mp3", f"research/{rid}/audio/002.mp3"]
         access = (await client.get("/internal/ops/data-access", headers=INTERNAL)).json()["data"]
         stored = next(a for a in access if a["action"] == "research.record_stored")

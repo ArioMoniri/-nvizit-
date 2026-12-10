@@ -1,0 +1,13 @@
+# DRAFT machine translation (ar) of fiziksel_tip_rehabilitasyon.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: fiziksel_tip_rehabilitasyon
+language: ar
+source_sha256: 10819f258a49c5e5f19a9761c22da9e062a21dd19d009c3f02411ee44477a592
+draft: true
+signoff: null
+department_name: الطب الفيزيائي وإعادة التأهيل
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.

@@ -1,0 +1,13 @@
+# DRAFT machine translation (ru) of endokrinoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: endokrinoloji
+language: ru
+source_sha256: 8f984281b8bfcc35958a00d7cca8634078c5486575eae064bbb20936cbda5541
+draft: true
+signoff: null
+department_name: Эндокринология и метаболизм
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.

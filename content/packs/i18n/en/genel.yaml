@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: genel
 language: en
-source_sha256: 79960e2a6dbc03851b416fada117514acc212314d76d88bf4f878af15a2061d7
+source_sha256: e9f69a4c21711acc5ea4ef92e463d7efbc4e955b025ce6cde752ead6f65e6204
 draft: true
 signoff: null
 department_name: General
@@ -11,31 +11,3 @@ triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help you straight away.
-groups:
-  g_general_symptoms: General complaints
-items:
-  self_harm_thoughts:
-    label: Thoughts of self-harm
-    text: We ask everyone this question. Lately, have you had thoughts of harming yourself or ending your life?
-    help: Only the care team looking after you will see your answer. If you prefer, you can also talk about this face to face with a staff member.
-    clarify: Lately, have you thought about taking your own life or hurting yourself?
-  fever:
-    label: Fever
-    text: Do you have a fever, or have you had one in the last few days?
-  general_symptoms:
-    label: General complaints
-    text: Which of these do you have? You can choose more than one.
-    options:
-      fatigue: Tiredness
-      weight_change: Weight change without trying
-      sleep: Sleep problems
-      appetite: Change in appetite
-      none: None of these
-  chronic_illness:
-    label: Known long-term condition
-    text: Do you have a long-term health problem that a doctor has told you about before?
-  previous_surgery:
-    label: Past operations
-    text: Have you had an operation before?
-red_scripts:
-  s_red_self_harm: Thank you for telling us. Please tell a staff member right away. Someone who can help you will come to you straight away. You are not alone.

@@ -1,0 +1,31 @@
+# DRAFT machine translation (ar) of kadin_dogum.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: kadin_dogum
+language: ar
+source_sha256: 5976b3af9762a93e776a56d907f70480e3051c811bd2ff005b129712ff3a5804
+draft: true
+signoff: null
+department_name: أمراض النساء والتوليد
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  obstetric_warning: علامات مهمة أثناء الحمل
+items:
+  preg_vaginal_bleeding:
+    label: نزيف مهبلي أثناء الحمل
+    text: هل لديكم الآن نزيف من المهبل؟
+  preg_severe_abdominal_pain:
+    label: ألم شديد في البطن أثناء الحمل
+    text: هل لديكم ألم شديد جدًا في البطن؟
+  preg_reduced_movements:
+    label: قلة حركة الجنين
+    text: هل أصبحت حركة الجنين أقل بوضوح من المعتاد؟
+    help: إذا كنتم لا تشعرون بحركة الجنين بعد، يمكنكم الإجابة بلا أعرف.
+  preg_fluid_leak:
+    label: نزول سائل أثناء الحمل
+    text: هل ينزل من المهبل سائل يشبه الماء؟
+red_scripts:
+  s_red_kadin_dogum: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

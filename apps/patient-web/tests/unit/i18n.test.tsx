@@ -160,11 +160,13 @@ describe("RTL and the document language", () => {
     (q.question as Record<string, unknown>).text_tr = "هل ينتشر الألم إلى ذراعك أو فكك أو ظهرك؟";
     mockFetch({}, q);
     const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "هل ينتشر الألم إلى ذراعك أو فكك أو ظهرك؟" })).toBeInTheDocument();
+    expect(await screen.findByText("هل ينتشر الألم إلى ذراعك أو فكك أو ظهرك؟", { selector: ".pw-bubble__text" })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.dir).toBe("rtl"));
     expect(document.documentElement.lang).toBe("ar");
     expect(screen.getByRole("button", { name: "نعم" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "تكبير النص" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "تكبير النص" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "لا أعرف" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "رسالتك" })).toHaveAttribute("placeholder", "اكتب هنا");
     // Patients never see the draft-translation marker.
     expect(screen.queryByText("taslak çeviri")).toBeNull();
     unmount();

@@ -53,6 +53,10 @@ services:
       ONVIZIT_COMMIT: ${ONVIZIT_GIT_SHA:-}
       ONVIZIT_DATABASE_URL: postgresql+asyncpg://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
       ONVIZIT_PACKS_DIR: /app/content/packs
+      ONVIZIT_PHRASES_DIR: /app/content/phrases
+      # Patient languages (tr always); unreviewed AI-draft translations are refused in production.
+      ONVIZIT_BOOTH_LANGUAGES: ${ONVIZIT_BOOTH_LANGUAGES:-tr}
+      ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS: ${ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS:-false}
       ONVIZIT_INFERENCE_URL: http://inference:8000
       # Per-caller internal tokens: the api's own token (sent to inference) and, inbound, caller=token
       # pairs; the caller name is the role (never a self-asserted header).
@@ -107,6 +111,8 @@ services:
       OTEL_SERVICE_NAME: inference
       ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       ONVIZIT_API_BASE_URL: http://api:8000
+      # TTS and STT languages; keep equal to the api's list.
+      ONVIZIT_BOOTH_LANGUAGES: ${ONVIZIT_BOOTH_LANGUAGES:-tr}
       # Own token (MEDLOG writes and model registry reads on the api); inbound caller=token pairs.
       ONVIZIT_INTERNAL_TOKEN: ${INTERNAL_TOKEN_INFERENCE:?}
       ONVIZIT_INTERNAL_TOKENS: api=${INTERNAL_TOKEN_API:?},booth_bff=${INTERNAL_TOKEN_BOOTH_BFF:?},metrics=${INTERNAL_TOKEN_METRICS:?}

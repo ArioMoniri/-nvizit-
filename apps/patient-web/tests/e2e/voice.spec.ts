@@ -1,51 +1,136 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { FixtureApi, narrativeText } from "./fixtureApi";
-import { expectNoAxeViolations, shot } from "./helpers";
+import { designShot, expectNoAxeViolations } from "./helpers";
 
 test.use({
   launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
   permissions: ["microphone"],
 });
 
-test("voice narrative: live transcript over the STT socket, then editable text", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "narrative", mode: "voice", research: true });
+const said = (page: Page, text: string | RegExp) => page.locator(".pw-bubble__text").filter({ hasText: text }).last();
+const composer = (page: Page) => page.getByRole("textbox", { name: "Mesajınız" });
+
+/**
+ * The fixture STT socket: each microphone session "recognises" the next scripted utterance word by word
+ * (partials), then finalises it. `hold` keeps the last words as a partial until the patient stops.
+ */
+async function sttScript(page: Page, runId: string) {
+  const queue: { text: string; hold?: boolean }[] = [];
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws) => {
+    sockets.push(ws);
+    const next = queue.shift();
+    const words = next?.text.split(" ") ?? [];
+    let frames = 0;
+    let committed = false;
+    const commit = () => {
+      if (committed || !next) return;
+      committed = true;
+      ws.send(JSON.stringify({ type: "final", text: next.text, words: [], stt_run_id: runId }));
+    };
+    ws.onMessage((m) => {
+      // "end" commits whatever is still provisional, once.
+      if (typeof m === "string") {
+        if (m.includes('"end"')) commit();
+        return;
+      }
+      frames += 1;
+      if (committed) return;
+      const n = Math.min(words.length, Math.ceil(frames / 2));
+      if (n < words.length || next?.hold) ws.send(JSON.stringify({ type: "partial", text: words.slice(0, n).join(" "), words: [], stt_run_id: runId }));
+      else commit();
+    });
+  });
+  return { say: (text: string, hold = false) => queue.push({ text, hold }), sockets };
+}
+
+test("Turkish voice + typing session: onboarding, mixed narrative, spoken answers read back, to the summary", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "department", research: true });
   await api.install(page);
   await page.addInitScript(() => {
     window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
   });
-  const runId = "0193a1b2-0004-7000-8000-000000000001";
-  let frames = 0;
-  await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws) => {
-    const words = narrativeText.split(" ");
-    ws.onMessage(() => {
-      frames += 1;
-      // Each audio frame "recognises" a few more words; the first sentence is finalised mid-way.
-      const n = Math.min(words.length, frames * 3);
-      if (n === 12) ws.send(JSON.stringify({ type: "final", text: words.slice(0, 12).join(" "), words: [], stt_run_id: runId }));
-      else if (n > 12) ws.send(JSON.stringify({ type: "partial", text: words.slice(12, n).join(" "), words: [], stt_run_id: runId }));
-      else ws.send(JSON.stringify({ type: "partial", text: words.slice(0, n).join(" "), words: [], stt_run_id: runId }));
-    });
-  });
-
+  const stt = await sttScript(page, "0193a1b2-0004-7000-8000-000000000001");
   await page.goto("/");
-  await expect(page.getByRole("radiogroup", { name: "Yanıt şekli" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Sesli" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Konuşmaya başla" }).click();
-  await expect(page.getByRole("button", { name: "Bitirdim" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Söyledikleriniz" })).toContainText("göğsümde", { timeout: 15_000 });
-  await expect(page.getByRole("complementary", { name: "Önvizit asistanı" })).toHaveAttribute("data-state", "listening");
-  await expectNoAxeViolations(page, "P4 Anlatın (sesli)");
-  await shot(page, "p4-narrative");
-  await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThan(8);
-  await page.getByRole("button", { name: "Bitirdim" }).click();
-  const box = page.getByLabel("Söyledikleriniz");
-  await expect(box).toHaveValue(/İki gündür göğsümde/);
+
+  // Onboarding: who it is, how it works, speak or type; the assistant reads each bubble aloud.
+  await expect(said(page, /^Merhaba, hoş geldiniz/)).toBeVisible();
+  await expect(said(page, /İsterseniz konuşun, isterseniz yazın/)).toBeVisible();
+  await expect(said(page, /Randevunuz Kardiyoloji/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sesli okuma" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => api.posts("/api/v1/tts").length).toBeGreaterThan(2);
+  expect(api.posts("/api/v1/tts")[0]).toMatchObject({ language: "tr" });
+  await expect(page.getByRole("button", { name: "Konuşarak cevap ver" })).toBeVisible();
+  await expect(composer(page)).toHaveAttribute("placeholder", "Konuşun veya yazın…");
+  await expectNoAxeViolations(page, "Sohbet: karşılama (sesli)");
+  await designShot(page, "chat-onboarding");
+
+  // Department, typed in the patient's own words.
+  await composer(page).fill("evet buraya geldim");
+  await composer(page).press("Enter");
+  await expect.poll(() => api.posts("/department")[0]).toEqual({ code: "kardiyoloji" });
+
+  // Narrative: a few typed words, then speech; the live words fill the composer, then stay editable.
+  await expect(said(page, "Bugün sizi buraya ne getirdi?")).toBeVisible();
+  await composer(page).fill("Merhaba.");
+  stt.say(narrativeText, true);
+  await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
+  const live = page.locator(".pw-composer__live");
+  await expect(live).toContainText("göğsümde", { timeout: 15_000 });
+  await expect(live.locator(".is-partial").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Konuşmayı bitir" })).toHaveAttribute("aria-pressed", "true");
+  await expectNoAxeViolations(page, "Sohbet: canlı ses");
+  await designShot(page, "chat-voice");
+  await page.getByRole("button", { name: "Konuşmayı bitir" }).click();
+  await expect(composer(page)).toHaveValue(`Merhaba. ${narrativeText}`);
+  await expect(page.getByText("Söylediklerinizi kontrol edin, sonra gönderin.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sil" })).toBeVisible();
   await page.getByRole("button", { name: "Gönder" }).click();
   await expect.poll(() => api.posts("/narrative").length).toBe(1);
-  const posted = api.posts("/narrative")[0] as { source: string; stt_run_id: string; text: string };
-  expect(posted.source).toBe("voice");
-  expect(posted.stt_run_id).toBe(runId);
-  expect(posted.text.startsWith("İki gündür göğsümde")).toBe(true);
-  // With research on and voice_recording consent, the spoken narrative's audio is uploaded as an intake recording.
-  await expect.poll(() => api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/recordings/intake")).length).toBe(1);
+  expect(api.posts("/narrative")[0]).toEqual({ text: `Merhaba. ${narrativeText}`, source: "voice", stt_run_id: "0193a1b2-0004-7000-8000-000000000001" });
+  // The first spoken words make this a voice session (read-back aloud later).
+  expect(api.posts("/mode")[0]).toEqual({ mode: "voice" });
+  // Research on + voice consent: the spoken part is kept as an intake recording.
+  await expect.poll(() => api.posts("/recordings/intake").length).toBe(1);
+
+  // Facts, answered in words and taps.
+  await expect(said(page, /^Göğüs ağrısı:/)).toBeVisible();
+  await composer(page).fill("evet");
+  await composer(page).press("Enter");
+  await expect(said(page, /^Eforla artma:/)).toBeVisible();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect(said(page, /^Dinlenince geçme:/)).toBeVisible();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect.poll(() => api.posts("/confirmations").length).toBe(1);
+
+  // A spoken answer to a red-flag item: interpreted, read back, only then submitted.
+  await expect(said(page, /kolunuza/)).toBeVisible();
+  stt.say("hayır yok");
+  await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
+  await expect(page.locator(".pw-composer__live")).toContainText("yok", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Konuşmayı bitir" }).click();
+  await expect(composer(page)).toHaveValue("hayır yok");
+  await page.getByRole("button", { name: "Gönder" }).click();
+  await expect(said(page, "Yani hayır, doğru mu?")).toBeVisible();
+  expect(api.posts("/answers")).toHaveLength(0);
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice" });
+
+  // Typed number, read back.
+  await expect(said(page, /aspirin/)).toBeVisible();
+  await composer(page).fill("yüz");
+  await composer(page).press("Enter");
+  await expect(said(page, "Yani 100 miligram, doğru mu?")).toBeVisible();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+
+  // Several options in one sentence: read back together.
+  await expect(said(page, /hangileri/)).toBeVisible();
+  await composer(page).fill("terleme ve bulantı");
+  await composer(page).press("Enter");
+  await expect(said(page, "Yani terleme, bulantı, doğru mu?")).toBeVisible();
+  await page.getByRole("button", { name: "Evet, doğru" }).click();
+  await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "nausea"] });
+
+  await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();
 });

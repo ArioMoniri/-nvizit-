@@ -1,0 +1,22 @@
+# DRAFT machine translation (en) of genel_cerrahi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: genel_cerrahi
+language: en
+source_sha256: a69e90471f1b1389f441fb60a2d7c99b1fcb28785349f293331cce1ec1fd558d
+draft: true
+signoff: null
+department_name: General Surgery
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  severe_pain_rigid_abdomen:
+    label: Very strong tummy pain with a hard tummy
+    text: Do you have very strong tummy pain, and does your tummy feel hard like a board?
+  vomiting_blood:
+    label: Vomiting blood
+    text: Have you vomited blood, or did your vomit look dark like coffee grounds?
+red_scripts:
+  s_red_genel_cerrahi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

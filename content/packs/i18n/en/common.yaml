@@ -3,11 +3,12 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 02da743dc6363f2a7f735670d63e35f3fc94e8db265b37c9acb3fc3c49eefecf
+source_sha256: 015301db072de2b8302918fb07938c8c6e16b16e2fa52b998e429a399746359f
 draft: true
 signoff: null
 sections:
   complaint: Your main concern
+  pain: Your pain
   warning_signs: Important signs
   history: Your health information
   medications: Your medicines and allergies
@@ -16,6 +17,11 @@ modules:
   pregnancy: Pregnancy
   allergy_detail: About your allergies
   medicine_detail: About your medicines
+  onset_detail: When it started
+  pain: About your pain
+  chronic_detail: Your long-term conditions
+  surgery_detail: Your past operations
+  obstetric: Pregnancy details
 items:
   chief_complaint:
     label: Main concern
@@ -66,5 +72,144 @@ items:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
     clarify: Is any part of your body bleeding right now and not stopping?
+  onset_unit:
+    label: Unit of time since it started
+    text: And would you count it in days, weeks, months or years?
+    options:
+      gun: Days
+      hafta: Weeks
+      ay: Months
+      yil: Years
+  onset_amount:
+    label: How long ago it started
+    text: About how long ago did it start? Just the number is enough.
+  pain_present:
+    label: Pain
+    text: Do you have pain anywhere in your body right now?
+  pain_score:
+    label: Pain score
+    text: From zero to ten, how many points would you give your pain? Zero is no pain, ten is unbearable.
+  pain_frequency:
+    label: How often the pain comes
+    text: Is your pain constant, or does it come and go?
+    options:
+      aralikli: It comes and goes
+      surekli: Constant
+  pain_sites:
+    label: Where the pain is
+    text: Where is your pain? You can choose more than one.
+    options:
+      bas: Head
+      boyun: Neck
+      sirt: Upper back
+      gogus: Chest
+      bel: Lower back
+      karin: Tummy
+      sag_kol: Right arm
+      sol_kol: Left arm
+      sag_bacak: Right leg
+      sol_bacak: Left leg
+      tum_vucut: Whole body
+      ameliyat_yeri: Where I had an operation
+      diger: Somewhere else
+  pain_qualities:
+    label: What the pain feels like
+    text: Which words describe your pain best? You can choose more than one.
+    options:
+      kunt: Dull
+      yanici: Burning
+      batici: Pricking
+      derin: Deep
+      keskin: Sharp
+      yayilan: Spreading
+      hassasiyet: Tender to touch
+      dolgunluk: A feeling of fullness
+      zonklayici: Throbbing
+      saplanici: Stabbing
+      sikistirici: Squeezing
+      diger: Something else
+  chronic_illness:
+    label: Known long-term condition
+    text: Do you have a long-term health problem that a doctor has told you about before?
+  chronic_illness_list:
+    label: Long-term conditions
+    text: Could you tell us what these health problems are called? What you remember is enough.
+  diabetes:
+    label: Diabetes
+    text: Have you ever been told that you have diabetes?
+  hypertension:
+    label: High blood pressure
+    text: Have you ever been told that you have high blood pressure?
+  previous_surgery:
+    label: Past operations
+    text: Have you had an operation before?
+  surgery_list:
+    label: Operations you had
+    text: Which operations have you had? Just tell us the ones you remember.
+  fall_risk:
+    label: Risk of falling
+    text: Do any of these apply to you? You can choose more than one.
+    options:
+      yurume_guclugu: I have difficulty walking
+      gorme_guclugu: I have difficulty seeing
+      yardimci_cihaz: I use a walking stick, a walker or a wheelchair
+      dusme_oykusu: I have fallen in the last year
+      hicbiri: None of these
+  blood_group:
+    label: Blood group
+    text: Do you know your blood group? If you do, you can choose it from the list.
+    options:
+      a_rh_pozitif: A Rh positive
+      a_rh_negatif: A Rh negative
+      b_rh_pozitif: B Rh positive
+      b_rh_negatif: B Rh negative
+      ab_rh_pozitif: AB Rh positive
+      ab_rh_negatif: AB Rh negative
+      sifir_rh_pozitif: O Rh positive
+      sifir_rh_negatif: O Rh negative
+      bilmiyorum: I don't know
+  height_cm:
+    label: Height (as told by you)
+    text: About how tall are you, in centimetres?
+    unit: centimetres
+  weight_kg:
+    label: Weight (as told by you)
+    text: About how much do you weigh, in kilograms?
+    unit: kilograms
+  lmp_days_ago:
+    label: Since your last period began
+    text: About how many days ago did your last period start?
+    unit: days
+  gravida:
+    label: Number of pregnancies
+    text: How many times have you been pregnant in total? Please count a current pregnancy too.
+  parite:
+    label: Number of births
+    text: How many times have you given birth?
+  abortus:
+    label: Number of miscarriages
+    text: How many miscarriages have you had?
+  dc_count:
+    label: Number of D&C procedures
+    text: How many times have you had a D&C (scrape of the womb)?
+  ectopic_count:
+    label: Number of ectopic pregnancies
+    text: How many ectopic pregnancies have you had?
+  living_children:
+    label: Number of living children
+    text: How many living children do you have?
+  father_blood_group:
+    label: Blood group of the baby's father
+    text: Do you know the blood group of the baby's father? If you do, you can choose it from the list.
+    options:
+      a_rh_pozitif: A Rh positive
+      a_rh_negatif: A Rh negative
+      b_rh_pozitif: B Rh positive
+      b_rh_negatif: B Rh negative
+      ab_rh_pozitif: AB Rh positive
+      ab_rh_negatif: AB Rh negative
+      sifir_rh_pozitif: O Rh positive
+      sifir_rh_negatif: O Rh negative
+      bilmiyorum: I don't know
 red_scripts:
   s_red_bleeding: Please tell a staff member right away. Don't worry, we will help you straight away.

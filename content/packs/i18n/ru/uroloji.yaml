@@ -1,0 +1,24 @@
+# DRAFT machine translation (ru) of uroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: uroloji
+language: ru
+source_sha256: 1f5a63ac952ad454869e829f4af2178566356458e618b597fd494227695aa9ce
+draft: true
+signoff: null
+department_name: Урология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  testis: Жалобы на яички
+items:
+  urinary_retention:
+    label: Не получается помочиться
+    text: Вам сейчас нужно помочиться, но совсем не получается?
+  sudden_testicular_pain:
+    label: Внезапная боль в яичке
+    text: Есть ли у Вас сильная боль в одном из яичек, которая началась внезапно?
+red_scripts:
+  s_red_uroloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

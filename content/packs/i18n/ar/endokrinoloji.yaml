@@ -1,0 +1,13 @@
+# DRAFT machine translation (ar) of endokrinoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: endokrinoloji
+language: ar
+source_sha256: 8f984281b8bfcc35958a00d7cca8634078c5486575eae064bbb20936cbda5541
+draft: true
+signoff: null
+department_name: الغدد الصماء والاستقلاب
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.

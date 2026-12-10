@@ -57,7 +57,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 const boothCookieOf = (h: IncomingMessage["headers"]) => /(?:^|;\s*)__Host-onvizit_booth=([^;]+)/.exec(h.cookie ?? "")?.[1];
 
 /** What the api stand-in answers on its catalog routes: a body, or an HTTP status to fail with. */
-const catalog: { departments: unknown; languages: unknown } = { departments: [], languages: [] };
+const catalog: { departments: unknown; languages: unknown; phrases: unknown } = { departments: [], languages: [], phrases: 404 };
 
 /** services/api booth routes: issues `__Host-onvizit_booth` and requires it on /sessions/{id}/*. */
 function api(req: IncomingMessage, res: ServerResponse) {
@@ -67,6 +67,10 @@ function api(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET" && (path === "/api/v1/booth/departments" || path === "/api/v1/booth/languages")) {
     const body = path.endsWith("departments") ? catalog.departments : catalog.languages;
     return typeof body === "number" ? send(res, body, { error: { code: "unavailable" } }) : send(res, 200, body);
+  }
+  if (req.method === "GET" && path.startsWith("/api/v1/booth/phrases?")) {
+    const body = catalog.phrases;
+    return typeof body === "number" ? send(res, body, { error: { code: "not_found" } }) : send(res, 200, body);
   }
   if (req.method === "POST" && path === "/api/v1/booth/sessions") {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
@@ -88,6 +92,9 @@ function api(req: IncomingMessage, res: ServerResponse) {
   if (m[2] === "recordings/intake" && req.method === "POST") {
     if (req.headers["content-type"] !== "audio/webm") return send(res, 415, { error: { code: "unsupported_media_type" } });
     return send(res, 201, { recording_id: "rec-1" });
+  }
+  if (/^answers\/[^/]+\/interpret$/.test(m[2]!) && req.method === "POST") {
+    return send(res, 200, { candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
   }
   if (m[2] === "done") {
     return send(res, 200, { visit_time: null, location_tr: null }, {
@@ -297,5 +304,34 @@ describe("catalog: departments and languages come from services/api", () => {
     ];
     catalog.languages = list;
     expect(await (await route.GET()).json()).toEqual(list);
+  });
+
+  it("GET /api/v1/booth/phrases needs a patient session, passes the language, and is 404 on an older api", async () => {
+    const route = await import("@/app/api/v1/booth/phrases/route");
+    const get = (lang: string) => route.GET(new Request(`https://onvizit.test/api/v1/booth/phrases?lang=${lang}`));
+    expect((await get("tr")).status).toBe(401);
+    await startPatientSession();
+    catalog.phrases = 404;
+    expect((await get("tr")).status).toBe(404);
+    expect((await get("xx")).status).toBe(404);
+    (await import("@/server/catalog")).clearCatalogCache();
+    catalog.phrases = { lang: "ar", phrases: { greeting: "مرحبًا" } };
+    expect(await (await get("ar")).json()).toEqual({ lang: "ar", phrases: { greeting: "مرحبًا" } });
+    expect(apiSeen.at(-1)!.path).toBe("/api/v1/booth/phrases?lang=ar");
+    catalog.phrases = 404;
+  });
+});
+
+describe("interpret: the patient's own words, through the BFF with the booth cookie", () => {
+  it("POST /sessions/{id}/answers/{item}/interpret is relayed; other answer sub-paths are not", async () => {
+    await startPatientSession();
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const url = `/api/v1/sessions/${SID}/answers/cp_radiation_arm/interpret`;
+    const res = await route.POST(post(url, { text: "yok" }), ctx({ id: SID, rest: ["answers", "cp_radiation_arm", "interpret"] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
+    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
+    const bad = await route.POST(post(`/api/v1/sessions/${SID}/answers/x/delete`, {}), ctx({ id: SID, rest: ["answers", "x", "delete"] }));
+    expect(bad.status).toBe(404);
   });
 });

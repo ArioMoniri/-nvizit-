@@ -692,8 +692,8 @@ class BoothService:
                 "confirm_explicitly": bool(f.get("confirm_explicitly", False)),
             }
             if f.get("original_language"):
-                # Free text from a non-Turkish narrative: Turkish (machine translated) for clinicians,
-                # the patient's own words alongside.
+                # Free text from a non-Turkish narrative: the patient's own words, with the Turkish
+                # machine translation kept alongside and flagged.
                 display |= {
                     "value_original": str(f.get("value_original") or ""),
                     "original_language": str(f["original_language"]),
@@ -953,32 +953,21 @@ class BoothService:
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
     ) -> dict[str, Any]:
-        """Patient-view summary in the session language. A non-Turkish summary also carries
-        ``language`` and ``record_tr`` (the Turkish record for clinicians); the document hash, and so
-        the signature, covers both."""
+        """The patient's own read-back summary in the session language (what they read and sign).
+        Every answered item records its source and confirmation (data integrity, inside the hash)."""
         loaded = loaded or await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         language = self.language_of(loaded)
         base = await self._summary_view(db, loaded, language)
-        if language == "tr":
-            await self._clinical_annotations(db, loaded, base)
-            if not base.get("readback_text_tr"):
-                base["readback_text_tr"] = await self._readback_text(db, loaded, base)
-        else:
-            # The summary lane writes Turkish only: the patient reads a deterministic readback.
-            base["readback_text_tr"] = deterministic_readback(base)
-            record = await self._summary_view(db, loaded, "tr")
-            await self._mark_translations(db, loaded, record, language)
-            await self._clinical_annotations(db, loaded, record)
-            record["readback_text_tr"] = await self._readback_text(db, loaded, record)
-            base["language"] = language
-            base["record_tr"] = {
-                "sections": record["sections"],
-                "readback_text_tr": record["readback_text_tr"],
-                "triage": record["triage"],
-                "negatives_tr": record["negatives_tr"],
-                "unconfirmed_tr": record["unconfirmed_tr"],
-            }
+        await self._provenance(db, loaded, base)
+        if not base.get("readback_text_tr"):
+            # The summary lane writes Turkish only; other languages read the deterministic text.
+            base["readback_text_tr"] = (
+                await self._readback_text(db, loaded, base)
+                if language == "tr"
+                else deterministic_readback(base)
+            )
+        base["language"] = language
         base["document_hash"] = document_hash(base)
         return base
 
@@ -994,81 +983,19 @@ class BoothService:
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
 
-    async def _quote(self, db: AsyncSession, evidence: list[dict[str, Any]]) -> str | None:
-        """The patient's own words behind a narrative fact (``txt_<id>#start-end``)."""
-        for ev in evidence:
-            ref, _, span = str(ev.get("ref") or "").partition("#")
-            text_id = parse_text_ref(ref)
-            start, _, end = span.partition("-")
-            if text_id is None or not (start.isdigit() and end.isdigit()):
-                continue
-            text = await self.s.vault.get(db, text_id)
-            if isinstance(text, str):
-                return text[int(start) : int(end)]
-        return None
-
-    async def _clinical_annotations(self, db: AsyncSession, loaded: Loaded, record: dict[str, Any]) -> None:
-        """Hospital-copy provenance, deterministic and inside the document hash:
-        every answered item says where it came from (``anlatımdan`` with the patient's words, or
-        ``soruya yanıt``) and that the patient confirmed it; facts still awaiting confirmation are
-        listed as unconfirmed; "Hayır" answers are listed as explicit negatives."""
-        negatives: list[str] = []
-        for section in record.get("sections") or []:
+    async def _provenance(self, db: AsyncSession, loaded: Loaded, summary: dict[str, Any]) -> None:
+        """Where each answered fact came from (``narrative`` or ``answer``) and whether the patient
+        confirmed it; facts still awaiting confirmation are listed by item id. Not a clinician view."""
+        for section in summary.get("sections") or []:
             for item in section.get("items") or []:
-                if item.get("status") != "answered":
+                if item.get("status") not in {"answered", "unknown"}:
                     continue
                 evidence = [e for e in item.get("evidence") or [] if isinstance(e, dict)]
                 narrative = any(e.get("kind") in ("narrative_span", "audio_segment") for e in evidence)
-                item["source_tr"] = "anlatımdan" if narrative else "soruya yanıt"
+                item["source"] = "narrative" if narrative else "answer"
                 item["confirmed"] = True  # the engine records an answer only after confirmation
-                if narrative:
-                    item["quote"] = await self._quote(db, evidence)
-                if item.get("value_tr") == "Hayır":
-                    negatives.append(f"{item.get('label_tr')}: yok (hasta beyanı)")
-        unconfirmed = []
-        for fact in to_plain(get(loaded.state, "pending_confirmations")) or []:
-            shown = await self.render_fact(db, fact)
-            unconfirmed.append(
-                {
-                    "item_id": shown["item_id"],
-                    "label_tr": shown["label_tr"],
-                    "value_tr": shown["value_tr"],
-                    "source_tr": "anlatımdan",
-                    "confirmed": False,
-                    "note_tr": "Hasta onaylamadı",
-                }
-            )
-        record["negatives_tr"] = negatives
-        record["unconfirmed_tr"] = unconfirmed
-
-    async def _mark_translations(
-        self, db: AsyncSession, loaded: Loaded, record: dict[str, Any], language: str
-    ) -> None:
-        """Free text in the Turkish record: the machine translation where the extraction lane made one,
-        the patient's words alongside, flagged; untranslated free text is flagged as not Turkish."""
-        displays: dict[str, dict[str, Any]] = {}
-        for e in loaded.events:
-            if e.type != "facts_extracted":
-                continue
-            for f in e.payload.get("facts") or []:
-                ref = parse_text_ref(f.get("display_ref"))
-                if ref is not None:
-                    shown = await self.s.vault.get(db, ref)
-                    if isinstance(shown, dict) and shown.get("original_language"):
-                        displays[str(f.get("item_id"))] = shown
-        dept = department_code(loaded.state)
-        kinds = {c["item_id"]: c.get("kind") for c in catalogue(self.s.registry, dept, [])} if dept else {}
-        for section in record.get("sections") or []:
-            for item in section.get("items") or []:
-                if item.get("status") != "answered" or kinds.get(item.get("item_id")) != "free_text":
-                    continue
-                shown = displays.get(str(item.get("item_id"))) or {}
-                original = item.get("value_tr")
-                translated = shown.get("value_original") == original and shown.get("value_machine_translated")
-                item["value_tr"] = shown["value_tr"] if translated else original
-                item["value_original"] = original
-                item["original_language"] = language
-                item["value_machine_translated"] = bool(translated)
+        pending = to_plain(get(loaded.state, "pending_confirmations")) or []
+        summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
 
     async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
         key = document_hash(base)
@@ -1265,15 +1192,13 @@ class BoothService:
         signed_at = utcnow()
         image_hash = sha256_hex(png)
         language = self.language_of(loaded)
-        record_tr = summary.get("record_tr") or {}
         document = {
-            # v2: records the session language and both readbacks; the signature covers all of it.
+            # v2: records the session language of the read-back the patient read and signed.
             "schema": "onvizit.signed_document.v2",
             "signed_document_id": str(doc_id),
             "session_id": str(session_id),
             "language": language,
             "readback_text": summary.get("readback_text_tr"),
-            "readback_text_tr": record_tr.get("readback_text_tr") or summary.get("readback_text_tr"),
             "document_hash": document_hash,
             "summary": summary,
             "triage": triage_of(loaded.state),

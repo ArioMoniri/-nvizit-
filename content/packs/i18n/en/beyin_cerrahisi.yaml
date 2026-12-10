@@ -1,0 +1,22 @@
+# DRAFT machine translation (en) of beyin_cerrahisi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: beyin_cerrahisi
+language: en
+source_sha256: 9521e30263730300b63e6571eb4b3e395354d158970a86b6eb9a9c5da1aa73a6
+draft: true
+signoff: null
+department_name: Neurosurgery
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  sudden_one_side_weakness:
+    label: Sudden weakness or numbness on one side
+    text: Have you suddenly had weakness or numbness on one side of your face, arm or leg?
+  bladder_bowel_change:
+    label: New bladder or bowel control problem with back pain
+    text: Along with your back pain, have you started having new trouble holding in urine or stool?
+red_scripts:
+  s_red_beyin_cerrahisi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

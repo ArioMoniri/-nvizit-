@@ -1,0 +1,20 @@
+# DRAFT machine translation (ar) of psikiyatri.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: psikiyatri
+language: ar
+source_sha256: bab346fa984f18ac077775f4f159bbf89d0f1c8a6663444c1fb5cd3e55dafdfa
+draft: true
+signoff: null
+department_name: الطب النفسي
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+items:
+  harm_to_others:
+    label: أفكار إيذاء شخص آخر
+    text: هل راودتكم مؤخرًا أفكار عن إيذاء شخص آخر؟
+    help: لن يرى إجابتكم إلا الفريق الصحي الذي سيعتني بكم.
+red_scripts:
+  s_red_harm_others: شكرًا لكم على إخبارنا بذلك. يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم على الفور شخص يستطيع مساعدتكم.

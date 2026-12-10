@@ -1,0 +1,22 @@
+# DRAFT machine translation (ru) of gastroenteroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gastroenteroloji
+language: ru
+source_sha256: e533e4c1a09b4873f53b950d18d8f7fe1fd188236307c0255e16bf29dbfd4f49
+draft: true
+signoff: null
+department_name: Гастроэнтерология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  blood_vomit_stool:
+    label: Кровь в рвоте или стуле
+    text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
+  abd_sudden_severe:
+    label: Внезапная и очень сильная боль в животе
+    text: Есть ли у Вас очень сильная боль в животе, которая началась внезапно?
+red_scripts:
+  s_red_gastroenteroloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

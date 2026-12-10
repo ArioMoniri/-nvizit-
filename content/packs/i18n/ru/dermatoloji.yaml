@@ -1,0 +1,22 @@
+# DRAFT machine translation (ru) of dermatoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dermatoloji
+language: ru
+source_sha256: 527f740367c64a52f12b65c528616a76941f80502fa51b6afa823c34f2ecaa55
+draft: true
+signoff: null
+department_name: Дерматология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  rash_with_mouth_eye_sores:
+    label: Сыпь с язвочками во рту или глазах
+    text: Вместе с сыпью на коже есть ли у Вас язвочки или пузыри во рту, в глазах или в интимной области?
+  sudden_face_swelling:
+    label: Внезапный отёк лица, губ или языка
+    text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
+red_scripts:
+  s_red_dermatoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

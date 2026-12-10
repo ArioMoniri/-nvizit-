@@ -111,3 +111,81 @@ Item labels and section titles are not changed. RED scripts keep their fixed ope
 | `ortopedi.yaml` | 82 | Ağrıyan yerde şişlik, kızarıklık ve sıcaklık var mı? | Ağrıyan yer şiş, kızarık ve dokununca sıcak mı? |
 | `ortopedi.yaml` | 94 | Sabahları eklemlerinizde yarım saatten uzun süren bir tutukluk oluyor mu? | Sabah kalktığınızda eklemleriniz yarım saatten uzun süre tutuk mu kalıyor? |
 | `ortopedi.yaml` | 101 | Hangi işleri yaparken zorlanıyorsunuz? Birden fazla seçebilirsiniz. | Günlük işlerden hangilerini yaparken zorlanıyorsunuz? Birden fazlasını seçebilirsiniz. |
+
+## Revision 4: full department list and new questions
+
+**Status: awaiting clinical re-signoff.** Nothing in this section is signed. Every new number (budgets,
+age gates, input costs) carries the unsigned marker `TODO: requires clinical sign-off` and every pack
+hash is in the *Pending re-signoff* table of SIGNOFF.md. Production refuses to start until they are
+signed; staging and dev start and log a warning. The en/ar/ru texts are AI drafts like the rest.
+
+### Departments
+
+The booth lists every department below, by Turkish name in Turkish alphabetical order, with Genel last.
+Unknown department codes still resolve to `genel`.
+
+| Code | Name | Department-specific content |
+| --- | --- | --- |
+| `beyin_cerrahisi` | Beyin ve Sinir Cerrahisi | Red flags: sudden one-sided weakness or numbness; new bladder/bowel control problem with back pain |
+| `pediatri` | Çocuk Sağlığı ve Hastalıkları (Pediatri) | Own child core (`common_cocuk.yaml`), asked to the companion about "çocuğunuz". Red flags: fever in a baby under three months (age gated), very sleepy or hard to wake, breathing difficulty, dehydration signs, seizure, bleeding that does not stop. Pregnancy question only from age 12 |
+| `dahiliye` | Dahiliye (İç Hastalıkları) | Unchanged items; name now "Dahiliye (İç Hastalıkları)" |
+| `dermatoloji` | Dermatoloji | Red flags: rash with sores or blisters in mouth, eyes or genital area; sudden swelling of face, lips or tongue |
+| `dis_hekimligi` | Diş Hekimliği / Ağız ve Diş Sağlığı | Red flag: face or neck swelling with difficulty swallowing or breathing |
+| `endokrinoloji` | Endokrinoloji ve Metabolizma | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `enfeksiyon_hastaliklari` | Enfeksiyon Hastalıkları | Fever question; red flags with fever: neck stiffness, non-fading purplish rash |
+| `fiziksel_tip_rehabilitasyon` | Fiziksel Tıp ve Rehabilitasyon | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `gastroenteroloji` | Gastroenteroloji | Red flags: blood in vomit or stool / black stool; sudden very severe abdominal pain |
+| `genel` | Genel | Generic content moved unchanged to `common_genel.yaml` (self-harm screening, fever, general complaints); `chronic_illness` and `previous_surgery` moved to `common.yaml` |
+| `genel_cerrahi` | Genel Cerrahi | Red flags: very severe abdominal pain with a board-hard abdomen; vomiting blood or coffee-ground vomit |
+| `gogus_hastaliklari` | Göğüs Hastalıkları | Unchanged |
+| `goz_hastaliklari` | Göz Hastalıkları | Red flags: sudden loss of vision; painful red eye with change in vision; chemical in the eye |
+| `hematoloji` | Hematoloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `kadin_dogum` | Kadın Hastalıkları ve Doğum | Obstetric history asked for women; when pregnant, red flags: vaginal bleeding, very severe abdominal pain, clearly reduced fetal movements, fluid leakage |
+| `kalp_damar_cerrahisi` | Kalp ve Damar Cerrahisi | Red flags: sudden limb pain with coldness, pallor or numbness; sudden tearing chest or back pain |
+| `kardiyoloji` | Kardiyoloji | Unchanged |
+| `kulak_burun_bogaz` | Kulak Burun Boğaz | Red flags: difficulty breathing or stridor; cannot swallow saliva / drooling |
+| `nefroloji` | Nefroloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `noroloji` | Nöroloji | Unchanged |
+| `ortopedi` | Ortopedi ve Travmatoloji | Unchanged items; name now "Ortopedi ve Travmatoloji" |
+| `plastik_cerrahi` | Plastik Rekonstrüktif ve Estetik Cerrahi | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `psikiyatri` | Psikiyatri | Self-harm screening (from `common_genel`) plus a harm-to-others red flag |
+| `romatoloji` | Romatoloji | bölüme özgü soru eklenmedi, klinik içerik gerekli |
+| `tibbi_onkoloji` | Tıbbi Onkoloji | Chemotherapy in the last month; if yes or unknown, red flag: fever or shivering |
+| `uroloji` | Üroloji | Red flags: cannot pass urine; sudden testicular pain (asked when sex is erkek or not stated) |
+
+Departments marked "bölüme özgü soru eklenmedi, klinik içerik gerekli" ask the common core plus the
+generic content of Genel (`common_genel.yaml`). Every department RED script starts with
+"Lütfen hemen görevliye haber verin".
+
+### New common questions (`common.yaml`, every adult department)
+
+Section order of the patient read-back: Şikâyetiniz, Ağrınız, Sağlık bilgileriniz, İlaçlarınız ve
+alerjileriniz, Önemli belirtiler, Ayrıntılar.
+
+| Item | Asked when | Text |
+| --- | --- | --- |
+| `onset_unit` | onset is not "Bugün" | Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi? |
+| `onset_amount` | same | Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli. (read back as "3 gün önce") |
+| `pain_present` | always (T1) | Şu anda vücudunuzun herhangi bir yerinde ağrı var mı? |
+| `pain_score` | pain yes | Ağrınıza 0 ile 10 arasında kaç puan verirsiniz? 0 hiç ağrı yok, 10 ise dayanılmaz demek. |
+| `pain_frequency` | pain yes | Ağrınız sürekli mi, yoksa gelip gidiyor mu? (`aralikli`, `surekli`) |
+| `pain_sites` | pain yes | Ağrınız nerede? Birden fazlasını seçebilirsiniz. (baş … diğer, exam-form codes) |
+| `pain_qualities` | pain yes | Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz. (künt … diğer, exam-form codes) |
+| `chronic_illness`, `chronic_illness_list` | always / if yes | moved from genel; list: Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli. |
+| `diabetes` | always (T1) | Size daha önce şeker hastalığı olduğu söylendi mi? |
+| `hypertension` | always (T1) | Size daha önce yüksek tansiyonunuz olduğu söylendi mi? |
+| `previous_surgery`, `surgery_list` | always / if yes | moved from genel (now T1); list: Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli. |
+| `fall_risk` | always (T2) | Bunlardan sizin için geçerli olan var mı? (walking, seeing, walking aid, fall in the last year, none) |
+| `blood_group` | always (T2) | Kan grubunuzu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz. (A/B/AB/0, Rh+/−, Bilmiyorum) |
+| `height_cm`, `weight_kg` | always (T2) | Boyunuz / Kilonuz yaklaşık kaç …? (read back with BMI, "beyan") |
+| `lmp_days_ago` | pregnancy yes, or women in kadin_dogum | Son adet kanamanız yaklaşık kaç gün önce başladı? (read back as "N hafta, N gün önce") |
+| `gravida`, `parite`, `abortus`, `dc_count`, `ectopic_count`, `living_children` | same | number questions |
+| `father_blood_group` | same | Bebeğin babasının kan grubunu biliyor musunuz? |
+
+Fall-risk answers are recorded like any other answer; they do not change triage and raise no flag.
+
+### Numbers awaiting sign-off
+
+Budgets of the 20 new department packs (copied from Genel: 600 s, 0.6, 30 questions, 20/15/12 s),
+free-text costs of `chronic_illness_list`, `surgery_list` and the child core, the child age gates
+(pregnancy from 12, infant module under 1 year) and the child high-severity threshold (8).

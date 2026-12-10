@@ -1,0 +1,19 @@
+# DRAFT machine translation (ru) of dis_hekimligi.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: dis_hekimligi
+language: ru
+source_sha256: 6cc5792b5264cf9a06f24531627f454071267aa3c349c0a5e7461897892a2cd7
+draft: true
+signoff: null
+department_name: Стоматология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  face_neck_swelling_airway:
+    label: Отёк лица или шеи с затруднённым глотанием или дыханием
+    text: Есть ли у Вас отёк лица или шеи вместе с затруднённым глотанием или дыханием?
+red_scripts:
+  s_red_dis_hekimligi: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

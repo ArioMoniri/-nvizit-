@@ -1,0 +1,50 @@
+# All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+dsl_version: 2
+kind: department
+pack_id: kulak_burun_bogaz
+version: "0.1.0"
+department: {code: kulak_burun_bogaz, name_tr: "Kulak Burun Boğaz"}
+includes: [common]
+budget:
+  time_cap_s: {value: 600, signoff: "TODO: requires clinical sign-off"}
+  t2_coverage_target: {value: 0.6, signoff: "TODO: requires clinical sign-off"}
+  fatigue_max_questions: {value: 30, signoff: "TODO: requires clinical sign-off"}
+  tier_costs:
+    T0: {value: 20, signoff: "TODO: requires clinical sign-off"}
+    T1: {value: 15, signoff: "TODO: requires clinical sign-off"}
+    T2: {value: 12, signoff: "TODO: requires clinical sign-off"}
+triage_texts:
+  GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+  RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+items:
+  - id: breathing_difficulty_noisy
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Nefes almada zorluk veya hırıltılı ses"
+    text_tr: "Nefes almakta zorlanıyor musunuz, ya da nefes alırken ıslık gibi bir ses çıkıyor mu?"
+  - id: cannot_swallow_saliva
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Tükürüğünü yutamama"
+    text_tr: "Tükürüğünüzü yutmakta zorlanıyor ya da ağzınızdan akıtıyor musunuz?"
+red_rules:
+  - id: r_breathing_difficulty_noisy
+    when: {item: breathing_difficulty_noisy, eq: "yes"}
+    script_id: s_red_kulak_burun_bogaz
+  - id: r_cannot_swallow_saliva
+    when: {item: cannot_swallow_saliva, eq: "yes"}
+    script_id: s_red_kulak_burun_bogaz
+yellow_rules:
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: breathing_difficulty_noisy, eq: "unknown"}
+        - {item: cannot_swallow_saliva, eq: "unknown"}
+red_scripts:
+  - id: s_red_kulak_burun_bogaz
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

@@ -3,7 +3,7 @@ dsl_version: 2
 kind: department
 pack_id: ortopedi
 version: "0.1.0"
-department: {code: ortopedi, name_tr: "Ortopedi"}
+department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}

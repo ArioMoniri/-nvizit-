@@ -1,0 +1,13 @@
+# DRAFT machine translation (en) of fiziksel_tip_rehabilitasyon.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: fiziksel_tip_rehabilitasyon
+language: en
+source_sha256: 10819f258a49c5e5f19a9761c22da9e062a21dd19d009c3f02411ee44477a592
+draft: true
+signoff: null
+department_name: Physical Medicine and Rehabilitation
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.

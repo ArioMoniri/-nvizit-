@@ -154,7 +154,11 @@ export function Composer({
       <div className="pw-composer__row">
         {live ? (
           <div className="pw-composer__field pw-composer__live" role="textbox" aria-readonly="true" aria-label={c.label} aria-live="polite" aria-busy={stt.status === "connecting"}>
-            {base ? <span className="pw-live__w is-final">{base} </span> : null}
+            {base ? (
+              <>
+                <span className="pw-live__w is-final">{base}</span>{" "}
+              </>
+            ) : null}
             {dictation.map((w, i) => (
               <Fragment key={`f${i}`}>
                 <span className="pw-live__w is-final">{w}</span>{" "}

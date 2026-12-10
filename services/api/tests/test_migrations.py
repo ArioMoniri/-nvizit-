@@ -41,3 +41,25 @@ def test_downgrade_and_upgrade(db_url, raw_dsn, monkeypatch):
     command.downgrade(cfg, "0002")
     assert "export_grants" in asyncio.run(_tables(raw_dsn))
     command.upgrade(cfg, "head")
+
+
+async def _language_columns(dsn: str) -> set[str]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        rows = await conn.fetch(
+            "SELECT table_name FROM information_schema.columns"
+            " WHERE table_schema='public' AND column_name='language'"
+        )
+    finally:
+        await conn.close()
+    return {r["table_name"] for r in rows}
+
+
+def test_0004_session_language_round_trip(db_url, raw_dsn):
+    cfg = alembic_config(db_url)
+    wanted = {"session_projection", "intake_recordings", "research_records"}
+    assert wanted <= asyncio.run(_language_columns(raw_dsn))
+    command.downgrade(cfg, "0003")
+    assert not wanted & asyncio.run(_language_columns(raw_dsn))
+    command.upgrade(cfg, "head")
+    assert wanted <= asyncio.run(_language_columns(raw_dsn))

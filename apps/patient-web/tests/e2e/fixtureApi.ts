@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page, Route } from "@playwright/test";
+import { ar } from "../../src/i18n/ar";
+import { en } from "../../src/i18n/en";
+import { ru } from "../../src/i18n/ru";
+import { tr } from "../../src/i18n/tr";
 
 /**
  * Recorded-fixture booth API. Intercepts the browser's same-origin calls (`/bff/*`, `/api/v1/*`)
@@ -31,6 +35,33 @@ export interface Scenario {
   language?: Lang;
   /** Languages `GET /booth/languages` lists; null answers 404 like an older api. */
   languages?: Json[] | null;
+  /** The api has no `GET /booth/phrases` and no interpret endpoint (older api): the booth falls back. */
+  legacy?: boolean;
+}
+
+const DICTS = { tr, en, ar, ru } as const;
+
+/**
+ * Stand-in for the api's interpret endpoint: whole-word yes/no words, digits and option names. Like
+ * the real one it only proposes; the booth reads every candidate back before anything is submitted.
+ */
+function interpret(q: Json, text: string, lang: Lang): Json[] {
+  const d = DICTS[lang];
+  const said = ` ${text.toLocaleLowerCase(lang).replace(/[.,!?]/g, " ")} `;
+  const has = (w: string) => said.includes(` ${w.toLocaleLowerCase(lang)} `);
+  const quote = text;
+  if (q.kind === "yes_no") {
+    if (d.voice.unknown.some(has)) return [{ code: "unknown", label: d.chat.unknown, quote }];
+    if (d.voice.no.some(has)) return [{ code: "no", label: d.chat.no, quote }];
+    if (d.voice.yes.some(has)) return [{ code: "yes", label: d.chat.yes, quote }];
+    return [];
+  }
+  if (q.kind === "number") {
+    const n = /\d+(?:[.,]\d+)?/.exec(text)?.[0];
+    return n ? [{ value: Number(n.replace(",", ".")), label: `${n} ${(q.unit as Json | null)?.text_tr ?? ""}`.trim(), quote }] : [];
+  }
+  const options = (q.options as { code: string; text_tr: string }[] | undefined) ?? [];
+  return options.filter((o) => has(o.text_tr)).map((o) => ({ code: o.code, label: o.text_tr, quote }));
 }
 
 export type Lang = "tr" | "en" | "ar" | "ru";
@@ -121,6 +152,13 @@ export class FixtureApi {
       if (!list) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
       return this.json(route, list);
     }
+    if (path === "/api/v1/booth/phrases") {
+      const lang = url.searchParams.get("lang") as Lang | null;
+      if (this.scenario.legacy || !lang || !(lang in DICTS)) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      return this.json(route, { lang, phrases: DICTS[lang].chat.phrases });
+    }
+    if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
+    if (path.startsWith("/api/v1/clips/")) return route.fulfill({ status: 404, body: "" });
     if (path === "/api/v1/booth/sessions") {
       const lang = (body as Json | null)?.language;
       this.language = lang === "en" || lang === "ar" || lang === "ru" ? lang : "tr";
@@ -131,8 +169,13 @@ export class FixtureApi {
 
     const m = path.match(/^\/api\/v1\/sessions\/[^/]+\/(.+)$/);
     if (!m) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
-    const sub = m[1];
+    const sub = m[1]!;
     const b = (body ?? {}) as Json;
+    if (method === "POST" && /^answers\/[^/]+\/interpret$/.test(sub)) {
+      if (this.scenario.legacy) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
+      const q = (this.state().question ?? {}) as Json;
+      return this.json(route, { candidates: interpret(q, String(b.text ?? ""), this.language), needs_confirmation: true });
+    }
     switch (`${method} ${sub}`) {
       case "GET state":
         return this.json(route, this.state());

@@ -109,10 +109,11 @@ export default function ChatScreen({
     [voiceAllowed, state.mode, sessionId],
   );
 
-  const timestamps = useRef(new Map<string, string>());
+  // One client_ts per item, so a retried answer stays idempotent (a Map that lives as long as the page).
+  const [timestamps] = useState(() => new Map<string, string>());
   const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false) => {
-    const ts = timestamps.current.get(q.item_id) ?? new Date().toISOString();
-    timestamps.current.set(q.item_id, ts);
+    const ts = timestamps.get(q.item_id) ?? new Date().toISOString();
+    timestamps.set(q.item_id, ts);
     dispatch({ type: "wait" });
     const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped }));
     dispatch(ok ? { type: "noted", label: skipped ? null : label, question: q.text_tr } : { type: "settled" });
@@ -402,9 +403,15 @@ function Bubble({ m, speaking, onReplay, onFix }: { m: Msg; speaking: boolean; o
         {m.sub ? <span className="pw-bubble__sub">{m.sub}</span> : null}
         {help && m.help ? <span className="pw-bubble__help">{m.help}</span> : null}
         <span className="pw-bubble__tools">
-          <button type="button" className="pw-bubble__tool" aria-pressed={speaking} aria-describedby={`msg-${m.id}`} onClick={() => onReplay(spokenOf(m))}>
-            <Icon name="speaker" size={20} />
-            {t.chat.replay}
+          <button
+            type="button"
+            className="pw-bubble__tool pw-bubble__tool--icon"
+            aria-label={t.chat.replay}
+            aria-pressed={speaking}
+            aria-describedby={`msg-${m.id}`}
+            onClick={() => onReplay(spokenOf(m))}
+          >
+            <Icon name="speaker" size={22} />
           </button>
           {m.help ? (
             <button
@@ -535,7 +542,7 @@ function QuestionChips({
       {isZeroToTen(q) ? <ScaleRow label={q.text_tr} onPick={answer} /> : null}
       {isStepper(q) ? <Stepper q={q} onDone={answer} /> : null}
       {q.kind === "date" ? <DatePick onDone={answer} /> : null}
-      <ChipGroup label={`${t.chat.examples}: ${q.text_tr}`} lead={chips.length > 0 ? t.chat.examples : undefined}>
+      <ChipGroup label={`${t.chat.examples}: ${q.text_tr}`} lead={chips.some((c) => !c.quiet) ? t.chat.examples : undefined}>
         {chips.map((c) =>
           multi && c.value !== "unknown" ? (
             <ChipButton key={c.key} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>

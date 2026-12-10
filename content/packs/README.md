@@ -1,8 +1,9 @@
 # Protocol packs (DSL v2)
 
-> **Signed off for the pilot on 2026-12-10** by the clinical owner (see [SIGNOFF.md](SIGNOFF.md)).
-> The sign-off covers all patient-facing wording, every rule and every number, at the pack hashes
-> listed there. Any change to a pack changes its hash and needs a new sign-off.
+> **Awaiting clinical re-signoff.** The pilot sign-off of 2026-12-10 covers the hashes in the signed
+> table of [SIGNOFF.md](SIGNOFF.md). The current packs (warm wording, full department list, new
+> questions) are listed as *pending*; production refuses to start until they are signed. Any change to
+> a pack changes its hash and needs a new sign-off. Review: `docs/review/pack-wording-2026-12.md`.
 
 The packs are compiled and validated by `onvizit_protocols` (`packages/protocols`). The API loads
 them with `PackRegistry.load(Path("content/packs"))`; a pack that fails validation stops the service
@@ -12,13 +13,16 @@ from starting.
 
 | File | Kind | Content |
 |---|---|---|
-| `common.yaml` | `common` | Core T0 questions every department includes: main complaint, onset, severity, age, sex, pregnancy (age/sex gated), allergies, current medicines, and the severe-bleeding red flag |
+| `common.yaml` | `common` | Adult core every adult department includes: main complaint, onset (and how long ago), severity, pain (score, frequency, sites, qualities), age, sex, pregnancy (age/sex gated) with obstetric history, past history (long-term conditions, diabetes, high blood pressure, operations), fall risk, blood group, height and weight, allergies, current medicines, and the severe-bleeding red flag |
+| `common_genel.yaml` | `common` | Generic content of Genel: self-harm screening (red flag), fever, general complaints. Included by `genel`, `psikiyatri` and the departments without department-specific questions |
+| `common_cocuk.yaml` | `common` | Child core for `pediatri`, asked to the companion about "çocuğunuz", with child red flags (fever under three months, very sleepy, breathing difficulty, dehydration, seizure) |
 | `kardiyoloji.yaml` | `department` | Chest pain at rest > 20 min, chest pain with sweating or breathlessness, fainting |
 | `dahiliye.yaml` | `department` | Blood in vomit or stool, sudden severe abdominal pain |
 | `noroloji.yaml` | `department` | Sudden one-sided weakness, sudden speech difficulty, worst/sudden headache |
 | `gogus_hastaliklari.yaml` | `department` | Severe breathlessness at rest, coughing blood |
 | `ortopedi.yaml` | `department` | Cold/numb injured limb, new bladder/bowel control problem with back pain |
-| `genel.yaml` | `department` | General fallback (unknown department codes resolve here); self-harm screening |
+| `genel.yaml` | `department` | General fallback (unknown department codes resolve here); `common` + `common_genel` |
+| 20 more department packs | `department` | The standard outpatient list (Kadın Hastalıkları ve Doğum, surgical and medical departments, Pediatri). Which have department-specific red flags and which carry only the generic content is listed in `docs/review/pack-wording-2026-12.md` |
 
 The file name must equal `pack_id`. Department packs list the common packs they use in `includes`.
 
@@ -44,6 +48,30 @@ The file name must equal `pack_id`. Department packs list the common packs they 
 - **Predicates.** `all`, `any`, `not`, or `item` with one operator: `eq`, `ne`, `in` (string values,
   quoted: write `"yes"`, not bare `yes`), `contains` (multi-choice), `answered`, and the numeric
   `gte`/`gt`/`lte`/`lt`. Unknown items or option codes are compile errors.
+
+## Translations (`i18n/<lang>/<pack>.yaml`)
+
+Every pack has an English, Arabic and Russian translation for patients who do not speak Turkish. The
+Turkish pack stays the source of truth: ids, option codes, rules and numbers come only from it, so
+triage is identical in every language (a property test replays sessions in all four languages).
+
+- **Drafts.** The current translations were written by an AI. Each file starts with
+  `# DRAFT machine translation`, has `draft: true` and `signoff: null`. A language with any unsigned
+  file is offered only with `ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS=true`, which production refuses.
+- **Freshness.** `source_sha256` is the hash of the Turkish pack the file translates. Any edit to the
+  Turkish pack makes the translation stale; a stale or incomplete language is never offered and the
+  API refuses to start if `ONVIZIT_BOOTH_LANGUAGES` lists it.
+- **Rules.** Same as Turkish: B1 level, formal address (English polite form, Arabic plural `أنتم`
+  forms, Russian `Вы`), at most one question mark per screen, no diagnosis or treatment wording, no
+  digits (numbers are written as words). RED scripts and the RED triage text start with the fixed
+  opening of the language (`RED_OPENING` in `onvizit_protocols.i18n`). Tests in
+  `packages/protocols/tests/test_content_packs.py` check all of this.
+- **Review and sign-off.** A native-speaking clinician reads the file against the Turkish pack, fixes
+  it, then replaces the header comment and sets `draft: false` and
+  `signoff: {by: "<clinician id>", role: "<speciality>", at: "<date>"}`.
+  Never sign on someone's behalf. A file edited after sign-off needs a new sign-off.
+- **Clips.** Each language has its own TTS clips; the clip key includes the language. A missing clip
+  falls back to on-demand TTS.
 
 ## Numbers and sign-off
 

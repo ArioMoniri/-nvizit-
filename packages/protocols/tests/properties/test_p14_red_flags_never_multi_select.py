@@ -23,8 +23,16 @@ def raw(dept: str) -> dict[str, Any]:
     return data
 
 
+# Packs with red-flag items of their own, built on the adult core only.
+ATTACKABLE = [
+    d
+    for d in DEPTS
+    if raw(d).get("includes") == ["common"] and any(i.get("red_flag") for i in raw(d).get("items", []))
+]
+
+
 @settings(max_examples=60, deadline=None)
-@given(dept=st.sampled_from(DEPTS), data=st.data())
+@given(dept=st.sampled_from(ATTACKABLE), data=st.data())
 def test_p14_red_flag_in_multi_select_group_is_rejected(dept: str, data: st.DataObject) -> None:
     r = raw(dept)
     r.setdefault("groups", []).append({"id": "g_attack", "title_tr": "Grup", "multi_select": True})

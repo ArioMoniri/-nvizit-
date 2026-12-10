@@ -1,0 +1,22 @@
+# DRAFT machine translation (en) of gastroenteroloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: gastroenteroloji
+language: en
+source_sha256: e533e4c1a09b4873f53b950d18d8f7fe1fd188236307c0255e16bf29dbfd4f49
+draft: true
+signoff: null
+department_name: Gastroenterology
+triage_texts:
+  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
+  RED: Please tell a staff member right away. We will help you straight away.
+items:
+  blood_vomit_stool:
+    label: Blood in vomit or stool
+    text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
+  abd_sudden_severe:
+    label: Sudden, very strong tummy pain
+    text: Do you have very strong tummy pain that started suddenly?
+red_scripts:
+  s_red_gastroenteroloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

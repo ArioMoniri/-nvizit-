@@ -1,0 +1,27 @@
+# DRAFT machine translation (ar) of enfeksiyon_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: enfeksiyon_hastaliklari
+language: ar
+source_sha256: 841e05a19beddbb536a6e8c78fa088a99863d9c7a587ae81603f098ba6967d60
+draft: true
+signoff: null
+department_name: الأمراض المعدية
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  fever_signs: علامات مرافقة للحمّى
+items:
+  fever_present:
+    label: الحمّى
+    text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+  fever_stiff_neck:
+    label: حمّى مع تيبّس الرقبة
+    text: مع الحمّى، هل رقبتكم متيبّسة بحيث يصعب عليكم ثني الرأس إلى الأمام؟
+  fever_non_fading_rash:
+    label: حمّى مع طفح أرجواني لا يختفي
+    text: مع الحمّى، هل يوجد طفح أرجواني لا يختفي عند الضغط عليه؟
+red_scripts:
+  s_red_enfeksiyon_hastaliklari: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

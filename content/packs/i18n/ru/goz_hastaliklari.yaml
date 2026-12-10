@@ -1,0 +1,25 @@
+# DRAFT machine translation (ru) of goz_hastaliklari.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: goz_hastaliklari
+language: ru
+source_sha256: 1f70f79444f535f940d5430078643fda191a350859069a8c70738254de8cbf1c
+draft: true
+signoff: null
+department_name: Офтальмология
+triage_texts:
+  GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
+  RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  sudden_vision_loss:
+    label: Внезапная потеря зрения
+    text: Вы внезапно потеряли зрение на одном или обоих глазах?
+  painful_red_eye_vision:
+    label: Болезненный красный глаз с изменением зрения
+    text: Вместе с болью и покраснением глаза изменилось ли у Вас зрение?
+  chemical_eye_injury:
+    label: Попадание химического вещества в глаз
+    text: Попало ли Вам в глаз химическое вещество, например отбеливатель или средство от накипи?
+red_scripts:
+  s_red_goz_hastaliklari: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

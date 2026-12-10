@@ -1,0 +1,13 @@
+# DRAFT machine translation (ar) of hematoloji.yaml, written by an AI. NOT reviewed by a
+# native-speaking clinician: no signoff. Review and sign off as described in content/packs/README.md.
+translation_version: 1
+pack_id: hematoloji
+language: ar
+source_sha256: e49ac13391319749bde610a72754df128d41278492f57f7a41bfd4c9440f6ccd
+draft: true
+signoff: null
+department_name: أمراض الدم
+triage_texts:
+  GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
+  RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.

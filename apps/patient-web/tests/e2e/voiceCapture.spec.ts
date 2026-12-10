@@ -93,16 +93,16 @@ test("voice capture: the STT socket receives non-silent PCM16 16 kHz frames at ~
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Konuşmaya başla" }).click();
-  await expect(page.getByRole("region", { name: "Söyledikleriniz" })).toContainText("başım ağrıyor", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
+  await expect(page.locator(".pw-composer__live")).toContainText("başım ağrıyor", { timeout: 15_000 });
   // Let about three seconds of audio through.
   await expect.poll(() => (frames.length ? last - first : 0), { timeout: 15_000 }).toBeGreaterThan(3_000);
 
-  // "Bitirdim": the booth asks the server to commit the last words, and still shows their final.
-  await page.getByRole("button", { name: "Bitirdim" }).click();
+  // Stop: the booth asks the server to commit the last words, and still shows their final.
+  await page.getByRole("button", { name: "Konuşmayı bitir" }).click();
   await expect.poll(() => texts).toEqual([JSON.stringify({ type: "end" })]);
   socket.current?.send(JSON.stringify({ type: "final", text: "başım ağrıyor iki gündür", words: [], stt_run_id: "run-capture" }));
-  await expect(page.getByLabel("Söyledikleriniz")).toHaveValue("başım ağrıyor iki gündür");
+  await expect(page.getByRole("textbox", { name: "Mesajınız" })).toHaveValue("başım ağrıyor iki gündür");
 
   const bytes = frames.reduce((n, f) => n + f.length, 0);
   // Every frame is whole PCM16 samples.
@@ -116,7 +116,7 @@ test("voice capture: the STT socket receives non-silent PCM16 16 kHz frames at ~
   expect(rms(frames)).toBeGreaterThan(500);
 });
 
-test("voice capture: on a resumed question, listening starts without a tap and streams audio", async ({ page }) => {
+test("voice capture: on a resumed question, a tap on the mic streams audio (no listening without a tap)", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1", mode: "voice" });
   await api.install(page);
   await page.addInitScript(() => {
@@ -128,9 +128,11 @@ test("voice capture: on a resumed question, listening starts without a tap and s
       if (typeof m !== "string") frames.push(m);
     });
   });
-  // A reload (cookie resume) has no user activation; the granted microphone lets audio run anyway.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /kolunuza/ })).toBeVisible();
+  await expect(page.locator(".pw-bubble__text").filter({ hasText: /kolunuza/ }).last()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(frames).toHaveLength(0);
+  await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
   await expect.poll(() => frames.length, { timeout: 10_000 }).toBeGreaterThan(4);
   expect(rms(frames)).toBeGreaterThan(500);
 });
@@ -145,7 +147,11 @@ test("voice capture: an STT error from the server is shown, not silent listening
     ws.send(JSON.stringify({ type: "error", code: "upstream_unavailable", stt_run_id: "run-x" }));
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Konuşmaya başla" }).click();
-  await expect(page.getByRole("alert").getByText("Ses bağlantısı kesildi. Yazarak devam edebilirsiniz.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Bitirdim" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Konuşarak cevap ver" }).click();
+  await expect(page.getByRole("status").getByText("Sesinizi şu an yazıya çeviremiyorum. Yazarak devam edebilirsiniz.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Konuşmayı bitir" })).toHaveCount(0);
+  // Typing still works.
+  await page.getByRole("textbox", { name: "Mesajınız" }).fill("Başım ağrıyor");
+  await page.getByRole("button", { name: "Gönder" }).click();
+  await expect.poll(() => api.posts("/narrative").length).toBe(1);
 });

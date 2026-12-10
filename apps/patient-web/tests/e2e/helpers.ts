@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
@@ -13,4 +14,18 @@ export async function expectNoAxeViolations(page: Page, screen: string): Promise
 export async function shot(page: Page, name: string): Promise<void> {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `tests/screenshots/${name}.png`, fullPage: false });
+}
+
+/** Design review copies (deviceScaleFactor 1, 1280×900, from the booth project). */
+const DESIGN_DIR = process.env.I18N_DESIGN_DIR ?? "/tmp/claude-0/s/659214042554/scratchpad/design";
+
+/** A screenshot under tests/screenshots, also copied to the design review folder when it exists or can be made. */
+export async function designShot(page: Page, name: string): Promise<void> {
+  await shot(page, name);
+  try {
+    mkdirSync(DESIGN_DIR, { recursive: true });
+    copyFileSync(`tests/screenshots/${name}.png`, `${DESIGN_DIR}/${name}.png`);
+  } catch {
+    // review copy only
+  }
 }
