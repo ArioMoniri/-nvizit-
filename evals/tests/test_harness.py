@@ -39,6 +39,29 @@ def oracle(request: httpx.Request) -> httpx.Response:
                 "pick": case.acceptable[0],
             }
         )
+    elif "s" in structured.get("json", {}).get("properties", {}):
+        offered = [q["item_id"] for q in user["uygun_sorular"]]
+        case = next(
+            c for c in load_ranker() if set(offered) <= set(c.eligible) and c.acceptable[0] in offered
+        )
+        content = json.dumps(
+            {
+                "h": ["h0", "h1"],
+                "s": [
+                    {
+                        "i": k,
+                        "v": 9 if i == case.acceptable[0] else 4,
+                        "d": [0, 1] if i == case.acceptable[0] else [],
+                    }
+                    for k, i in enumerate(offered)
+                ],
+            }
+        )
+        usage = {"completion_tokens": 12 * len(offered)}
+        return httpx.Response(
+            200,
+            json={"model": body["model"], "choices": [{"message": {"content": content}}], "usage": usage},
+        )
     elif "onayli_bilgiler" in user:
         facts = user["onayli_bilgiler"]
         content = json.dumps(
@@ -107,12 +130,17 @@ def test_invented_values_never_reach_the_patient():
 def test_baseline_evaluation_with_oracle(tmp_path):
     with respx.mock() as router:
         router.post(f"{BASE}/chat/completions").mock(side_effect=oracle)
-        out = evaluate.main(ENV, results_dir=tmp_path)
+        out = evaluate.main(ENV, results_dir=tmp_path, argv=[])
     report = json.loads(out.read_text())
     assert report["extraction"]["n"] >= 60
     assert report["extraction"]["item"]["f1"] >= 0.97
     assert report["extraction"]["span_exact"]["f1"] >= 0.97
     assert report["ranker"]["accuracy"] == 1.0
+    plan = report["ranker_plan"]
+    assert plan["n"] == report["ranker"]["n"] and plan["accuracy"] == 1.0 and plan["informative_rate"] == 1.0
+    assert plan["latency_p95_ms"] >= plan["latency_p50_ms"] >= 0
+    assert 0 < plan["completion_tokens_p50"] <= plan["completion_tokens_p95"]
+    assert report["prompts"]["rank_plan"].startswith("rank_plan.v1:")
     assert report["summary"]["validator_pass_rate"] == 1.0
     assert report["endpoint_host"] == "llm.eval.invalid"
 
@@ -220,3 +248,51 @@ def test_env_from_os(monkeypatch):
         optimise.env_from_os()
     monkeypatch.setenv("ONVIZIT_LLM_BASE_URL", "https://x.example/v1/")
     assert optimise.env_from_os()["base"] == "https://x.example/v1"
+
+
+def test_planner_mode_picks_deterministically_from_the_plan():
+    """A plan that scores a non-gold item highest is followed as is (no model pick to fall back on);
+    a failed plan counts as invalid, like a ranker timeout."""
+    from onvizit_evals.runner import eval_settings, make_client, make_deps, run_ranker_plan
+
+    cases = load_ranker()[:4]
+
+    def contrarian(request: httpx.Request) -> httpx.Response:
+        user = json.loads(json.loads(request.content)["messages"][1]["content"])
+        offered = [q["item_id"] for q in user["uygun_sorular"]]
+        case = next(c for c in cases if set(offered) <= set(c.eligible))
+        if case.id == cases[0].id:
+            return httpx.Response(500)
+        wrong = next(
+            k for k, i in enumerate(offered) if i not in case.acceptable and i not in case.informative
+        )
+        content = json.dumps(
+            {"h": ["x"], "s": [{"i": k, "v": 9 if k == wrong else 2, "d": [0]} for k in range(len(offered))]}
+        )
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": content}}]})
+
+    async def run():
+        settings = eval_settings(ENV["base"], ENV["key"], ENV["model"])
+        async with make_client(settings) as client:
+            return await run_ranker_plan(make_deps(settings, client), cases)
+
+    with respx.mock() as router:
+        router.post(f"{BASE}/chat/completions").mock(side_effect=contrarian)
+        score, details = asyncio.run(run())
+    assert score["n"] == 4 and score["accuracy"] == 0.0 and score["informative_rate"] == 0.0
+    assert score["invalid_or_timeout_rate"] == 0.25
+    assert score["completion_tokens_p50"] is None  # the double reports no usage
+    assert details[0]["chosen"] is None and all(d["chosen"] for d in details[1:])
+
+
+def test_ranker_only_report_compares_v1_with_the_planner(tmp_path, monkeypatch):
+    monkeypatch.setenv("ONVIZIT_PROMPT_RANKER", "v1")
+    with respx.mock() as router:
+        router.post(f"{BASE}/chat/completions").mock(side_effect=oracle)
+        out = evaluate.main(ENV, results_dir=tmp_path, argv=["--ranker-only"])
+    report = json.loads(out.read_text())
+    assert out.name.endswith("-ranker.json")
+    assert report["prompts"]["ranker"].startswith("ranker.v1:")
+    assert report["ranker"]["accuracy"] == report["ranker_plan"]["accuracy"] == 1.0
+    assert len(report["ranker_plan_cases"]) == report["ranker_plan"]["n"]
+    assert "hypotheses" not in json.dumps(report["ranker_plan_cases"])
