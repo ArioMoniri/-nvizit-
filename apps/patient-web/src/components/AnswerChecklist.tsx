@@ -1,4 +1,5 @@
 "use client";
+import type { CSSProperties } from "react";
 import { Icon } from "@onvizit/ui";
 import type { Dict } from "@/i18n";
 import type { PatientSummary, SummaryItem } from "@/lib/schemas";
@@ -10,27 +11,55 @@ export function answerText(it: SummaryItem, t: Dict): string {
   return t.summary.status[it.status];
 }
 
+/** The row mark: a green check for an answer, a quiet dash otherwise. Decorative (the text says it). */
+export function ChecklistMark({ ok }: { ok: boolean }) {
+  return (
+    <span className={ok ? "fin-checklist__mark is-ok" : "fin-checklist__mark"} aria-hidden="true">
+      {ok ? <Icon name="check" size={18} /> : "–"}
+    </span>
+  );
+}
+
+/** Row position for the entrance stagger (CSS caps it at 6). */
+export const rowIndex = (i: number) => ({ "--i": i }) as CSSProperties;
+
 /**
- * Read-only question/answer checklist (readback): bold question, answer under it, a trailing check for
- * an answer and a quiet dash for anything not answered. Not colour alone: the text says "Atlandı".
+ * Read-only question/answer checklist (readback): mark at the inline start, the question muted, the
+ * answer dark under it. Not colour alone: the text says "Atlandı".
  */
 export function AnswerChecklist({ summary, t, labelledBy }: { summary: PatientSummary; t: Dict; labelledBy: string }) {
+  const items = summary.sections.flatMap((s) => s.items);
   return (
     <ul className="fin-checklist" aria-labelledby={labelledBy}>
-      {summary.sections.flatMap((s) =>
-        s.items.map((it) => {
-          const answered = it.status === "answered";
-          return (
-            <li key={it.item_id} className="fin-checklist__row" data-status={it.status}>
-              <span className="fin-checklist__q">{it.label_tr}</span>
-              <span className="fin-checklist__a">{answerText(it, t)}</span>
-              <span className={answered ? "fin-checklist__mark is-ok" : "fin-checklist__mark"} aria-hidden="true">
-                {answered ? <Icon name="check" size={20} /> : "–"}
-              </span>
-            </li>
-          );
-        }),
-      )}
+      {items.map((it, i) => (
+        <li key={it.item_id} className="fin-checklist__row" data-status={it.status} style={rowIndex(i)}>
+          <ChecklistMark ok={it.status === "answered"} />
+          <span className="fin-checklist__text">
+            <span className="fin-checklist__q">{it.label_tr}</span>
+            <span className="fin-checklist__a">{answerText(it, t)}</span>
+          </span>
+        </li>
+      ))}
     </ul>
+  );
+}
+
+/** "Sırada ne olacak?": a few [muted, strong, muted] lines; the strong words come from the dictionary. */
+export function NextSteps({ title, lines, id }: { title: string; lines: readonly (readonly string[])[]; id: string }) {
+  return (
+    <section className="fin-nextsteps" aria-labelledby={id}>
+      <h2 id={id} className="fin-nextsteps__title">
+        {title}
+      </h2>
+      <ul className="fin-nextsteps__list">
+        {lines.map(([before = "", strong = "", after = ""], i) => (
+          <li key={i}>
+            {before}
+            <strong>{strong}</strong>
+            {after}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

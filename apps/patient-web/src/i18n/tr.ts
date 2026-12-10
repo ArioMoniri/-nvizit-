@@ -381,6 +381,20 @@ export const tr = {
     doneLead: (department: string) => `${department} ön görüşmeniz tamamlandı. Özetinizi aşağıda okuyabilirsiniz.`,
     nextTitle: "Sıradaki adım",
   },
+  /**
+   * Booth design v2: "what happens next" lines (each [muted, strong, muted], so the strong words are
+   * marked in the dictionary, never guessed), in-place button states.
+   */
+  booth2: {
+    nextTitle: "Sırada ne olacak?",
+    nextSummary: [
+      ["Onayladıktan sonra metni ", "okuyup imzalayacaksınız", "."],
+      ["Özetiniz ", "Önvizit'te güvenle saklanır", ", başka bir sisteme gönderilmez."],
+      ["Yanlış bir şey görürseniz ", "satırına dokunup düzeltebilirsiniz", "."],
+    ],
+    saving: "Kaydediliyor…",
+    ready: "Hazırız",
+  },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {
     idleTitle: "Görevli ekranı kilitlenecek",

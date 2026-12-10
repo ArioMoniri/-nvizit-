@@ -83,3 +83,53 @@ test("P4: staff call sheet — quiet 'Vazgeç' + primary, then a green status tr
   await expect(dialog.locator(".ov-btn--primary")).toHaveCount(1);
   await expectNoAxeViolations(page, "Görevli çağır (durum)");
 });
+
+test("P5: the summary is one checklist card with 'Sırada ne olacak?', one column, axe clean (tr and ar)", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "summary" });
+  await api.install(page);
+  await page.goto("/");
+  const card = page.locator(".fin-sumcard");
+  await expect(card).toBeVisible();
+  const rows = card.locator(".fin-sumrow");
+  await expect(rows).toHaveCount(7);
+  // One column: every row starts at the same x.
+  const xs = await rows.evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().x)))]);
+  expect(xs).toHaveLength(1);
+  const next = page.getByRole("region", { name: "Sırada ne olacak?" });
+  await expect(next.locator("strong").first()).toBeVisible();
+  expect(await next.innerText()).not.toMatch(/doktor|iletil/i);
+  await expectNoAxeViolations(page, "Özet kartı");
+  // Editing still works from the row.
+  await page.getByRole("button", { name: /^Diğer düzenli ilaçlar/ }).click();
+  await expect(page.getByLabel("Diğer düzenli ilaçlar için yeni bilgi")).toBeVisible();
+});
+
+test("P5 in Arabic: the mark sits at the inline start (right), 'Düzelt' at the inline end", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "summary", language: "ar" });
+  await api.install(page);
+  await page.goto("/");
+  const row = page.locator(".fin-sumrow").first();
+  await expect(row).toBeVisible();
+  const [mark, edit] = [await row.locator(".fin-checklist__mark").boundingBox(), await row.locator(".fin-checklist__edit").boundingBox()];
+  expect(mark && edit && mark.x > edit.x).toBe(true);
+  await expectNoAxeViolations(page, "Özet kartı (ar)");
+});
+
+test("P6: consent notice as checklist rows; 'Devam et' turns into '✓ Hazırız' in place, same width", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "consent" });
+  await api.install(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Hemen başla" }).click();
+  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+  await expect(page.locator(".pw-terms .fin-checklist__row")).toHaveCount(2);
+  await expectNoAxeViolations(page, "Onay (kontrol listesi)");
+  await page.getByRole("checkbox", { name: /Sağlık bilgilerimin/ }).check();
+  const btn = page.locator(".pw-statebtn");
+  const before = await btn.boundingBox();
+  await btn.click();
+  await expect(btn).toHaveAttribute("data-phase", "done");
+  await expect(page.locator(".pw-statebtn__status")).toHaveText("Hazırız");
+  const after = await btn.boundingBox();
+  expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
+  await expect(page.getByRole("region", { name: "Görüşmemiz" })).toBeVisible();
+});

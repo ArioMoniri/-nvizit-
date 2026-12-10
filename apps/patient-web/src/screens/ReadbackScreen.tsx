@@ -185,8 +185,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         </div>
       ) : null}
 
-      <section className="fin-answers glass-thick" aria-labelledby="fin-answers-title">
-        <h2 id="fin-answers-title" className="pw-card-title">
+      <section className="fin-answers fin-sumcard" aria-labelledby="fin-answers-title">
+        <h2 id="fin-answers-title" className="fin-sumcard__title">
           {t.finish.answersTitle}
         </h2>
         <AnswerChecklist summary={data} t={t} labelledBy="fin-answers-title" />

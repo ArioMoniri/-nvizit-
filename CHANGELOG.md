@@ -45,6 +45,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   sentence structure only (pack text unchanged). One button pair everywhere (`.ov-btnpair`, new
   `quiet` Button variant): read-back card, staff-call sheet (green "staff told" status tray), tired
   dialog, summary inline edit.
+- Summary and readback: one checklist card (mark, muted question, dark answer, quiet "Düzelt" on the
+  summary) instead of a grid of tiles; the summary closes with "Sırada ne olacak?" (true lines only:
+  read and sign next, kept in Önvizit, not sent elsewhere). Consent shows its short notice as checklist
+  rows (the same hashed words) and "Devam et" changes in place to "Kaydediliyor…" then "✓ Hazırız"
+  (`StateButton`, polite status, width held, done held 600 ms, never before RED). i18n group `booth2`.
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
 
 ### Fixed

@@ -337,4 +337,14 @@ export const en: Dict = {
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
   },
+  booth2: {
+    nextTitle: "What happens next?",
+    nextSummary: [
+      ["After you approve, you will ", "read and sign", " the text."],
+      ["Your summary is ", "kept safely in Önvizit", " and is not sent to any other system."],
+      ["If something is wrong, ", "tap its line to correct it", "."],
+    ],
+    saving: "Saving…",
+    ready: "All set",
+  },
 };

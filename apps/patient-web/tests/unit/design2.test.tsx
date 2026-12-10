@@ -170,3 +170,88 @@ describe("P4 one button pair: quiet + primary", () => {
     expect(rule(ui, ".ov-btn--quiet")).toMatch(/background:\s*var\(--c-surface-2\)/);
   });
 });
+
+describe("P5 summary and readback as one checklist card", () => {
+  const summaryRoute = async () => {
+    const s = (await import("../fixtures/summary.json")).default;
+    return { "/summary": () => json(s) };
+  };
+
+  it("summary: one card, section headers, rows with a mark, the answer and a quiet 'Düzelt'", async () => {
+    mockApi(await stateFixture("summary"), await summaryRoute());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: /Ön görüşme özetiniz/ });
+    const card = document.querySelector(".fin-sumcard") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(within(card).getByRole("heading", { level: 2, name: "Şikâyetiniz" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /^Göğüs ağrısı/ });
+    expect(row.querySelector(".fin-checklist__mark.is-ok")).not.toBeNull();
+    expect(row.querySelector(".fin-checklist__edit")).toHaveTextContent(tr.summary.edit);
+    const skipped = screen.getByRole("button", { name: /^Sigara/ });
+    expect(skipped.querySelector(".fin-checklist__mark")).toHaveTextContent("–");
+    expect(skipped).toHaveTextContent(tr.finish.skipped);
+  });
+
+  it("summary: closes with what happens next, in plain true words (nothing is sent anywhere)", async () => {
+    mockApi(await stateFixture("summary"), await summaryRoute());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const next = await screen.findByRole("region", { name: tr.booth2.nextTitle });
+    expect(next.querySelectorAll("li")).toHaveLength(tr.booth2.nextSummary.length);
+    expect(next.querySelectorAll("strong").length).toBeGreaterThan(0);
+    expect(next.textContent).not.toMatch(/doktor|iletil/i);
+  });
+
+  it("readback: the same checklist look, without edit buttons", async () => {
+    mockApi(await stateFixture("readback"), await summaryRoute());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const list = await screen.findByRole("list", { name: tr.finish.answersTitle });
+    expect(list.closest(".fin-sumcard")).not.toBeNull();
+    expect(within(list).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("CSS: question text-2 at 500, answer text at 700, 64 px rows, green-bg mark", () => {
+    const sheet = css("src/app/finish.css");
+    expect(rule(sheet, ".fin-checklist__q")).toMatch(/500[^;]*var\(--font-sans\)/);
+    expect(rule(sheet, ".fin-checklist__q")).toMatch(/color:\s*var\(--c-text-2\)/);
+    expect(rule(sheet, ".fin-checklist__a")).toMatch(/700[^;]*var\(--font-sans\)/);
+    expect(rule(sheet, ".fin-checklist__row")).toMatch(/min-block-size:\s*64px/);
+    expect(rule(sheet, ".fin-checklist__mark.is-ok")).toMatch(/var\(--c-green-bg\)/);
+    expect(sheet).not.toMatch(/--c-text-3/);
+  });
+});
+
+describe("P6 consent as a checklist with an in-place primary state", () => {
+  it("shows the short notice lines as checklist rows (same words, so the consent hash is unchanged)", async () => {
+    mockApi(await stateFixture("consent"));
+    window.sessionStorage.setItem(`onvizit.intro.${sid}`, "1");
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: tr.consent.title });
+    const rows = document.querySelectorAll(".pw-terms .fin-checklist__row");
+    expect([...rows].map((r) => r.textContent)).toEqual([...tr.consent.short]);
+  });
+
+  it("'Devam et' becomes 'Kaydediliyor…' then '✓ Hazırız' in place, announced politely", async () => {
+    let release: (v: Response) => void = () => undefined;
+    const st = await stateFixture("consent");
+    const next = await stateFixture("department");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/consent")) return new Promise<Response>((r) => (release = r));
+      return json(st);
+    });
+    window.sessionStorage.setItem(`onvizit.intro.${sid}`, "1");
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Sağlık bilgilerimin/ }));
+    const btn = screen.getByRole("button", { name: tr.consent.accept });
+    await userEvent.click(btn);
+    await vi.waitFor(() => expect(btn).toHaveAttribute("data-phase", "busy"));
+    expect(btn).toHaveAccessibleName(tr.booth2.saving);
+    const status = document.querySelector(".pw-statebtn__status") as HTMLElement;
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveTextContent(tr.booth2.saving);
+    // One grid cell holds every label, so the button keeps its width.
+    expect(btn.querySelectorAll(".pw-statebtn__labels > *")).toHaveLength(3);
+    release(json(next));
+    await vi.waitFor(() => expect(status).toHaveTextContent(tr.booth2.ready));
+    expect(btn).toHaveAttribute("data-phase", "done");
+  });
+});
