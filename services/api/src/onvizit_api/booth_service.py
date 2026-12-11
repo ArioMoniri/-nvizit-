@@ -1189,7 +1189,7 @@ class BoothService:
         ref: str,
     ) -> list[dict[str, Any]]:
         """When the story says one unambiguous start ("birkaç aydır", "iki gündür") and no extracted
-        fact covers the onset, fill it (and its unit and amount when a whole number was said) from
+        fact covers the onset, fill its bucket (never the derived unit and amount, see below) from
         the patient's words: pending facts for the batched check (P2), so the booth does not ask
         again what the patient already said. No model run."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):

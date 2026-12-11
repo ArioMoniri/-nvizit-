@@ -9,6 +9,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
+from onvizit_protocols.answer_support import fold
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
 from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
@@ -590,6 +591,28 @@ def _specs(dept: str) -> list[dict[str, Any]]:
 def test_cue_fill_names_gating_items_from_the_story(dept: str, text: str, expected: tuple[str, Any]) -> None:
     got = {item: value for item, value, _, _ in cue_facts_from_narrative(text, _specs(dept))}
     assert got[expected[0]] == expected[1]
+
+
+@pytest.mark.parametrize(
+    ("text", "sites"),
+    [
+        ("sag ayagim agriyor", None),
+        ("sol ayağım ağrıyo", None),
+        ("sag ayak agrisi", None),
+        ("belim ve sag ayagim agriyor", ["bel"]),
+        ("sag bacagim agriyor", ["sag_bacak"]),
+    ],
+)
+def test_cue_fill_never_records_a_foot_as_a_leg(text: str, sites: list[str] | None) -> None:
+    """The signed ``pain_sites`` options have no foot: "sağ ayak" is no site (never "Sağ bacak"). The
+    words stay in the complaint, as an end-check edit keeps them ``unmatched`` (P2)."""
+    codes = {o.code for o in _REPO.pack("ortopedi").items["pain_sites"].options}
+    assert not {c for c in codes if "ayak" in c}  # a signed foot option would change this test
+    got = {item: value for item, value, _, _ in cue_facts_from_narrative(text, _specs("ortopedi"))}
+    assert got.get("pain_sites") == sites
+    if "aya" in fold(text):
+        words, *_ = complaint_from_narrative(text) or ("",)
+        assert "aya" in fold(words)  # the foot stays in the patient's complaint, never dropped
 
 
 @pytest.mark.parametrize(

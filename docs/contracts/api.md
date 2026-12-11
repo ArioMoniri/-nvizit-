@@ -327,9 +327,11 @@ the extra pass.
 
 The onset said in the story is filled the same way (`filled_by: "narrative_text"`, pending, checked at the
 end): when exactly one clause gives when it started ("iki gündür", "dün akşam", "bu sabah başladı",
-"birkaç aydır"), the item `onset` gets its bucket code, and for a whole-number duration ("3 gündür")
-`onset_unit` and `onset_amount` too (only items the department's pack has; never on two different starts, a
-range or a relative phrase). The onset is then not asked again.
+"birkaç aydır"), the item `onset` gets its bucket code only (only when the department's pack has it; never
+on two different starts, a range or a relative phrase). The derived `onset_unit`/`onset_amount` are never
+filled from the story, even for a whole-number duration ("3 gündür"): `content/packs/README.md` fills a
+derived item only from an answer to its source item, so `_onset_fill` leaves them out. The onset is then
+not asked again.
 
 **Needs sign-off.** Onset precision from the story (sim review r2 m5): today a story "2 aydır" keeps only
 the bucket, because pack revision 6 derives `onset_unit`/`onset_amount` from the onset answer and
