@@ -3,6 +3,46 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — reader and list hygiene (live simulation round 6: R6-M3, R6-M4, R6-M5, R6-M6, R6-M7)
+
+The reply reader reads a medicine named with a use verb as a checked yes to the regular-use question
+(R6-M3); sets aside a neighbour ("komşu …", now in `understand.KIN`) and reported speech ("… mı içiyon
+dedi") like a relative (R6-M4); no longer takes "içmiyorum" or "gelmiyorum" for a typo of "bilmiyorum"
+(a typo of an "I don't know" word must keep its first letter); and treats "öyle bir şey" as glue (R6-M6).
+The list reader drops hearsay entries and an entry denied in the very next clause ("…, içmiyorum ki"),
+reads "agrikesici" (a class phrase typed as one word), "arada/bazen" as as-needed and "hergun" as every
+day (R6-M4, R6-M6). The normaliser gains "hergun" and "aydur". R6-M5 and R6-M7 change the engine, the
+reply-fact scope and the story cue fill, which have no eval set of their own; they are covered by
+`packages/protocols/tests/test_r6.py` and `services/api/tests/test_r6.py`.
+
+### New cases
+
+- `answers_tr.yaml`: `r6-01` … `r6-08`. P1's "dedim ya tansiyon hapi iciyrum" (`said_before` abstention
+  before, now a checked yes) and "şeker ilacı kullanıyorum dedim ya" (already a checked yes); P4's
+  "komşu … o da demir hapı mı içiyon dedi, içmiyorum ki" (`unknown` before: "içmiyorum" was read as a typo
+  of "bilmiyorum"; now a checked no); "ilaç içmiyorum" (a checked `unknown` before, now a confident no); P3's
+  "yok. agrikesici iciyom arada" (already a checked no, pinned); P1's "yok bilmeyrum oyle bisey" (`unknown`
+  before, now a checked no) and "öyle bir şey yok" (no reading before: "öyle" was a yes word; now a
+  confident no); P7's history reply (already a checked "Hiçbiri", pinned: the change is that the API
+  records it `unsure`).
+- `medicines_tr.yaml`: `r6-m01` … `r6-m07`. P4's full sentence (a `demir` entry, status `ok`, before; now
+  aspirin, the painkiller class and metformin only), reported speech alone (`demir` before, now `[]`),
+  "komşum hanım demir hapı içiyor" (already `[]`: "komşum" was in `KIN`; pinned), a medicine denied in the
+  next clause (`demir` before, now `[]`), "aspirin içiyorum, başka bir şey içmiyorum" (aspirin kept, as
+  before: a denial about other medicines does not deny it), P3's "yok.
+  agrikesici iciyom arada" (`[]` before, now the analgesic class with `as_needed`), P2's "parol neredeyse
+  hergun" (no frequency before, now every day).
+- `normalise_tr.yaml`: `r6-n01` … `r6-n04`: "neredeyse hergun" and "2 aydur" (unchanged before), and "yok
+  bilmeyrum oyle bisey" and "sag bacaga iniyo ayaga kadar", pinned (the r6 review listed them as gaps;
+  they were already normalised by the "bisey" entry and the "-iyo" rule).
+
+`extraction_hard.yaml` gained nothing: its traps must be dropped by the model lane's guards, and the r6
+fixes are in the reply reader, the list reader, the reply-fact scope and the engine, not in those guards.
+
+### Gold changes
+
+None.
+
 ## 2026-12-11 — a relative's list entry, weight lost, dizziness (live simulation round 5: R5-C2, R5-M4, R5-m12)
 
 The list reader (`onvizit_protocols.medicines`) drops a medicine, allergy or condition whose clause names a

@@ -142,6 +142,48 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Sim review r6, R6-M3:** "dedim ya tansiyon hapı içiyorum" to "Her gün ya da düzenli kullandığınız bir ilaç
+  var mı?" was an abstention (`said_before`) and cost a turn. For the regular-use item, a clause of the
+  patient's own (no relative, neighbour or reported speech), with no negation and no "ara sıra/bazen", that
+  names a medicine (`narrative_fill._MEDICINE_CUE` or a `parse_medicines` entry) with a use verb is now
+  ('yes', needs_check) (`understand._medicine_use`). Occasional use stays a checked no (R4-M1).
+- **Sim review r6, R6-M4:** a neighbour's hearsay was kept as the patient's medicine (P4: "komşu … o da demir
+  hapı mı içiyon dedi, içmiyorum ki" gave a `demir` entry with status `ok`, a competing explanation for black
+  stool). `understand.KIN` now has `komsu\w*` ("komşu", "komşuya", "komşum hanım"), shared by the reply
+  reader, the story cue fill and the list reader. Reported speech (`understand.reported_speech`: "dedi/
+  diyor/demiş/sordu" with a second-person present verb or a "mı" question) is someone else's words: set
+  aside by the reply reader like a relative's clause, never filled by the story cue fill, and its list
+  entries dropped. A list entry whose very next clause denies using it ("…, içmiyorum ki"; not "başka bir
+  şey içmiyorum") is dropped (`medicines.denies_use`), in `parse_medicines` and in the story's
+  `medicine_clauses`. No new entry reason, so no API schema change. The reply reader no longer reads
+  "içmiyorum" or "gelmiyorum" as a typo of "bilmiyorum" ("ilaç içmiyorum" was a checked `unknown`): a typo
+  of an "I don't know" word must keep its first letter. The list reader reads "agrikesici" (a class phrase
+  typed as one word) and "arada/arasıra/bazen/nadiren" as as-needed (not "bu arada"), so P3's "yok.
+  agrikesici iciyom arada" gives the analgesic class with `as_needed` when the list is asked. Kept as a
+  told `medicine_list` entry after `current_medicines` = no it is not: see the gap below.
+- **Sim review r6, R6-M5:** a "Hiçbiri" said with not knowing ("babam seker var. ben bilmiyorum, hic doktor
+  yok. hicbiri yani") implied "Diyabet: Hayır" and "Yüksek tansiyon: Hayır". The API now records such an
+  answer with `answer_recorded.unsure: true` (`understand.says_not_known`: an "I don't know" phrase, or
+  "doktor/hekim/hastane" followed by "gitmedim/yok/görmedim …"), and the engine implies no "no" from it, so
+  those items are asked (P2: only confirmed facts reach triage). Old logs replay unchanged (P15). A reply's
+  "no" from a denial that names a body site the item does not ("karın ağrı yok" for "Şu anda ağrı") is no
+  longer a reply fact (`item_mentions.reply_fact_drop` reason `site_denial`, counted in
+  `onvizit_api_reply_facts_dropped_total`).
+- **Sim review r6, R6-M6:** "yok bilmeyrum öyle bişey" (allergy) was `unknown`: "öyle" is a yes word, so the
+  rest after "bilmiyorum" read as yes and no. "öyle bir şey" / "öyle bişey" is now glue: a checked no; "öyle
+  bir şey yok" a no ("pek sayılmaz öyle bir şey" is now read like "pek sayılmaz", a checked no, instead of
+  going to the model lane). Normaliser: "hergun" → "her gün", "aydur" → "aydır" ("oyle bisey" and "iniyo" were
+  already normalised). The list reader reads "hergun" as every day ("parol neredeyse hergun").
+- **Sim review r6, R6-M7:** "2 aydir. sag bacaga iniyo ayaga kadar" after "belim ağrıyor" gave pain_sites Bel
+  only. The story cue fill reads a radiation verb ("iniyor", "vuruyor", "yayılıyor"; never "inme") as a pain
+  word once an earlier clause of the story, in the same turn or an earlier one, named pain, and `pain_sites`
+  gathers the sites of every clause of a turn (before: the first clause's only). The foot stays unmatched:
+  its option is a pending sign-off row.
+- **Gap, not fixed (R6-M4, P3):** after `current_medicines` = no, an occasional medicine said in the same
+  reply still has no home: `medicine_list` is opened only by `current_medicines` = yes (`common.yaml`
+  trigger `t_medicine_detail`), reply facts are offered only for active items, and list entries ride only on
+  a `medicine_list` answer. Keeping it needs a pack trigger change or a new end-check line, so it waits for
+  sign-off.
 - **Critical (sim review r5, R5-C2):** the medicine, allergy and condition list reader looked for a relative
   only before the name, so "şeker babam var" was the patient's Diyabet with status `ok`, and patient-web
   confirmed every `ok` entry without showing it, so staff would have read "hasta onayladı". Now

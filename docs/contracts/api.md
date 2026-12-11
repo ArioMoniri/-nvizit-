@@ -522,6 +522,11 @@ Derived items: when the answered item has items with `derived_from` (today `onse
 same evidence). Never from the model lane; nothing is derived from a tapped chip or from words that say a
 different value. The booth sends `text` when the confirmed interpret candidate carried `related` values.
 
+Unsure "none" (sim review r6, R6-M5): a multi-choice answer with a "none" code (`none`, `hicbiri`) whose
+`text` says the patient does not know or never saw a doctor ("ben bilmiyorum, hiç doktor yok. hiçbiri
+yani") is recorded with `answer_recorded.unsure: true`. The engine then implies no "no" for the yes/no
+items that "none" would (diabetes, hypertension): those are asked. Older logs have no `unsure` (false).
+
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
 The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
