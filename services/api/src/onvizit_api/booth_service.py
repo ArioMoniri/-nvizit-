@@ -37,7 +37,7 @@ from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, medlog, research, staff_view
+from onvizit_api import audit, consent, eventstore, languages, list_capture, medlog, research, staff_view
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
@@ -188,6 +188,11 @@ class BoothService:
 
     def __init__(self, services: Services) -> None:
         self.s = services
+        settings = services.settings
+        # Draft medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
+        self.lexicons = list_capture.lexicons_for(
+            getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
+        )
 
     # ------------------------------------------------------------------ core helpers
 
@@ -1755,9 +1760,12 @@ class BoothService:
         client_ts: str,
         skipped: bool,
         text: str | None = None,
+        entries: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Record the answer to the presented question. ``text`` (the patient's own words, typed or
-        transcribed; a free-text answer is its own text) may also fill other items it mentions."""
+        transcribed; a free-text answer is its own text) may also fill other items it mentions.
+        ``entries`` (list items): the medicines, allergies or conditions as the patient confirmed
+        them, kept for staff (vault) with the lexicon version and match results (event)."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         for e in loaded.events:
@@ -1791,6 +1799,8 @@ class BoothService:
         }
         if isinstance(verbatim, str) and verbatim != value:
             payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
+        if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
+            payload |= await self._list_payload(db, loaded, item_id, value, entries)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if related:
@@ -1804,6 +1814,30 @@ class BoothService:
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
+
+    async def _list_payload(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, value: str, entries: list[dict[str, Any]] | None
+    ) -> dict[str, Any]:
+        """The ``answer_recorded`` fields of a list answer: ``entries_ref`` (the entries, vaulted),
+        ``entries`` (match, score and decision per entry, no names) and ``lexicon_version`` (P15).
+        Without the booth's ``entries`` the server's own reading is kept, every entry ``unconfirmed``."""
+        if list_capture.list_kind(item_id) is None:
+            return {}
+        if entries is not None:
+            try:
+                kept = list_capture.confirmed_entries(self.lexicons, item_id, entries)
+            except ValueError:
+                raise invalid("invalid_answer") from None
+        else:
+            kept = list_capture.unconfirmed_entries(self.lexicons, item_id, self.language_of(loaded), value)
+        if not kept:
+            return {}
+        ref = await self.s.vault.put(db, loaded.session_id, "answer_entries", {"entries": kept})
+        return {
+            "entries_ref": text_ref(ref),
+            "entries": list_capture.event_meta(kept),
+            "lexicon_version": self.lexicons.version if self.lexicons is not None else None,
+        }
 
     async def correct_answer(
         self,
@@ -1917,10 +1951,19 @@ class BoothService:
         return value
 
     async def interpret(
-        self, db: AsyncSession, session_id: uuid.UUID, item_id: str, text: str
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        text: str,
+        stt_words: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Free-text answer → candidate values for the patient to confirm. Records nothing: the
-        confirmed value comes back through ``POST /answers`` and only that reaches triage."""
+        confirmed value comes back through ``POST /answers`` and only that reaches triage.
+
+        A list item (medicines, allergies, conditions) also gets its ``entries`` read against the
+        draft lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
+        confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if get(loaded.state, "screen") != "question" or item_id not in {
@@ -1993,6 +2036,8 @@ class BoothService:
             ]
             if rules:
                 candidates, source = rules, "rules"
+        words = stt_words or []
+        stt_unsure = list_capture.unsure_numbers(spec.get("kind"), text, words)
         out = []
         # A clear yes/no said with "why are you asking?" keeps its answer next to the intent (R2-C3);
         # every other intent comes alone.
@@ -2005,7 +2050,7 @@ class BoothService:
             if shown is None:
                 continue
             coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"} or value == "unknown"
-            confident = c.get("confidence") == "confident" and not red_flag
+            confident = c.get("confidence") == "confident" and not red_flag and not stt_unsure
             out.append(
                 {
                     "code": value if coded else None,
@@ -2017,6 +2062,8 @@ class BoothService:
                     "related": [r for r in c.get("related") or [] if self.related_ok(loaded, r)],
                 }
             )
+        # List items: what the words name, each to confirm, correct or type (never stored here).
+        entries = None if intent else self.list_entries(language, item_id, spec, text, words)
         return {
             "item_id": item_id,
             "language": language,
@@ -2033,7 +2080,19 @@ class BoothService:
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
             # "Yani …, doğru mu?", never a free-text answer.
             "yes_no": yes_no_reply(text),
+            "entries": entries,
+            "lexicon_version": self.lexicons.version
+            if entries is not None and self.lexicons is not None
+            else None,
+            "stt_unsure": stt_unsure,
         }
+
+    def list_entries(
+        self, language: str, item_id: str, spec: dict[str, Any], text: str, words: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        if spec.get("kind") != "free_text":
+            return None
+        return list_capture.interpret_entries(self.lexicons, item_id, language, text, words)
 
     def answered_terms(self, loaded: Loaded, current: str) -> list[ItemTerms]:
         """Reader terms of the yes/no items answered so far, other than ``current``: what a reply may

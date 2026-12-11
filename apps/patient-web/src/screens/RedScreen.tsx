@@ -37,6 +37,7 @@ function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
     [s.handoffConflicts, handoff.conflicts.map((c) => `${c.label_tr ?? c.item_id}: ${c.text_tr}`)],
     [s.handoffTold, rest.map(line)],
     [s.handoffConcerns, handoff.concerns.map((c) => c.text_tr)],
+    [s.handoffLists, handoff.lists.flatMap((l) => l.entries.map((e) => `${l.label_tr ?? l.item_id}: ${e.line_tr} (${e.decision_tr})`))],
   ];
   return (
     <section className="pw-red__staff pw-red__handoff" aria-label={s.handoffTitle} lang="tr" dir="ltr">

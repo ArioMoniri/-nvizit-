@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRe
 import { Icon } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { useStt } from "@/hooks/useStt";
+import type { SttWord } from "@/lib/schemas";
 import { usePublishPresence, type PresenceStore } from "@/components/presence";
 import { mergeDictation, viaOf } from "./compose";
 import { Waveform } from "./Waveform";
@@ -13,6 +14,8 @@ export interface Outgoing {
   via: "typed" | "voice" | "mixed";
   sttRunId: string | null;
   audio: Promise<Blob | null>[];
+  /** Dictated words with their speech-to-text probability (when the relay sends one). */
+  words?: SttWord[];
 }
 
 /** What the conversation may do to the composer: focus the text box, or drop a recording in progress. */
@@ -197,7 +200,7 @@ export function Composer({
     if (live) ({ text: value, dictated: spoke } = stopRec());
     value = value.trim();
     if (!value) return;
-    onSend({ text: value, via: viaOf(typed, spoke), sttRunId: spoke ? stt.sttRunId.current : null, audio: segments.current.splice(0) });
+    onSend({ text: value, via: viaOf(typed, spoke), sttRunId: spoke ? stt.sttRunId.current : null, audio: segments.current.splice(0), words: spoke ? [...stt.words.current] : undefined });
     setText("");
     setTyped(false);
     setDictated(false);

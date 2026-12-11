@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     # flags and urgent mentions and before the rank planner, the live ranker and static order.
     decision_model: bool = False
     decision_dir: str = ""
+    # Draft medicine and condition lexicons (content/lexicon, not signed packs); empty means
+    # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
+    lexicon_dir: str = ""
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
     # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then runs the deterministic fallback.
     ai_max_wait_s: int = Field(default=900, ge=0, le=3600)

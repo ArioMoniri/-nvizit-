@@ -290,6 +290,21 @@ metrics:
     help: Confirmed answers corrected mid-interview.
     labels: []
     emitted_by: [api]
+  - name: onvizit_api_list_entries_total
+    type: counter
+    help: Entries of a medicine, allergy or condition list answer read by the draft lexicon, by status (ok, check, unknown) and reason (fuzzy, ambiguous, stt, class_only, no_name, not_in_lexicon, none). Counts only, never a name or a dose.
+    labels: [kind, status, reason]
+    emitted_by: [api]
+  - name: onvizit_api_list_entry_decisions_total
+    type: counter
+    help: List-answer entries as the patient confirmed them (confirmed, corrected, typed, dont_know). Counts only.
+    labels: [kind, outcome]
+    emitted_by: [api]
+  - name: onvizit_api_stt_unsure_total
+    type: counter
+    help: Number answers whose number was heard with low speech-to-text confidence and checked with the patient. Counts only.
+    labels: [kind]
+    emitted_by: [api]
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
     help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used). Counts only, never patient text.

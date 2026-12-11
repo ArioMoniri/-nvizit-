@@ -40,8 +40,72 @@ class Phrases(BaseModel):
     phrases: dict[str, str]
 
 
+class SttWord(Strict):
+    """A heard word and its speech-to-text probability (0..1; absent from older relays)."""
+
+    w: str = Field(max_length=64)
+    p: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
 class InterpretBody(Strict):
     text: str = Field(min_length=1, max_length=2000)
+    # The final transcript's words with their probability, when the reply was spoken: a list name
+    # or a number heard with low confidence is checked with the patient (never logged).
+    stt_words: list[SttWord] = Field(default_factory=list, max_length=400)
+
+
+EntryUnit = Literal["mg", "mcg", "g", "ml", "unit", "tablet", "capsule", "drop", "puff"]
+
+
+class EntryFrequency(BaseModel):
+    """How often, as the patient said it ("günde 2", "sabah akşam", "aç karnına")."""
+
+    times: int | None = Field(default=None, ge=0, le=100)
+    per: Literal["day", "week", "month"] | None = None
+    when: list[Literal["morning", "noon", "evening", "bedtime"]] = Field(default_factory=list, max_length=4)
+    food: Literal["fasting", "with_food", "before_meal", "after_meal"] | None = None
+    as_needed: bool = False
+    every_other_day: bool = False
+
+
+class ListEntry(BaseModel):
+    """One medicine, drug allergy or condition read from a list answer (``medicine_list``,
+    ``allergy_list``, ``chronic_illness_list``) against the draft lexicon. Never applied: the
+    patient confirms, corrects or types each one before ``POST /answers``."""
+
+    said: str  # the patient's words for it (name, dose and frequency)
+    heard: str = ""  # the words of the name itself ("metformil"): what a correction replaces
+    name: str | None  # the lexicon's name (brand or ingredient; condition), None when unknown
+    ingredient: str | None = None  # active ingredient (medicines)
+    code: str | None = None  # condition code (conditions)
+    dose: float | None = None  # as said, never judged
+    unit: EntryUnit | None = None
+    frequency: EntryFrequency | None = None
+    match: Literal["exact", "fuzzy", "unknown"]
+    score: float
+    # ok: matched; check: ask "Bunu doğru mu duydum?" (fuzzy, ambiguous or heard with low STT
+    # confidence); unknown: no name (a class word, "adını bilmiyorum", a name not in the lexicon).
+    status: Literal["ok", "check", "unknown"]
+    reason: Literal["fuzzy", "ambiguous", "stt", "class_only", "no_name", "not_in_lexicon"] | None = None
+    drug_class: str | None = None
+    suggestions: list[str] = Field(default_factory=list)  # lexicon spellings to tap
+
+
+class ConfirmedEntry(Strict):
+    """A list entry as the patient left it (``POST /answers`` ``entries``)."""
+
+    said: str | None = Field(default=None, max_length=200)
+    name: str | None = Field(default=None, max_length=120)
+    ingredient: str | None = Field(default=None, max_length=120)
+    code: str | None = Field(default=None, max_length=64)
+    dose: float | None = Field(default=None, ge=0, le=1_000_000)
+    unit: EntryUnit | None = None
+    frequency: EntryFrequency | None = None
+    match: Literal["exact", "fuzzy", "unknown"] = "unknown"
+    score: float = Field(default=0.0, ge=0.0, le=1.0)
+    # confirmed: as heard ("Evet"); corrected: a suggestion tapped or the heard name edited; typed:
+    # the patient typed a name the booth did not know; dont_know: "Bilmiyorum".
+    decision: Literal["confirmed", "corrected", "typed", "dont_know"]
 
 
 class RelatedValue(BaseModel):
@@ -93,6 +157,13 @@ class InterpretResult(BaseModel):
     # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
     # end-check edit); the reply then has no candidates for the current item. None otherwise.
     correction: InterpretCorrection | None = None
+    # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,
+    # with its status. None for other items, older servers, or without the lexicon.
+    entries: list[ListEntry] | None = None
+    lexicon_version: str | None = None
+    # A number item whose number was heard with low STT confidence: ask "Bunu doğru mu duydum?" and
+    # offer typing. Candidates are then all needs_check.
+    stt_unsure: bool = False
 
 
 class Progress(BaseModel):
@@ -230,6 +301,9 @@ class AnswerBody(Strict):
     # The patient's own words for this reply (typed or transcribed); other items it mentions are
     # filled as pending facts. A free-text answer is its own text.
     text: str | None = Field(default=None, min_length=1, max_length=2000)
+    # List items only: the entries as the patient confirmed, corrected or typed them (staff view; the
+    # value stays the confirmed text). Without them the server keeps its own reading, "unconfirmed".
+    entries: list[ConfirmedEntry] | None = Field(default=None, max_length=30)
 
 
 class CorrectAnswerBody(Strict):
@@ -252,6 +326,28 @@ class StaffEntry(BaseModel):
     label_tr: str | None = None
     value_tr: str | None = None
     status: str | None = None
+
+
+class StaffListEntry(BaseModel):
+    line_tr: str  # "Glifor (metformin) 1000 mg · günde 2 kez"
+    said: str | None = None
+    name: str | None = None
+    ingredient: str | None = None
+    code: str | None = None
+    dose: float | None = None
+    unit: str | None = None
+    frequency_tr: str | None = None
+    decision: str
+    decision_tr: str  # "hasta yazdı", "hasta düzeltti", "hasta onayladı", "doğrulanmadı"
+
+
+class StaffList(BaseModel):
+    """A list answer's structured entries (medicines, allergies, conditions) for staff."""
+
+    item_id: str
+    label_tr: str | None = None
+    lexicon_version: str | None = None
+    entries: list[StaffListEntry]
 
 
 class StaffTrigger(BaseModel):
@@ -292,6 +388,7 @@ class StaffHandoff(BaseModel):
     narrative_alert: list[StaffAlert]
     conflicts: list[StaffConflict]
     concerns: list[StaffConcern] = []
+    lists: list[StaffList] = []
 
 
 class StaffSummary(BaseModel):

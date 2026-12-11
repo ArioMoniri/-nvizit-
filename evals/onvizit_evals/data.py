@@ -200,6 +200,57 @@ def run_normalise(cases: list[NormaliseCase] | None = None) -> list[tuple[str, s
     return [(c.id, c.text, c.expected, normalise_tr(c.text)) for c in cases or load_normalise()]
 
 
+@dataclass(frozen=True)
+class MedicineCase:
+    """A list answer and the entries ``onvizit_protocols.medicines`` must read from it."""
+
+    id: str
+    list: str  # medicines | allergies | conditions
+    text: str
+    expected: tuple[dict[str, Any], ...]
+    stt_low: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+
+
+_MED_FIELDS = frozenset("ingredient code status match dose unit times per when food as_needed class".split())
+
+
+def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[MedicineCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        if r.get("list") not in ("medicines", "allergies", "conditions") or not isinstance(
+            r.get("text"), str
+        ):
+            raise FixtureError(f"{r.get('id')}: list and text are required")
+        expected = r.get("expected")
+        if not isinstance(expected, list) or any(
+            not isinstance(e, dict) or set(e) - _MED_FIELDS for e in expected
+        ):
+            raise FixtureError(f"{r.get('id')}: expected must be a list of entries with known fields")
+        cases.append(
+            MedicineCase(
+                r["id"],
+                r["list"],
+                r["text"],
+                tuple(expected),
+                tuple(r.get("stt_low") or ()),
+                tuple(r.get("tags") or ()),
+            )
+        )
+    return cases
+
+
+def run_medicines(cases: list[MedicineCase] | None = None) -> list[tuple[MedicineCase, list[dict[str, Any]]]]:
+    """Deterministic (no model): each case with the entries the reader produced."""
+    from onvizit_protocols.medicines import apply_stt, parse_list
+
+    out = []
+    for c in cases or load_medicines():
+        entries = apply_stt(parse_list(c.list, c.text), {w.lower() for w in c.stt_low})  # type: ignore[arg-type]
+        out.append((c, [e.as_dict() for e in entries]))
+    return out
+
+
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:
     """Deterministic train/validation split by hashed id."""
     train, val = set(), set()

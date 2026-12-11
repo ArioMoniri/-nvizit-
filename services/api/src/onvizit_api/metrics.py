@@ -30,6 +30,18 @@ ANSWER_CORRECTIONS = Counter("onvizit_api_answer_corrections", "Confirmed answer
 REPLY_FACTS_DROPPED = Counter(
     "onvizit_api_reply_facts_dropped", "Reply facts outside the answered question's scope", ["reason"]
 )
+# Medicine / allergy / condition capture: counts and reasons only, never a name or a dose.
+LIST_ENTRIES = Counter(
+    "onvizit_api_list_entries", "List-answer entries read by the lexicon", ["kind", "status", "reason"]
+)
+LIST_ENTRY_DECISIONS = Counter(
+    "onvizit_api_list_entry_decisions",
+    "List-answer entries as the patient confirmed them",
+    ["kind", "outcome"],
+)
+STT_UNSURE = Counter(
+    "onvizit_api_stt_unsure", "Answers whose number was heard with low STT confidence", ["kind"]
+)
 INFERENCE_CALLS = Counter("onvizit_api_inference_calls", "Inference lane calls", ["lane", "outcome"])
 INFERENCE_LATENCY = Histogram(
     "onvizit_api_inference_latency_seconds",

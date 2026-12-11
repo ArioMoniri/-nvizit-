@@ -79,6 +79,61 @@ export const InterpretCandidate = z
   })
   .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
 export type InterpretCandidate = z.infer<typeof InterpretCandidate>;
+/** A dose unit of a list entry (the booth names it in the session language). */
+export const EntryUnit = z.enum(["mg", "mcg", "g", "ml", "unit", "tablet", "capsule", "drop", "puff"]);
+export type EntryUnit = z.infer<typeof EntryUnit>;
+/** How often, as the patient said it ("günde 2", "sabah akşam", "aç karnına"). */
+export const EntryFrequency = z.object({
+  times: z.number().int().nullable().optional().default(null),
+  per: z.enum(["day", "week", "month"]).nullable().catch(null).optional().default(null),
+  when: z.array(z.enum(["morning", "noon", "evening", "bedtime"])).catch([]).optional().default([]),
+  food: z.enum(["fasting", "with_food", "before_meal", "after_meal"]).nullable().catch(null).optional().default(null),
+  as_needed: z.boolean().catch(false).optional().default(false),
+  every_other_day: z.boolean().catch(false).optional().default(false),
+});
+export type EntryFrequency = z.infer<typeof EntryFrequency>;
+/**
+ * One medicine, drug allergy or condition the api read from a list answer against its draft lexicon.
+ * ok: matched; check: "Bunu doğru mu duydum?"; unknown: no name (a class word, "adını bilmiyorum").
+ * Never stored as heard: the patient confirms, corrects or types each before the answer is sent.
+ */
+export const ListEntry = z.object({
+  said: z.string(),
+  /** The words of the name itself ("metformil", "tansiyon hapı"): what a correction replaces in the text. */
+  heard: z.string().catch("").optional().default(""),
+  name: z.string().nullable(),
+  ingredient: z.string().nullable().optional().default(null),
+  code: z.string().nullable().optional().default(null),
+  dose: z.number().nullable().optional().default(null),
+  unit: EntryUnit.nullable().catch(null).optional().default(null),
+  frequency: EntryFrequency.nullable().catch(null).optional().default(null),
+  match: z.enum(["exact", "fuzzy", "unknown"]).catch("unknown"),
+  score: z.number().catch(0),
+  status: z.enum(["ok", "check", "unknown"]).catch("check"),
+  reason: z.string().nullable().optional().default(null),
+  drug_class: z.string().nullable().optional().default(null),
+  suggestions: z.array(z.string()).catch([]).optional().default([]),
+});
+export type ListEntry = z.infer<typeof ListEntry>;
+/** A list entry as the patient left it, sent with `POST /answers`. */
+export interface ConfirmedEntry {
+  said: string | null;
+  name: string | null;
+  ingredient: string | null;
+  code: string | null;
+  dose: number | null;
+  unit: EntryUnit | null;
+  frequency: EntryFrequency | null;
+  match: ListEntry["match"];
+  score: number;
+  decision: "confirmed" | "corrected" | "typed" | "dont_know";
+}
+/** A heard word and its speech-to-text probability (0..1; absent from older relays). */
+export interface SttWord {
+  w: string;
+  p?: number;
+}
+
 export const Interpretation = z.object({
   item_id: z.string().optional(),
   language: z.string().optional(),
@@ -119,6 +174,23 @@ export const Interpretation = z.object({
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */
   confidence: z.string().optional(),
+  /** List items (medicine_list, allergy_list, chronic_illness_list): what the words name, each to check. */
+  entries: z
+    .array(z.unknown())
+    .nullable()
+    .catch(null)
+    .optional()
+    .transform((list) =>
+      list == null
+        ? null
+        : list.flatMap((e) => {
+            const r = ListEntry.safeParse(e);
+            return r.success ? [r.data] : [];
+          }),
+    ),
+  lexicon_version: z.string().nullable().catch(null).optional(),
+  /** A number heard with low speech-to-text confidence: ask "Bunu doğru mu duydum?" and offer typing. */
+  stt_unsure: z.boolean().catch(false).optional(),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
 
@@ -213,6 +285,18 @@ export const StaffHandoff = z.object({
     .default([]),
   /** Fears the patient stated in the story ("bu tümör mü?"), staff only (sim review r3 m4). */
   concerns: z.array(z.object({ label_tr: z.string().optional(), text_tr: z.string() })).default([]),
+  /** Structured medicine / allergy / condition lists ("Glifor (metformin) 1000 mg · günde 2 kez", "hasta yazdı"). */
+  lists: z
+    .array(
+      z.object({
+        item_id: z.string(),
+        label_tr: z.string().nullable().optional().default(null),
+        entries: z.array(z.object({ line_tr: z.string(), decision_tr: z.string() })).default([]),
+      }),
+    )
+    .catch([])
+    .optional()
+    .default([]),
 });
 export type StaffHandoff = z.infer<typeof StaffHandoff>;
 
@@ -369,8 +453,9 @@ export type DoneInfo = z.infer<typeof DoneInfo>;
 export const SttMessage = z.object({
   type: z.enum(["partial", "final"]),
   text: z.string(),
+  /** `p`: the word's probability (0..1), from relays that have it; a low one asks the patient to check. */
   words: z
-    .array(z.object({ w: z.string(), start_ms: z.number(), end_ms: z.number() }))
+    .array(z.object({ w: z.string(), start_ms: z.number().nullable(), end_ms: z.number().nullable(), p: z.number().min(0).max(1).optional() }))
     .default([]),
   stt_run_id: z.string(),
 });

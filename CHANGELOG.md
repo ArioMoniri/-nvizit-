@@ -4,6 +4,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
+  brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist
+  review. `onvizit_protocols.medicines` reads a list answer deterministically (no model): names exact or
+  misheard (Turkish folding, a phonetic key and edit distance by name length), "tansiyon hapı" with no
+  name, "adını bilmiyorum", doses and units, and frequencies ("günde 2", "sabah akşam", "aç karnına",
+  "gerektiğinde"). `POST …/interpret` returns `entries` (`ok|check|unknown`) and `lexicon_version`; the booth
+  shows them as glass chips: "Bunu doğru mu duydum?" (Evet / Düzelt, with the lexicon's spellings), "Adını
+  yazabilir misiniz? Kutunun üstünde yazar." with "Bilmiyorum"; in voice mode the first unsure name opens for
+  typing with a fixed spoken prompt. `POST /answers` takes the patient's `entries` (names in the vault, match
+  results and the lexicon version in `answer_recorded`, P15); the staff summary and the RED handoff show the
+  list with "hasta onayladı / düzeltti / yazdı / adını bilmiyor / doğrulanmadı" (`handoff.lists`). Same flow
+  for `allergy_list` and `chronic_illness_list` (conditions in Turkish sessions). Never a dose judged or
+  suggested; entries never reach triage (P2).
+- Speech confidence: the STT relay passes each word's probability (`p`, from the ElevenLabs `logprob`); the
+  booth sends the dictated words as `stt_words`. An exact medicine name heard below 0.6 becomes a check, and a
+  number, scale or duration heard below 0.6 is read back ("Bunu doğru mu duydum: 47?") or typed
+  (`stt_unsure`).
+- Metrics `onvizit_api_list_entries_total{kind,status,reason}`,
+  `onvizit_api_list_entry_decisions_total{kind,outcome}`, `onvizit_api_stt_unsure_total{kind}` (counts only).
+- Eval set `evals/datasets/medicines_tr.yaml` (52 cases, the live quote included), scored by
+  `score_medicines` (entry, name, dose, frequency accuracy; wrong names marked `ok`).
+
 ### Fixed
 - Answer-turn integrity (live simulation round 3, 2026-12-11, M1). A fact taken from the reply to one
   question now fills only an item related to the one asked (the same pack module) or one the reply names by

@@ -216,3 +216,68 @@ def score_normalise(results: list[tuple[str, str, str, str]]) -> dict[str, Any]:
         "kept": round(kept / keep_cases, 4) if keep_cases else 1.0,
         "wrong": wrong,
     }
+
+
+_FREQ_FIELDS = ("times", "per", "when", "food", "as_needed")
+
+
+def _entry_fields(want: dict[str, Any], got: dict[str, Any]) -> list[str]:
+    """The expected fields ``got`` does not have."""
+    bad = []
+    freq = got.get("frequency") or {}
+    for k, v in want.items():
+        have = freq.get(k) if k in _FREQ_FIELDS else got.get("drug_class" if k == "class" else k)
+        if k == "when":
+            have = list(have or [])
+        if have != v:
+            bad.append(k)
+    return bad
+
+
+def score_medicines(results: list[tuple[Any, list[dict[str, Any]]]]) -> dict[str, Any]:
+    """Medicine and condition lists, results: (case, produced entries).
+
+    ``entry_accuracy``: expected entries read with every given field right (matched in order);
+    ``name_accuracy``: expected entries whose ingredient/code (or nameless status) is right;
+    ``dose_accuracy`` / ``frequency_accuracy``: over the entries that give a dose / a frequency field;
+    ``extra``: produced entries no expected entry accounts for; ``wrong_ok``: produced entries with
+    status ``ok`` and the wrong ingredient or code (the safety gate: must be 0); ``wrong``: case ids."""
+    total = right = names = doses = dose_right = freqs = freq_right = extra = wrong_ok = 0
+    wrong: list[str] = []
+    for case, got in results:
+        ok_case = len(got) == len(case.expected)
+        extra += max(0, len(got) - len(case.expected))
+        for n, want in enumerate(case.expected):
+            total += 1
+            have = got[n] if n < len(got) else None
+            if have is None:
+                ok_case = False
+                continue
+            bad = _entry_fields(want, have)
+            right += not bad
+            ok_case = ok_case and not bad
+            key = "ingredient" if "ingredient" in want else "code" if "code" in want else None
+            names += (key is None and have.get("name") is None) or (
+                key is not None and have.get(key) == want[key]
+            )
+            if key is not None and have.get(key) != want[key] and have.get("status") == "ok":
+                wrong_ok += 1
+            if "dose" in want or "unit" in want:
+                doses += 1
+                dose_right += not ({"dose", "unit"} & set(bad))
+            if set(_FREQ_FIELDS) & set(want):
+                freqs += 1
+                freq_right += not (set(_FREQ_FIELDS) & set(bad))
+        if not ok_case:
+            wrong.append(case.id)
+    return {
+        "n": len(results),
+        "entries": total,
+        "entry_accuracy": round(right / total, 4) if total else 1.0,
+        "name_accuracy": round(names / total, 4) if total else 1.0,
+        "dose_accuracy": round(dose_right / doses, 4) if doses else 1.0,
+        "frequency_accuracy": round(freq_right / freqs, 4) if freqs else 1.0,
+        "extra": extra,
+        "wrong_ok": wrong_ok,
+        "wrong": wrong,
+    }

@@ -17,8 +17,10 @@ import {
   StartSessionResponse,
   TtsResponse,
   type Attestation,
+  type ConfirmedEntry,
   type ConsentScope,
   type Mode,
+  type SttWord,
 } from "./schemas";
 
 /**
@@ -140,7 +142,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     /** `text`: the patient's own words for this reply (typed or the STT transcript), so it can fill other items. */
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null }) =>
+    /** `entries` (list items): the medicines/allergies/conditions as the patient confirmed, corrected or typed them. */
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null; entries?: ConfirmedEntry[] }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
@@ -148,8 +151,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** "Görevli çağır": alerts staff (202), or `429 rate_limited` when they were called in the last minute. */
     staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
-    interpret: (id: string, item_id: string, text: string) =>
-      request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post({ text })),
+    interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[]) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post(sttWords?.length ? { text, stt_words: sttWords.slice(-400) } : { text })),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),

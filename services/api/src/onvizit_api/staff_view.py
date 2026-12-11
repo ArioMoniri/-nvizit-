@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from onvizit_protocols.decision_model import match_alerts
 from onvizit_protocols.narrative_fill import concerns_from_narrative
 
+from onvizit_api import list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
 from onvizit_api.vault import parse_text_ref
 
@@ -23,7 +24,14 @@ if TYPE_CHECKING:
 
     from onvizit_api.booth_service import BoothService, Loaded
 
-__all__ = ["CONCERN_LABEL_TR", "CONFLICT_TEXT_TR", "NOTE_LABEL_TR", "handoff", "staff_summary"]
+__all__ = [
+    "CONCERN_LABEL_TR",
+    "CONFLICT_TEXT_TR",
+    "NOTE_LABEL_TR",
+    "handoff",
+    "list_entries",
+    "staff_summary",
+]
 
 #: Static staff label (not patient-facing; clinical review): a red flag told in the story (a
 #: decision-table alert in the words, or a "yes" extracted from the story) and then answered "Hayır".
@@ -72,6 +80,51 @@ def _entry(item: Mapping[str, Any]) -> dict[str, Any]:
         "value_tr": item.get("value_tr"),
         "status": item.get("status"),
     }
+
+
+#: Answer-changing events: the latest one decides whether a list answer's entries still hold.
+_ANSWER_EVENTS = frozenset({"answer_recorded", "summary_edited", "fact_decided"})
+_LISTS = ("medicine_list", "allergy_list", "chronic_illness_list")
+
+
+async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """The structured entries of each list answer (medicines, allergies, conditions) as recorded
+    with it, for staff: name, ingredient, dose, frequency and how the patient left it ("hasta
+    yazdı", "hasta düzeltti"). Read back from the event and the vault, never re-matched (P15). An
+    answer changed later without entries (a summary edit) has none."""
+    latest: dict[str, Any] = {}
+    facts = {
+        str(f.get("fact_id")): str(f.get("item_id"))
+        for e in loaded.events
+        if e.type == "facts_extracted"
+        for f in e.payload.get("facts") or []
+        if isinstance(f, Mapping)
+    }
+    for e in loaded.events:
+        if e.type not in _ANSWER_EVENTS:
+            continue
+        item = e.payload.get("item_id") or facts.get(str(e.payload.get("fact_id")))
+        if item in _LISTS:
+            latest[str(item)] = e
+    out = []
+    for item in _LISTS:
+        e = latest.get(item)
+        if e is None or e.type != "answer_recorded" or not e.payload.get("entries_ref"):
+            continue
+        ref = parse_text_ref(str(e.payload["entries_ref"]))
+        stored = await svc.s.vault.get(db, ref) if ref is not None else None
+        entries = stored.get("entries") if isinstance(stored, Mapping) else None
+        if not entries:
+            continue
+        out.append(
+            {
+                "item_id": item,
+                "label_tr": None,
+                "lexicon_version": e.payload.get("lexicon_version"),
+                "entries": list_capture.staff_lines(entries),
+            }
+        )
+    return out
 
 
 async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str]]:
@@ -184,4 +237,5 @@ async def handoff(
         "narrative_alert": [{"item_id": i, "label_tr": label(i)} for i in dict.fromkeys(closing)],
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
+        "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
     }
