@@ -17,6 +17,7 @@ __all__ = [
     "CUE_STEMS",
     "GENERIC_LABEL_WORDS",
     "ITEM_SYNONYMS",
+    "LABEL_TIME_WORDS",
     "RED_FLAG_CUES",
     "term_lists",
     "term_score",
@@ -34,6 +35,10 @@ GENERIC_LABEL_WORDS = frozenset(
         "pain sudden change difficulty history known problem severe new"
     ).split()
 )
+
+# Time words a label may carry ("Şu anda ağrı", pack revision 7, A7): they say when, never what, so
+# they are left out of the label's terms (folded forms; every language).
+LABEL_TIME_WORDS = frozenset("anda simdi right now сеичас الان".split())
 
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
@@ -185,7 +190,7 @@ def term_lists(item_id: str, labels: Sequence[str]) -> list[tuple[list[str], int
     """(tokens, weight, prefix) per way of naming the item. ``prefix``: stems matched as word starts."""
     out: list[tuple[list[str], int, bool]] = []
     for label in labels:
-        toks = [t for t in _content(label) if len(t) >= 3]
+        toks = [t for t in _content(label) if len(t) >= 3 and t not in LABEL_TIME_WORDS]
         if toks:
             out.append((toks, 10 + len(toks), False))
         if len(toks) > 2:  # a phrase inside a long label: "baş ağrısı" of "Ani … baş ağrısı"

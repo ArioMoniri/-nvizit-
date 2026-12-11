@@ -525,7 +525,8 @@ def test_now_binding_without_temporal_words_keeps_the_highest_first():
 
 
 def test_the_now_question_is_read_from_the_signed_text():
-    assert SEVERITY.question.startswith("Şu anda")
+    # Pack revision 7 (A1b): "Şikâyetiniz şu anda ne kadar şiddetli? …" still asks about now.
+    assert "şu anda" in SEVERITY.question
     custom = ItemTerms("discomfort", "scale", question="Şu an ne kadar rahatsız?", min=0, max=10)
     assert read(custom, "şu an 1, merdivende 8") == [(1, N), (8, N)]
     other = ItemTerms("discomfort", "scale", question="Kaç puan verirsiniz?", min=0, max=10)
@@ -584,8 +585,8 @@ def test_daily_limits_by_head_noun():
     limits = term("ortopedi", "daily_limits")
     assert read(limits, "yuk kaldirmak") == [("lifting", N)]
     assert read(limits, "merdivende zorlaniyorum") == [("stairs", N)]
-    # "Oturmak / araç kullanmak" is no option yet (pack change, needs sign-off): nothing is invented
-    assert read(limits, "oturmak. direksiyon basinda") == []
+    # "Oturmak ya da araç kullanmak" (pack revision 7, A6e): read, and checked with the patient
+    assert read(limits, "oturmak. direksiyon basinda") == [("sitting_driving", N)]
 
 
 # --------------------------------------------------------------------------- live simulation r2, 2026-12-11

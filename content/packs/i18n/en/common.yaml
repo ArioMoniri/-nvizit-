@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (en) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 4d36d6b124a6635ec35b68e4b47946b9d7467d0f7ada42258c538ac9751f3268
+source_sha256: 0ec651f05441babbe6dae208ccc96215e77daa8dc1bbdf814e29143b2140c164
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -37,7 +37,7 @@ items:
       months: A few months ago or earlier
   severity:
     label: How strong it is
-    text: How strong is it right now? Zero means not at all, ten means unbearable.
+    text: How strong is your problem right now? Zero means not at all, ten means unbearable.
   age_years:
     label: Age
     text: How old are you?
@@ -71,6 +71,7 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
+    why: We ask everyone this question, so that we do not miss anything urgent.
     clarify: Is any part of your body bleeding right now and not stopping?
   onset_unit:
     label: Unit of time since it started
@@ -84,7 +85,7 @@ items:
     label: How long ago it started
     text: About how long ago did it start? Just the number is enough.
   pain_present:
-    label: Pain
+    label: Pain right now
     text: Do you have pain anywhere in your body right now?
   pain_score:
     label: Pain score

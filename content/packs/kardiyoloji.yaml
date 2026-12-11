@@ -28,7 +28,7 @@ items:
     tier: T0
     section: complaint
     label_tr: "Göğüs ağrısı"
-    text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma gibi bir his var mı?"
+    text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
   - id: cp_rest_20min
     kind: yes_no
     tier: T0

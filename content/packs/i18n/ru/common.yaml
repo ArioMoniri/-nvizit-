@@ -1,11 +1,11 @@
-# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 4d36d6b124a6635ec35b68e4b47946b9d7467d0f7ada42258c538ac9751f3268
+source_sha256: 0ec651f05441babbe6dae208ccc96215e77daa8dc1bbdf814e29143b2140c164
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -37,7 +37,7 @@ items:
       months: Несколько месяцев назад или раньше
   severity:
     label: Насколько сильно
-    text: Насколько сильно это сейчас? Ноль значит совсем нет, десять значит невыносимо.
+    text: Насколько сильно Вас беспокоит жалоба сейчас? Ноль значит совсем нет, десять значит невыносимо.
   age_years:
     label: Возраст
     text: Сколько Вам лет?
@@ -71,6 +71,7 @@ items:
   severe_bleeding:
     label: Кровотечение, которое не останавливается
     text: Есть ли у Вас сейчас где-нибудь на теле кровотечение, которое не останавливается?
+    why: Мы задаём этот вопрос всем, чтобы не пропустить ничего срочного.
     clarify: Есть ли сейчас место на теле, которое кровоточит и не перестаёт?
   onset_unit:
     label: Единица времени с начала
@@ -84,7 +85,7 @@ items:
     label: Как давно началось
     text: Примерно как давно это началось? Достаточно назвать только число.
   pain_present:
-    label: Боль
+    label: Боль сейчас
     text: Есть ли у Вас сейчас боль в каком-либо месте тела?
   pain_score:
     label: Оценка боли

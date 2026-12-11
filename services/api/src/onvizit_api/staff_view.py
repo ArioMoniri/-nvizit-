@@ -36,15 +36,18 @@ __all__ = [
     "staff_summary",
 ]
 
-#: Static staff label (not patient-facing; clinical review): a red flag told in the story (a
-#: decision-table alert in the words, or a "yes" extracted from the story) and then answered "Hayır".
+#: Static staff label (not patient-facing; signed, pack SIGNOFF.md revision 7, D10): a red flag told
+#: in the story (a decision-table alert in the words, or a "yes" extracted from the story) and then
+#: answered "Hayır".
 CONFLICT_TEXT_TR = 'Hikâyede anlattı, soruya "Hayır" dedi: kontrol edin'
 
-#: Static staff label (not patient-facing; sim review r3 m4): a fear the patient stated in the story
-#: ("bu tümör mü?", "korkuyorum"), kept out of the complaint and shown to staff only.
+#: Static staff label (not patient-facing; sim review r3 m4; signed, SIGNOFF.md revision 7, D12): a
+#: fear the patient stated in the story ("bu tümör mü?", "korkuyorum"), kept out of the complaint and
+#: shown to staff only.
 CONCERN_LABEL_TR = "Hastanın endişesi"
-#: Static staff label (sim review r3 M3): the patient's own words kept with an end-check edit whose
-#: code could not hold them ("evet kirk senedur iciyrum" → "Evet, içiyorum").
+#: Static staff label (sim review r3 M3; signed, SIGNOFF.md revision 7, D13): the patient's own words
+#: kept with an end-check edit whose code could not hold them ("evet kirk senedur iciyrum" → "Evet,
+#: içiyorum").
 NOTE_LABEL_TR = "Hastanın sözleri"
 
 _COMPLAINT = "chief_complaint"

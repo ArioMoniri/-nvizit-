@@ -41,12 +41,22 @@ class Span(BaseModel):
     end: StrictInt
 
 
+class RelatedValue(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    item_id: StrictStr
+    value: Any
+
+
 class Fact(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     fact_id: StrictStr
     item_id: StrictStr
     value: Any
     spans: list[Span] = Field(default_factory=list)
+    #: Values of the item's derived items that the same story clause states ("2 aydır" on ``onset``
+    #: → ``onset_unit`` ay, ``onset_amount`` 2; pack revision 7, A4a). Recorded with the fact's
+    #: evidence only when the patient confirms the fact. Older logs have none.
+    related: list[RelatedValue] = Field(default_factory=list)
 
 
 class SessionStarted(_Base):
@@ -92,7 +102,7 @@ class NarrativeFinished(_Base):
 class FactsExtracted(_Base):
     """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
     question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
-    through a draft decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
+    through a signed decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
     that answer). Either way they stay pending until the patient confirms them."""
 
     type: Literal["facts_extracted"]
@@ -101,12 +111,6 @@ class FactsExtracted(_Base):
     origin: Literal["narrative", "reply", "implied"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
-
-
-class RelatedValue(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-    item_id: StrictStr
-    value: Any
 
 
 class FactDecided(_Base):
@@ -143,7 +147,7 @@ class AnswerRecorded(_Base):
 
 
 class ItemCovered(_Base):
-    """An item the patient already answered in other words (a draft decision-table ``covers`` rule:
+    """An item the patient already answered in other words (a signed decision-table ``covers`` rule:
     ``pain_score`` once the complaint's ``severity`` is known): not asked, not shown as "not asked".
     Never a red flag nor an item a triage rule reads; every ``by`` item must be answered or told.
     ``rule``: the table and rule that decided it (audit only)."""

@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ar) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 4d36d6b124a6635ec35b68e4b47946b9d7467d0f7ada42258c538ac9751f3268
+source_sha256: 0ec651f05441babbe6dae208ccc96215e77daa8dc1bbdf814e29143b2140c164
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -37,7 +37,7 @@ items:
       months: قبل بضعة أشهر أو قبل ذلك
   severity:
     label: شدة الشكوى
-    text: ما مدى شدتها الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
+    text: ما مدى شدة شكواكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
   age_years:
     label: العمر
     text: كم عمركم؟
@@ -71,6 +71,7 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
+    why: نطرح هذا السؤال على الجميع، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
   onset_unit:
     label: وحدة الزمن منذ البدء
@@ -84,7 +85,7 @@ items:
     label: منذ متى بدأت
     text: قبل كم تقريبًا بدأت؟ يكفي أن تذكروا الرقم فقط.
   pain_present:
-    label: الألم
+    label: ألم الآن
     text: هل تشعرون الآن بألم في أي مكان من جسمكم؟
   pain_score:
     label: درجة الألم

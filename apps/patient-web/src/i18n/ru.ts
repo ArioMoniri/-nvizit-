@@ -1,5 +1,5 @@
 /**
- * Russian patient dictionary. AI DRAFT TRANSLATION of tr.ts: not yet reviewed by a qualified translator.
+ * Russian patient dictionary. Translation of tr.ts. Signed (revision 7, 2026-12-11): Vivax Teknoloji on the clinical owner's instruction.
  * Plain B1 Russian, formal "Вы". No diagnosis or treatment language. Consent texts must keep the exact meaning of tr.ts.
  */
 import type { Dict } from "./tr";
@@ -146,6 +146,7 @@ export const ru: Dict = {
       almost: "Почти всё, ещё несколько вопросов.",
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   collected: {
     title: "Собранная информация",
     progress: (done: number, total: number) => `${done}/${total} готово`,
@@ -438,6 +439,7 @@ export const ru: Dict = {
       },
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   meds: {
     checkIntro: "Вот что я записал. Пожалуйста, проверьте.",
     voicePrompt: "Некоторые названия я расслышал не полностью. Можете их написать?",

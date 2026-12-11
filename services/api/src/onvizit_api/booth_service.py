@@ -201,7 +201,7 @@ class BoothService:
     def __init__(self, services: Services) -> None:
         self.s = services
         settings = services.settings
-        # Draft medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
+        # Signed medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
         self.lexicons = list_capture.lexicons_for(
             getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
         )
@@ -765,13 +765,15 @@ class BoothService:
         return collected
 
     def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
-        """Patient texts (``text_tr``, ``help_tr``, options, unit) are in the session language."""
+        """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
         return {
             "item_id": q.get("item_id"),
             "language": q.get("language") or language,
             "kind": q.get("kind"),
             "text_tr": q.get("text_tr"),
             "help_tr": q.get("help_tr"),
+            # Why the item is asked (signed pack text, pack revision 7, C1); null: the booth's line.
+            "why_tr": q.get("why_tr"),
             "options": q.get("options") or [],
             "unit": q.get("unit"),
             "allow_skip": bool(q.get("allow_skip", False)),
@@ -836,6 +838,13 @@ class BoothService:
             "conflict": bool(fact.get("conflict", False)),
             # "narrative", "reply" (a question-phase reply) or "implied" (stated by a history answer).
             "origin": fact.get("origin") or "narrative",
+            # Derived values the same story clause stated ("2 aydır" → onset unit and amount), recorded
+            # with the fact only when the patient confirms it (pack revision 7, A4a).
+            "related": [
+                {"item_id": r.get("item_id"), "value": r.get("value")}
+                for r in fact.get("related") or []
+                if isinstance(r, dict)
+            ],
         }
 
     # ------------------------------------------------------------------ endpoints
@@ -1214,9 +1223,10 @@ class BoothService:
         ref: str,
     ) -> list[dict[str, Any]]:
         """When the story says one unambiguous start ("birkaç aydır", "iki gündür") and no extracted
-        fact covers the onset, fill its bucket (never the derived unit and amount, see below) from
-        the patient's words: pending facts for the batched check (P2), so the booth does not ask
-        again what the patient already said. No model run."""
+        fact covers the onset, fill its bucket from the patient's words: pending facts for the
+        batched check (P2), so the booth does not ask again what the patient already said. The
+        derived unit and amount the same clause states ride on the onset fact as ``related`` and are
+        recorded only when the patient confirms it (pack revision 7, A4a). No model run."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
             return []
         earlier = (
@@ -1227,12 +1237,18 @@ class BoothService:
         )
         if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
             return []
-        # Items derived from an answer (pack revision 6: onset unit and amount, ``derived_from:
-        # onset``) are filled only from that answer's own words, never as a story fact.
-        known = self.pack_items(department_code(loaded.state) or "", derived=False)
+        # Items derived from an answer (onset unit and amount, ``derived_from: onset``) are never
+        # story facts of their own: they ride on the onset fact (README "Derived items").
+        dept = department_code(loaded.state) or ""
+        known = self.pack_items(dept, derived=False)
+        derived = self.pack_items(dept) - known
         taken = {f.get("item_id") for f in facts}
-        return [
-            {
+        found = onset_facts_from_narrative(text)
+        out: list[dict[str, Any]] = []
+        for item_id, value, start, end in found:
+            if item_id not in known or item_id in taken:
+                continue
+            fact: dict[str, Any] = {
                 "fact_id": str(uuid7()),
                 "item_id": item_id,
                 "value": value,
@@ -1241,9 +1257,15 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in onset_facts_from_narrative(text)
-            if item_id in known and item_id not in taken
-        ]
+            related = [
+                {"item_id": i, "value": v}
+                for i, v, _s, _e in found
+                if i in derived and self.related_ok(loaded, {"item_id": i, "value": v})
+            ]
+            if item_id == ONSET_ITEM and related:
+                fact["related"] = related
+            out.append(fact)
+        return out
 
     def _child_sex_fill(
         self,
@@ -2020,7 +2042,7 @@ class BoothService:
         confirmed value comes back through ``POST /answers`` and only that reaches triage.
 
         A list item (medicines, allergies, conditions) also gets its ``entries`` read against the
-        draft lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
+        signed lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
         confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)

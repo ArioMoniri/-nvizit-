@@ -1,6 +1,6 @@
 # AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
 # Medicine, drug-allergy and chronic-condition list answers as patients say or type them at the booth,
-# with what `onvizit_protocols.medicines` (parse_medicines / parse_conditions over the draft lexicons of
+# with what `onvizit_protocols.medicines` (parse_medicines / parse_conditions over the signed lexicons of
 # content/lexicon) must read: one expected entry per medicine or condition, in the order said.
 # Fields checked only when given: ingredient (medicines) or code (conditions), status (ok | check |
 # unknown), match, dose, unit, times, per, when, food, as_needed, class (the class hint of a nameless

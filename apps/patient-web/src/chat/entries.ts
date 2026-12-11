@@ -4,7 +4,7 @@ import type { ConfirmedEntry, EntryFrequency, ListEntry } from "@/lib/schemas";
 
 /**
  * Medicine, allergy and condition lists (medicine capture). The api reads the patient's list answer into
- * entries against its draft lexicon; the booth shows each as a chip and never stores an entry silently: a
+ * entries against its signed lexicon; the booth shows each as a chip and never stores an entry silently: a
  * matched (`ok`) or unsure (`check`) name is confirmed or corrected, a nameless one (`unknown`) is typed or
  * skipped with "Bilmiyorum". The answer's value stays the patient's text (with their corrections); the entries ride
  * along for staff. Every word shown here is fixed catalogue copy or the patient's own / the lexicon's name.

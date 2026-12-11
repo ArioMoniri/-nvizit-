@@ -1,11 +1,11 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ar) of ortopedi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: 79220791639889aaf03ce12f50df48750d4cda39ecc5280322a259c6457d94e3
+source_sha256: 038eea5b760af5ac1809af6d0988bdec2682dbf04500d73c384319047c4cc3df
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 department_name: جراحة العظام والكسور
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -62,6 +62,8 @@ items:
       stairs: صعود الدرج
       dressing: ارتداء الملابس
       lifting: رفع الأشياء
+      sitting_driving: الجلوس أو قيادة السيارة
+      other: غير ذلك
       none: لا شيء مما سبق
 red_scripts:
   s_red_ortho: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

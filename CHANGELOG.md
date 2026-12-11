@@ -4,6 +4,56 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Pack revision 7: round-3 clinical sign-off** (content/packs/SIGNOFF.md; signed by `Vivax Teknoloji` on
+  2026-12-11 on the clinical owner's instruction, with clinician review). The rows of
+  `docs/review/clinical-signoff-r3-2026-12-11.md` that make a single proposal are built as proposed, with
+  the proposal's en/ar/ru texts; all 26 pack hashes re-signed, `PackRegistry.unsigned_values()` empty.
+  - Wording: `severity` names its subject ("Şikâyetiniz şu anda ne kadar şiddetli? …", A1b);
+    `chest_pain_present` reads "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
+    (A5a: pain that comes and goes now answers "yes" and opens the chest-pain red flags); the
+    `pain_present` label is "Şu anda ağrı" (A7); `child_seizure` asks "Bu hastalık sırasında …" (A8: a
+    seizure earlier in the same illness now fires RED); the child's `onset` asks "Çocuğunuzun bu şikâyeti ne
+    zamandır var?" with the adult help text and derives `onset_unit`/`onset_amount` (A4b); ortopedi
+    `daily_limits` gains "Oturmak ya da araç kullanmak" and "Diğer" (A6e, A6f).
+  - `why_tr` (new optional pack item field, `why` in the translations, its own clip): the universal
+    bleeding red flag and the four child red flags say why they are asked when the patient asks "neden
+    soruyorsunuz?" (C1a–C1f). `Question.why_tr` in the API; patient-web already read it.
+  - Onset precision from the story (A4a, the amended "Derived items" rule of content/packs/README.md): the
+    pending onset fact filled from "2 aydır" carries `related` (unit and amount), the end check shows
+    "Birkaç ay önce ya da daha da önce (2 ay önce)", and the unit and amount are recorded with the onset's
+    evidence only when the patient confirms it (never on reject, edit or a different start in another
+    turn). `facts[].related` in the API. Old logs replay unchanged (P15).
+  - Recorded with the revision: the staff labels D1–D14 as they stand and the decision tables' `dedupe`
+    rules E1–E7 (the whole tables are signed too: see *Signed* below). E8 was not adopted: the clinical
+    owner decided to keep #58, so the general long-term illness question is always asked.
+  - Left open (each needs an owner choice the proposal does not make, or a value it does not give): A1a,
+    A2, A3 (so P6 is unchanged), A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2. TTS clips for the five
+    changed Turkish question and option texts rendered (310 characters, owner-approved spend) and recorded
+    in `content/clips/manifest.json`; the old clips stay in the store (no prune) for the deployed release.
+### Signed: lexicons, decision tables and UI phrases (revision 7)
+- Recorded by `Vivax Teknoloji` on 2026-12-11 on the clinical owner's instruction, in a separate section at
+  the end of `content/packs/SIGNOFF.md` ("Lexicons, decision tables and UI phrases — revision 7"). No pack, rule,
+  number, match or question order changed.
+- Lexicons (pharmacist): `content/lexicon/medicines_tr.yaml` and `conditions_tr.yaml` are `status: signed`,
+  version `1.0.0` (was `0.1.0-draft`), with a `signoff: {role: "pharmacist", recorded_by, on_instruction_of,
+  at, revision}` record. `lexicon_version` now reads `medicines_tr@1.0.0+conditions_tr@1.0.0`. The loader
+  accepts `draft` or `signed` (no longer `reviewed`) and requires a `signoff` record exactly when signed.
+  Matching is unchanged (test: a draft and a signed copy read the same entries).
+- Decision tables (clinician): all 26 `content/decision/*.yaml` are `status: signed` (was `"draft — pending
+  clinical review"`), with a `signoff` record, `dedupe` rules included; versions unchanged. `parse_table`
+  requires `status: signed` and a `signoff` with `role`, `recorded_by` and `at`. `ONVIZIT_DECISION_MODEL` and
+  every other behaviour are unchanged; table refs (`<dept>@<version>:<sha12>`) get a new hash because the
+  status is part of the hashed table.
+- Patient-web catalogue strings (with their en/ar/ru translations): the `collected` group (#59), the `meds`
+  group (#61) and the staff label `staff.handoffLists`, listed key by key in the SIGNOFF.md section and checked
+  by `apps/patient-web/tests/unit/signoff.test.ts`.
+- Docs and comments that called the lexicons or tables drafts now say signed (`content/lexicon/README.md`,
+  `content/decision/README.md`, `docs/contracts/api.md`, `docs/contracts/safety-properties.md`).
+
+- Also signed in revision 7 on the clinical owner's confirmation: the en/ar/ru patient-web catalogues (headers no
+  longer say "AI draft translation") and the Turkish staff RED handoff strings (no longer "pending clinical review").
+
 ### Added
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
   brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist

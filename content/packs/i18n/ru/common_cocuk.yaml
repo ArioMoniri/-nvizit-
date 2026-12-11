@@ -1,11 +1,11 @@
-# Translation (ru) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ru) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: 671a76b0d48ca58624db9e8b66406f71a754d31f801c824fe4873e99cbd95d67
+source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: Жалоба ребёнка
   warning_signs: Важные признаки
@@ -24,12 +24,24 @@ items:
     help: Начните с того, что больше всего беспокоит ребёнка. Не торопитесь.
   onset:
     label: Когда началось
-    text: А когда это началось у ребёнка?
+    text: Как давно ребёнка беспокоит эта жалоба?
+    help: Например, со вчерашнего дня, три дня или две недели.
     options:
       today: Сегодня
       few_days: Несколько дней назад
       weeks: Несколько недель назад
       months: Несколько месяцев назад или раньше
+  onset_unit:
+    label: Единица времени с начала
+    text: 'А как удобнее посчитать: в днях, неделях, месяцах или годах?'
+    options:
+      gun: Дни
+      hafta: Недели
+      ay: Месяцы
+      yil: Годы
+  onset_amount:
+    label: Как давно началось
+    text: Примерно как давно это началось? Достаточно назвать только число.
   severity:
     label: Насколько сильно
     text: Как Вы считаете, насколько это сейчас сильно у ребёнка? Ноль значит совсем нет, десять значит невыносимо.
@@ -70,18 +82,23 @@ items:
   severe_bleeding:
     label: Кровотечение, которое не останавливается
     text: Есть ли сейчас у ребёнка где-нибудь на теле кровотечение, которое не останавливается?
+    why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
     clarify: Есть ли сейчас у ребёнка место на теле, которое кровоточит и не перестаёт?
   child_lethargy:
     label: Очень сонный, трудно разбудить
     text: Ребёнок намного более сонный и вялый, чем обычно, или его трудно разбудить?
+    why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
   child_breathing_difficulty:
     label: Затруднённое дыхание
     text: Ребёнку трудно дышать, или при вдохе кожа между рёбрами втягивается?
+    why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
   child_dehydration:
     label: Признаки нехватки жидкости
     text: Ребёнок мочится намного реже обычного, или у него очень сухой рот и нет слёз при плаче?
+    why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
   child_seizure:
     label: Судороги
-    text: Были ли у ребёнка сегодня судороги с потерей сознания?
+    text: Были ли у ребёнка во время этой болезни судороги с потерей сознания?
+    why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
 red_scripts:
   s_red_child: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. Пожалуйста, оставайтесь рядом с ребёнком.

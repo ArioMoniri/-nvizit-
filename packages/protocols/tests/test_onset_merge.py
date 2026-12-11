@@ -51,8 +51,9 @@ def test_onset_is_one_free_duration_question(repo: PackRegistry) -> None:
         assert items[item_id].derived_from == "onset", item_id
         assert items[item_id].module is None, item_id
     assert "onset_detail" not in repo.pack("genel").modules
-    # The child core has a single onset question already: no derived items there.
-    assert not set(DERIVED) & set(repo.pack("pediatri").items)
+    # The child core derives the same items from its onset answer (pack revision 7, A4b).
+    for item_id in DERIVED:
+        assert repo.pack("pediatri").items[item_id].derived_from == "onset", item_id
 
 
 def test_translations_follow_the_new_onset_text(repo: PackRegistry) -> None:

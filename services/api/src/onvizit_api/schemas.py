@@ -70,7 +70,7 @@ class EntryFrequency(BaseModel):
 
 class ListEntry(BaseModel):
     """One medicine, drug allergy or condition read from a list answer (``medicine_list``,
-    ``allergy_list``, ``chronic_illness_list``) against the draft lexicon. Never applied: the
+    ``allergy_list``, ``chronic_illness_list``) against the signed lexicon. Never applied: the
     patient confirms, corrects or types each one before ``POST /answers``."""
 
     said: str  # the patient's words for it (name, dose and frequency)

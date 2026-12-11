@@ -55,12 +55,12 @@ class Settings(BaseSettings):
     rank_planner: bool = False
     rank_plan_deadline_ms: int = Field(default=15000, ge=1000, le=30000)
     # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
-    # deterministic Bayesian question selector over the draft tables of content/decision (empty
+    # deterministic Bayesian question selector over the signed tables of content/decision (empty
     # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red
     # flags and urgent mentions and before the rank planner, the live ranker and static order.
     decision_model: bool = False
     decision_dir: str = ""
-    # Draft medicine and condition lexicons (content/lexicon, not signed packs); empty means
+    # Pharmacist-signed medicine and condition lexicons (content/lexicon, not packs); empty means
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
