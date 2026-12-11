@@ -62,6 +62,12 @@ export const en: Dict = {
     deptYes: "Yes, I came here",
     deptOther: "I came to another department",
     deptPick: "Could you tap your department below?",
+    deptList: "Departments",
+    deptSearch: "Find your department",
+    deptNone: "We couldn't find a department with that name. You can try another spelling or ask a member of staff.",
+    deptClear: "Clear search",
+    deptCount: (n: number) => (n === 1 ? "1 department found" : `${n} departments found`),
+    deptBookedTag: "Your appointment",
     factIntro: "Let me check that I understood a few things you told me.",
     factCheck: (label: string, value: string) => `${label}: ${value}. Did I understand correctly?`,
     factYes: "Yes, correct",
@@ -71,7 +77,6 @@ export const en: Dict = {
     factFixConfirm: (text: string) => `I am noting it like this: “${text}”. Is that right?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, is that right?`,
     confirmChoice: (answer: string) => `Just to be sure: your answer is “${answer}”, is that right?`,
-    confirmYes: "Yes, correct",
     confirmNo: "No, let me correct it",
     yourWords: (quote: string) => `Your words: “${quote}”`,
     fix: "Correct",
@@ -351,7 +356,6 @@ export const en: Dict = {
     saving: "Saving…",
     ready: "All set",
     /** The one check card: a read-back the patient was not sure of (`needs_check`). */
-    checkTitle: "Did I get that right?",
     /** Narrative facts, checked together in one card (one confirmations call). */
     factsIntro: "Here is what I noted from what you told me. Please check it.",
     factsAgain: "I updated the list. Could you look at it once more?",

@@ -54,7 +54,7 @@ test("P1/P4 in Arabic: the tray and no check card, axe clean", async ({ page }) 
   await page.getByRole("textbox", { name: ar.chat.composer.label }).fill("ربما 100 تقريبا أو أكثر قليلا");
   await page.getByRole("textbox", { name: ar.chat.composer.label }).press("Enter");
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
-  await expect(page.getByRole("group", { name: ar.booth2.checkTitle })).toHaveCount(0);
+  await expect(page.getByText("هل فهمت بشكل صحيح؟")).toHaveCount(0);
   await expect(said(page, "أيٌّ من هذه يحدث مع الألم؟")).toBeVisible();
   await expectNoAxeViolations(page, "Not aldım (ar)");
 });

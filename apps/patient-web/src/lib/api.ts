@@ -120,7 +120,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
     /** Assistant phrases in `lang`; 404 on an older api (the dictionary is used then). */
     phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
-    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang }) =>
+    /** `booked_department`: the department code staff picked on P2, or null (the patient chooses). */
+    startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang; booked_department: string | null }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
     consent: (

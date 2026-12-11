@@ -77,21 +77,12 @@ describe("chat reducer", () => {
     expect(run([{ type: "settled" }], st).ask?.kind).toBe("question");
   });
 
-  it("an unsure answer opens the one check card, with no 'Yani …, doğru mu?' bubble beside it", async () => {
-    const q1 = SessionState.parse(await stateFixture("question_1"));
-    const before = run([{ type: "server", state: q1, copy }]);
-    const st = chatReducer(before, { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice", quote: "yok" } });
-    expect(texts(st)).toEqual(texts(before));
-    expect(st.ask).toMatchObject({ kind: "confirm", answer: { value: "no", quote: "yok" } });
-  });
-
-  it("a confirmed answer collapses into a fact card on the answer, not on the 'Evet, doğru' reply", async () => {
+  it("a taken answer gets its fact card on the answer, never on a later yes/no reply", async () => {
     const q1 = SessionState.parse(await stateFixture("question_1"));
     let st = shown(
       run([
         { type: "server", state: q1, copy },
         { type: "patient", text: "yok", via: "voice" },
-        { type: "confirm", q: q1.question!, answer: { value: "no", label: "Hayır", mode: "voice" } },
         { type: "patient", text: "Evet, doğru", via: "chip", reply: true },
         { type: "noted", label: "Hayır", q: q1.question! },
       ]),
@@ -308,7 +299,7 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
     expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "typed", skipped: false });
     expect(screen.queryByText(/doğru mu\?/)).toBeNull();
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
   });
 
   it("an exact word ('yok') is a direct answer: no interpret call, no check card, a receipt", async () => {
@@ -336,7 +327,7 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no", text: "yok öyle bir şey" })]));
     expect(posts(calls, "/cp_radiation_arm/interpret")).toEqual([{ text: "yok öyle bir şey" }]);
     expect(screen.queryByText(/doğru mu\?/)).toBeNull();
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(await screen.findByText("Not aldım: Hayır")).toBeInTheDocument();
   });
 
@@ -406,7 +397,7 @@ describe("conversation page", () => {
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "kolumda ağrı olmadı{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
   });
 
@@ -488,7 +479,7 @@ describe("conversation page", () => {
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "evet var biraz{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "yes" })]));
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
   });
 
   it("narrative facts: one card, per-row 'Bunu söylemedim' and 'Düzelt', one 'Evet' posts every decision once", async () => {

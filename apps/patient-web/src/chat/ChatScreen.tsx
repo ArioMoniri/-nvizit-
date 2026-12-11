@@ -13,12 +13,13 @@ import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
 import { candidateOf, confidentLocal, exampleChips, intentOf, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, valueLabel, type Chip, type Intent } from "./answer";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
-import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Pending, type Phrases } from "./model";
+import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
+import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
 
@@ -28,9 +29,9 @@ const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.
 /**
  * The conversation page (department → narrative → facts → questions): one assistant card per turn on the
  * start side, the patient's bubbles on the end side, the answers in a tray inside the question's card,
- * one composer. A direct answer (a tap, or words that map exactly) is the patient's own confirmation and
- * is taken at once with a receipt; anything less certain and the narrative's facts go through one check
- * card. Only confirmed answers reach the server; the server still decides what comes next.
+ * one composer. Answers are taken at once with a receipt ("✓ Not aldım", the corrected text, "Düzelt");
+ * there is no per-answer check: the narrative's and replies' facts are checked once, together, in the one
+ * facts card at the end. The server still decides what comes next.
  */
 export default function ChatScreen({
   sessionId,
@@ -321,7 +322,7 @@ export default function ChatScreen({
     hush();
     // "Ne alakası var?" is a question back, never a yes (it contains "var").
     const intent = intentOf(m.text, t, lang);
-    const pending = a?.kind === "confirm" || a?.kind === "facts" || a?.kind === "narrativeMore";
+    const pending = a?.kind === "facts" || a?.kind === "narrativeMore";
     const local = intent ? null : replyYesNo(m.text, t, lang);
     // A yes/no to a read-back is a reply; other words are a new answer.
     dispatch({ type: "patient", text: m.text, via: m.via, reply: pending && local !== null });
@@ -359,12 +360,6 @@ export default function ChatScreen({
       case "factEdit":
         dispatch({ type: "factsEditText", text: m.text, copy });
         return;
-      case "confirm":
-        if (intent) onIntent(a.q, intent);
-        else if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote);
-        else if (yn === "no") dispatch({ type: "retry", q: a.q, copy });
-        else void interpret(a.q, m.text, mode);
-        return;
       case "question":
       case "choose":
         void interpret(a.q, m.text, mode);
@@ -378,7 +373,7 @@ export default function ChatScreen({
     const a = chat.ask;
     if (!a || !copy) return null;
     const c = t.chat;
-    const reply = a.kind === "confirm" || a.kind === "choose" || a.kind === "facts" || a.kind === "narrativeMore" || a.kind === "factEdit";
+    const reply = a.kind === "choose" || a.kind === "facts" || a.kind === "narrativeMore" || a.kind === "factEdit";
     const b2 = t.booth2;
     const tap = (label: string, run: () => void) => () => {
       // A tapped answer replaces whatever was being said (WHOOP-style: chips stay usable mid-recording),
@@ -400,13 +395,17 @@ export default function ChatScreen({
             </ChipGroup>
           );
         return (
-          <ChipGroup label={c.deptChoose}>
-            {(booked ? [booked, ...others] : others).map((d) => (
-              <ChipButton key={d.code} onClick={tap(deptName(d, lang), () => chooseDept(d))}>
-                {deptName(d, lang)}
-              </ChipButton>
-            ))}
-          </ChipGroup>
+          <div className="chatx-answers chatx-answers--dept">
+            <DepartmentPicker
+              departments={booth.departments}
+              lang={lang}
+              // Nothing pre-selected: the patient is choosing (the booked one only carries its tag).
+              value={null}
+              suggested={booked?.code ?? null}
+              copy={{ list: c.deptList, search: c.deptSearch, none: c.deptNone, clear: c.deptClear, count: c.deptCount, suggested: c.deptBookedTag }}
+              onPick={(d) => tap(deptName(d, lang), () => chooseDept(d))()}
+            />
+          </div>
         );
       case "narrativeMore":
         return (
@@ -438,14 +437,6 @@ export default function ChatScreen({
             onYes={tap(chat.facts.rejected.length || Object.keys(chat.facts.edits).length ? b2.factsSave : b2.factsAllYes, () => confirmFacts(chat.facts!))}
           />
         ) : null;
-      case "confirm":
-        return (
-          <ConfirmCard
-            answer={a.answer}
-            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote))}
-            onFix={tap(c.fix, () => dispatch({ type: "retry", q: a.q, copy }))}
-          />
-        );
       case "choose":
         return (
           <ChipGroup label={c.choose}>
@@ -832,30 +823,6 @@ function AskText({ text, id }: { text: string; id: string }) {
       {`${lead} `}
       <strong className="pw-bubble__text chatx-ask">{ask}</strong>
     </span>
-  );
-}
-
-/** The one check card ("Doğru anladım mı?"): the answer, the patient's own words (shown, not spoken), then the quiet + primary pair. */
-function ConfirmCard({ answer, onYes, onFix }: { answer: Pending; onYes: () => void; onFix: () => void }) {
-  const { t } = useI18n();
-  const id = useId();
-  return (
-    <div className="chatx-answers pw-confirm" role="group" aria-labelledby={id}>
-      <p className="pw-confirm__title" id={id}>
-        {t.booth2.checkTitle}
-      </p>
-      <p className="pw-confirm__answer">{answer.label}</p>
-      {answer.quote && answer.quote !== answer.label ? <p className="pw-confirm__quote">{t.chat.yourWords(answer.quote)}</p> : null}
-      <div className="ov-btnpair">
-        <button type="button" className="ov-btn ov-btn--quiet ov-btn--lg" onClick={onFix}>
-          {t.chat.fix}
-        </button>
-        <button type="button" className="ov-btn ov-btn--primary ov-btn--lg" onClick={onYes}>
-          <Icon name="check" size={24} />
-          {t.chat.confirmYes}
-        </button>
-      </div>
-    </div>
   );
 }
 

@@ -35,6 +35,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
   characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
   warns; `--strict-settings` fails.
+- Booth department picker (owner: "this branch selector is not nice"): one calm, searchable list
+  (`DepartmentPicker`, apps/patient-web) replaces the row of department chips. Alphabetised in the
+  session language's collation (Ç after C, Ö after O), a labelled search that folds diacritics
+  ("cocuk" finds "Çocuk Sağlığı", "ic" finds "İç") and matches every word, large options (72 px) with a
+  check and `aria-selected`, the booked department tagged "Randevunuz". One tab stop; arrows (left/right
+  flip right-to-left, up/down move a row), Home/End, Enter/Space; ↓ from the search enters the list and
+  Enter there picks the first match. Tokens and motion v2 from packages/ui, nothing moves under reduced
+  motion. Strings in tr/en/ar/ru.
+- Staff P2 (Hasta bilgileri): optional "Randevu bölümü" with the same picker; sent as
+  `booked_department` (null when left empty, so the patient chooses). Shown only when the booth has a
+  department list.
+- Booth chat: the unused per-answer check card (`ConfirmCard`, ask/event `confirm`, `.pw-confirm`
+  styles, `chat.confirmYes`, `booth2.checkTitle`) is removed; the one facts card at the end stays.
+- e2e fixture api: `/interpret` answers `display` (recorded spellings, e.g. "basim catliyo" →
+  "başım çatlıyor") and `yes_no` (whole-reply yes/no words only); new e2e tests for both, and for the
+  picker (staff, patient, Arabic RTL, reduced motion; axe clean).
 - Booth chat: no per-answer "Yani …, doğru mu?" loop. Typed or spoken answers (also needs_check ones)
   are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
   words) and checked once on the final summary; a red-flag item read from loose words is asked again
