@@ -349,6 +349,61 @@ export const EditResult = z.object({
 });
 export type EditResult = z.infer<typeof EditResult>;
 
+/**
+ * A structured medicine from the medicine-capture work (newer api, optional): shown as a chip ("Aspirin 100 mg").
+ * Unknown shapes are dropped; the row then shows its text value.
+ */
+export const CollectedEntry = z.object({
+  name: z.string(),
+  dose: z.string().nullable().optional(),
+  frequency: z.string().nullable().optional(),
+});
+export type CollectedEntry = z.infer<typeof CollectedEntry>;
+
+export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped"] as const;
+export const CollectedStatus = z.enum(COLLECTED_STATUSES);
+export type CollectedStatus = z.infer<typeof CollectedStatus>;
+
+const CollectedProgress = z.object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() });
+
+/** One row of the "collected information" panel: signed label, the value as `/summary` renders it, a status. */
+export const CollectedItem = z.object({
+  item_id: z.string(),
+  label_tr: z.string(),
+  value_tr: z.string().nullable().optional().default(null),
+  status: CollectedStatus,
+  /** A multi-choice value's option texts (signed pack text). */
+  chips: z.array(z.string()).catch([]).default([]),
+  entries: z
+    .array(z.unknown())
+    .transform((list) => list.flatMap((e) => {
+      const r = CollectedEntry.safeParse(e);
+      return r.success ? [r.data] : [];
+    }))
+    .optional()
+    .catch(undefined),
+});
+export type CollectedItem = z.infer<typeof CollectedItem>;
+
+export const CollectedSection = z.object({
+  section_id: z.string(),
+  title_tr: z.string(),
+  items: z.array(CollectedItem),
+  progress: CollectedProgress,
+});
+export type CollectedSection = z.infer<typeof CollectedSection>;
+
+/**
+ * The patient's live "collected information" panel (display only, never signed, never triage). Null before a
+ * department and on RED; absent on an older api. An unreadable block hides the panel, never the session.
+ */
+export const Collected = z.object({
+  language: z.string().optional(),
+  sections: z.array(CollectedSection),
+  progress: CollectedProgress,
+});
+export type Collected = z.infer<typeof Collected>;
+
 export const SessionState = z.object({
   session_id: z.string(),
   screen: Screen,
@@ -375,6 +430,7 @@ export const SessionState = z.object({
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
   deferred: z.array(z.string()).catch([]).default([]),
   ai: AiState.optional().catch(undefined),
+  collected: Collected.nullable().optional().catch(null),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });
