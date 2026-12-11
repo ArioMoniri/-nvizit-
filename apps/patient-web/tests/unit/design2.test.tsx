@@ -121,7 +121,7 @@ describe("P4 one button pair: quiet + primary", () => {
     await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" });
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "pek sayılmaz{Enter}");
     expect(await screen.findByText("Not aldım: Hayır")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Evet, doğru" })).toBeNull();
   });
 

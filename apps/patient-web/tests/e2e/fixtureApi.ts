@@ -43,6 +43,12 @@ export interface Scenario {
   firstQuestion?: Json;
   /** Multi-turn narrative (#32): the narrative stays open for up to this many turns, until `done: true`. */
   narrativeTurns?: number;
+  /** Departments the booth context lists (staff picker, patient picker); default: the fixture's three. */
+  departments?: Json[];
+  /** No booked department: the patient picks one straight away. */
+  unbooked?: boolean;
+  /** The end check (`confirm`) carries the outstanding question, so a reply to it can go through interpret. */
+  checkQuestion?: boolean;
 }
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
@@ -50,6 +56,29 @@ const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retr
 const CORRECTABLE = new Set(["narrative", "confirm", "question", "red"]);
 
 const DICTS = { tr, en, ar, ru } as const;
+
+/** Patient spellings the api's normaliser corrects (services/api `display`), as recorded on staging. */
+const DISPLAY: Record<string, string> = {
+  "basim catliyo": "başım çatlıyor",
+  "basim agriyo": "başım ağrıyor",
+  "midem bulaniyo": "midem bulanıyor",
+};
+
+/** Whole-reply yes/no words (services/api `yes_no_reply`): set only when the reply is nothing else. */
+const YES_WORDS = new Set(["evet", "he", "hee", "hı hı", "hıhı", "aynen", "tamam", "olur", "doğru", "evet doğru", "yes", "да", "نعم"]);
+const NO_WORDS = new Set(["hayır", "hayir", "yok", "yoo", "yo", "değil", "hayır değil", "no", "нет", "لا"]);
+
+/** The reply in proper spelling: the recorded correction, else the patient's words, trimmed. */
+export function displayOf(text: string): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  return DISPLAY[t.toLocaleLowerCase("tr-TR")] ?? t;
+}
+
+export function yesNoOf(text: string): "yes" | "no" | null {
+  const t = text.toLocaleLowerCase("tr-TR").replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.split(" ").length > 3) return null;
+  return YES_WORDS.has(t) ? "yes" : NO_WORDS.has(t) ? "no" : null;
+}
 
 /**
  * Stand-in for the api's interpret endpoint: whole-word yes/no words, digits and option names. Like
@@ -69,6 +98,10 @@ function interpret(q: Json, text: string, lang: Lang): Json[] {
   if (q.kind === "number") {
     const n = /\d+(?:[.,]\d+)?/.exec(text)?.[0];
     return n ? [{ value: Number(n.replace(",", ".")), label: `${n} ${(q.unit as Json | null)?.text_tr ?? ""}`.trim(), quote }] : [];
+  }
+  if (q.kind === "free_text") {
+    const display = displayOf(text);
+    return display ? [{ value: display, label: display, quote }] : [];
   }
   const options = (q.options as { code: string; text_tr: string }[] | undefined) ?? [];
   return options.filter((o) => has(o.text_tr)).map((o) => ({ code: o.code, label: o.text_tr, quote }));
@@ -95,6 +128,8 @@ export class FixtureApi {
   summary = load<Json>("summary.json");
   readonly calls: Recorded[] = [];
   private mode: "voice" | "typed";
+  /** The department staff picked on P2 (`booked_department` of the start-session body). */
+  private booked: string | null | undefined = undefined;
   language: Lang;
   /** Items with an answer (a correction needs one: `409 not_answered`). */
   readonly answered = new Set<string>();
@@ -115,6 +150,12 @@ export class FixtureApi {
   state(): Json {
     const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
+    if (this.current === "confirm" && this.scenario.checkQuestion) s.question = load<Json>("states/question_2.json").question;
+    if (this.scenario.unbooked || this.booked === null) {
+      s.booked_department = null;
+      if (this.current === "department") s.department = null;
+    }
+    else if (this.booked) s.booked_department = this.departments().find((d) => d.code === this.booked) ?? { code: this.booked, name_tr: this.booked };
     if (this.current === "narrative" && this.scenario.narrativeTurns)
       s.narrative = {
         open: true,
@@ -135,6 +176,11 @@ export class FixtureApi {
     if (q) s.question = { ...q, ...o.questions[q.item_id as string] };
     if (s.red) s.red = { ...(s.red as Json), ...o.red };
     return s;
+  }
+
+  /** The departments the booth context lists. */
+  departments(): Json[] {
+    return this.scenario.departments ?? (load<Json>("context_staff.json").departments as Json[]);
   }
 
   posts(path: string): unknown[] {
@@ -168,6 +214,7 @@ export class FixtureApi {
       const name = this.phase === "signed_out" ? "context_signed_out.json" : this.phase === "staff" ? "context_staff.json" : "context_session.json";
       const ctx = load<Json>(name);
       if (this.scenario.research) ctx.features = { ...(ctx.features as Json), research_enabled: true };
+      if (this.scenario.departments) ctx.departments = this.scenario.departments;
       return this.json(route, ctx);
     }
     if (path === "/bff/auth/login") {
@@ -195,6 +242,8 @@ export class FixtureApi {
     if (path === "/api/v1/booth/sessions") {
       const lang = (body as Json | null)?.language;
       this.language = lang === "en" || lang === "ar" || lang === "ru" ? lang : "tr";
+      const booked = (body as Json | null)?.booked_department;
+      this.booked = typeof booked === "string" ? booked : booked === null ? null : undefined;
       this.phase = "session";
       this.current = "consent";
       return this.json(route, { ...load<Json>("start_session.json"), state: this.state() }, 201);
@@ -209,7 +258,10 @@ export class FixtureApi {
       const q = (this.state().question ?? {}) as Json;
       // Like services/api: only the current question (`409 question_mismatch`).
       if (sub.split("/")[1] !== q.item_id) return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
-      return this.json(route, { candidates: interpret(q, String(b.text ?? ""), this.language), needs_confirmation: true });
+      const text = String(b.text ?? "");
+      // Like services/api: `display` is the reply in proper spelling (the only form shown); `yes_no` is set
+      // only when the whole reply is a yes/no word ("he", "aynen", "yoo"), for a check that is pending.
+      return this.json(route, { candidates: interpret(q, text, this.language), needs_confirmation: true, display: displayOf(text), yes_no: yesNoOf(text) });
     }
     if (method === "PUT" && /^answers\/[^/]+$/.test(sub)) {
       if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);

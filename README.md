@@ -70,7 +70,10 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
   Lambda Cloud GPU that starts when staff sign in and is terminated after 20 minutes idle.
 - Speech to text: ElevenLabs `scribe_v2_realtime`, Turkish.
 - Text to speech: ElevenLabs `eleven_multilingual_v2`. Every scripted sentence is rendered once and
-  cached by content hash; the booth never synthesises scripted text live.
+  cached by content hash; the booth never synthesises scripted text live. Every request, pre-rendered
+  or on demand, pins the same calm voice settings (stability 0.75, similarity 0.8, style 0, speaker
+  boost, speed 1.0, fixed seed; `ONVIZIT_TTS_*`), and a clip rendered with other settings is
+  re-rendered rather than reused.
 
 Only anonymised text is sent to the model: names, protocol number, T.C. kimlik no, phone, e-mail,
 address and date of birth are removed first. See `docs/adr/0002-models.md`.

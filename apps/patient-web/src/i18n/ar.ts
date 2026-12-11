@@ -63,6 +63,12 @@ export const ar: Dict = {
     deptYes: "نعم، أتيت إلى هنا",
     deptOther: "أتيت إلى قسم آخر",
     deptPick: "هل يمكنك أن تلمس قسمك أدناه؟",
+    deptList: "الأقسام",
+    deptSearch: "ابحث عن قسمك",
+    deptNone: "لم نجد قسمًا بهذا الاسم. يمكنك تجربة كتابة أخرى أو سؤال أحد الموظفين.",
+    deptClear: "مسح البحث",
+    deptCount: (n: number) => `عدد الأقسام: ${n}`,
+    deptBookedTag: "موعدك",
     factIntro: "دعني أتأكد أنني فهمت بعض ما أخبرتني به.",
     factCheck: (label: string, value: string) => `${label}: ${value}. هل فهمت ذلك بشكل صحيح؟`,
     factYes: "نعم، صحيح",
@@ -72,7 +78,6 @@ export const ar: Dict = {
     factFixConfirm: (text: string) => `سأدوّنه هكذا: «${text}». هل هذا صحيح؟`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}، هل هذا صحيح؟`,
     confirmChoice: (answer: string) => `للتأكد فقط: إجابتك هي «${answer}»، هل هذا صحيح؟`,
-    confirmYes: "نعم، صحيح",
     confirmNo: "لا، دعني أصحّح",
     yourWords: (quote: string) => `كلماتك: «${quote}»`,
     fix: "تصحيح",
@@ -352,7 +357,6 @@ export const ar: Dict = {
     saving: "جارٍ الحفظ…",
     ready: "كل شيء جاهز",
     /** The one check card: a read-back the patient was not sure of (`needs_check`). */
-    checkTitle: "هل فهمت بشكل صحيح؟",
     /** Narrative facts, checked together in one card (one confirmations call). */
     factsIntro: "هذا ما دوّنته مما قلته، يرجى التحقق منه.",
     factsAgain: "حدّثت القائمة. هل يمكنك إلقاء نظرة أخرى؟",

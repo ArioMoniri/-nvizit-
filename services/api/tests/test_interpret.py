@@ -130,3 +130,67 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
         # The deterministic reader still works with the model down.
         body = await interpret(client, sid, "onset", "dünden beri")
         assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [("few_days", "confident")]
+
+
+# ---------------------------------------------------------------- one onset question (pack revision 6)
+
+
+async def answer_onset(client, sid: str, value: str, text: str | None, ts: str = "onset-1") -> Any:
+    body: dict[str, Any] = {"item_id": "onset", "value": value, "mode": "typed", "client_ts": ts}
+    if text is not None:
+        body["text"] = text
+    r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def summary_values(client, sid: str) -> dict[str, str]:
+    r = await client.get(f"/api/v1/sessions/{sid}/summary")
+    assert r.status_code == 200, r.text
+    return {i["item_id"]: i["value_tr"] for s in r.json()["sections"] for i in s["items"]}
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "amount"),
+    [("6 gündür", "few_days", "6 gün önce"), ("2 haftadır", "weeks", "2 hafta önce")],
+)
+async def test_onset_answer_fills_amount_and_unit_from_its_own_words(
+    app_and_inference, staff_headers, text, value, amount
+):
+    app, _ = app_and_inference
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        await answer_onset(client, sid, value, text)
+        values = await summary_values(client, sid)
+        assert values["onset_amount"] == amount
+
+
+async def test_onset_without_an_amount_or_with_other_words_derives_nothing(app_and_inference, staff_headers):
+    app, _ = app_and_inference
+    async with client_for(app) as client:
+        # A tapped chip: no words, nothing derived.
+        sid, _ = await to_item(client, staff_headers, "onset")
+        await answer_onset(client, sid, "few_days", None)
+        values = await summary_values(client, sid)
+        assert "onset_amount" not in values and "onset_unit" not in values
+        # Words that do not say the confirmed value are not used ("2 haftadır" is not few_days).
+        sid, _ = await to_item(client, staff_headers, "onset")
+        await answer_onset(client, sid, "few_days", "2 haftadır")
+        values = await summary_values(client, sid)
+        assert "onset_amount" not in values and "onset_unit" not in values
+
+
+async def test_unit_and_amount_are_never_asked(app_and_inference, staff_headers):
+    app, _ = app_and_inference
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, "onset")
+        state = await answer_onset(client, sid, "weeks", "üç haftadır")
+        n = 0
+        while state["screen"] == "question":
+            n += 1
+            assert n < 80
+            q = state["question"]
+            assert q["item_id"] not in {"onset_unit", "onset_amount"}
+            r = await answer(client, sid, q, safe_value(q), 1000 + n)
+            assert r.status_code == 200, r.text
+            state = r.json()

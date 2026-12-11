@@ -150,6 +150,10 @@ class Item(_Strict):
     allow_skip: bool = False
     allow_unknown: bool = True
     cost_s: Signed | None = None
+    #: Derived only, never asked: the item is filled solely from the values an answer to this
+    #: (source) item states in the patient's own words ("6 gündür" on ``onset`` → ``onset_amount`` 6).
+    #: It is never active, eligible or planned; it shows in the summary only once filled.
+    derived_from: Ident | None = None
 
 
 class Section(_Strict):

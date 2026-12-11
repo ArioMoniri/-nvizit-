@@ -15,7 +15,6 @@ modules:
   - {id: pregnancy, title_tr: "Gebelik"}
   - {id: allergy_detail, title_tr: "Alerjileriniz hakkında"}
   - {id: medicine_detail, title_tr: "İlaçlarınız hakkında"}
-  - {id: onset_detail, title_tr: "Başlangıç zamanı"}
   - {id: pain, title_tr: "Ağrınız hakkında"}
   - {id: chronic_detail, title_tr: "Uzun süreli hastalıklarınız"}
   - {id: surgery_detail, title_tr: "Geçirdiğiniz ameliyatlar"}
@@ -35,7 +34,8 @@ items:
     tier: T0
     section: complaint
     label_tr: "Başlangıç zamanı"
-    text_tr: "Peki, bu şikâyet ne zaman başladı?"
+    text_tr: "Şikâyetiniz ne zamandır var?"
+    help_tr: "Örneğin: dünden beri, 3 gündür, 2 haftadır."
     options:
       - {code: today, text_tr: "Bugün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
@@ -114,10 +114,11 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+  # Never asked: filled only from the patient's own words in the onset answer ("6 gündür").
   - id: onset_unit
     kind: single_choice
     tier: T1
-    module: onset_detail
+    derived_from: onset
     section: complaint
     label_tr: "Başlangıç süresinin birimi"
     text_tr: "Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi?"
@@ -126,10 +127,11 @@ items:
       - {code: hafta, text_tr: "Hafta"}
       - {code: ay, text_tr: "Ay"}
       - {code: yil, text_tr: "Yıl"}
+  # Never asked: filled only from the patient's own words in the onset answer ("6 gündür").
   - id: onset_amount
     kind: number
     tier: T1
-    module: onset_detail
+    derived_from: onset
     section: complaint
     label_tr: "Başlayalı geçen süre"
     text_tr: "Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli."
@@ -387,9 +389,6 @@ triggers:
   - id: t_medicine_detail
     when: {item: current_medicines, eq: "yes"}
     activate_modules: [medicine_detail]
-  - id: t_onset_detail
-    when: {item: onset, in: [few_days, weeks, months]}
-    activate_modules: [onset_detail]
   - id: t_pain
     when: {item: pain_present, eq: "yes"}
     activate_modules: [pain]
@@ -407,8 +406,6 @@ precedence:
   - {before: age_years, after: pregnancy}
   - {before: allergies, after: allergy_list}
   - {before: current_medicines, after: medicine_list}
-  - {before: onset, after: onset_unit}
-  - {before: onset_unit, after: onset_amount}
   - {before: pain_present, after: pain_score}
   - {before: pain_score, after: pain_frequency}
   - {before: pain_frequency, after: pain_sites}

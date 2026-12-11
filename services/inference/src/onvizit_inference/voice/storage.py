@@ -1,4 +1,9 @@
-"""Clip object storage: S3 (production) or a local directory (dev/compose)."""
+"""Clip object storage: S3 (production) or a local directory (dev/compose).
+
+Each clip also records the fingerprint of the voice that rendered it (``Voice.fingerprint``): S3
+object metadata ``voice-fingerprint``, or a ``<sha>.voice`` sidecar file on the filesystem. A clip
+without one (rendered before fingerprints existed) reads as ``None``, i.e. unknown settings.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +15,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+FINGERPRINT_META = "voice-fingerprint"
 
 
 def object_key(prefix: str, sha: str) -> str:
@@ -23,9 +29,13 @@ class ClipStore(Protocol):
 
     async def get(self, sha: str) -> bytes | None: ...
 
-    async def put(self, sha: str, data: bytes) -> str: ...
+    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str: ...
 
     async def exists(self, sha: str) -> bool: ...
+
+    async def fingerprint(self, sha: str) -> str | None:
+        """Voice fingerprint of the stored clip; None when there is no clip or it has none."""
+        ...
 
 
 class FsClipStore:
@@ -43,14 +53,30 @@ class FsClipStore:
     async def exists(self, sha: str) -> bool:
         return self._path(sha).is_file()
 
-    async def put(self, sha: str, data: bytes) -> str:
+    async def fingerprint(self, sha: str) -> str | None:
+        path = self._path(sha)
+        sidecar = path.with_suffix(".voice")
+        if not path.is_file() or not sidecar.is_file():
+            return None
+        return sidecar.read_text(encoding="utf-8").strip() or None
+
+    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str:
         path = self._path(sha)
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._write(path, data)
+        sidecar = path.with_suffix(".voice")
+        if fingerprint:
+            self._write(sidecar, fingerprint.encode("utf-8"))
+        else:
+            sidecar.unlink(missing_ok=True)
+        return object_key(self.prefix, sha)
+
+    @staticmethod
+    def _write(path: Path, data: bytes) -> None:
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".clip.")
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
         os.replace(tmp, path)
-        return object_key(self.prefix, sha)
 
 
 class S3ClipStore:
@@ -70,21 +96,29 @@ class S3ClipStore:
 
         return await asyncio.to_thread(_get)
 
-    async def exists(self, sha: str) -> bool:
+    async def _head(self, sha: str) -> dict[str, Any] | None:
         key = object_key(self.prefix, sha)
 
-        def _head() -> bool:
+        def _head() -> dict[str, Any] | None:
             try:
-                self.client.head_object(Bucket=self.bucket, Key=key)
+                return dict(self.client.head_object(Bucket=self.bucket, Key=key) or {})
             except self.client.exceptions.ClientError as exc:
                 if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
-                    return False
+                    return None
                 raise
-            return True
 
         return await asyncio.to_thread(_head)
 
-    async def put(self, sha: str, data: bytes) -> str:
+    async def exists(self, sha: str) -> bool:
+        return await self._head(sha) is not None
+
+    async def fingerprint(self, sha: str) -> str | None:
+        head = await self._head(sha)
+        if head is None:
+            return None
+        return (head.get("Metadata") or {}).get(FINGERPRINT_META) or None
+
+    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str:
         key = object_key(self.prefix, sha)
         await asyncio.to_thread(
             self.client.put_object,
@@ -93,5 +127,6 @@ class S3ClipStore:
             Body=data,
             ContentType="audio/mpeg",
             CacheControl="public, max-age=31536000, immutable",
+            Metadata={FINGERPRINT_META: fingerprint} if fingerprint else {},
         )
         return key

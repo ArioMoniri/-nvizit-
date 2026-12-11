@@ -43,6 +43,12 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   (for example, chest-pain details after "Göğsünüzde ağrı ... var mı?" = Evet).
 - **Precedence.** `{before: a, after: b}` means `b` waits until `a` is answered or can no longer be
   asked. Cycles are rejected.
+- **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
+  eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
+  item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the
+  API reads them deterministically and records them with that answer as `answer_recorded.related`).
+  Narrative and reply facts never fill it; a new answer to the source item clears it. It may not sit in a
+  module or group, be a red flag, be activated by a trigger or appear in precedence.
 - **Clarify templates.** Shown after the patient taps "Anlamadım". Same verbatim rules.
 - **Predicates.** `all`, `any`, `not`, or `item` with one operator: `eq`, `ne`, `in` (string values,
   quoted: write `"yes"`, not bare `yes`), `contains` (multi-choice), `answered`, and the numeric
