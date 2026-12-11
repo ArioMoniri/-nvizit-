@@ -21,6 +21,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   daraliyi"), and an item-term stem in a non-negated verb form ("sag ayak uyusuyo dedim ya"), are a checked
   yes. Eval gold: `sim-01`, `sim-02` move to the rules layer; new cases `r2-01` … `r2-11`
   (`evals/datasets/CHANGES.md`).
+- Staff handoff (sim review r2 2026-12-11, R2-C2/C3): staff now see what the patient told in the story instead
+  of "Sorulmadı". New engine `staff_summary(state)` (the patient summary with
+  `told=told_from_pending(pending_confirmations)`, Turkish) and `red_trigger(state)`. New staff endpoint
+  `GET /sessions/{id}/staff-summary` (staff JWT, audited `session.staff_summary_viewed`), and on RED
+  `SessionState.red.staff_handoff`: the RED rule and its items, the complaint, medicines, age/sex, every told
+  fact marked "Hasta anlattı (doğrulanmadı)", the red-flag mention that closed the story, and conflicts (a
+  red flag told in the story, then answered "Hayır"; triage unchanged, P2). The booth's RED takeover shows the
+  handoff in its Turkish staff block. The patient's `/summary` and its `document_hash` are unchanged. New
+  static staff labels (Turkish, not patient-facing) are pending clinical review.
 - End check (sim review 2026-12-11, C1): confirming the end check no longer fails with `409
   invalid_transition` when the story told an item more than once (three complaint fragments, "ağrı var" twice).
   The engine folds later story facts for an item into the first pending one, so the patient checks one fact per

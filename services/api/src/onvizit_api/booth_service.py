@@ -31,7 +31,7 @@ from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, medlog, research
+from onvizit_api import audit, consent, eventstore, languages, medlog, research, staff_view
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
@@ -604,6 +604,10 @@ class BoothService:
         limits = None if started else narrative_limits(self.s.settings)
         narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
         narrative["queued"] = queued_turns(loaded)
+        red = self.render_red(to_plain(get(state, "red")), language)
+        if red is not None:
+            # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
+            red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -618,7 +622,7 @@ class BoothService:
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
             "question": self.render_question(question, language) if question else None,
-            "red": self.render_red(to_plain(get(state, "red")), language),
+            "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
@@ -2126,6 +2130,36 @@ class BoothService:
         )
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}, job
+
+    async def staff_summary(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
+        """Staff/clinician view (R2-C2): the summary with every told but unconfirmed fact marked
+        "Hasta anlattı (doğrulanmadı)", plus the handoff (trigger, complaint, medicines, conflicts).
+        Never signed or hashed; reading it is audited as ``session.staff_summary_viewed``."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        summary = await staff_view.staff_summary(self, db, loaded)
+        handoff = await staff_view.handoff(self, db, loaded, summary)
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=staff_sub,
+            actor_realm="staff",
+            action="session.staff_summary_viewed",
+            target_type="session",
+            target_id=str(session_id),
+        )
+        triage = to_plain(get(loaded.state, "triage")) or {}
+        return {
+            "session_id": str(session_id),
+            "language": "tr",
+            "sections": summary.get("sections") or [],
+            "triage": {
+                "level": triage.get("level") or triage_of(loaded.state)["level"],
+                "rules_fired": list(triage.get("rules_fired") or []),
+                "yellow_review": list(triage.get("yellow_review") or []),
+            },
+            "handoff": handoff,
+        }
 
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str

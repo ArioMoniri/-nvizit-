@@ -73,7 +73,7 @@ reaches inference from an API process. Answers the current readiness (below).
   "language": "tr|en|ar|ru",
   "red": { "script_id": "string", "language": "tr|en|ar|ru", "text": "patient text (session language)",
            "text_tr": "same as text (key kept)", "staff_text_tr": "Turkish text for staff",
-           "clip_url": "string|null" } | null,
+           "clip_url": "string|null", "staff_handoff": StaffHandoff } | null,
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
@@ -118,7 +118,36 @@ yet); `closed_reason: "red_flag"` means a red-flag mention ended the narrative a
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
-`red.staff_text_tr`.
+`red.staff_text_tr` and `red.staff_handoff`.
+
+`StaffHandoff` (staff-only, always Turkish, never part of `PatientSummary` or the signed document; the booth
+shows it in the Turkish staff block of the RED takeover; the same object is `handoff` of
+`GET /sessions/{id}/staff-summary`):
+```json
+{ "level": "RED|YELLOW|GREEN",
+  "trigger": { "rule_id": "r_blood_vomit_stool", "items": [StaffEntry] } | null,
+  "complaint": StaffEntry | null,
+  "medicines": [StaffEntry],
+  "age": StaffEntry | null, "sex": StaffEntry | null,
+  "told": [StaffEntry],
+  "narrative_alert": [ { "item_id": "string", "label_tr": "string" } ],
+  "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
+                   "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ] }
+```
+`StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
+from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
+condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
+`medicines` are `current_medicines` and `medicine_list`, `age`/`sex` are `age_years`/`sex`, each when shown
+(answered, skipped or told). `told` lists every fact the patient told in the story or a reply and has not
+confirmed, with `value_tr` "Hasta anlattı (doğrulanmadı): <value>" (an item with a confirmed answer shows the
+answer instead). `narrative_alert`: the red-flag items whose mention closed the story (`closed_reason:
+"red_flag"`): a decision-table alert in the closing turn's words or a red-flag "yes" extracted from the story.
+`conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
+`"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
+they are for staff to check. Proposal, not implemented (needs clinical sign-off): the engine's
+`triage.yellow_review` (review codes that never change the level) is the natural carrier for a
+`red_flag_story_conflict` code, so the conflict also reaches the queue view; it is not used now because
+`yellow_review` is part of the engine's replayed triage and adding a code there is a triage change.
 
 `Question`:
 ```json
@@ -265,6 +294,19 @@ stays a pending fact (P2); the item is asked directly (`covered` status `will_as
 Staff override (staff JWT as for `POST /booth/sessions`; no booth cookie needed): end the session's AI wait
 now and continue with the deterministic fallback (`ai_wait_ended { "reason": "staff_override" }`, audit
 action `session.ai_wait_skipped`). No open wait → the state unchanged. `404` unknown session, `410 session_closed` once it closed.
+
+### `GET /sessions/{id}/staff-summary` → `StaffSummary`
+Staff/clinician view (staff JWT as for `POST /booth/sessions`; no booth cookie needed; requires the session's
+`health_data_processing` consent). Audited as `session.staff_summary_viewed` (`data_access`). Also readable
+after the session closed.
+```json
+{ "session_id": "uuid", "language": "tr", "sections": [PatientSummary sections],
+  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [] }, "handoff": StaffHandoff }
+```
+`sections` are the patient summary's sections in Turkish, except that an item with no confirmed answer that
+the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
+No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sessions/{id}/summary` (what the
+patient reads and signs, and its `document_hash`) is unchanged by it.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`

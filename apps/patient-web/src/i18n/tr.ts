@@ -475,6 +475,16 @@ export const tr = {
     idleLock: "Şimdi kilitle",
     redAck: "Görevli onayı",
     redCopy: "Görevli için (Türkçe)",
+    // RED handoff (staff-only; pending clinical review, R2-C2).
+    handoffTitle: "Görevli için: hastanın anlattıkları",
+    handoffUnverified: "Hikâyedeki bilgiler hasta tarafından doğrulanmadı.",
+    handoffTrigger: "Acil uyarı",
+    handoffComplaint: "Şikâyet",
+    handoffMedicines: "İlaçlar",
+    handoffAgeSex: "Yaş / cinsiyet",
+    handoffAlert: "Hikâyede söylenen acil belirti",
+    handoffTold: "Hastanın anlattıkları (doğrulanmadı)",
+    handoffConflicts: "Çelişki",
     helpWanted: "Hasta yardım istiyor",
   },
 } as const;
