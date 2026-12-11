@@ -11,6 +11,13 @@ bacak, sag ayak" became ``[bel, sag_bacak]`` (the earlier sites gone, "sağ ayak
 * **Yes/no.** Read by ``understand`` only, never the keyword reading's "no". When it abstains, the
   item's own term in the words ("ağrıyo" for Ağrı) is a "yes" with the words kept as a note
   (``noted``); otherwise unreadable (the booth asks again about that fact only).
+* **Detail beyond the code** (sim review round 3, M3). "evet kirk senedur iciyrum" is ``current``
+  smoking, "haftada 3" is ``weekly``, "evet zikzak ışıklar" is a yes: the same code, but the 40 years,
+  the 3 a week and the zigzag lights are content the code cannot hold. ``edit_residue`` lists the
+  words no yes/no word, option, label or filler explains (and any number), so the booth keeps the
+  patient's words as a note on that decision. Words with no yes/no reading and no item term stay
+  unreadable even on a fact told "yes" ("zikzak ışıklar" alone, like "mavi bulut"): unrelated words
+  never confirm a fact (P2); the booth asks again about that fact.
 """
 
 from __future__ import annotations
@@ -22,9 +29,10 @@ from dataclasses import dataclass
 from . import answer_support as _support
 from .answer_support import ItemTerms, interpret_answer
 from .item_mentions import term_score, tokens
+from .item_vocab import term_word
 from .understand import understand
 
-__all__ = ["ChoiceEdit", "YesNoEdit", "read_choice_edit", "read_yes_no_edit"]
+__all__ = ["ChoiceEdit", "YesNoEdit", "edit_residue", "read_choice_edit", "read_yes_no_edit"]
 
 _NONE_CODES = frozenset({"none", "hicbiri"})
 # Folded word starts that take the clause's options out of the list.
@@ -128,3 +136,34 @@ def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
     if not values and term_score(item, tokens(text)) > 0:
         return YesNoEdit("yes", noted=True)
     return YesNoEdit(None)
+
+
+# Yes/no and unknown words: they say the code, never detail.
+_POLARITY = frozenset(
+    "evet hayir yok var he hi yo yoo dogru tamam aynen olur bilmiyorum bilmem emin degilim degil".split()
+)
+
+
+def edit_residue(item: ItemTerms, value: object, text: str, numbers_used: bool = False) -> tuple[str, ...]:
+    """Words of an edit that the code ``value`` does not say: not a yes/no word, filler, option word of
+    the chosen code(s) or label word; any number counts unless ``numbers_used`` (an onset edit's
+    amount went to its derived item). Empty: the edit was only the code."""
+    words = _support._tokens(text)
+    chosen = value if isinstance(value, list) else [value]
+    said = [
+        t for code in chosen if isinstance(code, str) for o in item.options.get(code, ()) for t in tokens(o)
+    ]
+    said += [t for label in item.labels for t in tokens(label)]
+    numbered = {k for a, b, _ in _support._numbers_in(words) for k in range(a, b)}
+    left: list[str] = []
+    for k, w in enumerate(words):
+        if k in numbered and w not in {"bir", "bi", "one"}:  # "bir" is mostly the article
+            if not numbers_used:
+                left.append(w)
+            continue
+        if len(w) < 3 or w in _FILLER or w in _support._STOP or w in _POLARITY:
+            continue
+        if any(_support._token_match(t, w) for t in said) or term_word(item.item_id, item.labels, w):
+            continue
+        left.append(w)
+    return tuple(left)

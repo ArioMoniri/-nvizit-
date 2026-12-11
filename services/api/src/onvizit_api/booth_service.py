@@ -19,13 +19,16 @@ from typing import Any
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import Choice, decide, dedupe_actions, match_alerts, settled
-from onvizit_protocols.edit_reading import read_choice_edit, read_yes_no_edit
-from onvizit_protocols.item_mentions import told_positive
+from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
+from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
 from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
     ONSET_ITEM,
     complaint_from_narrative,
+    covered_by_items,
     cue_facts_from_narrative,
+    is_medicine_item,
+    merge_medicine_text,
     onset_facts_from_narrative,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -67,6 +70,7 @@ from onvizit_api.metrics import (
     RANK_PLAN,
     RANKER_FALLBACK,
     RED_TRIGGERS,
+    REPLY_FACTS_DROPPED,
     SESSION_DURATION,
     SESSIONS_ACTIVE,
     SESSIONS_COMPLETED_TOTAL,
@@ -1101,6 +1105,15 @@ class BoothService:
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
         specs = [c for c in specs if not c.get("derived_from")]  # filled only from an answer's words
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+        facts = [
+            f
+            for f in facts
+            if not (
+                f.get("item_id") == COMPLAINT_ITEM
+                and isinstance(f.get("value"), str)
+                and self._said_elsewhere(loaded, f["value"], specs, facts)
+            )
+        ]
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         facts += self._onset_fill(loaded, text, specs, facts, ref)
         facts += self._cue_fill(loaded, dept, text, specs, facts, ref)
@@ -1277,6 +1290,8 @@ class BoothService:
         if words is None:
             return []
         value, start, end = words
+        if self._said_elsewhere(loaded, value, specs, facts):
+            return []
         value = self.display_text(loaded, value)
         return [
             {
@@ -1289,6 +1304,32 @@ class BoothService:
                 "filled_by": "narrative_text",
             }
         ]
+
+    @staticmethod
+    def _said_elsewhere(
+        loaded: Loaded, words: str, specs: list[dict[str, Any]], facts: list[dict[str, Any]]
+    ) -> bool:
+        """Sim review round 3, m4: a later story turn whose every content word names an item the same
+        turn already filled ("tansiyonum var" → hypertension) adds nothing to the complaint an earlier
+        turn gave. The first complaint is never left out."""
+        earlier = any(
+            f.get("item_id") == COMPLAINT_ITEM
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+        if not earlier:
+            return False
+        by_id = {c["item_id"]: c for c in specs}
+        others = [
+            (
+                str(f["item_id"]),
+                [by_id[f["item_id"]].get("label_tr") or "", *(by_id[f["item_id"]].get("label_texts") or [])],
+            )
+            for f in facts
+            if f.get("item_id") != COMPLAINT_ITEM and f.get("item_id") in by_id
+        ]
+        return covered_by_items(words, others)
 
     async def _extract(
         self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
@@ -1309,7 +1350,7 @@ class BoothService:
             await self.medlog_lane(db, loaded, res, False, None)
             return [], [], run_id, "lane_unavailable"
         facts, yellow, valid = await self._accept_facts(
-            db, session_id, res.body or {}, [c["item_id"] for c in specs], ref, run_id
+            db, session_id, res.body or {}, [c["item_id"] for c in specs], ref, run_id, text, specs
         )
         await self.medlog_lane(
             db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
@@ -1353,11 +1394,13 @@ class BoothService:
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
+        by_id = {c["item_id"]: c for c in specs}
+        facts = self._in_answer_scope(loaded, dept, answered, text, facts, by_id)
+        yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
         if any(not_positive(f["value"]) for f in facts):
             # Round 2, R2-M2: an item the story already told positively ("tuvalet çok gitmek") is
             # never filled "no"/"unknown"/"none" from a later reply; it is asked or checked instead.
             story = await self.narrative_text(db, loaded)
-            by_id = {c["item_id"]: c for c in specs}
             facts = [
                 f
                 for f in facts
@@ -1381,6 +1424,50 @@ class BoothService:
             },
         )
 
+    def _in_answer_scope(
+        self,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        facts: list[dict[str, Any]],
+        by_id: Mapping[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Sim review round 3, M1: a fact taken from the reply to one question fills only an item
+        related to the one asked (the same pack module) or one the reply names by its own terms
+        (``item_vocab``); an "unknown" (or a "Bilmiyorum" option) needs the item named; a number the
+        asked number item reads ("bir yetmiş beş" → 175 cm) is never a second unit-bearing item
+        (``item_mentions.reply_fact_drop``). Deterministic over the reply's words (P15)."""
+        try:
+            current: ItemTerms | None = item_terms_of(self.item_spec(loaded, answered))
+        except SafeError:
+            current = None
+        modules = self.pack_modules(dept)
+        module = modules.get(answered)
+        kept: list[dict[str, Any]] = []
+        for f in facts:
+            spec = by_id.get(f["item_id"])
+            if spec is None:
+                continue
+            related = module is not None and modules.get(f["item_id"]) == module
+            reason = reply_fact_drop(item_terms_of(spec), f["value"], text, current, related)
+            if reason is None:
+                kept.append(f)
+            else:
+                REPLY_FACTS_DROPPED.labels(reason=reason).inc()
+        return kept
+
+    def pack_modules(self, department: str) -> dict[str, str | None]:
+        """``{item_id: module}`` of the department's compiled pack (empty without one)."""
+        try:
+            pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+        except KeyError:
+            return {}
+        items = getattr(pack, "items", None)
+        if not isinstance(items, Mapping):
+            return {}
+        return {i: getattr(it, "module", None) for i, it in items.items()}
+
     async def _accept_facts(
         self,
         db: AsyncSession,
@@ -1389,8 +1476,11 @@ class BoothService:
         catalogue: list[str],
         source_ref: str,
         run_id: str,
+        text: str = "",
+        specs: list[dict[str, Any]] | None = None,
     ) -> tuple[list[dict[str, Any]], list[str], bool]:
         allowed = set(catalogue)
+        by_id = {c["item_id"]: c for c in specs or []}
         raw = body.get("facts")
         valid = isinstance(raw, list)
         facts: list[dict[str, Any]] = []
@@ -1403,9 +1493,25 @@ class BoothService:
                 for s in f.get("spans") or []
                 if isinstance(s, dict) and isinstance(s.get("start"), int) and isinstance(s.get("end"), int)
             ]
+            value = f.get("value")
+            value_tr = str(f.get("value_tr") or "")
+            spec = by_id.get(f["item_id"]) or {}
+            if (
+                isinstance(value, str)
+                and text
+                and spec.get("kind") == "free_text"
+                and not f.get("original_language")
+                and is_medicine_item(str(f["item_id"]), [spec.get("label_tr") or ""])
+            ):
+                # Sim review round 3, m3: the drugs of every medicine clause of the turn, never only
+                # the clause the model quoted ("aspirin, ağrı kesici" without the metformin).
+                merged, added = merge_medicine_text(value, text, [(s["start"], s["end"]) for s in spans])
+                if added:
+                    value = value_tr = merged
+                    spans += [{"start": a, "end": b} for a, b in added]
             display: dict[str, Any] = {
                 "label_tr": str(f.get("label_tr") or ""),
-                "value_tr": str(f.get("value_tr") or ""),
+                "value_tr": value_tr,
                 "confirm_explicitly": bool(f.get("confirm_explicitly", False)),
             }
             if f.get("original_language"):
@@ -1417,7 +1523,6 @@ class BoothService:
                     "value_machine_translated": bool(f.get("value_machine_translated", False)),
                 }
             display_ref = text_ref(await self.s.vault.put(db, session_id, "fact_display", display))
-            value = f.get("value")
             facts.append(
                 {
                     "fact_id": str(uuid7()),
@@ -1581,7 +1686,9 @@ class BoothService:
         and reports the words no option explains (kept as a note); a yes/no is read by
         ``understand`` only (never the keyword "no"), or "yes" with a note when it abstains and the
         words hold the item's term; other kinds take ``understand``'s single reading, then the
-        keyword reading's. Free text is its standard written form."""
+        keyword reading's. Free text is its standard written form. A coded reading (yes/no, single
+        choice) whose words carry more than the code ("evet kirk senedur iciyrum") keeps them as a
+        note (sim review round 3, M3)."""
         kind = spec.get("kind")
         if kind == "free_text":
             return EditReading(self.display_text(loaded, text) if text.strip() else None)
@@ -1600,13 +1707,18 @@ class BoothService:
         if kind == "yes_no":
             yn = read_yes_no_edit(terms, text)
             fits = yn.value is not None and value_fits(spec, yn.value)
-            return EditReading(yn.value if fits else None, (), fits and yn.noted)
-        for values in (
-            [c.value for c in understand(terms, text).candidates],
-            [c.value for c in interpret_answer(terms, text)],
-        ):
+            # Sim review round 3, M3: "evet zikzak ışıklar" is a yes with detail the code cannot hold.
+            detail = fits and bool(edit_residue(terms, yn.value, text))
+            return EditReading(yn.value if fits else None, (), fits and (yn.noted or detail))
+        reading = understand(terms, text).candidates
+        derived = any(c.related for c in reading)
+        for values in ([c.value for c in reading], [c.value for c in interpret_answer(terms, text)]):
             if len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
-                return EditReading(values[0])
+                # "evet kirk senedur iciyrum" is ``current`` smoking, "haftada 3" ``weekly``: the same
+                # code, and the words it cannot hold are kept as a note (sim review round 3, M3).
+                coded = kind == "single_choice" and values[0] != "unknown"
+                detail = coded and bool(edit_residue(terms, values[0], text, numbers_used=derived))
+                return EditReading(values[0], (), detail)
         return EditReading(None)
 
     async def typed_edit_value(

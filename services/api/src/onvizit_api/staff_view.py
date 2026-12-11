@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols.decision_model import match_alerts
+from onvizit_protocols.narrative_fill import concerns_from_narrative
 
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
 from onvizit_api.vault import parse_text_ref
@@ -22,11 +23,18 @@ if TYPE_CHECKING:
 
     from onvizit_api.booth_service import BoothService, Loaded
 
-__all__ = ["CONFLICT_TEXT_TR", "handoff", "staff_summary"]
+__all__ = ["CONCERN_LABEL_TR", "CONFLICT_TEXT_TR", "NOTE_LABEL_TR", "handoff", "staff_summary"]
 
 #: Static staff label (not patient-facing; clinical review): a red flag told in the story (a
 #: decision-table alert in the words, or a "yes" extracted from the story) and then answered "Hayır".
 CONFLICT_TEXT_TR = 'Hikâyede anlattı, soruya "Hayır" dedi: kontrol edin'
+
+#: Static staff label (not patient-facing; sim review r3 m4): a fear the patient stated in the story
+#: ("bu tümör mü?", "korkuyorum"), kept out of the complaint and shown to staff only.
+CONCERN_LABEL_TR = "Hastanın endişesi"
+#: Static staff label (sim review r3 M3): the patient's own words kept with an end-check edit whose
+#: code could not hold them ("evet kirk senedur iciyrum" → "Evet, içiyorum").
+NOTE_LABEL_TR = "Hastanın sözleri"
 
 _COMPLAINT = "chief_complaint"
 _MEDICINES = ("current_medicines", "medicine_list")
@@ -43,6 +51,17 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
     raw.pop("document_hash", None)
     out = await svc.s.vault.resolve_refs(db, raw)
     out.setdefault("sections", [])
+    for section in out["sections"]:
+        for item in section.get("items") or []:
+            notes = [
+                str(e["ref"])
+                for e in item.get("evidence") or []
+                if isinstance(e, Mapping) and e.get("kind") == "note" and isinstance(e.get("ref"), str)
+            ]
+            if notes:
+                # Staff see the words an edit kept as a note next to the coded value (round 3, M3).
+                item["note_tr"] = "; ".join(svc.display_text(loaded, n) for n in notes)
+                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {item['note_tr']})"
     return out
 
 
@@ -83,7 +102,8 @@ async def handoff(
     svc: BoothService, db: AsyncSession, loaded: Loaded, summary: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """Staff handoff: trigger, complaint, medicines, age and sex, every told (unverified) fact, the
-    red-flag mention that closed the story and alert-said/answer-denied conflicts."""
+    red-flag mention that closed the story, alert-said/answer-denied conflicts and the patient's
+    stated fears ("Hastanın endişesi")."""
     summary = summary if summary is not None else await staff_summary(svc, db, loaded)
     items = {str(i.get("item_id")): i for s in summary.get("sections") or [] for i in s.get("items") or []}
     shown = {k: v for k, v in items.items() if v.get("status") != "not_asked"}
@@ -114,9 +134,12 @@ async def handoff(
     # Red-flag mentions in the story: alerts in the words, "yes" extracted for a red-flag item.
     entry = svc.s.decision.get(dept) if dept else None
     alerted: list[tuple[int, str]] = []
+    turns = await _turn_texts(svc, db, loaded)
     if entry is not None:
-        for seq, text in await _turn_texts(svc, db, loaded):
+        for seq, text in turns:
             alerted += [(seq, i) for i in match_alerts(entry[0], text)]
+    # A fear stated in the story, left out of the complaint (sim review r3 m4): staff only.
+    concerns = [svc.display_text(loaded, c) for _, text in turns for c in concerns_from_narrative(text)]
     said_yes = _story_yes(loaded, red_flags)
     closed = next(
         (
@@ -160,4 +183,5 @@ async def handoff(
         "told": [_entry(i) for i in items.values() if i.get("status") == "told_unconfirmed"],
         "narrative_alert": [{"item_id": i, "label_tr": label(i)} for i in dict.fromkeys(closing)],
         "conflicts": conflicts,
+        "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
     }

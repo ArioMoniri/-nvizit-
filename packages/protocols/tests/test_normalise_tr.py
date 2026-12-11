@@ -48,7 +48,12 @@ def test_idempotent_and_meaning_preserving(case):
     once = normalise_tr(case["text"])
     assert normalise_tr(once) == once
     # The value-vs-quote check is diacritic-insensitive: the normalised value shares a word with the quote.
-    assert any(w in fold(case["text"]) for w in fold(once).split()) or case["id"] in {"nt-44", "nt-59"}
+    # nt-70: the Karadeniz "boğrum" is written "göğsüm" (sim review r3 M5), no word in common.
+    assert any(w in fold(case["text"]) for w in fold(once).split()) or case["id"] in {
+        "nt-44",
+        "nt-59",
+        "nt-70",
+    }
 
 
 @pytest.mark.parametrize(

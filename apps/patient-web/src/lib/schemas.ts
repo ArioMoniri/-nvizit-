@@ -188,8 +188,8 @@ export type StaffEntry = z.infer<typeof StaffEntry>;
 
 /**
  * Staff-only handoff on RED (always Turkish, never patient-facing, never signed): the RED rule and its items,
- * the complaint, medicines, age/sex, every told but unconfirmed fact, the red-flag mention that closed the story
- * and story/answer conflicts. Absent on an older api; an unreadable block is dropped (the RED screen stays up).
+ * the complaint, medicines, age/sex, every told but unconfirmed fact, the red-flag mention that closed the story,
+ * story/answer conflicts and the patient's stated fears. Absent on an older api; an unreadable block is dropped (the RED screen stays up).
  */
 export const StaffHandoff = z.object({
   level: z.string().nullable().optional().default(null),
@@ -211,6 +211,8 @@ export const StaffHandoff = z.object({
       }),
     )
     .default([]),
+  /** Fears the patient stated in the story ("bu tümör mü?"), staff only (sim review r3 m4). */
+  concerns: z.array(z.object({ label_tr: z.string().optional(), text_tr: z.string() })).default([]),
 });
 export type StaffHandoff = z.infer<typeof StaffHandoff>;
 

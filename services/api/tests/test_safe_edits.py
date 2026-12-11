@@ -126,7 +126,7 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
         assert items["pain_present"]["value_tr"] == "Evet"
-        assert items["onset"]["value_tr"] == "Birkaç ay önce ya da daha da önce"
+        assert items["onset"]["value_tr"] == "2 ay önce"  # its amount, read back (r3 M3)
 
 
 async def test_free_text_on_a_yes_no_item_with_its_term_is_yes_with_a_note(
@@ -185,7 +185,8 @@ async def test_a_reply_never_fills_an_item_the_story_told_positively(make_app, s
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
         assert r.status_code == 200, r.text
         deferred = set(r.json()["deferred"])
-        assert "previous_surgery" in deferred
+        # Round 3 (M1): an "unknown" for an item the reply never names is not kept at all.
+        assert "previous_surgery" not in deferred
         # The story's own cue fill (api.md "Cue fill") already holds urination_change as a pending
         # "yes"; the reply's "unknown" never replaces it.
         told = [f for f in r.json()["pending_confirmations"] if f["item_id"] == "urination_change"]

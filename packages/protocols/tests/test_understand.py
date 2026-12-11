@@ -717,6 +717,27 @@ def test_r2_answer_with_why_asked(item, text):
     assert [(c.value, c.confidence) for c in got.candidates] == [("no", N)]
 
 
+# Sim review r3 M5: dialect body and verb stems name the option; a dropped body word is never confident.
+@pytest.mark.parametrize(
+    ("item_id", "text", "expected"),
+    [
+        ("pain_sites", "bogrum ile sol kol", [("gogus", N), ("sol_kol", N)]),
+        ("pain_sites", "göğsüm ve sol kol", [("gogus", N), ("sol_kol", N)]),
+        ("pain_sites", "ayak ve sol kol", [("sol_kol", N)]),  # "ayak" is no option: checked
+        ("pain_sites", "göğüs ve sol kol", [("gogus", C), ("sol_kol", C)]),  # said in full: unchanged
+        ("pain_qualities", "sikisiyi dedim", [("sikistirici", N)]),
+        ("pain_qualities", "zonkluyor", [("zonklayici", N)]),
+    ],
+)
+def test_dialect_stems_in_a_multi_choice(item_id, text, expected):
+    assert read(term("kardiyoloji", item_id), text) == expected
+
+
+def test_a_stem_is_not_a_word_start_of_another_word():
+    # "belki" is not "Bel"; "kolay" is not "kol".
+    assert read(term("kardiyoloji", "pain_sites"), "belki") == []
+
+
 # --------------------------------------------------------------------------- live simulation r3, 2026-12-11
 # Every quoted reply of sim-review-r3-2026-12-11 (C1, C3, C4, M7, M8) read against the real pack item, plus
 # the correction intent ("ateş yok dedim" about an item answered before). A wrong confident "no" on a red

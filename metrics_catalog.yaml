@@ -290,6 +290,11 @@ metrics:
     help: Confirmed answers corrected mid-interview.
     labels: []
     emitted_by: [api]
+  - name: onvizit_api_reply_facts_dropped_total
+    type: counter
+    help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used). Counts only, never patient text.
+    labels: [reason]
+    emitted_by: [api]
   - name: onvizit_api_inference_calls_total
     type: counter
     help: Inference lane calls made by api.

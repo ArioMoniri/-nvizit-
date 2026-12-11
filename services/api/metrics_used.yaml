@@ -55,6 +55,11 @@ metrics:
     help: "Confirmed answers corrected mid-interview"
     labels: []
     service: api
+  - name: onvizit_api_reply_facts_dropped_total
+    type: counter
+    help: "Reply facts outside the answered question's scope"
+    labels: [reason]
+    service: api
   - name: onvizit_api_inference_calls_total
     type: counter
     help: "Inference lane calls"
