@@ -111,13 +111,17 @@ def _ratio(done: int, total: int) -> float:
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     modules, trigger_items = active_modules(pack, inp.answers)
     planned = set(inp.planner_added)
+    # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(
         i
         for i in pack.item_order
-        if pack.items[i].module is None
-        or pack.items[i].module in modules
-        or i in trigger_items
-        or i in planned
+        if pack.items[i].derived_from is None
+        and (
+            pack.items[i].module is None
+            or pack.items[i].module in modules
+            or i in trigger_items
+            or i in planned
+        )
     )
     covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)
     items = pack.items
@@ -183,12 +187,19 @@ def apply_rank(eligible: tuple[str, ...], ranked: Any) -> tuple[str | None, str]
 
 
 def apply_plan(pack: CompiledPack, already: frozenset[str], add_items: Any) -> list[str]:
-    """P5: keep only catalogue items that are not already active or covered; never remove anything."""
+    """P5: keep only catalogue items that are not already active or covered; never remove anything.
+    Derived items are never asked, so never planned either."""
     if not isinstance(add_items, list | tuple):
         return []
     accepted: list[str] = []
     for i in add_items:
-        if isinstance(i, str) and i in pack.items and i not in already and i not in accepted:
+        if (
+            isinstance(i, str)
+            and i in pack.items
+            and not pack.is_derived(i)
+            and i not in already
+            and i not in accepted
+        ):
             accepted.append(i)
     return accepted
 

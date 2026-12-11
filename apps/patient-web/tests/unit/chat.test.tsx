@@ -313,6 +313,38 @@ describe("conversation page", () => {
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
+  it("a confirmed reading whose words state more (related values) sends those words with the answer", async () => {
+    // "6 gündür" on onset: the server reads onset_unit/onset_amount from the same words; the booth only
+    // passes the patient's own text along, never the values.
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () =>
+        json({
+          candidates: [{ code: "no", label: "Hayır", quote: "6 gündür yok", related: [{ item_id: "onset_amount", value: 6 }] }],
+          needs_confirmation: true,
+        }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "6 gündür yok{Enter}");
+    const card = await screen.findByRole("group", { name: "Evet, doğru" });
+    await userEvent.click(within(card).getByRole("button", { name: /Evet, doğru/ }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", text: "6 gündür yok" });
+  });
+
+  it("a confirmed reading without related values sends no text", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "yok öyle bir şey" }], needs_confirmation: true }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok öyle bir şey{Enter}");
+    const card = await screen.findByRole("group", { name: "Evet, doğru" });
+    await userEvent.click(within(card).getByRole("button", { name: /Evet, doğru/ }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).not.toHaveProperty("text");
+  });
+
   it("no candidates: a kind clarify and the example chips again", async () => {
     mockApi(await stateFixture("question_1"), { "/interpret": () => json({ candidates: [], needs_confirmation: true }) });
     render(<SessionRunner booth={booth} sessionId={sid} />);

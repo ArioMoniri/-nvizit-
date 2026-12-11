@@ -59,11 +59,15 @@ export interface Pending {
   mode: Mode;
   /** The patient's own words behind it ("Sizin sözleriniz: …"); none for a tapped chip. */
   quote?: string;
+  /** The server read more from the same words ("6 gündür": amount and unit): send them with the answer. */
+  related?: boolean;
 }
 
 export interface Candidate {
   value: unknown;
   label: string;
+  /** The interpret endpoint found values of other items in the same words (`related`). */
+  related?: boolean;
 }
 
 export type FactDecision = { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown };

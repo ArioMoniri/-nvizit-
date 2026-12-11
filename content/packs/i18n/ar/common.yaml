@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 1e6a031a1c6eba600086f9ffcbf43fcd2c7dcb41b9ad8f65e3042b8c51264077
+source_sha256: 4d36d6b124a6635ec35b68e4b47946b9d7467d0f7ada42258c538ac9751f3268
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 sections:
@@ -17,7 +17,6 @@ modules:
   pregnancy: الحمل
   allergy_detail: عن الحساسية لديكم
   medicine_detail: عن أدويتكم
-  onset_detail: وقت البدء
   pain: عن الألم لديكم
   chronic_detail: حالاتكم الصحية المزمنة
   surgery_detail: العمليات التي أُجريت لكم
@@ -29,7 +28,8 @@ items:
     help: ابدؤوا بما يزعجكم أكثر، ولا داعي للعجلة.
   onset:
     label: وقت البدء
-    text: ومتى بدأت هذه الشكوى؟
+    text: منذ متى تعانون من هذه الشكوى؟
+    help: مثلًا منذ الأمس، أو منذ ثلاثة أيام، أو منذ أسبوعين.
     options:
       today: اليوم
       few_days: قبل بضعة أيام

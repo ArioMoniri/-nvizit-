@@ -167,7 +167,8 @@ Then the single batched check (`screen = confirm`) and the questions follow. The
 narrative ends. The limits come from `content/interview/narrative.yaml` (signed `Signed` values, record
 `content/interview/SIGNOFF.md`; path `ONVIZIT_NARRATIVE_POLICY`, default beside `ONVIZIT_PACKS_DIR`) and are
 written into the first `narrative_submitted` event, so replay never depends on the file (P15). Unsigned values
-serve in dev and staging with a warning; production then keeps a single-turn narrative. Engine events:
+serve in dev and staging with a warning; production then keeps a single-turn narrative. The shipped limits
+(4 turns / 180 s) are signed, so production runs the multi-turn narrative. Engine events:
 `narrative_submitted` (per turn), `facts_extracted` (per turn, with `text_ref`), `narrative_finished`
 (`reason: "patient_done"`).
 
@@ -197,6 +198,12 @@ never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `con
 items go to `deferred` and are not asked. They are confirmed in one batch once the questions are done
 (`screen = confirm`); a rejected fact puts its item back in the questions. Red flags are always asked directly
 (P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
+
+Derived items: when the answered item has items with `derived_from` (today `onset` → `onset_unit`,
+`onset_amount`) and the deterministic reader finds exactly one reading of `text` equal to the confirmed
+`value`, the amount and unit those words state are recorded with the same answer (`answer_recorded.related`,
+same evidence). Never from the model lane; nothing is derived from a tapped chip or from words that say a
+different value. The booth sends `text` when the confirmed interpret candidate carried `related` values.
 
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
@@ -242,7 +249,8 @@ duration/number/yes-no in a single onset bucket); `needs_check` for typo-correct
 "1-2 hafta"; a range spanning two onset buckets returns both), bucket boundaries (exactly 7 or 28 days, 24 hours
 or more), anything from the model lane, and every red-flag item. Missing on older servers: treat as
 `needs_check`. `related`: values of other items the same words state ("6 gündür" on `onset` → `onset_unit: gun`,
-`onset_amount: 6`), only for items of the session's pack and only as candidates.
+`onset_amount: 6`), only for items of the session's pack and only as candidates; they are recorded only
+through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
 soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an

@@ -90,7 +90,9 @@ export function exampleChips(q: Question, t: Dict, lang: Lang, more = false, tod
 
 /** Value of a candidate from the interpret endpoint: the option code, else the typed value. */
 export function candidateOf(c: InterpretCandidate): Candidate {
-  return { value: c.code ?? c.value, label: c.label };
+  const out: Candidate = { value: c.code ?? c.value, label: c.label };
+  if (c.related && c.related.length > 0) out.related = true;
+  return out;
 }
 
 /**

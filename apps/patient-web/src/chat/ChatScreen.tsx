@@ -113,7 +113,7 @@ export default function ChatScreen({
 
   // One client_ts per item, so a retried answer stays idempotent (a Map that lives as long as the page).
   const [timestamps] = useState(() => new Map<string, string>());
-  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string) => {
+  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, related = false) => {
     if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
       await correct(q, value, label, mode, said);
       return;
@@ -121,7 +121,10 @@ export default function ChatScreen({
     const ts = timestamps.get(q.item_id) ?? new Date().toISOString();
     timestamps.set(q.item_id, ts);
     dispatch({ type: "wait" });
-    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped }));
+    // The words go along only when the server read other items' values from them ("6 gündür" →
+    // amount and unit); the server reads them again itself, never trusting values from the booth.
+    const body = { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(related && said && !skipped ? { text: said } : {}) };
+    const ok = await act((a) => a.answer(sessionId, body));
     dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
   };
 
@@ -259,7 +262,7 @@ export default function ChatScreen({
         else dispatch({ type: "factFixText", text: m.text, copy });
         return;
       case "confirm":
-        if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote);
+        if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote, a.answer.related);
         else if (yn === "no") dispatch({ type: "retry", q: a.q, copy });
         else void interpret(a.q, m.text, mode);
         return;
@@ -320,7 +323,7 @@ export default function ChatScreen({
         return (
           <ConfirmCard
             answer={a.answer}
-            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote))}
+            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote, a.answer.related))}
             onFix={tap(c.fix, () => dispatch({ type: "retry", q: a.q, copy }))}
           />
         );

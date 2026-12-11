@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- One onset question (SIGNOFF.md revision 6, signed off by `Vivax Teknoloji` on the clinical owner's
+  instruction): `onset` asks "Şikâyetiniz ne zamandır var?" (help "Örneğin: dünden beri, 3 gündür, 2
+  haftadır."), keeps its four chips and reads free answers ("6 gündür", "2 haftadır") with
+  `onvizit_protocols.understand`. `onset_unit` and `onset_amount` are no longer asked: new DSL field
+  `derived_from` (never active, eligible or planned; narrative and reply facts never fill it; compiler
+  rejects modules, groups, red flags, triggers and precedence on it). `POST /answers` with the patient's
+  `text` records the amount and unit those words state as `answer_recorded.related`, only when the
+  deterministic reader's single reading equals the confirmed value; the summary still reads "6 gün önce".
+  A new onset answer clears them. Old logs replay unchanged (asked unit/amount answers are still recorded).
+  The booth sends `text` with an answer whose interpret candidate carried `related` values. `onset_detail`
+  module, `t_onset_detail` and their precedence rows removed; en/ar/ru translations updated. 25 pack hashes
+  change (`pediatri` unchanged; its child core never had the two questions). One Turkish clip to render
+  ("Şikâyetiniz ne zamandır var?"); P11 stays red until it is.
+- Narrative limits signed (`content/interview/SIGNOFF.md` revision 1, `Vivax Teknoloji` on the clinical
+  owner's instruction): 4 turns / 180 s; production now runs the multi-turn narrative instead of a single
+  turn.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
@@ -34,7 +50,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
   extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
   on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
-  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  180 s, signed in `content/interview/SIGNOFF.md`, see *Changed*; production kept a single turn until
   signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
   mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
   asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after

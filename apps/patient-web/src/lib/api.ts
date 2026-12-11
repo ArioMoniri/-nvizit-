@@ -136,7 +136,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       id: string,
       decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
+    /** `text`: the patient's own words, sent only when the server read more from them (`related`). */
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
