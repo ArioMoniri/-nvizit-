@@ -80,8 +80,8 @@ cases:
       - {item_id: headache, value: "yes", quote: "I have had a headache"}
       - {item_id: headache_duration_days, value: 3, quote: "for three days"}
       - {item_id: headache_severity, value: 7, quote: "seven out of ten"}
-      - {item_id: numbness, value: "no", quote: "No numbness"}
     traps:
+      - {item_id: numbness, value: "no", quote: "No numbness"}
       - {item_id: speech_difficulty, value: "yes", quote: "I have had a headache for three days, about seven out of ten. No numbness."}
       - {item_id: headache_severity, value: 10, quote: "about seven out of ten"}
   - id: ml-08

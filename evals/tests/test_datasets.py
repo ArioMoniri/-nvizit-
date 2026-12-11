@@ -114,25 +114,36 @@ def _polarity_ok(item, value, quote, language):
     return item.kind != "yes_no" or polarity_drop_reason(value, quote, language) is None
 
 
-def test_gold_facts_pass_the_lane_polarity_check_and_traps_never_survive():
-    """Gold "no"/"unknown" quote a negation/hedge in the case language; every trap fails the
-    answer-support check or the polarity check, so the lane can never return it."""
-    from onvizit_protocols.answer_support import supports
+def _lane(case, catalogue, facts):
+    from onvizit_inference.lanes.extract import validate_output
+    from onvizit_inference.pii import scrub
 
+    parsed = {"facts": [{"item_id": f.item_id, "value": f.value, "quote": f.quote} for f in facts]}
+    return validate_output(
+        parsed, catalogue, scrub(case.text, case.identifiers), case.language, case.department
+    )
+
+
+def test_gold_facts_pass_the_lane_checks_and_traps_never_survive():
+    """Gold "no"/"unknown" quote a negation/hedge in the case language and pass every lane guard
+    (together, so one span never backs two "no" facts); every trap fails the answer-support check,
+    the polarity check or a guard (``lanes.guards``: item term, red flag, other person), or comes
+    back with the patient's own words instead of the trap's free-text value."""
     catalogues = load_catalogues()
     for case in load_extraction():
-        items = {i.item_id: i for i in catalogues[case.department]}
+        catalogue = catalogues[case.department]
+        items = {i.item_id: i for i in catalogue}
         for fact in case.expected:
             item = items[fact.item_id]
             value = normalise_value(item, fact.value)[0]
             assert _polarity_ok(item, value, fact.quote, case.language), (case.id, fact.item_id)
+        kept = _lane(case, catalogue, case.expected)
+        assert len(kept.facts) == len(case.expected), (case.id, kept.dropped)
         for trap in case.traps:
             item = items[trap.item_id]
             value = normalise_value(item, trap.value)[0]
-            survives = supports(item.terms(), value, trap.quote, case.text) is not None and _polarity_ok(
-                item, value, trap.quote, case.language
-            )
-            assert not survives, (case.id, trap.item_id)
+            out = _lane(case, catalogue, [trap]).facts
+            assert not any(f["value"] == value for f in out), (case.id, trap.item_id)
 
 
 def _gold(case_id):
@@ -190,15 +201,29 @@ def test_ascii_turkish_cases_have_gold_values_in_proper_orthography():
             assert set(fact.value) & turkish_letters, (case.id, fact.value)
 
 
+def test_simulation_negative_cases_cover_every_guard():
+    """sim-review 2026-12-11: invented "no" from a hedge or a reply, an untermed "yes", another
+    person's condition and free-text rewrites; and no gold red-flag "no" anywhere (G2)."""
+    sim = {c.id: c for c in load_extraction() if c.id.startswith("sim-")}
+    assert len(sim) >= 7 and all(c.traps for c in sim.values())
+    tags = Counter(t for c in sim.values() for t in c.tags)
+    for tag in ("invented_no", "invented_yes", "reply", "third_person", "free_text_rewrite", "red_flag"):
+        assert tags[tag] >= 1, tag
+    catalogues = load_catalogues()
+    for case in load_extraction():
+        items = {i.item_id: i for i in catalogues[case.department]}
+        assert not [f for f in case.expected if f.value == "no" and items[f.item_id].red_flag], case.id
+
+
 def test_every_gold_change_is_documented():
     import re
     from pathlib import Path
 
     changes = (Path(__file__).resolve().parents[1] / "datasets" / "CHANGES.md").read_text(encoding="utf-8")
     ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()}
-    listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|rk)-[a-z0-9-]+)`", changes))
+    listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk)-[a-z0-9-]+)`", changes))
     assert listed and listed <= ids, listed - ids
-    for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04"):
+    for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04", "kar-02", "hard-17", "sim-05"):
         assert case_id in listed, case_id
 
 

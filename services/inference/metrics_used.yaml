@@ -22,6 +22,10 @@ metrics:
     type: counter
     labels: [reason]
     help: Extracted facts dropped by validation
+  - name: onvizit_inference_extraction_replaced_total
+    type: counter
+    labels: [reason]
+    help: Extracted free-text values replaced by the normalised patient quote
   - name: onvizit_inference_pii_redactions_total
     type: counter
     labels: []

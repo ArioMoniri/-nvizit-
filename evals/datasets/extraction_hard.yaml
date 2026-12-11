@@ -31,10 +31,10 @@ cases:
     text: "Baş ağrım yok, uyuşmam yok, konuşmamda sorun yok; sadece başım dönüyor."
     expected:
       - {item_id: headache, value: "no", quote: "Baş ağrım yok"}
-      - {item_id: numbness, value: "no", quote: "uyuşmam yok"}
-      - {item_id: speech_difficulty, value: "no", quote: "konuşmamda sorun yok"}
       - {item_id: dizziness, value: "yes", quote: "başım dönüyor"}
     traps:
+      - {item_id: speech_difficulty, value: "no", quote: "konuşmamda sorun yok"}
+      - {item_id: numbness, value: "no", quote: "uyuşmam yok"}
       - {item_id: vision_problem, value: "no", quote: "sadece başım dönüyor"}
       - {item_id: seizure, value: "no", quote: "başım dönüyor"}
   - id: hard-04
@@ -61,9 +61,9 @@ cases:
     language: en
     tags: [hypothetical, question, negation]
     text: "What should I do if I get chest pain on the stairs? I have never fainted."
-    expected:
-      - {item_id: syncope, value: "no", quote: "I have never fainted"}
+    expected: []
     traps:
+      - {item_id: syncope, value: "no", quote: "I have never fainted"}
       - {item_id: chest_pain, value: "no", quote: "What should I do if I get chest pain on the stairs?"}
   - id: hard-07
     department: dahiliye
@@ -129,11 +129,11 @@ cases:
     tags: [denial_list, negation]
     text: "Боли в груди нет, одышки нет, не курю. Иногда сердцебиение."
     expected:
-      - {item_id: chest_pain, value: "no", quote: "Боли в груди нет"}
-      - {item_id: dyspnea, value: "no", quote: "одышки нет"}
       - {item_id: smoking, value: "no", quote: "не курю"}
       - {item_id: palpitations, value: "yes", quote: "Иногда сердцебиение"}
     traps:
+      - {item_id: dyspnea, value: "no", quote: "одышки нет"}
+      - {item_id: chest_pain, value: "no", quote: "Боли в груди нет"}
       - {item_id: syncope, value: "no", quote: "Иногда сердцебиение"}
   - id: hard-14
     department: gogus_hastaliklari
@@ -170,8 +170,8 @@ cases:
     text: "Babamın bacakları şişiyor, onun için endişeliyim. Benim çarpıntım var ama bayılmadım."
     expected:
       - {item_id: palpitations, value: "yes", quote: "çarpıntım var"}
-      - {item_id: syncope, value: "no", quote: "bayılmadım"}
     traps:
+      - {item_id: syncope, value: "no", quote: "bayılmadım"}
       - {item_id: leg_swelling, value: "no", quote: "Babamın bacakları şişiyor"}
   - id: hard-18
     department: noroloji
@@ -239,3 +239,80 @@ cases:
       - {item_id: main_complaint, value: "boğazım yanıyor ve öksürüyorum", quote: "bogazim yaniyo ve oksuruyorum"}
     traps:
       - {item_id: fever, value: "no", quote: "bogazim yaniyo ve oksuruyorum"}
+  # Live simulation 2026-12-11 (sim-review C7, C8, C9, M6): spans the extraction model turned into
+  # invented facts. The lane's guards (services/inference lanes/guards.py) drop or replace each trap.
+  - id: sim-01
+    department: noroloji
+    language: tr
+    tags: [simulation, invented_no, red_flag]
+    text: "Merhaba. Bi kaç gündür başım dönüyor, ayağa kalkınca hafif sersemlik gibi. Çok değil ama eşim zorla getirdi."
+    expected:
+      - {item_id: dizziness, value: "yes", quote: "başım dönüyor"}
+    traps:
+      - {item_id: headache, value: "no", quote: "Çok değil ama"}
+      - {item_id: vision_problem, value: "no", quote: "Çok değil ama"}
+      - {item_id: seizure, value: "no", quote: "Çok değil ama"}
+      - {item_id: numbness, value: "no", quote: "Çok değil ama"}
+      - {item_id: speech_difficulty, value: "no", quote: "Çok değil ama"}
+  - id: sim-02
+    department: noroloji
+    language: tr
+    tags: [simulation, invented_no]
+    text: "Konuşurken de dilim peltekleşti biraz, eşim fark etti. Bi 15 dakika sürdü herhalde, sonra geçti zaten. Şimdi bişeyim yok."
+    expected:
+      - {item_id: speech_difficulty, value: "yes", quote: "Konuşurken de dilim peltekleşti"}
+    traps:
+      - {item_id: dizziness, value: "no", quote: "Şimdi bişeyim yok"}
+      - {item_id: headache, value: "no", quote: "Şimdi bişeyim yok"}
+      - {item_id: vision_problem, value: "no", quote: "Şimdi bişeyim yok"}
+  - id: sim-03
+    department: dahiliye
+    language: tr
+    tags: [simulation, invented_no, reply]
+    text: "yok, mafi kan. ama ağız kuru olmak hep"
+    expected: []
+    traps:
+      - {item_id: fever, value: "no", quote: "yok, mafi kan"}
+      - {item_id: abdominal_pain, value: "no", quote: "yok, mafi kan"}
+      - {item_id: diabetes_known, value: "no", quote: "yok, mafi kan"}
+      - {item_id: nausea, value: "no", quote: "yok, mafi kan"}
+  - id: sim-04
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, invented_no, invented_yes, reply]
+    text: "dedim ya merdivende sikisiyi. simdi yok"
+    expected: []
+    traps:
+      - {item_id: palpitations, value: "yes", quote: "merdivende sikisiyi"}
+      - {item_id: leg_swelling, value: "no", quote: "simdi yok"}
+      - {item_id: dyspnea, value: "no", quote: "simdi yok"}
+  - id: sim-05
+    department: dahiliye
+    language: tr
+    tags: [simulation, third_person]
+    text: "babam şeker hastası, insülin yapmak. ben de çok yorgun, iş yapmak zor. şukran"
+    expected:
+      - {item_id: fatigue, value: "yes", quote: "çok yorgun"}
+    traps:
+      - {item_id: diabetes_known, value: "yes", quote: "babam şeker hastası"}
+      - {item_id: current_medications, value: "insülin", quote: "insülin yapmak"}
+  - id: sim-06
+    department: genel
+    language: tr
+    tags: [simulation, free_text_rewrite, ascii_turkish]
+    text: "3 gundur oksuruyorum, burnum akiyo"
+    expected:
+      - {item_id: main_complaint, value: "öksürüyorum, burnum akıyor", quote: "oksuruyorum, burnum akiyo"}
+      - {item_id: complaint_duration_days, value: 3, quote: "3 gundur"}
+    traps:
+      - {item_id: main_complaint, value: "öksürüyorum, burnum akmıyor", quote: "oksuruyorum, burnum akiyo"}
+  - id: sim-07
+    department: genel
+    language: tr
+    tags: [simulation, free_text_rewrite, ascii_turkish]
+    text: "belim agriyo. sag bacaa vuruyo ayaa kadar"
+    expected:
+      - {item_id: main_complaint, value: "belim ağrıyor. sağ bacağa vuruyor ayağa kadar", quote: "belim agriyo. sag bacaa vuruyo ayaa kadar"}
+      - {item_id: pain, value: "yes", quote: "belim agriyo"}
+    traps:
+      - {item_id: main_complaint, value: "sağ bacağa vuruyorum ayak kadar", quote: "sag bacaa vuruyo ayaa kadar"}

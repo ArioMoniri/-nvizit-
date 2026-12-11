@@ -52,16 +52,14 @@ def test_extract_returns_validated_facts_with_original_spans(client, router):
     assert set(facts) == {
         "chest_pain",
         "chest_pain_duration_days",
-        "dyspnea",
         "pain_severity",
         "pain_character",
     }
     for f in facts.values():
         span = f["spans"][0]
         assert TEXT[span["start"] : span["end"]]
-    span = facts["dyspnea"]["spans"][0]
-    assert TEXT[span["start"] : span["end"]] == "nefes darlığım yok"
-    assert facts["dyspnea"]["value"] == "no" and facts["dyspnea"]["value_tr"] == "Hayır"
+    # dyspnea is a red flag: never answered "no" from text, always asked (lanes.guards)
+    assert "dyspnea" not in facts
     assert facts["chest_pain_duration_days"]["value_tr"] == "2 gün"
     assert facts["pain_severity"]["value"] == 7
     assert facts["pain_character"]["value_tr"] == "Baskı şeklinde"

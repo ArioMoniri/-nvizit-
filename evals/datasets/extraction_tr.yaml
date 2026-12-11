@@ -18,8 +18,9 @@ cases:
     tags: [negation]
     text: "Göğüs ağrım yok, sadece arada çarpıntı oluyor."
     expected:
-      - {item_id: chest_pain, value: "no", quote: "Göğüs ağrım yok"}
       - {item_id: palpitations, value: "yes", quote: "arada çarpıntı oluyor"}
+    traps:
+      - {item_id: chest_pain, value: "no", quote: "Göğüs ağrım yok"}
   - id: kar-03
     department: kardiyoloji
     tags: [radiation, exertion]
@@ -40,9 +41,10 @@ cases:
     tags: [negation, syncope]
     text: "Hiç bayılmadım ama başım dönüyor bazen. Göğsümde batma şeklinde ağrı oluyor."
     expected:
-      - {item_id: syncope, value: "no", quote: "Hiç bayılmadım"}
       - {item_id: chest_pain, value: "yes", quote: "Göğsümde batma şeklinde ağrı oluyor"}
       - {item_id: chest_pain_character, value: stabbing, quote: "batma şeklinde"}
+    traps:
+      - {item_id: syncope, value: "no", quote: "Hiç bayılmadım"}
   - id: kar-06
     department: kardiyoloji
     tags: [smoking, numbers]
@@ -74,9 +76,10 @@ cases:
     tags: [negation, multiple]
     text: "Nefes darlığım olmadı, bacaklarımda şişme yok, sigara kullanmıyorum."
     expected:
-      - {item_id: dyspnea, value: "no", quote: "Nefes darlığım olmadı"}
       - {item_id: leg_swelling, value: "no", quote: "bacaklarımda şişme yok"}
       - {item_id: smoking, value: "no", quote: "sigara kullanmıyorum"}
+    traps:
+      - {item_id: dyspnea, value: "no", quote: "Nefes darlığım olmadı"}
   - id: kar-10
     department: kardiyoloji
     tags: [colloquial]
@@ -208,9 +211,9 @@ cases:
     tags: [negation]
     text: "Konuşmamda bir bozukluk yok, görmem de normal. Sadece başım dönüyor."
     expected:
-      - {item_id: speech_difficulty, value: "no", quote: "Konuşmamda bir bozukluk yok"}
       - {item_id: dizziness, value: "yes", quote: "başım dönüyor"}
     traps:
+      - {item_id: speech_difficulty, value: "no", quote: "Konuşmamda bir bozukluk yok"}
       # "normal" is not an explicit negation; the scripted vision question asks (CHANGES.md).
       - {item_id: vision_problem, value: "no", quote: "görmem de normal"}
   - id: nor-05
@@ -245,6 +248,7 @@ cases:
     text: "Baş ağrım yok, bayılma ya da nöbet olmadı. Ellerimde titreme var sadece."
     expected:
       - {item_id: headache, value: "no", quote: "Baş ağrım yok"}
+    traps:
       - {item_id: seizure, value: "no", quote: "nöbet olmadı"}
   - id: nor-10
     department: noroloji
@@ -309,9 +313,10 @@ cases:
     tags: [negation, hemoptysis]
     text: "Kan tükürmedim hiç. Öksürüğüm bir aydır geçmiyor."
     expected:
-      - {item_id: hemoptysis, value: "no", quote: "Kan tükürmedim hiç"}
       - {item_id: cough, value: "yes", quote: "Öksürüğüm"}
       - {item_id: cough_duration_days, value: 30, quote: "bir aydır"}
+    traps:
+      - {item_id: hemoptysis, value: "no", quote: "Kan tükürmedim hiç"}
   - id: gog-07
     department: gogus_hastaliklari
     tags: [hedge]
@@ -404,8 +409,9 @@ cases:
     text: "Kalçamda ağrı var ama bacağımda uyuşma yok. Gece ağrım olmuyor."
     expected:
       - {item_id: pain_location, value: hip, quote: "Kalçamda ağrı var"}
-      - {item_id: leg_numbness, value: "no", quote: "bacağımda uyuşma yok"}
       - {item_id: night_pain, value: "no", quote: "Gece ağrım olmuyor"}
+    traps:
+      - {item_id: leg_numbness, value: "no", quote: "bacağımda uyuşma yok"}
   - id: ort-08
     department: ortopedi
     tags: [hedge, severity]
