@@ -5,6 +5,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Pack revision 8: round-4 clinical sign-off** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji` on
+  2026-12-11 on the clinical owner's instruction; the pharmacist, the clinician and Vivax Teknoloji signed every
+  row of `docs/review/clinical-signoff-r4-2026-12-11.md` as its "Evidence favours" option). Built are the rows
+  whose favoured option, with the row's text, fully determines what to build; 25 pack hashes re-signed
+  (`pediatri` unchanged), `PackRegistry.unsigned_values()` empty; no triage rule, red flag, threshold, decision
+  table or lexicon changed (P6 unchanged).
+  - Built: **B2** kardiyoloji `cp_duration` "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" (minutes,
+    0 to 1440, T1, module `chest_pain`, no rule); the reader converts a duration said in hours ("yarım saat"
+    is 30 minutes, checked) and never reads days as minutes. **C4** `pain_sites` options "Sağ ayak" and "Sol
+    ayak"; the story cue fill maps a foot said with its side to them (a foot with no side stays unmatched,
+    never the leg) and the model lane's quote check accepts "ayağım" (k→ğ). **A14 (a)** the staff-only
+    handoff prompt "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" on a RED from dahiliye or
+    gastroenteroloji (`StaffHandoff.prompts`, shown in the RED screen's Turkish staff block). en/ar/ru texts
+    as given in the proposal.
+  - Decided keep as today: A15 (the bleeding screen stays unconditional), C2 (E3 stays the only `pain_score`
+    cover). D2 not adopted (unsafe: a covered ortopedi `pain_location` would never open the cauda equina
+    screen).
+  - Left open (each Decision line of the proposal names the missing choice): A1 (the clinician's likelihood
+    numbers for the two split items), A2–A13, A16, B1, B3–B22 (B20: the favoured `headache_side` item has
+    no label in any language), C1, C3, C3a–C3c, C5, C6, D1, E1, E2, P1–P5, S1–S6, U1–U3.
+  - TTS clips **not rendered** (needs a separate spend approval): four new Turkish texts, 77 characters
+    ("Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" 55, "dakika" 6, "Sağ ayak" 8, "Sol ayak" 8).
+    Until they are rendered, `services/inference/scripts/verify_manifest.py` fails on those four texts.
 - **Pack revision 7: round-3 clinical sign-off** (content/packs/SIGNOFF.md; signed by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction, with clinician review). The rows of
   `docs/review/clinical-signoff-r3-2026-12-11.md` that make a single proposal are built as proposed, with

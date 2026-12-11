@@ -17,7 +17,8 @@ function line(e: StaffEntry): string {
  * Staff-only handoff (R2-C2): always Turkish, never read to the patient. What the patient told in the story
  * is shown with the api's "Hasta anlattı (doğrulanmadı)" marking; conflicts are a red flag told in the story
  * and then answered "Hayır". Facts already listed above are not repeated under "told". A fear the patient stated
- * ("bu tümör mü?") is listed last as "Hastanın endişesi".
+ * ("bu tümör mü?") is listed last as "Hastanın endişesi". A static staff prompt the api sends (revision 8,
+ * A14: the haemodynamic line on a GI RED) is shown verbatim under the heading.
  */
 function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
   const s = tr.staff;
@@ -43,6 +44,11 @@ function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
     <section className="pw-red__staff pw-red__handoff" aria-label={s.handoffTitle} lang="tr" dir="ltr">
       <p className="pw-red__staff-label">{s.handoffTitle}</p>
       <p className="pw-red__staff-label">{s.handoffUnverified}</p>
+      {handoff.prompts.map((p) => (
+        <p key={p.code} className="pw-red__staff-prompt">
+          {p.text_tr}
+        </p>
+      ))}
       <dl>
         {rows
           .filter(([, lines]) => lines.length > 0)

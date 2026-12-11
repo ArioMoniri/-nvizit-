@@ -90,6 +90,35 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(within(staff).getByText("bu tümör mü?")).toBeInTheDocument();
   });
 
+  it("RED from dahiliye/gastroenteroloji: the signed staff prompt (revision 8, A14) is shown to staff", async () => {
+    const red = await stateFixture("red");
+    const prompt = "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun";
+    mockApi({
+      ...red,
+      red: {
+        ...(red.red as object),
+        staff_handoff: {
+          level: "RED",
+          trigger: null,
+          complaint: null,
+          medicines: [],
+          age: null,
+          sex: null,
+          told: [],
+          narrative_alert: [],
+          conflicts: [],
+          prompts: [{ code: "orthostatic", text_tr: prompt }],
+        },
+      },
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const dlg = await screen.findByRole("alertdialog");
+    const staff = within(dlg).getByRole("region", { name: tr.staff.handoffTitle });
+    expect(within(staff).getByText(prompt)).toBeInTheDocument();
+    // Staff only: the patient's script does not carry it.
+    expect(within(dlg).getAllByText(prompt)).toHaveLength(1);
+  });
+
   it("RED without a handoff (older api): no staff handoff block", async () => {
     mockApi(await stateFixture("red"));
     render(<SessionRunner booth={booth} sessionId={sid} />);

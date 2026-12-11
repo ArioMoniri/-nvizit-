@@ -295,6 +295,8 @@ def _numbers(toks: Sequence[str], typo_ok: bool = False) -> list[_Num]:
 # --------------------------------------------------------------------------- durations
 
 _DAYS = {"hour": 1 / 24, "day": 1.0, "week": 7.0, "month": 30.0, "year": 365.0}
+#: Unit codes of an item that counts minutes (kardiyoloji ``cp_duration``, revision 8).
+_MINUTE_UNITS = frozenset({"dakika", "minute", "minutes"})
 _UNIT_CODE = {"day": "gun", "week": "hafta", "month": "ay", "year": "yil"}
 # Exact (folded) unit words; Arabic duals carry their own number ("يومين" = two days).
 _UNIT_WORDS: dict[str, tuple[str, int | None]] = {}
@@ -1552,6 +1554,14 @@ def _understand_number(c: _Ctx) -> list[Understood]:
                 for v in values
                 if v == round(v, 1) and _in_range(item, v)
             ]
+    if unit in _MINUTE_UNITS:
+        # Revision 8 (B2 cp_duration): "yarım saat" is 30 minutes, never 0.5; checked. A duration in
+        # days is outside a minutes item's bounds: nothing, never "2" minutes. "bu sabah" says when.
+        d = parse_duration(c.text)
+        if d is not None and d.amount is not None and not d.relative:
+            per = 60.0 if d.unit == "hour" else _DAYS[d.unit] * 1440.0
+            values = [d.amount * per] + ([d.amount_high * per] if d.is_range and d.amount_high else [])
+            return [Understood(_num(v), c.text.strip(), "needs_check") for v in values if _in_range(item, v)]
     nums = _numbers(toks)
     if item.kind == "scale":
         nums = _scale_numbers(c.text, toks, nums)
