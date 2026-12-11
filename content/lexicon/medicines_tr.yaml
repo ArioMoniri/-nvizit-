@@ -1,11 +1,13 @@
-# Draft medicine lexicon for the booth's medicine capture (NOT a signed pack).
-# Assembled from general knowledge of Turkish primary and secondary care; awaits pharmacist review.
-# Used only to recognise and spell what the patient said and to offer spellings to choose from. It
-# never suggests a drug or a dose to the patient and never judges a dose. See README.md.
+# Medicine lexicon for the booth's medicine capture (data, not a pack).
+# Assembled from general knowledge of Turkish primary and secondary care; signed off by the pharmacist
+# (recorded by Vivax Teknoloji on the clinical owner's instruction, 2026-12-11, content/packs/SIGNOFF.md
+# revision 7). Used only to recognise and spell what the patient said and to offer spellings to choose
+# from. It never suggests a drug or a dose to the patient and never judges a dose. See README.md.
 schema: onvizit.lexicon.medicines/1
 lexicon: medicines_tr
-version: "0.1.0-draft"
-status: draft
+version: "1.0.0"
+status: signed
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 language: tr
 classes:
   - antihypertensive

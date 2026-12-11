@@ -10,7 +10,7 @@ import logging
 import re
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -18,7 +18,14 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
-from onvizit_protocols.decision_model import Choice, decide, dedupe_actions, match_alerts, settled
+from onvizit_protocols.decision_model import (
+    Choice,
+    alert_cues,
+    decide,
+    dedupe_actions,
+    match_alerts,
+    settled,
+)
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
 from onvizit_protocols.narrative_fill import (
@@ -194,7 +201,7 @@ class BoothService:
     def __init__(self, services: Services) -> None:
         self.s = services
         settings = services.settings
-        # Draft medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
+        # Signed medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
         self.lexicons = list_capture.lexicons_for(
             getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
         )
@@ -1043,6 +1050,15 @@ class BoothService:
         loaded.planned = True
         await self._plan(db, loaded, department_code(loaded.state) or "")
 
+    def reader_terms(
+        self, loaded: Loaded, spec: dict[str, Any], question: dict[str, Any] | None = None
+    ) -> ItemTerms:
+        """``item_terms_of`` with the red-flag item's alert cues from the department's decision table: a
+        clause that says one is read as the flag affirmed, never a "no" (sim review r5, R5-C1)."""
+        terms = item_terms_of(spec, question)
+        entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
+        return replace(terms, cues=alert_cues(entry[0], terms.item_id)) if entry is not None else terms
+
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
         """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
         entry = self.s.decision.get(department_code(loaded.state))
@@ -1762,7 +1778,7 @@ class BoothService:
         if kind == "free_text":
             return EditReading(self.display_text(loaded, text) if text.strip() else None)
         exact = text_to_value(spec, text)
-        terms = item_terms_of(spec)
+        terms = self.reader_terms(loaded, spec)
         if kind == "multi_choice":
             if exact == "unknown" and value_fits(spec, exact):
                 return EditReading(exact)
@@ -2026,7 +2042,7 @@ class BoothService:
         confirmed value comes back through ``POST /answers`` and only that reaches triage.
 
         A list item (medicines, allergies, conditions) also gets its ``entries`` read against the
-        draft lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
+        signed lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
         confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
@@ -2039,7 +2055,7 @@ class BoothService:
         spec = self.item_spec(loaded, item_id)
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
-        terms = item_terms_of(spec, question)
+        terms = self.reader_terms(loaded, spec, question)
         # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
         # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
         # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor

@@ -25,12 +25,34 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
     evidence only when the patient confirms it (never on reject, edit or a different start in another
     turn). `facts[].related` in the API. Old logs replay unchanged (P15).
   - Recorded with the revision: the staff labels D1–D14 as they stand and the decision tables' `dedupe`
-    rules E1–E7 (the rest of each table stays a draft). E8 was not adopted: the clinical
+    rules E1–E7 (the whole tables are signed too: see *Signed* below). E8 was not adopted: the clinical
     owner decided to keep #58, so the general long-term illness question is always asked.
   - Left open (each needs an owner choice the proposal does not make, or a value it does not give): A1a,
     A2, A3 (so P6 is unchanged), A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2. TTS clips for the five
     changed Turkish question and option texts rendered (310 characters, owner-approved spend) and recorded
     in `content/clips/manifest.json`; the old clips stay in the store (no prune) for the deployed release.
+### Signed: lexicons, decision tables and UI phrases (revision 7)
+- Recorded by `Vivax Teknoloji` on 2026-12-11 on the clinical owner's instruction, in a separate section at
+  the end of `content/packs/SIGNOFF.md` ("Lexicons, decision tables and UI phrases — revision 7"). No pack, rule,
+  number, match or question order changed.
+- Lexicons (pharmacist): `content/lexicon/medicines_tr.yaml` and `conditions_tr.yaml` are `status: signed`,
+  version `1.0.0` (was `0.1.0-draft`), with a `signoff: {role: "pharmacist", recorded_by, on_instruction_of,
+  at, revision}` record. `lexicon_version` now reads `medicines_tr@1.0.0+conditions_tr@1.0.0`. The loader
+  accepts `draft` or `signed` (no longer `reviewed`) and requires a `signoff` record exactly when signed.
+  Matching is unchanged (test: a draft and a signed copy read the same entries).
+- Decision tables (clinician): all 26 `content/decision/*.yaml` are `status: signed` (was `"draft — pending
+  clinical review"`), with a `signoff` record, `dedupe` rules included; versions unchanged. `parse_table`
+  requires `status: signed` and a `signoff` with `role`, `recorded_by` and `at`. `ONVIZIT_DECISION_MODEL` and
+  every other behaviour are unchanged; table refs (`<dept>@<version>:<sha12>`) get a new hash because the
+  status is part of the hashed table.
+- Patient-web catalogue strings (with their en/ar/ru translations): the `collected` group (#59), the `meds`
+  group (#61) and the staff label `staff.handoffLists`, listed key by key in the SIGNOFF.md section and checked
+  by `apps/patient-web/tests/unit/signoff.test.ts`.
+- Docs and comments that called the lexicons or tables drafts now say signed (`content/lexicon/README.md`,
+  `content/decision/README.md`, `docs/contracts/api.md`, `docs/contracts/safety-properties.md`).
+
+- Also signed in revision 7 on the clinical owner's confirmation: the en/ar/ru patient-web catalogues (headers no
+  longer say "AI draft translation") and the Turkish staff RED handoff strings (no longer "pending clinical review").
 
 ### Added
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
@@ -79,6 +101,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
+  changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
+  hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
+  Round-4 status: R4-m1 fixed; R4-C1, R4-M1, R4-M2, R4-H1 and R4-m13 improved; the rest still present.
+  The open round-3 items are listed. Two new critical probe findings: the melena red flag read as "no"
+  when the patient also denies red blood, and the illness-list parser taking a relative's illness named
+  after the word (confirmed unseen by patient-web). Every claim was checked at f562672 with file:line, and
+  harness artefacts were downgraded. Each finding names the signed r3 item that addresses it. Ends with a
+  prioritised fix list (R5-C1 to R5-m13), with files and whether each needs new clinical sign-off, and
+  flags that signed E8 conflicts with #58.
 - Simulation review round 4 (deployed 927ea88: #54, #55, #56; doc only, no code or content changed):
   `docs/review/sim-review-r4-2026-12-11.md`. Seven synthetic personas and a review panel. Both hidden
   emergencies went RED after one question. Round-3 status: C1, C3, C4, M1, M2, m3 fixed; C2, M3, M4, M7, M8
@@ -102,6 +134,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical (sim review r5, R5-C1):** an affirmed red flag could be read as "no". On `blood_vomit_stool`,
+  "kan görmedim, dışkım kömür gibiydi" and "kusmadım, kan görmedim. dışkım siyahtı" gave a checked "no":
+  the clause that named the item ("kan") decided and the melena clause counted as other content. A rules
+  reading is final, so the model lane never saw it. Now, on a red-flag item, a clause that says one of the
+  flag's own cues with no negation after it is a checked yes, whatever another clause denies. The cues are
+  the department decision table's signed `alerts` (new `decision_model.alert_cues`, passed by the booth
+  in the new `ItemTerms.cues`), plus the reader's own melena stems (`item_vocab.RED_FLAG_CUES`: "siyah",
+  "kapkara", "katran", "kömür", "kara dışkı"). A cue denied after it ("siyah dışkı yok", "kapkara
+  değildi") or by its own suffix ("kendimden geçmedim") stays a denial. A red flag with no cue never
+  takes a "no" from a denial beside other content ("ateşim yok, ama boynum kaskatı"): the reader
+  abstains (`episodic`) and the question is asked again. New P6 property
+  (`test_p06_red_flag_reply_reading.py`) and a parametrised test over every red-flag item with cues.
+  No patient-facing text and no signed content changed.
+- **Major (sim review r5, R5-M2):** the correction detector read P5's lethargy reply "yok ateşi düşünce
+  oynuyo dedim ya, …" as correcting `child_fever` to no, and dropped the reading of the current item.
+  A correction now needs a clause that restates the earlier item: its own term, a polarity word, then
+  "dedim" ("ateş yok dedim"); the polarity is read from that clause only.
+- **Major (sim review r5, R5-M3):** "babam gibi bende de şeker var" and "annem gibi benim de tansiyonum
+  var" abstained (`other_person`). In a clause that names a relative, the patient's own words, from a self
+  marker ("bende", "benim", "ben de") to the next relative word, are now read, always `needs_check`.
+  "benim babamda şeker var" still abstains.
 - **Critical (sim review r4, R4-C1):** another person's history or a negated history was recorded as the
   patient's own. On `chronic_conditions`, "bana söylenmedi. babam şeker var, ben bilmiyorum" gave
   diabetes, and "annemde tansiyon var" gave hypertension (on the yes/no item too). "şeker hastalığı yok"

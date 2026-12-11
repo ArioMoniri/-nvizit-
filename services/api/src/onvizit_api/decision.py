@@ -1,4 +1,4 @@
-"""The booth's decision model (``ONVIZIT_DECISION_MODEL``): the draft decision tables of
+"""The booth's decision model (``ONVIZIT_DECISION_MODEL``): the signed decision tables of
 ``content/decision`` checked against the loaded packs. See ``onvizit_protocols.decision_model``."""
 
 from __future__ import annotations

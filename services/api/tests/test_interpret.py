@@ -416,3 +416,32 @@ async def test_r4_replies_through_the_whole_pipeline(
         assert "/internal/interpret" not in inference.paths()  # the rules decided: no model call
         assert [(c["code"], c["confidence"]) for c in body["candidates"]] == expected
         assert body["abstain"] == abstain and body["source"] == "rules"
+
+
+# ---------------------------------------------------------------- live simulation round 5 (pipeline level)
+# R5-C1: a red flag's own cue (the department decision table's alert cues, read by the booth) wins over a
+# denial in another clause: a checked yes, decided by the rules, whatever the model would say. R5-M3: the
+# patient's own words beside a relative ("babam gibi bende de şeker var") are the patient's, checked.
+
+CHECKED_YES = [("yes", "needs_check")]
+R5_CASES = [
+    ("dahiliye", "blood_vomit_stool", "kan görmedim, dışkım kömür gibiydi", CHECKED_YES, None),
+    ("dahiliye", "blood_vomit_stool", "kusmadım, kan görmedim. dışkım siyahtı", CHECKED_YES, None),
+    ("kardiyoloji", "syncope", "göğsüm ağrımadı, yere düştüm", CHECKED_YES, None),  # table cue only
+    ("dahiliye", "chronic_conditions", "babam gibi bende de şeker var", [("diabetes", "needs_check")], None),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("dept", "item_id", "text", "expected", "abstain"), R5_CASES)
+async def test_r5_replies_through_the_whole_pipeline(
+    app_and_inference, staff_headers, dept, item_id, text, expected, abstain
+):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_DIABETES if item_id == "chronic_conditions" else MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, dept, item_id)
+        inference.calls.clear()
+        body = await interpret(client, sid, item_id, text)
+        assert "/internal/interpret" not in inference.paths()  # the rules decided: no model call
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == expected
+        assert body["abstain"] == abstain and body["source"] == "rules"

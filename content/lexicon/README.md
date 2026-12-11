@@ -1,8 +1,11 @@
-# Medicine and condition lexicons (draft)
+# Medicine and condition lexicons
 
-**Status: draft, not signed, awaiting pharmacist and clinical review.** These files are data for the
-booth's medicine and condition capture. They are not packs. Nothing under `content/packs/**` changes
-with them, and they put no new question in front of the patient.
+**Status: signed (version 1.0.0).** The pharmacist signed off both files; the sign-off was recorded by
+`Vivax Teknoloji` on the clinical owner's instruction on 2026-12-11 (`content/packs/SIGNOFF.md`,
+revision 7). Each file carries the record as `signoff: {role, recorded_by, on_instruction_of, at,
+revision}`. These files are data for the booth's medicine and condition capture. They are not packs.
+Nothing under `content/packs/**` changes with them, and they put no new question in front of the
+patient. The sign-off changes no matching: the same text reads the same entries as before.
 
 | File | What it holds | Version |
 |---|---|---|
@@ -13,9 +16,16 @@ with them, and they put no new question in front of the patient.
 
 Assembled from general knowledge of Turkish primary and secondary care practice. It is **not**
 taken from a licensed drug database (İTS, SGK, a pharmacopoeia). Brand names are listed only where
-the author was confident they are real and sold in Türkiye; when in doubt a brand was left out. A
-pharmacist must review every line before the status leaves `draft`. Missing names are expected:
-an unknown name is never a problem for the patient, who is then asked to type it.
+the author was confident they are real and sold in Türkiye; when in doubt a brand was left out. The
+pharmacist's sign-off (revision 7) took both files out of `draft`. Missing names are expected: an
+unknown name is never a problem for the patient, who is then asked to type it.
+
+## Changing a signed lexicon
+
+Any change (a name, an alias, a brand, a class word) bumps `version`, sets `status: draft` and removes
+the `signoff` record until the pharmacist signs the new version; record that sign-off in
+`content/packs/SIGNOFF.md`. The loader refuses `status: signed` without a `signoff` record and a
+`signoff` record on a draft. Never add a signature on someone's behalf.
 
 ## What they are for
 
@@ -45,8 +55,9 @@ never re-matches against a newer lexicon.
 ```yaml
 schema: onvizit.lexicon.medicines/1
 lexicon: medicines_tr
-version: "0.1.0-draft"     # bump on every change
-status: draft              # must stay "draft" until the pharmacist review is recorded
+version: "1.0.0"           # bump on every change
+status: signed             # "draft" until the pharmacist's sign-off is recorded
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 language: tr
 classes: [antihypertensive, ...]
 class_hints:               # lay words instead of a name; cue: true needs "ilaç/hap/iğne" after it
@@ -58,8 +69,9 @@ ingredients:
 ```yaml
 schema: onvizit.lexicon.conditions/1
 lexicon: conditions_tr
-version: "0.1.0-draft"
-status: draft
+version: "1.0.0"
+status: signed
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 language: tr
 conditions:
   - {code: diabetes, name: Diyabet, synonyms: [diyabet, şeker, şeker hastalığı]}

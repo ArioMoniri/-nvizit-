@@ -2,15 +2,18 @@
 # patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
 # staff/ops review of the question order. See content/decision/README.md.
 # Changelog: 0.1.1 (2026-12-11, sim review r3: M4, M5, m1, m2) added the `dedupe` rules at the end.
-# The `dedupe` rules were signed off on 2026-12-11 (content/packs/SIGNOFF.md revision 7, rows E1-E7 of
-# docs/review/clinical-signoff-r3-2026-12-11.md). The rest of this table still awaits clinical review.
+# They were signed with the rest of the table (rows E1-E7 of
+# docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # 0.1.2 (2026-12-11, E8) removed the m2 cover `chronic_illness by chronic_conditions`: the list names
 # four illnesses only, so the cover dropped any other one (never asked: chronic_illness_list). Only
-# the ordering stays (the list comes first). Still AWAITS CLINICAL REVIEW. E8 (which would bring
-# the cover back) was not adopted: the clinical owner kept this removal on 2026-12-11.
+# the ordering stays (the list comes first). Signed with the rest of the table. E8 (which
+# would bring the cover back) was not adopted: the clinical owner kept this removal on 2026-12-11.
+# Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
+# owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
 department: dahiliye
 version: "0.1.2"
-status: "draft — pending clinical review"
+status: signed
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
   - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
@@ -121,7 +124,7 @@ likelihoods:
       gastroenteritis: [0.5, 0.35, 0.15]
       default: [0.3, 0.45, 0.25]
 
-# Question de-duplication (sim review r3). DRAFT — AWAITS CLINICAL REVIEW. Orders and de-duplicates
+# Question de-duplication (sim review r3). Signed with the table (revision 7). Orders and de-duplicates
 # questions only: never a red flag or an item a triage rule reads. See content/decision/README.md.
 dedupe:
   # m1: the universal bleeding screen comes after the department's red flags.

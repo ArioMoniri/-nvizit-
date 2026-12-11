@@ -1,6 +1,6 @@
 """Repeated questions over the API (live simulation round 3, 2026-12-11: M4, M5, M6, m2).
 
-The real engine, content/packs and the draft decision tables (awaiting clinical review). The quoted
+The real engine, content/packs and the signed decision tables (SIGNOFF.md revision 7). The quoted
 paths are the live replies; each test asserts the repeated question is gone or is a check of what
 the patient told. A cold model (no extracted facts), so only the deterministic story fill acts.
 """

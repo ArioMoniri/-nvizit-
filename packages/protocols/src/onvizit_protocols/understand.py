@@ -32,7 +32,14 @@ the same word):
   verb: abstain), never a no; clauses are split at ". , ? ama ancak" and, when the whole reply gives no
   reading, the clause naming the item (else the first) decides if the others are about something else;
   hedges ("herhalde", "sanmıyorum") make a stated yes/no ``needs_check``. A reply restating an item
-  answered before ("ateş yok dedim") is ``Understanding.corrects_item``, never an answer to this one.
+  answered before is ``Understanding.corrects_item``, never an answer to this one: only the item's own
+  term, a polarity word and "dedim" in that order ("ateş yok dedim"), never a time clause ("ateşi
+  düşünce oynuyo dedim ya", sim-review r5 R5-M2).
+* Red flags (sim-review r5, R5-C1): a clause that says one of the flag's own cues (``ItemTerms.cues``,
+  the department decision table's alert cues, and ``item_vocab.RED_FLAG_CUES``: melena is "kömür gibi",
+  "katran", "kapkara", "dışkım siyahtı") with no negation after it is a checked yes, whatever another
+  clause denies ("kan görmedim, dışkım kömür gibiydi"). A red flag with no cue never takes a "no" from a
+  denial beside other content ("ateşim yok, ama boynum kaskatı"): it abstains (``episodic``).
 * Numbers and scales: one number is ``confident``; a range ("8-9 arası") returns both, ``needs_check``;
   several numbers on a scale ("şimdi 0, merdivende 5-6") return the highest first, ``needs_check``.
 * Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``; a
@@ -42,7 +49,10 @@ the same word):
   verb ("bana söylenmedi"), and an option negated after it in its clause ("şeker hastalığı yok"), are set
   aside; what is left is read, ``needs_check``, and nothing left is an abstention (``other_person``,
   ``negated_option``). A yes/no reply's relative clause is set aside the same way; "söylenmedi" makes a
-  reading ``needs_check``. "yok … bilmiyorum" is a checked no, never a confident unknown (R4-m1).
+  reading ``needs_check``. The patient's own words win (r5, R5-M3): in a clause that also names a
+  relative, the words from a self marker ("bende", "benim", "ben de") to the next relative word are
+  kept and read, ``needs_check`` ("babam gibi bende de şeker var" is the patient's diabetes).
+  "yok … bilmiyorum" is a checked no, never a confident unknown (R4-m1).
 * Intents: one-word phrases need the exact word (+ suffix); a clear yes/no with "why are you asking?"
   returns the answer (``needs_check``) and the intent together.
 
@@ -57,6 +67,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .answer_support import CONTRAST_WORDS, TR_AFFIRM_VERB, ItemTerms, fold
+from .item_vocab import RED_FLAG_CUES
 from .item_vocab import term_score as _term_score
 from .item_vocab import term_word as _term_word
 
@@ -862,6 +873,28 @@ def _has_kin(words: Sequence[str]) -> bool:
 
 def _told_neg(words: Sequence[str]) -> bool:
     return any(TOLD_NEG.match(w) for w in words)
+
+
+# The patient speaking of themself (sim review r5, R5-M3): "bende (de)", "benim (de)", "ben de".
+_SELF_WORDS = frozenset("bende benim bendede benimde bendeki".split())
+
+
+def _own_part(clause: Sequence[str]) -> list[str]:
+    """The patient's own words in a clause that also names a relative (R5-M3): from the self marker
+    ("babam gibi *bende de şeker var*", "annem gibi *benim de tansiyonum var*") up to the next relative
+    word ("*bende yok* babamda var"), relative words left out. Empty when there is no self marker or
+    only the marker is left ("benim babamda şeker var": "benim" is the father's)."""
+    for k, w in enumerate(clause):
+        joined = w == "ben" and k + 1 < len(clause) and clause[k + 1] in {"de", "da"}
+        if w in _SELF_WORDS or joined:
+            out: list[str] = []
+            for v in clause[k:]:
+                if KIN.match(v):
+                    break
+                out.append(v)
+            content = [v for v in out if v not in _SELF_WORDS and v not in {"ben", "de", "da"}]
+            return out if content else []
+    return []
 
 
 def _symptom_negation(word: str, labels: Sequence[str]) -> bool:
@@ -1722,7 +1755,9 @@ def _choice_guard(c: _Ctx) -> tuple[_Ctx, Abstain | None]:
     for clause in clauses:
         if kin_ok and _has_kin(clause):
             reason = "other_person"
-            continue
+            clause = _own_part(clause)  # "babam gibi bende de şeker var" (R5-M3): read, checked
+            if not clause:
+                continue
         if _told_neg(clause):
             reason = reason or "negated_option"
             kept.append([w for w in clause if _names_word(w, none_words) and not _names_word(w, real_words)])
@@ -1770,20 +1805,32 @@ def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
 
 def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     """The yes/no reading of the patient's own clauses (R4-C1): a clause about a relative ("annemde
-    tansiyon var") is set aside; the rest is read, always checked, and nothing left is an abstention.
-    "söylenmedi" (never told) makes any reading checked."""
+    tansiyon var") is set aside unless it holds the patient's own words ("babam gibi bende de şeker
+    var", R5-M3: only those are kept); the rest is read, always checked, and nothing left is an
+    abstention. "söylenmedi" (never told) makes any reading checked.
+
+    A red flag (R5-C1): a clause that says one of the flag's own cues, not denied after it, is a
+    checked yes whatever another clause denies ("kan görmedim, dışkım kömür gibiydi"). An item with no
+    cue at all never takes a "no" from a denial beside other content: it abstains (``_red_flag_mixed``)."""
     item = c.item
     toks, text, kin = c.toks, c.text, False
+    clauses = _clauses(_marked(c.toks, c.text))
     if not _about_kin(item):
-        clauses = _clauses(_marked(c.toks, c.text))
-        own = [cl for cl in clauses if not _has_kin(cl)]
-        if len(own) < len(clauses):
+        own = [cl if not _has_kin(cl) else _own_part(cl) for cl in clauses]
+        own = [cl for cl in own if cl]
+        if any(_has_kin(cl) for cl in clauses):
             kin = True
+            clauses = own
             text = ". ".join(" ".join(cl) for cl in own)
             toks = [w for cl in own for w in cl]
     if kin and not toks:
         return [], "other_person"
+    cues = _flag_cues(item)
+    if cues and any(_cue_affirmed(cl, cues, item.labels) for cl in clauses):
+        return [Understood("yes", c.text.strip(), "needs_check")], None
     read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
+    if read.value == "no" and item.red_flag and not cues and _red_flag_mixed(clauses, item):
+        return [], "episodic"
     if item.item_id in _REGULAR_USE_ITEMS and read.value != "unknown":
         regular = _regular_use(toks, text, item.labels)
         if regular is not None and regular.value != read.value:
@@ -1794,32 +1841,112 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     return [Understood(read.value, c.text.strip(), _conf(check))], read.abstain
 
 
+# A cue word whose suffix negates it: "kendimden geç-medim", "bayıl-madım", "geç-miyor" (not "-mak",
+# "-ması", "-mış": the infinitive, the noun and the past tense are no denial).
+_CUE_NEG_REST = re.compile(r"^m(?:[ae][dzmy]|[iu]yo)")
+# Past and evidential denials after a cue ("kapkara değildi", "siyah yoktu").
+_CUE_DENIAL = re.compile(r"^(?:degil\w*|yok(?:tu|du|mus|tur)?)$")
+
+
+def _flag_cues(item: ItemTerms) -> list[tuple[tuple[str, ...], bool]]:
+    """(stems, ordered) per red-flag cue of ``item``: the decision table's alert cues (consecutive
+    words) and the reader's own (``item_vocab.RED_FLAG_CUES``, any order in one clause)."""
+    if not item.red_flag:
+        return []
+    out = [(tuple(cue), True) for cue in item.cues if cue]
+    return out + [(stems, False) for stems in RED_FLAG_CUES.get(item.item_id, ())]
+
+
+def _cue_spans(clause: Sequence[str], stems: Sequence[str], ordered: bool) -> list[list[int]]:
+    if ordered:
+        n = len(stems)
+        return [
+            list(range(i, i + n))
+            for i in range(len(clause) - n + 1)
+            if all(clause[i + k].startswith(stems[k]) for k in range(n))
+        ]
+    span = [next((k for k, w in enumerate(clause) if w.startswith(s)), -1) for s in stems]
+    return [span] if -1 not in span else []
+
+
+def _cue_affirmed(
+    clause: Sequence[str], cues: Sequence[tuple[tuple[str, ...], bool]], labels: Sequence[str]
+) -> bool:
+    """The clause says a red-flag cue and does not deny it (R5-C1): no cue word negated by its suffix,
+    no "ne … ne" before it and no negation after it in the clause ("siyah dışkı yok", "kömür gibi
+    değildi"). A denial before the cue is another statement ("kan görmedim dışkım kömür gibiydi")."""
+    for stems, ordered in cues:
+        for span in _cue_spans(clause, stems, ordered):
+            if any(_CUE_NEG_REST.match(clause[k][len(s) :]) for k, s in zip(span, stems, strict=True)):
+                continue
+            start = min(span)
+            if start > 0 and clause[start - 1] == "ne":
+                continue
+            rest = [clause[k] for k in range(start, len(clause)) if k not in span]
+            if any(_is_negation(w, labels) or _CUE_DENIAL.match(w) for w in rest) or _phrase_spans(
+                rest, _NO_PHRASES
+            ):
+                continue
+            return True
+    return False
+
+
+def _red_flag_mixed(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:
+    """A red flag with no cue to read (R5-C1): some clause denies, another says something else with no
+    negation ("ateşim yok, ama boynum kaskatı"). That other content may be the flag itself: no "no"."""
+    return len(clauses) > 1 and any(
+        not _negations(cl, item.labels) and _other_content(cl, item.labels, item.item_id) for cl in clauses
+    )
+
+
+_POLARITY_EXTRA = frozenset({"yoktu", "yokmus", "vardir", "varmis"})
+_RESTATE_GLUE = frozenset({"de", "da", "hic", "ki", "ya", "yani", "zaten"})
+
+
+def _is_polarity(w: str, labels: Sequence[str]) -> bool:
+    return w in _YES_WORDS or w in _POLARITY_EXTRA or _is_negation(w, labels)
+
+
+def _restates(clause: Sequence[str], other: ItemTerms) -> bool:
+    """The clause restates ``other`` (R5-M2): its term, then a polarity word, then "dedim" ("ateş yok
+    dedim", "ateşi var dedim ya", "ateş de yok dedim"). Not "ateşi düşünce oynuyo dedim ya"."""
+    for s, w in enumerate(clause):
+        if w not in _SAID_WORDS:
+            continue
+        j, polar = s - 1, False
+        while j >= 0 and (_is_polarity(clause[j], other.labels) or clause[j] in _RESTATE_GLUE):
+            polar |= _is_polarity(clause[j], other.labels)
+            j -= 1
+        if polar and j >= 0 and _names_item(clause[j], other.item_id, other.labels):
+            return True
+    return False
+
+
 def _correction(
     item: ItemTerms, toks: Sequence[str], text: str, answered: Sequence[ItemTerms]
 ) -> tuple[str, str] | None:
     """(item_id, "yes"|"no") when the reply says "X yok/var dedim" about one yes/no item answered
     before and does not name the current item: the patient correcting an earlier answer ("ne ateşi?
-    ateş yok dedim, mafi yani yok", sim-review r3 C1)."""
+    ateş yok dedim, mafi yani yok", sim-review r3 C1). Only a clause that restates that item's own term
+    with a polarity word before "dedim" (``_restates``, r5 R5-M2), read on its own."""
     if not any(w in _SAID_WORDS for w in toks):
         return None
     if item.item_id and _term_score(item.item_id, item.labels, toks):
         return None
     if any(_label_word(w, item.labels) for w in toks):
         return None
-    scored = [
-        (_term_score(o.item_id, o.labels, toks), o)
+    clauses = _clauses(_marked(toks, text))
+    found = [
+        (o, cl)
         for o in answered
         if o.kind == "yes_no" and o.item_id != item.item_id
+        for cl in clauses
+        if _restates(cl, o)
     ]
-    scored = [(n, o) for n, o in scored if n > 0]
-    if not scored:
+    if len({o.item_id for o, _ in found}) != 1:
         return None
-    best = max(n for n, _ in scored)
-    top = [o for n, o in scored if n == best]
-    if len(top) != 1:
-        return None
-    other = top[0]
-    r = _read_yes_no(toks, text, other.labels, other.item_id, other.past_event, other.red_flag)
+    other, clause = found[0]
+    r = _read_yes_no(clause, "", other.labels, other.item_id, other.past_event, other.red_flag)
     return (other.item_id, r.value) if r.value in {"yes", "no"} else None
 
 
@@ -1852,6 +1979,20 @@ def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesN
     return None
 
 
+def _without_span(words: Sequence[str], text: str, a: int, b: int) -> tuple[list[str], str]:
+    """``words`` without ``words[a:b]`` (an intent phrase), and a text that keeps the clause breaks."""
+    out: list[str] = []
+    i = 0
+    for w in _marked(words, text):
+        if w != _MARK:
+            i += 1
+            if a <= i - 1 < b:
+                continue
+        out.append(w)
+    clauses = _clauses(out)
+    return [w for cl in clauses for w in cl], ". ".join(" ".join(cl) for cl in clauses)
+
+
 def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -> Understanding:
     """Deterministic reading of a reply to ``item``: an intent, candidates, or nothing.
 
@@ -1868,10 +2009,11 @@ def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -
     intent = detect_intent(text, item.labels)
     if intent is not None:
         if said is not None and said[0] in ANSWER_WITH_INTENT and item.kind == "yes_no":
-            rest = words[: said[1]] + words[said[2] :]
-            yn = _read_yes_no(rest, "", item.labels, item.item_id, item.past_event, item.red_flag)
-            if yn.value in {"yes", "no"}:
-                answer = Understood(yn.value, text.strip(), "needs_check")
+            rest, rest_text = _without_span(words, text, said[1], said[2])
+            # The same guards as a plain reply: a relative's clause, a red flag's own cue (R5-C1).
+            read, _ = _guarded_yes_no(_Ctx(item, rest_text, rest)) if rest else ([], None)
+            if [u.value for u in read] in (["yes"], ["no"]):
+                answer = Understood(read[0].value, text.strip(), "needs_check")
                 return Understanding(candidates=(answer,), intent=intent)
         return Understanding(intent=intent)
     corrects = _correction(item, words, text, answered) if answered else None

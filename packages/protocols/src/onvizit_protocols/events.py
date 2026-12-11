@@ -102,7 +102,7 @@ class NarrativeFinished(_Base):
 class FactsExtracted(_Base):
     """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
     question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
-    through a draft decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
+    through a signed decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
     that answer). Either way they stay pending until the patient confirms them."""
 
     type: Literal["facts_extracted"]
@@ -147,7 +147,7 @@ class AnswerRecorded(_Base):
 
 
 class ItemCovered(_Base):
-    """An item the patient already answered in other words (a draft decision-table ``covers`` rule:
+    """An item the patient already answered in other words (a signed decision-table ``covers`` rule:
     ``pain_score`` once the complaint's ``severity`` is known): not asked, not shown as "not asked".
     Never a red flag nor an item a triage rule reads; every ``by`` item must be answered or told.
     ``rule``: the table and rule that decided it (audit only)."""

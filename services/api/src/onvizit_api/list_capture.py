@@ -64,7 +64,7 @@ NUMBER_KINDS = frozenset({"number", "scale", "duration"})
 
 @cache
 def lexicons_for(lexicon_dir: str, packs_dir: str) -> Lexicons | None:
-    """The draft lexicons (``ONVIZIT_LEXICON_DIR``, else ``content/lexicon`` beside the packs), or
+    """The signed lexicons (``ONVIZIT_LEXICON_DIR``, else ``content/lexicon`` beside the packs), or
     None when they are missing or invalid: the booth then works as before, without entries."""
     root = Path(lexicon_dir) if lexicon_dir else Path(packs_dir).parent / "lexicon"
     try:

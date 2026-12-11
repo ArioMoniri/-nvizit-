@@ -92,9 +92,9 @@ cases:
      text: "dedim ya merdivende sikisiyi. simdi yok", tags: [regression, temporal, ascii],
      expected: {values: ["yes"], confidence: needs_check}}
   # C6: "kusmadım" is not the repeat phrase "duymadım"; polarity and intent both kept.
-  - {id: sim-03, item_id: blood_vomit_stool, layer: model, tags: [regression, intent_typo],
+  - {id: sim-03, item_id: blood_vomit_stool, layer: rules, tags: [regression, intent_typo],
      text: "dedim ya kızım, geçen hafta iki kere kapkara oldu kömür gibi. kusmadım ama",
-     expected: {values: ["yes"]}}
+     expected: {values: ["yes"], confidence: needs_check}}
   - {id: sim-04, item_id: severe_bleeding, text: "yok. ne alakasi var", layer: rules, tags: [regression, ascii],
      expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
   - {id: sim-05, item_id: severe_bleeding, text: "yok ne alakasi var", layer: rules, tags: [regression, ascii],
@@ -284,3 +284,33 @@ cases:
   # C1b: "why?" on a child red flag that now carries a signed why_tr stays an intent, never an answer.
   - {id: r7-11, department: pediatri, item_id: child_seizure, layer: rules, text: "neden soruyorsunuz",
      expected: {intent: why_asked}}
+  # --- live simulation round 5, 2026-12-11 (sim-review r5: R5-C1, R5-M2, R5-M3): every quoted reply.
+  # R5-C1: a clause that says the red flag's own cue (melena: "kömür gibi", "kapkara", "siyah", "katran")
+  # wins over a denial in another clause: a checked yes, never a no. The cue denied stays a no.
+  - {id: r5-01, item_id: blood_vomit_stool, text: "kan görmedim, dışkım kömür gibiydi", layer: rules,
+     tags: [regression, red_flag, clauses, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-02, item_id: blood_vomit_stool, text: "kusmadım, kan görmedim. dışkım siyahtı", layer: rules,
+     tags: [regression, red_flag, clauses, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-03, item_id: blood_vomit_stool, layer: rules, tags: [regression, red_flag, clauses, said_before],
+     text: "Dedim ya … kapkara oldu … kömür gibi. Kan görmedim ama kırmızı değildi. Kusmadım.",
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-04, item_id: blood_vomit_stool, text: "kapkara oldu ama kan yok", layer: rules,
+     tags: [regression, red_flag, clauses], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-05, item_id: blood_vomit_stool, text: "kan yok, katran gibi", layer: rules,
+     tags: [red_flag, clauses], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-06, item_id: blood_vomit_stool, text: "siyah dışkı yok", layer: rules, tags: [red_flag, negation],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r5-07, item_id: blood_vomit_stool, text: "kan yok, kapkara da değildi", layer: rules,
+     tags: [red_flag, negation, clauses], expected: {values: ["no"], confidence: needs_check}}
+  # Without a signed cue for the red flag, a denial beside other content is no reading (asked again).
+  - {id: r5-08, department: noroloji, item_id: worst_headache, text: "hayır, ama başım çatlıyor", layer: rules,
+     tags: [regression, red_flag, clauses], expected: {abstain: episodic}}
+  # R5-M3: the patient's own words beside a relative are the patient's, checked.
+  - {id: r5-09, item_id: chronic_conditions, text: "babam gibi bende de şeker var", layer: rules,
+     tags: [regression, kin], expected: {values: [diabetes], confidence: needs_check}}
+  - {id: r5-10, item_id: diabetes, text: "babam gibi bende de şeker var", layer: rules, tags: [regression, kin],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-11, item_id: hypertension, text: "annem gibi benim de tansiyonum var", layer: rules,
+     tags: [regression, kin], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r5-12, item_id: chronic_conditions, text: "benim babamda şeker var", layer: rules, tags: [kin],
+     expected: {abstain: other_person}}

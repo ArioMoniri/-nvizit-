@@ -19,7 +19,8 @@ Safety (docs/contracts/safety-properties.md):
   trigger. T0/T1 and red flags are never dropped (P6, P8); unasked T2 stays ``not_asked`` (P9).
 
 Pure and deterministic: no clock, no randomness, no I/O except :func:`load_tables`; a pick takes well
-under 5 ms. The tables are drafts pending clinical review.
+under 5 ms. The tables are signed by the clinician (``status: signed`` with a ``signoff`` record,
+content/packs/SIGNOFF.md revision 7); the sign-off changes no behaviour.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from .compiler import CompiledPack
 
 __all__ = [
     "MODEL",
+    "SIGNOFF_FIELDS",
     "STATUS",
     "Alert",
     "Choice",
@@ -52,6 +54,7 @@ __all__ = [
     "Implication",
     "ItemModel",
     "Ranked",
+    "alert_cues",
     "choose",
     "decide",
     "dedupe_actions",
@@ -69,7 +72,9 @@ __all__ = [
 ]
 
 MODEL = "decision.v1"
-STATUS = "draft — pending clinical review"
+STATUS = "signed"
+#: Fields every table's ``signoff`` record must carry.
+SIGNOFF_FIELDS = ("role", "recorded_by", "at")
 DEFAULT = "default"
 _MAX_MULTI_OPTIONS = 6
 _SUM_TOLERANCE = 0.05
@@ -122,7 +127,7 @@ class Alert:
 class Cover:
     """``item`` is not asked once every ``by`` item is answered or told (sim review r3: M4, M5, m2),
     and, when ``when_yes`` or ``cues`` is given, any ``when_yes`` item is "yes" (answered or told) or
-    the story says a cue (folded stems, like hypothesis cues). Draft, awaits clinical review."""
+    the story says a cue (folded stems, like hypothesis cues). Signed with the table."""
 
     item: str
     by: tuple[str, ...]
@@ -133,7 +138,7 @@ class Cover:
 @dataclass(frozen=True)
 class Implication:
     """A confirmed answer ``source == equals`` states ``item = value``: a pending implied fact,
-    checked at the end (P2), like #51's implied facts (sim review r3 M5). Draft, awaits clinical review."""
+    checked at the end (P2), like #51's implied facts (sim review r3 M5). Signed with the table."""
 
     source: str
     equals: str
@@ -150,7 +155,7 @@ class DecisionTable:
     hypotheses: tuple[Hypothesis, ...]
     items: Mapping[str, ItemModel]
     alerts: tuple[Alert, ...] = ()
-    #: Question de-duplication (``dedupe``; all optional, drafts awaiting clinical review):
+    #: Question de-duplication (``dedupe``; all optional, signed with the table):
     #: ``order_last`` items come after every other item of the pick pool (the universal bleeding
     #: screen after the department red flags); ``covers`` and ``implies`` as in :class:`Cover` and
     #: :class:`Implication`. The API writes their outcome into the log (``item_covered``, implied
@@ -165,6 +170,8 @@ class DecisionTable:
     stop_confidence: float = 0.9
     stop_min_eig: float = 0.03
     sha256: str = ""
+    #: The sign-off record (``role``, ``recorded_by``, ``at``, ...): who signed the table, and when.
+    signoff: Mapping[str, Any] | None = None
 
     @property
     def ref(self) -> str:
@@ -321,6 +328,11 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         raise _err(dept, "department is required")
     if data.get("status") != STATUS:
         raise _err(dept, f"status must be {STATUS!r}")
+    signoff = data.get("signoff")
+    if not isinstance(signoff, Mapping) or not all(
+        isinstance(signoff.get(k), str) and signoff[k].strip() for k in SIGNOFF_FIELDS
+    ):
+        raise _err(dept, f"signoff must record {', '.join(SIGNOFF_FIELDS)}")
     sources = data.get("sources")
     if not isinstance(sources, list) or not sources or not all(isinstance(s, str) and s for s in sources):
         raise _err(dept, "sources must list the guidelines the table was drafted from")
@@ -377,6 +389,7 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         stop_confidence=_num(dept, stop, "confidence", 0.9),
         stop_min_eig=_num(dept, stop, "min_eig", 0.03),
         sha256=hashlib.sha256(canonical.encode()).hexdigest(),
+        signoff=dict(signoff),
     )
 
 
@@ -538,6 +551,16 @@ def match_cues(table: DecisionTable, text: str) -> frozenset[str]:
     if not toks:
         return frozenset()
     return frozenset(h.id for h in table.hypotheses if h.cues and _said(toks, h.cues))
+
+
+def alert_cues(table: DecisionTable, item_id: str) -> tuple[tuple[str, ...], ...]:
+    """The alert cue phrases (folded word stems, in order) that name the red-flag item ``item_id``: what
+    the reply reader (``understand``) takes as the patient affirming that flag (sim review r5, R5-C1)."""
+    out: list[tuple[str, ...]] = []
+    for alert in table.alerts:
+        if item_id in alert.items:
+            out += [c for c in alert.cues if c not in out]
+    return tuple(out)
 
 
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:

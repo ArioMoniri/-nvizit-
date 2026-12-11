@@ -450,10 +450,10 @@ the item is then not asked, and the patient checks it at the end (never a direct
 for the same item is superseded (a contradicted "yes" is flagged `conflict`). Answered, skipped and red-flag
 items are left alone; nothing is implied once the end check has begun.
 
-**Question de-duplication (draft decision tables, sim review r3: M4, M5, m1, m2).** After every step and
+**Question de-duplication (signed decision tables, sim review r3: M4, M5, m1, m2).** After every step and
 before the next pick, whatever `ONVIZIT_DECISION_MODEL` says, the server applies the department table's
-`dedupe` rules (drafts awaiting clinical review) and writes their outcome into the log, so replay never reads a
-table (P15):
+`dedupe` rules (signed with the tables, SIGNOFF.md revision 7) and writes their outcome into the log, so
+replay never reads a table (P15):
 - `covers`: an active item that another answer already covers is waived, event `item_covered { "item_id",
   "by": ["item_id"], "rule": "<dept>@<version>:<sha12>#covers" }`. The item is then neither asked nor shown
   as "not asked" (`SessionState` does not list it). The engine refuses (`409 invalid_transition`) a red flag,
@@ -640,7 +640,7 @@ words were unsure; the candidates are then all `needs_check` and the booth reads
 doğru mu duydum: 47?") with "Evet" / "Düzelt" (type it). Metric `onvizit_api_stt_unsure_total{kind}`.
 
 `entries` (medicine capture; null for other items and when an intent is found): the list answer read by the
-deterministic lexicon parser (`onvizit_protocols.medicines`, draft lexicons `content/lexicon/`, no model):
+deterministic lexicon parser (`onvizit_protocols.medicines`, pharmacist-signed lexicons `content/lexicon/`, no model):
 `{ "said", "heard", "name", "ingredient", "code", "dose", "unit": "mg|mcg|g|ml|unit|tablet|capsule|drop|puff|null",
 "frequency": { "times", "per": "day|week|month|null", "when": ["morning|noon|evening|bedtime"], "food":
 "fasting|with_food|before_meal|after_meal|null", "as_needed", "every_other_day" } | null, "match":
@@ -659,7 +659,7 @@ only. `lexicon_version`: `medicines_tr@<v>+conditions_tr@<v>` (null when `entrie
 ### Question order (decision model)
 Each question is chosen, in this precedence: (1) red flags, RED-rule items and urgent mentions (the engine's
 candidate slice, P3); (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
-compose stack and the tests): a deterministic Bayesian selector over the department's draft table
+compose stack and the tests): a deterministic Bayesian selector over the department's signed table
 (`content/decision/<dept>.yaml`, path `ONVIZIT_DECISION_DIR`, default beside `ONVIZIT_PACKS_DIR`) that picks
 the slice item with the highest expected information gain over the hidden differential, after a cost and
 fatigue penalty; the rank planner's hypotheses, when known to the table, raise their prior; (3) the rank
@@ -670,7 +670,7 @@ Recorded as `question_presented` `chosen_by: "decision_model"` with `decision_tr
 item is an optional T2 item that no rule or trigger reads and the differential is settled, the server ends
 the optional questions (`finish_early_requested { "reason": "decision_model" }`; T0/T1 still enforced; not
 counted as patient fatigue in `/internal/ops/fatigue`). The model never changes triage: it only orders
-questions and drops optional T2 ones. Tables are drafts pending clinical review.
+questions and drops optional T2 ones. Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
 
 ### `POST /sessions/{id}/mode`
 `{ "mode": "voice|typed" }` → `SessionState`
