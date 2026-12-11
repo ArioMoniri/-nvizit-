@@ -31,7 +31,8 @@ YES_NO_TEXT = {
     "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
 }
 SKIPPED_TEXT = {"tr": "Boş bırakıldı", "en": "Left blank", "ar": "تُرك دون إجابة", "ru": "Без ответа"}
-#: Staff/clinician label (never patient-facing) for a fact the patient told but has not confirmed yet.
+#: Staff/clinician label (never patient-facing) for a fact the patient told but has not confirmed yet
+#: (Turkish text signed, pack SIGNOFF.md revision 7, D14).
 #: Staff read Turkish; the English entry is for tests and logs. Other languages fall back to Turkish.
 TOLD_UNCONFIRMED_TEXT = {"tr": "Hasta anlattı (doğrulanmadı)", "en": "Told by the patient (not confirmed)"}
 _DECIMAL_COMMA = frozenset({"tr", "ru"})
