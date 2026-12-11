@@ -3,6 +3,14 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — answer set: the live simulation's replies (sim-review C4, C6, M3, M5)
+
+`answers_tr.yaml` gains `sim-01` … `sim-19`, every reply the review quotes for the deterministic reader,
+and two format changes: an optional `department` (default dahiliye) and `expected` may carry `values`
+and an `intent` together (a clear yes/no with "why are you asking?" keeps both). No existing gold
+changed. "oturmak. direksiyon basinda" (daily limits) is not a case: it needs a new pack option
+(clinical sign-off), and the reader must not invent one.
+
 ## 2026-12-10 — gold made consistent with the extraction rules (extraction.v3)
 
 Rules (stated in `services/inference/src/onvizit_inference/prompts/extraction.v3.md` and, for R1,

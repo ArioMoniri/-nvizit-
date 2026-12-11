@@ -83,3 +83,13 @@ def test_not_asked_text_exists_per_language(language: str) -> None:
 def test_not_asked_rejects_a_negative_in_any_language() -> None:
     with pytest.raises(ValidationError):
         SummaryItem(item_id="x", label_tr="L", value_tr="No", status="not_asked")
+
+
+def test_told_unconfirmed_is_a_status() -> None:
+    item = SummaryItem(
+        item_id="htn",
+        label_tr="Yüksek tansiyon",
+        value_tr="Hasta anlattı (doğrulanmadı): Evet",
+        status="told_unconfirmed",
+    )
+    assert item.status == "told_unconfirmed"

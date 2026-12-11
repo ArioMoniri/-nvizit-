@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -76,3 +77,80 @@ def test_summary_shows_skipped_and_unknown(registry: PackRegistry) -> None:
         and items["severe_bleeding"]["value_tr"] == "Bilmiyorum"
     )
     assert s.stopped_at is None
+
+
+# C3 (sim-review 2026-12-11): a fact the patient told in the story but has not confirmed yet is shown to
+# staff as told and unverified, never as "Sorulmadı". The patient's own summary is unchanged.
+REPO = PackRegistry.load(Path(__file__).resolve().parents[3] / "content" / "packs")
+PENDING = [
+    {"fact_id": "f1", "item_id": "hypertension", "value": "yes", "origin": "narrative"},
+    {"fact_id": "f2", "item_id": "chronic_conditions", "value": ["diabetes"], "origin": "narrative"},
+    {"fact_id": "f3", "item_id": "allergies", "value": "no", "origin": "narrative"},
+    {"fact_id": "f4", "item_id": "no_such_item", "value": "yes", "origin": "narrative"},
+]
+
+
+def _items(summary: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {i["item_id"]: i for sec in summary["sections"] for i in sec["items"]}
+
+
+def test_told_from_pending_keeps_the_last_fact_per_item() -> None:
+    from onvizit_protocols.summary import told_from_pending
+
+    assert told_from_pending(PENDING[:3]) == {
+        "hypertension": "yes",
+        "chronic_conditions": ["diabetes"],
+        "allergies": "no",
+    }
+    assert told_from_pending([{"item_id": 3}, "x", {"value": "yes"}]) == {}  # type: ignore[list-item]
+
+
+def test_item_status_told_unconfirmed() -> None:
+    answers = {"a": {"value": "yes"}}
+    assert item_status("t", answers, [], told={"t": "yes"}) == "told_unconfirmed"
+    assert item_status("a", answers, [], told={"a": "no"}) == "answered"  # a confirmed answer wins
+    assert item_status("s", answers, ["s"], told={"s": "yes"}) == "skipped"
+
+
+def test_staff_summary_marks_told_facts_unverified() -> None:
+    from onvizit_protocols.summary import TOLD_UNCONFIRMED_TEXT, build_patient_summary, told_from_pending
+
+    pack = REPO.pack("dahiliye")
+    answers = {"allergies": {"value": "yes", "evidence": [{"kind": "answer", "ref": "event:1"}]}}
+    active = ["hypertension", "chronic_conditions", "allergies", "diabetes"]
+    patient = build_patient_summary(pack, active, answers, [], set(), "GREEN")
+    staff = build_patient_summary(pack, active, answers, [], set(), "GREEN", told=told_from_pending(PENDING))
+
+    # the patient view is unchanged: still "Sorulmadı", nothing told in the read-back
+    assert _items(patient)["hypertension"]["status"] == "not_asked"
+    assert _items(patient)["hypertension"]["value_tr"] == "Sorulmadı"
+
+    items = _items(staff)
+    label = TOLD_UNCONFIRMED_TEXT["tr"]
+    assert items["hypertension"]["status"] == "told_unconfirmed"
+    assert items["hypertension"]["value_tr"] == f"{label}: Evet"
+    assert items["chronic_conditions"]["value_tr"] == f"{label}: Şeker hastalığı"
+    assert items["allergies"]["status"] == "answered"  # the confirmed answer, not the told "no"
+    assert items["diabetes"]["status"] == "not_asked"
+    assert "no_such_item" not in items
+    # told facts are never read back as the patient's confirmed answers
+    assert "tansiyon" not in staff["readback_text_tr"].lower()
+    assert staff["readback_text_tr"] == patient["readback_text_tr"]
+
+
+def test_a_told_fact_outside_the_active_items_is_still_shown() -> None:
+    from onvizit_protocols.summary import build_patient_summary
+
+    pack = REPO.pack("dahiliye")
+    staff = build_patient_summary(pack, [], {}, [], set(), "RED", told={"hypertension": "yes"})
+    assert _items(staff)["hypertension"]["status"] == "told_unconfirmed"
+
+
+def test_a_told_value_that_does_not_render_is_not_shown() -> None:
+    from onvizit_protocols.summary import build_patient_summary
+
+    pack = REPO.pack("dahiliye")
+    staff = build_patient_summary(
+        pack, ["hypertension"], {}, [], set(), "GREEN", told={"hypertension": "bogus"}
+    )
+    assert _items(staff)["hypertension"]["status"] == "not_asked"
