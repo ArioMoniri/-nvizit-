@@ -153,6 +153,17 @@ export const en: Dict = {
     somethingElse: "Something else",
     whyAsk: "Why do we ask?",
     count: (n: number, total: number) => `${n} / ${total}`,
+    latest: "Go to the latest message",
+    orb: { idle: "Ready", listening: "Listening to you", thinking: "Thinking", speaking: "Speaking" },
+    orbStop: "Stop speaking",
+    orbHint: "Tap to stop",
+    hold: {
+      title: "Getting things ready for you…",
+      eta: (min: number) => (min <= 1 ? "About 1 minute" : `About ${min} minutes`),
+      etaSoon: "Almost ready",
+      body: "In the meantime, you can start telling us what brings you here today. You can speak or type; nothing you say will be lost.",
+      queued: "Noted. We will continue as soon as we are ready.",
+    },
   },
   voice: {
     yes: ["yes", "yeah", "i do", "i have", "it does"],

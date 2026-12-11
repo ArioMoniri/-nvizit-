@@ -22,6 +22,8 @@ import { StaffCall } from "@/components/StaffCall";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
+import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
+import { createPresenceStore } from "@/components/presence";
 
 /** Errors that mean "this api has no interpret endpoint (yet)": read the answer locally instead. */
 const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === "network" || e.status >= 500);
@@ -38,6 +40,7 @@ export default function ChatScreen({
   state,
   booth,
   act,
+  refresh,
   busy,
   voiceAllowed,
   presence,
@@ -55,6 +58,11 @@ export default function ChatScreen({
   const speech = useSpeech(speakerOn, lang, recording);
   const recordIntake = voiceAllowed && booth.features.research_enabled;
   const composer = useRef<ComposerHandle>(null);
+  // The orb reads the composer's presence (listening, mic level); a page of its own when none is given.
+  const [ownPresence] = useState(createPresenceStore);
+  const store = presence ?? ownPresence;
+  // The model is still starting at the opening story: a calm hold; the server queues what is said.
+  const holding = state.ai?.state === "warming" && state.screen === "narrative";
 
   const copy = useMemo<Copy | null>(
     () => (phrases ? { t, p: phrases, lang, departments: booth.departments, voice: voiceAllowed } : null),
@@ -83,6 +91,8 @@ export default function ChatScreen({
   const spoken = useRef(0);
   const { say, stop: hush } = speech;
   useEffect(() => {
+    // Nothing is said during the hold; once ready, only the latest turn is (latest wins).
+    if (holding) return;
     let turn = 0;
     for (const m of chat.msgs) {
       if (m.from === "patient") turn += 1;
@@ -90,7 +100,14 @@ export default function ChatScreen({
       spoken.current = m.id;
       if (m.from === "assistant") say({ ...spokenOf(m), turn });
     }
-  }, [chat.msgs, say]);
+  }, [chat.msgs, say, holding]);
+
+  // While warming, ask again now and then; `ready` (or `unavailable`: go on without it) ends the hold.
+  useEffect(() => {
+    if (!holding) return;
+    const id = window.setInterval(() => void refresh(), AI_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [holding, refresh]);
 
   // Narrative without facts to check: nothing to decide, tell the server so (once).
   const postedFacts = useRef<string | null>(null);
@@ -109,9 +126,17 @@ export default function ChatScreen({
 
   // Newest message in view.
   const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const toLatest = useCallback(() => end.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" }), [reduced]);
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" });
-  }, [chat.msgs.length, chat.queue.length, chat.ask, chat.waiting, reduced]);
+    toLatest();
+  }, [chat.msgs.length, chat.queue.length, chat.ask, chat.waiting, toLatest]);
+  // Scrolled back to read: a "newest message" button floats above the composer.
+  const [away, setAway] = useState(false);
+  const onScroll = () => {
+    const el = log.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+  };
 
   // The first time the patient speaks, the session is a voice session (read-back aloud later).
   const modeSent = useRef(false);
@@ -479,9 +504,12 @@ export default function ChatScreen({
         </>
       }
     >
-      <section className="pw-chat" aria-label={t.chat.log}>
-        <div className="pw-chat__log">
-          <ol className="pw-chat__msgs">
+      {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
+      <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
+        <div className="pw-chat__pane">
+        <div className="pw-chat__log" ref={log} onScroll={onScroll}>
+          {holding ? <HoldPanel store={store} etaS={state.ai?.eta_s ?? null} queued={chat.msgs.some((m) => m.from === "patient")} /> : null}
+          <ol className="pw-chat__msgs" hidden={holding}>
             {turns(chat.msgs).map((g) =>
               g.from === "assistant" ? (
                 <li key={g.msgs[0]!.id} className="pw-chat__item pw-chat__item--assistant">
@@ -518,17 +546,25 @@ export default function ChatScreen({
           </ol>
           <div ref={end} className="pw-chat__end" />
         </div>
+        {away && !holding ? (
+          <button type="button" className="pw-latest" aria-label={t.chatx.latest} onClick={toLatest}>
+            <Icon name="chevron-down" size={28} />
+          </button>
+        ) : null}
+        </div>
         {/* Only new assistant bubbles are announced; the patient's own words are not read back to them. */}
         <div className="pw-sr-only" aria-live="polite">
-          {lastSaid ? lastSaid.text : ""}
+          {lastSaid && !holding ? lastSaid.text : ""}
         </div>
+        {(voiceAllowed || speakerOn) && !holding ? <OrbDock store={store} voice={speech.speaking != null ? "speaking" : typing ? "thinking" : "idle"} playback={speech.level} onStop={hush} /> : null}
         <Composer
           sessionId={sessionId}
           voice={voiceAllowed}
           record={recordIntake}
           busy={busy || chat.waiting}
           speaking={speech.speaking != null}
-          presence={presence}
+          presence={store}
+          onBargeIn={hush}
           onSend={onSend}
           onRecording={onRecording}
           handle={composer}
@@ -637,6 +673,11 @@ function AssistantTurn({
   const cls = ["pw-bubble", "chatx-turn", q ? "pw-bubble--question" : "", answers ? "pw-bubble--answers" : ""].filter(Boolean).join(" ");
   return (
     <ChatBubble role="assistant" speaker={t.chat.assistant} className={cls}>
+      {/* Who speaks, like a quiet name row: a small orb and the name (the bubble already names it for screen readers). */}
+      <span className="chatx-who" aria-hidden="true">
+        <VoiceOrb variant="mini" state={speaking != null && own.has(speaking) ? "speaking" : "idle"} size={26} />
+        <span className="chatx-who__name">{t.chat.assistant}</span>
+      </span>
       {lines.map((l, n) => (
         <span key={l.key} className="chatx-line">
           <AskText text={l.text} id={l.id} />

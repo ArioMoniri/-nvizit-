@@ -49,6 +49,14 @@ export interface Scenario {
   unbooked?: boolean;
   /** The end check (`confirm`) carries the outstanding question, so a reply to it can go through interpret. */
   checkQuestion?: boolean;
+  /**
+   * The model lane (`ai` on the session state, services/api #GPU): absent by default (older api). With
+   * `warmPolls` the state says `warming` (with `eta_s`) for that many `GET state` polls, then `ready`; a
+   * narrative posted while warming is queued and taken once ready (the state moves on to the check).
+   */
+  ai?: "ready" | "unavailable" | { warmPolls: number; eta_s?: number | null };
+  /** Clips are real (a short silent WAV) instead of 404, so the booth's player stays "speaking". */
+  clips?: boolean;
 }
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
@@ -146,9 +154,27 @@ export class FixtureApi {
   /** The scripted state in the session language, the way the multi-language api serves it. */
   /** Narrative turns taken so far (multi-turn scenario). */
   narrativeTurn = 0;
+  /** `GET state` polls answered so far (the warming scenario counts them). */
+  statePolls = 0;
+  /** Narrative texts the server queued while the model was warming. */
+  readonly queuedNarrative: string[] = [];
+
+  /** `ai` as the api would send it now (undefined: the field is absent). */
+  ai(): Json | undefined {
+    const a = this.scenario.ai;
+    if (!a) return undefined;
+    if (a === "ready" || a === "unavailable") return { state: a, eta_s: null };
+    return this.statePolls < a.warmPolls ? { state: "warming", eta_s: a.eta_s === undefined ? 300 : a.eta_s } : { state: "ready", eta_s: null };
+  }
+
+  private warming(): boolean {
+    return this.ai()?.state === "warming";
+  }
 
   state(): Json {
     const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
+    const ai = this.ai();
+    if (ai) s.ai = ai;
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
     if (this.current === "confirm" && this.scenario.checkQuestion) s.question = load<Json>("states/question_2.json").question;
     if (this.scenario.unbooked || this.booked === null) {
@@ -238,7 +264,7 @@ export class FixtureApi {
       return this.json(route, { lang, phrases: DICTS[lang].chat.phrases });
     }
     if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
-    if (path.startsWith("/api/v1/clips/")) return route.fulfill({ status: 404, body: "" });
+    if (path.startsWith("/api/v1/clips/")) return this.scenario.clips ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() }) : route.fulfill({ status: 404, body: "" });
     if (path === "/api/v1/booth/sessions") {
       const lang = (body as Json | null)?.language;
       this.language = lang === "en" || lang === "ar" || lang === "ru" ? lang : "tr";
@@ -281,6 +307,11 @@ export class FixtureApi {
     }
     switch (`${method} ${sub}`) {
       case "GET state":
+        if (this.warming()) {
+          this.statePolls += 1;
+          // Ready now: the queued story is taken, the server moves on to the check.
+          if (!this.warming() && this.queuedNarrative.length && this.current === "narrative") this.current = "confirm";
+        }
         return this.json(route, this.state());
       case "POST consent":
         this.current = "department";
@@ -289,6 +320,11 @@ export class FixtureApi {
         this.current = "narrative";
         return this.json(route, this.state());
       case "POST narrative":
+        if (this.warming()) {
+          // The model is still starting: the server keeps the words and stays on the narrative.
+          this.queuedNarrative.push(String(b.text ?? ""));
+          return this.json(route, this.state());
+        }
         if (this.scenario.narrativeTurns && !b.done && ++this.narrativeTurn < this.scenario.narrativeTurns) return this.json(route, this.state());
         this.current = "confirm";
         return this.json(route, this.state());
@@ -336,6 +372,25 @@ export class FixtureApi {
         return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
     }
   }
+}
+
+/** 2 s of 8 kHz 8-bit mono silence: a real, playable clip. */
+function silentWav(): Buffer {
+  const n = 16_000;
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(36 + n, 4);
+  head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(8000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36);
+  head.writeUInt32LE(n, 40);
+  return Buffer.concat([head, Buffer.alloc(n, 128)]);
 }
 
 export const narrativeText = readFileSync(`${dir}narrative.txt`, "utf8");

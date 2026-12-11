@@ -1,7 +1,7 @@
 import type { Dict, Lang } from "@/i18n";
 import { fmtNumber, intlLocale } from "@/i18n/format";
 import type { InterpretCandidate, Question } from "@/lib/schemas";
-import { fold as foldText, matchSpoken, metaIntent, norm, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
+import { fold as foldText, matchSpoken, hasBut, metaIntent, norm, slangYesNo, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
 import type { Candidate } from "./model";
 import { daysAgo, heightCm, readDate, readDuration, wordNumber, type Duration } from "./spoken";
 
@@ -137,6 +137,11 @@ const YES_NO: Question = { item_id: "_", kind: "yes_no", text_tr: "", help_tr: n
 
 /** Yes/no reading of a reply to a read-back ("evet", "yok, öyle değil"); null when it is anything else. */
 export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | null {
+  // "Evet ama …" is not a plain yes: it is left to the hint (or the api's reading).
+  if (hasBut(text, lang)) return null;
+  // Everyday short forms first ("he", "hıhı", "aynen", "yok yok"): read here, never sent to interpret.
+  const slang = slangYesNo(text, lang);
+  if (slang) return slang;
   const hit = matchSpoken(YES_NO, text, t, lang);
   return hit === "yes" || hit === "no" ? hit : null;
 }

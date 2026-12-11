@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import { applySpeechRate } from "@/lib/speechRate";
+import { readLevel } from "@/hooks/audioLevel";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -10,6 +11,8 @@ import { SpeechQueue, type SpeechItem } from "./speech";
  * questions use their stored clip, other bubbles dynamic TTS in the session language). A newer turn
  * stops the older one and aborts its fetches (latest wins). `hold` pauses it while the patient
  * records; `stop` (the patient answered) and turning it off silence it at once.
+ * `level()` reads the playback level (0..1) for the voice orb: an AnalyserNode on the audio element's
+ * captured stream, so the element keeps playing to the speakers exactly as before (no rerouting).
  */
 export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const [speaking, setSpeaking] = useState<number | null>(null);
@@ -20,9 +23,17 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const enabledRef = useRef(enabled);
   const holdRef = useRef(hold);
   const queue = useRef<SpeechQueue | null>(null);
+  const meter = useRef<{ read: () => number; close: () => void } | null>(null);
   useEffect(() => {
     langRef.current = lang;
   });
+  useEffect(
+    () => () => {
+      meter.current?.close();
+      meter.current = null;
+    },
+    [],
+  );
 
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
@@ -48,6 +59,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         new Promise<void>((resolve) => {
           if (typeof Audio === "undefined") return resolve();
           const a = (audio.current ??= new Audio());
+          meter.current ??= playbackMeter(a);
           const done = () => {
             a.onended = null;
             a.onerror = null;
@@ -123,6 +135,55 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     [],
   );
   const stop = useCallback(() => queue.current?.clear(), []);
+  const level = useCallback(() => meter.current?.read() ?? 0, []);
 
-  return { say, replay, stop, speaking };
+  return { say, replay, stop, speaking, level };
+}
+
+type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
+
+/**
+ * Playback level of an audio element, best effort: its captured stream into an AnalyserNode that is not
+ * connected to the speakers (so playback itself is untouched, even if the context stays suspended).
+ * Without captureStream or Web Audio the level is just 0 and the orb stays calm.
+ */
+function playbackMeter(a: HTMLAudioElement): { read: () => number; close: () => void } {
+  const none = { read: () => 0, close: () => undefined };
+  const el = a as Capturable;
+  const capture = el.captureStream ?? el.mozCaptureStream;
+  if (typeof window === "undefined" || typeof window.AudioContext !== "function" || typeof capture !== "function") return none;
+  try {
+    const ctx = new window.AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    let source: MediaStreamAudioSourceNode | null = null;
+    const wake = () => {
+      if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    };
+    const connect = () => {
+      wake();
+      try {
+        const stream = capture.call(el);
+        if (stream.getAudioTracks().length === 0) return;
+        source?.disconnect();
+        source = ctx.createMediaStreamSource(stream);
+        source.connect(analyser);
+      } catch {
+        // no level for this clip
+      }
+    };
+    a.addEventListener("playing", connect);
+    window.addEventListener("pointerdown", wake, true);
+    return {
+      read: () => (source && ctx.state === "running" ? readLevel(analyser, buf) : 0),
+      close: () => {
+        a.removeEventListener("playing", connect);
+        window.removeEventListener("pointerdown", wake, true);
+        void ctx.close().catch(() => undefined);
+      },
+    };
+  } catch {
+    return none;
+  }
 }

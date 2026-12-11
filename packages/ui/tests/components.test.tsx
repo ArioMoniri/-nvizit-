@@ -227,6 +227,36 @@ describe("behaviour", () => {
     expect((container.querySelector(".ov-orb__stage") as HTMLElement).style.width).toBe("40px");
   });
 
+  it("VoiceOrb: each state has its own glyph (the reduced-motion cue) and its spoken name", () => {
+    for (const [state, name] of [["idle", "Hazır"], ["listening", "Sizi dinliyorum"], ["thinking", "Düşünüyorum"], ["speaking", "Konuşuyorum"]] as const) {
+      const { container, unmount } = render(<VoiceOrb state={state} showLabel={false} />);
+      expect(container.querySelector(".ov-orb")?.getAttribute("data-state")).toBe(state);
+      expect(screen.getByRole("img", { name })).toBeTruthy();
+      expect(container.querySelector(".ov-orb__icon svg")).toBeTruthy();
+      expect(container.querySelectorAll(".ov-orb__body .ov-orb__swirl")).toHaveLength(2);
+      unmount();
+    }
+  });
+
+  it("VoiceOrb: while speaking with onInterrupt it is a button that stops the voice; never a button otherwise", async () => {
+    const stop = vi.fn();
+    const { rerender } = render(<VoiceOrb state="speaking" level={0.4} onInterrupt={stop} stopLabel="Konuşmayı durdur" />);
+    const btn = screen.getByRole("button", { name: "Konuşmayı durdur" });
+    expect(btn.style.getPropertyValue("--level")).toBe("0.400");
+    fireEvent.click(btn);
+    expect(stop).toHaveBeenCalledTimes(1);
+    rerender(<VoiceOrb state="thinking" level={0.4} onInterrupt={stop} stopLabel="Konuşmayı durdur" />);
+    expect(screen.queryByRole("button")).toBeNull();
+    // Thinking never follows a level.
+    expect((document.querySelector(".ov-orb__stage") as HTMLElement).style.getPropertyValue("--level")).toBe("0.000");
+    await expectNoAxeViolations(document.body);
+  });
+
+  it("VoiceOrb mini: data-state set (only thinking/speaking minis move, idle avatars stay still)", () => {
+    const { container } = render(<VoiceOrb state="idle" variant="mini" size={28} />);
+    expect(container.querySelector(".ov-orb--mini")?.getAttribute("data-state")).toBe("idle");
+  });
+
   it("AnswerButton reflects selection", () => {
     render(<AnswerButton selected>Evet</AnswerButton>);
     expect(screen.getByRole("button", { name: /Evet/ }).getAttribute("aria-pressed")).toBe("true");

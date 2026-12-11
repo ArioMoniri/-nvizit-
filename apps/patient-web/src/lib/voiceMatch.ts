@@ -51,6 +51,39 @@ export function metaIntent(spoken: string, lang: Lang = "tr"): MetaIntent | null
   return null;
 }
 
+/**
+ * Turkish everyday yes/no ("he", "hıhı", "aynen", "tabi", "olur" / "yok", "yoo", "hayır", "değil", "yok
+ * yok"), read locally for a pending check (the end-of-interview facts card, "anything else?"), where
+ * `/interpret` is not available (409 outside the question screen). Only a whole short reply counts: at
+ * most three words, every word a yes word or every word a no word, and no "ama"/"ancak" (a reply with a
+ * "but" is never a plain yes). Letters are folded, so "hayir" and "HII HI" read too; a stretched vowel
+ * ("heee", "yooo", "evettt") is squeezed first.
+ */
+const SLANG_YES = new Set(["evet", "he", "hee", "hı", "hıhı", "hıı", "ıhı", "aynen", "tabi", "tabii", "tabiki", "tabii ki", "olur", "tamam", "doğru", "elbette", "yes", "yeah", "yep", "да", "ага", "نعم", "أيوه", "اي"]);
+const SLANG_NO = new Set(["hayır", "yok", "yoo", "yo", "değil", "olmaz", "no", "nope", "нет", "не", "لا"]);
+const BUT = new Set(["ama", "ancak", "fakat", "lakin", "but", "но", "لكن"].map((w) => fold(w)));
+const squeeze = (w: string) => w.replace(/(\p{L})\1{2,}/gu, "$1$1");
+const SLANG_YES_F = new Set([...SLANG_YES].flatMap((w) => [fold(w), squeeze(fold(w))]));
+const SLANG_NO_F = new Set([...SLANG_NO].flatMap((w) => [fold(w), squeeze(fold(w))]));
+
+/** The reply has a "but" ("ama", "ancak"): it is never a plain yes or no to a check. */
+export function hasBut(spoken: string, lang: Lang = "tr"): boolean {
+  return fold(spoken, lang).split(" ").some((w) => BUT.has(w));
+}
+
+export function slangYesNo(spoken: string, lang: Lang = "tr"): "yes" | "no" | null {
+  const said = fold(spoken, lang);
+  if (!said) return null;
+  const ws = said.split(" ").filter(Boolean);
+  if (ws.length === 0 || ws.length > 3 || ws.some((w) => BUT.has(w))) return null;
+  // "tabii ki", "hı hı": a two-word form is one word.
+  const joined = ws.join(" ");
+  const one = (set: Set<string>) => set.has(joined) || set.has(squeeze(joined)) || set.has(ws.join("")) || ws.every((w) => set.has(w) || set.has(squeeze(w)));
+  const yes = one(SLANG_YES_F);
+  const no = one(SLANG_NO_F);
+  return yes === no ? null : yes ? "yes" : "no";
+}
+
 /** Yes/no word patterns from the session dictionary, most specific first. */
 function yesNo(t: Dict, lang: Lang): [YesNoValue, RegExp][] {
   return [

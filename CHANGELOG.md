@@ -4,6 +4,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Booth voice is interruptible (owner: "the voice should be disruptable and have an orb"). Barge-in:
+  the booth's speech stops at once when the patient taps anywhere in the conversation or on an option,
+  starts typing, presses the mic, or starts speaking (first recognised words from the STT socket, or the
+  mic level above `VOICE_LEVEL` for ~180 ms). Latest-wins is unchanged.
+- Voice orb redesign (`VoiceOrb`, packages/ui): a calm living glass sphere with clear states (idle
+  breathes; listening swells with the mic level; thinking turns faster; speaking swells with the
+  playback level read by an `AnalyserNode` on the audio element's captured stream, so playback itself is
+  untouched). In the chat it sits above the composer (`OrbDock`); while it speaks it is a button
+  ("Konuşmayı durdur") and a tap stops the voice. Its state is announced politely in tr/en/ar/ru. Under
+  reduced motion nothing moves: only the state colour and a state icon. Booth messages carry a small orb
+  + name row (idle avatars never animate).
+- Warming hold (GPU): `SessionState.ai = {state: "ready"|"warming"|"unavailable", eta_s}` is read when the
+  api sends it (optional; an older api or an unreadable value is ignored). While `warming` on the opening
+  story the booth shows a calm hold ("Sizin için hazırlanıyoruz…", "Yaklaşık 5 dakika"; tr/en/ar/ru),
+  polls the state every 3 s and goes on by itself when `ready` (or `unavailable`). The patient can
+  already speak or type: it is posted as narrative (the server queues it) and acknowledged without
+  echoing the words. Nothing is spoken during the hold. The e2e fixture api mocks it (`ai`, queued
+  narrative).
+- packages/ui tokens: conversation canvas stops (`--c-chat-sky/-mist/-dawn`), chat glass
+  (`--c-glass-chat`, `--c-glass-tint`), squircle radii and shape (`--r-squircle-sm/md/lg`,
+  `--squircle-shape`, `.squircle*` utilities), layered elevation (`--elev-1…3`) and the glass highlight;
+  mirrored in `tokens.ts` (`squircle`, `glass`) with AA pairings for every text over every gradient stop.
 ### Booth voice: Derya on eleven_v4, natural pace; rank planner on
 - TTS voice is now Derya (native Turkish, NNn9dv8zq2kUo7d3JSGG, owner's pick) on `eleven_v4`, with `language_code`
   per request. Only stability (0.5) and similarity (0.75) are sent and fingerprinted: v4 has no style, speed or
@@ -25,6 +48,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   contract already said) and show vaulted free text as the patient's words.
 
 ### Changed
+- Booth chat restyled in liquid glass (owner: "more Apple Health-like, liquid glass and squircle"): a
+  calm gradient canvas; booth messages as plain text (no card) with the question as the one large bold
+  sentence; the patient's words in tinted glass; options as glass squircles in a frosted tray; the
+  composer as a floating glass capsule with "+", mic and send; a glass "newest message" button when the
+  patient scrolls back; the header progress (Anlatım / Sorular / Özet) as a glass segmented control.
+  Squircles use `corner-shape: superellipse()` where supported (no mask: shadows and blur stay intact)
+  and the large radius elsewhere. Solid fallbacks for reduced transparency, more contrast, forced colours
+  and no backdrop-filter; logical properties throughout (Arabic mirrors). AA and axe clean.
+- End-of-interview check reads everyday yes/no locally (`slangYesNo`, `lib/voiceMatch`): "he", "hee",
+  "hıhı", "aynen", "tabi", "olur" → yes; "yok", "yoo", "hayır", "değil", "yok yok" → no; only for a whole
+  reply of at most three words with no "ama"/"ancak" (a reply with a "but" never confirms the check).
+  `/interpret` (409 outside the question screen) is no longer needed for it.
 - Booth voice: every ElevenLabs request (pre-rendered clips and on-demand `/tts`) now pins the same
   calm `voice_settings` — stability 0.75, similarity 0.8, style 0, speaker boost on, speed 1.0 —
   with the fixed seed, so the tone no longer varies from line to line. Configurable with

@@ -97,3 +97,21 @@ describe("WCAG 2.2 AA for every declared pairing", () => {
     for (const r of colorRoles) expect(contrastPairs.some((p) => p.fg === `c-${r}-on` && p.bg === `c-${r}`)).toBe(true);
   });
 });
+
+describe("glass, squircle and elevation tokens", () => {
+  const glass = readFileSync(resolve(__dirname, "../src/glass.css"), "utf8");
+  it("squircle radii mirror tokens.ts and the superellipse is behind @supports (plain radius fallback)", async () => {
+    const { squircle } = await import("../src/tokens");
+    const root = block(":root {\n  /* Shape */");
+    expect(root["r-squircle-sm"]).toBe(`${squircle.sm}px`);
+    expect(root["r-squircle-md"]).toBe(`${squircle.md}px`);
+    expect(root["r-squircle-lg"]).toBe(`${squircle.lg}px`);
+    expect(root["squircle-shape"]).toBe(squircle.shape);
+    expect(glass).toMatch(/@supports \(corner-shape: squircle\) \{\s*\.squircle/);
+  });
+  it("elevation steps and the glass highlight exist for light, dark and system dark", () => {
+    for (const name of ["elev-1", "elev-2", "elev-3", "glass-highlight", "glass-blur-soft", "glass-saturate-strong"]) {
+      expect(glass.match(new RegExp(`--${name}:`, "g"))?.length, name).toBe(3);
+    }
+  });
+});
