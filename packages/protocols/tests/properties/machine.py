@@ -36,6 +36,7 @@ class SessionMachine(RuleBasedStateMachine):
         self.state = ENGINE.replay([])
         self.pack: CompiledPack | None = None
         self.department = ""
+        self.end_check_facts: set[str] | None = None
 
     # -------------------------------------------------------------- plumbing
     def emit(self, type_: str, advance_s: float = 4.0, **fields: Any) -> EngineState:
@@ -233,6 +234,19 @@ class SessionMachine(RuleBasedStateMachine):
 
     def on_finish_early(self, before: EngineState) -> None:
         """Called after the patient asked to finish early."""
+
+    @invariant()
+    def one_end_check_and_at_most_one_extra_pass(self) -> None:
+        """No confirm screen between the narrative and the questions; once the end check begins no
+        new fact joins it, so rejected items are asked once more and the flow then ends."""
+        s = self.state
+        pending = {f["fact_id"] for f in s.pending_confirmations}
+        if s.screen == "confirm" and not s.final_check:
+            assert not s.eligible  # only once the questions are done
+        if s.final_check:
+            if self.end_check_facts is None:
+                self.end_check_facts = pending
+            assert pending <= self.end_check_facts
 
     @invariant()
     def never_crashes_and_screen_is_known(self) -> None:

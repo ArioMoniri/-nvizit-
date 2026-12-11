@@ -182,7 +182,11 @@ def test_narrative_facts_need_confirmation(engine: SessionEngine) -> None:
         yellow_review=[{"code": "dyspnea", "level": "RED"}],
     )
     s = engine.replay(log.events)
-    assert s.screen == "confirm"
+    # No check after the narrative: straight to the questions. The red flag and the item that opens
+    # red-flag questions are never deferred; chest pain is asked directly, first.
+    assert s.screen == "question" and s.question is not None
+    assert s.question["item_id"] == "chest_pain_present" and s.candidates == ["chest_pain_present"]
+    assert s.deferred == []
     assert [f["fact_id"] for f in s.pending_confirmations] == ["f1", "f2"]
     f1 = s.pending_confirmations[0]
     assert f1 == {
@@ -198,10 +202,11 @@ def test_narrative_facts_need_confirmation(engine: SessionEngine) -> None:
     }
     # P1/P2: an unconfirmed RED fact and an LLM "RED" candidate leave triage untouched.
     assert s.triage == {"level": "GREEN", "rules_fired": [], "yellow_review": ["dyspnea"]}
+    # An old log decided the facts right after the narrative: it still replays.
     log.add("fact_decided", fact_id="f1", decision="reject", value=None)
     log.add("fact_decided", fact_id="f2", decision="confirm", value=None)
     s = engine.replay(log.events)
-    assert s.screen == "question" and s.pending_confirmations == []
+    assert s.screen == "question" and s.pending_confirmations == [] and not s.final_check
     assert s.answers["chest_pain_present"]["evidence"] == [{"kind": "audio_segment", "ref": "narr-1#0-5"}]
     assert "cp_rest_20" not in s.answers
     assert s.triage["level"] == "GREEN"
@@ -222,7 +227,7 @@ def test_fact_edit_and_confirm_into_red(engine: SessionEngine) -> None:
     log.add("fact_decided", fact_id="f1", decision="edit", value=11)  # out of range: ignored
     log.add("fact_decided", fact_id="nope", decision="confirm", value=None)
     s = engine.replay(log.events)
-    assert s.screen == "confirm"
+    assert s.screen == "question" and s.deferred == ["severity"]
     assert {r["reason"] for r in s.rejected_events} == {"invalid_value", "unknown_fact"}
     log.add("fact_decided", fact_id="f1", decision="edit", value=6)
     log.add("fact_decided", fact_id="f2", decision="edit", value="yes")
