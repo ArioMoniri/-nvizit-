@@ -309,6 +309,13 @@ class StaffConflict(BaseModel):
     text_tr: str
 
 
+class StaffConcern(BaseModel):
+    """A fear the patient stated in the story ("bu tümör mü?"): staff only, never patient-facing."""
+
+    label_tr: str
+    text_tr: str
+
+
 class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
@@ -321,6 +328,7 @@ class StaffHandoff(BaseModel):
     told: list[StaffEntry]
     narrative_alert: list[StaffAlert]
     conflicts: list[StaffConflict]
+    concerns: list[StaffConcern] = []
 
 
 class StaffSummary(BaseModel):

@@ -96,10 +96,30 @@ def _value(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> Any:
     return None if v in (None, "unknown") else v
 
 
+_UNIT_DAYS = {"gun": 1, "hafta": 7, "ay": 30, "yil": 365}
+
+
+def _onset_bucket(days: float) -> str:
+    """The ``onset`` code of a duration (``understand.ONSET_RULE``)."""
+    if days < 1:
+        return "today"
+    if days < 7:
+        return "few_days"
+    return "weeks" if days < 28 else "months"
+
+
 def composed_value(
     item_id: str, rendered: str, answers: Mapping[str, Mapping[str, Any]], language: str
 ) -> str:
-    """Values read together with another answer: "3 gün önce", "6 hafta, 2 gün önce", weight with BMI."""
+    """Values read together with another answer: "3 gün önce", "6 hafta, 2 gün önce", weight with BMI.
+
+    The onset itself reads "2 ay önce" rather than its bucket when the same answer recorded its amount
+    and unit and they fall in that bucket (sim review r3 M3; display only, nothing else is filled)."""
+    if item_id == "onset" and (n := _value(answers, "onset_amount")) is not None:
+        unit = _value(answers, "onset_unit")
+        code = _value(answers, "onset")
+        if unit in _AGO[language] and code == _onset_bucket(float(n) * _UNIT_DAYS[unit]):
+            return _AGO[language][unit].format(n=_number(n, language))
     if item_id == "onset_amount" and (n := _value(answers, "onset_amount")) is not None:
         unit = _value(answers, "onset_unit")
         if unit in _AGO[language]:

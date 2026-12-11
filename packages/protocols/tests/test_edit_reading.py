@@ -16,7 +16,7 @@ from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.answer_support import ItemTerms, item_terms
-from onvizit_protocols.edit_reading import read_choice_edit, read_yes_no_edit
+from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 
 
 @pytest.fixture(scope="module")
@@ -97,3 +97,33 @@ def test_yes_no_edit(
 ) -> None:
     edit = read_yes_no_edit(terms(registry, dept, item_id), text)
     assert (edit.value, edit.noted) == (value, noted)
+
+
+# ------------------------------------------------------------------ round 3 (M3): detail beyond the code
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "value", "text", "numbers_used", "residue"),
+    [
+        ("kardiyoloji", "smoking", "current", "evet kirk senedur iciyrum", False, ("kirk", "senedur")),
+        ("kardiyoloji", "smoking", "current", "evet içiyorum", False, ()),
+        ("noroloji", "headache_frequency", "weekly", "haftada 3", False, ("3",)),
+        ("noroloji", "vision_change", "yes", "evet zikzak ışıklar", False, ("zikzak", "isiklar")),
+        ("noroloji", "vision_change", "yes", "evet", False, ()),
+        ("genel", "onset", "months", "2 ay önce", True, ()),  # the amount went to onset_amount
+        ("genel", "current_medicines", "no", "Hayır, düzenli ilaç yok", False, ()),
+    ],
+)
+def test_edit_residue(
+    registry: PackRegistry, dept: str, item_id: str, value: str, text: str, numbers_used: bool, residue: tuple
+) -> None:
+    assert edit_residue(terms(registry, dept, item_id), value, text, numbers_used) == residue
+
+
+def test_detail_without_a_yes_stays_unreadable(registry: PackRegistry) -> None:
+    """Words with no yes/no reading and no item term never confirm a told "yes" (P2): "zikzak ışıklar"
+    alone reads like "mavi bulut"; with "evet" it is a yes whose words are kept (``edit_residue``)."""
+    vision = terms(registry, "noroloji", "vision_change")
+    assert read_yes_no_edit(vision, "zikzak ışıklar").value is None
+    assert read_yes_no_edit(vision, "mavi bulut").value is None
+    assert read_yes_no_edit(vision, "evet zikzak ışıklar").value == "yes"

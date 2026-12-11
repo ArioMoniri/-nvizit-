@@ -72,6 +72,7 @@ describe("SessionRunner renders by SessionState.screen", () => {
           told: [entry("medicine_list", "İlaçlarınız", told), entry("diabetes", "Şeker hastalığı", "Hasta anlattı (doğrulanmadı): Evet")],
           narrative_alert: [{ item_id: "blood_vomit_stool", label_tr: "Kusmukta veya dışkıda kan" }],
           conflicts: [{ item_id: "sudden_one_side_weakness", label_tr: "Ani tek taraflı güçsüzlük", said: "alert", answer_tr: "Hayır", text_tr: "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" }],
+          concerns: [{ label_tr: "Hastanın endişesi", text_tr: "bu tümör mü?" }],
         },
       },
     });
@@ -84,6 +85,9 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(within(staff).getByText(/Kusmukta veya dışkıda kan: Evet/)).toBeInTheDocument();
     expect(within(staff).getByText(/Şeker hastalığı/)).toBeInTheDocument();
     expect(within(staff).getByText(/Ani tek taraflı güçsüzlük/)).toBeInTheDocument();
+    // A stated fear (sim review r3 m4): staff only, under its own label.
+    expect(within(staff).getByText(tr.staff.handoffConcerns)).toBeInTheDocument();
+    expect(within(staff).getByText("bu tümör mü?")).toBeInTheDocument();
   });
 
   it("RED without a handoff (older api): no staff handoff block", async () => {

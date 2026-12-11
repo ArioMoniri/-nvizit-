@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from onvizit_protocols.answer_support import supports
+from onvizit_protocols.narrative_fill import is_medicine_item, medicine_clauses, merge_medicine_text
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
@@ -36,6 +37,7 @@ from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.guards import (
     has_terms,
+    height_tail,
     is_negative,
     is_pediatric,
     is_unknown,
@@ -240,9 +242,31 @@ def _guard_reason(
             return "unknown_without_item_term"
     elif item.kind == "yes_no" and value == "yes" and named and term_score(item, tokens(quote)) == 0:
         return "yes_without_item_term"
+    if height_tail(item, value, scrubbed.text, *found):
+        return "number_in_height"
     if other_person(scrubbed.text, *found, pediatric):
         return "other_person"
     return None
+
+
+def _medicines(
+    value: str, scrubbed: ScrubResult, found: tuple[int, int], pediatric: bool
+) -> tuple[str, list[dict[str, int]]]:
+    """The medicine list plus every other medicine clause of the text (not redacted, not about someone
+    else), with the added clauses' original-text spans (round 3, m3)."""
+    text = scrubbed.text
+    blocked = [
+        (a, b)
+        for a, b in medicine_clauses(text)
+        if scrubbed.span_touches_redaction(a, b) or other_person(text, a, b, pediatric)
+    ]
+    merged, added = merge_medicine_text(value, text, [found, *blocked])
+    spans = []
+    for a, b in added:
+        start, end = scrubbed.to_original(a, b)
+        if end > start:
+            spans.append({"start": start, "end": end})
+    return merged, spans
 
 
 def _one_no_per_span(
@@ -329,12 +353,18 @@ def validate_output(
         if guard is not None:
             drop(guard)
             continue
+        spans = [span]
         if item.kind == "free_text":
             if language == "tr":
                 free = turkish_free_text(str(norm[0]), quote)
                 if free.replaced:
                     replaced["free_text_rewrite"] = replaced.get("free_text_rewrite", 0) + 1
                 norm = (free.value, free.value)
+                if is_medicine_item(item.item_id, [item.label_tr]):
+                    merged, added = _medicines(free.value, scrubbed, found, pediatric)
+                    if added:
+                        replaced["medicine_clauses_added"] = replaced.get("medicine_clauses_added", 0) + 1
+                        norm, spans = (merged, merged), [span, *added]
             elif has_negation(str(norm[0]), language) != has_negation(quote, language):
                 drop("free_text_negation_flip")
                 continue
@@ -345,7 +375,7 @@ def validate_output(
             "label_tr": item.label_tr,
             "value_tr": norm[1],
             "value": norm[0],
-            "spans": [span],
+            "spans": spans,
             "source_text_ref": "narrative",
             # Ask "Yani … doğru mu?" with yes/no rather than a plain confirm.
             "confirm_explicitly": support.confirm_explicitly or item.red_flag,

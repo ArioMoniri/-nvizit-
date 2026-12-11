@@ -72,3 +72,6 @@ genel:
   - {item_id: current_medications, label_tr: Kullandığı ilaçlar, kind: free_text}
   - {item_id: pregnancy, label_tr: Gebelik, kind: yes_no}
   - {item_id: chronic_disease, label_tr: Kronik hastalık, kind: yes_no}
+  - {item_id: blood_group, label_tr: Kan grubu, kind: single_choice, options: [{code: a_rh_pozitif, text_tr: A Rh pozitif}, {code: sifir_rh_pozitif, text_tr: Sıfır Rh pozitif}, {code: bilmiyorum, text_tr: Bilmiyorum}]}
+  - {item_id: height_cm, label_tr: Boy (beyan), kind: number, unit: {code: cm, text_tr: santimetre}}
+  - {item_id: weight_kg, label_tr: Kilo (beyan), kind: number, unit: {code: kg, text_tr: kilogram}}

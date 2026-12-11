@@ -100,7 +100,7 @@ ağrı çatla bulan sızla zonkla yan şiş kaşın sık sıkış kus öksür ti
 ak kana sancı düş ısın ateşlen yorul acı bat zorlan uyu iç gid gel ol al ver gör yap yat kalk otur bak
 çık gir sor söyle de di ed et kızar morar geç kırıl burkul çarp tıkan aksır hapşır sarar çek dinlen
 yürü koş konuş duy unut hatırla uyan dur başla kes sür yüksel yutkun yut kullan kaşı kaldır dökül
-seğir karış çınla kuru
+seğir karış çınla kuru ağırlaş
 """.split()
 
 # Front-harmony exceptions (suffixes take e/i/ü): "ishal-im", "saat-i", "kalb-im".
@@ -331,6 +331,18 @@ _FIXED = {
     "iceyrum": "içiyorum",
     "bilmeyrum": "bilmiyorum",
     "olmadum": "olmadım",
+    # Round 3 (sim review r3 m5, M5): "boğrum" (Karadeniz, the chest), "dakka", "-iyrum", "-ecum".
+    "bogrum": "göğsüm",
+    "bogrumda": "göğsümde",
+    "bogrumdan": "göğsümden",
+    "bogrumu": "göğsümü",
+    "bogrumun": "göğsümün",
+    "dakka": "dakika",
+    "dakkada": "dakikada",
+    "dakkadir": "dakikadır",
+    "dakkalik": "dakikalık",
+    "iciyrum": "içiyorum",
+    "diyecum": "diyeceğim",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").
@@ -404,6 +416,26 @@ def _future(word_key: str) -> str | None:
     return None
 
 
+def _karadeniz(word: str, key: str) -> str | None:
+    """Karadeniz progressive on a known verb root ending in a consonant: "-iyi/-ıyı/-uyi" → "-iyor"
+    ("oluyi" → "oluyor", "gidiyi" → "gidiyor") and "-iyrum/-eyrum" → "-iyorum" ("iciyrum"). Only
+    after a verb root: "kapıyı", "kediyi" (accusative) and "ağrıyı" (a root ending in a vowel) stay."""
+    verbs = _tables()[2]
+    if len(key) >= 5 and key[-2:] == "yi" and key[-3] in "iu":
+        root, rest = word[:-3], word[-3:-2]
+        if key[:-3] in verbs and key[-4] not in "aeiou":
+            return root + rest + "yor"
+    if len(key) >= 6 and key.endswith("yrum") and key[-5] in "iue":
+        root = word[:-5]
+        if key[:-5] in verbs and key[-6] not in "aeiou":
+            last = next((c for c in reversed(key[:-5]) if c in "aeiou"), "i")
+            vowel = "u" if last in "ou" else "i"
+            if not root.isascii():
+                vowel = _harmonise(root, vowel)
+            return root + vowel + "yorum"
+    return None
+
+
 def _spoken(word: str) -> str:
     """Step 1 on one lower-cased word: a spoken form → the written form, else ``word``."""
     key = word.translate(_ASCII)
@@ -416,6 +448,9 @@ def _spoken(word: str) -> str:
     m = _PROGRESSIVE.match(word)
     if m and len(m["stem"]) >= 2:
         return m["stem"] + _PERSON[m["person"]]
+    dialect = _karadeniz(word, key)
+    if dialect:
+        return dialect
     return word
 
 
@@ -513,10 +548,23 @@ def _case_like(original: str, word: str) -> str:
     return word
 
 
+def _partly_typed(word: str) -> str | None:
+    """A word typed with some Turkish letters and others left out ("agrı" → "ağrı"): the restored
+    form when it keeps every letter the patient did type (sim review r3 m5); else None."""
+    restored = _deascii(word.translate(_ASCII))
+    if restored is None or len(restored) != len(word) or restored == word:
+        return None
+    if all(o == r or (o.isascii() and r.translate(_ASCII) == o) for o, r in zip(word, restored, strict=True)):
+        return restored
+    return None
+
+
 def _normalise_word(original: str, previous_key: str, next_key: str) -> str:
     has_tr = bool(_TR_LETTERS & set(original))
     word = _lower(original)
     spoken = _spoken(word)
+    if has_tr and spoken == word:
+        return _partly_typed(word) or word
     if spoken != word or has_tr:
         if has_tr or " " in spoken or not spoken.isascii():
             return spoken

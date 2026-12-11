@@ -4,6 +4,12 @@ The vocabulary (label words and the synonym table) has one source, ``onvizit_pro
 This module adds clause splitting and ``told_positive``: used by the API's reply facts (an item the
 narrative already told positively is never filled "no"/"unknown" from a later reply, sim review round
 2, R2-M2) and by the end-check edit reader (an item term in a yes/no edit).
+
+``reply_fact_drop`` is the answer-turn scope (sim review round 3, M1): a fact taken from the reply to
+one question ("tansiyon hapı. adını bilmeyrum" to the medicines question; "bir yetmiş beş" to the
+height question) may fill only the item asked, an item related to it (the same module), or an item
+the reply names by one of its terms. An "unknown" (or an option that means it, "Bilmiyorum") needs
+the item named, and a number the current number item reads is never a second item's.
 """
 
 from __future__ import annotations
@@ -15,7 +21,16 @@ from . import answer_support as _support
 from . import item_vocab as _vocab
 from .answer_support import ItemTerms, fold
 
-__all__ = ["CLAUSE", "clauses", "term_score", "told_positive", "tokens"]
+__all__ = [
+    "CLAUSE",
+    "UNKNOWN_CODES",
+    "clauses",
+    "is_unknown_value",
+    "reply_fact_drop",
+    "term_score",
+    "told_positive",
+    "tokens",
+]
 
 # Clause boundaries: sentence punctuation, commas and adversative conjunctions (tr/en/ru/ar).
 CLAUSE = re.compile(r"[.;!?,\n:]+|\b(?:ama|fakat|ancak|lakin|yalniz|but|however|но|однако)\b|لكن")
@@ -48,3 +63,55 @@ def told_positive(item: ItemTerms, text: str) -> bool:
             continue
         return True
     return False
+
+
+#: Option codes that mean "I do not know" (``content/packs``: ``blood_group`` has ``bilmiyorum``).
+UNKNOWN_CODES = frozenset({"unknown", "bilmiyorum", "bilinmiyor", "emin_degilim"})
+_UNKNOWN_TEXTS = frozenset(
+    {"bilmiyorum", "bilinmiyor", "emin degilim", "i don't know", "don't know", "unknown"}
+)
+
+
+def is_unknown_value(item: ItemTerms, value: object) -> bool:
+    """``unknown``, or a choice option that only says "I do not know" ("Bilmiyorum")."""
+    if value == "unknown":
+        return True
+    codes = value if isinstance(value, list) else [value]
+    for code in codes:
+        if not isinstance(code, str):
+            continue
+        if code in UNKNOWN_CODES or any(fold(t) in _UNKNOWN_TEXTS for t in item.options.get(code, ())):
+            return True
+    return False
+
+
+def _number_in_named_clause(item: ItemTerms, value: object, text: str) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
+        return False
+    for clause in clauses(text):
+        words = tokens(clause)
+        if term_score(item, words) and int(value) in {n for _, _, n in _support._numbers_in(words)}:
+            return True
+    return False
+
+
+def reply_fact_drop(
+    item: ItemTerms, value: object, text: str, current: ItemTerms | None = None, related: bool = False
+) -> str | None:
+    """Why a fact for ``item`` taken from the reply ``text`` to the question on ``current`` must be
+    dropped, or None to keep it (module docstring). ``related``: the item shares the current item's
+    module."""
+    named = term_score(item, tokens(text)) > 0
+    if is_unknown_value(item, value) and not named:
+        return "unknown_not_named"
+    if not (named or related):
+        return "not_named"
+    if (
+        current is not None
+        and current.kind in {"number", "scale"}
+        and item.kind == "number"
+        and item.unit
+        and not _number_in_named_clause(item, value, text)
+    ):
+        return "number_used"
+    return None
