@@ -13,14 +13,19 @@ from onvizit_protocols.narrative_policy import NarrativePolicy, load_narrative_p
 REPO_POLICY = REPO_PACKS.parent / "interview" / "narrative.yaml"
 
 
-def test_repo_policy_loads_and_is_awaiting_signoff() -> None:
+def test_repo_policy_is_signed() -> None:
+    """4 turns / 180 s, signed by Vivax Teknoloji on the clinical owner's instruction (SIGNOFF.md
+    revision 1): the hash is in the signed table and no longer pending."""
     policy = load_narrative_policy(REPO_POLICY)
-    assert policy.max_turns.value >= 1 and policy.time_cap_s.value >= 1
-    assert isinstance(policy.max_turns.value, int) and isinstance(policy.time_cap_s.value, int)
-    # New numbers: never signed on anyone's behalf; listed as pending in SIGNOFF.md.
-    assert not policy.signed
+    assert policy.limits() == {"max_turns": 4, "time_cap_s": 180}
+    assert policy.signed
+    for value in (policy.max_turns, policy.time_cap_s):
+        assert not isinstance(value.signoff, str)
+        assert value.signoff.by == "Vivax Teknoloji"
+        assert value.signoff.role == "clinical sign-off (organisation)"
+        assert value.signoff.at.isoformat() == "2026-12-10"
     status = read_policy_signoff(REPO_POLICY.parent / "SIGNOFF.md")
-    assert policy.hash in status.pending and policy.hash not in status.signed
+    assert policy.hash in status.signed and policy.hash not in status.pending
 
 
 def test_policy_limits_for_the_event() -> None:

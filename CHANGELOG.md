@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Booth voice: Derya on eleven_v4, natural pace; rank planner on
+- TTS voice is now Derya (native Turkish, NNn9dv8zq2kUo7d3JSGG, owner's pick) on `eleven_v4`, with `language_code`
+  per request. Only stability (0.5) and similarity (0.75) are sent and fingerprinted: v4 has no style, speed or
+  speaker boost. All booth clips are re-rendered with the new voice.
+- Clips play at their natural speed (was 1.15x): Derya already speaks at that pace, and time-stretching sounded
+  mechanical.
+- The background rank planner is on by default (`ONVIZIT_RANK_PLANNER=on`): live eval 0.83 accuracy vs 0.69 for
+  ranker.v1, informative 0.94, no timeouts.
+- Onset pack revision 6 (from #35): one onset question, unit and amount derived from the answer.
+
 ### Fixed
 - The booth no longer asks "Sizi bugün buraya ne getirdi?" right after the patient told their story
   (staging: "basim catliyo" was noted, then the complaint question came first). When extraction gives no
@@ -15,6 +25,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   contract already said) and show vaulted free text as the patient's words.
 
 ### Changed
+- Booth voice: every ElevenLabs request (pre-rendered clips and on-demand `/tts`) now pins the same
+  calm `voice_settings` — stability 0.75, similarity 0.8, style 0, speaker boost on, speed 1.0 —
+  with the fixed seed, so the tone no longer varies from line to line. Configurable with
+  `ONVIZIT_TTS_STABILITY`, `ONVIZIT_TTS_SIMILARITY_BOOST`, `ONVIZIT_TTS_STYLE`,
+  `ONVIZIT_TTS_SPEAKER_BOOST`, `ONVIZIT_TTS_SPEED` (validated ranges). The settings are part of
+  a clip's identity (`settings_sha` in the manifest, a fingerprint in the clip store): a clip rendered
+  with other settings is re-rendered, never reused, and `/tts` clip URLs carry `?v=<fingerprint>`.
+  **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
+  characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
+  warns; `--strict-settings` fails.
 - Booth department picker (owner: "this branch selector is not nice"): one calm, searchable list
   (`DepartmentPicker`, apps/patient-web) replaces the row of department chips. Alphabetised in the
   session language's collation (Ç after C, Ö after O), a labelled search that folds diacritics
@@ -67,6 +87,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (`SessionEngine.urgent_items`); a positive red flag is still RED on that answer (P10). YELLOW-only items
   wait for the end check (documented in `docs/contracts/safety-properties.md`). P2 unchanged; old logs
   with a check right after the narrative still replay. The property machine checks the new invariants.
+- One onset question (SIGNOFF.md revision 6, signed off by `Vivax Teknoloji` on the clinical owner's
+  instruction): `onset` asks "Şikâyetiniz ne zamandır var?" (help "Örneğin: dünden beri, 3 gündür, 2
+  haftadır."), keeps its four chips and reads free answers ("6 gündür", "2 haftadır") with
+  `onvizit_protocols.understand`. `onset_unit` and `onset_amount` are no longer asked: new DSL field
+  `derived_from` (never active, eligible or planned; narrative and reply facts never fill it; compiler
+  rejects modules, groups, red flags, triggers and precedence on it). `POST /answers` with the patient's
+  `text` records the amount and unit those words state as `answer_recorded.related`, only when the
+  deterministic reader's single reading equals the confirmed value; the summary still reads "6 gün önce".
+  A new onset answer clears them. Old logs replay unchanged (asked unit/amount answers are still recorded).
+  The booth sends `text` with an answer whose interpret candidate carried `related` values. `onset_detail`
+  module, `t_onset_detail` and their precedence rows removed; en/ar/ru translations updated. 25 pack hashes
+  change (`pediatri` unchanged; its child core never had the two questions). One Turkish clip to render
+  ("Şikâyetiniz ne zamandır var?"); P11 stays red until it is.
+- Narrative limits signed (`content/interview/SIGNOFF.md` revision 1, `Vivax Teknoloji` on the clinical
+  owner's instruction): 4 turns / 180 s; production now runs the multi-turn narrative instead of a single
+  turn.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
@@ -144,7 +180,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
   extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
   on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
-  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  180 s, signed in `content/interview/SIGNOFF.md`, see *Changed*; production kept a single turn until
   signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
   mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
   asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after

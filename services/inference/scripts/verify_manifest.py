@@ -5,7 +5,10 @@ Checks (P11/P12):
   1. every scripted text (packs' text_tr + fixed booth phrases) normalises without numerals and its
      sha256(normalised text) has a manifest entry with the configured voice and model;
   2. every manifest entry is well-formed (sha256 key, object key derived from it, sizes, audio hash);
-  3. with --check-objects, the stored audio bytes hash to audio_sha256 (filesystem or S3 store).
+  3. with --check-objects, the stored audio bytes hash to audio_sha256 (filesystem or S3 store);
+  4. every scripted text's clip was rendered with the configured voice settings: its ``settings_sha``
+     equals the fingerprint of the configured voice (``Voice.fingerprint``: voice, model, output
+     format, seed, stability/similarity/style/speaker boost/speed).
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
@@ -14,6 +17,11 @@ A missing clip is also only a warning for wording that is awaiting clinical revi
 listed under *Pending re-signoff* in SIGNOFF.md (production refuses to serve those packs) and booth
 phrases marked ``review: pending``. Clips are rendered after sign-off; until then the booth uses
 on-demand TTS. Translations (en/ar/ru) are not gated here for the same reason.
+
+A clip with a stale fingerprint (rendered before the voice settings were pinned, or with other
+settings) is a warning by default, so changing the settings does not break CI before the clips are
+re-rendered (``python -m onvizit_inference.clipbuild --dry-run`` prints the character cost, ``--yes``
+renders). ``--strict-settings`` makes a stale clip of signed wording a failure, like a missing clip.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from onvizit_inference.config import load_settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, object_key
+from onvizit_inference.voice.tts import Voice
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -72,9 +81,13 @@ async def verify(
     prefix: str,
     store: ClipStore | None = None,
     allow_missing: bool = False,
+    settings_sha: str | None = None,
+    strict_settings: bool = False,
 ) -> list[str]:
+    """``settings_sha``: the configured voice fingerprint; None skips check (4)."""
     problems: list[str] = []
     warnings: list[str] = []
+    stale: list[str] = []
     manifest = load_manifest(manifest_path)
     awaiting = awaiting_review(packs)
     for text, sources in collect_texts(packs, [UI_PHRASES, *phrase_files]).items():
@@ -84,10 +97,10 @@ async def verify(
             continue
         sha = clip_key(normalised)
         entry = manifest.get(sha)
+        pending = text in awaiting["phrases"] or all(
+            src.split(".yaml", 1)[0] in awaiting["files"] for src in sources
+        )
         if entry is None:
-            pending = text in awaiting["phrases"] or all(
-                src.split(".yaml", 1)[0] in awaiting["files"] for src in sources
-            )
             note = " (awaiting clinical review)" if pending else ""
             (warnings if allow_missing or pending else problems).append(
                 f"{sources[0]}: no clip for {sha[:12]}{note}"
@@ -96,6 +109,13 @@ async def verify(
             (warnings if allow_missing else problems).append(
                 f"{sources[0]}: clip {sha[:12]} has another voice/model"
             )
+        elif settings_sha is not None and entry.get("settings_sha") != settings_sha:
+            stale.append(
+                f"{sources[0]}: clip {sha[:12]} rendered with other voice settings "
+                f"({entry.get('settings_sha') or 'none'} != {settings_sha})"
+            )
+            if strict_settings and not (allow_missing or pending):
+                problems.append(stale[-1])
     for sha, entry in manifest.items():
         if not SHA.match(sha):
             problems.append(f"manifest key is not a sha256: {sha!r}")
@@ -115,6 +135,13 @@ async def verify(
                 problems.append(f"{sha[:12]}: stored audio does not match manifest")
     for w in warnings:
         print(f"WARN {w}", file=sys.stderr)
+    if stale:
+        # One summary line (not one per clip): after a settings change every clip is stale.
+        print(
+            f"WARN {len(stale)} clip(s) are stale for the configured voice settings ({settings_sha}), "
+            f"e.g. {stale[0]}; re-render: python -m onvizit_inference.clipbuild --dry-run, then --yes",
+            file=sys.stderr,
+        )
     return problems
 
 
@@ -126,6 +153,11 @@ def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
     p.add_argument("--phrases", type=Path, action="append", default=[])
     p.add_argument("--check-objects", action="store_true")
     p.add_argument("--allow-missing", action="store_true")
+    p.add_argument(
+        "--strict-settings",
+        action="store_true",
+        help="fail (not warn) when signed wording has a clip rendered with other voice settings",
+    )
     args = p.parse_args(argv)
     settings = load_settings()
     store = make_store(settings) if args.check_objects else None
@@ -140,6 +172,8 @@ def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
             prefix=settings.clip_prefix,
             store=store,
             allow_missing=args.allow_missing,
+            settings_sha=Voice.from_settings(settings).fingerprint,
+            strict_settings=args.strict_settings,
         )
     )
     for problem in problems:

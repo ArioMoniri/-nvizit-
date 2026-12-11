@@ -173,7 +173,8 @@ its item back in the questions (one extra pass at most), then the flow ends. The
 narrative ends. The limits come from `content/interview/narrative.yaml` (signed `Signed` values, record
 `content/interview/SIGNOFF.md`; path `ONVIZIT_NARRATIVE_POLICY`, default beside `ONVIZIT_PACKS_DIR`) and are
 written into the first `narrative_submitted` event, so replay never depends on the file (P15). Unsigned values
-serve in dev and staging with a warning; production then keeps a single-turn narrative. Engine events:
+serve in dev and staging with a warning; production then keeps a single-turn narrative. The shipped limits
+(4 turns / 180 s) are signed, so production runs the multi-turn narrative. Engine events:
 `narrative_submitted` (per turn), `facts_extracted` (per turn, with `text_ref`), `narrative_finished`
 (`reason: "patient_done"`).
 
@@ -220,6 +221,12 @@ questions are done (`screen = confirm`); a rejected fact puts its item back in t
 check has begun no reply is extracted. Red flags are always asked directly
 (P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
 
+Derived items: when the answered item has items with `derived_from` (today `onset` → `onset_unit`,
+`onset_amount`) and the deterministic reader finds exactly one reading of `text` equal to the confirmed
+`value`, the amount and unit those words state are recorded with the same answer (`answer_recorded.related`,
+same evidence). Never from the model lane; nothing is derived from a tapped chip or from words that say a
+different value. The booth sends `text` when the confirmed interpret candidate carried `related` values.
+
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
 The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
@@ -264,7 +271,8 @@ duration/number/yes-no in a single onset bucket); `needs_check` for typo-correct
 "1-2 hafta"; a range spanning two onset buckets returns both), bucket boundaries (exactly 7 or 28 days, 24 hours
 or more), anything from the model lane, and every red-flag item. Missing on older servers: treat as
 `needs_check`. `related`: values of other items the same words state ("6 gündür" on `onset` → `onset_unit: gun`,
-`onset_amount: 6`), only for items of the session's pack and only as candidates.
+`onset_amount: 6`), only for items of the session's pack and only as candidates; they are recorded only
+through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
 soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
@@ -400,7 +408,8 @@ record's objects and row (`data_access.v1` `research.record_withdrawn`).
 - `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
   Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
 - `POST /tts` `{ "text_tr": "string", "language": "tr|en|ar|ru (default tr)" }` → `{ "clip_url": "string" }`
-  (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
+  (`/api/v1/clips/<sha256>.mp3?v=<voice fingerprint>`: the query busts the immutable cache when the voice settings
+  change and the clip is re-synthesised; the server ignores it) (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
   expander first; cached per language by `sha256("<lang>:<spoken>")`, Turkish by `sha256(spoken)`;
   `422 language_unavailable` for a language not in the inference `ONVIZIT_BOOTH_LANGUAGES`).
   Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.
