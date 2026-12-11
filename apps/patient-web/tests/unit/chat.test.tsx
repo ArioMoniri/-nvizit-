@@ -324,21 +324,42 @@ describe("conversation page", () => {
     expect(screen.queryByText(/Yani hayır/)).toBeNull();
   });
 
-  it("needs_check words: one check card (no 'Yani …' bubble), never applied silently", async () => {
+  it("needs_check words: taken at once with a receipt (no 'Yani …' bubble, no card); checked on the summary at the end", async () => {
+    const q2 = await stateFixture("question_2");
     const calls = mockApi(await stateFixture("question_1"), {
       "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "yok öyle bir şey" }], needs_confirmation: true }),
+      "/answers": () => json(q2),
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok öyle bir şey{Enter}");
-    const card = await screen.findByRole("group", { name: tr.booth2.checkTitle });
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no", text: "yok öyle bir şey" })]));
     expect(posts(calls, "/cp_radiation_arm/interpret")).toEqual([{ text: "yok öyle bir şey" }]);
-    expect(screen.queryByText(/Yani hayır, doğru mu\?/)).toBeNull();
-    expect(within(card).getByText("Sizin sözleriniz: “yok öyle bir şey”")).toBeInTheDocument();
-    expect(posts(calls, "/answers")).toHaveLength(0);
-    await userEvent.click(within(card).getByRole("button", { name: "Düzelt" }));
-    expect(await bubble(/Nasıl söylemek istersiniz/)).toBeInTheDocument();
-    expect(posts(calls, "/answers")).toHaveLength(0);
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(await screen.findByText("Not aldım: Hayır")).toBeInTheDocument();
+  });
+
+  it("staging repro: 'basim catliyo' then 'he' — free text taken at once, 'he' never becomes the answer, never 'Yani …, doğru mu?'", async () => {
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    q1.question = { ...(q1.question as object), item_id: "main_complaint", kind: "free_text", text_tr: "Sizi bugün buraya ne getirdi?", options: [] };
+    const calls = mockApi(q1, { "/answers": () => json(q2) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/buraya ne getirdi/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "basim catliyo{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "main_complaint", value: "basim catliyo" });
+    expect(screen.queryByText(/Yani .*doğru mu\?/)).toBeNull();
+    // The receipt never echoes the raw words back: just "Not aldım" (plus "Düzelt").
+    const receipt = await screen.findByText(tr.chat.notedPlain);
+    expect(receipt.closest(".pw-receipt")).not.toHaveTextContent("basim catliyo");
+    await bubble(/aspirin/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "he{Enter}");
+    // "he" is read against the current question only, never recorded as main_complaint.
+    expect(posts(calls, "/answers").filter((b) => (b as { item_id: string }).item_id === "main_complaint")).toHaveLength(1);
+    expect(screen.queryByText(/Yani he, doğru mu\?/)).toBeNull();
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
   });
 
   it("a confident interpretation is taken at once with a receipt", async () => {
@@ -426,13 +447,14 @@ describe("conversation page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("interpret unavailable (404): looser words are read locally and still checked in the card", async () => {
-    const calls = mockApi(await stateFixture("question_1"), { "/interpret": () => json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404) });
+  it("interpret unavailable (404): looser words are read locally and taken with a receipt, no card", async () => {
+    const q2 = await stateFixture("question_2");
+    const calls = mockApi(await stateFixture("question_1"), { "/interpret": () => json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404), "/answers": () => json(q2) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "evet var biraz{Enter}");
-    expect(await screen.findByRole("group", { name: tr.booth2.checkTitle })).toBeInTheDocument();
-    expect(posts(calls, "/answers")).toHaveLength(0);
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "yes" })]));
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
   });
 
   it("narrative facts: one card, per-row 'Bunu söylemedim' and 'Düzelt', one 'Evet' posts every decision once", async () => {

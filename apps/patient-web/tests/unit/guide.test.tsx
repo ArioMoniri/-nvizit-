@@ -169,17 +169,12 @@ describe("direct answers and intents (pure)", () => {
 });
 
 describe("the guide on the page", () => {
-  it("'ne alakası var' during a check card never confirms it: the reason, then the question again", async () => {
-    const calls = mockApi(await stateFixture("question_1"), {
-      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "pek sayılmaz" }], needs_confirmation: true }),
-    });
+  it("'ne alakası var' is never an answer: the reason, then the question again; nothing is sent", async () => {
+    const calls = mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
-    await userEvent.type(composer(), "pek sayılmaz{Enter}");
-    await screen.findByRole("group", { name: tr.booth2.checkTitle });
     await userEvent.type(composer(), "ne alakası var{Enter}");
     expect(await bubble(/ilgisiz görünebilir/)).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
     expect(await screen.findByRole("button", { name: "Hayır" })).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
@@ -221,14 +216,17 @@ describe("the guide on the page", () => {
     vi.restoreAllMocks();
   });
 
-  it("contract #31: a confident candidate with confirm_explicitly (red flag) is checked first", async () => {
+  it("contract #31: a red flag read from loose words is never taken: asked again with its options, no 'doğru mu?' loop", async () => {
     const calls = mockApi(await stateFixture("question_1"), {
-      "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet", quote: "biraz", confidence: "confident", confirm_explicitly: true }], needs_confirmation: true }),
+      "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet", quote: "biraz", confidence: "needs_check", confirm_explicitly: true }], needs_confirmation: true }),
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(composer(), "biraz öyle{Enter}");
-    expect(await screen.findByRole("group", { name: tr.booth2.checkTitle })).toBeInTheDocument();
+    expect(await bubble(/Sizi tam anlayamadım/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
+    expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
@@ -385,6 +383,118 @@ describe("speech: latest wins, never the patient's own words", () => {
     await waitFor(() => expect(plays.at(-1)).toContain(encodeURIComponent("hangileri")));
     const firstQ3 = plays.findIndex((p) => p.includes(encodeURIComponent("hangileri")));
     expect(plays.slice(firstQ3).every((p) => !p.includes(encodeURIComponent("kolunuza")) && !p.includes(encodeURIComponent("aspirin")))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("staging bug 1: after the narrative, ack + transition + question are ONE assistant bubble with one replay and one TTS sequence", async () => {
+    const plays: string[] = [];
+    class FakeAudio {
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        plays.push(this.src);
+        // Finish at once so the turn's clip queue runs through.
+        queueMicrotask(() => this.onended?.());
+        return Promise.resolve();
+      }
+      pause() {}
+      removeAttribute() {
+        this.src = "";
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const consents = ["health_data_processing", "voice_recording"];
+    const n = await stateFixture("narrative");
+    const q1 = await stateFixture("question_1");
+    n.consents = consents;
+    q1.consents = consents;
+    const tts: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+      if (url.endsWith("/tts")) {
+        tts.push(body.text_tr);
+        return json({ clip_url: `/clip/${tts.length}` });
+      }
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      if (url.endsWith("/narrative")) return json(q1);
+      return json(n);
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Bugün sizi buraya ne getirdi/);
+    const before = document.querySelectorAll(".pw-chat__item--assistant").length;
+    await userEvent.type(composer(), "İki gündür göğsüm ağrıyor.{Enter}");
+    await bubble(/kolunuza/);
+    await waitFor(() => expect(document.querySelectorAll(".pw-chat__item--assistant").length).toBe(before + 1));
+    const turn = [...document.querySelectorAll(".pw-chat__item--assistant")].at(-1)!;
+    // The acknowledgement / transition and the question share the one card…
+    expect(turn.textContent).toMatch(/Şimdi birkaç kısa soru soracağım/);
+    expect(turn.textContent).toMatch(/kolunuza/);
+    expect(turn.querySelectorAll(".ov-bubble")).toHaveLength(1);
+    // …with one replay control.
+    expect(within(turn as HTMLElement).getAllByRole("button", { name: tr.chat.replay ?? "Tekrar dinle" })).toHaveLength(1);
+    // One TTS sequence, in order: transition before the question, nothing from an older turn after it.
+    await waitFor(() => expect(tts.some((x) => /kolunuza/.test(x))).toBe(true));
+    const iTrans = tts.findIndex((x) => /Şimdi birkaç kısa soru/.test(x));
+    const iQ = tts.findIndex((x) => /kolunuza/.test(x));
+    expect(iTrans).toBeGreaterThanOrEqual(0);
+    expect(iTrans).toBeLessThan(iQ);
+    expect(tts.slice(iTrans).some((x) => /Bugün sizi buraya ne getirdi/.test(x))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("staging bug 2: a new assistant message stops the previous one's speech at once; typing or tapping stops it too", async () => {
+    const events: string[] = [];
+    class FakeAudio {
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        events.push(`play ${this.src}`);
+        return Promise.resolve(); // never ends on its own: a long message still playing
+      }
+      pause() {
+        events.push("pause");
+      }
+      removeAttribute() {
+        this.src = "";
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const consents = ["health_data_processing", "voice_recording"];
+    const [q1, q2] = await Promise.all(["question_1", "question_2"].map(stateFixture));
+    q1!.consents = consents;
+    q2!.consents = consents;
+    let answered = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+      if (url.endsWith("/tts")) return json({ clip_url: `/clip/${encodeURIComponent(body.text_tr)}` });
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      if (url.endsWith("/answers")) {
+        answered = true;
+        return json(q2);
+      }
+      return json(answered ? q2 : q1);
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    // The resume turn ("Kaldığımız yerden…" + the question) is being read and never ends on its own.
+    await waitFor(() => expect(events.some((e) => e.startsWith("play"))).toBe(true));
+    const playing = events.length;
+    // The patient taps while the question is still being read: speech stops before anything else.
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    expect(events.slice(playing)[0]).toBe("pause");
+    await bubble(/aspirin/);
+    // The new message starts (its first clip), and nothing from the previous message plays after the tap.
+    await waitFor(() => expect(events.slice(playing).some((e) => e.startsWith("play"))).toBe(true));
+    const old = (e: string) => e.includes(encodeURIComponent("kolunuza")) || e.includes(encodeURIComponent("Kaldığımız"));
+    expect(events.slice(playing).some(old)).toBe(false);
+    // Typing (sending) stops the current message too.
+    const mark = events.length;
+    await userEvent.type(composer(), "100{Enter}");
+    expect(events.slice(mark)[0]).toBe("pause");
     vi.unstubAllGlobals();
   });
 

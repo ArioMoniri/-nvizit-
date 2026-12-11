@@ -116,11 +116,9 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   await page.getByRole("button", { name: "Konuşmayı bitir" }).click();
   await expect(composer(page)).toHaveValue("hayır yok");
   await page.getByRole("button", { name: "Gönder" }).click();
-  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toBeVisible();
-  await expect(page.getByText("Yani hayır, doğru mu?")).toHaveCount(0);
-  expect(api.posts("/answers")).toHaveLength(0);
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice" });
+  // Taken at once (no "Yani hayır, doğru mu?", no card); the transcript goes along as `text`.
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice", text: "hayır yok" });
+  await expect(page.getByText(/doğru mu\?/)).toHaveCount(0);
 
   // A typed number word is a direct answer: taken at once, with a receipt.
   await expect(said(page, /aspirin/)).toBeVisible();
@@ -129,12 +127,10 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
   await expect(page.locator(".pw-receipt").last()).toContainText("Not aldım: 100 miligram");
 
-  // Several options in one sentence: checked together in the card.
+  // Several options in one sentence: taken together, with a receipt.
   await expect(said(page, /hangileri/)).toBeVisible();
   await composer(page).fill("terleme ve bulantı");
   await composer(page).press("Enter");
-  await expect(page.getByRole("group", { name: "Doğru anladım mı?" }).getByText("Terleme, Bulantı")).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "nausea"] });
 
   await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();

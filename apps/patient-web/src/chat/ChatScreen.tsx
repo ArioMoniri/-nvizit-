@@ -196,9 +196,11 @@ export default function ChatScreen({
   };
 
   /**
-   * The patient's own words for a question. A request about the question goes to the guide; a direct
-   * answer (exact option, yes/no word, number, date; or the api's `confident`) is taken at once; anything
-   * else is shown in the one check card ("needs_check") and submitted only once confirmed.
+   * The patient's own words for a question. A request about the question goes to the guide; an answer
+   * is taken at once with a "✓ Not aldım · Düzelt" receipt, never a "Yani …, doğru mu?" read-back: a
+   * direct one (exact option, yes/no word, number, date, free text, or the api's `confident`) and a
+   * needs_check one alike; the patient checks everything once, on the summary at the end. Only a red
+   * flag read from loose words is asked again with its options (never taken unchecked, never a loop).
    */
   const interpret = async (q: Question, text: string, mode: Mode) => {
     if (!copy) return;
@@ -215,7 +217,7 @@ export default function ChatScreen({
       }
     }
     let found: Candidate[];
-    let confident = false;
+    let redFlag = false;
     if (q.item_id !== state.question?.item_id) {
       // A correction of an earlier answer: interpret serves the current question only (409
       // question_mismatch), so the words are read locally and checked in the card.
@@ -230,11 +232,8 @@ export default function ChatScreen({
           return onIntent(q, intent);
         }
         found = r.candidates.map(candidateOf);
-        // Every candidate "confident" (or the older top-level flag); red flags are never taken unchecked.
-        confident =
-          found.length > 0 &&
-          (r.confidence === "confident" || r.candidates.every((c) => c.confidence === "confident")) &&
-          !r.candidates.some((c) => c.confirm_explicitly);
+        // Red flags are always needs_check (#31): loose words are never taken for them.
+        redFlag = r.candidates.some((c) => c.confirm_explicitly);
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           dispatch({ type: "settled" });
@@ -245,9 +244,8 @@ export default function ChatScreen({
     }
     const multi = q.kind === "multi_choice";
     const answer: Candidate | null = found.length === 0 ? null : multi ? { value: found.map((c) => c.value), label: found.map((c) => c.label).join(", ") } : found.length === 1 ? found[0]! : null;
-    if (found.length === 0) dispatch({ type: "clarify", q, copy });
-    else if (answer && confident) void submit(q, answer.value, answer.label, mode, false, text);
-    else if (answer) dispatch({ type: "confirm", q, answer: { ...answer, mode, quote: text } });
+    if (found.length === 0 || (answer && redFlag)) dispatch({ type: "clarify", q, copy });
+    else if (answer) void submit(q, answer.value, answer.label, mode, false, text);
     else dispatch({ type: "choose", q, candidates: found, copy });
   };
 

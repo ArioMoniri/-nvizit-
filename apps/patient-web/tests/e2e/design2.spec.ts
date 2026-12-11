@@ -11,7 +11,7 @@ import { expectNoAxeViolations } from "./helpers";
 const said = (page: Page, text: string | RegExp) => page.locator(".pw-bubble__text").filter({ hasText: text }).last();
 const composer = (page: Page) => page.getByRole("textbox", { name: "Mesajınız" });
 
-test("P1/P3/P4: the answer tray sits in the question card; muted lead, dark question; quiet + primary pair", async ({ page }) => {
+test("P1/P3/P4: the answer tray sits in the question card; muted lead, dark question; answer taken without a check card", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
   await page.goto("/");
@@ -25,20 +25,11 @@ test("P1/P3/P4: the answer tray sits in the question card; muted lead, dark ques
   await expect(escape.getByRole("button", { name: "Başka bir şey" })).toBeVisible();
   await expectNoAxeViolations(page, "Tepsi (soru kartı)");
 
+  // P4's pair now lives on the facts card and the staff sheet: no per-answer check card.
   await composer(page).fill("100 tane değil, 100 miligram");
   await composer(page).press("Enter");
-  const pair = page.getByRole("group", { name: "Doğru anladım mı?" }).locator(".ov-btnpair");
-  await expect(pair).toBeVisible();
-  await page.waitForTimeout(600); // entrance settled
-  const fix = pair.getByRole("button", { name: "Düzelt" });
-  const yes = pair.getByRole("button", { name: "Evet, doğru" });
-  const [f, y] = [await fix.boundingBox(), await yes.boundingBox()];
-  // LTR: quiet at the inline start (left), primary at the inline end, side by side.
-  expect(f && y && f.x < y.x && Math.abs(f.y - y.y) < 2).toBe(true);
-  expect(y!.height).toBeGreaterThanOrEqual(64);
-  // The primary is ink (near-black), not the old blue fill.
-  expect(await yes.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(28, 28, 30)");
-  await expectNoAxeViolations(page, "Okuma kartı (çift düğme)");
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
 });
 
 test("P3: lead-in muted at text-2, the question at text; more contrast makes both full text colour", async ({ page }) => {
@@ -53,7 +44,7 @@ test("P3: lead-in muted at text-2, the question at text; more contrast makes bot
   expect((await colours()).slice(0, 2)).toEqual(["rgb(28, 28, 30)", "rgb(28, 28, 30)"]);
 });
 
-test("P1/P4 in Arabic: the tray and the pair mirror (quiet on the right), axe clean", async ({ page }) => {
+test("P1/P4 in Arabic: the tray and no check card, axe clean", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_2", language: "ar" });
   await api.install(page);
   await page.goto("/");
@@ -62,12 +53,10 @@ test("P1/P4 in Arabic: the tray and the pair mirror (quiet on the right), axe cl
   await expectNoAxeViolations(page, "Tepsi (ar)");
   await page.getByRole("textbox", { name: ar.chat.composer.label }).fill("ربما 100 تقريبا أو أكثر قليلا");
   await page.getByRole("textbox", { name: ar.chat.composer.label }).press("Enter");
-  const group = page.getByRole("group", { name: ar.booth2.checkTitle });
-  const fix = group.getByRole("button", { name: ar.chat.fix });
-  const yes = group.getByRole("button", { name: ar.chat.confirmYes });
-  const [f, y] = [await fix.boundingBox(), await yes.boundingBox()];
-  expect(f && y && f.x > y.x).toBe(true);
-  await expectNoAxeViolations(page, "Okuma kartı (ar)");
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.getByRole("group", { name: ar.booth2.checkTitle })).toHaveCount(0);
+  await expect(said(page, "أيٌّ من هذه يحدث مع الألم؟")).toBeVisible();
+  await expectNoAxeViolations(page, "Not aldım (ar)");
 });
 
 test("P4: staff call sheet — quiet 'Vazgeç' + primary, then a green status tray and one primary", async ({ page }) => {

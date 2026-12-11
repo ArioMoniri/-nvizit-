@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- Booth chat: no per-answer "Yani …, doğru mu?" loop. Typed or spoken answers (also needs_check ones)
+  are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
+  words) and checked once on the final summary; a red-flag item read from loose words is asked again
+  with its options. Regression tests for the staging bugs (one bubble per turn, latest-wins voice).
 - Booth motion v2 (motion2, designer P8/P10): new tokens `--ease-emph`, `--ease-exit`, `--blur-in`,
   `--rise`, `--stagger`, `--seq-gap`, `--dur-fade` and keyframes `ov-enter`/`ov-swap-in`/`ov-swap-out`/
   `ov-fade-in` in packages/ui (MOTION.md "Entrance, sequence and swap"); `--ease-spring` retired in the

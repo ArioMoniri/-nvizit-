@@ -134,23 +134,20 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   expect(api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "typed", skipped: false });
   await expect(page.getByText(/doğru mu\?/)).toHaveCount(0);
 
-  // Looser words: one check card with the patient's words quoted (no "Yani …" bubble), then submitted.
+  // Looser words: taken at once with a receipt; no "Yani …" bubble and no card (checked on the summary).
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
   await expect(chat.locator(".pw-factcard").filter({ hasText: "Not aldım" })).toBeVisible();
   await composer(page).fill("100 tane değil, 100 miligram");
   await composer(page).press("Enter");
-  const check = page.getByRole("group", { name: "Doğru anladım mı?" });
-  await expect(check).toBeVisible();
-  await expect(check.getByText("100 miligram", { exact: true })).toBeVisible();
-  await expect(page.getByText("Yani 100 miligram, doğru mu?")).toHaveCount(0);
-  await expect(chat.getByText("Sizin sözleriniz: “100 tane değil, 100 miligram”")).toBeVisible();
-  expect(api.posts("/answers")).toHaveLength(1);
-  await expectNoAxeViolations(page, "Sohbet: cevap onayı");
-  await designShot(page, "chat-confirm");
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
-
+  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100, text: "100 tane değil, 100 miligram" });
+  await expect(page.getByText(/doğru mu\?/)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
+  await expect(chat.locator(".pw-receipt").last()).toContainText("Not aldım: 100 miligram");
+  // Scan once the next question (and its tray) has arrived, not while it enters.
   await expect(said(page, "Ağrıyla birlikte bunlardan hangileri oluyor?")).toBeVisible();
+  await expectNoAxeViolations(page, "Sohbet: cevap alındı");
+  await designShot(page, "chat-confirm");
+
   await page.getByRole("button", { name: "Terleme" }).click();
   await page.getByRole("button", { name: "Bulantı" }).click();
   await page.getByRole("button", { name: "Bulantı" }).click();
@@ -258,12 +255,11 @@ test("older api: no phrases or interpret endpoint, the booth still talks and rea
   await composer(page).press("Enter");
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no" });
   await expect(page.locator(".pw-receipt")).toContainText("Not aldım: Hayır");
-  // Looser words are read locally and checked in the card.
+  // Looser words are read locally and taken with a receipt (checked on the summary at the end).
   await composer(page).fill("100 tane değil, 100 miligram");
   await composer(page).press("Enter");
-  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
 });
 
 test("staff call: alerts staff, shows the help sign, and a second call within a minute says staff already know", async ({ page }) => {
