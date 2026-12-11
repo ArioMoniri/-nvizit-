@@ -540,7 +540,7 @@ export const tr = {
     idleLock: "Şimdi kilitle",
     redAck: "Görevli onayı",
     redCopy: "Görevli için (Türkçe)",
-    // RED handoff (staff-only; pending clinical review, R2-C2).
+    // RED handoff (staff-only; signed revision 7, 2026-12-11, R2-C2).
     handoffTitle: "Görevli için: hastanın anlattıkları",
     handoffUnverified: "Hikâyedeki bilgiler hasta tarafından doğrulanmadı.",
     handoffTrigger: "Acil uyarı",

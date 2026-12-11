@@ -1,5 +1,5 @@
 /**
- * Arabic patient dictionary. AI DRAFT TRANSLATION of tr.ts: not yet reviewed by a qualified translator.
+ * Arabic patient dictionary. Translation of tr.ts. Signed (revision 7, 2026-12-11): Vivax Teknoloji on the clinical owner's instruction.
  * Plain formal Modern Standard Arabic (B1). No diagnosis or treatment language. Consent texts must keep the
  * exact meaning of tr.ts. Rendered right-to-left; numbers stay Western digits.
  */

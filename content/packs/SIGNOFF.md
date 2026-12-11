@@ -137,3 +137,8 @@ changed. Test: `packages/protocols/tests/test_decision_model.py`.
 - `staff.handoffLists`
 
 Changing one of these strings, in any language, needs a new sign-off recorded here.
+
+Also covered by revision 7, on the clinical owner's confirmation (2026-12-11): the full English, Arabic and
+Russian patient-web catalogues (`apps/patient-web/src/i18n/{en,ar,ru}.ts`, formerly marked "AI draft
+translation") and the Turkish staff-only RED handoff strings (`staff.*` in `tr.ts`, formerly "pending
+clinical review, R2-C2").

@@ -24,6 +24,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Docs and comments that called the lexicons or tables drafts now say signed (`content/lexicon/README.md`,
   `content/decision/README.md`, `docs/contracts/api.md`, `docs/contracts/safety-properties.md`).
 
+- Also signed in revision 7 on the clinical owner's confirmation: the en/ar/ru patient-web catalogues (headers no
+  longer say "AI draft translation") and the Turkish staff RED handoff strings (no longer "pending clinical review").
+
 ### Added
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
   brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist
