@@ -1,7 +1,7 @@
 # Protocol packs (DSL v2)
 
-> **Signed.** Every shipped pack hash is in the signed table of [SIGNOFF.md](SIGNOFF.md) (revision 5,
-> 2026-12-10, `Vivax Teknoloji` on the clinical owner's instruction), including the en/ar/ru
+> **Signed.** Every shipped pack hash is in the signed table of [SIGNOFF.md](SIGNOFF.md) (revision 7,
+> 2026-12-11, `Vivax Teknoloji` on the clinical owner's instruction), including the en/ar/ru
 > translations. Any change to a pack changes its hash and needs a new sign-off.
 
 The packs are compiled and validated by `onvizit_protocols` (`packages/protocols`). The API loads
@@ -47,8 +47,15 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the
   API reads them deterministically and records them with that answer as `answer_recorded.related`).
-  Narrative and reply facts never fill it; a new answer to the source item clears it. It may not sit in a
+  Reply facts never fill it. A narrative fact fills it only together with its source item: when the
+  pending story fact for the source item states the value in the same clause ("2 aydır"), that fact
+  carries it, the end check shows it, and it is recorded with the source item's evidence only when the
+  patient confirms that fact (never on reject, on edit, or when another story turn gives a different
+  start). A new answer to the source item clears it (pack revision 7, A4a). It may not sit in a
   module or group, be a red flag, be activated by a trigger or appear in precedence.
+- **Why it is asked.** `why_tr` (optional; `why` in the translations) is shown and spoken when the
+  patient asks why a question is asked ("neden soruyorsunuz?"); without it the booth says its generic
+  line. Same verbatim rules as the question (pack revision 7, C1).
 - **Clarify templates.** Shown after the patient taps "Anlamadım". Same verbatim rules.
 - **Predicates.** `all`, `any`, `not`, or `item` with one operator: `eq`, `ne`, `in` (string values,
   quoted: write `"yes"`, not bare `yes`), `contains` (multi-choice), `answered`, and the numeric

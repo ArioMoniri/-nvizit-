@@ -140,6 +140,9 @@ class Item(_Strict):
     label_tr: TextTr
     text_tr: TextTr
     help_tr: TextTr | None = None
+    #: Why the item is asked, shown (and spoken) when the patient asks "neden soruyorsunuz?" (pack
+    #: revision 7, C1). Without it the booth says its generic catalogue line.
+    why_tr: TextTr | None = None
     options: list[Option] = Field(default_factory=list)
     unit: Unit | None = None
     min: int | float | None = None

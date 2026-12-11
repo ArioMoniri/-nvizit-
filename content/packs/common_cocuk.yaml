@@ -30,12 +30,36 @@ items:
     tier: T0
     section: complaint
     label_tr: "Başlangıç zamanı"
-    text_tr: "Peki, çocuğunuzun bu şikâyeti ne zaman başladı?"
+    text_tr: "Çocuğunuzun bu şikâyeti ne zamandır var?"
+    help_tr: "Örneğin: dünden beri, 3 gündür, 2 haftadır."
     options:
       - {code: today, text_tr: "Bugün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
       - {code: weeks, text_tr: "Birkaç hafta önce"}
       - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}
+  # Never asked: filled only from the companion's own words in the onset answer ("3 gündür").
+  - id: onset_unit
+    kind: single_choice
+    tier: T1
+    derived_from: onset
+    section: complaint
+    label_tr: "Başlangıç süresinin birimi"
+    text_tr: "Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi?"
+    options:
+      - {code: gun, text_tr: "Gün"}
+      - {code: hafta, text_tr: "Hafta"}
+      - {code: ay, text_tr: "Ay"}
+      - {code: yil, text_tr: "Yıl"}
+  # Never asked: filled only from the companion's own words in the onset answer ("3 gündür").
+  - id: onset_amount
+    kind: number
+    tier: T1
+    derived_from: onset
+    section: complaint
+    label_tr: "Başlayalı geçen süre"
+    text_tr: "Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli."
+    min: 1
+    max: 100
   - id: severity
     kind: scale
     tier: T0
@@ -122,6 +146,7 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda çocuğunuzun vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_lethargy
     kind: yes_no
     tier: T0
@@ -129,6 +154,7 @@ items:
     section: warning_signs
     label_tr: "Aşırı uykulu, uyandırılması zor"
     text_tr: "Çocuğunuz her zamankinden çok daha uykulu ve gevşek mi, ya da onu uyandırmakta zorlanıyor musunuz?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_breathing_difficulty
     kind: yes_no
     tier: T0
@@ -136,6 +162,7 @@ items:
     section: warning_signs
     label_tr: "Nefes almada zorluk"
     text_tr: "Çocuğunuz nefes almakta zorlanıyor mu, ya da nefes alırken kaburgaların arası içeri çekiliyor mu?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_dehydration
     kind: yes_no
     tier: T0
@@ -143,13 +170,15 @@ items:
     section: warning_signs
     label_tr: "Sıvı kaybı belirtileri"
     text_tr: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı çok kuru ve ağlarken gözyaşı gelmiyor mu?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_seizure
     kind: yes_no
     tier: T0
     red_flag: true
     section: warning_signs
     label_tr: "Nöbet (kasılma veya titreme)"
-    text_tr: "Bugün çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
+    text_tr: "Bu hastalık sırasında çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
 triggers:
   - id: t_pregnancy
     when:

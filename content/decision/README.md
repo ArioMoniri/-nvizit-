@@ -11,6 +11,9 @@ Changing a signed table (a prior, a likelihood, a cue, an alert or a `dedupe` ru
 needs a new sign-off recorded in `content/packs/SIGNOFF.md` before it ships. Never add a signature on
 someone's behalf.
 
+E8 (the dahiliye cover `chronic_illness by chronic_conditions`) was not adopted: the clinical owner
+decided on 2026-12-11 to keep its removal in #58, so the general long-term illness question is always asked.
+
 ## What they are for
 
 One file per department (`<department>.yaml`, file name = department code). Each file lists a small

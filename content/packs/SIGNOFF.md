@@ -2,18 +2,20 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–6: `Vivax Teknoloji` (organisation), on the clinical owner's instruction |
-| Date | 2026-12-10 (revisions 1–6, same day) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–7: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revision 7) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 6).** Every shipped pack hash is in the signed table, signed off by
-`Vivax Teknoloji` on 2026-12-10 on the instruction of the clinical owner (`ArioMoniri`). This covers the
-warm Turkish wording (revision 3), the full department list and new questions with their numbers
-(revision 4), the English, Arabic and Russian translations of the packs and UI phrases (revision 5), and
-the single onset question (revision 6).
+**Signed (revision 7).** Every shipped pack hash is in the signed table, signed off by
+`Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
+revision 7 on 2026-12-11 with clinician review. This covers the warm Turkish wording (revision 3), the
+full department list and new questions with their numbers (revision 4), the English, Arabic and Russian
+translations of the packs and UI phrases (revision 5), the single onset question (revision 6), and the
+round-3 sign-off rows built as proposed (revision 7, see
+[docs/review/clinical-signoff-r3-2026-12-11.md](../../docs/review/clinical-signoff-r3-2026-12-11.md)).
 
 ## Signed pack hashes
 
@@ -78,6 +80,32 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `2a10c10b96f5c2c787583581ff31c60a163025fc4cf8c216d3bef27fd1d91d8b` |
 | `tibbi_onkoloji` | `7f79f8350e926d1cef99823a36ccb9b5fec69f71288599357fd575f7821b7131` |
 | `uroloji` | `e22e564ca3e7c29d1d5c66377b71340651a2fa4c2887487039df05f64ed16299` |
+| `beyin_cerrahisi` | `c2c96244798b6da39d794d1f0028b9b72b779dcbb30d6dd93e495556e3c48d53` |
+| `dahiliye` | `a7b03a22ac8e824518875d2c71791a6f2e894e9ba90ec97f4064551d6b251b70` |
+| `dermatoloji` | `32e17d6067d7a639e80565eb69f6688df412a9872f94db1e14cab5151dfbaeb3` |
+| `dis_hekimligi` | `faa8c697c3cb5328198ce75c3619141dfb7c2e639eb2ed24b9c8158cb1d87c75` |
+| `endokrinoloji` | `fad325afbd47f7ed510cb7dc2cb6e13fcb345449e625cc2ee422147c30ddfb06` |
+| `enfeksiyon_hastaliklari` | `c14e92a67cb886156b4a110daa73d962520c6c9581043bcc127c48bc9cea6df9` |
+| `fiziksel_tip_rehabilitasyon` | `f9f6de1d43f143ecb711a9d296932f9314f941afc71e43d0e280453995e3223c` |
+| `gastroenteroloji` | `f88b933c4578572492f9c05c9c4f9c2f4d362df2ba768f6075c6019dcae9a06c` |
+| `genel` | `dfcd489e28947465239ca49672c271c54fb96a20696a62c59665c4281e4e08bc` |
+| `genel_cerrahi` | `687cab4fa5e1968316fbfe19e962f49af0c54f4df8eae4870e98f965ff196d02` |
+| `gogus_hastaliklari` | `c85fa63643d5d9f5fa11e1031ca4b4b7aa95930ddeb35614c6207954224fbeaf` |
+| `goz_hastaliklari` | `641b8d9fa0b5683e18cd08343db861e91a5c4dbbc982fcb347698bf3fb26fba6` |
+| `hematoloji` | `e3361ca16c742ff334f5541f27ff6217fea237a5c9ef94f77bbfd50b6c379a05` |
+| `kadin_dogum` | `a3350f070698d8a62596f5edaf04c79a4023e4d5fa2eb6ba9f189ccb49213233` |
+| `kalp_damar_cerrahisi` | `4449c1972899a6877e2fd898a687e6d21b223dc99d794bc8306865509b69c91c` |
+| `kardiyoloji` | `b21d5fa4c74e69602dac88cf4db8d1a71612ec0698a28b91940dc33c60acc292` |
+| `kulak_burun_bogaz` | `69be72d51be483999a1949285ccd569ee5e6c48acb8f60b15ab4248e94418c01` |
+| `nefroloji` | `7b09d619e42c8ec6a0e2ab88b764cd554b19492221ade649a55bce5ac3303a5d` |
+| `noroloji` | `462c66f59ef874b12887dcb58dfde6b65cd6787f8aa5aa1b6975543d83254d04` |
+| `ortopedi` | `3ce9ade4685f5d0d683f20f92e7f6ae852bb6ca8a5b6b504199559afedee1583` |
+| `pediatri` | `3d75346384e979dc657b761d7a283c548bce1f407f2fba70747fda272f70cdd1` |
+| `plastik_cerrahi` | `2c13d211158541d56ce31dcecf75339d651b44629708d8e35238f66dab2f1b09` |
+| `psikiyatri` | `9a5710b750a19fa9c8f0fe1f506e7710b745b5807254f7038ea3056c87296363` |
+| `romatoloji` | `2f02c8a1735be6db6405e406bfa18d23549ebeba145b346ecb97d2fd436fa223` |
+| `tibbi_onkoloji` | `c6678c2a6df1d36a675e49b3553cbc03f9d52d41554218586381962ee278aad0` |
+| `uroloji` | `ab38b16d2d2561dc6c85fd4ffd107605f9d89783005a9ae4f07f99d329d8c8c9` |
 
 ## Pending re-signoff
 
@@ -97,6 +125,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 4 | Full outpatient department list (20 new department packs, `common_genel`, `common_cocuk`), new common questions (onset amount, pain, past history, fall risk, blood group, height/weight, obstetric history); new numbers carry the unsigned marker (see docs/review/pack-wording-2026-12.md) | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
 | 5 | Sign-off of revisions 3–4 and of the English, Arabic and Russian translations (packs and UI phrases); every number that carried the unsigned marker now carries a sign-off record; no wording, rule or number changed | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
 | 6 | One onset question (see docs/review/question-quality-2026-12.md, merge 1): `onset` reads "Şikâyetiniz ne zamandır var?" with the help text "Örneğin: dünden beri, 3 gündür, 2 haftadır." and keeps its four option chips; `onset_unit` and `onset_amount` are no longer asked (`derived_from: onset`) and are filled only from the amount and unit the patient states in the onset answer; module `onset_detail`, trigger `t_onset_detail` and their two precedence rows removed; English, Arabic and Russian translations of the new text and help; no triage rule or number changed; `pediatri` unchanged | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
+| 7 | Round-3 clinical sign-off (docs/review/clinical-signoff-r3-2026-12-11.md), rows approved as proposed that have a single proposal: A1b `severity` reads "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."; A4a the "Derived items" rule of content/packs/README.md amended (a story onset fact carries the unit and amount its own clause states, recorded only when the patient confirms it); A4b `common_cocuk` `onset` reads "Çocuğunuzun bu şikâyeti ne zamandır var?" with the help text "Örneğin: dünden beri, 3 gündür, 2 haftadır." and derives `onset_unit`/`onset_amount`; A5a `chest_pain_present` reads "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."; A6e/A6f `daily_limits` options `sitting_driving` "Oturmak ya da araç kullanmak" and `other` "Diğer"; A7 `pain_present` label "Şu anda ağrı"; A8 `child_seizure` reads "Bu hastalık sırasında …"; C1a–C1f new item field `why_tr` on `severe_bleeding` (adult and child) and the four child red flags; English, Arabic and Russian texts as given in the proposal. Outside the packs, recorded here at the owner's request: D1–D14 staff labels as they stand; E1–E7 the `dedupe` rules of the decision tables (each whole table is signed too: see "Lexicons, decision tables and UI phrases — revision 7" below); E8 not adopted: the clinical owner decided on 2026-12-11 to keep #58, so the general long-term illness question is always asked and the dahiliye cover stays removed. No triage rule, red flag, tier or number changed. Rows left open (an owner choice the proposal does not make, or a missing value): A1a, A2, A3, A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2; P6 is unchanged | `Vivax Teknoloji`, 2026-12-11, on the clinical owner's instruction, with clinician review |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 

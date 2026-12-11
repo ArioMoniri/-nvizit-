@@ -370,6 +370,8 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         clips[f"item:{item.id}:text"] = _clip(item.text_tr)
         if item.help_tr:
             clips[f"item:{item.id}:help"] = _clip(item.help_tr)
+        if item.why_tr:
+            clips[f"item:{item.id}:why"] = _clip(item.why_tr)
         for o in item.options:
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)
     for c in clarify_l:

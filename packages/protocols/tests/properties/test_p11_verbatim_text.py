@@ -19,6 +19,7 @@ class P11Machine(SessionMachine):
             assert q["text_tr"] == expected
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(expected))
             assert q["help_tr"] == item.help_tr
+            assert q["why_tr"] == item.why_tr
             assert q["options"] == [{"code": o.code, "text_tr": o.text_tr} for o in item.options]
         red = self.state.red
         if red is not None:

@@ -3,6 +3,25 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — pack revision 7 (clinical sign-off r3)
+
+The signed rows of `docs/review/clinical-signoff-r3-2026-12-11.md` changed pack wording and options:
+`daily_limits` (ortopedi) gained `sitting_driving` "Oturmak ya da araç kullanmak" and `other` "Diğer" (A6e,
+A6f), `chest_pain_present` (kardiyoloji) asks "… oluyor mu? Şu anda olmasa bile." (A5a), the child's
+`onset` asks "ne zamandır var?" (A4b) and the child red flags carry a `why_tr` (C1).
+
+### New cases (answers_tr.yaml)
+
+`r7-01` … `r7-11`: the round-1/2/3 replies that were rejected for `daily_limits` ("oturmak. direksiyon
+basinda", "oturmak. tır sürüyom ben") now read as the new option, checked; "diger" is the new option;
+episodic chest-pain replies to the new wording ("oluyor", "bazen oluyor", "dedim ya merdivende sikisiyi.
+simdi yok"); the child's onset; "neden soruyorsunuz" on a child red flag stays the `why_asked` intent.
+
+### Gold changes
+
+None. The reader test in `packages/protocols/tests/test_understand.py` that pinned "oturmak. direksiyon
+basinda" to no option (the option did not exist) now expects the checked `sitting_driving`.
+
 ## 2026-12-11 — red-flag cue beats a denial, correction guard, own words beside a relative (live simulation round 5: R5-C1, R5-M2, R5-M3)
 
 The deterministic reader now reads a red flag the patient affirms with one of its own cues as a checked

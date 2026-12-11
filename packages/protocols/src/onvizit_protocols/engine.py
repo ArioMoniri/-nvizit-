@@ -27,7 +27,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_collected, build_patient_summary, render_value, told_from_pending
+from .summary import build_collected, build_patient_summary, composed_value, render_value, told_from_pending
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -138,6 +138,9 @@ class _Fact:
     source_item: str | None = None
     #: That answer's evidence when it stated the fact (a later, different answer is left alone).
     source_evidence: list[dict[str, str]] = field(default_factory=list)
+    #: Derived values the same story clause states (pack revision 7, A4a): ``(item_id, value)``,
+    #: recorded with the fact's evidence only when the patient confirms it.
+    related: list[tuple[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -367,6 +370,12 @@ class SessionEngine:
             head.conflict = head.conflict or (bool(real) and len(real) < len(union))
         else:
             head.conflict = True
+        if old == "unknown":
+            head.related = list(new.related)
+        elif value not in (old, "unknown") or (new.related and new.related != head.related):
+            # Another turn gave a different start (or a different duration): the stated duration is
+            # no longer one the patient can confirm with this fact (pack revision 7, A4a).
+            head.related = []
         head.value = merged
         head.parts.append(new)
         new.status = "merged"
@@ -446,6 +455,7 @@ class SessionEngine:
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact.related = self._story_related(acc, pack, e, f)
                         head = next(
                             (
                                 h
@@ -479,7 +489,11 @@ class SessionEngine:
                     self._retract_source(acc, fact, f"event:{e.seq}")
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
-                    self._record(acc, fact.item_id, fact.value, self._span_evidence(fact), "narrative")
+                    evidence = self._span_evidence(fact)
+                    self._record(acc, fact.item_id, fact.value, evidence, "narrative")
+                    # The duration the same story clause stated, confirmed with it (A4a).
+                    for item_id, value in fact.related:
+                        self._record(acc, item_id, value, list(evidence), "narrative")
                     self._implied_facts(acc, pack, fact.item_id, fact.value, f"event:{e.seq}")
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
@@ -709,6 +723,29 @@ class SessionEngine:
                 acc.facts[f.fact_id] = fact
                 if head is not None:
                     self._fold_fact(pack, head, fact)
+
+    def _story_related(
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, f: ev.Fact
+    ) -> list[tuple[str, Any]]:
+        """Derived values a story fact carries (pack revision 7, A4a, README "Derived items"): only
+        items derived from the fact's own item, with a valid, definite value. Anything else is
+        dropped (``related_dropped``); the fact itself stands."""
+        out: list[tuple[str, Any]] = []
+        dropped = False
+        for r in f.related:
+            item = pack.items.get(r.item_id)
+            if (
+                item is None
+                or item.derived_from != f.item_id
+                or _special(r.value)
+                or not self._value_ok(pack, r.item_id, r.value)
+            ):
+                dropped = True
+            else:
+                out.append((r.item_id, r.value))
+        if dropped:
+            self._reject(acc, e, "related_dropped")
+        return out
 
     def _related_values(
         self,
@@ -974,6 +1011,8 @@ class SessionEngine:
             "language": loc.language,
             "text_tr": loc.clips[text_key].text,
             "help_tr": loc.help.get(item.id),
+            # Why a universal red flag is asked (pack revision 7, C1); null: the booth's generic line.
+            "why_tr": loc.why.get(item.id),
             "options": [{"code": o.code, "text_tr": loc.options[item.id][o.code]} for o in item.options],
             "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": loc.units[item.id]},
             "allow_skip": item.allow_skip and not item.red_flag,
@@ -987,6 +1026,19 @@ class SessionEngine:
             "context": self._context(acc, pack, item_id),
             "told": self._told(acc, pack, item_id, loc),
         }
+
+    @staticmethod
+    def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:
+        """The fact as the end check shows it; with the duration its own clause stated (pack
+        revision 7, A4a): "Birkaç ay önce ya da daha da önce (2 ay önce)"."""
+        shown = render_value(pack.items[fact.item_id], fact.value, loc)
+        answers = {i: {"value": v} for i, v in fact.related}
+        stated = [
+            composed_value(i, render_value(pack.items[i], v, loc), answers, loc.language)
+            for i, v in fact.related
+            if pack.items[i].kind in ("number", "scale")
+        ]
+        return f"{shown} ({', '.join(stated)})" if stated else shown
 
     @staticmethod
     def _told(acc: _Acc, pack: CompiledPack, item_id: str, loc: LocalizedPack) -> dict[str, Any] | None:
@@ -1034,13 +1086,12 @@ class SessionEngine:
             loc = self._localized(pack.department_code, acc.language)
             for fid in self._pending(acc):
                 f = acc.facts[fid]
-                item = pack.items[f.item_id]
                 pending.append(
                     {
                         "fact_id": fid,
                         "item_id": f.item_id,
                         "label_tr": loc.labels[f.item_id],
-                        "value_tr": render_value(item, f.value, loc),
+                        "value_tr": self._fact_value_tr(pack, f, loc),
                         "value": f.value,
                         "spans": f.spans,
                         "source_text_ref": "narrative",
@@ -1048,6 +1099,8 @@ class SessionEngine:
                         "confidence": "needs_check",
                         # Story facts folded into this one disagreed ("ağrı var" … "şimdi ağrı yok").
                         "conflict": f.conflict,
+                        # The derived values the same clause stated, confirmed with the fact (A4a).
+                        "related": [{"item_id": i, "value": v} for i, v in f.related],
                     }
                 )
             elapsed = _active_s(acc, acc.first_at, acc.last_at)

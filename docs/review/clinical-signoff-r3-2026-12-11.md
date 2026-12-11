@@ -1,8 +1,18 @@
 # Clinical sign-off proposal after simulation round 3, 2026-12-11 (proposal only)
 
-**Status: proposal. Nothing in `content/packs/`, `content/decision/`, `content/phrases/` or the code was
-changed.** Every row below waits for the clinical owner's decision. Each row ends with an
-"Approve / Edit / Reject" line; all boxes are empty on purpose.
+**Status: signed in part (pack revision 7, 2026-12-11).** On 2026-12-11 the clinical owner (`ArioMoniri`)
+instructed that all 82 rows are approved as proposed, signed off by `Vivax Teknoloji` with clinician review
+(content/packs/SIGNOFF.md revision 7). Rows that make one proposal were built as written: A1b, A4a, A4b,
+A5a, A6e, A6f, A7, A8, C1a-C1f, D1-D14, E1-E7. E8 is held: it conflicts with #58 (illness loss), awaiting the owner; the dahiliye cover stays removed. Rows that ask the owner to choose between options (or to
+set a value) and tick none cannot be built "as proposed" and stay open, with the reason in the revision
+row: A1a (shape and rule), A2 (a/b/c), A3 (how "not trauma" is read; P6 stays unchanged), A5b and A5c
+(tier, rule), A6a-A6c (where aliases live), A6d (one or two foot options), B1a-B7 (tier and rule boxes,
+placement, numbers set by the owner), C1g, C2 (where the template lives), C3 (use), C4 (which text), C5
+(a or b), F1 (a or b), F2 (a, b or c). The boxes below are left as they were; this paragraph is the record.
+
+The original status line: "Proposal. Nothing in `content/packs/`, `content/decision/`, `content/phrases/`
+or the code was changed. Every row below waits for the clinical owner's decision. Each row ends with an
+'Approve / Edit / Reject' line; all boxes are empty on purpose."
 
 This document collects every open "needs sign-off" item from the three live-booth simulation reviews
 ([round 1](sim-review-2026-12-11.md), [round 2](sim-review-r2-2026-12-11.md),

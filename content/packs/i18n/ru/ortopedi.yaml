@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ru) of ortopedi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: 79220791639889aaf03ce12f50df48750d4cda39ecc5280322a259c6457d94e3
+source_sha256: 038eea5b760af5ac1809af6d0988bdec2682dbf04500d73c384319047c4cc3df
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -62,6 +62,8 @@ items:
       stairs: Подниматься по лестнице
       dressing: Одеваться
       lifting: Поднимать что-то
+      sitting_driving: Сидеть или водить машину
+      other: Другое
       none: Ничего из этого
 red_scripts:
   s_red_ortho: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

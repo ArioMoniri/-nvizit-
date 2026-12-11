@@ -63,6 +63,7 @@ class ItemTranslation(_Strict):
     label: Text
     text: Text
     help: Text | None = None
+    why: Text | None = None
     clarify: Text | None = None
     options: dict[str, Text] = Field(default_factory=dict)
     unit: Text | None = None
@@ -140,6 +141,7 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
         problems += _diff(f"{iw} options", (o.code for o in item.options), t.options)
         for name, has_tr, has_t in (
             ("help", item.help_tr is not None, t.help is not None),
+            ("why", item.why_tr is not None, t.why is not None),
             ("unit", item.unit is not None, t.unit is not None),
             ("clarify", item.id in clarified, t.clarify is not None),
         ):
@@ -190,6 +192,7 @@ class LocalizedPack:
     options: Mapping[str, Mapping[str, str]]
     red_scripts: Mapping[str, str]
     clips: Mapping[str, LocalClip] = field(repr=False)
+    why: Mapping[str, str] = field(default_factory=dict)
 
 
 def _turkish(pack: CompiledPack) -> LocalizedPack:
@@ -212,6 +215,7 @@ def _turkish(pack: CompiledPack) -> LocalizedPack:
         options={i.id: {o.code: o.text_tr for o in i.options} for i in items},
         red_scripts=dict(pack.red_scripts),
         clips=clips,
+        why={i.id: i.why_tr for i in items if i.why_tr},
     )
 
 
@@ -242,6 +246,8 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
         clips[f"item:{item_id}:text"] = localized_clip(t.text, language)
         if t.help:
             clips[f"item:{item_id}:help"] = localized_clip(t.help, language)
+        if t.why:
+            clips[f"item:{item_id}:why"] = localized_clip(t.why, language)
         for code in (o.code for o in pack.items[item_id].options):
             clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
         if t.clarify:
@@ -263,4 +269,5 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
         options={i: dict(t.options) for i, t in items.items()},
         red_scripts=red,
         clips=clips,
+        why={i: t.why for i, t in items.items() if t.why},
     )

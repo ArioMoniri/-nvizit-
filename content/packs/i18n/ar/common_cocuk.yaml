@@ -1,11 +1,11 @@
-# Translation (ar) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (ar) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ar
-source_sha256: 671a76b0d48ca58624db9e8b66406f71a754d31f801c824fe4873e99cbd95d67
+source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: شكوى طفلكم
   warning_signs: علامات مهمة
@@ -24,12 +24,24 @@ items:
     help: ابدؤوا بما يزعج طفلكم أكثر، ولا داعي للعجلة.
   onset:
     label: وقت البدء
-    text: ومتى بدأت شكوى طفلكم؟
+    text: منذ متى يعاني طفلكم من هذه الشكوى؟
+    help: مثلًا منذ الأمس، أو منذ ثلاثة أيام، أو منذ أسبوعين.
     options:
       today: اليوم
       few_days: قبل بضعة أيام
       weeks: قبل بضعة أسابيع
       months: قبل بضعة أشهر أو قبل ذلك
+  onset_unit:
+    label: وحدة الزمن منذ البدء
+    text: وهل تحسبونها بالأيام أم بالأسابيع أم بالأشهر أم بالسنوات؟
+    options:
+      gun: أيام
+      hafta: أسابيع
+      ay: أشهر
+      yil: سنوات
+  onset_amount:
+    label: منذ متى بدأت
+    text: قبل كم تقريبًا بدأت؟ يكفي أن تذكروا الرقم فقط.
   severity:
     label: شدة الشكوى
     text: برأيكم، ما مدى شدة شكوى طفلكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
@@ -70,18 +82,23 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسم طفلكم؟
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسم طفلكم ينزف ولا يتوقف نزيفه؟
   child_lethargy:
     label: نعاس شديد وصعوبة في الإيقاظ
     text: هل طفلكم أكثر نعاسًا وارتخاءً بكثير من المعتاد، أو تجدون صعوبة في إيقاظه؟
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_breathing_difficulty:
     label: صعوبة في التنفس
     text: هل يجد طفلكم صعوبة في التنفس، أو ينسحب الجلد بين الأضلاع إلى الداخل مع كل نفس؟
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_dehydration:
     label: علامات نقص السوائل
     text: هل يتبول طفلكم أقل بكثير من المعتاد، أو فمه جاف جدًا ولا تنزل دموعه عند البكاء؟
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_seizure:
     label: نوبة (تشنج أو ارتعاش)
-    text: هل أُصيب طفلكم اليوم بنوبة تشنج أو ارتعاش مع فقدان الوعي؟
+    text: هل أُصيب طفلكم خلال هذا المرض بنوبة تشنج أو ارتعاش مع فقدان الوعي؟
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
 red_scripts:
   s_red_child: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى البقاء بجانب طفلكم.

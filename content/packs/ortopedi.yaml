@@ -104,6 +104,8 @@ items:
       - {code: stairs, text_tr: "Merdiven çıkmak"}
       - {code: dressing, text_tr: "Giyinmek"}
       - {code: lifting, text_tr: "Bir şey kaldırmak"}
+      - {code: sitting_driving, text_tr: "Oturmak ya da araç kullanmak"}
+      - {code: other, text_tr: "Diğer"}
       - {code: none, text_tr: "Hiçbiri"}
 triggers:
   - id: t_injury
