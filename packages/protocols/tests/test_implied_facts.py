@@ -172,3 +172,110 @@ def test_an_edit_note_is_kept_as_evidence(engine: SessionEngine) -> None:
         {"kind": "answer", "ref": f"event:{seq}"},
         {"kind": "note", "ref": "vault:note-1"},
     ]
+
+
+# --------------------------------------------------------------------------- sim review r4: R4-C1 (2)
+# Rejecting an implied fact at the end check also takes the condition out of the answer that implied
+# it: the summary never says "Diyabet: Hayır" next to "Önceki sağlık durumları: Şeker hastalığı" (P7).
+
+
+def _decide(log: Log, state: EngineState, **decisions: str) -> None:
+    for f in state.pending_confirmations:
+        log.add("fact_decided", fact_id=f["fact_id"], decision=decisions.get(f["item_id"], "confirm"))
+
+
+def _history_text(engine: SessionEngine, state: EngineState) -> str:
+    summary = engine.patient_summary(state)
+    return repr(summary)
+
+
+def test_r4_rejecting_an_implied_fact_clears_its_source_answer(engine: SessionEngine) -> None:
+    """P7: chronic_conditions [diabetes] (read from "babam şeker var") implied diabetes "yes"; the patient
+    rejects it and answers "Hayır" when asked again. The history answer no longer holds diabetes: it
+    held nothing else, so it is asked again too."""
+    log = _story("dahiliye")
+    log.answer("chronic_conditions", ["diabetes"])
+    state = _answer_all(engine, "dahiliye", log)
+    assert state.screen == "confirm"
+    assert _pending(state)["diabetes"]["origin"] == "implied"
+    _decide(log, state, diabetes="reject")
+    state = engine.replay(log.events)
+    assert "chronic_conditions" not in state.answers  # emptied: asked again, never kept as diabetes
+    state = _answer_all(engine, "dahiliye", log, diabetes="no", chronic_conditions=["none"])
+    assert state.screen == "summary"
+    assert state.answers["diabetes"]["value"] == "no"
+    assert state.answers["chronic_conditions"]["value"] == ["none"]
+    assert _asked(log).count("chronic_conditions") == 2
+    assert "Şeker hastalığı" not in _history_text(engine, state)
+    assert engine.replay(log.events) == state  # P15
+
+
+def test_r4_rejecting_one_implied_fact_keeps_the_other_conditions(engine: SessionEngine) -> None:
+    log = _story("dahiliye")
+    log.answer("chronic_conditions", ["diabetes", "hypertension"])
+    source_seq = log.events[-1]["seq"]
+    state = _answer_all(engine, "dahiliye", log)
+    _decide(log, state, diabetes="reject")
+    reject_seq = next(
+        e["seq"] for e in log.events if e["type"] == "fact_decided" and e["decision"] == "reject"
+    )
+    state = engine.replay(log.events)
+    history = state.answers["chronic_conditions"]
+    assert history["value"] == ["hypertension"]
+    assert history["evidence"] == [
+        {"kind": "answer", "ref": f"event:{source_seq}"},
+        {"kind": "answer", "ref": f"event:{reject_seq}"},  # the rejection that changed it
+    ]
+    assert state.answers["hypertension"]["value"] == "yes"  # confirmed, unchanged
+    assert "diabetes" not in state.answers
+    state = _answer_all(engine, "dahiliye", log, diabetes="no")
+    assert "Şeker hastalığı" not in _history_text(engine, state)
+    assert engine.replay(log.events) == state  # P15
+
+
+def test_r4_rejecting_an_implied_no_clears_a_none_answer(engine: SessionEngine) -> None:
+    """ "Hiçbiri" implied diabetes "no"; the patient rejects that no: "Hiçbiri" is no longer true."""
+    log = _story("dahiliye")
+    log.answer("chronic_conditions", ["none"])
+    state = _answer_all(engine, "dahiliye", log)
+    _decide(log, state, diabetes="reject")
+    state = engine.replay(log.events)
+    assert "chronic_conditions" not in state.answers
+    assert state.answers["hypertension"]["value"] == "no"  # its own fact was confirmed
+
+
+def test_r4_confirming_implied_facts_leaves_the_source_alone(engine: SessionEngine) -> None:
+    log = _story("dahiliye")
+    log.answer("chronic_conditions", ["diabetes"])
+    state = _answer_all(engine, "dahiliye", log)
+    _decide(log, state)
+    state = engine.replay(log.events)
+    assert state.answers["chronic_conditions"]["value"] == ["diabetes"]
+    assert len(state.answers["chronic_conditions"]["evidence"]) == 1
+
+
+def test_r4_rejecting_a_fact_implied_by_a_told_history_clears_it_too(engine: SessionEngine) -> None:
+    """The history was told in the story and confirmed (span evidence, no answer event)."""
+    log = _story(
+        "dahiliye",
+        [{"fact_id": "h1", "item_id": "chronic_conditions", "value": ["diabetes", "kidney"],
+          "spans": [{"start": 0, "end": 9}]}],
+    )  # fmt: skip
+    state = engine.replay(log.events)
+    log.add("fact_decided", fact_id="h1", decision="confirm")
+    state = _answer_all(engine, "dahiliye", log)
+    _decide(log, state, diabetes="reject")
+    state = engine.replay(log.events)
+    assert state.answers["chronic_conditions"]["value"] == ["kidney"]
+    assert engine.replay(log.events) == state  # P15
+
+
+def test_r4_a_rejection_never_touches_a_later_history_answer(engine: SessionEngine) -> None:
+    log = _story("dahiliye")
+    log.answer("chronic_conditions", ["diabetes"])
+    state = _answer_all(engine, "dahiliye", log)
+    fid = _pending(state)["diabetes"]["fact_id"]
+    log.add("summary_edited", item_id="chronic_conditions", value=["diabetes", "liver"])
+    log.add("fact_decided", fact_id=fid, decision="reject")
+    state = engine.replay(log.events)
+    assert state.answers["chronic_conditions"]["value"] == ["diabetes", "liver"]

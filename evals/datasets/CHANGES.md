@@ -3,6 +3,29 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — another person's and negated history (live simulation round 4: R4-C1, R4-m1)
+
+The deterministic reader (`onvizit_protocols.understand`) no longer takes a relative's history or a
+negated or untold history as the patient's own. On a multi-choice item, a clause with a relative
+("babam", "annemde", "eşim", "ailemde" …) is set aside (`abstain: other_person`). So is a clause that
+says it was never told ("bana söylenmedi"), and so is an option followed in its clause by "yok/değil/
+olmadı/geçirmedim" (`abstain: negated_option`). The patient's own clause still counts, and is always
+`needs_check`. On a yes/no item, a relative's clause is set aside and the rest is read, checked. Nothing
+left gives `other_person`. "söylenmedi" makes any reading checked. "yok … bilmiyorum" is the stated no,
+checked (R4-m1); before, it was a confident "unknown". Two abstention codes were added to
+`ANSWER_ABSTAINS`.
+
+### New cases (answers_tr.yaml)
+
+`r4-01` … `r4-14`: the quoted replies of sim-review-r4 ("bana söylenmedi. babam şeker var, ben
+bilmiyorum", "annemde tansiyon var", "alerji yok bilmiyorum, hiç olmadı", "yok bilmeyrum alerji"), plus
+negated options, mixed clauses and the yes/no forms.
+
+### Gold changes
+
+None. Every existing case reads as before (`sim-18` "tansiyon dedim ya. baska yok" stays a checked
+`hypertension`).
+
 ## 2026-12-11 — answer-turn integrity (live simulation round 3: M1, m3, M5, m5)
 
 **G6.** The lane guards (`lanes/guards.py`) treat a choice option that only says "Bilmiyorum"

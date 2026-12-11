@@ -20,6 +20,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical (sim review r4, R4-C1):** another person's history or a negated history was recorded as the
+  patient's own. On `chronic_conditions`, "bana söylenmedi. babam şeker var, ben bilmiyorum" gave
+  diabetes, and "annemde tansiyon var" gave hypertension (on the yes/no item too). "şeker hastalığı yok"
+  was even a *confident* diabetes. The deterministic reader now sets aside every clause about a
+  relative (`understand.KIN`, shared with the story cue fill, which now also knows "anne/baba",
+  "babası", "ailemde"), every clause that says it was never told ("söylenmedi", "denmedi", "tanı
+  konmadı"), and every option followed in its clause by "yok/değil/olmadı/geçirmedim". The patient's own
+  clause still counts, and is always checked. With nothing left, the reader abstains (`other_person`,
+  `negated_option`), so neither the model lane nor the keyword reader can read the reply instead. On a
+  yes/no item, a relative's clause is set aside and the rest is checked; "söylenmedi" is never a
+  confident no. Rejecting an implied fact at the end check now also corrects the history answer that
+  implied it. A rejected "yes" takes its condition out of that answer, with the rejection kept as
+  evidence. A rejected "no" takes "Hiçbiri" out. An answer left empty is asked again. Before, the summary
+  said "Diyabet: Hayır" beside "Önceki sağlık durumları: Şeker hastalığı". All of this is decided from the
+  log only (P15), and only confirmed values reach triage (P2). The API and patient-web accept the two new
+  abstention codes.
+- "yok … bilmiyorum" is no longer a confident "unknown" (sim review r4, R4-m1). "alerji yok bilmiyorum,
+  hiç olmadı" and "yok bilmeyrum alerji" are a checked no.
 - Illness history lost to a draft de-duplication rule (E8). The dahiliye table's m2 cover (`chronic_illness`
   by `chronic_conditions`) meant any answer to the four-option list, "Hiçbiri" included, waived the general
   long-term-illness question, so its open follow-up `chronic_illness_list` was never asked and an illness

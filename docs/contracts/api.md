@@ -493,7 +493,7 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
-"abstain": "symptom_negation|episodic|said_before|past_event|null",
+"abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
@@ -547,8 +547,10 @@ keyword matcher was asked, since both read a bare "yok" in such a reply as an ab
 R2-C1). `symptom_negation`: the negated verb is the symptom ("nefes alamadım"); `episodic`: an event told
 beside "şimdi/şu an … yok" or "geçti", or "bazen … ama şimdi yok"; `said_before`: "dedim ya" with more words
 and no yes/no; `past_event`: "şimdi yok"/"geçti" with no explicit past denial ("hiç olmadı") to a question
-about an event ("… oldu mu?", "… yaşadınız mı?", or a red flag whose text does not ask about "şu an"). The
-booth asks again (the clarify reply with the explicit choices); it never records a value from it.
+about an event ("… oldu mu?", "… yaşadınız mı?", or a red flag whose text does not ask about "şu an");
+`other_person`: only a relative's history ("babam şeker var", "annemde tansiyon var"); `negated_option`: on a
+multi-choice item, only negated or untold options ("şeker hastalığı yok", "bana söylenmedi"), sim-review r4
+R4-C1. The booth asks again (the clarify reply with the explicit choices); it never records a value from it.
 
 `confidence`: `confident` only when the deterministic reader matched unambiguously (folded option text, a clear
 duration/number/yes-no in a single onset bucket); `needs_check` for typo-corrected matches, ranges ("8-9 arası",

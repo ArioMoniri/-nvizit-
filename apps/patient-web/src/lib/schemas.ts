@@ -100,10 +100,15 @@ export const Interpretation = z.object({
   yes_no: z.enum(["yes", "no", "unknown"]).nullable().catch(null).optional(),
   /**
    * The reader gave no answer on purpose (a negated verb that is the symptom, an event told beside "şu an
-   * yok", "dedim ya" with more words, "şimdi yok" to a "… oldu mu?" question): no candidates, and no
-   * model or keyword reading was tried. The booth asks again; missing on older servers.
+   * yok", "dedim ya" with more words, "şimdi yok" to a "… oldu mu?" question, a relative's history
+   * "babam şeker var", a negated or untold option "şeker hastalığı yok"): no candidates, and no model or
+   * keyword reading was tried. The booth asks again; missing on older servers.
    */
-  abstain: z.enum(["symptom_negation", "episodic", "said_before", "past_event"]).nullable().catch(null).optional(),
+  abstain: z
+    .enum(["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"])
+    .nullable()
+    .catch(null)
+    .optional(),
   /**
    * The reply restates the answer to another item answered earlier ("ateş yok dedim" at a later question):
    * surfaced only, never applied by the server. The booth ignores it for now (follow-up: offer the

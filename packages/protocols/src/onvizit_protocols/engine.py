@@ -130,6 +130,11 @@ class _Fact:
     parts: list[_Fact] = field(default_factory=list)
     #: The folded facts disagreed with each other (shown to the patient as one fact to check).
     conflict: bool = False
+    #: An implied fact (``_IMPLICATIONS``): the history item whose answer stated it. Rejecting the fact
+    #: takes the condition out of that answer (sim review r4, R4-C1).
+    source_item: str | None = None
+    #: That answer's evidence when it stated the fact (a later, different answer is left alone).
+    source_evidence: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -468,6 +473,7 @@ class SessionEngine:
                     acc.final_check = True  # the end check (not a decision right after the narrative)
                 if e.decision == "reject":
                     fact.status = "rejected"
+                    self._retract_source(acc, fact, f"event:{e.seq}")
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
                     self._record(acc, fact.item_id, fact.value, self._span_evidence(fact), "narrative")
@@ -597,12 +603,39 @@ class SessionEngine:
                 or target in acc.skipped
             ):
                 continue
-            fact = _Fact(target, answer, [], ref, False, origin="implied")
+            fact = _Fact(target, answer, [], ref, False, origin="implied", source_item=source_item)
+            fact.source_evidence = list(acc.answers.get(source_item, {}).get("evidence", []))
             for old in acc.facts.values():
                 if old.item_id == target and old.status == "pending":
                     old.status = "superseded"
                     fact.conflict = fact.conflict or (old.value == "yes" and answer != "yes")
             acc.facts[f"implied:{ref}:{target}"] = fact
+
+    def _retract_source(self, acc: _Acc, fact: _Fact, ref: str) -> None:
+        """The patient rejected an implied fact: the history answer that stated it no longer may (sim
+        review r4, R4-C1: "Diyabet: Hayır" beside "Önceki sağlık durumları: Şeker hastalığı"). A
+        rejected "yes" takes its condition out of the answer, kept with the rejection as evidence; a
+        rejected "no" takes "Hiçbiri" out. An answer left empty is removed, so its question is asked
+        again (once: no implied fact is added after the end check began). From the log only (P15)."""
+        source = fact.source_item
+        table = _IMPLICATIONS.get(source) if source is not None else None
+        answer = acc.answers.get(source) if source is not None else None
+        if table is None or answer is None or not isinstance(answer["value"], list):
+            return
+        if answer["evidence"][: len(fact.source_evidence)] != fact.source_evidence:
+            return  # the answer was replaced since; the new one did not imply this fact
+        value = answer["value"]
+        if fact.value == "yes":
+            kept = [c for c in value if table.get(c) != fact.item_id]
+        else:
+            kept = [c for c in value if c not in _NONE_CODES]
+        if kept == value:
+            return
+        if kept:
+            evidence = [*answer["evidence"], {"kind": "answer", "ref": ref}]
+            acc.answers[source] = {"value": kept, "source": answer["source"], "evidence": evidence}
+        else:
+            del acc.answers[source]
 
     def _known(self, acc: _Acc, item_id: str) -> bool:
         """The patient answered the item with a definite value, or told it (a pending fact)."""

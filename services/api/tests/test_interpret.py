@@ -377,3 +377,39 @@ async def test_r3_a_correction_of_an_earlier_answer_is_surfaced_not_applied(app_
         assert "/internal/interpret" not in inference.paths()
         values = await summary_values(client, sid)
         assert values["fever_present"] == "Evet"  # never applied automatically
+
+
+# ---------------------------------------------------------------- live simulation round 4 (pipeline level)
+# R4-C1: a relative's or a negated history is never the patient's own, whatever the model would say; the
+# model double offers the very option the reply names ("Şeker hastalığı"). R4-m1: "yok … bilmiyorum".
+
+MODEL_SAYS_DIABETES = {"candidates": [{"value": ["diabetes"], "quote": "şeker", "confirm_explicitly": False}]}
+P7_HISTORY = "bana söylenmedi. babam şeker var, ben bilmiyorum"
+OWN_HTN = [("hypertension", "needs_check")]
+R4_CASES = [
+    # (dept, item, text, expected candidates [(code, confidence)], abstain)
+    ("dahiliye", "chronic_conditions", P7_HISTORY, [], "other_person"),
+    ("dahiliye", "chronic_conditions", "annemde tansiyon var", [], "other_person"),
+    ("dahiliye", "chronic_conditions", "bana söylenmedi", [], "negated_option"),
+    ("dahiliye", "chronic_conditions", "şeker hastalığı yok", [], "negated_option"),
+    ("dahiliye", "chronic_conditions", "bende tansiyon var, babamda şeker", OWN_HTN, None),
+    ("dahiliye", "allergies", "alerji yok bilmiyorum, hiç olmadı", CHECKED_NO, None),
+    ("dahiliye", "allergies", "yok bilmeyrum alerji", CHECKED_NO, None),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("dept", "item_id", "text", "expected", "abstain"), R4_CASES)
+@pytest.mark.parametrize("status", [200, 503])
+async def test_r4_replies_through_the_whole_pipeline(
+    app_and_inference, staff_headers, dept, item_id, text, expected, abstain, status
+):
+    app, inference = app_and_inference
+    inference.interpret_status = status
+    inference.interpret_out = MODEL_SAYS_DIABETES if item_id == "chronic_conditions" else MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, dept, item_id)
+        inference.calls.clear()
+        body = await interpret(client, sid, item_id, text)
+        assert "/internal/interpret" not in inference.paths()  # the rules decided: no model call
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == expected
+        assert body["abstain"] == abstain and body["source"] == "rules"

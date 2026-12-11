@@ -37,6 +37,12 @@ the same word):
   several numbers on a scale ("şimdi 0, merdivende 5-6") return the highest first, ``needs_check``.
 * Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``; a
   multi-choice option named only by a word no other option has ("tansiyon"), ``needs_check``.
+* Someone else's or a negated history (sim-review r4, R4-C1) is never the patient's own: a multi-choice
+  reply's clause with a relative (``KIN``: "babam şeker var", "annemde tansiyon var") or a "never told"
+  verb ("bana söylenmedi"), and an option negated after it in its clause ("şeker hastalığı yok"), are set
+  aside; what is left is read, ``needs_check``, and nothing left is an abstention (``other_person``,
+  ``negated_option``). A yes/no reply's relative clause is set aside the same way; "söylenmedi" makes a
+  reading ``needs_check``. "yok … bilmiyorum" is a checked no, never a confident unknown (R4-m1).
 * Intents: one-word phrases need the exact word (+ suffix); a clear yes/no with "why are you asking?"
   returns the answer (``needs_check``) and the intent together.
 
@@ -833,6 +839,31 @@ _GLUE = frozenset(
 )
 
 
+# Someone else's history (sim review r4, R4-C1): "babam şeker var", "annemde tansiyon var", "ailemde
+# çok". Folded whole words, bare or inflected. Not "abi/abla/kızım/oğlum" alone, which address the
+# listener ("dedim ya kızım"), nor "hala" (also "hâlâ": still); a child is the patient in pediatrics.
+# Shared with the story cue fill (``narrative_fill``).
+KIN = re.compile(
+    r"^(?:(?:baba|anne|anneanne|babaanne|dede|teyze|amca|dayi)\w*"
+    r"|(?:abla|abi|nine)(?:m|s)\w*|halam\w*|agabey\w*|kardes\w*|esim\w*|esi(?:n|nin|nde|nden)?"
+    r"|kocam\w*|karim\w*|aile\w*|akraba\w*|komsum\w*|arkadasim\w*|torunum\w*"
+    r"|mother\w*|father\w*|mom|mum|dad|brother\w*|sister\w*|wife|husband|family|parents?|relatives?)$"
+)
+# Not told (R4-C1): "bana söylenmedi", "denmedi", "tanı konmadı". The patient was never told of it.
+TOLD_NEG = re.compile(
+    r"^(?:soylenme|soylenmiyo|soylemed|soylemiyo|denmed|denmemis|demediler|konmad|konmamis|konulmad|"
+    r"konulmamis)\w*$"
+)
+
+
+def _has_kin(words: Sequence[str]) -> bool:
+    return any(KIN.match(w) for w in words)
+
+
+def _told_neg(words: Sequence[str]) -> bool:
+    return any(TOLD_NEG.match(w) for w in words)
+
+
 def _symptom_negation(word: str, labels: Sequence[str]) -> bool:
     for stem, forms in _SYMPTOM_NEG.items():
         if word.startswith(forms):
@@ -860,7 +891,9 @@ def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[
 # Why the reader gives no answer on purpose (``Understanding.abstain``). The booth then asks again or
 # offers the explicit choices; it never asks the model lane or the keyword reader instead, which would
 # read a bare "yok" in the reply as an absolute no (sim-review r2, R2-C1).
-Abstain = Literal["symptom_negation", "episodic", "said_before", "past_event"]
+Abstain = Literal[
+    "symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"
+]
 
 # Affirmative Turkish verb forms (``answer_support.TR_AFFIRM_VERB``, shared with the keyword reader); a
 # negative form (``_TR_NEG_VERB``) is checked first.
@@ -1123,6 +1156,12 @@ def _read_yes_no(
         return _YesNo("yes")
     unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
     if unknown:
+        # "alerji yok bilmiyorum, hiç olmadı" (sim review r4, R4-m1): the explicit no the rest of the
+        # reply says, checked; never a confident unknown. A yes, an abstention or nothing: unknown.
+        said = {k for a, b, _ in unknown for k in range(a, b)}
+        rest = [w for k, w in enumerate(toks) if k not in said]
+        if rest and _read_marked(rest, "", labels, item_id, past_event, red_flag).value == "no":
+            return _YesNo("no", True)
         return _YesNo("unknown", all(f[2] for f in unknown))
     marked = _marked(toks, text)
     hedges = _phrase_hits(marked, _HEDGE_PHRASES)
@@ -1635,6 +1674,122 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
     return [Understood(code, c.text.strip(), "needs_check") for code in hits]
 
 
+# R4-C1: a negation after an option word in its clause ("şeker hastalığı yok", "tansiyon değil",
+# "kalp krizi geçirmedim"). Only these words: a negated verb is often the option itself ("merdiven
+# çıkamıyorum" is the stairs limit). A yes, a verb or "başka/diğer" before it ends the option's reach
+# ("tansiyon var başka yok").
+_OPTION_NEGATIONS = frozenset(
+    "yok yoktur yoktu degil degilim degildi olmadi olmamis olmamisti gecirmedim gecirmedi yasamadim "
+    "hayir no not never".split()
+)
+_OPTION_REACH_END = frozenset("baska diger".split()) | CONTRAST_WORDS
+_NONE_OPTION_CODES = frozenset({"none", "hicbiri"})
+
+
+def _about_kin(item: ItemTerms) -> bool:
+    """The item itself asks about a relative ("Bebeğin babasının kan grubu"): no kin guard."""
+    return any(_has_kin(tokens(t)) for t in (*item.labels, item.question))
+
+
+def _option_words(item: ItemTerms, codes: Sequence[str] | None = None) -> set[str]:
+    return {
+        w
+        for code, texts in item.options.items()
+        if codes is None or code in codes
+        for t in texts
+        for w in tokens(t)
+        if len(w) >= 3 and w != "?"
+    }
+
+
+def _names_word(w: str, words: set[str]) -> bool:
+    return any(_word_is(w, o) is not None or _stem_hit(w, o) for o in words)
+
+
+def _choice_guard(c: _Ctx) -> tuple[_Ctx, Abstain | None]:
+    """The reply without the words that cannot name the patient's own option (R4-C1), and why some were
+    set aside: a clause about a relative ("babam şeker var": ``other_person``), a clause that says it
+    was never told ("bana söylenmedi") or an option word negated after it in its clause ("şeker
+    hastalığı yok"): ``negated_option``. "Hiçbiri" is never set aside for a negation ("hiçbiri yok")."""
+    clauses = _clauses(_marked(c.toks, c.text))
+    none_words = _option_words(c.item, [k for k in c.item.options if k in _NONE_OPTION_CODES])
+    all_words = _option_words(c.item)
+    real_words = all_words - none_words
+    specific = {w for w in real_words if w not in _GENERIC_OPTION_WORDS}
+    kin_ok = not _about_kin(c.item)
+    kept: list[list[str]] = []
+    reason: Abstain | None = None
+    for clause in clauses:
+        if kin_ok and _has_kin(clause):
+            reason = "other_person"
+            continue
+        if _told_neg(clause):
+            reason = reason or "negated_option"
+            kept.append([w for w in clause if _names_word(w, none_words) and not _names_word(w, real_words)])
+            continue
+        out: list[str] = []
+        for k, w in enumerate(clause):
+            if _names_word(w, real_words) and _negated_after(clause, k, all_words):
+                if _names_word(w, specific):
+                    reason = reason or "negated_option"
+                continue
+            out.append(w)
+        kept.append(out)
+    if reason is None:
+        return c, None
+    kept = [cl for cl in kept if cl]
+    text = ", ".join(" ".join(cl) for cl in kept)
+    return _Ctx(c.item, text, [w for cl in kept for w in cl]), reason
+
+
+def _negated_after(clause: Sequence[str], k: int, option_words: set[str]) -> bool:
+    for j in range(k + 1, len(clause)):
+        w = clause[j]
+        if w in _OPTION_NEGATIONS or tuple(clause[j : j + 2]) in _NO_PHRASES:
+            return True
+        if w in _YES_WORDS or w in _OPTION_REACH_END:
+            return False
+        if w not in option_words and _affirmative_verb(w):
+            return False
+    return False
+
+
+def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
+    """Multi-choice options named by the patient's own words; with words set aside (``_choice_guard``)
+    every option found is checked, and none found is an abstention: never the model lane or the keyword
+    reader, which would read "babam şeker var" as the patient's diabetes."""
+    kept, reason = _choice_guard(c)
+    if reason is None:
+        found = _option_match(c)
+        return found or _head_noun_match(c), None
+    found = (_option_match(kept) or _head_noun_match(kept)) if kept.toks else []
+    if not found:
+        return [], reason
+    return [Understood(u.value, c.text.strip(), "needs_check", u.related) for u in found], None
+
+
+def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
+    """The yes/no reading of the patient's own clauses (R4-C1): a clause about a relative ("annemde
+    tansiyon var") is set aside; the rest is read, always checked, and nothing left is an abstention.
+    "söylenmedi" (never told) makes any reading checked."""
+    item = c.item
+    toks, text, kin = c.toks, c.text, False
+    if not _about_kin(item):
+        clauses = _clauses(_marked(c.toks, c.text))
+        own = [cl for cl in clauses if not _has_kin(cl)]
+        if len(own) < len(clauses):
+            kin = True
+            text = ". ".join(" ".join(cl) for cl in own)
+            toks = [w for cl in own for w in cl]
+    if kin and not toks:
+        return [], "other_person"
+    read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
+    if read.value is None:
+        return [], read.abstain or ("other_person" if kin else None)
+    check = read.check or kin or _told_neg(c.toks)
+    return [Understood(read.value, c.text.strip(), _conf(check))], read.abstain
+
+
 def _correction(
     item: ItemTerms, toks: Sequence[str], text: str, answered: Sequence[ItemTerms]
 ) -> tuple[str, str] | None:
@@ -1693,7 +1848,9 @@ def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -
     found: list[Understood] = []
     duration: Duration | None = None
     abstain: Abstain | None = None
-    if item.kind in {"single_choice", "multi_choice"}:
+    if item.kind == "multi_choice":
+        found, abstain = _guarded_choices(c)
+    elif item.kind == "single_choice":
         found = _option_match(c)
         codes = set(item.options)
         if not found and (_ONSET_CODES <= codes or item.item_id == "onset"):
@@ -1704,17 +1861,12 @@ def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -
             duration = parse_duration(text)
             if duration is not None and duration.unit in _UNIT_CODE:
                 found = [Understood(_UNIT_CODE[duration.unit], text.strip(), _conf(duration.typo))]
-        if not found and item.kind == "multi_choice":
-            found = _head_noun_match(c)
-        if not found and item.kind == "single_choice":
+        if not found:
             yn = _yes_no(c.toks)  # "bilmiyorum": offered only where the question allows unknown
             if yn and yn[0] == "unknown":
                 found = [Understood("unknown", text.strip(), _conf(yn[1]))]
     elif item.kind == "yes_no":
-        read = _read_yes_no(c.toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
-        if read.value is not None:
-            found = [Understood(read.value, text.strip(), _conf(read.check))]
-        abstain = read.abstain
+        found, abstain = _guarded_yes_no(c)
     elif item.kind in {"number", "scale"}:
         yn = _yes_no(c.toks)
         if yn is not None and yn[0] == "unknown" and not _numbers(c.toks):

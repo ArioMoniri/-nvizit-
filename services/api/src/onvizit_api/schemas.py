@@ -87,8 +87,13 @@ class InterpretResult(BaseModel):
     # The deterministic reader gave no answer on purpose (a negated verb that is the symptom, an event
     # described beside "şu an yok", "dedim ya" with content, "şimdi yok" to a past-event question): no
     # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
-    # explicit choices. None otherwise (and on older servers).
-    abstain: Literal["symptom_negation", "episodic", "said_before", "past_event"] | None = None
+    # explicit choices. Also a relative's history ("babam şeker var": ``other_person``) and a negated or
+    # untold option ("şeker hastalığı yok", "bana söylenmedi": ``negated_option``), sim review r4 R4-C1.
+    # None otherwise (and on older servers).
+    abstain: (
+        Literal["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"]
+        | None
+    ) = None
     # The reply restates the answer to an item answered before, not the current one ("ne ateşi? ateş yok
     # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
     # end-check edit); the reply then has no candidates for the current item. None otherwise.

@@ -924,3 +924,123 @@ def test_r3_a_hedged_number_is_still_checked():
     assert read(SEVERITY, "belki 7") == [(7, N)]
     assert read(SEVERITY, "7 galiba") == [(7, N)]
     assert read(SEVERITY, "7") == [(7, C)]
+
+
+# --------------------------------------------------------------------------- sim review r4: R4-C1, R4-m1
+
+# R4-C1: a relative's history ("babam şeker var", "annemde tansiyon var") and a negated history ("bana
+# söylenmedi", "şeker hastalığı yok") are never an option of the patient's own history. The reader
+# abstains (no model lane, no keyword reader) or, when another clause names the patient's own option,
+# gives that option checked.
+CHRONIC_DM = term("dahiliye", "chronic_conditions")
+DIABETES = term("dahiliye", "diabetes")
+
+
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (CHRONIC_DM, "bana söylenmedi. babam şeker var, ben bilmiyorum"),  # P7, verbatim
+        (CHRONIC_DM, "annemde tansiyon var"),  # orchestrator probe
+        (CHRONIC_DM, "babamın şeker hastalığı var"),
+        (CHRONIC_DM, "eşim tansiyon hastası"),
+        (CHRONIC_DM, "kardeşimde böbrek hastalığı var"),
+        (CHRONIC_DM, "dedem şeker hastasıydı"),
+        (CHRONIC_DM, "baba tarafında şeker var"),
+        (CHRONIC_DM, "ailemde tansiyon çok"),
+        (CHRONIC, "babam kalp krizi geçirdi"),
+    ],
+)
+def test_r4_a_relatives_history_is_never_the_patients_option(item, text):
+    got = understand(item, text)
+    assert got.candidates == ()
+    assert got.abstain == "other_person"
+
+
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (CHRONIC_DM, "bana söylenmedi"),
+        (CHRONIC_DM, "bana şeker hastalığı söylenmedi"),
+        (CHRONIC_DM, "şeker hastalığı yok"),
+        (CHRONIC_DM, "yüksek tansiyon yok"),
+        (CHRONIC_DM, "şeker hastalığı olmadı"),
+        (CHRONIC_DM, "tansiyon değil"),
+        (CHRONIC_DM, "şeker de yok"),
+        (CHRONIC, "kalp krizi geçirmedim"),
+    ],
+)
+def test_r4_a_negated_or_untold_option_is_never_chosen(item, text):
+    got = understand(item, text)
+    assert got.candidates == ()
+    assert got.abstain == "negated_option"
+
+
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        # the patient's own clause still counts, always checked
+        (CHRONIC_DM, "bende tansiyon var, babamda şeker", [("hypertension", N)]),
+        (CHRONIC_DM, "şeker hastalığı değil, tansiyon var", [("hypertension", N)]),
+        (CHRONIC_DM, "şeker var, tansiyon yok", [("diabetes", N)]),
+        (CHRONIC_DM, "tansiyon var başka yok", [("hypertension", N)]),
+        # nothing about anyone else or a negation: unchanged
+        (CHRONIC_DM, "şeker hastalığı", [("diabetes", C)]),
+        (CHRONIC_DM, "tansiyon", [("hypertension", N)]),
+        (CHRONIC_DM, "hiçbiri", [("none", C)]),
+        (CHRONIC_DM, "hiçbiri yok", [("none", C)]),  # "Hiçbiri" is never set aside for a negation
+    ],
+)
+def test_r4_the_patients_own_clause_still_names_an_option(item, text, expected):
+    got = understand(item, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == expected
+    assert got.abstain is None
+
+
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (HTN, "annemde tansiyon var"),  # orchestrator probe
+        (HTN, "babam tansiyon hastası"),
+        (DIABETES, "babam şeker var"),
+        (DIABETES, "babamın şekeri var, annemin de"),
+    ],
+)
+def test_r4_a_relatives_history_is_no_yes_no_answer(item, text):
+    got = understand(item, text)
+    assert got.candidates == ()
+    assert got.abstain == "other_person"
+
+
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (DIABETES, "babamda var, bende yok", [("no", N)]),
+        (DIABETES, "hayır, babamda var", [("no", N)]),
+        (HTN, "annemde de var, bende de var", [("yes", N)]),
+        # "not told" is no confident no: the patient may never have been checked
+        (HTN, "bana söylenmedi", [("no", N)]),
+        (DIABETES, "şekerim olduğu söylenmedi", [("no", N)]),
+        # unchanged without a relative or "söylenmedi"
+        (HTN, "yok", [("no", C)]),
+        (HTN, "tansiyonum var", [("yes", N)]),
+    ],
+)
+def test_r4_yes_no_with_a_relative_or_not_told_is_checked(item, text, expected):
+    assert read(item, text) == expected
+
+
+# R4-m1: "yok … bilmiyorum" is not a confident unknown: the explicit no is read, checked.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("alerji yok bilmiyorum, hiç olmadı", [("no", N)]),  # P7, verbatim
+        ("yok bilmeyrum alerji", [("no", N)]),  # P1, verbatim
+        ("bilmiyorum yok", [("no", N)]),
+        # unchanged: unknown alone, or unknown beside a yes
+        ("bilmiyorum", [("unknown", C)]),
+        ("emin değilim", [("unknown", C)]),
+        ("fikrim yok", [("unknown", C)]),
+    ],
+)
+def test_r4_m1_no_with_bilmiyorum_is_a_checked_no(text, expected):
+    assert read(ITEMS["allergies"], text) == expected

@@ -121,7 +121,9 @@ def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]
 ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"})
 # Why the deterministic reader deliberately gives no answer (``onvizit_protocols.understand.Abstain``):
 # the booth asks again; neither the model lane nor the keyword reader may answer instead.
-ANSWER_ABSTAINS = frozenset({"symptom_negation", "episodic", "said_before", "past_event"})
+ANSWER_ABSTAINS = frozenset(
+    {"symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"}
+)
 
 
 @dataclass(frozen=True)
