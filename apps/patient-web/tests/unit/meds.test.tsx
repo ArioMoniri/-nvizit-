@@ -6,7 +6,8 @@ import { I18nProvider } from "@/i18n/context";
 import { EntryChips } from "@/chat/EntryChips";
 import { applyToText, entryLabel, freqLabel, initialDrafts, listKind, pending, toConfirmed, type EntryDraft } from "@/chat/entries";
 import { chatReducer, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
-import { ListEntry, SessionState, type BoothContext, type Question } from "@/lib/schemas";
+import { CollectedEntry, ListEntry, SessionState, type BoothContext, type Question } from "@/lib/schemas";
+import { entryText } from "@/chat/CollectedPanel";
 import type { Lang } from "@/i18n";
 import { tr } from "@/i18n/tr";
 import { en } from "@/i18n/en";
@@ -302,5 +303,27 @@ describe("conversation page (medicine list)", () => {
     await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
     expect(posts(calls, "/answers")[0]).toMatchObject({ entries: [{ name: "metformin", decision: "confirmed" }] });
     expect(screen.queryByText(tr.meds.heard)).toBeNull();
+  });
+});
+
+describe("collected panel: confirmed medicine entries", () => {
+  const glifor = {
+    name: "glifor",
+    dose: 1000,
+    unit: "mg",
+    frequency: { times: 2, per: "day", when: ["morning", "evening"], food: null, as_needed: false, every_other_day: false },
+    status: "confirmed",
+  };
+
+  it("the api's structured entry parses and is worded in the session language", () => {
+    const e = CollectedEntry.parse(glifor);
+    expect(entryText(e, tr, "tr")).toBe("Glifor 1000 mg · günde 2 · sabah, akşam");
+    expect(entryText(e, en, "en")).toBe(`Glifor 1000 mg · ${en.meds.perDay("2")} · ${en.meds.when.morning}, ${en.meds.when.evening}`);
+    expect(entryText(e, ar, "ar")).toContain(ar.meds.when.morning);
+    expect(entryText(CollectedEntry.parse({ name: "Beloc", status: "typed" }), tr, "tr")).toBe("Beloc");
+    // the older string form still reads
+    expect(entryText(CollectedEntry.parse({ name: "Aspirin", dose: "100 mg", frequency: "günde 1" }), tr, "tr")).toBe("Aspirin 100 mg · günde 1");
+    // an unknown unit or status is dropped, never the entry
+    expect(CollectedEntry.parse({ name: "x", unit: "kg", status: "maybe" })).toMatchObject({ name: "x", unit: null, status: undefined });
   });
 });

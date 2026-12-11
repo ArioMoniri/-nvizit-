@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from onvizit_api.booth_service import BoothService, Loaded
+    from onvizit_api.eventstore import StoredEvent
 
 __all__ = [
     "CONCERN_LABEL_TR",
@@ -30,6 +31,8 @@ __all__ = [
     "NOTE_LABEL_TR",
     "handoff",
     "list_entries",
+    "panel_entries",
+    "stored_list_entries",
     "staff_summary",
 ]
 
@@ -87,11 +90,12 @@ _ANSWER_EVENTS = frozenset({"answer_recorded", "summary_edited", "fact_decided"}
 _LISTS = ("medicine_list", "allergy_list", "chronic_illness_list")
 
 
-async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
-    """The structured entries of each list answer (medicines, allergies, conditions) as recorded
-    with it, for staff: name, ingredient, dose, frequency and how the patient left it ("hasta
-    yazdı", "hasta düzeltti"). Read back from the event and the vault, never re-matched (P15). An
-    answer changed later without entries (a summary edit) has none."""
+async def stored_list_entries(
+    svc: BoothService, db: AsyncSession, loaded: Loaded
+) -> dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]]:
+    """Per list item (medicines, allergies, conditions), the latest answer event and the entries
+    recorded with it, read back from the vault, never re-matched (P15). An item whose latest answer
+    changed without entries (a summary edit, a correction) has none."""
     latest: dict[str, Any] = {}
     facts = {
         str(f.get("fact_id")): str(f.get("item_id"))
@@ -106,7 +110,7 @@ async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> l
         item = e.payload.get("item_id") or facts.get(str(e.payload.get("fact_id")))
         if item in _LISTS:
             latest[str(item)] = e
-    out = []
+    out: dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]] = {}
     for item in _LISTS:
         e = latest.get(item)
         if e is None or e.type != "answer_recorded" or not e.payload.get("entries_ref"):
@@ -114,16 +118,51 @@ async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> l
         ref = parse_text_ref(str(e.payload["entries_ref"]))
         stored = await svc.s.vault.get(db, ref) if ref is not None else None
         entries = stored.get("entries") if isinstance(stored, Mapping) else None
-        if not entries:
-            continue
-        out.append(
+        if entries:
+            out[item] = (e, [x for x in entries if isinstance(x, Mapping)])
+    return out
+
+
+async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """The structured entries of each list answer (medicines, allergies, conditions) as recorded
+    with it, for staff: name, ingredient, dose, frequency and how the patient left it ("hasta
+    yazdı", "hasta düzeltti")."""
+    return [
+        {
+            "item_id": item,
+            "label_tr": None,
+            "lexicon_version": e.payload.get("lexicon_version"),
+            "entries": list_capture.staff_lines(entries),
+        }
+        for item, (e, entries) in (await stored_list_entries(svc, db, loaded)).items()
+    ]
+
+
+#: Decisions whose name the patient confirmed, corrected or typed: the only ones the panel shows.
+_PANEL_DECISIONS = frozenset({"confirmed", "corrected", "typed"})
+
+
+async def panel_entries(
+    svc: BoothService, db: AsyncSession, loaded: Loaded
+) -> dict[str, list[dict[str, Any]]]:
+    """Per list item, the entries the patient confirmed, corrected or typed, for the patient's own
+    "collected information" panel: name, dose, unit, frequency (structured; the booth words them in
+    the session language) and the decision as ``status``. Never logged; display only."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for item, (_, entries) in (await stored_list_entries(svc, db, loaded)).items():
+        rows = [
             {
-                "item_id": item,
-                "label_tr": None,
-                "lexicon_version": e.payload.get("lexicon_version"),
-                "entries": list_capture.staff_lines(entries),
+                "name": str(x["name"]),
+                "dose": x.get("dose"),
+                "unit": x.get("unit"),
+                "frequency": x.get("frequency"),
+                "status": x.get("decision"),
             }
-        )
+            for x in entries
+            if x.get("decision") in _PANEL_DECISIONS and isinstance(x.get("name"), str) and x.get("name")
+        ]
+        if rows:
+            out[item] = rows
     return out
 
 

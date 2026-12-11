@@ -738,6 +738,14 @@ class BoothService:
                 value = shown.get(str(item.get("item_id")))
                 if item.get("status") in {"to_check", "asking"} and isinstance(value, str):
                     item["value_tr"] = value
+        # Medicines, allergies, conditions: the entries the patient confirmed, corrected or typed,
+        # read from the vault (never logged), shown as chips beside the answer's own text.
+        lists = await staff_view.panel_entries(self, db, loaded)
+        for section in collected.get("sections") or []:
+            for item in section.get("items") or []:
+                rows = lists.get(str(item.get("item_id")))
+                if rows and item.get("status") == "done":
+                    item["entries"] = rows
         return collected
 
     def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:

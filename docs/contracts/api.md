@@ -92,7 +92,7 @@ reaches inference from an API process. Answers the current readiness (below).
                   "progress": { "done": 1, "total": 3 },
                   "items": [ { "item_id": "current_medicines", "label_tr": "Düzenli kullanılan ilaç",
                                "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped",
-                               "chips": ["string"] } ] } ] }
+                               "chips": ["string"], "entries": [CollectedEntry] | null } ] } ] }
 ```
 What the booth has written down so far, computed on every state from the engine state with the same section
 and label logic as the patient `/summary`: sections in pack order with their `/summary` ids and titles, signed
@@ -106,8 +106,14 @@ never appear. `chips`: a multi-choice value's option texts (empty otherwise). `p
 done + to_check + asking + upcoming (skipped counts in neither), per section and overall. Never carries the
 triage level, red-flag logic, scores or staff-only data; never read by triage (P2) and never part of the
 summary or its `document_hash`, which stay byte-identical; a pure function of the log (P15). `null` before a
-department is set, on RED (the panel is hidden), and from an engine without the panel. A future structured
-medicine entry may add `entries` to an item; the booth renders them as chips when present.
+department is set, on RED (the panel is hidden), and from an engine without the panel.
+`entries` (medicine capture; `medicine_list`, `allergy_list`, `chronic_illness_list` when `done`): the names
+the patient confirmed, corrected or typed with the latest answer (`POST /answers` `entries`), read from the
+vault, never logged: `{ "name": "string", "dose": number|null, "unit": "mg|…|null", "frequency":
+EntryFrequency|null, "status": "confirmed|corrected|typed" }`. Entries the patient skipped ("Bilmiyorum") or
+the server's own unconfirmed reading are never shown; absent (null) otherwise, and the item shows `value_tr`.
+The booth words dose and frequency in the session language ("Glifor 1000 mg · günde 2 · sabah, akşam") and
+shows each entry as a chip. Display only, like the rest of the panel.
 
 `AiStatus` (always present):
 ```json

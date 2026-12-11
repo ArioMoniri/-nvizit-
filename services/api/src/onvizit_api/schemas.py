@@ -203,6 +203,18 @@ class CollectedProgress(BaseModel):
     total: int
 
 
+class CollectedEntry(BaseModel):
+    """One medicine (allergy, condition) of a list answer in the patient's panel: the name as the
+    patient confirmed, corrected or typed it, the dose as said (never judged) and the frequency,
+    structured; the booth words them in the session language."""
+
+    name: str
+    dose: float | None = None
+    unit: EntryUnit | None = None
+    frequency: EntryFrequency | None = None
+    status: Literal["confirmed", "corrected", "typed"]
+
+
 class CollectedItem(BaseModel):
     """One row of the patient's "collected information" panel. ``label_tr``/``value_tr`` carry the
     session language's text (signed pack labels, values rendered as ``/summary`` renders them).
@@ -215,6 +227,9 @@ class CollectedItem(BaseModel):
     status: Literal["done", "to_check", "asking", "upcoming", "skipped"]
     # A multi-choice value's option texts, shown as chips (empty otherwise).
     chips: list[str] = []
+    # A list answer's entries as the patient confirmed, corrected or typed them (medicine capture);
+    # absent for other items and for a list answer without confirmed entries.
+    entries: list[CollectedEntry] | None = None
 
 
 class CollectedSection(BaseModel):

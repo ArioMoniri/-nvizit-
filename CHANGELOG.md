@@ -26,6 +26,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `onvizit_api_list_entry_decisions_total{kind,outcome}`, `onvizit_api_stt_unsure_total{kind}` (counts only).
 - Eval set `evals/datasets/medicines_tr.yaml` (52 cases, the live quote included), scored by
   `score_medicines` (entry, name, dose, frequency accuracy; wrong names marked `ok`).
+- The "Topladığımız bilgiler" panel shows a list answer's confirmed, corrected or typed medicines (allergies,
+  conditions) as chips: `Collected` items gain `entries` (`name`, `dose`, `unit`, structured `frequency`,
+  `status`), from the vault; the booth words them in the session language. Skipped and unconfirmed entries are
+  not shown. `/summary` and its `document_hash` are unchanged.
 - "Topladığımız bilgiler": a live panel of what the booth has written down, so the patient sees medicines,
   allergies and the rest being marked complete. API: `SessionState.collected` (pydantic, zod, api.md),
   computed every turn by the new engine facade `SessionEngine.collected` (`summary.build_collected`) with the

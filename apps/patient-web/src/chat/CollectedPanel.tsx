@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Drawer, Icon, usePrefersReducedMotion } from "@onvizit/ui";
+import type { Dict, Lang } from "@/i18n";
 import { useI18n } from "@/i18n/context";
+import { fmtNumber } from "@/i18n/format";
 import type { Collected, CollectedEntry, CollectedItem, CollectedSection } from "@/lib/schemas";
+import { displayName, freqLabel } from "./entries";
 
 /**
  * "Topladığımız bilgiler": what the booth has written down so far, beside the conversation. Display only:
@@ -38,9 +41,14 @@ export function useWide(): boolean {
   return useSyncExternalStore(subscribeWide, wideNow, () => false);
 }
 
-/** "Aspirin 100 mg, günde 1" (a structured medicine from the medicine-capture api). */
-export function entryText(e: CollectedEntry): string {
-  return [e.name, e.dose, e.frequency].filter((s) => s && s.trim()).join(" · ");
+/** "Aspirin 100 mg · günde 1" (a structured medicine from the medicine-capture api), in the session language. */
+export function entryText(e: CollectedEntry, t: Dict, lang: Lang): string {
+  const dose =
+    typeof e.dose === "number" ? `${fmtNumber(e.dose, lang)}${e.unit ? ` ${t.meds.units[e.unit]}` : ""}` : (e.dose ?? "");
+  const freq = typeof e.frequency === "string" ? e.frequency : freqLabel(e.frequency, t, lang);
+  return [[displayName(e.name, lang), dose].filter((s) => s && s.trim()).join(" "), freq]
+    .filter((s): s is string => !!s && !!s.trim())
+    .join(" · ");
 }
 
 const items = (c: Collected) => c.sections.flatMap((s) => s.items);
@@ -169,11 +177,11 @@ function Section({ section, fresh, fixFor }: { section: CollectedSection; fresh:
 }
 
 function Row({ item, fresh, fixFor }: { item: CollectedItem; fresh: boolean; fixFor?: FixFor }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const detailId = useId();
   const [expanded, setExpanded] = useState(false);
   const tappable = item.status === "done" || item.status === "to_check";
-  const chips = item.entries?.length ? item.entries.map(entryText) : item.chips;
+  const chips = item.entries?.length ? item.entries.map((e) => entryText(e, t, lang)) : item.chips;
   const fix = expanded && tappable && fixFor ? fixFor(item) : null;
   const statusText = t.collected.status[item.status];
   const cls = ["cp-row", fresh ? "cp-row--fresh" : ""].filter(Boolean).join(" ");

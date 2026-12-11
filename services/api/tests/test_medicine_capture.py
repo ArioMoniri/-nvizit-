@@ -32,6 +32,12 @@ async def events(app, sid: str) -> list[Any]:
         return await eventstore.load(db, __import__("uuid").UUID(sid))
 
 
+def panel_item(state: dict[str, Any], item_id: str) -> dict[str, Any]:
+    items = [i for s in state["collected"]["sections"] for i in s["items"] if i["item_id"] == item_id]
+    assert len(items) == 1, item_id
+    return items[0]
+
+
 async def test_interpret_returns_entries_with_status(make_app, staff_headers, inference):
     app = make_app()
     async with client_for(app) as client:
@@ -150,6 +156,26 @@ async def test_confirmed_entries_are_kept_for_staff_and_the_value_is_the_text(
             ("Beloc (metoprolol)", "metoprolol", "hasta yazdı"),
             ("bir hap daha", None, "hasta adını bilmiyor"),
         ]
+        # The patient's own panel: the confirmed, corrected and typed names as chips (not "Bilmiyorum").
+        state = r.json()
+        assert panel_item(state, "medicine_list")["entries"] == [
+            {
+                "name": "Glifor",
+                "dose": 1000,
+                "unit": "mg",
+                "frequency": {
+                    "times": 2,
+                    "per": "day",
+                    "when": ["morning", "evening"],
+                    "food": None,
+                    "as_needed": False,
+                    "every_other_day": False,
+                },
+                "status": "confirmed",
+            },
+            {"name": "Coraspin", "dose": None, "unit": None, "frequency": None, "status": "corrected"},
+            {"name": "Beloc", "dose": None, "unit": None, "frequency": None, "status": "typed"},
+        ]
 
 
 async def test_answer_without_entries_keeps_the_servers_reading_unconfirmed(
@@ -163,6 +189,10 @@ async def test_answer_without_entries_keeps_the_servers_reading_unconfirmed(
         [lst] = summary["handoff"]["lists"]
         assert [x["decision_tr"] for x in lst["entries"]] == ["doğrulanmadı"] * 3
         assert lst["entries"][0]["name"] == "Aspirin"
+        # Unconfirmed readings never reach the patient's panel: the answer's text only.
+        state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        item = panel_item(state, "medicine_list")
+        assert item["status"] == "done" and item.get("entries") is None
 
 
 async def test_an_unknown_ingredient_is_dropped_and_a_bad_decision_rejected(

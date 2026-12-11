@@ -353,10 +353,17 @@ export type EditResult = z.infer<typeof EditResult>;
  * A structured medicine from the medicine-capture work (newer api, optional): shown as a chip ("Aspirin 100 mg").
  * Unknown shapes are dropped; the row then shows its text value.
  */
+/**
+ * One medicine (allergy, condition) of a list answer in the panel, as the patient confirmed, corrected or
+ * typed it. The api sends the dose as a number with a unit code and the frequency structured (worded here in
+ * the session language); a ready string is also accepted.
+ */
 export const CollectedEntry = z.object({
   name: z.string(),
-  dose: z.string().nullable().optional(),
-  frequency: z.string().nullable().optional(),
+  dose: z.union([z.number(), z.string()]).nullable().optional(),
+  unit: EntryUnit.nullable().catch(null).optional(),
+  frequency: z.union([EntryFrequency, z.string()]).nullable().catch(null).optional(),
+  status: z.enum(["confirmed", "corrected", "typed"]).optional().catch(undefined),
 });
 export type CollectedEntry = z.infer<typeof CollectedEntry>;
 
