@@ -205,6 +205,38 @@ cases:
      expected: {values: ["yes"], confidence: needs_check}}
   - {id: r3-11, item_id: pregnancy, text: "yok sanmiyorum", layer: rules, tags: [regression, hedge, ascii],
      expected: {values: ["no"], confidence: needs_check}}
+  # --- live simulation round 4, 2026-12-11 (sim-review r4: R4-C1, R4-m1): every quoted reply.
+  # R4-C1: a relative's history or a negated/untold history is never the patient's own option or yes; the
+  # reader abstains (no model, no keyword reader) or keeps only the patient's own clause, checked.
+  - {id: r4-01, item_id: chronic_conditions, text: "bana söylenmedi. babam şeker var, ben bilmiyorum", layer: rules,
+     tags: [regression, kin, negation], expected: {abstain: other_person}}
+  - {id: r4-02, item_id: chronic_conditions, text: "annemde tansiyon var", layer: rules, tags: [regression, kin],
+     expected: {abstain: other_person}}
+  - {id: r4-03, item_id: chronic_conditions, text: "bana söylenmedi", layer: rules, tags: [regression, negation],
+     expected: {abstain: negated_option}}
+  - {id: r4-04, item_id: chronic_conditions, text: "şeker hastalığı yok", layer: rules, tags: [regression, negation],
+     expected: {abstain: negated_option}}
+  - {id: r4-05, item_id: chronic_conditions, text: "yüksek tansiyon yok", layer: rules, tags: [regression, negation],
+     expected: {abstain: negated_option}}
+  - {id: r4-06, item_id: chronic_conditions, text: "bende tansiyon var, babamda şeker", layer: rules,
+     tags: [regression, kin, clauses], expected: {values: [hypertension], confidence: needs_check}}
+  - {id: r4-07, item_id: chronic_conditions, text: "şeker hastalığı değil, tansiyon var", layer: rules,
+     tags: [regression, negation, clauses], expected: {values: [hypertension], confidence: needs_check}}
+  - {id: r4-08, department: kardiyoloji, item_id: heart_history, text: "babam kalp krizi geçirdi", layer: rules,
+     tags: [regression, kin], expected: {abstain: other_person}}
+  - {id: r4-09, item_id: hypertension, text: "annemde tansiyon var", layer: rules, tags: [regression, kin],
+     expected: {abstain: other_person}}
+  - {id: r4-10, item_id: diabetes, text: "babam şeker var", layer: rules, tags: [regression, kin],
+     expected: {abstain: other_person}}
+  - {id: r4-11, item_id: diabetes, text: "babamda var, bende yok", layer: rules, tags: [regression, kin, clauses],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r4-12, item_id: hypertension, text: "bana söylenmedi", layer: rules, tags: [regression, negation],
+     expected: {values: ["no"], confidence: needs_check}}
+  # R4-m1: "yok … bilmiyorum" is the stated no, checked; never a confident unknown.
+  - {id: r4-13, item_id: allergies, text: "alerji yok bilmiyorum, hiç olmadı", layer: rules,
+     tags: [regression, hedge, negation], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r4-14, item_id: allergies, text: "yok bilmeyrum alerji", layer: rules, tags: [regression, hedge, dialect],
+     expected: {values: ["no"], confidence: needs_check}}
   # --- live simulation round 4 (sim review r4, R4-M1): "current_medicines" asks about regular use. The
   # replies abstained (episodic, said_before) and the same question came back; now a checked reading.
   - {id: r4-a01, item_id: current_medicines, layer: rules, text: "yok. agri kesici iciyom ara sira",

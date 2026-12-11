@@ -121,6 +121,9 @@ describe("Interpretation", () => {
   it("keeps the reader's typed abstention (sim-review r2, R2-C1) and tolerates unknown or missing ones", () => {
     expect(Interpretation.parse({ candidates: [], abstain: "episodic" }).abstain).toBe("episodic");
     expect(Interpretation.parse({ candidates: [], abstain: "past_event" }).abstain).toBe("past_event");
+    // sim-review r4, R4-C1: a relative's history, a negated or untold option
+    expect(Interpretation.parse({ candidates: [], abstain: "other_person" }).abstain).toBe("other_person");
+    expect(Interpretation.parse({ candidates: [], abstain: "negated_option" }).abstain).toBe("negated_option");
     expect(Interpretation.parse({ candidates: [], abstain: "whatever" }).abstain).toBeNull();
     expect(Interpretation.parse({ candidates: [] }).abstain).toBeUndefined();
   });

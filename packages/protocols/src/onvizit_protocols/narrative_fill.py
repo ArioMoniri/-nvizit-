@@ -44,7 +44,16 @@ from typing import Any
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import CUE_STEMS, term_word
-from .understand import _NO_PHRASES, _NO_WORDS, Duration, onset_buckets, parse_duration, tokens, yes_no_reply
+from .understand import (
+    _NO_PHRASES,
+    _NO_WORDS,
+    KIN,
+    Duration,
+    onset_buckets,
+    parse_duration,
+    tokens,
+    yes_no_reply,
+)
 
 __all__ = [
     "COMPLAINT_ITEM",
@@ -286,11 +295,9 @@ _DENY = re.compile(
     r"^(?:yok(?:tu\w*|mu\w*|tur)?|degil\w*|hayir|olmad\w*|olmuyo\w*|hic|normal|no|not|never|none)$"
     r"|^\w{2,}m[aeiu](?:d[iu]|yo|z|m[iu]s)\w*$"  # iç-me-dim, ağrı-mı-yor, ol-maz, iç-me-miş
 )
-# Someone else's story: "babam sigara içiyor", "eşim şeker hastası" (pediatri: the child is the patient).
-_KIN = re.compile(
-    r"^(?:babam|annem|ablam|abim|agabeyim|dedem|ninem|anneannem|babaannem|teyzem|amcam|dayim|halam|"
-    r"esim|kocam|karim|kardesim|komsum|arkadasim|torunum)\w*$"
-)
+# Someone else's story: "babam sigara içiyor", "eşim şeker hastası", "ailemde herkes içer" (pediatri: the
+# child is the patient). One definition with the reply reader (``understand.KIN``, sim review r4 R4-C1).
+_KIN = KIN
 _CHILD = re.compile(r"^(?:oglum|kizim|cocugum|bebegim)\w*$")
 _SPLIT = re.compile(r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
