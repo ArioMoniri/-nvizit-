@@ -5,6 +5,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- End-check edits never make the record worse (live simulation round 2, 2026-12-11, R2-M1). A multi-choice
+  edit adds to the fact's previous options unless a removal word is said ("değil", "yok", "çıkar", "hariç"):
+  "bel, sag bacak, sag ayak" keeps the earlier sites, and a migraine's `[throbbing, nausea]` no longer loses
+  throbbing. Words no option explains are returned (`edit_results[].unmatched`) and kept with the answer as a
+  vaulted note (`fact_decided.note`, summary evidence kind `note`), never silently dropped. A yes/no edit is
+  read by `understand` only ("su an yok, merdiven cikinca oluyi" is no longer "no"); when it abstains, the
+  item's own term gives "yes" with a note, else only that fact needs clarification. The all-or-nothing
+  `422 edit_not_understood` for unreadable words is replaced by per-fact `edit_results` (`applied` /
+  `needs_clarification`): readable decisions are recorded, an unclear fact stays pending. A typed value that
+  does not fit still fails the call with `422`. The patient booth reads the results back ("Şöyle anladım: …")
+  and reopens the check for an unclear fact. Deterministic reader: `onvizit_protocols.edit_reading`.
+- "Bilmiyorum" no longer fills unrelated items (R2-M2): the extraction guards treat "unknown" like "no" (the
+  item's term in the uncertain clause, one span backs at most one "unknown", never on a red flag;
+  "bilmiyorum alerji. yok galiba" filled six items). A reply never fills "no"/"unknown"/"none" for an item the
+  narrative told positively ("tuvalet çok gitmek"), read with `onvizit_protocols.item_mentions` (clause
+  helpers over the one item-term table, `item_vocab`).
+- What an answer already says is not asked again (R2-M7, deterministic, engine): a confirmed
+  `heart_history`/`chronic_conditions` answer naming hypertension or diabetes gives pending "yes" facts for the
+  single items, "Hiçbiri" pending "no" facts (`origin: "implied"`, checked at the end, never direct answers,
+  P2); a contradicted pending fact (diabetes "Bilmiyorum" against "Hiçbiri") is superseded and a contradicted
+  "yes" flagged `conflict`. In pediatri a story with "oğlum"/"kızım" fills a pending child-sex fact.
 - Reply reading (sim review r2, R2-C1): a deliberate "no answer" from the deterministic reader is now typed
   and final. `POST …/interpret` returns `abstain` (`symptom_negation | episodic | said_before | past_event`)
   with no candidates and asks neither the model lane nor the keyword reader, which read the bare "yok" in

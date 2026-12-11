@@ -170,9 +170,10 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
             state = r.json()
         # The single batched check at the end: the complaint in the patient's own words.
         assert state["screen"] == "confirm"
-        [fact] = state["pending_confirmations"]
+        # (A history answer may also have stated other items: pending "implied" facts, R2-M7.)
+        [fact] = [f for f in state["pending_confirmations"] if f["origin"] != "implied"]
         assert fact["item_id"] == "chief_complaint" and fact["value_tr"] == "It hurts."
-        decisions = [{"fact_id": fact["fact_id"], "decision": "confirm"}]
+        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
         state = (
             await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         ).json()

@@ -389,6 +389,10 @@ export const en: Dict = {
     narrativeLeft: (n: number) => `You can add up to ${n} more time${n === 1 ? "" : "s"} if you like.`,
     narrativeCovered: "What I noted",
     replyNoted: (labels: string) => `From your answer I noted: ${labels}. We will check it together at the end.`,
+    editRead: (label: string, value: string, unmatched: readonly string[], noted: boolean) =>
+      `I understood: ${label}: ${value}.` +
+      (unmatched?.length ? ` “${unmatched.join("”, “")}” is not one of the options; I noted your words.` : noted ? " I noted your words too." : ""),
+    editUnclear: (label: string) => `I could not understand what you wrote for “${label}”. Please tap “Fix” and write it differently.`,
     narrativeNoted: (labels: string) => `Noted: ${labels}.`,
     narrativeListen: "Of course, I'm listening.",
     guide: {

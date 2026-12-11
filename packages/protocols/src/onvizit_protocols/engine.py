@@ -55,6 +55,14 @@ _SETTLED = frozenset({"superseded", "merged"})
 #: Without signed narrative limits in the log the narrative is one turn (the behaviour before
 #: multi-turn narratives; old logs replay unchanged).
 _LEGACY_NARRATIVE_TURNS = 1
+#: A multi-choice history answer that names a condition with its own yes/no item: option code →
+#: that item (sim review round 2, R2-M7). The answer gives pending facts for those items ("yes" for
+#: a named option, "no" for every target on "none"), checked at the end like story facts (P2).
+_IMPLIED_BY_HISTORY = {"hypertension": "hypertension", "diabetes": "diabetes"}
+_IMPLICATIONS: Mapping[str, Mapping[str, str]] = {
+    "heart_history": _IMPLIED_BY_HISTORY,
+    "chronic_conditions": _IMPLIED_BY_HISTORY,
+}
 
 
 class EngineState(BaseModel):
@@ -297,6 +305,8 @@ class SessionEngine:
         acc.not_understood.pop(item_id, None)
 
     def _span_evidence(self, fact: _Fact) -> list[dict[str, str]]:
+        if fact.origin == "implied":
+            return [{"kind": "answer", "ref": fact.text_ref}]  # the answer that stated it
         out: list[dict[str, str]] = []
         for part in [fact, *fact.parts]:
             kind = "audio_segment" if part.voice else "narrative_span"
@@ -446,10 +456,14 @@ class SessionEngine:
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
                     self._record(acc, fact.item_id, fact.value, self._span_evidence(fact), "narrative")
+                    self._implied_facts(acc, pack, fact.item_id, fact.value, f"event:{e.seq}")
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
+                    if e.note is not None:
+                        evidence.append({"kind": "note", "ref": e.note})
                     self._record(acc, fact.item_id, e.value, evidence, "narrative_edit")
+                    self._implied_facts(acc, pack, fact.item_id, e.value, f"event:{e.seq}")
                     if e.value != "unknown":
                         # The edit's own words, read like an answer's ("2 ay önce" → unit, amount).
                         self._related_values(acc, pack, fact.item_id, e, evidence, "narrative_edit")
@@ -529,6 +543,7 @@ class SessionEngine:
         elif self._value_ok(pack, e.item_id, e.value):
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}")
             if e.value != "unknown":
                 self._related_values(acc, pack, e.item_id, e, evidence, "answer")
                 return
@@ -536,6 +551,40 @@ class SessionEngine:
             self._reject(acc, e, "invalid_value")
         if e.related:
             self._reject(acc, e, "related_dropped")
+
+    def _implied_facts(self, acc: _Acc, pack: CompiledPack, source_item: str, value: Any, ref: str) -> None:
+        """A confirmed history answer → pending facts for the yes/no items it states
+        (``_IMPLICATIONS``): "yes" for each named condition, "no" for every target on "none". A
+        pending fact for the same item is superseded (a different "yes" is flagged as a conflict);
+        an answered, skipped or red-flag item is left alone, and nothing is added once the end check
+        has begun (at most one extra pass). Fact ids come from the event (``ref``), so replay is
+        stable (P15)."""
+        table = _IMPLICATIONS.get(source_item)
+        if not table or not isinstance(value, list) or acc.final_check:
+            return
+        codes = [c for c in value if isinstance(c, str)]
+        implied: dict[str, str] = {}
+        if any(c in _NONE_CODES for c in codes):
+            implied = dict.fromkeys(dict.fromkeys(table.values()), "no")
+        else:
+            implied = {table[c]: "yes" for c in codes if c in table}
+        for target, answer in implied.items():
+            item = pack.items.get(target)
+            if (
+                item is None
+                or item.kind != "yes_no"
+                or item.red_flag
+                or item.derived_from is not None
+                or target in acc.answers
+                or target in acc.skipped
+            ):
+                continue
+            fact = _Fact(target, answer, [], ref, False, origin="implied")
+            for old in acc.facts.values():
+                if old.item_id == target and old.status == "pending":
+                    old.status = "superseded"
+                    fact.conflict = fact.conflict or (old.value == "yes" and answer != "yes")
+            acc.facts[f"implied:{ref}:{target}"] = fact
 
     def _related_values(
         self,

@@ -390,6 +390,10 @@ export const ar: Dict = {
     narrativeLeft: (n: number) => `يمكنك الإضافة ${n} مرات أخرى إذا أردت.`,
     narrativeCovered: "ما دوّنته",
     replyNoted: (labels: string) => `دوّنت من إجابتك: ${labels}. سنراجع ذلك معًا في النهاية.`,
+    editRead: (label: string, value: string, unmatched: readonly string[], noted: boolean) =>
+      `هكذا فهمت: ${label}: ${value}.` +
+      (unmatched?.length ? ` «${unmatched.join("»، «")}» ليست من الخيارات؛ دوّنت كلماتك.` : noted ? " ودوّنت كلماتك أيضًا." : ""),
+    editUnclear: (label: string) => `لم أفهم ما كتبته لـ«${label}». يرجى لمس «تصحيح» والكتابة بطريقة أخرى.`,
     narrativeNoted: (labels: string) => `دوّنت: ${labels}.`,
     narrativeListen: "بالتأكيد، أنا أستمع.",
     guide: {

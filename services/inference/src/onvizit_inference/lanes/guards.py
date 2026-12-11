@@ -7,12 +7,13 @@ akiyo". Each guard here drops (or, for free text, replaces) such a fact; the pat
 later by the scripted questions. Precision first: a dropped fact costs one question.
 
 * **Item term.** A "no" (or a multiple-choice "none") needs one of the item's own terms (label words
-  in every language, or a listed synonym) in the same clause as the negation. A "yes" needs an item
-  term somewhere in its quote.
+  in every language, or a listed synonym, ``onvizit_protocols.item_vocab``) in the same clause as
+  the negation; an "unknown" likewise in the same clause as the uncertainty cue (round 2, R2-M2: one
+  "bilmiyorum alerji" filled six items). A "yes" needs an item term somewhere in its quote.
 * **One span, one "no".** Several "no" facts backed by the same quote span keep only the one whose
-  term matches best.
-* **Red flags.** A red-flag item is never answered "no" from narrative or reply text; it is always
-  asked.
+  term matches best; the same for "unknown" facts.
+* **Red flags.** A red-flag item is never answered "no" or "unknown" from narrative or reply text; it
+  is always asked.
 * **Other people.** A fact whose clause has a kinship subject ("babam şeker hastası, insülin
   yapmak") is not the patient's. In pediatri the child ("oğlum", "kızım") is the patient.
 * **Free text.** Turkish free-text values are the deterministic normalisation of the patient's quote
@@ -28,18 +29,19 @@ from dataclasses import dataclass
 from onvizit_protocols import answer_support as _support
 from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
+from onvizit_protocols.item_mentions import CLAUSE
 from onvizit_protocols.item_vocab import ITEM_SYNONYMS
 from onvizit_protocols.normalise_tr import normalise_tr
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
-from onvizit_inference.lanes.polarity import has_negation
+from onvizit_inference.lanes.polarity import has_negation, has_uncertainty
 
 # The item-term vocabulary is shared with the API's reply reader (``onvizit_protocols.item_vocab``):
 # one table decides whether a clause names an item, wherever it is asked.
 SYNONYMS = ITEM_SYNONYMS
 
 # Clause boundaries: sentence punctuation, commas and adversative conjunctions (tr/en/ru/ar).
-_CLAUSE = re.compile(r"[.;!?,\n:]+|\b(?:ama|fakat|ancak|lakin|yalniz|but|however|но|однако)\b|لكن")
+_CLAUSE = CLAUSE
 _SENTENCE = re.compile(r"[.;!?\n]+")
 
 # Kinship words as whole folded tokens, bare or with possessive/case endings.
@@ -90,6 +92,19 @@ def negated_term_score(item: CatalogueItem, quote: str, language: str) -> int:
             continue
         best = max(best, term_score(item, words))
     return best
+
+
+def uncertain_term_score(item: CatalogueItem, quote: str, language: str) -> int:
+    """Best item-term score over the quote's clauses that also hold an uncertainty cue."""
+    best = 0
+    for clause in clauses(quote):
+        if has_uncertainty(clause, language):
+            best = max(best, term_score(item, tokens(clause)))
+    return best
+
+
+def is_unknown(item: CatalogueItem, value: object) -> bool:
+    return value == "unknown" and item.kind != "free_text"
 
 
 def is_none_answer(item: CatalogueItem, value: object) -> bool:

@@ -309,21 +309,43 @@ No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sess
 patient reads and signs, and its `document_hash`) is unchanged by it.
 
 ### `POST /sessions/{id}/confirmations`
-`{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
+`{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState` plus `edit_results`
 Batch confirm is allowed (one tap "Hepsi doğru"); the booth sends a decision for every listed fact. A batch
 over every listed fact always goes through: a decision on a fact that an earlier decision of the same batch
 (or an answer) already settled is recorded and changes nothing. A `fact_id` that is not listed is
 `409 unknown_fact`, before anything is written. For `edit`, `value` is either `{ "value": <typed> }` (the
 item's kind: `"yes"|"no"|"unknown"` for yes_no, option code(s) for choices, a number for numeric, text for
-free_text) or `{ "text": "2 ay önce" }`: the patient's own words, read like an answer by the same
-deterministic reader (exact yes/no words, option code or `text_tr` first; then `understand`, e.g. "2 ay
-önce" → `months`, "gogus ve sol kol" → `["gogus", "sol_kol"]`, "Hayır, düzenli ilaç yok" → `"no"`; then the
-keyword reading; one reading only, never a model). Free text is stored in standard written form (as an
-answer). An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the
-answer rule (`fact_decided.related`). Every edit is read before anything is written: an edit that still
-cannot be mapped fails the call with `422 edit_not_understood` and the error names the fact
-(`error.fact_id`, `error.item_id`); nothing of the batch is recorded and the patient can correct that fact
-and send again.
+free_text) or `{ "text": "2 ay önce" }`: the patient's own words, read by the deterministic reader (never a
+model; `onvizit_protocols.edit_reading`):
+
+- exact yes/no, "bilmiyorum" or option words first;
+- **multi_choice** (sim review round 2, R2-M1): the words *add* to the fact's previous options, clause by
+  clause ("bel, sag bacak" on `["gogus"]` → `["gogus", "bel", "sag_bacak"]`); a clause with a removal word
+  ("değil", "yok", "çıkar", "hariç") takes its options out instead; "Hiçbiri" alone replaces the list.
+  Clauses with words no option explains are returned as `unmatched` and the patient's words are kept with
+  the answer as a vaulted note (`fact_decided.note`, summary evidence `{ "kind": "note" }`);
+- **yes_no**: `understand` only, never the keyword reading's "no" ("su an yok, merdiven cikinca oluyi" is
+  not "no"); when it abstains, the item's own term in the words (label words or a listed synonym,
+  `item_mentions`) gives `"yes"` with the words kept as a note;
+- other kinds: `understand`'s single reading ("2 ay önce" → `months`), then the keyword reading's; free
+  text is stored in standard written form (as an answer).
+
+An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the answer rule
+(`fact_decided.related`). Readable decisions are recorded; an edit whose words cannot be read holds **only
+its own fact** (it stays in `pending_confirmations`, the screen stays `confirm`) and the rest of the batch
+is recorded. The response lists every edit:
+`edit_results: [ { "fact_id", "item_id", "status": "applied|needs_clarification", "value", "value_tr",
+"unmatched": ["sag ayak"], "noted": bool } ]`, so the booth can say "Şöyle anladım: Göğüs, Bel, Sağ bacak —
+'sag ayak' seçeneklerde yok" and ask again about an unclear fact. A typed `{ "value": … }` that does not fit
+the item still fails the whole call with `422 edit_not_understood` naming the fact (`error.fact_id`,
+`error.item_id`); nothing of the batch is recorded.
+
+Pending facts carry `origin`: `narrative`, `reply` or `implied`. An `implied` fact comes from a confirmed
+history answer (R2-M7, engine table): `heart_history`/`chronic_conditions` naming hypertension or diabetes
+→ a pending `"yes"` for the single `hypertension`/`diabetes` item, "Hiçbiri" → a pending `"no"` for both;
+the item is then not asked, and the patient checks it at the end (never a direct answer, P2). A pending fact
+for the same item is superseded (a contradicted "yes" is flagged `conflict`). Answered, skipped and red-flag
+items are left alone; nothing is implied once the end check has begun.
 
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`
@@ -340,7 +362,15 @@ never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `con
 items go to `deferred` and are not asked. They are confirmed in one batch with the narrative facts once the
 questions are done (`screen = confirm`); a rejected fact puts its item back in the questions. Once the end
 check has begun no reply is extracted. Red flags are always asked directly
-(P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
+(P6, P9). A reply fact that is "no", "unknown" or a multi-choice "none" for an item the narrative already
+told positively (a clause naming the item, by its label words or a listed synonym, with no negation or
+uncertainty: "tuvalet çok gitmek" for `urination_change`) is dropped (sim review round 2, R2-M2); the
+extraction lane itself keeps an "unknown" only with the item's term in the uncertain clause, one per span.
+Engine event: `facts_extracted` with `origin: "reply"`.
+
+Paediatric departments (R2-M7): a story turn naming exactly one kind of child ("oğlum…" or "kızım…") fills
+a pending `sex` fact (`erkek`/`kadin`, `filled_by: "narrative_text"`, no model), checked at the end like the
+complaint and onset fills.
 
 Derived items: when the answered item has items with `derived_from` (today `onset` → `onset_unit`,
 `onset_amount`) and the deterministic reader finds exactly one reading of `text` equal to the confirmed
@@ -457,7 +487,7 @@ questions and drops optional T2 ones. Tables are drafts pending clinical review.
 {
   "sections": [
     { "section_id": "complaint", "title_tr": "Şikâyetiniz", "items": [
-        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span", "ref": "string" } ] } ],
+        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span|audio_segment|note", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
   "readback_text_tr": "plain patient-view paragraph to be read aloud, in the session language",

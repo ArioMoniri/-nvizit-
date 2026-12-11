@@ -1,0 +1,252 @@
+"""Live simulation round 2 (2026-12-11) over the API with the real engine and content/packs:
+end-check edits that never make the record worse (R2-M1), "unknown" facts a reply must not invent
+(R2-M2) and what the booth already knows from an answer or the story (R2-M7)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from tests import test_confirm_redflag as redflag
+from tests.conftest import client_for
+from tests.flows import give_consent, start
+from tests.test_confirm_redflag import (
+    answer_all,
+    at_narrative,
+    confirm,
+    confirm_all,
+    fact,
+    safe_value,
+    say,
+    summary_items,
+)
+
+pytestmark = pytest.mark.integration
+make_app = redflag.make_app  # the same app fixture (real engine, content/packs)
+
+
+async def story_to_check(client, sid: str, inference, facts: list[dict[str, Any]]) -> dict[str, Any]:
+    inference.extract_facts = facts
+    state = await say(client, sid, text="anlattim", done=True)
+    state = await answer_all(client, sid, state, "a")
+    assert state["screen"] == "confirm", state["screen"]
+    return state
+
+
+def result_for(body: dict[str, Any], item_id: str) -> dict[str, Any]:
+    [res] = [r for r in body["edit_results"] if r["item_id"] == item_id]
+    return res
+
+
+# ------------------------------------------------------------------ R2-M1
+
+
+async def test_a_sites_edit_adds_to_the_fact_and_reports_the_words_it_could_not_map(
+    make_app, staff_headers, inference
+):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        state = await story_to_check(
+            client, sid, inference, [fact("chief_complaint", "belim ağrıyor"), fact("pain_sites", ["gogus"])]
+        )
+        r = await confirm(client, sid, confirm_all(state, pain_sites={"text": "bel, sag bacak, sag ayak"}))
+        assert r.status_code == 200, r.text
+        res = result_for(r.json(), "pain_sites")
+        assert res["status"] == "applied"
+        assert res["value"] == ["gogus", "bel", "sag_bacak"]
+        assert res["value_tr"] == "Göğüs, Bel, Sağ bacak"
+        assert res["unmatched"] == ["sag ayak"] and res["noted"] is True
+        await answer_all(client, sid, r.json(), "b")
+        items = await summary_items(client, sid)
+        assert items["pain_sites"]["value_tr"] == "Göğüs, Bel, Sağ bacak"
+        # The words the reader left unmapped stay with the answer (vaulted note), never lost.
+        assert "note" in [e["kind"] for e in items["pain_sites"]["evidence"]]
+
+
+async def test_a_migraine_features_edit_never_loses_throbbing(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "noroloji")
+        state = await story_to_check(
+            client,
+            sid,
+            inference,
+            [fact("chief_complaint", "başım zonkluyor"), fact("headache_features", ["throbbing", "nausea"])],
+        )
+        edit = {"text": "zonkluyo, midem bulaniyo, isiga bakamiyorum"}
+        r = await confirm(client, sid, confirm_all(state, headache_features=edit))
+        assert r.status_code == 200, r.text
+        res = result_for(r.json(), "headache_features")
+        assert {"throbbing", "nausea"} <= set(res["value"])
+        assert res["unmatched"] == ["isiga bakamiyorum"]
+
+
+async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff_headers, inference):
+    """Karadeniz: "su an yok, merdiven cikinca oluyi" is never the keyword "no"; the rest applies."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        state = await story_to_check(
+            client,
+            sid,
+            inference,
+            [
+                fact("chief_complaint", "göğsüm sıkışıyor"),
+                fact("pain_present", "yes"),
+                fact("onset", "today"),
+            ],
+        )
+        pain_id = next(f["fact_id"] for f in state["pending_confirmations"] if f["item_id"] == "pain_present")
+        edits = {
+            "pain_present": {"text": "su an yok, merdiven cikinca oluyi"},
+            "onset": {"text": "2 ay önce"},
+        }
+        r = await confirm(client, sid, confirm_all(state, **edits))
+        assert r.status_code == 200, r.text
+        body = r.json()
+        unclear = result_for(body, "pain_present")
+        assert unclear["status"] == "needs_clarification" and unclear["fact_id"] == pain_id
+        assert unclear["value"] is None
+        assert result_for(body, "onset")["status"] == "applied"
+        # Only that fact is still to check; everything else of the batch was recorded.
+        assert body["screen"] == "confirm"
+        assert [f["fact_id"] for f in body["pending_confirmations"]] == [pain_id]
+        # "Şu an yok" beside the pain is a typed abstention (episodic): still to clarify.
+        decision = [
+            {"fact_id": pain_id, "decision": "edit", "value": {"text": "su an yok, merdivende agriyo"}}
+        ]
+        r = await confirm(client, sid, decision)
+        assert r.status_code == 200, r.text
+        assert result_for(r.json(), "pain_present")["status"] == "needs_clarification"
+        # The patient says it again with the item's own word: yes, with the words kept.
+        decision = [{"fact_id": pain_id, "decision": "edit", "value": {"text": "merdivende agriyo"}}]
+        r = await confirm(client, sid, decision)
+        assert r.status_code == 200, r.text
+        res = result_for(r.json(), "pain_present")
+        assert res["status"] == "applied" and res["value"] == "yes" and res["noted"] is True
+        await answer_all(client, sid, r.json(), "b")
+        items = await summary_items(client, sid)
+        assert items["pain_present"]["value_tr"] == "Evet"
+        assert items["onset"]["value_tr"] == "Birkaç ay önce ya da daha da önce"
+
+
+async def test_free_text_on_a_yes_no_item_with_its_term_is_yes_with_a_note(
+    make_app, staff_headers, inference
+):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "noroloji")
+        state = await story_to_check(
+            client, sid, inference, [fact("chief_complaint", "başım ağrıyor"), fact("vision_change", "no")]
+        )
+        edit = {"text": "agridan 20 dk once gozumde zigzag simsekler"}
+        r = await confirm(client, sid, confirm_all(state, vision_change=edit))
+        assert r.status_code == 200, r.text
+        res = result_for(r.json(), "vision_change")
+        assert res == {
+            "fact_id": res["fact_id"],
+            "item_id": "vision_change",
+            "status": "applied",
+            "value": "yes",
+            "value_tr": "Evet",
+            "unmatched": [],
+            "noted": True,
+        }
+
+
+async def test_a_typed_value_that_does_not_fit_is_still_refused(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        state = await story_to_check(
+            client, sid, inference, [fact("chief_complaint", "göğsüm ağrıyor"), fact("pain_present", "yes")]
+        )
+        r = await confirm(client, sid, confirm_all(state, pain_present={"value": "belki"}))
+        assert r.status_code == 422 and r.json()["error"]["code"] == "edit_not_understood"
+
+
+# ------------------------------------------------------------------ R2-M2
+
+
+async def test_a_reply_never_fills_an_item_the_story_told_positively(make_app, staff_headers, inference):
+    """Diabetes persona: "tuvalet çok gitmek" in the story, then "bilmiyorum alerji. yok galiba"."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        inference.extract_facts = []
+        await say(client, sid, text="bir de tuvalet çok gitmek. gece de kalkmak 3 4 defa")
+        state = await say(client, sid, done=True)
+        assert state["screen"] == "question"
+        inference.extract_facts = [fact("urination_change", "unknown"), fact("previous_surgery", "unknown")]
+        q = state["question"]
+        body = {
+            "item_id": q["item_id"],
+            "value": safe_value(q),
+            "mode": "typed",
+            "client_ts": "r1",
+            "text": "bilmiyorum alerji. yok galiba",
+        }
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        deferred = set(r.json()["deferred"])
+        assert "urination_change" not in deferred and "previous_surgery" in deferred
+
+
+async def test_none_answered_supersedes_a_pending_diabetes_fact(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        inference.extract_facts = []
+        state = await say(client, sid, text="cok su iciyorum", done=True)
+        inference.extract_facts = [fact("diabetes", "unknown")]
+        q = state["question"]
+        body = {
+            "item_id": q["item_id"],
+            "value": safe_value(q),
+            "mode": "typed",
+            "client_ts": "r1",
+            "text": "x",
+        }
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        inference.extract_facts = []
+        state = r.json()
+        n = 0
+        while state["screen"] == "question":
+            n += 1
+            q = state["question"]
+            value = ["none"] if q["item_id"] == "chronic_conditions" else safe_value(q)
+            body = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"q{n}"}
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        assert state["screen"] == "confirm"
+        diabetes = [f for f in state["pending_confirmations"] if f["item_id"] == "diabetes"]
+        assert len(diabetes) == 1
+        assert diabetes[0]["value"] == "no" and diabetes[0]["origin"] == "implied"
+
+
+# ------------------------------------------------------------------ R2-M7
+
+
+@pytest.mark.parametrize(
+    ("text", "sex"), [("oğlumun 3 gündür ateşi var", "erkek"), ("kizim oksuruyo", "kadin")]
+)
+async def test_a_child_told_as_son_or_daughter_is_a_pending_sex_fact(
+    make_app, staff_headers, inference, text, sex
+):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "pediatri")
+        inference.extract_facts = []
+        state = await say(client, sid, text=text, done=True)
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        assert pending["sex"]["value"] == sex
+        assert "sex" in state["deferred"]
+
+
+async def test_no_sex_fact_outside_paediatrics_or_for_two_children(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        inference.extract_facts = []
+        state = await say(client, sid, text="oğlum zorla getirdi, belim ağrıyor", done=True)
+        assert "sex" not in {f["item_id"] for f in state["pending_confirmations"]}
+        sid = await start(client, staff_headers, booked_department="pediatri")
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "pediatri"})
+        state = await say(client, sid, text="oğlum ve kızım ikisi de hasta", done=True)
+        assert "sex" not in {f["item_id"] for f in state["pending_confirmations"]}

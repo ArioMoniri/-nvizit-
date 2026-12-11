@@ -12,7 +12,8 @@
   uncertainty cue, in the session language (``lanes.polarity``): an item the patient never
   mentioned is not proposed as "no" or "unknown".
 * Deterministic guards (``lanes.guards``) then drop a "no" whose quote does not name the item in
-  its negated clause, a second "no" from the same span, any "no" on a red flag, a "yes" that does
+  its negated clause (an "unknown" likewise in its uncertain clause), a second "no" (or "unknown")
+  from the same span, any "no" or "unknown" on a red flag, a "yes" that does
   not name the item, and facts about another person ("babam şeker hastası"); a Turkish free-text
   value is the normalised quote unless the model's value is the patient's own words.
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
@@ -37,11 +38,13 @@ from onvizit_inference.lanes.guards import (
     has_terms,
     is_negative,
     is_pediatric,
+    is_unknown,
     negated_term_score,
     other_person,
     term_score,
     tokens,
     turkish_free_text,
+    uncertain_term_score,
 )
 from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
 from onvizit_inference.llm import LlmError, parse_json_object
@@ -230,6 +233,11 @@ def _guard_reason(
             return "red_flag_no"
         if named and negated_term_score(item, quote, language) == 0:
             return "no_without_item_term"
+    elif is_unknown(item, value):
+        if item.red_flag:
+            return "red_flag_unknown"
+        if named and uncertain_term_score(item, quote, language) == 0:
+            return "unknown_without_item_term"
     elif item.kind == "yes_no" and value == "yes" and named and term_score(item, tokens(quote)) == 0:
         return "yes_without_item_term"
     if other_person(scrubbed.text, *found, pediatric):
@@ -238,9 +246,13 @@ def _guard_reason(
 
 
 def _one_no_per_span(
-    facts: list[dict[str, Any]], scores: dict[str, int], drop: Callable[[str], None]
+    facts: list[dict[str, Any]],
+    scores: dict[str, int],
+    drop: Callable[[str], None],
+    reason: str = "no_span_shared",
 ) -> list[dict[str, Any]]:
-    """Of several "no" facts on overlapping spans keep the best term match (the first on a tie)."""
+    """Of several "no" (or "unknown") facts on overlapping spans keep the best term match (the
+    first on a tie)."""
     negatives = [f for f in facts if f["fact_id"] in scores]
     losers: set[str] = set()
     for f in negatives:
@@ -257,7 +269,7 @@ def _one_no_per_span(
         ):
             losers.add(f["fact_id"])
     for _ in losers:
-        drop("no_span_shared")
+        drop(reason)
     return [f for f in facts if f["fact_id"] not in losers]
 
 
@@ -272,6 +284,7 @@ def validate_output(
     replaced: dict[str, int] = {}
     pediatric = is_pediatric(department)
     no_scores: dict[str, int] = {}
+    unknown_scores: dict[str, int] = {}
 
     def drop(reason: str) -> None:
         dropped[reason] = dropped.get(reason, 0) + 1
@@ -341,8 +354,11 @@ def validate_output(
             fact |= machine_translated(norm[1], raw.get("value_tr"), language)
         if is_negative(item, norm[0]) and has_terms(item, language):
             no_scores[fact["fact_id"]] = negated_term_score(item, quote, language)
+        elif is_unknown(item, norm[0]) and has_terms(item, language):
+            unknown_scores[fact["fact_id"]] = uncertain_term_score(item, quote, language)
         facts.append(fact)
     facts = _one_no_per_span(facts, no_scores, drop)
+    facts = _one_no_per_span(facts, unknown_scores, drop, "unknown_span_shared")
     review: list[dict[str, Any]] = []
     raw_review = parsed.get("yellow_review_candidates", [])
     if not isinstance(raw_review, list):

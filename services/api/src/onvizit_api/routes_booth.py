@@ -27,6 +27,7 @@ from onvizit_api.schemas import (
     AnswerBody,
     ApproveBody,
     ConfirmationsBody,
+    ConfirmationsState,
     ConsentBody,
     CorrectAnswerBody,
     Department,
@@ -222,7 +223,7 @@ async def post_narrative(session_id: uuid.UUID, body: NarrativeBody, request: Re
         )
 
 
-@router.post("/sessions/{session_id}/confirmations", response_model=SessionState)
+@router.post("/sessions/{session_id}/confirmations", response_model=ConfirmationsState)
 async def post_confirmations(
     session_id: uuid.UUID, body: ConfirmationsBody, request: Request
 ) -> dict[str, Any]:
