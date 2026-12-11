@@ -103,8 +103,8 @@ class Settings:
     elevenlabs_api_key: str = ""
     elevenlabs_base_url: str = "https://api.elevenlabs.io"
     elevenlabs_ws_url: str = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
-    tts_model_id: str = "eleven_multilingual_v2"
-    tts_voice_id: str = "Hvrobr8BhLPfiaSv2cHi"
+    tts_model_id: str = "eleven_v4"
+    tts_voice_id: str = "DpEiQMnL9WxMsymCsjPY"  # Emrullah, native Turkish (owner pick 2026-12-11)
     tts_output_format: str = "mp3_44100_128"
     tts_seed: int = 20260101
     # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
@@ -112,8 +112,8 @@ class Settings:
     # prosody/pitch/energy drift between separate requests; style 0 = no exaggeration; speed 1.0 (the
     # booth speeds playback up client-side). They are part of the clip fingerprint: changing any of
     # them makes the rendered clips stale (re-render with clipbuild).
-    tts_stability: float = 0.75
-    tts_similarity_boost: float = 0.8
+    tts_stability: float = 0.5
+    tts_similarity_boost: float = 0.75
     tts_style: float = 0.0
     tts_speaker_boost: bool = True
     tts_speed: float = 1.0
@@ -216,12 +216,12 @@ def load_settings() -> Settings:
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),
         elevenlabs_ws_url=_env("ELEVENLABS_STT_WS_URL", "wss://api.elevenlabs.io/v1/speech-to-text/realtime"),
-        tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_multilingual_v2"),
-        tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "Hvrobr8BhLPfiaSv2cHi"),
+        tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_v4"),
+        tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "DpEiQMnL9WxMsymCsjPY"),
         tts_output_format=_env("ONVIZIT_TTS_OUTPUT_FORMAT", "mp3_44100_128"),
         tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
-        tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.75, 0.0, 1.0),
-        tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.8, 0.0, 1.0),
+        tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.5, 0.0, 1.0),
+        tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.75, 0.0, 1.0),
         tts_style=_env_bounded("ONVIZIT_TTS_STYLE", 0.0, 0.0, 1.0),
         tts_speaker_boost=_env_bool("ONVIZIT_TTS_SPEAKER_BOOST", True),
         tts_speed=_env_bounded("ONVIZIT_TTS_SPEED", 1.0, TTS_SPEED_MIN, TTS_SPEED_MAX),

@@ -3,8 +3,10 @@
 Text is first normalised to its spoken form (``to_spoken_tr``: digits and units expanded, P12),
 then keyed by sha256 of the normalised text. A clip is synthesised at most once per key.
 Endpoint: ``POST {base}/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`` with
-``{"text", "model_id", "voice_settings", "seed"}`` and the ``xi-api-key`` header (``language_code`` is
-not sent: it is not supported by eleven_multilingual_v2).
+``{"text", "model_id", "voice_settings", "seed"}`` and the ``xi-api-key`` header. With eleven_v4 the
+request also carries ``language_code`` (the booth language), and ``voice_settings`` holds only stability
+and similarity_boost: v4 has no style, speed or speaker-boost controls. Older models get every setting
+and no ``language_code``.
 
 Every request carries the same explicit ``voice_settings`` (stability, similarity_boost, style,
 use_speaker_boost, speed) and seed, so separately synthesised lines share one calm delivery instead of
@@ -45,8 +47,8 @@ class TtsError(Exception):
 class VoiceSettings:
     """ElevenLabs ``voice_settings``, sent on every request. Defaults: calm and even."""
 
-    stability: float = 0.75
-    similarity_boost: float = 0.8
+    stability: float = 0.5
+    similarity_boost: float = 0.75
     style: float = 0.0
     use_speaker_boost: bool = True
     speed: float = 1.0
@@ -62,6 +64,16 @@ class VoiceSettings:
 
     def as_json(self) -> dict[str, Any]:
         return asdict(self)
+
+    def for_model(self, model_id: str) -> dict[str, Any]:
+        """The settings that ``model_id`` actually applies (sent, and fingerprinted)."""
+        if is_v4(model_id):
+            return {"stability": self.stability, "similarity_boost": self.similarity_boost}
+        return self.as_json()
+
+
+def is_v4(model_id: str) -> bool:
+    return model_id.startswith("eleven_v4")
 
 
 @dataclass(frozen=True)
@@ -86,9 +98,13 @@ class Voice:
                 "model_id": self.model_id,
                 "output_format": self.output_format,
                 "seed": self.seed,
-                "voice_settings": self.settings.as_json(),
+                "voice_settings": self.request_settings,
             }
         )[:16]
+
+    @property
+    def request_settings(self) -> dict[str, Any]:
+        return self.settings.for_model(self.model_id)
 
     @classmethod
     def from_settings(cls, s: Settings, *, voice_id: str = "", model_id: str = "") -> Voice:
@@ -114,14 +130,16 @@ class ElevenLabsTts:
         self._base = base_url.rstrip("/")
         self._key = api_key
 
-    async def synthesize(self, text: str, voice: Voice) -> bytes:
+    async def synthesize(self, text: str, voice: Voice, language: str = "tr") -> bytes:
         if not self._key:
             raise TtsError("no_api_key")
         body: dict[str, object] = {
             "text": text,
             "model_id": voice.model_id,
-            "voice_settings": voice.settings.as_json(),
+            "voice_settings": voice.request_settings,
         }
+        if is_v4(voice.model_id):
+            body["language_code"] = language
         if voice.seed is not None:
             body["seed"] = voice.seed
         try:
@@ -183,7 +201,7 @@ class ClipService:
                 self.metrics.clip_cache.labels(result="hit").inc()
                 return sha, True
             self.metrics.clip_cache.labels(result="miss" if stored is None else "stale").inc()
-            audio = await self.tts.synthesize(spoken, voice)
+            audio = await self.tts.synthesize(spoken, voice, language)
             self.metrics.tts_characters.inc(len(spoken))
             await self.store.put(sha, audio, fingerprint)
         self._locks.pop(sha, None)

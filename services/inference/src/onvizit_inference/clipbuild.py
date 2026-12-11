@@ -118,6 +118,7 @@ class PlanItem:
     sha: str
     spoken: str
     sources: list[str]
+    language: str = "tr"
 
 
 @dataclass
@@ -158,7 +159,7 @@ async def build_plan(
         if sha in wanted:
             wanted[sha].sources.extend(sources)
             continue
-        wanted[sha] = PlanItem(sha, normalised, list(sources))
+        wanted[sha] = PlanItem(sha, normalised, list(sources), lang)
     for sha, item in wanted.items():
         entry = manifest.get(sha)
         fresh = (
@@ -199,14 +200,14 @@ async def render(
 ) -> int:
     done = 0
     for item in plan.render:
-        audio = await tts.synthesize(item.spoken, voice)
+        audio = await tts.synthesize(item.spoken, voice, item.language)
         await store.put(item.sha, audio, voice.fingerprint)
         manifest[item.sha] = {
             # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
             "object_key": object_key("", item.sha),
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
-            "voice_settings": voice.settings.as_json(),
+            "voice_settings": voice.request_settings,
             "settings_sha": voice.fingerprint,
             "bytes": len(audio),
             "audio_sha256": sha256_bytes(audio),

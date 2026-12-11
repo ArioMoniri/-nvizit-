@@ -100,7 +100,7 @@ def test_parse_registry_shapes_and_public_view():
     public = lanes["ranker"].public()
     assert public["endpoint_host"] == "llm.example.org"
     assert "secret" not in str(public)
-    assert lanes["tts"].public()["voice_id"] == "Hvrobr8BhLPfiaSv2cHi"
+    assert lanes["tts"].public()["voice_id"] == "DpEiQMnL9WxMsymCsjPY"
     assert (
         LaneConfig("x", "lambda_managed", "managed:lambda", "m", 1).public()["endpoint_host"]
         == "managed:lambda"

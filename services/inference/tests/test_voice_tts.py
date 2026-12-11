@@ -13,7 +13,7 @@ from onvizit_inference.voice.tts import Voice, VoiceSettings
 
 from tests.conftest import AUTH, spoken_double
 
-TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/Hvrobr8BhLPfiaSv2cHi"
+TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
 MP3 = b"ID3\x04\x00fake-mpeg-frames"
 
 
@@ -30,15 +30,11 @@ def test_tts_normalises_synthesises_once_and_serves_clip(client, router):
     body = json.loads(req.content)
     assert body == {
         "text": "Ağrınız üç gündür mü sürüyor?",
-        "model_id": "eleven_multilingual_v2",
-        # pinned on every request: one calm, even delivery across separately synthesised lines
-        "voice_settings": {
-            "stability": 0.75,
-            "similarity_boost": 0.8,
-            "style": 0.0,
-            "use_speaker_boost": True,
-            "speed": 1.0,
-        },
+        "model_id": "eleven_v4",
+        # pinned on every request: one calm, even delivery across separately synthesised lines.
+        # eleven_v4 takes only stability and similarity (no style/speed/speaker boost).
+        "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+        "language_code": "tr",
         "seed": 20260101,
     }
     assert req.url.params["output_format"] == "mp3_44100_128"
@@ -65,7 +61,31 @@ def test_tts_uses_registry_voice(client, router):
     assert client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).status_code == 200
     body = json.loads(route.calls[0].request.content)
     assert body["model_id"] == "eleven_v4"
-    assert body["voice_settings"]["stability"] == 0.75 and body["seed"] == 20260101
+    assert body["voice_settings"] == {"stability": 0.5, "similarity_boost": 0.75}
+    assert body["language_code"] == "tr" and body["seed"] == 20260101
+
+
+def test_tts_v2_model_sends_every_setting_and_no_language_code(make_client, router):
+    client = make_client(tts_model_id="eleven_multilingual_v2")
+    route = router.post(TTS_URL).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    assert client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH).status_code == 200
+    body = json.loads(route.calls[0].request.content)
+    assert "language_code" not in body
+    assert body["voice_settings"] == {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "style": 0.0,
+        "use_speaker_boost": True,
+        "speed": 1.0,
+    }
+
+
+def test_v4_fingerprint_ignores_settings_v4_does_not_take():
+    v4 = Voice("v", "eleven_v4", seed=1)
+    assert replace(v4, settings=VoiceSettings(style=0.3, speed=1.1)).fingerprint == v4.fingerprint
+    assert replace(v4, settings=VoiceSettings(stability=0.9)).fingerprint != v4.fingerprint
 
 
 def test_tts_rerenders_a_clip_with_another_voice_fingerprint(make_client, router):
@@ -110,7 +130,7 @@ def test_voice_fingerprint_covers_every_audio_setting():
         replace(base, model_id="n"),
         replace(base, output_format="mp3_22050_32"),
         replace(base, seed=2),
-        replace(base, settings=VoiceSettings(stability=0.5)),
+        replace(base, settings=VoiceSettings(stability=0.6)),
         replace(base, settings=VoiceSettings(similarity_boost=0.7)),
         replace(base, settings=VoiceSettings(style=0.1)),
         replace(base, settings=VoiceSettings(use_speaker_boost=False)),
@@ -137,9 +157,9 @@ def test_voice_from_settings():
         Settings(tts_stability=0.6, tts_style=0.1, tts_speaker_boost=False, tts_speed=0.9, tts_seed=7),
         model_id="eleven_v4",
     )
-    assert voice.voice_id == "Hvrobr8BhLPfiaSv2cHi" and voice.model_id == "eleven_v4" and voice.seed == 7
+    assert voice.voice_id == "DpEiQMnL9WxMsymCsjPY" and voice.model_id == "eleven_v4" and voice.seed == 7
     assert voice.settings == VoiceSettings(
-        stability=0.6, similarity_boost=0.8, style=0.1, use_speaker_boost=False, speed=0.9
+        stability=0.6, similarity_boost=0.75, style=0.1, use_speaker_boost=False, speed=0.9
     )
 
 

@@ -18,7 +18,7 @@ from tests.conftest import FIXTURES, spoken_double
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import verify_manifest  # noqa: E402
 
-TTS = "https://api.elevenlabs.io/v1/text-to-speech/Hvrobr8BhLPfiaSv2cHi"
+TTS = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
 MP3 = b"ID3-test-audio"
 
 
@@ -72,9 +72,9 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         texts = clipbuild.collect_texts(FIXTURES / "packs", [clipbuild.UI_PHRASES])
         assert rendered == len({clip_key(spoken_double(t)) for t in texts})
         first = json.loads(route.calls[0].request.content)
-        assert first["model_id"] == "eleven_multilingual_v2"
+        assert first["model_id"] == "eleven_v4" and first["language_code"] == "tr"
         # the same pinned voice settings and seed as on-demand TTS
-        assert first["voice_settings"] == Voice.from_settings(settings).settings.as_json()
+        assert first["voice_settings"] == Voice.from_settings(settings).request_settings
         assert first["seed"] == settings.tts_seed
         # every spoken text has no numerals
         assert all(not any(c.isdigit() for c in json.loads(c.request.content)["text"]) for c in route.calls)
@@ -87,15 +87,9 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
     voice = Voice.from_settings(settings)
     assert manifest[sha] == {
         "object_key": f"{sha}.mp3",
-        "voice_id": "Hvrobr8BhLPfiaSv2cHi",
-        "model_id": "eleven_multilingual_v2",
-        "voice_settings": {
-            "stability": 0.75,
-            "similarity_boost": 0.8,
-            "style": 0.0,
-            "use_speaker_boost": True,
-            "speed": 1.0,
-        },
+        "voice_id": "DpEiQMnL9WxMsymCsjPY",
+        "model_id": "eleven_v4",
+        "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
         "settings_sha": voice.fingerprint,
         "bytes": len(MP3),
         "audio_sha256": sha256_bytes(MP3),
@@ -108,8 +102,8 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         tmp_path / "manifest.json",
         [],
         spoken_double,
-        voice_id="Hvrobr8BhLPfiaSv2cHi",
-        model_id="eleven_multilingual_v2",
+        voice_id="DpEiQMnL9WxMsymCsjPY",
+        model_id="eleven_v4",
         prefix="clips/",
         store=store,
         settings_sha=voice.fingerprint,
@@ -146,7 +140,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
     sha = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))
     entry = {
         "object_key": f"{sha}.mp3",
-        "voice_id": "Hvrobr8BhLPfiaSv2cHi",
+        "voice_id": "DpEiQMnL9WxMsymCsjPY",
         "model_id": "eleven_multilingual_v2",
         "bytes": 3,
         "audio_sha256": "b" * 64,
@@ -160,7 +154,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
             path,
             [],
             spoken_double,
-            voice_id="Hvrobr8BhLPfiaSv2cHi",
+            voice_id="DpEiQMnL9WxMsymCsjPY",
             model_id="eleven_multilingual_v2",
             prefix="clips/",
             allow_missing=True,  # other fixture texts have no clip at all
@@ -178,7 +172,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
         path,
         [],
         spoken_double,
-        voice_id="Hvrobr8BhLPfiaSv2cHi",
+        voice_id="DpEiQMnL9WxMsymCsjPY",
         model_id="eleven_multilingual_v2",
         prefix="clips/",
         settings_sha=expected,
@@ -298,7 +292,7 @@ async def test_verify_manifest_detects_problems(tmp_path):
     manifest = {
         sha: {
             "object_key": "wrong",
-            "voice_id": "Hvrobr8BhLPfiaSv2cHi",
+            "voice_id": "DpEiQMnL9WxMsymCsjPY",
             "model_id": "eleven_multilingual_v2",
             "bytes": 0,
             "audio_sha256": "nothex",
@@ -315,7 +309,7 @@ async def test_verify_manifest_detects_problems(tmp_path):
         path,
         [],
         spoken_double,
-        voice_id="Hvrobr8BhLPfiaSv2cHi",
+        voice_id="DpEiQMnL9WxMsymCsjPY",
         model_id="eleven_multilingual_v2",
         prefix="clips/",
         store=store,

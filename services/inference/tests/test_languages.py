@@ -18,7 +18,7 @@ from onvizit_inference.hashing import clip_key
 from tests.conftest import AUTH, FIXTURES, spoken_double
 from tests.test_voice_stt import PCM, Upstream
 
-TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/Hvrobr8BhLPfiaSv2cHi"
+TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
 MP3 = b"ID3\x04\x00fake-mpeg-frames"
 REPO = Path(__file__).resolve().parents[3]
 
@@ -151,4 +151,5 @@ def test_voice_changer_model_is_multilingual(monkeypatch):
     monkeypatch.delenv("ONVIZIT_VOICE_ANONYMISE_MODEL_ID", raising=False)
     assert "multilingual" in load_settings().voice_anonymise_model_id
     assert "multilingual" in Settings().voice_anonymise_model_id
-    assert "multilingual" in Settings().tts_model_id
+    # eleven_v4 is multilingual and takes a language_code per request
+    assert Settings().tts_model_id == "eleven_v4" or "multilingual" in Settings().tts_model_id

@@ -107,7 +107,7 @@ def test_load_tts_voice_settings_from_env(monkeypatch):
     for name in ("STABILITY", "SIMILARITY_BOOST", "STYLE", "SPEAKER_BOOST", "SPEED", "SEED"):
         monkeypatch.delenv(f"ONVIZIT_TTS_{name}", raising=False)
     s = load_settings()
-    assert (s.tts_stability, s.tts_similarity_boost, s.tts_style) == (0.75, 0.8, 0.0)
+    assert (s.tts_stability, s.tts_similarity_boost, s.tts_style) == (0.5, 0.75, 0.0)
     assert s.tts_speaker_boost is True and s.tts_speed == 1.0 and s.tts_seed == 20260101
     monkeypatch.setenv("ONVIZIT_TTS_STABILITY", "0.9")
     monkeypatch.setenv("ONVIZIT_TTS_SIMILARITY_BOOST", "0.7")
