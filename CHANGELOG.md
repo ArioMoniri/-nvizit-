@@ -143,6 +143,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Major (sim review r6, R6-M1):** a GPU cold start left the patient at a stalled story for 15 minutes
+  (`ai: warming`, then `unavailable`), and the story turns told meanwhile were never read by the model, so
+  the booth asked again everything the patient had already told. Now:
+  - `ONVIZIT_AI_MAX_WAIT_S` defaults to 90 (was 900), in `config.py` and `infra/compose/apps.yml` (no k8s
+    override exists).
+  - The deterministic fills (complaint, onset, cues, child's sex) read a story turn told during the wait at
+    once: its `facts_extracted` is logged right away with `skipped: "ai_warming"` and no model run, so the
+    rules-level facts never wait for the GPU. The wait still holds the narrative open; `narrative.queued`
+    counts the turns the model has not read yet.
+  - Once the GPU is ready (at the end of the wait, or later on any request while the session is still in
+    the story or the questions, before the end check), each story turn only the rules read (`ai_warming` or
+    `lane_unavailable`) is read by the model once: a new `facts_extracted` with `origin: "late"` (the turn's
+    `text_ref`, the lane's `run_id`, MEDLOG as any extraction), so replay never calls a model (P15). Its
+    facts are story facts, told and unconfirmed (P2); the API leaves out and the engine refuses
+    (`item_covered`, `item_presented`, `item_told`) any item already answered, skipped, asked or told,
+    pending, confirmed, edited or rejected, so nothing the patient said or decided is overwritten. A red
+    flag read late stays urgent (P6/P9). No end check after the end check: refused once `final_check`
+    (`final_check_started`). Old logs replay unchanged; a turn queued by an older build is still read when
+    the wait ends. Metric `onvizit_api_ai_late_reads_total{outcome}`.
+  - Checked and not a bug: the review's claim that a session reads `unavailable` after the wait even when
+    the GPU is ready. `ai` is `unavailable` only while the GPU still warms (or without AI consent); a ready
+    GPU reads `ready` (test added). The session-start warm-up already existed (`BoothService.warm_ai`).
 - **Sim review r6, R6-M3:** "dedim ya tansiyon hapı içiyorum" to "Her gün ya da düzenli kullandığınız bir ilaç
   var mı?" was an abstention (`said_before`) and cost a turn. For the regular-use item, a clause of the
   patient's own (no relative, neighbour or reported speech), with no negation and no "ara sıra/bazen", that

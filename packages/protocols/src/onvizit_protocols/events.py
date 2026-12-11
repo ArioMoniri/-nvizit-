@@ -103,12 +103,14 @@ class FactsExtracted(_Base):
     """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
     question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
     through a signed decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
-    that answer). Either way they stay pending until the patient confirms them."""
+    that answer), or read again from an earlier story turn the model could not read at the time
+    (``origin="late"``: the GPU was warming or down, sim review r6, R6-M1; ``text_ref`` is that
+    turn's). Either way they stay pending until the patient confirms them."""
 
     type: Literal["facts_extracted"]
     facts: list[Fact]
     yellow_review: list[Any] = Field(default_factory=list)
-    origin: Literal["narrative", "reply", "implied"] = "narrative"
+    origin: Literal["narrative", "reply", "implied", "late"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
 

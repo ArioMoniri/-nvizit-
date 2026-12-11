@@ -64,8 +64,10 @@ class Settings(BaseSettings):
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
-    # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then runs the deterministic fallback.
-    ai_max_wait_s: int = Field(default=900, ge=0, le=3600)
+    # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then goes on with the deterministic
+    # fallback; the story turns are read by the model once the GPU is ready. 90 s: a patient never
+    # stands at a stalled story for minutes (sim review r6, R6-M1: a 15-minute warm-up at 900 s).
+    ai_max_wait_s: int = Field(default=90, ge=0, le=3600)
     # Seconds a GPU status is reused (polling booths do not hammer inference) and between two warm
     # requests from this process; the ETA shown before the controller reports one.
     ai_status_cache_s: float = Field(default=5.0, ge=0.0, le=60.0)

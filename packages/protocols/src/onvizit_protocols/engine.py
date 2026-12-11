@@ -442,6 +442,9 @@ class SessionEngine:
                 if e.origin == "reply":
                     self._reply_facts(acc, pack, e)
                     return
+                if e.origin == "late":
+                    self._late_facts(acc, pack, e)
+                    return
                 if acc.narrative_closed is not None:
                     self._reject(acc, e, "narrative_closed")
                     return
@@ -826,6 +829,44 @@ class SessionEngine:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 voice = e.source == "voice"
                 acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice, origin="reply")
+
+    def _late_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
+        """Model facts read again from an earlier story turn that only the rules could read at the
+        time (the GPU was warming or down; sim review r6, R6-M1). Story facts like any other:
+        pending until the patient's check (P2), urgent ones asked directly (P6/P9). Never over an item
+        already answered, skipped, on screen or told (pending, confirmed, edited or rejected): the
+        rules' fact and the patient's decision stand. Accepted in the narrative and the questions,
+        never once the end check has begun; the narrative turn count is unchanged."""
+        if not acc.narrative_done:
+            self._reject(acc, e, "no_narrative")
+            return
+        if acc.final_check:
+            self._reject(acc, e, "final_check_started")
+            return
+        acc.review.extend(e.yellow_review)
+        ref = e.text_ref or acc.narrative_ref or "narrative"
+        voice = acc.narrative_voice if e.source is None else e.source == "voice"
+        told = {f.item_id for f in acc.facts.values()}
+        for f in e.facts:
+            item = pack.items.get(f.item_id)
+            if item is None or not self._value_ok(pack, f.item_id, f.value):
+                self._reject(acc, e, "fact_dropped")
+            elif item.derived_from is not None:
+                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+            elif f.item_id in acc.answers or f.item_id in acc.skipped:
+                self._reject(acc, e, "item_covered")
+            elif f.item_id == acc.open_presentation:
+                self._reject(acc, e, "item_presented")
+            elif f.item_id in told:
+                self._reject(acc, e, "item_told")
+            elif f.fact_id in acc.facts:
+                self._reject(acc, e, "duplicate_fact")
+            else:
+                spans = [{"start": s.start, "end": s.end} for s in f.spans]
+                fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                fact.related = self._story_related(acc, pack, e, f)
+                acc.facts[f.fact_id] = fact
+                told.add(f.item_id)
 
     def _deferred(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items with a pending fact (narrative or reply) waiting for the end check: not asked."""

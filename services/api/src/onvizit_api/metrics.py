@@ -60,6 +60,10 @@ AI_WAIT_SECONDS = Histogram(
     "Seconds a booth waited for the AI at the opening narrative",
     buckets=SESSION_BUCKETS,
 )
+# Sim review r6, R6-M1: story turns read again by the model once the GPU was ready. Outcomes only.
+AI_LATE_READS = Counter(
+    "onvizit_api_ai_late_reads", "Story turns read again by the model once the GPU was ready", ["outcome"]
+)
 DECISION_MODEL = Counter("onvizit_api_decision_model", "Decision-model question picks and stops", ["outcome"])
 AI_LANES_SKIPPED = Counter(
     "onvizit_api_ai_lanes_skipped", "AI lane calls skipped for missing consent", ["lane"]

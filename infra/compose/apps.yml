@@ -56,8 +56,9 @@ services:
       ONVIZIT_PHRASES_DIR: /app/content/phrases
       # Decision model: deterministic question order from the signed tables in /app/content/decision.
       ONVIZIT_DECISION_MODEL: ${ONVIZIT_DECISION_MODEL:-on}
-      # GPU readiness gate: the booth waits at the narrative at most this long while the GPU warms.
-      ONVIZIT_AI_MAX_WAIT_S: ${ONVIZIT_AI_MAX_WAIT_S:-900}
+      # GPU readiness gate: the booth waits at the narrative at most this long while the GPU warms
+      # (R6-M1: never minutes; the story is read by the model once the GPU is ready).
+      ONVIZIT_AI_MAX_WAIT_S: ${ONVIZIT_AI_MAX_WAIT_S:-90}
       # Patient languages (tr always); unreviewed AI-draft translations are refused in production.
       ONVIZIT_BOOTH_LANGUAGES: ${ONVIZIT_BOOTH_LANGUAGES:-tr}
       ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS: ${ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS:-false}

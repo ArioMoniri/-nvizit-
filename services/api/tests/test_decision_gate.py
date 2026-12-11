@@ -288,6 +288,184 @@ async def test_a_wait_turned_off_never_starts(gate_app, staff_headers, inference
         assert await events(app, sid, "ai_wait_started") == []
 
 
+# ---------------------------------------------------------------- cold start (sim review r6, R6-M1)
+
+
+def test_the_default_wait_is_short_and_compose_agrees():
+    """R6-M1: the patient never stands at a stalled story for minutes (live: 15 min at 900 s)."""
+    import re
+
+    from onvizit_api.config import Settings
+
+    default = Settings.model_fields["ai_max_wait_s"].default
+    assert 60 <= default <= 90
+    compose = (Path(__file__).resolve().parents[3] / "infra" / "compose" / "apps.yml").read_text()
+    [found] = re.findall(r"ONVIZIT_AI_MAX_WAIT_S: \$\{ONVIZIT_AI_MAX_WAIT_S:-(\d+)\}", compose)
+    assert int(found) == default
+
+
+async def test_rules_fill_a_turn_told_during_the_wait_at_once(gate_app, staff_headers, inference):
+    """R6-M1: the deterministic fills run on a story turn at once, even while the booth waits for
+    the GPU: the rules-level facts are in the log before the AI is back (or if it never is)."""
+    app = gate_app()
+    inference.gpu_state, inference.gpu_eta_s = "launching", 400
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        state = await say(client, sid, text=OWNER_STORY)
+        assert state["screen"] == "narrative" and state["ai"]["state"] == "warming"
+        assert "/internal/extract" not in inference.paths()
+        [(_, extracted)] = await events(app, sid, "facts_extracted")
+        assert extracted["skipped"] == "ai_warming" and extracted["run_id"] is None
+        told = {f["item_id"]: f for f in extracted["facts"]}
+        assert told["onset"]["value"] == "months" and told["onset"]["filled_by"] == "narrative_text"
+        assert {"chief_complaint", "chest_pain_present"} <= set(told)
+        # Told, never answered (P2): pending for the patient's check, and the model still owes a read.
+        assert "onset" in {c["item_id"] for c in state["narrative"]["covered"]}
+        assert state["narrative"]["queued"] == 1
+
+
+async def test_story_turns_the_model_missed_are_read_again_once_the_gpu_is_ready(
+    gate_app, staff_headers, inference
+):
+    """R6-M1 (the live session): the wait ran out while the GPU warmed, the story turns were read by
+    the rules only, and the booth re-asked everything. Once the GPU is ready, before the end check,
+    the turns are read again: new facts are told and unconfirmed, nothing answered is overwritten,
+    and the re-read is in the log (P15)."""
+    from onvizit_api import eventstore
+    from onvizit_api.booth_service import BoothService
+
+    app = gate_app(ai_max_wait_s=1)
+    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.extract_status = 503  # the extraction lane is down while the GPU warms
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        await say(client, sid, text=OWNER_STORY)
+        await asyncio.sleep(1.1)
+        state = await state_of(client, sid)
+        [(_, ended)] = await events(app, sid, "ai_wait_ended")
+        assert ended["reason"] == "max_wait" and state["screen"] == "narrative"
+        state = await say(client, sid, text="Bir de son zamanlarda çok yoruluyorum.", done=True)
+        assert state["screen"] == "question"
+        skipped = [p["skipped"] for _, p in await events(app, sid, "facts_extracted")]
+        assert skipped == ["ai_warming", "lane_unavailable"]
+        assert state["question"]["item_id"] == "chest_pain_present"
+        before = len(inference.paths())
+
+        # The GPU comes up while the patient answers.
+        inference.gpu_state, inference.extract_status = "ready", 200
+        inference.extract_facts = [
+            fact("palpitations", "yes"),
+            fact("leg_swelling", "yes"),
+            fact("chest_pain_present", "no"),  # answered by the patient: never overwritten
+            fact("onset", "days"),  # told (the rules' fact): never replaced
+        ]
+        state = await answer(client, sid, "chest_pain_present", "yes", "a1")
+        assert state["ai"] == {"state": "ready", "eta_s": 0}
+        assert inference.paths()[before:].count("/internal/extract") == 2  # both turns, once each
+        late = [p for _, p in await events(app, sid, "facts_extracted") if p.get("origin") == "late"]
+        assert [p["text_ref"] for p in late] == [
+            p["text_ref"] for _, p in await events(app, sid, "narrative_submitted")
+        ]
+        assert all(p["run_id"] for p in late)
+        assert {f["item_id"] for f in late[0]["facts"]} == {"palpitations", "leg_swelling"}
+        assert late[1]["facts"] == []  # the second read found nothing new
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        assert pending["palpitations"]["origin"] == "narrative"
+        assert pending["onset"]["value"] == "months"
+        assert {"palpitations", "leg_swelling"} <= set(state["deferred"])
+        assert state["question"]["item_id"] not in {"palpitations", "leg_swelling"}
+        async with app.state.services.sessionmaker() as db:
+            stored = await eventstore.load(db, uuid.UUID(sid))
+        booth = BoothService(app.state.services)
+        # P2: told, not confirmed: nothing reaches the answers.
+        answers = booth.replay(stored).answers
+        assert answers["chest_pain_present"]["value"] == "yes"
+        assert "palpitations" not in answers and "leg_swelling" not in answers
+        # P15: the stored log replays to the same state.
+        assert booth.replay(stored) == booth.replay(list(reversed(stored)))
+        assert {f["item_id"] for f in booth.replay(stored).pending_confirmations} >= {
+            "palpitations",
+            "leg_swelling",
+        }
+
+        # Read once: later requests do not call the model again for these turns.
+        q = state["question"]["item_id"]
+        calls = inference.paths().count("/internal/extract")
+        await state_of(client, sid)
+        await answer(client, sid, q, _any_value(state["question"]), "a2")
+        assert inference.paths().count("/internal/extract") == calls
+
+
+async def test_a_failing_late_read_is_retried_after_a_pause(gate_app, staff_headers, inference):
+    from onvizit_api import booth_service
+
+    app = gate_app(ai_max_wait_s=1)
+    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.extract_status = 503
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        await say(client, sid, text=OWNER_STORY, done=True)
+        await asyncio.sleep(1.1)
+        state = await state_of(client, sid)
+        assert state["screen"] == "question"
+        inference.gpu_state = "ready"  # ready, but the lane still fails
+        state = await answer(client, sid, state["question"]["item_id"], _any_value(state["question"]), "f1")
+        assert inference.paths().count("/internal/extract") == 1
+        state = await answer(client, sid, state["question"]["item_id"], _any_value(state["question"]), "f2")
+        assert inference.paths().count("/internal/extract") == 1  # paused: no request waits on it
+        assert all(p.get("origin") != "late" for _, p in await events(app, sid, "facts_extracted"))
+        booth_service._LATE_FAILED.clear()  # the pause is over
+        inference.extract_status = 200
+        inference.extract_facts = [fact("palpitations", "yes")]
+        await answer(client, sid, state["question"]["item_id"], _any_value(state["question"]), "f3")
+        late = [p for _, p in await events(app, sid, "facts_extracted") if p.get("origin") == "late"]
+        assert len(late) == 1 and [f["item_id"] for f in late[0]["facts"]] == ["palpitations"]
+
+
+async def test_no_read_again_without_ai_consent_or_after_the_end_check(gate_app, staff_headers, inference):
+    from onvizit_api.consent import HEALTH_DATA
+
+    app = gate_app()
+    inference.gpu_state, inference.gpu_cap_reached = "cold", True
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers, scopes=[HEALTH_DATA])
+        await say(client, sid, text=OWNER_STORY, done=True)
+        inference.gpu_state, inference.gpu_cap_reached = "ready", False
+        inference.extract_facts = [fact("palpitations", "yes")]
+        state = await state_of(client, sid)
+        await answer(client, sid, state["question"]["item_id"], _any_value(state["question"]), "n1")
+        assert "/internal/extract" not in inference.paths()
+        assert all(p.get("origin") != "late" for _, p in await events(app, sid, "facts_extracted"))
+
+
+async def test_the_ai_reads_ready_after_the_wait_ended(gate_app, staff_headers, inference):
+    """The review's second claim, checked: once the wait ended, the session shows ``unavailable``
+    only while the GPU is still warming; a ready GPU reads ``ready``."""
+    app = gate_app(ai_max_wait_s=1)
+    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        await say(client, sid, text="Göğsüm ağrıyor.", done=True)
+        await asyncio.sleep(1.1)
+        assert (await state_of(client, sid))["ai"]["state"] == "unavailable"
+        inference.gpu_state = "ready"
+        assert (await state_of(client, sid))["ai"] == {"state": "ready", "eta_s": 0}
+
+
+def _any_value(question: dict[str, Any]) -> Any:
+    kind = question.get("kind")
+    options = [o["code"] for o in question.get("options") or []]
+    if kind == "yes_no":
+        return "no"
+    if kind == "single_choice" and options:
+        return options[0]
+    if kind == "multi_choice" and options:
+        return [options[0]]
+    if kind in ("number", "scale"):
+        return question.get("min") or 1
+    return "yok"
+
+
 # ---------------------------------------------------------------- decision model
 
 
