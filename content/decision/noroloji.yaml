@@ -46,9 +46,9 @@ hypotheses:
     aliases: ["demans", "dementia", "alzheimer", "bilissel", "cognitive"]
     cues: ["unut", "hafiza", "aklimda tut"]
 alerts:
-  - cues: ["felc", "inme", "bir tarafim tutmuyor", "kolum tutmuyor", "bacagim tutmuyor", "yuzum kaydi", "agzim kaydi"]
+  - cues: ["felc", "inme", "bir tarafim tutmuyor", "kolum tutmuyor", "bacagim tutmuyor", "yuzum kaydi", "agzim kaydi", "elim tutmad", "tutamad", "bardagi dusurdum"]
     items: [sudden_one_side_weakness]
-  - cues: ["konusamiyor", "konusmam bozul", "dilim dolas", "kelimeleri bulam"]
+  - cues: ["konusamiyor", "konusmam bozul", "dilim dolas", "kelimeleri bulam", "peltek", "dilim agirlas", "konusmam bozuldu"]
     items: [sudden_speech_difficulty]
   - cues: ["hayatimin en", "en siddetli bas", "aniden bas", "patlar gibi", "beynimden vurul"]
     items: [headache_present]

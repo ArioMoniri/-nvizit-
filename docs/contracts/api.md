@@ -104,11 +104,16 @@ new reply facts are taken.
 ```json
 { "open": true, "turns": 2, "max_turns": 4, "time_left_s": 95,
   "closed_reason": "patient_done|max_turns|time_cap|red_flag|null", "queued": 0,
-  "covered": [ { "item_id": "chief_complaint", "label_tr": "Ana şikâyet", "status": "pending|confirmed" } ] }
+  "covered": [ { "item_id": "chief_complaint", "label_tr": "Ana şikâyet", "status": "pending|will_ask|confirmed" } ] }
 ```
 `covered` lists the items the patient's own words (narrative turns and replies) cover so far, by their signed
-label in the session language; never model text. `max_turns` is 1 and `time_left_s` null when no signed
-narrative policy is in force. `queued` counts the turns kept while the booth waits for the AI (not extracted
+label in the session language; never model text; one entry per item. `status`: `pending` waits for the end
+check; `will_ask` is an urgent item (red flag, an item a RED rule reads, an item whose trigger opens red-flag
+questions) the story mentioned, which is still asked directly and first (P6/P9), so it is not waiting for the
+end check; `confirmed` was decided by the patient (an API-only status string; the booth may show any status
+the same way). `max_turns` and `time_left_s` are the signed policy limits in force, also before the first turn
+(then the full `time_cap_s`); `max_turns` is 1 and `time_left_s` null when no signed narrative policy is in
+force. `queued` counts the turns kept while the booth waits for the AI (not extracted
 yet); `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
@@ -202,10 +207,21 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
   "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative",
-  "confidence": "needs_check" }
+  "confidence": "needs_check", "conflict": false }
 ```
 Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
 only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
+
+**One fact per item.** When several story turns tell the same item, the engine folds the later facts into the
+first pending one (`fact_id` of the first; the later facts are `merged` and never listed), deterministically
+from the log (P15): free text fragments are joined in the order told (`", "`; ≤ 2000 characters), so three
+complaint fragments are one complaint; for yes/no a "yes" told in any turn wins, so a later "şimdi ağrı yok"
+never undoes an earlier "ağrı var"; a multi choice is the union in the order told (`none`/`hicbiri` dropped
+once a real option is named); a single choice or number keeps the first value told; a definite value always
+replaces `unknown`. `conflict: true` marks a fact whose turns disagreed (yes and no, two different choices)
+so the booth can ask the patient to check it with care; the patient can still edit it. Evidence of the
+confirmed value cites every folded turn's span. A joined complaint may embed `txt_` references; the API
+resolves them in `value_tr`, the summary and the read-back.
 
 The complaint (`chief_complaint`, the free-text item of `common.yaml` and `common_cocuk.yaml`) is never asked
 after a narrative turn with text. When extraction gives no fact for it (no facts, inference down, no AI
@@ -239,6 +255,12 @@ decision table's `alerts`, deterministic, e.g. "kolum tutmuyor", "soğuk soğuk 
 the narrative at once (`narrative_finished { "reason": "red_flag" }`) and the red-flag questions follow
 immediately, whatever `ONVIZIT_DECISION_MODEL` says.
 
+**Red flags in any story turn.** The same holds without a wait: after every extracted narrative turn the API
+checks the turn's words against the department's `alerts` and checks the turn's facts for a `"yes"` on a
+red-flag item; either ends the narrative (`narrative_finished { "reason": "red_flag" }`, held by the engine
+until every queued turn is extracted), so the red-flag questions come next. A red-flag "yes" from the story
+stays a pending fact (P2); the item is asked directly (`covered` status `will_ask`).
+
 ### `POST /sessions/{id}/ai-wait/skip` → `SessionState`
 Staff override (staff JWT as for `POST /booth/sessions`; no booth cookie needed): end the session's AI wait
 now and continue with the deterministic fallback (`ai_wait_ended { "reason": "staff_override" }`, audit
@@ -246,10 +268,20 @@ action `session.ai_wait_skipped`). No open wait → the state unchanged. `404` u
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
-Batch confirm is allowed (one tap "Hepsi doğru"). For `edit`, `value` is either `{ "value": <typed> }` (the
+Batch confirm is allowed (one tap "Hepsi doğru"); the booth sends a decision for every listed fact. A batch
+over every listed fact always goes through: a decision on a fact that an earlier decision of the same batch
+(or an answer) already settled is recorded and changes nothing. A `fact_id` that is not listed is
+`409 unknown_fact`, before anything is written. For `edit`, `value` is either `{ "value": <typed> }` (the
 item's kind: `"yes"|"no"|"unknown"` for yes_no, option code(s) for choices, a number for numeric, text for
-free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes/no words, option code or
-`text_tr`, numbers); text it cannot map is `422 invalid_answer`.
+free_text) or `{ "text": "2 ay önce" }`: the patient's own words, read like an answer by the same
+deterministic reader (exact yes/no words, option code or `text_tr` first; then `understand`, e.g. "2 ay
+önce" → `months`, "gogus ve sol kol" → `["gogus", "sol_kol"]`, "Hayır, düzenli ilaç yok" → `"no"`; then the
+keyword reading; one reading only, never a model). Free text is stored in standard written form (as an
+answer). An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the
+answer rule (`fact_decided.related`). Every edit is read before anything is written: an edit that still
+cannot be mapped fails the call with `422 edit_not_understood` and the error names the fact
+(`error.fact_id`, `error.item_id`); nothing of the batch is recorded and the patient can correct that fact
+and send again.
 
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`

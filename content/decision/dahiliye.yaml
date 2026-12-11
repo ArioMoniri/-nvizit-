@@ -46,7 +46,7 @@ hypotheses:
     aliases: ["malignite", "malignancy", "kanser", "cancer", "lenfoma"]
     cues: ["kilo kayb", "zayifla", "istahsiz", "gece terle"]
 alerts:
-  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran"]
+  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran", "kapkara", "komur gibi", "kara diski", "simsiyah", "siyah kaka"]
     items: [blood_vomit_stool]
   - cues: ["birden karn", "aniden karn", "dayanilmaz karin", "karnim tahta"]
     items: [abdominal_pain]

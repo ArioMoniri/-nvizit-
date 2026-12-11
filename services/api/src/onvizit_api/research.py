@@ -24,7 +24,7 @@ from onvizit_api.engine_adapter import department_code, get, to_plain, triage_of
 from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_RECORDS
 from onvizit_api.models import IntakeRecording, ResearchRecord
 from onvizit_api.storage import ObjectStorage
-from onvizit_api.vault import parse_text_ref
+from onvizit_api.vault import has_text_ref, parse_text_ref
 
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService, Loaded
@@ -48,7 +48,7 @@ def coded_answers(state: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for item_id, entry in (to_plain(get(state, "answers")) or {}).items():
         value = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
-        if isinstance(value, str) and parse_text_ref(value) is not None:
+        if has_text_ref(value):
             continue
         if value in (None, "not_understood"):
             continue
@@ -60,7 +60,7 @@ def free_text_refs(state: Any) -> dict[str, str]:
     out: dict[str, str] = {}
     for item_id, entry in (to_plain(get(state, "answers")) or {}).items():
         value = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
-        if isinstance(value, str) and parse_text_ref(value) is not None:
+        if has_text_ref(value):
             out[str(item_id)] = value
     return out
 

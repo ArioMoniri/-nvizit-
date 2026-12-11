@@ -88,7 +88,9 @@ class Progress(BaseModel):
 class CoveredItem(BaseModel):
     item_id: str
     label_tr: str
-    status: Literal["pending", "confirmed"]
+    # pending: waits for the end check; will_ask: an urgent item (red flag) told in the story, still
+    # asked directly and first; confirmed: decided by the patient.
+    status: Literal["pending", "will_ask", "confirmed"]
 
 
 class NarrativeState(BaseModel):

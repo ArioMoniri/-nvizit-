@@ -102,23 +102,28 @@ class FactsExtracted(_Base):
     source: StrictStr | None = None
 
 
+class RelatedValue(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    item_id: StrictStr
+    value: Any
+
+
 class FactDecided(_Base):
+    """The patient's decision on one story fact in the end check. ``related`` (edits only): values
+    of the item's derived items that the edit's own words state, as for an answer. Older logs have
+    none."""
+
     type: Literal["fact_decided"]
     fact_id: StrictStr
     decision: Literal["confirm", "reject", "edit"]
     value: Any = None
+    related: list[RelatedValue] = Field(default_factory=list)
 
 
 class QuestionPresented(_Base):
     type: Literal["question_presented"]
     item_id: StrictStr
     chosen_by: StrictStr = "static"
-
-
-class RelatedValue(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-    item_id: StrictStr
-    value: Any
 
 
 class AnswerRecorded(_Base):

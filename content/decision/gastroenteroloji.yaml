@@ -43,7 +43,7 @@ hypotheses:
     aliases: ["kolorektal", "colorectal", "kolon kanseri", "colon cancer", "polip"]
     cues: ["kilo kayb", "diski incel"]
 alerts:
-  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran"]
+  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran", "kapkara", "komur gibi", "kara diski", "simsiyah", "siyah kaka"]
     items: [blood_vomit_stool]
   - cues: ["birden karn", "aniden karn", "dayanilmaz karin", "karnim tahta"]
     items: [abd_sudden_severe]

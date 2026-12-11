@@ -47,6 +47,11 @@ Screen = Literal[
 _MODES = {"voice", "typed"}
 _SPECIAL = {"unknown", "not_understood"}
 _FREE_TEXT_MAX = 2000
+#: Multi-choice codes that mean "none of these": dropped when a story fact names a real option.
+_NONE_CODES = frozenset({"none", "hicbiri"})
+#: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
+#: the item was decided through another fact or answer, or the fact was folded into an earlier one.
+_SETTLED = frozenset({"superseded", "merged"})
 #: Without signed narrative limits in the log the narrative is one turn (the behaviour before
 #: multi-turn narratives; old logs replay unchanged).
 _LEGACY_NARRATIVE_TURNS = 1
@@ -108,6 +113,10 @@ class _Fact:
     voice: bool
     status: str = "pending"
     origin: str = "narrative"
+    #: Later story facts for the same item folded into this one (their spans stay evidence).
+    parts: list[_Fact] = field(default_factory=list)
+    #: The folded facts disagreed with each other (shown to the patient as one fact to check).
+    conflict: bool = False
 
 
 @dataclass
@@ -288,8 +297,50 @@ class SessionEngine:
         acc.not_understood.pop(item_id, None)
 
     def _span_evidence(self, fact: _Fact) -> list[dict[str, str]]:
-        kind = "audio_segment" if fact.voice else "narrative_span"
-        return [{"kind": kind, "ref": f"{fact.text_ref}#{s['start']}-{s['end']}"} for s in fact.spans]
+        out: list[dict[str, str]] = []
+        for part in [fact, *fact.parts]:
+            kind = "audio_segment" if part.voice else "narrative_span"
+            out += [{"kind": kind, "ref": f"{part.text_ref}#{s['start']}-{s['end']}"} for s in part.spans]
+        return out
+
+    @staticmethod
+    def _fold_fact(pack: CompiledPack, head: _Fact, new: _Fact) -> None:
+        """Fold a later story fact into the pending ``head`` fact of the same item, so the patient
+        checks one fact per item (sim review C1/M1). Deterministic, from the log only (P15):
+
+        - free text: the fragments are joined in the order told (", "), up to the free-text limit;
+        - yes/no: a "yes" told in any turn wins ("şimdi ağrı yok" never undoes an earlier yes);
+        - multi choice: the union in the order told ("none" dropped once a real option is named);
+        - single choice, number, scale: the first value told stays;
+        - a definite value always replaces "unknown".
+
+        Values that disagree mark the fact as a conflict. Nothing reaches triage until the patient
+        confirms (P2)."""
+        item = pack.items[head.item_id]
+        old, value = head.value, new.value
+        merged: Any = old
+        if old == "unknown":
+            merged = value
+        elif value == "unknown" or value == old:
+            merged = old
+        elif item.kind == "free_text":
+            if isinstance(old, str) and isinstance(value, str) and value.strip() not in old:
+                sep = " " if old.rstrip()[-1:] in {".", ",", ";", "!", "?"} else ", "
+                joined = f"{old.rstrip()}{sep}{value.strip()}"
+                merged = joined if len(joined) <= _FREE_TEXT_MAX else old
+        elif item.kind == "yes_no":
+            merged = "yes" if "yes" in (old, value) else old
+            head.conflict = True
+        elif item.kind == "multi_choice" and isinstance(old, list) and isinstance(value, list):
+            union = list(dict.fromkeys([*old, *value]))
+            real = [c for c in union if c not in _NONE_CODES]
+            merged = real or union
+            head.conflict = head.conflict or (bool(real) and len(real) < len(union))
+        else:
+            head.conflict = True
+        head.value = merged
+        head.parts.append(new)
+        new.status = "merged"
 
     def _apply(self, acc: _Acc, e: Any) -> None:  # noqa: C901 - one branch per event type
         pack = self.registry.pack(acc.department) if acc.department else None
@@ -361,13 +412,30 @@ class SessionEngine:
                         self._reject(acc, e, "derived_item")  # filled only from an answer's words
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                        acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        head = next(
+                            (
+                                h
+                                for h in acc.facts.values()
+                                if h.item_id == f.item_id
+                                and h.status == "pending"
+                                and h.origin == "narrative"
+                            ),
+                            None,
+                        )
+                        acc.facts[f.fact_id] = fact
+                        if head is not None:
+                            self._fold_fact(pack, head, fact)
                     else:
                         self._reject(acc, e, "fact_dropped")
                 self._maybe_close_narrative(acc, e.at, "patient_done")
             case ev.FactDecided():
                 assert pack is not None
                 fact = acc.facts.get(e.fact_id)
+                if fact is not None and fact.status in _SETTLED:
+                    # Decided through another fact or answer (e.g. earlier in the same batch, which
+                    # the patient UI sends for every fact it listed): recorded, changes nothing.
+                    return
                 if fact is None or fact.status != "pending":
                     self._reject(acc, e, "unknown_fact")
                     return
@@ -382,8 +450,14 @@ class SessionEngine:
                     fact.status = "edited"
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
                     self._record(acc, fact.item_id, e.value, evidence, "narrative_edit")
+                    if e.value != "unknown":
+                        # The edit's own words, read like an answer's ("2 ay önce" → unit, amount).
+                        self._related_values(acc, pack, fact.item_id, e, evidence, "narrative_edit")
+                        return
                 else:
                     self._reject(acc, e, "invalid_value")
+                if e.related:
+                    self._reject(acc, e, "related_dropped")
             case ev.QuestionPresented():
                 assert pack is not None
                 if e.item_id in pack.items:
@@ -456,7 +530,7 @@ class SessionEngine:
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
             self._record(acc, e.item_id, e.value, evidence, "answer")
             if e.value != "unknown":
-                self._related_values(acc, pack, e, evidence)
+                self._related_values(acc, pack, e.item_id, e, evidence, "answer")
                 return
         else:
             self._reject(acc, e, "invalid_value")
@@ -464,19 +538,29 @@ class SessionEngine:
             self._reject(acc, e, "related_dropped")
 
     def _related_values(
-        self, acc: _Acc, pack: CompiledPack, e: ev.AnswerRecorded, evidence: list[dict[str, str]]
+        self,
+        acc: _Acc,
+        pack: CompiledPack,
+        source_item: str,
+        e: ev.AnswerRecorded | ev.FactDecided,
+        evidence: list[dict[str, str]],
+        source: str,
     ) -> None:
-        """Values of the answered item's derived items, stated by the same answer's own words: recorded
-        with that answer's evidence. Anything else is dropped."""
+        """Values of the answered (or edited) item's derived items, stated by the same words:
+        recorded with that answer's evidence. Anything else is dropped."""
         dropped = False
         for r in e.related:
             item = pack.items.get(r.item_id)
-            if item is None or item.derived_from != e.item_id or not self._value_ok(pack, r.item_id, r.value):
+            if (
+                item is None
+                or item.derived_from != source_item
+                or not self._value_ok(pack, r.item_id, r.value)
+            ):
                 dropped = True
             elif r.value in _SPECIAL:
                 dropped = True
             else:
-                self._record(acc, r.item_id, r.value, list(evidence), "answer")
+                self._record(acc, r.item_id, r.value, list(evidence), source)
         if dropped:
             self._reject(acc, e, "related_dropped")
 
@@ -750,6 +834,8 @@ class SessionEngine:
                         "source_text_ref": "narrative",
                         "origin": f.origin,
                         "confidence": "needs_check",
+                        # Story facts folded into this one disagreed ("ağrı var" … "şimdi ağrı yok").
+                        "conflict": f.conflict,
                     }
                 )
             elapsed = _active_s(acc, acc.first_at, acc.last_at)
@@ -825,16 +911,22 @@ class SessionEngine:
         covered: list[dict[str, str]] = []
         if pack is not None:
             loc = self._localized(pack.department_code, acc.language)
+            urgent = self.urgent_items(pack)
             seen: set[str] = set()
             for f in self._described(acc):
-                if f.status == "superseded" or f.item_id in seen:
+                if f.status in _SETTLED or f.item_id in seen:
                     continue
                 seen.add(f.item_id)
+                status = "confirmed"
+                if f.status == "pending":
+                    # m4: an urgent item (red flag, RED input) told in the story is still asked
+                    # directly and first (P6/P9), so it is not waiting for the end check.
+                    status = "will_ask" if f.item_id in urgent else "pending"
                 covered.append(
                     {
                         "item_id": f.item_id,
                         "label_tr": loc.labels[f.item_id],
-                        "status": "pending" if f.status == "pending" else "confirmed",
+                        "status": status,
                         "origin": f.origin,
                     }
                 )
