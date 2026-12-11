@@ -2,7 +2,7 @@
 # patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
 # staff/ops review of the question order. See content/decision/README.md.
 # Changelog: 0.1.1 (2026-12-11, sim review r3: M4, M5, m1, m2) added the `dedupe` rules at the end.
-# The `dedupe` rules were signed off on 2026-12-11 (content/packs/SIGNOFF.md revision 7, rows E1-E8 of
+# The `dedupe` rules were signed off on 2026-12-11 (content/packs/SIGNOFF.md revision 7, rows E1-E7 of
 # docs/review/clinical-signoff-r3-2026-12-11.md). The rest of this table still awaits clinical review.
 department: beyin_cerrahisi
 version: "0.1.1"
