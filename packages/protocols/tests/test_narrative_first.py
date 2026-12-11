@@ -5,15 +5,18 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
 from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
+    CUE_ITEMS,
     FREE_TEXT_MAX,
     ONSET_ITEM,
     complaint_from_narrative,
+    cue_facts_from_narrative,
     onset_facts_from_narrative,
     onset_from_narrative,
 )
@@ -547,3 +550,88 @@ def test_onset_detail_items_are_the_common_unit_and_amount(registry: PackRegistr
         if "onset_unit" in items:
             assert {o.code for o in items["onset_unit"].options} >= {"gun", "hafta", "ay", "yil"}
             assert items["onset_amount"].kind == "number" and items["onset_amount"].max >= 100
+
+
+# ---------------------------------------------------------------- sim review r2: cue fill and complaint
+
+_REPO = PackRegistry.load(REPO_PACKS)
+
+
+def _specs(dept: str) -> list[dict[str, Any]]:
+    pack = _REPO.pack(dept)
+    return [
+        {
+            "item_id": i,
+            "kind": it.kind,
+            "red_flag": it.red_flag,
+            "derived_from": it.derived_from,
+            "options": [{"code": o.code} for o in it.options],
+        }
+        for i, it in pack.items.items()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("dept", "text", "expected"),
+    [
+        ("kardiyoloji", "merdiven cikarken bogrum sikisiyi. birkac aydur", ("chest_pain_present", "yes")),
+        ("kardiyoloji", "40 yildur sigara icerum", ("smoking", "current")),
+        ("kardiyoloji", "sigarayi 5 yil once biraktim", ("smoking", "former")),
+        ("dahiliye", "cok tuvalete gitmek, gece kalkmak", ("urination_change", "yes")),
+        ("ortopedi", "belim agriyo. sag ayak uyusuyo", ("leg_weakness", "yes")),
+        ("ortopedi", "belim agriyo", ("pain_sites", ["bel"])),
+        ("noroloji", "sag ayak uyusuyo", ("numbness_tingling", "yes")),
+    ],
+)
+def test_cue_fill_names_gating_items_from_the_story(dept: str, text: str, expected: tuple[str, Any]) -> None:
+    got = {item: value for item, value, _, _ in cue_facts_from_narrative(text, _specs(dept))}
+    assert got[expected[0]] == expected[1]
+
+
+@pytest.mark.parametrize(
+    ("dept", "text"),
+    [
+        ("kardiyoloji", "gogsumde agri yok"),
+        ("kardiyoloji", "sigara icmiyorum"),
+        ("kardiyoloji", "babam sigara iciyor"),
+        ("kardiyoloji", "esim de cok sigara iciyo"),
+        ("dahiliye", "cisi de normal"),
+        ("dahiliye", "tuvalete gittim"),
+        ("ortopedi", "bacagimda uyusma olmadi"),
+        ("pediatri", "3 gundur atesi var"),
+    ],
+)
+def test_cue_fill_never_fills_a_denied_or_someone_elses_item(dept: str, text: str) -> None:
+    assert cue_facts_from_narrative(text, _specs(dept)) == []
+
+
+def test_cue_fill_never_fills_red_flags_derived_items_or_items_outside_the_pack() -> None:
+    specs = _specs("kardiyoloji")
+    red = [{**s, "red_flag": True} if s["item_id"] == "chest_pain_present" else s for s in specs]
+    assert cue_facts_from_narrative("bogrum sikisiyi", red) == []
+    # urination_change is not a kardiyoloji item
+    assert cue_facts_from_narrative("cok tuvalete gitmek", specs) == []
+    assert set(CUE_ITEMS) >= {"chest_pain_present", "smoking", "leg_weakness", "urination_change"}
+    text = "merdiven cikarken bogrum sikisiyi"
+    ((item, value, start, end),) = cue_facts_from_narrative(text, specs)
+    assert text[start:end] == text  # the clause is the evidence
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("merhaba. ben Suriye. Turkce az biliyor. ben 2 ay çok su içmek yani", "ben 2 ay çok su içmek yani"),
+        ("torunum getirdi, karnim agriyo sagolsun.", "karnim agriyo"),
+        ("Merhaba doktor bey, basim catliyo.", "basim catliyo."),
+        ("merhaba basim catliyo", "basim catliyo"),
+        ("doktor ilac verdi ama gecmedi", "doktor ilac verdi ama gecmedi"),
+    ],
+)
+def test_complaint_leaves_out_greetings_and_identity(text: str, expected: str) -> None:
+    words, start, end = complaint_from_narrative(text) or ("", 0, 0)
+    assert words == expected and text[start:end] == expected
+
+
+@pytest.mark.parametrize("text", ["merhaba", "evet", "bu kadar", "sağolsun", "ben Ayşe"])
+def test_a_turn_with_no_story_gives_no_complaint(text: str) -> None:
+    assert complaint_from_narrative(text) is None

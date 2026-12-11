@@ -479,6 +479,11 @@ def test_the_intent_phrase_itself_is_not_an_answer(text):
 
 
 # M3: several numbers on a scale: the highest first, checked; an explicit range keeps its order.
+# R2-M3: a question about now ("Şu anda ne kadar şiddetli?") offers the number said for now first;
+# the peak ("merdivende olunca", "ağrı tutunca") comes after it. Other scales keep the peak first.
+PAIN_SCORE = term("dahiliye", "pain_score")
+
+
 @pytest.mark.parametrize(
     ("text", "first"),
     [
@@ -488,10 +493,42 @@ def test_the_intent_phrase_itself_is_not_an_answer(text):
         ("şu an 2, gece olunca 7", 7),
     ],
 )
-def test_intermittent_severity_offers_the_peak_first(text, first):
-    got = read(SEVERITY, text)
+def test_intermittent_scale_offers_the_peak_first(text, first):
+    got = read(PAIN_SCORE, text)
     assert got[0] == (first, N)
     assert {conf for _, conf in got} == {N}
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        # the live failures (sim review r2, Karadeniz and migraine)
+        ("simdi yok ki. 0. merdivende olunca 5 6 olur", [0, 6, 5]),
+        ("su an hafif 2 falan ama agri tutunca 8 9 oluyo", [2, 9, 8]),
+        ("simdi sifir. merdivende olunca bes alti", [0, 6, 5]),
+        ("su an 3 falan ama atak olunca 8-9 oluyo", [3, 9, 8]),
+        ("şu an 2, gece olunca 7", [2, 7]),
+        ("en kötü olduğunda 9, artık 4", [4, 9]),
+        ("yürüyünce 7 oluyor, şimdi 3", [3, 7]),
+    ],
+)
+def test_a_question_about_now_offers_the_now_value_first(text, values):
+    got = read(SEVERITY, text)
+    assert [v for v, _ in got] == values
+    assert {conf for _, conf in got} == {N}
+
+
+def test_now_binding_without_temporal_words_keeps_the_highest_first():
+    assert read(SEVERITY, "bazen 4 bazen 7") == [(7, N), (4, N)]
+    assert read(SEVERITY, "şu an 4") == [(4, C)]
+
+
+def test_the_now_question_is_read_from_the_signed_text():
+    assert SEVERITY.question.startswith("Şu anda")
+    custom = ItemTerms("discomfort", "scale", question="Şu an ne kadar rahatsız?", min=0, max=10)
+    assert read(custom, "şu an 1, merdivende 8") == [(1, N), (8, N)]
+    other = ItemTerms("discomfort", "scale", question="Kaç puan verirsiniz?", min=0, max=10)
+    assert read(other, "şu an 1, merdivende 8") == [(8, N), (1, N)]
 
 
 def test_a_hedged_or_contradicted_scale_number_is_checked():

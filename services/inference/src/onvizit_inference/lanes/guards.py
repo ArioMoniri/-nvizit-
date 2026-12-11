@@ -27,6 +27,7 @@ from dataclasses import dataclass
 
 from onvizit_protocols import answer_support as _support
 from onvizit_protocols.answer_support import fold
+from onvizit_protocols.item_synonyms import ITEM_STEMS
 from onvizit_protocols.normalise_tr import normalise_tr
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
@@ -44,75 +45,10 @@ _GENERIC = frozenset(
     ).split()
 )
 
-# Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
-# and the eval catalogues). All stems of one entry must occur.
-SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
-    "dizziness": (("donu",), ("donme",), ("donuy",), ("sersem",), ("dizzy",)),
-    "headache_present": (("bas", "agri"), ("bas", "catl"), ("migren",)),
-    "headache": (("bas", "agri"), ("bas", "catl"), ("migren",)),
-    "headache_sudden_onset": (("bas", "agri"), ("bas", "catl")),
-    "worst_headache": (("bas", "agri"), ("bas", "catl")),
-    "chest_pain_exertional": (("merdiven",), ("yuru",), ("efor",), ("yokus",), ("kos",), ("hareket",)),
-    "hemoptysis": (("kan", "balgam"), ("kan", "tukur"), ("kanli",)),
-    "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
-    "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
-    "chest_pain_present": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
-    "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
-    "palpitations": (("carp",), ("kalbim", "hizli"), ("kalbim", "atiy"), ("kalp", "atis")),
-    "diabetes": (("seker",), ("diyabet",), ("insulin",)),
-    "diabetes_known": (("seker",), ("diyabet",), ("insulin",)),
-    "hypertension": (("tansiyon",),),
-    "chronic_disease": (
-        ("tansiyon",),
-        ("seker",),
-        ("diyabet",),
-        ("astim",),
-        ("koah",),
-        ("kalp",),
-        ("bobrek",),
-        ("tiroid",),
-        ("hastal",),
-        ("hastasi",),
-        ("hastayim",),
-    ),
-    "chronic_illness": (
-        ("tansiyon",),
-        ("seker",),
-        ("diyabet",),
-        ("astim",),
-        ("koah",),
-        ("kalp",),
-        ("bobrek",),
-        ("tiroid",),
-        ("guatr",),
-        ("romatizma",),
-        ("kanser",),
-        ("hastal",),
-        ("hastasi",),
-        ("hastayim",),
-    ),
-    "current_medicines": (("ilac",), ("hap",), ("kullan",), ("insulin",), ("igne",)),
-    "sudden_speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas"), ("kelime",)),
-    "speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas")),
-    "sudden_one_side_weakness": (("gucsuz",), ("uyus",), ("tutmad",), ("tutamad",), ("kuvvet",)),
-    "syncope": (("bayil",), ("bayg",), ("kendimden", "gec")),
-    "fever_present": (("ates",),),
-    "child_fever": (("ates",),),
-    "fever": (("ates",),),
-    "fatigue": (("yorgun",), ("halsiz",), ("bitkin",), ("halim",), ("dermanim",)),
-    "allergies": (("alerj",),),
-    "previous_surgery": (("ameliyat",),),
-    "pregnancy": (("hamile",), ("gebe",)),
-    "exertional_dyspnea": (("nefes",),),
-    "dyspnea": (("nefes",),),
-    "vision_change": (("gor",), ("goz",), ("bulanik",)),
-    "vision_problem": (("gor",), ("goz",), ("bulanik",)),
-    "memory_change": (("unut",), ("hafiza",)),
-    "weight_loss": (("kilo",),),
-    "urination_change": (("idrar",), ("tuvalet",), ("cis",)),
-    "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
-    "child_breathing_difficulty": (("nefes",),),
-}
+# Extra word stems that name an item: one table shared with the deterministic cue fill of the API
+# (``onvizit_protocols.item_synonyms``).
+SYNONYMS = ITEM_STEMS
+
 
 # Clause boundaries: sentence punctuation, commas and adversative conjunctions (tr/en/ru/ar).
 _CLAUSE = re.compile(r"[.;!?,\n:]+|\b(?:ama|fakat|ancak|lakin|yalniz|but|however|но|однако)\b|لكن")

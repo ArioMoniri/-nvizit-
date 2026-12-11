@@ -23,7 +23,8 @@ from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
     ONSET_ITEM,
     complaint_from_narrative,
-    onset_facts_from_narrative,
+    cue_facts_from_narrative,
+    onset_fact_with_related,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
@@ -695,7 +696,8 @@ class BoothService:
             ),
             "label_tr": display.get("label_tr", fact.get("label_tr")),
             "value_tr": value_tr,
-            "value": fact.get("value", {}),
+            # Never a vault reference: story fragments joined by the engine carry one inside.
+            "value": await self.s.vault.resolve_refs(db, fact.get("value", {})),
             "spans": fact.get("spans", []),
             "source_text_ref": "narrative",
             "confidence": fact.get("confidence", "needs_check"),
@@ -1026,6 +1028,7 @@ class BoothService:
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         facts += self._onset_fill(loaded, text, specs, facts, ref)
+        facts += self._cue_fill(loaded, dept, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -1061,7 +1064,9 @@ class BoothService:
         """When the story says one unambiguous start ("birkaç aydır", "iki gündür") and no extracted
         fact covers the onset, fill it (and its unit and amount when a whole number was said) from
         the patient's words: pending facts for the batched check (P2), so the booth does not ask
-        again what the patient already said. No model run."""
+        again what the patient already said. Where the unit and amount are derived from the onset
+        (pack revision 6) they ride on the onset fact (``related``) and are recorded only when the
+        patient confirms it. No model run."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
             return []
         earlier = (
@@ -1073,8 +1078,45 @@ class BoothService:
         if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
             return []
         # Items derived from an answer (pack revision 6: onset unit and amount, ``derived_from:
-        # onset``) are filled only from that answer's own words, never as a story fact.
-        known = self.pack_items(department_code(loaded.state) or "", derived=False)
+        # onset``) are never story facts of their own: they ride on the onset fact.
+        dept = department_code(loaded.state) or ""
+        known = self.pack_items(dept, derived=False)
+        derived = self.pack_items(dept) - known
+        found = onset_fact_with_related(text, derived)
+        if found is None:
+            return []
+        (code, start, end), related, own = found
+        taken = {f.get("item_id") for f in facts}
+        out = [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": value,
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+            for item_id, value, start, end in [(ONSET_ITEM, code, start, end), *own]
+            if item_id in known and item_id not in taken
+        ]
+        if out and out[0]["item_id"] == ONSET_ITEM and related:
+            out[0]["related"] = [{"item_id": i, "value": v} for i, v in related]
+        return out
+
+    def _cue_fill(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Items that gate a module or a rule (chest pain, smoking, leg numbness, urination change,
+        pain sites) named in the story's own words when extraction produced nothing for them: a
+        pending "yes" for the batched check (P2), in the same event (P15). Never a red flag (asked
+        directly, P6/P9), only the department's pack items; no model run (sim review r2 M4)."""
         taken = {f.get("item_id") for f in facts}
         return [
             {
@@ -1086,8 +1128,8 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in onset_facts_from_narrative(text)
-            if item_id in known and item_id not in taken
+            for item_id, value, start, end in cue_facts_from_narrative(text, specs, dept == "pediatri")
+            if item_id not in taken
         ]
 
     def pack_items(self, department: str, derived: bool = True) -> set[str]:
@@ -1111,23 +1153,20 @@ class BoothService:
         facts: list[dict[str, Any]],
         ref: str,
     ) -> list[dict[str, Any]]:
-        """The complaint is never asked after a narrative: when no extracted fact covers it (the model
-        was cold or down, or missed ASCII Turkish), the patient's own words of this turn fill it. A
-        pending fact like the others (P2), in the same ``facts_extracted`` event (P15); no model run."""
+        """The complaint is never asked after a narrative: when no extracted fact of this turn covers
+        it (the model was cold or down, missed ASCII Turkish, or kept the complaint of an earlier
+        turn), the patient's own words of this turn, in standard written form and without the small
+        talk around them, fill it; the engine joins the turns into one fact. A pending fact like the
+        others (P2), in the same ``facts_extracted`` event (P15); no model run."""
         if not any(c["item_id"] == COMPLAINT_ITEM and c.get("kind") == "free_text" for c in specs):
             return []
-        earlier = (
-            f
-            for e in loaded.events
-            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
-            for f in e.payload.get("facts") or []
-        )
-        if any(f.get("item_id") == COMPLAINT_ITEM for f in [*facts, *earlier]):
+        if any(f.get("item_id") == COMPLAINT_ITEM for f in facts):
             return []
         words = complaint_from_narrative(text)
         if words is None:
             return []
         value, start, end = words
+        value = self.display_text(loaded, value)
         return [
             {
                 "fact_id": str(uuid7()),
@@ -2435,6 +2474,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         red_flag=bool(spec.get("red_flag")),
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
+        # "Şu anda ne kadar şiddetli?": the number said for now is offered first (sim review r2 M3)
+        question=str(question.get("text_tr") or ""),
     )
 
 

@@ -132,3 +132,25 @@ def test_the_lexicon_comes_from_the_signed_text():
     committed = LEXICON_FILE.read_text(encoding="utf-8").split()
     assert committed == sorted(set(committed)) and len(committed) >= 400
     assert build_lexicon(REPO / "missing") == []
+
+
+# Sim review r2 m3: dialect words are mapped or left as typed, never given a wrong vowel.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("nefesum", "nefesum"),
+        ("dedum", "dedim"),
+        ("sikisiyi", "sıkışıyor"),
+        ("geciyi", "geçiyor"),
+        ("iceyrum", "içiyorum"),
+        ("bilmeyrum", "bilmiyorum"),
+        ("olmadum", "olmadım"),
+        ("tip", "tip"),
+        ("bu tip agri", "bu tip ağrı"),
+        ("tip fakultesi", "tıp fakultesi"),
+        ("gozum", "gözüm"),  # rounding kept: still restored
+        ("kolum agriyo", "kolum ağrıyor"),
+    ],
+)
+def test_dialect_forms_are_mapped_or_left_as_typed(text, expected):
+    assert normalise_tr(text) == expected

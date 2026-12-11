@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .compiler import CompiledPack
@@ -51,6 +51,10 @@ class FrontierInput:
     #: Items the patient's words mentioned that must be asked directly and first, before anything
     #: else: red flags and the items that can decide RED or open red-flag questions (P6, P9, P10).
     urgent: frozenset[str] = frozenset()
+    #: Values of story or reply facts still waiting for the patient's check. They only switch on the
+    #: modules their triggers open, so those questions are asked before the end check (sim review r2
+    #: m8); they never cover an item and never reach triage (P2).
+    provisional: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -112,7 +116,7 @@ def _ratio(done: int, total: int) -> float:
 
 
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
-    modules, trigger_items = active_modules(pack, inp.answers)
+    modules, trigger_items = active_modules(pack, {**inp.provisional, **inp.answers})
     planned = set(inp.planner_added)
     # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(

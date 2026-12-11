@@ -187,6 +187,56 @@ def test_narrative_and_reply_facts_never_fill_derived_items(engine: SessionEngin
     assert [r["reason"] for r in state.rejected_events] == ["derived_item"]
 
 
+def _story_onset(engine: SessionEngine, related: list[Any], decision: str = "confirm", **more: Any) -> Any:
+    log = Log()
+    log.add("session_started", department_booked="genel", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="genel")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed", max_turns=3)
+    fact = {"fact_id": "f1", "item_id": "onset", "value": "months", "spans": [{"start": 0, "end": 9}]}
+    log.add("facts_extracted", facts=[{**fact, "related": related}], yellow_review=[], text_ref="t1")
+    for extra in more.get("later", []):
+        log.add("narrative_submitted", text_ref="narr-2", source="typed")
+        log.add("facts_extracted", facts=[extra], yellow_review=[], text_ref="t2")
+    log.add("narrative_finished")
+    pending = engine.replay(log.events).pending_confirmations
+    log.add("fact_decided", fact_id="f1", decision=decision)
+    return pending, engine.replay(log.events), log
+
+
+TWO_MONTHS = [{"item_id": "onset_unit", "value": "ay"}, {"item_id": "onset_amount", "value": 2}]
+
+
+def test_a_confirmed_story_onset_records_the_amount_its_words_state(engine: SessionEngine) -> None:
+    """Sim review r2 m5: "2 aydır" in the story keeps its precision, through the onset fact only."""
+    pending, state, log = _story_onset(engine, TWO_MONTHS)
+    assert [p["item_id"] for p in pending] == ["onset"]  # never a fact of its own
+    assert pending[0]["value_tr"].endswith("(2 ay önce)")  # the patient sees what is recorded
+    assert state.answers["onset"]["value"] == "months"
+    for item_id, value in (("onset_unit", "ay"), ("onset_amount", 2)):
+        assert state.answers[item_id]["value"] == value
+        assert state.answers[item_id]["source"] == "narrative"
+        assert state.answers[item_id]["evidence"] == state.answers["onset"]["evidence"]
+    assert state.rejected_events == []
+    assert engine.replay(log.events) == state  # P15
+
+
+def test_a_rejected_or_conflicting_story_onset_records_no_amount(engine: SessionEngine) -> None:
+    _, state, _ = _story_onset(engine, TWO_MONTHS, decision="reject")
+    assert not set(DERIVED) & set(state.answers)
+    later = {"fact_id": "f2", "item_id": "onset", "value": "weeks", "spans": []}
+    pending, state, _ = _story_onset(engine, TWO_MONTHS, later=[later])
+    assert pending[0]["conflict"] and "(" not in pending[0]["value_tr"]
+    assert not set(DERIVED) & set(state.answers)
+
+
+def test_a_story_fact_carries_only_valid_derived_values(engine: SessionEngine) -> None:
+    bad = [{"item_id": "pain_present", "value": "yes"}, {"item_id": "onset_amount", "value": 500}]
+    _, state, _ = _story_onset(engine, bad)
+    assert set(state.answers) == {"onset"}
+    assert [r["reason"] for r in state.rejected_events] == ["related_dropped"]
+
+
 def test_old_logs_with_asked_unit_and_amount_still_replay(engine: SessionEngine) -> None:
     log = onset_log()
     log.answer("onset_unit", "hafta")
@@ -248,3 +298,52 @@ def test_compiler_rejects_derived_items_in_precedence() -> None:
     common.setdefault("precedence", []).append({"before": "severity", "after": "complaint_days"})
     with pytest.raises(PackCompileError, match="precedence"):
         _build(common)
+
+
+# --------------------------------------------------------------------------- sim review r2 m8
+
+
+def _pain_story(engine: SessionEngine) -> Log:
+    log = Log()
+    log.add("session_started", department_booked="genel", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="genel")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    fact = {"fact_id": "p1", "item_id": "pain_present", "value": "yes", "spans": [{"start": 0, "end": 5}]}
+    log.add("facts_extracted", facts=[fact], yellow_review=[])
+    return log
+
+
+def test_a_pending_pain_fact_plans_the_pain_questions_before_the_end_check(engine: SessionEngine) -> None:
+    """The pain module's questions are asked with the others, not after the end check (progress 1.0);
+    the pending fact itself still decides nothing (P2)."""
+    log = _pain_story(engine)
+    state = engine.replay(log.events)
+    assert {"pain_score", "pain_sites"} <= set(state.active_items)
+    assert "pain_present" not in state.answers and state.deferred.count("pain_present") == 1
+    asked: list[str] = []
+    for _ in range(80):
+        if state.screen != "question":
+            break
+        item = engine.static_next(state)
+        assert item is not None
+        asked.append(item)
+        spec = engine.registry.pack("genel").items[item]
+        value: Any = {"yes_no": "no", "scale": 3, "number": 30, "free_text": "x"}.get(spec.kind)
+        if spec.kind in ("single_choice", "multi_choice"):
+            code = spec.options[0].code
+            value = code if spec.kind == "single_choice" else [code]
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value=value, skipped=False)
+        state = engine.replay(log.events)
+    assert "pain_score" in asked and state.screen == "confirm"
+    log.add("fact_decided", fact_id="p1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen != "question"  # nothing left to ask after the end check
+
+
+def test_a_rejected_pain_fact_closes_the_provisional_module(engine: SessionEngine) -> None:
+    log = _pain_story(engine)
+    log.add("fact_decided", fact_id="p1", decision="reject")
+    state = engine.replay(log.events)
+    assert "pain_score" not in state.active_items

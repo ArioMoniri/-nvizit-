@@ -5,6 +5,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- Severity about now (sim review round 2, R2-M3): for a scale whose signed question asks about the present
+  (`severity`, "Şu anda ne kadar şiddetli?", or any question saying "şu an(da)"/"şimdi"), the deterministic
+  reader binds each number to its clause and offers the now value first, the peak after it ("simdi yok ki.
+  0. merdivende olunca 5 6 olur" → 0, 6, 5; "su an hafif 2 falan ama agri tutunca 8 9 oluyo" → 2, 9, 8; all
+  checked). Other scales (`pain_score`) keep the highest first. Eval gold `sim-10`, `sim-11` updated; new
+  `sim-r2-01` … `sim-r2-03`.
+- Story cue fill (R2-M4): items that gate a module or a rule are filled from the story's own words when the
+  model found nothing for them — `chest_pain_present` ("bogrum sikisiyi"), `smoking` ("40 yildur sigara
+  icerum" → current), `leg_weakness`/`numbness_tingling` ("sag ayak uyusuyo"), `urination_change` ("cok
+  tuvalete gitmek, gece kalkmak") and `pain_sites` body words with a pain word — as pending `needs_check`
+  facts (`filled_by: "narrative_text"`) in the turn's `facts_extracted` event (P2, P15). Never with a
+  negation in the clause, never for someone else, never a red flag, only the department's pack items. The
+  item stems now live in `onvizit_protocols.item_synonyms`, shared with the extraction lane's guards.
+- Complaint (m4): greetings, thanks and identity notes ("merhaba", "ben Suriye", "Türkçe az biliyor",
+  "torunum getirdi", "sağolsun") are left out of the filled complaint; every story turn the model kept no
+  complaint for is joined into it, in standard written form; a pending fact's `value` never shows a `txt_`
+  vault reference (joined fragments are resolved like `value_tr`).
+- Onset precision (m5): "2 aydır" in the story keeps its amount: the derived `onset_unit`/`onset_amount` ride
+  on the pending onset fact (`facts[].related`), are shown on it ("… (2 ay önce)") and are recorded only when
+  the patient confirms it, with the onset's evidence — never story facts of their own (pack revision 6).
+- Post-confirm questions (m8): a pending story fact (e.g. `pain_present: "yes"`) switches on the module its
+  trigger opens for planning only, so the pain questions come before the end check, not after it. It never
+  covers an item or reaches triage (P2); urgent items and conflicting facts are excluded.
+- Display normaliser (m3): no vowel-harmony rewrite when the typed rounding disagrees with the stem
+  ("nefesum", "dedum", "bayilmadum" stay as typed instead of "nefesüm"); Karadeniz forms mapped ("dedum" →
+  "dedim", "sikisiyi" → "sıkışıyor", "geciyi" → "geçiyor", "iceyrum" → "içiyorum", "bilmeyrum" →
+  "bilmiyorum", "olmadum" → "olmadım"); "tip" stays "tip" unless "fakültesi", "merkezi", … follows.
 - End check (sim review 2026-12-11, C1): confirming the end check no longer fails with `409
   invalid_transition` when the story told an item more than once (three complaint fragments, "ağrı var" twice).
   The engine folds later story facts for an item into the first pending one, so the patient checks one fact per

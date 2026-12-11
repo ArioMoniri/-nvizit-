@@ -1045,8 +1045,11 @@ def _understand_number(c: _Ctx) -> list[Understood]:
     values = list(dict.fromkeys(n.value for n in nums))
     conf = "confident"
     if item.kind == "scale" and len(values) > 1 and not _one_range(toks, nums):
-        # "şimdi sıfır, merdivende beş altı": the peak first, all checked (sim-review M3)
+        # "şimdi sıfır, merdivende beş altı": the peak first, all checked (sim-review M3); a
+        # question about now offers the number said for now first (sim-review r2 M3)
         values = sorted(values, reverse=True)
+        if asks_now(item):
+            values = _now_first(c.text, values)
     if unit == "cm":
         values, conf = _height(toks, nums)
     elif len(values) > 1:
@@ -1055,6 +1058,57 @@ def _understand_number(c: _Ctx) -> list[Understood]:
         conf = "needs_check"
     out = [Understood(_num(v), c.text.strip(), conf) for v in values if _in_range(item, v)]
     return out[:3]
+
+
+#: Scale items whose signed question asks about the present ("Şu anda ne kadar şiddetli?"), besides
+#: any item whose question text says "şu an(da)" / "şimdi".
+NOW_ITEMS = frozenset({"severity"})
+_NOW_QUESTION = re.compile(r"\b(?:su anda|su an|simdi|right now|currently)\b")
+# Clause breaks for binding a number to its time: sentence ends, commas (not decimal), adversatives.
+_TIME_CLAUSE = re.compile(r"[;:!?\n]+|[.,](?!\d)|\b(?:ama|fakat|ancak|lakin|but)\b")
+_NOW_CUE_WORDS = frozenset({"simdi", "suan", "artik", "now", "currently"})
+_NOW_CUE_PHRASES = (("su", "an"), ("su", "anda"), ("bu", "an"), ("bu", "anda"), ("right", "now"))
+# A peak or a situation: "merdivende olunca", "ağrı tutunca", "en kötü", "atak", "yürüyünce".
+_PEAK_CUE_WORDS = frozenset({"worst", "attack", "olunca", "tutunca", "oldugunda", "tuttugunda"})
+_PEAK_CUE_STEMS = ("merdiven", "atak", "kriz", "nobet")
+_PEAK_CUE_PHRASES = (("en", "kotu"), ("en", "kotusu"), ("en", "kotu", "oldugunda"), ("en", "fazla"))
+_WHEN_CONVERB = re.compile(r"^\w{2,}(?:unca|ince|unce|inca)$")  # -ince: "when …" (kalk-ınca, yürü-yünce)
+
+
+def asks_now(item: ItemTerms) -> bool:
+    """Does the item's question ask about the present ("Şu anda ne kadar şiddetli?")?"""
+    return item.item_id in NOW_ITEMS or bool(_NOW_QUESTION.search(fold(item.question)))
+
+
+def _time_cue(toks: Sequence[str]) -> str | None:
+    """ "now", "peak" or None for one clause's words; a peak cue wins ("şimdi merdivende olunca")."""
+    if any(
+        w in _PEAK_CUE_WORDS or w.startswith(_PEAK_CUE_STEMS) or _WHEN_CONVERB.match(w) for w in toks
+    ) or _phrase_spans(toks, _PEAK_CUE_PHRASES):
+        return "peak"
+    if any(w in _NOW_CUE_WORDS for w in toks) or _phrase_spans(toks, _NOW_CUE_PHRASES):
+        return "now"
+    return None
+
+
+def _now_first(text: str, values: list[float]) -> list[float]:
+    """``values`` (highest first) reordered for a question about now: the numbers said in a clause
+    about now first, then those said with no time, then the peak. A clause without a time word takes
+    the last one named before it ("şimdi yok ki. 0. merdivende olunca 5 6"). No time word at all:
+    unchanged."""
+    group: dict[float, int] = {}
+    cue: str | None = None
+    for clause in _TIME_CLAUSE.split(fold(text)):
+        if not clause or not clause.strip():
+            continue
+        toks = [t for t in tokens(clause) if t != "?"]
+        cue = _time_cue(toks) or cue
+        rank = {"now": 0, None: 1, "peak": 2}[cue]
+        for n in _numbers(toks):
+            group[n.value] = min(group.get(n.value, rank), rank)
+    if not any(r != 1 for r in group.values()):
+        return values
+    return sorted(values, key=lambda v: group.get(v, 1))  # stable: highest first inside a group
 
 
 def _one_range(toks: Sequence[str], nums: list[_Num]) -> bool:

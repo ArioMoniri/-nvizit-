@@ -76,6 +76,13 @@ cases:
   - {id: nt-66, text: "sol kolumda uyusma", expected: "sol kolumda uyuşma", tags: [deascii]}
   - {id: nt-67, text: "gogus agrisi", expected: "göğüs ağrısı", tags: [deascii]}
   - {id: nt-68, text: "karin agrisi var", expected: "karın ağrısı var", tags: [deascii]}
+  # --- Karadeniz and dialect forms (sim review r2 m3): mapped, or left as typed, never mangled
+  - {id: nt-69, text: "he dedum ya", expected: "he dedim ya", tags: [colloquial, dialect]}
+  - {id: nt-70, text: "bogrum sikisiyi", expected: "bogrum sıkışıyor", tags: [colloquial, dialect]}
+  - {id: nt-71, text: "durunca geciyi", expected: "durunca geçiyor", tags: [colloquial, dialect]}
+  - {id: nt-72, text: "40 yildur sigara iceyrum", expected: "40 yildur sigara içiyorum", tags: [colloquial, dialect]}
+  - {id: nt-73, text: "adini bilmeyrum", expected: "adını bilmiyorum", tags: [colloquial, dialect]}
+  - {id: nt-74, text: "ben bayilmadum hic olmadum", expected: "ben bayilmadum hiç olmadım", tags: [colloquial, dialect]}
   # --- must stay unchanged
   - {id: nk-01, text: "I have a headache", expected: "I have a headache", tags: [keep, english]}
   - {id: nk-02, text: "my stomach hurts since yesterday", expected: "my stomach hurts since yesterday",
@@ -100,3 +107,5 @@ cases:
   - {id: nk-20, text: "alcak", expected: "alcak", tags: [keep, ambiguous]}
   - {id: nk-21, text: "ok", expected: "ok", tags: [keep, english]}
   - {id: nk-22, text: "Ankara'dan geldim", expected: "Ankara'dan geldim", tags: [keep, name]}
+  - {id: nk-23, text: "biraz nefesum daraliyor", expected: "biraz nefesum daralıyor", tags: [keep, dialect]}
+  - {id: nk-24, text: "bu tip agri", expected: "bu tip ağrı", tags: [keep, ambiguous]}

@@ -176,13 +176,15 @@ async def test_a_vaulted_complaint_and_a_later_fragment_read_as_one(make_app, st
         inference.extract_facts = [fact("chief_complaint", "gözüm kararıyor")]
         state = await say(client, sid, text="gozum kariyo", done=True)
         [pending] = [f for f in state["pending_confirmations"] if f["item_id"] == "chief_complaint"]
-        assert pending["value_tr"] == "basim catliyo, gözüm kararıyor"
+        # the filled turn is shown in standard written form (sim review r2 m4); never a vault reference
+        assert pending["value_tr"] == "başım çatlıyor, gözüm kararıyor"
+        assert pending["value"] == "başım çatlıyor, gözüm kararıyor"
         state = await answer_all(client, sid, state, "a")
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
-        assert items["chief_complaint"]["value_tr"] == "basim catliyo, gözüm kararıyor"
+        assert items["chief_complaint"]["value_tr"] == "başım çatlıyor, gözüm kararıyor"
 
 
 # ------------------------------------------------------------------ C2
@@ -290,3 +292,72 @@ async def test_signed_limits_are_shown_before_the_first_turn(make_app, staff_hea
         assert state["narrative"]["turns"] == 0
         assert state["narrative"]["max_turns"] == 4
         assert state["narrative"]["time_left_s"] == 180
+
+
+# ------------------------------------------------------------------ sim review r2: M4, m4, m5
+
+
+async def test_story_cues_fill_gating_items_the_model_missed(make_app, staff_headers, inference):
+    """R2-M4: "boğrum sıkışıyı" and "40 yıldur sigara içerum" with a cold model: pending facts for
+    the patient's check (P2), written in the turn's ``facts_extracted`` event (P15)."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, dept="kardiyoloji")
+        inference.extract_facts = []
+        text = "merdiven cikarken bogrum sikisiyi. 40 yildur sigara icerum"
+        state = await say(client, sid, text=text, done=True)
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        assert pending["smoking"]["value"] == "current"
+        assert pending["smoking"]["confidence"] == "needs_check"
+        # chest pain gates a red-flag module: asked directly first, its story fact still pending
+        assert "chest_pain_present" in pending
+        assert state["question"]["item_id"] == "chest_pain_present"
+        state = await answer_all(client, sid, state, "a")
+        r = await confirm(client, sid, confirm_all(state))
+        assert r.status_code == 200, r.text
+        await answer_all(client, sid, r.json(), "b")
+        items = await summary_items(client, sid)
+        assert items["smoking"]["value_tr"] == "Evet, içiyorum"
+
+
+async def test_a_cue_never_overrides_what_the_model_extracted(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, dept="kardiyoloji")
+        inference.extract_facts = [fact("smoking", "former")]
+        state = await say(client, sid, text="40 yildur sigara icerum", done=True)
+        smoking = [f for f in state["pending_confirmations"] if f["item_id"] == "smoking"]
+        assert [f["value"] for f in smoking] == ["former"]
+
+
+async def test_each_story_turn_joins_the_complaint_without_small_talk(make_app, staff_headers, inference):
+    """R2-m4: the greeting and identity are left out; a turn the model kept no complaint for is
+    still part of the complaint, in standard written form."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        inference.extract_facts = [fact("chief_complaint", "belim ağrıyor")]
+        await say(client, sid, text="merhaba. belim agriyo")
+        inference.extract_facts = []
+        await say(client, sid, text="sag bacagima vuruyo, oturunca kotu")
+        state = await say(client, sid, text="merhaba. torunum getirdi", done=True)
+        [pending] = [f for f in state["pending_confirmations"] if f["item_id"] == "chief_complaint"]
+        assert pending["value_tr"] == "belim ağrıyor, sağ bacağıma vuruyor, oturunca kötü"
+        assert "txt_" not in str(pending["value"])
+
+
+async def test_a_confirmed_story_onset_keeps_the_amount_said(make_app, staff_headers, inference):
+    """R2-m5: "2 aydır" in the story: the onset fact carries its amount and unit, recorded when the
+    patient confirms it (pack revision 6 derives them from the onset)."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        inference.extract_facts = []
+        state = await say(client, sid, text="2 aydir cok su iciyorum", done=True)
+        [onset] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
+        assert onset["value"] == "months"
+        assert onset["value_tr"].endswith("(2 ay önce)")
+        assert not {"onset_unit", "onset_amount"} & {f["item_id"] for f in state["pending_confirmations"]}
+        state = await answer_all(client, sid, state, "a")
+        r = await confirm(client, sid, confirm_all(state))
+        assert r.status_code == 200, r.text
+        await answer_all(client, sid, r.json(), "b")
+        items = await summary_items(client, sid)
+        assert items["onset_unit"]["value_tr"] == "Ay"
+        assert str(items["onset_amount"]["value_tr"]).startswith("2")

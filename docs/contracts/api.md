@@ -221,13 +221,24 @@ once a real option is named); a single choice or number keeps the first value to
 replaces `unknown`. `conflict: true` marks a fact whose turns disagreed (yes and no, two different choices)
 so the booth can ask the patient to check it with care; the patient can still edit it. Evidence of the
 confirmed value cites every folded turn's span. A joined complaint may embed `txt_` references; the API
-resolves them in `value_tr`, the summary and the read-back.
+resolves them in `value_tr`, `value`, the summary and the read-back (a pending fact's `value` is never a
+vault reference).
+
+**Pending facts plan, never triage.** While a story or reply fact is pending (not a conflict, not an
+urgent item), its value switches on the module its trigger opens, so those questions are asked with the
+others, before the end check (pending `pain_present: "yes"` → the pain module). It never covers an item and
+never reaches triage (P2); rejected or edited to another value, the module closes again (answers already
+given stay).
 
 The complaint (`chief_complaint`, the free-text item of `common.yaml` and `common_cocuk.yaml`) is never asked
-after a narrative turn with text. When extraction gives no fact for it (no facts, inference down, no AI
-consent, ASCII Turkish such as "basim catliyo"), the server fills it deterministically from the first such
-turn: the patient's own words, trimmed (≤ 2000), vaulted as a `txt_` reference, span over that turn's
-`text_ref`. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
+after a narrative turn with text. When extraction gives no complaint fact for a turn (no facts, inference
+down, no AI consent, ASCII Turkish such as "basim catliyo", or the model kept only an earlier turn's
+complaint), the server fills it deterministically from that turn, so every story turn is part of the one
+joined complaint: the patient's own words in standard written form (`normalise_tr`, Turkish sessions;
+"başım çatlıyor"), trimmed (≤ 2000), without small talk at the start or end of the turn (greetings
+"merhaba", thanks "sağolsun", an identity or language note "ben Suriye", "Türkçe az biliyor", "torunum
+getirdi"), vaulted as a `txt_` reference, span over the kept words in that turn's `text_ref`. A turn that is
+only small talk, a bare yes/no or "bu kadar" adds nothing. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
 (`run_id: null`, `filled_by: "narrative_text"`; never judged against a model run), so it goes through the
 single batched check at the end (P2) and replays the same (P15). Rejected, the item is asked as a question in
 the extra pass.
@@ -235,9 +246,25 @@ the extra pass.
 
 The onset said in the story is filled the same way (`filled_by: "narrative_text"`, pending, checked at the
 end): when exactly one clause gives when it started ("iki gündür", "dün akşam", "bu sabah başladı",
-"birkaç aydır"), the item `onset` gets its bucket code, and for a whole-number duration ("3 gündür")
-`onset_unit` and `onset_amount` too (only items the department's pack has; never on two different starts, a
-range or a relative phrase). The onset is then not asked again.
+"birkaç aydır"), the item `onset` gets its bucket code. For a whole-number duration ("3 gündür", "2 aydır";
+never on two different starts, a range or a relative phrase) the unit and amount follow the derived-items
+rule: where the pack derives `onset_unit`/`onset_amount` from `onset` (revision 6) they are never facts of
+their own but ride on the onset fact (`facts[].related`, as `answer_recorded.related`); its `value_tr` shows
+them ("Birkaç ay önce ya da daha da önce (2 ay önce)") and confirming the fact records them with the onset's
+evidence (source `narrative`). Rejected, edited or in conflict with another turn, nothing derived is
+recorded from the story. In a pack where they are ordinary items they are pending facts of their own. The
+onset is then not asked again.
+
+**Cue fill (deterministic).** A few items that gate a module or a rule are filled from the story's own
+words when extraction gave no fact for them in that turn: `chest_pain_present` ("boğrum sıkışıyı",
+"göğsüm"), `smoking` (`current`; `former` with "bıraktım"), `leg_weakness` ("sağ ayak uyuşuyo"),
+`numbness_tingling`, `urination_change` ("çok tuvalete gitmek", "gece kalkmak") and `pain_sites` (body words
+said with a pain word: "belim ağrıyor" → `bel`; an arm or a leg only with a side). The stems are one table
+shared with the extraction guards (`onvizit_protocols.item_synonyms`). Only in a clause with no negation
+("sigara içmiyorum", "çişi normal") and not about someone else ("babam sigara içiyor"); only items of the
+department's pack; never a red flag or a derived item. Each is a pending fact (`filled_by:
+"narrative_text"`, `confidence: "needs_check"`) in the turn's `facts_extracted` event (P2, P15); an urgent
+item among them (chest pain) is still asked directly.
 
 **AI readiness gate.** While the session has `ai_processing_cross_border` consent and `ai.state` is
 `warming` when the narrative opens, the session waits at the narrative (event `ai_wait_started`
@@ -338,7 +365,12 @@ sends the value it uses through `POST /answers`, so only answered codes reach tr
    diacritic folding (Turkish İ/ı; "gunderu", "hayir", "birkac gun once" match), typos at edit distance ≤1
    for words of ≥4 letters and ≤2 for ≥8, durations/onset in tr/en/ar/ru, colloquial yes/no/unknown, numbers,
    scale ranges, weight/height, option texts. Onset rule: under one day → `today`; 1–6 days → `few_days`;
-   7–27 days → `weeks`; 28 days or more, months or years → `months`.
+   7–27 days → `weeks`; 28 days or more, months or years → `months`. Several numbers on a scale are all
+   offered (checked): the highest first, except for a question about now (`severity`, or any item whose
+   signed question says "şu an(da)"/"şimdi"), where each number is bound to its clause — a clause with
+   şimdi/şu an/artık is the now value, one with "olunca", "tutunca", "en kötü", "merdivende", "atak" or an
+   "-ınca" converb is the peak, a clause with neither takes the last time word before it — and the now value
+   comes first ("şimdi yok ki. 0. merdivende olunca 5 6 olur" → 0, 6, 5).
 2. Only if that finds nothing, the model lane (`/internal/interpret`), which returns candidates or one intent
    code (an enum; never text shown or spoken to the patient). Unknown intents and unsupported candidates are
    dropped.

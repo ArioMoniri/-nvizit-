@@ -27,7 +27,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_patient_summary, render_value
+from .summary import build_patient_summary, composed_value, render_value
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -117,6 +117,8 @@ class _Fact:
     parts: list[_Fact] = field(default_factory=list)
     #: The folded facts disagreed with each other (shown to the patient as one fact to check).
     conflict: bool = False
+    #: Values of the item's derived items the same words state, recorded when the fact is confirmed.
+    related: list[tuple[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -413,6 +415,9 @@ class SessionEngine:
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact.related = self._fact_related(pack, f)
+                        if len(fact.related) != len(f.related):
+                            self._reject(acc, e, "related_dropped")
                         head = next(
                             (
                                 h
@@ -445,7 +450,13 @@ class SessionEngine:
                     fact.status = "rejected"
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
-                    self._record(acc, fact.item_id, fact.value, self._span_evidence(fact), "narrative")
+                    evidence = self._span_evidence(fact)
+                    self._record(acc, fact.item_id, fact.value, evidence, "narrative")
+                    if not fact.conflict:
+                        # The amount and unit the same story words state ("2 aydır"), confirmed with
+                        # the onset they belong to (sim review r2 m5).
+                        for item_id, value in fact.related:
+                            self._record(acc, item_id, value, list(evidence), "narrative")
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
@@ -536,6 +547,22 @@ class SessionEngine:
             self._reject(acc, e, "invalid_value")
         if e.related:
             self._reject(acc, e, "related_dropped")
+
+    def _fact_related(self, pack: CompiledPack, f: ev.Fact) -> list[tuple[str, Any]]:
+        """The valid derived values a story fact carries: items derived from the fact's item, valid
+        values, never "unknown"."""
+        out: list[tuple[str, Any]] = []
+        for r in f.related:
+            item = pack.items.get(r.item_id)
+            if (
+                item is not None
+                and item.derived_from == f.item_id
+                and r.value not in _SPECIAL
+                and self._value_ok(pack, r.item_id, r.value)
+                and r.item_id not in {i for i, _ in out}
+            ):
+                out.append((r.item_id, r.value))
+        return out
 
     def _related_values(
         self,
@@ -685,8 +712,24 @@ class SessionEngine:
                 deferred=self._deferred(acc, pack),
                 related=self._related(acc, pack) if acc.extraction_done else frozenset(),
                 urgent=self._urgent(acc, pack) if acc.extraction_done else frozenset(),
+                provisional=self._provisional(acc, pack) if acc.extraction_done else {},
             ),
         )
+
+    def _provisional(self, acc: _Acc, pack: CompiledPack) -> dict[str, Any]:
+        """Pending facts that may plan (never triage) the module their answer would open: the
+        questions of the pain module come before the end check when the story told of pain. Not
+        for a fact whose turns disagreed, nor for an urgent item (asked directly, its own answer
+        opens its module)."""
+        urgent = self.urgent_items(pack)
+        return {
+            f.item_id: f.value
+            for f in acc.facts.values()
+            if f.status == "pending"
+            and not f.conflict
+            and f.item_id not in urgent
+            and f.item_id not in acc.answers
+        }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
         return evaluate(pack, {k: v["value"] for k, v in acc.answers.items()}, acc.review)
@@ -823,12 +866,24 @@ class SessionEngine:
             for fid in self._pending(acc):
                 f = acc.facts[fid]
                 item = pack.items[f.item_id]
+                value_tr = render_value(item, f.value, loc)
+                if f.related and not f.conflict:
+                    # "Birkaç ay önce (2 ay önce)": what confirming this fact records.
+                    told = {i: {"value": v} for i, v in f.related}
+                    precise = [
+                        composed_value(i, "", told, loc.language)
+                        for i in pack.derived_items(f.item_id)
+                        if i in told
+                    ]
+                    precise = [p for p in precise if p]
+                    if precise:
+                        value_tr = f"{value_tr} ({', '.join(precise)})"
                 pending.append(
                     {
                         "fact_id": fid,
                         "item_id": f.item_id,
                         "label_tr": loc.labels[f.item_id],
-                        "value_tr": render_value(item, f.value, loc),
+                        "value_tr": value_tr,
                         "value": f.value,
                         "spans": f.spans,
                         "source_text_ref": "narrative",

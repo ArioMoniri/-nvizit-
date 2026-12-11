@@ -3,6 +3,17 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — round 2: severity about now, dialect normalisation (sim-review r2 M3, m3)
+
+* **Gold change, `answers_tr.yaml` `sim-10`, `sim-11`:** `severity` reads "Şu anda ne kadar şiddetli?", so
+  the number said for now is offered first and the peak after it (`[0, 6, 5]`, `[3, 9, 8]`; were peak
+  first). Reason: the round-2 simulation recorded the peak (6, 9) for a question about now.
+* New cases `sim-r2-01`, `sim-r2-02` (the live quotes) and `sim-r2-03` (`pain_score`, not about now,
+  keeps the peak first).
+* `normalise_tr.yaml` gains `nt-69` … `nt-74` (Karadeniz forms mapped: "dedum", "sıkışıyı", "geçiyi",
+  "içeyrum", "bilmeyrum", "olmadum") and `nk-23`, `nk-24` (a dialect "-um" form and "tip" stay as typed).
+  No existing gold changed.
+
 ## 2026-12-11 — lane guards after the live simulation (sim-review C7, C8, C9, M6)
 
 The extraction lane now applies deterministic guards (`services/inference/src/onvizit_inference/lanes/guards.py`)

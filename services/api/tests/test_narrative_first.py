@@ -77,13 +77,19 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert narrative["open"] and narrative["turns"] == 1 and narrative["max_turns"] == 4
         assert narrative["time_left_s"] is not None and narrative["time_left_s"] <= 180
         # "iki gündür": the onset is filled from the patient's words; its unit and amount are
-        # derived from the onset answer itself (pack revision 6), never filled from the story.
-        assert [c["item_id"] for c in narrative["covered"]] == ["chief_complaint", "onset"]
+        # derived from the onset (pack revision 6) and ride on the onset fact, never facts of their
+        # own. "Göğsüm … ağrıyor" names the pain site (cue fill, sim review r2 M4).
+        assert [c["item_id"] for c in narrative["covered"]] == [
+            "chief_complaint",
+            "onset",
+            "pain_sites",
+            "chest_pain_present",
+        ]
         assert narrative["covered"][0]["label_tr"] == "Ana şikâyet"  # the signed label, not model text
         inference.extract_facts = [fact("diabetes", "yes")]
         state = (await say(client, sid, text="Bir de şekerim var.")).json()
         assert state["narrative"]["turns"] == 2
-        onset = {"onset"}
+        onset = {"onset", "pain_sites", "chest_pain_present"}
         assert {c["item_id"] for c in state["narrative"]["covered"]} == {
             "chief_complaint",
             "diabetes",
@@ -95,8 +101,9 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         state = (await say(client, sid, text="Hayır, başka yok.")).json()
         assert len([p for p in inference.paths() if p == "/internal/extract"]) == extractions
         assert state["screen"] == "question"
-        assert state["question"]["item_id"] not in {"chief_complaint", "diabetes", *onset}
-        assert set(state["deferred"]) == {"chief_complaint", "diabetes", *onset}
+        # chest pain gates a red-flag module: its story fact is asked directly, first (P6/P9)
+        assert state["question"]["item_id"] == "chest_pain_present"
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes", *onset} - {"chest_pain_present"}
         assert state["narrative"]["open"] is False
         assert state["narrative"]["closed_reason"] == "patient_done"
         assert {f["item_id"] for f in state["pending_confirmations"]} == {
@@ -105,8 +112,10 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
             *onset,
         }
         values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
-        assert values["onset"] == "few_days"
+        assert values["onset"] == "few_days" and values["pain_sites"] == ["gogus"]
         assert "onset_unit" not in values and "onset_amount" not in values  # derived, never told
+        [onset_fact] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
+        assert onset_fact["value_tr"].endswith("(2 gün önce)")  # recorded when confirmed
         # P2: nothing reached triage before the check.
         assert "/internal/plan" in inference.paths()
 
@@ -117,9 +126,12 @@ async def test_narrative_ends_after_the_signed_turn_limit(real_app, staff_header
         for n in range(4):
             state = (await say(client, sid, text=f"Anlatım {n}.")).json()
         assert state["narrative"]["closed_reason"] == "max_turns"
-        # Extraction found nothing: the complaint is filled from the first turn and waits for the end.
+        # Extraction found nothing: the complaint is filled from every turn, joined into one fact
+        # (sim review r2 m4), and waits for the end.
         assert state["screen"] == "question" and state["deferred"] == ["chief_complaint"]
-        assert [f["value_tr"] for f in state["pending_confirmations"]] == ["Anlatım 0."]
+        assert [f["value_tr"] for f in state["pending_confirmations"]] == [
+            "Anlatım 0., Anlatım 1., Anlatım 2., Anlatım 3."
+        ]
         r = await say(client, sid, text="Bir şey daha.")
         assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen"
 
@@ -234,13 +246,14 @@ async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
         assert state["screen"] == "confirm"
         [pending] = state["pending_confirmations"]
         assert pending["item_id"] == "chief_complaint" and pending["confidence"] == "needs_check"
-        assert pending["value_tr"] == "basim catliyo" and pending["label_tr"] == "Ana şikâyet"
+        # in standard written form (sim review r2 m4); the verbatim words stay the evidence
+        assert pending["value_tr"] == "başım çatlıyor" and pending["label_tr"] == "Ana şikâyet"
         state = await decide(client, sid, {"chief_complaint": "confirm"}, state)
         assert state["screen"] == "summary"
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
         complaint = items["chief_complaint"]
-        assert complaint["value_tr"] == "basim catliyo"
+        assert complaint["value_tr"] == "başım çatlıyor"
         assert complaint["source"] == "narrative" and complaint["confirmed"] is True
 
 
@@ -327,7 +340,7 @@ async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_heade
         context = body["context"]
         assert context["answers"] == []  # P2: pending facts are not answers
         facts = {f["item_id"]: f for f in context["facts"]}
-        assert set(facts) == {"pain_present", "chief_complaint"}
+        assert set(facts) == {"pain_present", "chief_complaint", "pain_sites"}  # "Başım … ağrıyor"
         assert facts["pain_present"]["value"] == "yes"
         assert facts["chief_complaint"]["value"] is None  # free text never goes to the ranker
         assert context["asked"] == []

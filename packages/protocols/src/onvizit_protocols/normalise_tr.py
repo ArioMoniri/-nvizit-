@@ -16,7 +16,9 @@ Two conservative steps per word; when a rule is not sure, the word is left as ty
    and everyday words below. A word is restored when, in ASCII-folded form, it is a known word, or a
    known stem plus a chain of Turkish suffixes (the suffix vowels follow vowel harmony; final k/ç/p
    soften before a vowel: "cocugum" → "çocuğum"). A folded form that maps to two different words
-   ("su" water / "şu", "kasim" Kasım / kasım / kaşım) is left unchanged.
+   ("su" water / "şu", "kasim" Kasım / kasım / kaşım) is left unchanged, and so is a word whose typed
+   suffix vowels break rounding harmony with the stem ("nefesum", "dedum": Karadeniz "-um", not
+   "nefesüm"); the common Karadeniz forms are mapped in step 1 instead ("dedum" → "dedim").
 
 Never changed: digits, words glued to a digit or after an apostrophe ("3'ten", "Ankara'dan"),
 negations (no rule removes or adds "-ma/-me", "değil", "yok"), English sentences (two or more
@@ -172,6 +174,24 @@ def _harmonise(stem: str, rest: str) -> str:
     return _EVIDENTIAL.sub(r"m\1ş", "".join(out))
 
 
+def _rounding_ok(stem: str, rest: str) -> bool:
+    """Whether the typed high vowels of ``rest`` follow rounding harmony. Typing without Turkish
+    letters keeps rounding (ı/i are typed "i", u/ü "u"), so "nefes-um", "ded-um", "bayıl-ma-dum" are
+    dialect (Karadeniz "-um"), not "nefesüm": such a word is left as typed (sim review r2 m3). The "o"
+    of "-yor" is fixed and the high vowel after it is rounded ("-yorum")."""
+    last = next((c for c in reversed(stem.translate(_ASCII)) if c in "aeiou"), "a")
+    for i, c in enumerate(rest):
+        if c in "iu":
+            if (c == "u") != (last in "ou"):
+                return False
+            last = c
+        elif c in "ae":
+            last = c
+        elif c == "o" and rest[max(0, i - 1) : i + 2] == "yor":
+            last = "o"
+    return True
+
+
 _EVIDENTIAL = re.compile(r"m([ıiuü])s(?=$|[ıiuüt])")
 
 
@@ -304,6 +324,13 @@ _FIXED = {
     "olurmu": "olur mu",
     "tamammi": "tamam mı",
     "tamammı": "tamam mı",
+    # Karadeniz forms (sim review r2 m3): "-um" for "-im", "-iyi" for "-iyor", "-eyrum" for "-iyorum".
+    "dedum": "dedim",
+    "sikisiyi": "sıkışıyor",
+    "geciyi": "geçiyor",
+    "iceyrum": "içiyorum",
+    "bilmeyrum": "bilmiyorum",
+    "olmadum": "olmadım",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").
@@ -417,6 +444,8 @@ def _with_stems(
             continue  # "çocuğ", "göğs", "çatl" only before a vowel
         if stem.endswith("ç") and rest[0] in _VOWELS and _syllables(stem) >= 2:
             stem = stem[:-1] + "c"  # "ilaç" → "ilac-ım"
+        if not _rounding_ok(stem, rest):
+            return None  # "nefes-um", "ded-um": dialect, not an ASCII spelling of a harmonic form
         return stem + _harmonise(stem, rest)
     return None
 
@@ -441,7 +470,12 @@ def _deascii(key: str) -> str | None:
     # "-iyor" on a stem whose letters are the same in ASCII ("alam-ıyorum", "gel-iyor").
     for m in _IYOR.finditer(key):
         stem, rest = key[: m.start()], key[m.start() :]
-        if len(stem) >= 2 and not _AMBIGUOUS_LETTERS & set(stem) and _parses(rest, _VERBAL, _SUFFIXES):
+        if (
+            len(stem) >= 2
+            and not _AMBIGUOUS_LETTERS & set(stem)
+            and _parses(rest, _VERBAL, _SUFFIXES)
+            and _rounding_ok(stem, rest)
+        ):
             return stem + _harmonise(stem, rest)
     return None
 
@@ -458,6 +492,9 @@ _PARTICLE = re.compile(r"^m[iu](?P<rest>|sin|sun|siniz|sunuz|yim|yum|ydi|ydu)$")
 _DIZZY = {"basim", "basi", "bas", "kafam"}
 _UNITS = {"gun", "gundur", "hafta", "haftadir", "ay", "aydir", "saat", "saattir", "yil", "yildir",
           "sene", "senedir", "kez", "defa", "kere", "tane", "dakika"}  # fmt: skip
+
+
+_TIP_NEXT = ("fakulte", "merkez", "doktor", "bayram", "ogrenci")
 
 
 def _particle(rest: str, previous: str) -> str:
@@ -489,6 +526,9 @@ def _normalise_word(original: str, previous_key: str, next_key: str) -> str:
         return "dön" + _harmonise("dön", key[3:])
     if key == "uc" and next_key in _UNITS:
         return "üç"
+    if key == "tip":
+        # "tip" (type) is a word as typed; "tıp" (medicine) only before "fakültesi", "merkezi", …
+        return "tıp" if next_key.startswith(_TIP_NEXT) else word
     restored = _deascii(key)
     return restored if restored is not None else word
 
