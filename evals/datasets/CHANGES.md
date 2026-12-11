@@ -3,6 +3,29 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — red-flag cue beats a denial, correction guard, own words beside a relative (live simulation round 5: R5-C1, R5-M2, R5-M3)
+
+The deterministic reader now reads a red flag the patient affirms with one of its own cues as a checked
+yes, whatever another clause denies ("kan görmedim, dışkım kömür gibiydi"). The cues are the department
+decision table's alert cues (the booth passes them in `ItemTerms.cues`; `tests/test_datasets.py` now
+does the same) and the reader's melena stems. Without a cue, a red-flag denial beside other content
+abstains (`episodic`). In a clause that names a relative, the patient's own words after "bende/benim/ben
+de" are read, checked (R5-M3). R5-M2 (the correction guard) has no answer row: the set has no `answered`
+context; it is covered by `packages/protocols/tests/test_understand_r5.py`.
+
+### New cases (answers_tr.yaml)
+
+`r5-01` … `r5-12`: the quoted probes and P4's live reply of sim-review-r5 (`r5-01` … `r5-04`), the cue
+with a denial (`r5-05`), the cue denied (`r5-06`, `r5-07`, still a checked no), a red flag with no cue
+(`r5-08`, abstain), and the relative comparisons (`r5-09` … `r5-11` the patient's own, checked; `r5-12`
+"benim babamda şeker var" still `other_person`).
+
+### Gold change (answers_tr.yaml, 1 row)
+
+| Case | Before | After | Reason |
+|---|---|---|---|
+| `sim-03` | `layer: model`, `values: [yes]` | `layer: rules`, `values: [yes]`, `confidence: needs_check` | "kapkara oldu kömür gibi" is the signed melena alert cue: the rules now read the checked yes the model lane gave (R5-C1). Same value. |
+
 ## 2026-12-11 — another person's and negated history (live simulation round 4: R4-C1, R4-m1)
 
 The deterministic reader (`onvizit_protocols.understand`) no longer takes a relative's history or a
