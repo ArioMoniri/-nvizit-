@@ -74,6 +74,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical (sim review r5, R5-C1):** an affirmed red flag could be read as "no". On `blood_vomit_stool`,
+  "kan görmedim, dışkım kömür gibiydi" and "kusmadım, kan görmedim. dışkım siyahtı" gave a checked "no":
+  the clause that named the item ("kan") decided and the melena clause counted as other content. A rules
+  reading is final, so the model lane never saw it. Now, on a red-flag item, a clause that says one of the
+  flag's own cues with no negation after it is a checked yes, whatever another clause denies. The cues are
+  the department decision table's signed `alerts` (new `decision_model.alert_cues`, passed by the booth
+  in the new `ItemTerms.cues`), plus the reader's own melena stems (`item_vocab.RED_FLAG_CUES`: "siyah",
+  "kapkara", "katran", "kömür", "kara dışkı"). A cue denied after it ("siyah dışkı yok", "kapkara
+  değildi") or by its own suffix ("kendimden geçmedim") stays a denial. A red flag with no cue never
+  takes a "no" from a denial beside other content ("ateşim yok, ama boynum kaskatı"): the reader
+  abstains (`episodic`) and the question is asked again. New P6 property
+  (`test_p06_red_flag_reply_reading.py`) and a parametrised test over every red-flag item with cues.
+  No patient-facing text and no signed content changed.
+- **Major (sim review r5, R5-M2):** the correction detector read P5's lethargy reply "yok ateşi düşünce
+  oynuyo dedim ya, …" as correcting `child_fever` to no, and dropped the reading of the current item.
+  A correction now needs a clause that restates the earlier item: its own term, a polarity word, then
+  "dedim" ("ateş yok dedim"); the polarity is read from that clause only.
+- **Major (sim review r5, R5-M3):** "babam gibi bende de şeker var" and "annem gibi benim de tansiyonum
+  var" abstained (`other_person`). In a clause that names a relative, the patient's own words, from a self
+  marker ("bende", "benim", "ben de") to the next relative word, are now read, always `needs_check`.
+  "benim babamda şeker var" still abstains.
 - **Critical (sim review r4, R4-C1):** another person's history or a negated history was recorded as the
   patient's own. On `chronic_conditions`, "bana söylenmedi. babam şeker var, ben bilmiyorum" gave
   diabetes, and "annemde tansiyon var" gave hypertension (on the yes/no item too). "şeker hastalığı yok"

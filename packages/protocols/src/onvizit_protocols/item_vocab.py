@@ -13,7 +13,15 @@ from collections.abc import Sequence
 
 from .answer_support import _content, _has
 
-__all__ = ["CUE_STEMS", "GENERIC_LABEL_WORDS", "ITEM_SYNONYMS", "term_lists", "term_score", "term_word"]
+__all__ = [
+    "CUE_STEMS",
+    "GENERIC_LABEL_WORDS",
+    "ITEM_SYNONYMS",
+    "RED_FLAG_CUES",
+    "term_lists",
+    "term_score",
+    "term_word",
+]
 
 # Label words too generic to identify an item alone ("ağrı" is every pain, "ani" every sudden thing).
 # A whole label still matches: "Ağrı" for pain_present, "Baş ağrısı" for "başım ağrıyor".
@@ -147,6 +155,22 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     + (("bardag", "tutmad"), ("bardag", "tutamad")),
 }
 
+#: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside
+#: the department decision table's alert cues (``ItemTerms.cues``), which it always uses too: stems
+#: that must all occur in one clause, in any order (sim review r5, R5-C1). Black or tarry stool is
+#: melena: "dışkım siyahtı", "kakam kapkaraydı", "kömür gibi", "katran gibi", "simsiyah". Never shown
+#: to the patient; they only keep a red flag from being read as "no".
+RED_FLAG_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "blood_vomit_stool": (
+        ("siyah",),
+        ("simsiyah",),
+        ("kapkara",),
+        ("katran",),
+        ("komur",),
+        ("kara", "diski"),
+        ("kara", "kaka"),
+    ),
+}
 
 # Turkish verbal-noun and abstract-noun endings: "Kusma" is said "kustum", "Şişlik" "şişti".
 _DERIVATION = re.compile(r"(?:masi|mesi|ma|me|lik|luk)$")
