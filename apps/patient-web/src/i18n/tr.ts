@@ -155,6 +155,25 @@ export const tr = {
       almost: "Az kaldı, birkaç soru daha.",
     },
   },
+  /** The live "Topladığımız bilgiler" panel beside the conversation (display only, never triage). */
+  collected: {
+    title: "Topladığımız bilgiler",
+    progress: (done: number, total: number) => `${done}/${total} tamamlandı`,
+    status: {
+      done: "Tamamlandı",
+      to_check: "Kontrol edilecek",
+      asking: "Şimdi soruluyor",
+      upcoming: "Sırada",
+      skipped: "Atlandı",
+    },
+    fix: "Düzelt",
+    fixLabel: (label: string) => `${label}: düzelt`,
+    readOnly: "Bunu özet ekranında düzeltebilirsiniz.",
+    open: "Topladığımız bilgileri göster",
+    close: "Kapat",
+    empty: "Anlattıklarınız burada görünecek.",
+    announce: (labels: string) => `Tamamlandı: ${labels}`,
+  },
   /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
   chatx: {
     recording: "Ses kaydı",
@@ -474,6 +493,41 @@ export const tr = {
       },
     },
   },
+  /**
+   * Medicine, allergy and condition lists (medicine capture): each name the booth read is a chip; an unsure
+   * one asks "Bunu doğru mu duydum?", a nameless one asks the patient to type it. Fixed copy only.
+   */
+  meds: {
+    checkIntro: "Şunları not aldım. Lütfen bir bakın.",
+    voicePrompt: "Bazı isimleri tam duyamadım. Yazabilir misiniz?",
+    heard: "Bunu doğru mu duydum?",
+    yes: "Evet",
+    fix: "Düzelt",
+    typeName: "Adını yazabilir misiniz? Kutunun üstünde yazar.",
+    typeCondition: "Adını yazabilir misiniz?",
+    dontKnow: "Bilmiyorum",
+    save: "Kaydet",
+    done: "Tamam, devam",
+    suggestions: "Bunlardan biri mi?",
+    medicineName: "İlacın adı",
+    conditionName: "Hastalığın adı",
+    nameUnknown: "Adı bilinmiyor",
+    confirmed: "Onaylandı",
+    list: "Söyledikleriniz",
+    numberCheck: (value: string) => `Bunu doğru mu duydum: ${value}?`,
+    numberType: "Lütfen yazarak girin.",
+    units: { mg: "mg", mcg: "mcg", g: "g", ml: "ml", unit: "ünite", tablet: "tablet", capsule: "kapsül", drop: "damla", puff: "puf" },
+    perDay: (n: string) => `günde ${n}`,
+    perWeek: (n: string) => `haftada ${n}`,
+    perMonth: (n: string) => `ayda ${n}`,
+    daily: "her gün",
+    weekly: "her hafta",
+    monthly: "her ay",
+    when: { morning: "sabah", noon: "öğle", evening: "akşam", bedtime: "yatarken" },
+    food: { fasting: "aç karnına", with_food: "tok karnına", before_meal: "yemekten önce", after_meal: "yemekten sonra" },
+    asNeeded: "gerektiğinde",
+    everyOtherDay: "gün aşırı",
+  },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {
     idleTitle: "Görevli ekranı kilitlenecek",
@@ -494,6 +548,8 @@ export const tr = {
     handoffConflicts: "Çelişki",
     // The patient's stated fear ("bu tümör mü?"), kept out of the complaint (sim review r3 m4).
     handoffConcerns: "Hastanın endişesi",
+    // Structured medicine / allergy / condition lists, as the patient confirmed, corrected or typed them.
+    handoffLists: "İlaç, alerji ve hastalık listesi",
     helpWanted: "Hasta yardım istiyor",
   },
 } as const;

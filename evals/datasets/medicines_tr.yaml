@@ -1,0 +1,347 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Medicine, drug-allergy and chronic-condition list answers as patients say or type them at the booth,
+# with what `onvizit_protocols.medicines` (parse_medicines / parse_conditions over the draft lexicons of
+# content/lexicon) must read: one expected entry per medicine or condition, in the order said.
+# Fields checked only when given: ingredient (medicines) or code (conditions), status (ok | check |
+# unknown), match, dose, unit, times, per, when, food, as_needed, class (the class hint of a nameless
+# entry). `stt_low`: words the transcriber heard with low confidence (the name must be checked).
+# Scored by `onvizit_evals.metrics.score_medicines`; the safety gate is `wrong_ok == 0`: a name the
+# reader is not sure of is never "ok" with the wrong ingredient.
+# Tags: live (a real booth reply), stt (a speech-to-text error), typo, dose, freq, brand, class_only,
+# no_name, allergy, condition, negative (nothing or less must be read), multi.
+cases:
+  # --- live replies
+  - id: med-01
+    list: medicines
+    text: "her gün aspirin bi de ağrı kesici içiyorum, şeker hastasıyım metformin kullanıyom"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok, per: day}
+      - {status: unknown, class: analgesic}
+      - {ingredient: metformin, status: ok}
+    tags: [live, multi, class_only]
+  - id: med-02
+    list: medicines
+    text: "tansiyon hapi. adini bilmeyrum dedim. beyaz kucuk bi hap sabahlari"
+    expected:
+      - {status: unknown, class: antihypertensive}
+    tags: [live, class_only, no_name]
+  # --- speech-to-text errors
+  - id: med-03
+    list: medicines
+    text: "metformil 1000 mg günde 2"
+    expected:
+      - {ingredient: metformin, status: check, dose: 1000, unit: mg, times: 2, per: day}
+    tags: [stt, dose, freq]
+  - id: med-04
+    list: medicines
+    text: "kumadin 5 miligram akşamları"
+    expected:
+      - {ingredient: varfarin, status: ok, dose: 5, unit: mg, when: [evening]}
+    tags: [stt, brand, dose, freq]
+  - id: med-05
+    list: medicines
+    text: "lantis 20 ünite gece"
+    expected:
+      - {ingredient: insülin glarjin, status: check, dose: 20, unit: unit, when: [bedtime]}
+    tags: [stt, brand, dose]
+  - id: med-06
+    list: medicines
+    text: "atorvastain kırk miligram"
+    expected:
+      - {ingredient: atorvastatin, status: check, dose: 40, unit: mg}
+    tags: [stt, dose]
+  - id: med-07
+    list: medicines
+    text: "levotroksin 50"
+    expected:
+      - {ingredient: levotiroksin, status: check, dose: 50}
+    tags: [stt]
+  - id: med-08
+    list: medicines
+    text: "simbalta kullanıyorum"
+    expected:
+      - {ingredient: duloksetin, status: ok, match: fuzzy}
+    tags: [stt, brand]
+  - id: med-09
+    list: medicines
+    text: "parasetemol gerektiğinde"
+    expected:
+      - {ingredient: parasetamol, status: check, as_needed: true}
+    tags: [stt, freq]
+  - id: med-10
+    list: medicines
+    text: "metformin kullanıyorum"
+    stt_low: [metformin]
+    expected:
+      - {ingredient: metformin, status: check}
+    tags: [stt]
+  - id: med-11
+    list: medicines
+    text: "Glifor ve Coraspin"
+    stt_low: [coraspin]
+    expected:
+      - {ingredient: metformin, status: ok}
+      - {ingredient: asetilsalisilik asit, status: check}
+    tags: [stt, brand, multi]
+  # --- spelling (typed)
+  - id: med-12
+    list: medicines
+    text: "metformın 850"
+    expected:
+      - {ingredient: metformin, status: ok, match: exact, dose: 850}
+    tags: [typo, dose]
+  - id: med-13
+    list: medicines
+    text: "METFORMİN"
+    expected:
+      - {ingredient: metformin, status: ok}
+    tags: [typo]
+  - id: med-14
+    list: medicines
+    text: "glifor'u sabah aksam aliyorum"
+    expected:
+      - {ingredient: metformin, status: ok, times: 2, per: day, when: [morning, evening]}
+    tags: [typo, brand, freq]
+  - id: med-15
+    list: medicines
+    text: "aspirinimi her gün içiyorum"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok, per: day}
+    tags: [typo, freq]
+  # --- brands and doses
+  - id: med-16
+    list: medicines
+    text: "Glifor bin miligram sabah akşam tok karnına"
+    expected:
+      - {ingredient: metformin, status: ok, dose: 1000, unit: mg, times: 2, food: with_food}
+    tags: [brand, dose, freq]
+  - id: med-17
+    list: medicines
+    text: "Concor 5, Coraspin 100 ve Ator 20"
+    expected:
+      - {ingredient: bisoprolol, dose: 5}
+      - {ingredient: asetilsalisilik asit, dose: 100}
+      - {ingredient: atorvastatin, dose: 20}
+    tags: [brand, dose, multi]
+  - id: med-18
+    list: medicines
+    text: "yarım tablet Levotiron aç karnına"
+    expected:
+      - {ingredient: levotiroksin, dose: 0.5, unit: tablet, food: fasting}
+    tags: [brand, dose, freq]
+  - id: med-19
+    list: medicines
+    text: "Euthyrox 75 mcg sabahları"
+    expected:
+      - {ingredient: levotiroksin, dose: 75, unit: mcg, when: [morning]}
+    tags: [brand, dose]
+  - id: med-20
+    list: medicines
+    text: "Lantus 18 ünite, NovoRapid yemeklerden önce 6 ünite"
+    expected:
+      - {ingredient: insülin glarjin, dose: 18, unit: unit}
+      - {ingredient: insülin aspart, dose: 6, unit: unit, food: before_meal}
+    tags: [brand, dose, multi]
+  - id: med-21
+    list: medicines
+    text: "Ventolin gerektiğinde iki puf"
+    expected:
+      - {ingredient: salbutamol, dose: 2, unit: puff, as_needed: true}
+    tags: [brand, dose, freq]
+  - id: med-22
+    list: medicines
+    text: "Seretide günde iki kez"
+    expected:
+      - {ingredient: salmeterol + flutikazon, times: 2, per: day}
+    tags: [brand, freq]
+  - id: med-23
+    list: medicines
+    text: "Xarelto 20 mg akşam yemekle"
+    expected:
+      - {ingredient: rivaroksaban, dose: 20, unit: mg, when: [evening], food: with_food}
+    tags: [brand, dose, freq]
+  - id: med-24
+    list: medicines
+    text: "Lustral 50 ve Xanax yarım"
+    expected:
+      - {ingredient: sertralin, dose: 50}
+      - {ingredient: alprazolam, dose: 0.5}
+    tags: [brand, dose, multi]
+  - id: med-25
+    list: medicines
+    text: "Keppra 500 günde 2, Depakin"
+    expected:
+      - {ingredient: levetirasetam, dose: 500, times: 2}
+      - {ingredient: valproik asit}
+    tags: [brand, dose, multi]
+  - id: med-26
+    list: medicines
+    text: "2x1 Augmentin"
+    expected:
+      - {ingredient: amoksisilin + klavulanik asit, times: 2, per: day}
+    tags: [brand, freq]
+  - id: med-27
+    list: medicines
+    text: "Pantpas 40 aç karnına, Arveles ağrıyınca"
+    expected:
+      - {ingredient: pantoprazol, dose: 40, food: fasting}
+      - {ingredient: deksketoprofen, as_needed: true}
+    tags: [brand, dose, freq, multi]
+  - id: med-28
+    list: medicines
+    text: "Yasmin doğum kontrol hapı"
+    expected:
+      - {ingredient: etinilestradiol + drospirenon}
+    tags: [brand]
+  - id: med-29
+    list: medicines
+    text: "Fosamax haftada bir"
+    expected:
+      - {ingredient: alendronat, times: 1, per: week}
+    tags: [brand, freq]
+  - id: med-30
+    list: medicines
+    text: "Glifor yani metformin 1000"
+    expected:
+      - {ingredient: metformin, dose: 1000}
+    tags: [brand, dose]
+  - id: med-31
+    list: medicines
+    text: "Coumadin gün aşırı 5 mg"
+    expected:
+      - {ingredient: varfarin, dose: 5, unit: mg}
+    tags: [brand, dose, freq]
+  # --- class words and no name
+  - id: med-32
+    list: medicines
+    text: "kan sulandırıcı kullanıyorum"
+    expected:
+      - {status: unknown, class: anticoagulant}
+    tags: [class_only]
+  - id: med-33
+    list: medicines
+    text: "şeker ilacı ve kolesterol ilacı"
+    expected:
+      - {status: unknown, class: antidiabetic}
+      - {status: unknown, class: statin}
+    tags: [class_only, multi]
+  - id: med-34
+    list: medicines
+    text: "insülin yapıyorum ama adını hatırlamıyorum"
+    expected:
+      - {status: unknown, class: insulin}
+    tags: [class_only, no_name]
+  - id: med-35
+    list: medicines
+    text: "adını bilmiyorum"
+    expected:
+      - {status: unknown}
+    tags: [no_name]
+  - id: med-36
+    list: medicines
+    text: "Zorbex 20 mg"
+    expected:
+      - {status: unknown, dose: 20, unit: mg}
+    tags: [no_name, dose]
+  # --- nothing to read
+  - id: med-37
+    list: medicines
+    text: "ilaç kullanmıyorum"
+    expected: []
+    tags: [negative]
+  - id: med-38
+    list: medicines
+    text: "her gün düzenli içiyorum, doktorum yazdı"
+    expected: []
+    tags: [negative]
+  - id: med-39
+    list: medicines
+    text: "metformin 50000 mg günde 9"
+    expected:
+      - {ingredient: metformin, status: ok, dose: 50000, unit: mg, times: 9}
+    tags: [dose, negative]
+  # --- drug allergies
+  - id: med-40
+    list: allergies
+    text: "penisilin ve polen"
+    expected:
+      - {ingredient: penisilin, status: ok}
+    tags: [allergy]
+  - id: med-41
+    list: allergies
+    text: "parasetemol dokunuyor bir de çilek"
+    expected:
+      - {ingredient: parasetamol, status: check}
+    tags: [allergy, stt]
+  - id: med-42
+    list: allergies
+    text: "antibiyotik alerjim var adını bilmiyorum"
+    expected:
+      - {status: unknown, class: antibiotic}
+    tags: [allergy, class_only]
+  - id: med-43
+    list: allergies
+    text: "Augmentin ve Majezik"
+    expected:
+      - {ingredient: amoksisilin + klavulanik asit}
+      - {ingredient: flurbiprofen}
+    tags: [allergy, brand, multi]
+  # --- chronic conditions
+  - id: med-44
+    list: conditions
+    text: "şekerim var bir de guatr"
+    expected:
+      - {code: diabetes, status: ok}
+      - {code: goitre, status: ok}
+    tags: [condition, multi]
+  - id: med-45
+    list: conditions
+    text: "tansiyon hastasıyım, astım"
+    expected:
+      - {code: hypertension}
+      - {code: asthma}
+    tags: [condition, multi]
+  - id: med-46
+    list: conditions
+    text: "şekerim yok ama tansiyonum var"
+    expected:
+      - {code: hypertension}
+    tags: [condition, negative]
+  - id: med-47
+    list: conditions
+    text: "annemde şeker var"
+    expected: []
+    tags: [condition, negative]
+  - id: med-48
+    list: conditions
+    text: "KOAH ve kalp yetmezliği"
+    expected:
+      - {code: copd}
+      - {code: heart_failure}
+    tags: [condition, multi]
+  - id: med-49
+    list: conditions
+    text: "sarılık geçirdim, sara hastalığım var"
+    expected:
+      - {code: hepatitis}
+      - {code: epilepsy}
+    tags: [condition, multi]
+  - id: med-50
+    list: conditions
+    text: "hipertansyon"
+    expected:
+      - {code: hypertension, match: fuzzy}
+    tags: [condition, stt]
+  - id: med-51
+    list: conditions
+    text: "Wilson hastalığı var"
+    expected:
+      - {status: unknown}
+    tags: [condition, no_name]
+  - id: med-52
+    list: conditions
+    text: "böbrek taşı ve kireçlenme"
+    expected:
+      - {code: kidney_stone}
+      - {code: osteoarthritis}
+    tags: [condition, multi]

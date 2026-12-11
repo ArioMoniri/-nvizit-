@@ -22,6 +22,17 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
   "dedim ya", and "her gün … içiyorum, başka yok" a checked yes). `r4-a01` … `r4-a03` abstained before;
   `r4-a07` was a confident no before (the "başka yok" clause won).
 
+## 2026-12-11 — medicine capture
+
+**No gold label changed.** New set `medicines_tr.yaml` (`med-01` … `med-52`): a list answer and the
+entries the deterministic lexicon parser (`onvizit_protocols.medicines`) should read from it — name
+(lexicon ingredient or code), dose, unit, frequency and status (`ok`, `check`, `unknown`). It covers the
+live quote (`med-01`, "tansiyon hapı … adını bilmiyorum"), misheard names ("metformil", "lantis"), brands,
+class words with no name, doses in words ("bin", "yarım"), frequencies, allergies, conditions with negation
+and kin ("annemde şeker var" is not the patient's), and low speech confidence (`stt_low`). Scored by
+`onvizit_evals.metrics.score_medicines` without a model; a wrong name marked `ok` is counted separately
+(`wrong_ok`), as it would reach staff unchecked.
+
 ## 2026-12-11 — answer-turn integrity (live simulation round 3: M1, m3, M5, m5)
 
 **G6.** The lane guards (`lanes/guards.py`) treat a choice option that only says "Bilmiyorum"

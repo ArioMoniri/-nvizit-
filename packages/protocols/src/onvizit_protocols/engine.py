@@ -27,7 +27,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_patient_summary, render_value, told_from_pending
+from .summary import build_collected, build_patient_summary, render_value, told_from_pending
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -115,6 +115,9 @@ class EngineState(BaseModel):
     provisional_items: list[str] = []
     #: Items another answer covers (``item_covered``): item → the items that cover it.
     waived: dict[str, list[str]] = {}
+    #: Items still to be asked (the frontier's askable set, follow-up order); empty once questioning
+    #: is done or on RED. Display only (the patient's "collected information" panel).
+    askable: list[str] = []
 
 
 @dataclass
@@ -1068,6 +1071,7 @@ class SessionEngine:
             rejected_events=list(acc.rejected),
             final_check=acc.final_check,
             waived={k: list(v) for k, v in acc.waived.items()},
+            askable=list(frontier.askable) if frontier and acc.red is None else [],
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
@@ -1166,6 +1170,25 @@ class SessionEngine:
             state.triage["level"],
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
+        )
+
+    def collected(self, state: EngineState, language: str | None = None) -> dict[str, Any] | None:
+        """The patient's live "collected information" panel in ``language`` (default: the session
+        language), see :func:`~onvizit_protocols.summary.build_collected`. None before a department
+        is set and on RED (the panel is hidden). Display only: never read by triage (P2) or the
+        summary, and a function of the state alone (P15)."""
+        if state.department is None or state.red is not None or state.triage.get("level") == "RED":
+            return None
+        pack = self._pack(state)
+        question = state.question or {}
+        return build_collected(
+            pack,
+            state.answers,
+            state.skipped,
+            asking=question.get("item_id") if state.screen == "question" else None,
+            upcoming=state.askable,
+            pending=state.pending_confirmations,
+            localized=self._localized(pack.department_code, language or state.language),
         )
 
     def red_trigger(self, state: EngineState) -> dict[str, Any] | None:

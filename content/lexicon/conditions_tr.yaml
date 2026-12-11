@@ -1,0 +1,59 @@
+# Draft lexicon of common chronic conditions with lay Turkish words (NOT a signed pack).
+# Assembled from general knowledge; awaits clinical review. Used only to recognise what the patient
+# said in the chronic-illness list and to offer spellings to choose from. Never a diagnosis.
+schema: onvizit.lexicon.conditions/1
+lexicon: conditions_tr
+version: "0.1.0-draft"
+status: draft
+language: tr
+conditions:
+  - {code: diabetes, name: Diyabet, synonyms: [diyabet, diabet, şeker, şeker hastalığı, diyabetik, insülin direnci]}
+  - {code: hypertension, name: Hipertansiyon, synonyms: [hipertansiyon, tansiyon, yüksek tansiyon, kan basıncı yüksekliği]}
+  - {code: hypotension, name: Düşük tansiyon, synonyms: [düşük tansiyon, hipotansiyon]}
+  - {code: goitre, name: Guatr, synonyms: [guatr, guatir, tiroit nodülü, tiroid nodülü]}
+  - {code: hypothyroidism, name: Hipotiroidi, synonyms: [hipotiroidi, hipotiroidizm, haşimoto, hashimoto, tiroit tembelliği, tiroid tembelliği]}
+  - {code: hyperthyroidism, name: Hipertiroidi, synonyms: [hipertiroidi, hipertiroidizm, zehirli guatr, guatr zehirlenmesi, tiroit fazlalığı]}
+  - {code: thyroid, name: Tiroit hastalığı, synonyms: [tiroit, tiroid]}
+  - {code: asthma, name: Astım, synonyms: [astım, astim, bronşiyal astım]}
+  - {code: copd, name: KOAH, synonyms: [koah, kronik bronşit, amfizem, kronik obstrüktif akciğer]}
+  - {code: heart_failure, name: Kalp yetmezliği, synonyms: [kalp yetmezliği, kalp büyümesi, büyük kalp]}
+  - {code: coronary, name: Koroner arter hastalığı, synonyms: [koroner, kalp damar tıkanıklığı, damar tıkanıklığı, kalp krizi, enfarktüs, stent, bypass, baypas, anjina]}
+  - {code: arrhythmia, name: Ritim bozukluğu, synonyms: [ritim bozukluğu, aritmi, çarpıntı hastalığı, atriyal fibrilasyon, kalp ritim]}
+  - {code: kidney, name: Böbrek hastalığı, synonyms: [böbrek yetmezliği, böbrek hastalığı, kronik böbrek, diyaliz, böbrek]}
+  - {code: kidney_stone, name: Böbrek taşı, synonyms: [böbrek taşı, kum dökme]}
+  - {code: hepatitis, name: Hepatit, synonyms: [hepatit, sarılık, hepatit b, hepatit c]}
+  - {code: liver, name: Karaciğer hastalığı, synonyms: [karaciğer yağlanması, siroz, karaciğer hastalığı, karaciğer]}
+  - {code: epilepsy, name: Epilepsi, synonyms: [epilepsi, sara, havale, nöbet hastalığı]}
+  - {code: migraine, name: Migren, synonyms: [migren]}
+  - {code: stroke, name: İnme, synonyms: [inme, felç, beyin kanaması, beyin krizi]}
+  - {code: parkinson, name: Parkinson, synonyms: [parkinson]}
+  - {code: dementia, name: Demans, synonyms: [alzheimer, demans, bunama, unutkanlık hastalığı]}
+  - {code: ms, name: Multipl skleroz, synonyms: [multipl skleroz, ms hastalığı]}
+  - {code: depression, name: Depresyon, synonyms: [depresyon, bunalım]}
+  - {code: anxiety, name: Anksiyete, synonyms: [anksiyete, panik atak, kaygı bozukluğu]}
+  - {code: bipolar, name: Bipolar bozukluk, synonyms: [bipolar, manik depresif]}
+  - {code: schizophrenia, name: Şizofreni, synonyms: [şizofreni]}
+  - {code: cholesterol, name: Yüksek kolesterol, synonyms: [kolesterol, yüksek kolesterol, hiperlipidemi, yağ yüksekliği, trigliserit]}
+  - {code: gastritis, name: Gastrit, synonyms: [gastrit, mide iltihabı, ülser, mide ülseri, reflü, mide yanması]}
+  - {code: ibd, name: İltihabi bağırsak hastalığı, synonyms: [crohn, ülseratif kolit, kolit]}
+  - {code: rheumatoid, name: Romatoid artrit, synonyms: [romatoid artrit, romatizma, iltihaplı romatizma]}
+  - {code: osteoarthritis, name: Kireçlenme, synonyms: [kireçlenme, osteoartrit, eklem kireçlenmesi]}
+  - {code: osteoporosis, name: Kemik erimesi, synonyms: [kemik erimesi, osteoporoz]}
+  - {code: gout, name: Gut, synonyms: [gut hastalığı, gut, ürik asit yüksekliği]}
+  - {code: fmf, name: Ailevi Akdeniz ateşi, synonyms: [fmf, ailevi akdeniz ateşi, akdeniz ateşi]}
+  - {code: behcet, name: Behçet, synonyms: [behçet, behcet]}
+  - {code: lupus, name: Lupus, synonyms: [lupus, sle]}
+  - {code: cancer, name: Kanser, synonyms: [kanser, tümör, lenfoma, lösemi]}
+  - {code: anaemia, name: Kansızlık, synonyms: [kansızlık, anemi, demir eksikliği, akdeniz anemisi, talasemi]}
+  - {code: prostate, name: Prostat büyümesi, synonyms: [prostat]}
+  - {code: obesity, name: Obezite, synonyms: [obezite, aşırı kilo]}
+  - {code: sleep_apnoea, name: Uyku apnesi, synonyms: [uyku apnesi, horlama hastalığı]}
+  - {code: hiv, name: HIV, synonyms: [hiv]}
+  - {code: tuberculosis, name: Tüberküloz, synonyms: [tüberküloz, verem]}
+  - {code: psoriasis, name: Sedef hastalığı, synonyms: [sedef, sedef hastalığı, psoriazis]}
+  - {code: eczema, name: Egzama, synonyms: [egzama, atopik dermatit]}
+  - {code: glaucoma, name: Glokom, synonyms: [glokom, göz tansiyonu]}
+  - {code: allergy, name: Alerjik hastalık, synonyms: [alerjik rinit, saman nezlesi]}
+  - {code: varicose, name: Varis, synonyms: [varis]}
+  - {code: dvt, name: Pıhtı, synonyms: [pıhtı, derin ven trombozu, emboli]}
+  - {code: hernia, name: Fıtık, synonyms: [bel fıtığı, boyun fıtığı, fıtık]}

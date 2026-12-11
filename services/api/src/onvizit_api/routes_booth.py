@@ -237,7 +237,15 @@ async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request)
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).answer(
-            db, session_id, body.item_id, body.value, body.mode, body.client_ts, body.skipped, body.text
+            db,
+            session_id,
+            body.item_id,
+            body.value,
+            body.mode,
+            body.client_ts,
+            body.skipped,
+            body.text,
+            [e.model_dump() for e in body.entries] if body.entries is not None else None,
         )
 
 
@@ -272,7 +280,9 @@ async def interpret_answer(
     """Free-text answer → candidate codes/values to confirm. Nothing is recorded here."""
     await booth_guard(request, session_id)
     async with tx(request) as db:
-        return await booth(request).interpret(db, session_id, item_id, body.text)
+        return await booth(request).interpret(
+            db, session_id, item_id, body.text, [w.model_dump() for w in body.stt_words]
+        )
 
 
 @router.post("/sessions/{session_id}/finish-early", response_model=SessionState)

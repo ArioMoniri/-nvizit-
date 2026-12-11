@@ -2,7 +2,7 @@ import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
-import type { Department, ExtractedFact, Question, Screen, SessionState } from "@/lib/schemas";
+import type { Department, ExtractedFact, ListEntry, Mode, Question, Screen, SessionState } from "@/lib/schemas";
 
 /**
  * The conversation as a pure state machine. Server states and patient turns go in; the transcript, the
@@ -71,7 +71,9 @@ export type Ask =
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
-  | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean };
+  | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean; heard?: boolean }
+  /** A list answer's medicines/allergies/conditions to confirm, correct or type (medicine capture). */
+  | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode };
 
 /** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
 export interface FactsCheck {
@@ -128,6 +130,9 @@ export type ChatEvent =
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
   | { type: "guide"; q: Question; guide: Guide; copy: Copy }
   | { type: "whyCheck"; q: Question; candidate: Candidate; copy: Copy }
+  | { type: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; mode: Mode; copy: Copy }
+  | { type: "heardCheck"; q: Question; candidate: Candidate; copy: Copy }
+  | { type: "typeAnswer"; q: Question; copy: Copy }
   | { type: "retry"; q: Question; copy: Copy }
   | { type: "toggle"; code: string }
   | { type: "more" }
@@ -510,6 +515,19 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "retry":
       return { ...say(st, e.copy.t.chat.retry), waiting: false, ask: questionAsk(e.q) };
+    case "entries": {
+      // Spoken replies with an unsure name: the fixed prompt asks for typing (said by the booth's voice).
+      const voice = e.mode === "voice";
+      const s = say(st, voice ? e.copy.t.meds.voicePrompt : e.copy.t.meds.checkIntro);
+      return { ...s, waiting: false, held: null, ask: { kind: "entries", q: e.q, said: e.said, display: e.display, entries: e.entries, voice, mode: e.mode } };
+    }
+    case "heardCheck": {
+      // A number heard with low speech-to-text confidence: read back, taken only on "Evet".
+      const s = say(st, e.copy.t.meds.numberCheck(e.candidate.label));
+      return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true, heard: true } };
+    }
+    case "typeAnswer":
+      return { ...say(st, e.copy.t.meds.numberType), waiting: false, held: null, ask: questionAsk(e.q) };
     case "toggle": {
       const a = st.ask;
       if (a?.kind !== "question") return st;

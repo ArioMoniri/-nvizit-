@@ -508,3 +508,69 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* ── Medicine / allergy / condition chips (medicine capture): one glass squircle per name ── */
+.chatx-entries__list {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chatx-entry {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--c-surface) 75%, transparent);
+  border-radius: var(--r-squircle-md);
+  background: color-mix(in srgb, var(--c-surface) 86%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+}
+.chatx-entry--check,
+.chatx-entry--unknown {
+  border-color: color-mix(in srgb, var(--c-ink) 28%, transparent);
+}
+.chatx-entry--skipped {
+  opacity: 0.8;
+}
+.chatx-entry__label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--t-card-size, 1.25rem);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chatx-entry__ask {
+  margin: 0;
+}
+.chatx-entry__acts,
+.chatx-entry__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.chatx-entry .pw-chip {
+  min-block-size: 56px;
+  padding-inline: 20px;
+  border-radius: var(--r-squircle-sm);
+}
+.chatx-entry__edit {
+  display: grid;
+  gap: var(--s-3);
+}
+.chatx-entry__input {
+  min-block-size: 56px;
+  padding-inline: var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--c-text) 22%, transparent);
+  border-radius: var(--r-squircle-sm);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--t-card-size, 1.25rem);
+}
+.chatx-entry__input:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
