@@ -16,7 +16,7 @@ language note, or a thanks at the start or end of a turn ("merhaba. ben Suriye. 
 
 A few items that gate a module or a rule are filled from the story's own words when extraction found
 nothing for them ("merdiven çıkarken boğrum sıkışıyı" → chest pain; "40 yıldur sigara içerum" →
-smoking): an item stem (``item_synonyms.CUE_STEMS``) in a clause without a negation, never for
+smoking): an item stem (``item_vocab.CUE_STEMS``) in a clause without a negation, never for
 someone else ("babam sigara içiyor"), never a red flag, only items of the department's pack. Always a
 pending "yes" for the patient's check (sim review r2 M4).
 """
@@ -29,7 +29,7 @@ from typing import Any
 
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
-from .item_synonyms import CUE_STEMS
+from .item_vocab import CUE_STEMS
 from .understand import Duration, onset_buckets, parse_duration, tokens, yes_no_reply
 
 __all__ = [

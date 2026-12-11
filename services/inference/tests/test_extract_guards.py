@@ -352,3 +352,51 @@ def test_guard_drops_and_replacements_are_counted_without_text(client, router):
     assert 'onvizit_inference_extraction_dropped_total{reason="no_without_item_term"} 1.0' in metrics
     assert 'onvizit_inference_extraction_replaced_total{reason="free_text_rewrite"} 1.0' in metrics
     assert "babam" not in metrics and "akiyo" not in metrics
+
+
+# --- R2-M2 (round 2): an "unknown" needs the item term like a "no" ------------------------------
+
+ALLERGY_REPLY = "bilmiyorum alerji. yok galiba"
+NOT_ASKED = ["chronic_illness", "diabetes", "hypertension", "previous_surgery", "urination_change"]
+DAHILIYE_R2 = [
+    *DAHILIYE,
+    yn("urination_change", "İdrarda değişiklik"),
+    CatalogueItem(
+        item_id="blood_group",
+        label_tr="Kan grubu",
+        kind="single_choice",
+        options=[Option(code="a_pos", text_tr="A Rh+"), Option(code="unknown", text_tr="Bilmiyorum")],
+    ),
+]
+
+
+def test_one_bilmiyorum_does_not_fill_unrelated_items_as_unknown():
+    """The live reply to the allergy question filled six items "Bilmiyorum" from one span."""
+    facts = [(i, "unknown", "bilmiyorum") for i in [*NOT_ASKED, "blood_group"]]
+    v = run(facts, DAHILIYE_R2, ALLERGY_REPLY, "dahiliye")
+    assert v.facts == [] and v.dropped == {"unknown_without_item_term": 6}
+
+
+def test_an_unknown_that_names_its_item_survives():
+    v = run([("allergies", "unknown", "bilmiyorum alerji")], DAHILIYE_R2, ALLERGY_REPLY, "dahiliye")
+    assert kept(v) == {"allergies": "unknown"} and v.dropped == {}
+
+
+def test_the_item_term_must_be_in_the_uncertain_clause():
+    quote = "şekerim var, tansiyon yok. ameliyat bilmiyorum"
+    v = run([("diabetes", "unknown", quote)], DAHILIYE_R2, quote + ". iyiyim", "dahiliye")
+    assert v.facts == [] and v.dropped == {"unknown_without_item_term": 1}
+
+
+def test_one_span_backs_at_most_one_unknown():
+    quote = "şeker tansiyon bilmiyorum"
+    facts = [("diabetes", "unknown", quote), ("hypertension", "unknown", quote)]
+    v = run(facts, DAHILIYE_R2, quote + ". başka yok", "dahiliye")
+    assert kept(v) == {"diabetes": "unknown"}
+    assert v.dropped == {"unknown_span_shared": 1}
+
+
+def test_a_red_flag_is_never_unknown_from_text():
+    quote = "konuşmam bozuldu mu bilmiyorum"
+    v = run([("sudden_speech_difficulty", "unknown", quote)], NOROLOJI, quote + ". başım dönüyor")
+    assert v.facts == [] and v.dropped == {"red_flag_unknown": 1}

@@ -271,6 +271,10 @@ def test_a_pending_pain_fact_plans_the_pain_questions_before_the_end_check(engin
     state = engine.replay(log.events)
     assert {"pain_score", "pain_sites"} <= set(state.active_items)
     assert "pain_present" not in state.answers and state.deferred.count("pain_present") == 1
+    # planned, but not "not asked" in a summary while the pain is unconfirmed
+    assert "pain_score" in state.provisional_items
+    shown = {i["item_id"] for sec in engine.patient_summary(state)["sections"] for i in sec["items"]}
+    assert "pain_score" not in shown
     asked: list[str] = []
     for _ in range(80):
         if state.screen != "question":

@@ -25,6 +25,7 @@ __all__ = [
     "Candidate",
     "ItemTerms",
     "Support",
+    "asks_past_event",
     "fold",
     "interpret_answer",
     "item_terms",
@@ -194,6 +195,22 @@ class ItemTerms:
     max: float | None = None
     #: The signed question text as asked (Turkish): "Şu anda ne kadar şiddetli?" asks about now.
     question: str = ""
+    # The question asks about an event that may be over ("… oldu mu?", a red flag not asked about
+    # "şu an"): "şimdi yok" / "geçti" does not answer it (``asks_past_event``).
+    past_event: bool = False
+
+
+_PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")
+_NOW_QUESTION = re.compile(r"\b(?:su anda|su an|simdi)\b")
+
+
+def asks_past_event(question_text: str | None, red_flag: bool = False) -> bool:
+    """Does the question ask whether something happened, not only whether it is there now? Its text says
+    "oldu mu" / "yaşadınız mı", or it is a red flag whose text does not ask about "şu an(da)"/"şimdi"."""
+    text = fold(question_text or "")
+    if _PAST_QUESTION.search(text):
+        return True
+    return red_flag and not _NOW_QUESTION.search(text)
 
 
 @dataclass(frozen=True)
@@ -431,4 +448,5 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         min=getattr(item, "min", None),
         max=getattr(item, "max", None),
         question=str(getattr(item, "text_tr", "") or ""),
+        past_event=asks_past_event(getattr(item, "text_tr", None), bool(getattr(item, "red_flag", False))),
     )

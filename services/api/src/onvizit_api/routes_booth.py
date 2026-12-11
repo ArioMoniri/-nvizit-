@@ -27,6 +27,7 @@ from onvizit_api.schemas import (
     AnswerBody,
     ApproveBody,
     ConfirmationsBody,
+    ConfirmationsState,
     ConsentBody,
     CorrectAnswerBody,
     Department,
@@ -50,6 +51,7 @@ from onvizit_api.schemas import (
     SignatureResult,
     StaffCallAccepted,
     StaffCallBody,
+    StaffSummary,
     StartSession,
     SummaryEditBody,
     WarmResult,
@@ -99,6 +101,16 @@ async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, 
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).acknowledge_red(db, session_id, staff.sub)
+
+
+@router.get("/sessions/{session_id}/staff-summary", response_model=StaffSummary)
+async def staff_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """Staff view (R2-C2): what the patient told, confirmed or not (unconfirmed facts are marked
+    "Hasta anlattı (doğrulanmadı)"), the RED trigger and story/answer conflicts. The staff JWT is the
+    credential (audited as ``session.staff_summary_viewed``); the patient's ``/summary`` is unchanged."""
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        return await booth(request).staff_summary(db, session_id, staff.sub)
 
 
 @router.post("/booth/warm", status_code=status.HTTP_202_ACCEPTED, response_model=WarmResult)
@@ -211,7 +223,7 @@ async def post_narrative(session_id: uuid.UUID, body: NarrativeBody, request: Re
         )
 
 
-@router.post("/sessions/{session_id}/confirmations", response_model=SessionState)
+@router.post("/sessions/{session_id}/confirmations", response_model=ConfirmationsState)
 async def post_confirmations(
     session_id: uuid.UUID, body: ConfirmationsBody, request: Request
 ) -> dict[str, Any]:

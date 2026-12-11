@@ -97,6 +97,12 @@ export const Interpretation = z.object({
   /** Set only when the whole reply is a yes/no word ("he", "aynen", "yoo"): the reply to a pending check. */
   yes_no: z.enum(["yes", "no", "unknown"]).nullable().catch(null).optional(),
   /**
+   * The reader gave no answer on purpose (a negated verb that is the symptom, an event told beside "şu an
+   * yok", "dedim ya" with more words, "şimdi yok" to a "… oldu mu?" question): no candidates, and no
+   * model or keyword reading was tried. The booth asks again; missing on older servers.
+   */
+  abstain: z.enum(["symptom_negation", "episodic", "said_before", "past_event"]).nullable().catch(null).optional(),
+  /**
    * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */
@@ -121,7 +127,8 @@ export const ExtractedFact = z.object({
   value: z.unknown().optional(),
   spans: z.array(Span).default([]),
   source_text_ref: z.string().optional(),
-  /** "reply": noticed in a question-phase reply (deferred to the batched check); else the narrative. */
+  /** "reply": noticed in a question-phase reply (deferred to the batched check); "implied": stated by a
+   *  history answer (no story span); else the narrative. */
   origin: z.string().nullable().optional(),
 });
 export type ExtractedFact = z.infer<typeof ExtractedFact>;
@@ -158,6 +165,43 @@ export type Screen = z.infer<typeof Screen>;
 export const Mode = z.enum(["voice", "typed"]);
 export type Mode = z.infer<typeof Mode>;
 
+/** One staff handoff line: an item's Turkish label and value (`told_unconfirmed` = told, not confirmed). */
+export const StaffEntry = z.object({
+  item_id: z.string(),
+  label_tr: z.string().nullable().optional().default(null),
+  value_tr: z.string().nullable().optional().default(null),
+  status: z.string().nullable().optional().default(null),
+});
+export type StaffEntry = z.infer<typeof StaffEntry>;
+
+/**
+ * Staff-only handoff on RED (always Turkish, never patient-facing, never signed): the RED rule and its items,
+ * the complaint, medicines, age/sex, every told but unconfirmed fact, the red-flag mention that closed the story
+ * and story/answer conflicts. Absent on an older api; an unreadable block is dropped (the RED screen stays up).
+ */
+export const StaffHandoff = z.object({
+  level: z.string().nullable().optional().default(null),
+  trigger: z.object({ rule_id: z.string().nullable(), items: z.array(StaffEntry).default([]) }).nullable().optional().default(null),
+  complaint: StaffEntry.nullable().optional().default(null),
+  medicines: z.array(StaffEntry).default([]),
+  age: StaffEntry.nullable().optional().default(null),
+  sex: StaffEntry.nullable().optional().default(null),
+  told: z.array(StaffEntry).default([]),
+  narrative_alert: z.array(z.object({ item_id: z.string(), label_tr: z.string().nullable().optional().default(null) })).default([]),
+  conflicts: z
+    .array(
+      z.object({
+        item_id: z.string(),
+        label_tr: z.string().nullable().optional().default(null),
+        said: z.string(),
+        answer_tr: z.string().nullable().optional().default(null),
+        text_tr: z.string(),
+      }),
+    )
+    .default([]),
+});
+export type StaffHandoff = z.infer<typeof StaffHandoff>;
+
 /**
  * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
  * session language (`text`, or `text_tr` like every other patient field) plus a Turkish copy for staff
@@ -171,6 +215,7 @@ export const RedScript = z
     staff_text_tr: z.string().optional(),
     language: z.string().optional(),
     clip_url: z.string().nullable().optional().default(null),
+    staff_handoff: StaffHandoff.nullable().optional().catch(null),
   })
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
@@ -191,6 +236,20 @@ export const AiState = z.object({
   eta_s: z.number().nonnegative().nullable().optional().default(null),
 });
 export type AiState = z.infer<typeof AiState>;
+
+/** One end-check edit as the server read it (`POST /confirmations` only; sim round 2, R2-M1). */
+export const EditResult = z.object({
+  fact_id: z.string(),
+  item_id: z.string(),
+  status: z.enum(["applied", "needs_clarification"]),
+  value: z.unknown().optional(),
+  /** The value read, for "Şöyle anladım: …" (Turkish option texts). */
+  value_tr: z.string().nullable().optional().default(null),
+  /** The patient's words no option explains (kept by the server as a note). */
+  unmatched: z.array(z.string()).catch([]).default([]),
+  noted: z.boolean().catch(false).default(false),
+});
+export type EditResult = z.infer<typeof EditResult>;
 
 export const SessionState = z.object({
   session_id: z.string(),
@@ -218,6 +277,8 @@ export const SessionState = z.object({
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
   deferred: z.array(z.string()).catch([]).default([]),
   ai: AiState.optional().catch(undefined),
+  /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
+  edit_results: z.array(EditResult).optional().catch(undefined),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

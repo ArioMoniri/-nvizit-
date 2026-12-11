@@ -1,0 +1,163 @@
+"""Staff handoff (sim review r2 2026-12-11, R2-C2): what staff see of a session.
+
+Never part of the patient's own summary or signed document. Built from the engine's staff summary
+(the patient summary plus facts the patient told but has not confirmed, "Hasta anlattı
+(doğrulanmadı)"), the RED rule that fired, and red-flag mentions in the story that the patient then
+answered "Hayır" (a conflict for staff to check; triage is not changed, P2). Turkish only: staff
+read Turkish. Nothing here is logged.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+from onvizit_protocols.decision_model import match_alerts
+
+from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
+from onvizit_api.vault import parse_text_ref
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from onvizit_api.booth_service import BoothService, Loaded
+
+__all__ = ["CONFLICT_TEXT_TR", "handoff", "staff_summary"]
+
+#: Static staff label (not patient-facing; clinical review): a red flag told in the story (a
+#: decision-table alert in the words, or a "yes" extracted from the story) and then answered "Hayır".
+CONFLICT_TEXT_TR = 'Hikâyede anlattı, soruya "Hayır" dedi: kontrol edin'
+
+_COMPLAINT = "chief_complaint"
+_MEDICINES = ("current_medicines", "medicine_list")
+_AGE, _SEX = "age_years", "sex"
+
+
+async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, Any]:
+    """The engine's staff summary (Turkish, told facts marked unverified), vault refs resolved. An
+    engine without one gives its patient summary."""
+    engine = svc.s.engine
+    fn = getattr(engine, "staff_summary", None)
+    raw = fn(loaded.state) if callable(fn) else engine.patient_summary(loaded.state)
+    raw = to_plain(raw) or {}
+    raw.pop("document_hash", None)
+    out = await svc.s.vault.resolve_refs(db, raw)
+    out.setdefault("sections", [])
+    return out
+
+
+def _entry(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "item_id": str(item.get("item_id")),
+        "label_tr": item.get("label_tr"),
+        "value_tr": item.get("value_tr"),
+        "status": item.get("status"),
+    }
+
+
+async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str]]:
+    """``(seq, text)`` of every story turn, from the vault."""
+    out = []
+    for e in loaded.events:
+        if e.type != "narrative_submitted":
+            continue
+        ref = parse_text_ref(str(e.payload.get("text_ref") or ""))
+        text = await svc.s.vault.get(db, ref) if ref is not None else ""
+        out.append((e.seq, str(text or "")))
+    return out
+
+
+def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
+    """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
+    out = []
+    for e in loaded.events:
+        if e.type != "facts_extracted" or e.payload.get("origin", "narrative") != "narrative":
+            continue
+        for f in e.payload.get("facts") or []:
+            if isinstance(f, Mapping) and f.get("item_id") in red_flags and f.get("value") == "yes":
+                out.append((e.seq, str(f["item_id"])))
+    return out
+
+
+async def handoff(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, summary: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Staff handoff: trigger, complaint, medicines, age and sex, every told (unverified) fact, the
+    red-flag mention that closed the story and alert-said/answer-denied conflicts."""
+    summary = summary if summary is not None else await staff_summary(svc, db, loaded)
+    items = {str(i.get("item_id")): i for s in summary.get("sections") or [] for i in s.get("items") or []}
+    shown = {k: v for k, v in items.items() if v.get("status") != "not_asked"}
+    state = loaded.state
+    dept = department_code(state) or ""
+    labels: dict[str, str] = {}
+    red_flags: set[str] = set()
+    for spec in catalogue(svc.s.registry, dept, []) if dept else []:
+        labels[str(spec["item_id"])] = str(spec.get("label_tr") or spec["item_id"])
+        if spec.get("red_flag"):
+            red_flags.add(str(spec["item_id"]))
+
+    def label(item_id: str) -> str:
+        return str((items.get(item_id) or {}).get("label_tr") or labels.get(item_id) or item_id)
+
+    trigger = None
+    fn = getattr(svc.s.engine, "red_trigger", None)
+    found = to_plain(fn(state)) if callable(fn) else None
+    if found:
+        trigger = {
+            "rule_id": found.get("rule_id"),
+            "items": [
+                _entry(items[i]) if i in items else {"item_id": i, "label_tr": label(i), "value_tr": None}
+                for i in found.get("item_ids") or []
+            ],
+        }
+
+    # Red-flag mentions in the story: alerts in the words, "yes" extracted for a red-flag item.
+    entry = svc.s.decision.get(dept) if dept else None
+    alerted: list[tuple[int, str]] = []
+    if entry is not None:
+        for seq, text in await _turn_texts(svc, db, loaded):
+            alerted += [(seq, i) for i in match_alerts(entry[0], text)]
+    said_yes = _story_yes(loaded, red_flags)
+    closed = next(
+        (
+            e.seq
+            for e in loaded.events
+            if e.type == "narrative_finished" and e.payload.get("reason") == "red_flag"
+        ),
+        None,
+    )
+    closing: list[str] = []
+    if closed is not None:
+        last_turn = max(
+            (e.seq for e in loaded.events if e.type == "narrative_submitted" and e.seq < closed), default=None
+        )
+        closing = [i for seq, i in alerted if seq == last_turn]
+        closing += [i for seq, i in said_yes if seq < closed and i not in closing]
+    answers = to_plain(get(state, "answers")) or {}
+    conflicts = []
+    said = {i: "alert" for _, i in alerted}
+    for _, i in said_yes:
+        said.setdefault(i, "story_yes")
+    for item_id, how in said.items():
+        if (answers.get(item_id) or {}).get("value") == "no":
+            conflicts.append(
+                {
+                    "item_id": item_id,
+                    "label_tr": label(item_id),
+                    "said": how,
+                    "answer_tr": (items.get(item_id) or {}).get("value_tr") or "Hayır",
+                    "text_tr": CONFLICT_TEXT_TR,
+                }
+            )
+    triage = to_plain(get(state, "triage")) or {}
+    return {
+        "level": triage.get("level") or (summary.get("triage") or {}).get("level"),
+        "trigger": trigger,
+        "complaint": _entry(shown[_COMPLAINT]) if _COMPLAINT in shown else None,
+        "medicines": [_entry(shown[i]) for i in _MEDICINES if i in shown],
+        "age": _entry(shown[_AGE]) if _AGE in shown else None,
+        "sex": _entry(shown[_SEX]) if _SEX in shown else None,
+        "told": [_entry(i) for i in items.values() if i.get("status") == "told_unconfirmed"],
+        "narrative_alert": [{"item_id": i, "label_tr": label(i)} for i in dict.fromkeys(closing)],
+        "conflicts": conflicts,
+    }

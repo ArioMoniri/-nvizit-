@@ -425,9 +425,10 @@ def test_the_items_own_verb_negated_is_still_a_no():
         (CHEST, "şu an yok", [("no", N)]),
         (CHEST, "artık yok", [("no", N)]),
         (PAIN, "şu an ağrım yok", [("no", N)]),
-        (CHEST, "merdivende sıkışıyor, şu an yok", []),
+        # an item term affirmed, the only negation "şu an": a checked yes (sim-review r2, R2-C1)
+        (CHEST, "merdivende sıkışıyor, şu an yok", [("yes", N)]),
         (CHEST, "dün oldu geçti", []),
-        (CHEST, "sıkışma oldu ama şu an iyiyim", []),
+        (CHEST, "sıkışma oldu ama şu an iyiyim", [("yes", N)]),
         # "dedim ya / söyledim / yazmıştım" with more content: never confident
         (PAIN, "evet dedim ya basim agriyo", [("yes", N)]),
         (PAIN, "yok dedim ya ates dusunce oynuyo, uyaninca da normal", [("no", N)]),
@@ -585,3 +586,132 @@ def test_daily_limits_by_head_noun():
     assert read(limits, "merdivende zorlaniyorum") == [("stairs", N)]
     # "Oturmak / araç kullanmak" is no option yet (pack change, needs sign-off): nothing is invented
     assert read(limits, "oturmak. direksiyon basinda") == []
+
+
+# --------------------------------------------------------------------------- live simulation r2, 2026-12-11
+# Every quoted reply of sim-review-r2-2026-12-11 (R2-C1, R2-C3, R2-M6, m1, m2), read against the real pack
+# item. A deliberate abstention is typed (``Understanding.abstain``) so the booth never lets the model lane
+# or the keyword reader turn it into a "no".
+
+EXERTION = term("kardiyoloji", "exertional_dyspnea")
+LEG = term("ortopedi", "leg_weakness")
+TINGLING = term("noroloji", "numbness_tingling")
+
+
+def test_item_terms_know_past_event_questions():
+    assert WEAKNESS.past_event  # "… güçsüzlük veya uyuşma oldu mu?"
+    assert not CHEST.past_event  # "… gibi bir his var mı?"
+    assert not BLEEDING.past_event  # a red flag asked about now ("Şu anda …"): "şimdi yok" answers it
+
+
+# R2-C1: an item term in an affirmative verb form, the only negation a "şu an … yok": a checked yes.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (CHEST, "dedim ya merdiven cikinca sikisiyi. su an yok"),
+        (CHEST, "dedim ya merdivende sikisiyi. simdi yok"),
+        (CHEST, "merdivende sıkışıyor, şu an yok"),
+        (CHEST, "merdivende sıkışıyor şu an yok"),
+        (CHEST, "sıkışma oldu ama şu an iyiyim"),
+        (CHEST, "merdiven cikarken bogrum sikisiyi"),
+    ],
+)
+def test_an_affirmed_item_term_with_only_a_now_negation_is_a_checked_yes(item, text):
+    got = understand(item, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == [("yes", N)]
+    assert got.abstain is None
+
+
+# R2-C1: without an item term the reader abstains, and says why.
+@pytest.mark.parametrize(
+    ("item", "text", "reason"),
+    [
+        (CHEST, "dün oldu geçti", "episodic"),
+        (PAIN, "dedim ya merdiven cikinca oluyo. su an yok", "episodic"),
+        (PAIN, "bazen oluyor ama şimdi yok", "episodic"),
+        (PAIN, "ağrı geçmiyor", "symptom_negation"),
+        (FATIGUE, "nefes alamadım", "symptom_negation"),
+        (PAIN, "merdivende oluyo dedim ya", "said_before"),
+    ],
+)
+def test_a_deliberate_abstention_is_typed(item, text, reason):
+    got = understand(item, text)
+    assert got.candidates == () and got.intent is None
+    assert got.abstain == reason
+    assert not got.empty  # an abstention is a reading: nothing else may answer instead
+
+
+def test_plain_answers_do_not_abstain():
+    for text in ("evet", "yok", "şimdi yok", "hayır hiç olmadı", "karnım"):
+        assert understand(PAIN, text).abstain is None, text
+
+
+# R2-M6: a past-event question ("… oldu mu?") answered with "şimdi/geçti/şu an yok" and no explicit past
+# denial is no answer; "hiç olmadı" still is a no.
+@pytest.mark.parametrize("text", ["hayır, şimdi yok", "yok şu an", "şimdi yok", "hayir su an yok", "geçti"])
+def test_now_on_a_past_event_question_is_an_abstention(text):
+    got = understand(WEAKNESS, text)
+    assert got.candidates == ()
+    assert got.abstain == "past_event"
+
+
+@pytest.mark.parametrize("text", ["hayır hiç olmadı", "hayır", "yok hiç olmadı, şimdi de yok", "olmadı"])
+def test_an_explicit_past_denial_is_still_a_no(text):
+    assert read(WEAKNESS, text) == [("no", N)]  # red flag: never confident
+
+
+# m1: a leading dialect "he/hee/hı" with content and no negation is a checked yes.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [(EXERTION, "he biraz nefesum da daraliyi"), (PAIN, "hee oluyo bazen"), (PAIN, "hı biraz var gibi")],
+)
+def test_a_leading_he_with_content_is_a_checked_yes(item, text):
+    assert read(item, text) == [("yes", N)]
+
+
+@pytest.mark.parametrize("text", ["he ama şimdi yok", "he yok", "he is in pain"])
+def test_a_leading_he_is_no_yes_with_a_negation_or_mid_sentence(text):
+    assert ("yes", N) not in read(PAIN, text) and ("yes", C) not in read(PAIN, text)
+
+
+# m2: an item-term stem in a non-negated verb form is a checked yes.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (LEG, "sag ayak uyusuyo dedim ya"),
+        (LEG, "bacağım uyuşuyor"),
+        (TINGLING, "sag ayak uyusuyo dedim ya"),
+        (EXERTION, "merdivende nefesim daraliyo"),
+    ],
+)
+def test_an_affirmed_item_term_is_a_checked_yes(item, text):
+    assert read(item, text) == [("yes", N)]
+
+
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (LEG, "uyuşmuyor", [("no", C)]),
+        (LEG, "bacağım uyuşmuyor", [("no", C)]),
+        (PAIN, "karnım", []),  # a term without a verb is no answer
+        (PAIN, "basim agriyo", []),  # another item's words
+    ],
+)
+def test_a_negated_or_verbless_item_term_is_not_a_yes(item, text, expected):
+    assert read(item, text) == expected
+
+
+# R2-C3: a clear answer with "why are you asking?": both, the answer checked.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (BLEEDING, "yok. ne alakasi var kanamaynan"),
+        (BLEEDING, "hayir kanama yok, ne alakasi var ki"),
+        (BLEEDING, "yok. ne alakasi var"),
+        (MEMORY, "yok pek sanmam, ama bunlar tumor belirtisi mi neden soruyosunuz"),
+    ],
+)
+def test_r2_answer_with_why_asked(item, text):
+    got = understand(item, text)
+    assert got.intent == "why_asked"
+    assert [(c.value, c.confidence) for c in got.candidates] == [("no", N)]

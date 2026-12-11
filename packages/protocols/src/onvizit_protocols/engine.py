@@ -27,7 +27,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_patient_summary, render_value
+from .summary import build_patient_summary, render_value, told_from_pending
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -55,6 +55,14 @@ _SETTLED = frozenset({"superseded", "merged"})
 #: Without signed narrative limits in the log the narrative is one turn (the behaviour before
 #: multi-turn narratives; old logs replay unchanged).
 _LEGACY_NARRATIVE_TURNS = 1
+#: A multi-choice history answer that names a condition with its own yes/no item: option code →
+#: that item (sim review round 2, R2-M7). The answer gives pending facts for those items ("yes" for
+#: a named option, "no" for every target on "none"), checked at the end like story facts (P2).
+_IMPLIED_BY_HISTORY = {"hypertension": "hypertension", "diabetes": "diabetes"}
+_IMPLICATIONS: Mapping[str, Mapping[str, str]] = {
+    "heart_history": _IMPLIED_BY_HISTORY,
+    "chronic_conditions": _IMPLIED_BY_HISTORY,
+}
 
 
 class EngineState(BaseModel):
@@ -102,6 +110,9 @@ class EngineState(BaseModel):
     #: The single batched check at the end has begun: no new reply facts, so a rejected fact puts
     #: its item back in the questions once and the flow then ends (at most one extra pass).
     final_check: bool = False
+    #: Active items only a pending fact's module opened (sim review r2 m8): asked, never shown as
+    #: "not asked" in a summary.
+    provisional_items: list[str] = []
 
 
 @dataclass
@@ -297,6 +308,8 @@ class SessionEngine:
         acc.not_understood.pop(item_id, None)
 
     def _span_evidence(self, fact: _Fact) -> list[dict[str, str]]:
+        if fact.origin == "implied":
+            return [{"kind": "answer", "ref": fact.text_ref}]  # the answer that stated it
         out: list[dict[str, str]] = []
         for part in [fact, *fact.parts]:
             kind = "audio_segment" if part.voice else "narrative_span"
@@ -446,10 +459,14 @@ class SessionEngine:
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
                     self._record(acc, fact.item_id, fact.value, self._span_evidence(fact), "narrative")
+                    self._implied_facts(acc, pack, fact.item_id, fact.value, f"event:{e.seq}")
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
+                    if e.note is not None:
+                        evidence.append({"kind": "note", "ref": e.note})
                     self._record(acc, fact.item_id, e.value, evidence, "narrative_edit")
+                    self._implied_facts(acc, pack, fact.item_id, e.value, f"event:{e.seq}")
                     if e.value != "unknown":
                         # The edit's own words, read like an answer's ("2 ay önce" → unit, amount).
                         self._related_values(acc, pack, fact.item_id, e, evidence, "narrative_edit")
@@ -529,6 +546,7 @@ class SessionEngine:
         elif self._value_ok(pack, e.item_id, e.value):
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}")
             if e.value != "unknown":
                 self._related_values(acc, pack, e.item_id, e, evidence, "answer")
                 return
@@ -536,6 +554,40 @@ class SessionEngine:
             self._reject(acc, e, "invalid_value")
         if e.related:
             self._reject(acc, e, "related_dropped")
+
+    def _implied_facts(self, acc: _Acc, pack: CompiledPack, source_item: str, value: Any, ref: str) -> None:
+        """A confirmed history answer → pending facts for the yes/no items it states
+        (``_IMPLICATIONS``): "yes" for each named condition, "no" for every target on "none". A
+        pending fact for the same item is superseded (a different "yes" is flagged as a conflict);
+        an answered, skipped or red-flag item is left alone, and nothing is added once the end check
+        has begun (at most one extra pass). Fact ids come from the event (``ref``), so replay is
+        stable (P15)."""
+        table = _IMPLICATIONS.get(source_item)
+        if not table or not isinstance(value, list) or acc.final_check:
+            return
+        codes = [c for c in value if isinstance(c, str)]
+        implied: dict[str, str] = {}
+        if any(c in _NONE_CODES for c in codes):
+            implied = dict.fromkeys(dict.fromkeys(table.values()), "no")
+        else:
+            implied = {table[c]: "yes" for c in codes if c in table}
+        for target, answer in implied.items():
+            item = pack.items.get(target)
+            if (
+                item is None
+                or item.kind != "yes_no"
+                or item.red_flag
+                or item.derived_from is not None
+                or target in acc.answers
+                or target in acc.skipped
+            ):
+                continue
+            fact = _Fact(target, answer, [], ref, False, origin="implied")
+            for old in acc.facts.values():
+                if old.item_id == target and old.status == "pending":
+                    old.status = "superseded"
+                    fact.conflict = fact.conflict or (old.value == "yes" and answer != "yes")
+            acc.facts[f"implied:{ref}:{target}"] = fact
 
     def _related_values(
         self,
@@ -775,7 +827,12 @@ class SessionEngine:
 
     def _summary_sections(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> list[dict[str, Any]]:
         summary = build_patient_summary(
-            pack, frontier.active, acc.answers, acc.skipped, acc.approved, "GREEN"
+            pack,
+            [i for i in frontier.active if i not in frontier.provisional_only],
+            acc.answers,
+            acc.skipped,
+            acc.approved,
+            "GREEN",
         )
         sections: list[dict[str, Any]] = summary["sections"]
         return sections
@@ -876,6 +933,7 @@ class SessionEngine:
             deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
             narrative=self._narrative(acc, pack),
             active_items=list(frontier.active) if frontier else [],
+            provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
                 "answered": answered,
                 "estimated_total": answered + askable,
@@ -983,13 +1041,45 @@ class SessionEngine:
         pack = self._pack(state)
         return build_patient_summary(
             pack,
-            state.active_items,
+            [i for i in state.active_items if i not in state.provisional_items],
             state.answers,
             state.skipped,
             set(state.approved_sections),
             state.triage["level"],
             self._localized(pack.department_code, language or state.language),
         )
+
+    def staff_summary(self, state: EngineState) -> dict[str, Any]:
+        """Staff/clinician view (Turkish, never signed by the patient): the patient summary plus every
+        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)"."""
+        pack = self._pack(state)
+        return build_patient_summary(
+            pack,
+            [i for i in state.active_items if i not in state.provisional_items],
+            state.answers,
+            state.skipped,
+            set(state.approved_sections),
+            state.triage["level"],
+            self._localized(pack.department_code, "tr"),
+            told=told_from_pending(state.pending_confirmations),
+        )
+
+    def red_trigger(self, state: EngineState) -> dict[str, Any] | None:
+        """The RED rule that ended the session, its script and the items its condition reads (pack
+        order); None when the session is not RED."""
+        if state.red is None or state.department is None:
+            return None
+        pack = self._pack(state)
+        fired = state.triage.get("rules_fired") or []
+        rule = next((r for r in pack.red_rules if fired and r.id == fired[0]), None)
+        if rule is None:
+            return None
+        read = _predicate_items(rule.when)
+        return {
+            "rule_id": rule.id,
+            "script_id": rule.script_id,
+            "item_ids": [i for i in pack.item_order if i in read],
+        }
 
 
 def _predicate_items(p: Predicate) -> set[str]:

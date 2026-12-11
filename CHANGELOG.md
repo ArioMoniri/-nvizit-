@@ -5,19 +5,65 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- End-check edits never make the record worse (live simulation round 2, 2026-12-11, R2-M1). A multi-choice
+  edit adds to the fact's previous options unless a removal word is said ("değil", "yok", "çıkar", "hariç"):
+  "bel, sag bacak, sag ayak" keeps the earlier sites, and a migraine's `[throbbing, nausea]` no longer loses
+  throbbing. Words no option explains are returned (`edit_results[].unmatched`) and kept with the answer as a
+  vaulted note (`fact_decided.note`, summary evidence kind `note`), never silently dropped. A yes/no edit is
+  read by `understand` only ("su an yok, merdiven cikinca oluyi" is no longer "no"); when it abstains, the
+  item's own term gives "yes" with a note, else only that fact needs clarification. The all-or-nothing
+  `422 edit_not_understood` for unreadable words is replaced by per-fact `edit_results` (`applied` /
+  `needs_clarification`): readable decisions are recorded, an unclear fact stays pending. A typed value that
+  does not fit still fails the call with `422`. The patient booth reads the results back ("Şöyle anladım: …")
+  and reopens the check for an unclear fact. Deterministic reader: `onvizit_protocols.edit_reading`.
+- "Bilmiyorum" no longer fills unrelated items (R2-M2): the extraction guards treat "unknown" like "no" (the
+  item's term in the uncertain clause, one span backs at most one "unknown", never on a red flag;
+  "bilmiyorum alerji. yok galiba" filled six items). A reply never fills "no"/"unknown"/"none" for an item the
+  narrative told positively ("tuvalet çok gitmek"), read with `onvizit_protocols.item_mentions` (clause
+  helpers over the one item-term table, `item_vocab`).
+- What an answer already says is not asked again (R2-M7, deterministic, engine): a confirmed
+  `heart_history`/`chronic_conditions` answer naming hypertension or diabetes gives pending "yes" facts for the
+  single items, "Hiçbiri" pending "no" facts (`origin: "implied"`, checked at the end, never direct answers,
+  P2); a contradicted pending fact (diabetes "Bilmiyorum" against "Hiçbiri") is superseded and a contradicted
+  "yes" flagged `conflict`. In pediatri a story with "oğlum"/"kızım" fills a pending child-sex fact.
+- Reply reading (sim review r2, R2-C1): a deliberate "no answer" from the deterministic reader is now typed
+  and final. `POST …/interpret` returns `abstain` (`symptom_negation | episodic | said_before | past_event`)
+  with no candidates and asks neither the model lane nor the keyword reader, which read the bare "yok" in
+  "dedim ya merdiven çıkınca sıkışıyı. şu an yok" as "no chest pain". Better still, an item term in an
+  affirmative verb form whose only negation is "şimdi/şu an … yok" is a checked yes. The item-term table
+  moved from the inference guards to `onvizit_protocols.item_vocab` so both use one source (leg weakness and
+  tingling terms added); the interpret lane drops a "no" whose negated clause names no item term.
+- Why-asked with an answer (R2-C3): "yok. ne alakası var" and the other quoted replies keep their checked
+  answer next to `intent: why_asked`; the booth gives the reason and offers "Yani hayır, doğru mu?" (taken on
+  an explicit "Evet, doğru"; "Hayır" asks again) instead of repeating the question.
+- Past-event questions (R2-M6): "hayır, şimdi yok" to "… oldu mu?" (and red flags not asked about "şu an")
+  is an abstention, never "no"; "hayır hiç olmadı" stays a no.
+- Dialect yes (m1, m2): a leading "he/hee/hı" with more words and no negation ("he biraz nefesum da
+  daraliyi"), and an item-term stem in a non-negated verb form ("sag ayak uyusuyo dedim ya"), are a checked
+  yes. Eval gold: `sim-01`, `sim-02` move to the rules layer; new cases `r2-01` … `r2-11`
+  (`evals/datasets/CHANGES.md`).
+- Staff handoff (sim review r2 2026-12-11, R2-C2/C3): staff now see what the patient told in the story instead
+  of "Sorulmadı". New engine `staff_summary(state)` (the patient summary with
+  `told=told_from_pending(pending_confirmations)`, Turkish) and `red_trigger(state)`. New staff endpoint
+  `GET /sessions/{id}/staff-summary` (staff JWT, audited `session.staff_summary_viewed`), and on RED
+  `SessionState.red.staff_handoff`: the RED rule and its items, the complaint, medicines, age/sex, every told
+  fact marked "Hasta anlattı (doğrulanmadı)", the red-flag mention that closed the story, and conflicts (a
+  red flag told in the story, then answered "Hayır"; triage unchanged, P2). The booth's RED takeover shows the
+  handoff in its Turkish staff block. The patient's `/summary` and its `document_hash` are unchanged. New
+  static staff labels (Turkish, not patient-facing) are pending clinical review.
 - Severity about now (sim review round 2, R2-M3): for a scale whose signed question asks about the present
   (`severity`, "Şu anda ne kadar şiddetli?", or any question saying "şu an(da)"/"şimdi"), the deterministic
   reader binds each number to its clause and offers the now value first, the peak after it ("simdi yok ki.
   0. merdivende olunca 5 6 olur" → 0, 6, 5; "su an hafif 2 falan ama agri tutunca 8 9 oluyo" → 2, 9, 8; all
   checked). Other scales (`pain_score`) keep the highest first. Eval gold `sim-10`, `sim-11` updated; new
-  `sim-r2-01` … `sim-r2-03`.
+  `r2-sev01` … `r2-sev03`.
 - Story cue fill (R2-M4): items that gate a module or a rule are filled from the story's own words when the
   model found nothing for them — `chest_pain_present` ("bogrum sikisiyi"), `smoking` ("40 yildur sigara
   icerum" → current), `leg_weakness`/`numbness_tingling` ("sag ayak uyusuyo"), `urination_change` ("cok
   tuvalete gitmek, gece kalkmak") and `pain_sites` body words with a pain word — as pending `needs_check`
   facts (`filled_by: "narrative_text"`) in the turn's `facts_extracted` event (P2, P15). Never with a
   negation in the clause, never for someone else, never a red flag, only the department's pack items. The
-  item stems now live in `onvizit_protocols.item_synonyms`, shared with the extraction lane's guards.
+  item stems now live in `onvizit_protocols.item_vocab` (`ITEM_SYNONYMS`, with the stricter `CUE_STEMS` subset).
 - Complaint (m4): greetings, thanks and identity notes ("merhaba", "ben Suriye", "Türkçe az biliyor",
   "torunum getirdi", "sağolsun") are left out of the filled complaint; every story turn the model kept no
   complaint for is joined into it, in standard written form; a pending fact's `value` never shows a `txt_`

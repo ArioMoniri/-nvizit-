@@ -126,6 +126,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "source": "none",
             "display": "epeydir",
             "yes_no": None,
+            "abstain": None,
         }
         # The deterministic reader still works with the model down.
         body = await interpret(client, sid, "onset", "dünden beri")
@@ -194,3 +195,95 @@ async def test_unit_and_amount_are_never_asked(app_and_inference, staff_headers)
             r = await answer(client, sid, q, safe_value(q), 1000 + n)
             assert r.status_code == 200, r.text
             state = r.json()
+
+
+# ---------------------------------------------------------------- live simulation round 2 (pipeline level)
+# Every quoted reply of sim-review-r2-2026-12-11 (R2-C1, R2-C3, R2-M6, m1, m2) through the whole
+# interpret pipeline: the deterministic reader, then (only when it found nothing and did not abstain) the
+# model lane (inference double), then the keyword reader. The double answers "no" to everything it is
+# asked, the live failure: an abstention must never reach it or the keyword reader.
+
+MODEL_SAYS_NO = {"candidates": [{"value": "no", "quote": "yok", "confirm_explicitly": False}]}
+
+
+async def to_item_in(
+    client, staff_headers, dept: str, item_id: str, picks: dict[str, Any] | None = None
+) -> str:
+    """A session in ``dept`` at question ``item_id``; earlier questions answered safely or from ``picks``."""
+    sid, state = await to_questions_in(client, staff_headers, "tr", dept=dept)
+    n = 0
+    while state["question"]["item_id"] != item_id:
+        n += 1
+        assert n < 80 and state["screen"] == "question", (item_id, state.get("screen"))
+        q = state["question"]
+        value = (picks or {}).get(q["item_id"], safe_value(q))
+        state = (await answer(client, sid, q, value, n)).json()
+    return sid
+
+
+CHECKED_YES, CHECKED_NO = [("yes", "needs_check")], [("no", "needs_check")]
+ANGINA = "dedim ya merdiven cikinca sikisiyi. su an yok"
+WORRIED = "yok pek sanmam, ama bunlar tumor belirtisi mi neden soruyosunuz"
+BACK = {"pain_location": "back"}
+R2_CASES = [
+    # (dept, item, picks, text, expected candidates [(code, confidence)], intent, abstain)
+    # R2-C1: the angina reply; an affirmed item term beside "şu an yok" is a checked yes.
+    ("kardiyoloji", "chest_pain_present", {}, ANGINA, CHECKED_YES, None, None),
+    # R2-C1: no item term: a typed abstention, nothing else asked.
+    ("kardiyoloji", "chest_pain_present", {}, "dün oldu geçti", [], None, "episodic"),
+    # R2-C3: a clear answer with "why are you asking?": the answer and the intent.
+    ("dahiliye", "severe_bleeding", {}, "yok. ne alakasi var kanamaynan", CHECKED_NO, "why_asked", None),
+    ("dahiliye", "severe_bleeding", {}, "hayir kanama yok, ne alakasi var ki", CHECKED_NO, "why_asked", None),
+    ("ortopedi", "severe_bleeding", {}, "yok. ne alakasi var", CHECKED_NO, "why_asked", None),
+    ("noroloji", "memory_change", {}, WORRIED, CHECKED_NO, "why_asked", None),
+    # R2-M6: "şimdi yok" to a past-event question is no answer; "hiç olmadı" still is a no.
+    ("noroloji", "sudden_one_side_weakness", {}, "hayır, şimdi yok", [], None, "past_event"),
+    ("noroloji", "sudden_one_side_weakness", {}, "hayır hiç olmadı", CHECKED_NO, None, None),
+    # m1: a leading dialect "he" with content: a checked yes.
+    ("kardiyoloji", "exertional_dyspnea", {}, "he biraz nefesum da daraliyi", CHECKED_YES, None, None),
+    # m2: an item-term stem in a non-negated verb form: a checked yes.
+    ("ortopedi", "leg_weakness", BACK, "sag ayak uyusuyo dedim ya", CHECKED_YES, None, None),
+]
+
+
+@pytest.mark.parametrize(("dept", "item_id", "picks", "text", "expected", "intent", "abstain"), R2_CASES)
+async def test_r2_replies_through_the_whole_pipeline(
+    app_and_inference, staff_headers, dept, item_id, picks, text, expected, intent, abstain
+):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, dept, item_id, picks)
+        inference.calls.clear()
+        body = await interpret(client, sid, item_id, text)
+        assert "/internal/interpret" not in inference.paths()  # the rules decided: no model call
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == expected
+        assert body["intent"] == intent
+        assert body["abstain"] == abstain
+        assert body["source"] == "rules"
+        assert all(c["code"] != "no" for c in body["candidates"]) or expected == CHECKED_NO
+
+
+async def test_an_abstention_never_reaches_the_model_or_the_keyword_reader(app_and_inference, staff_headers):
+    """R2-C1: before, the double's "no" (or the keyword reader's, with the model down) was offered."""
+    app, inference = app_and_inference
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding")
+        for status in (200, 503):
+            inference.interpret_status = status
+            inference.interpret_out = MODEL_SAYS_NO
+            inference.calls.clear()
+            body = await interpret(client, sid, "severe_bleeding", "merdivende oluyo dedim ya")
+            assert body["candidates"] == [] and body["abstain"] == "said_before"
+            assert "/internal/interpret" not in inference.paths()
+
+
+async def test_answers_without_an_abstention_still_use_the_model(app_and_inference, staff_headers):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding")
+        inference.calls.clear()
+        body = await interpret(client, sid, "severe_bleeding", "pek sayılmaz öyle bir şey")
+        assert inference.paths().count("/internal/interpret") == 1
+        assert body["abstain"] is None and body["source"] == "llm"

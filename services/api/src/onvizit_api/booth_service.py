@@ -17,8 +17,10 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import Choice, decide, match_alerts, settled
+from onvizit_protocols.edit_reading import read_choice_edit, read_yes_no_edit
+from onvizit_protocols.item_mentions import told_positive
 from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
     ONSET_ITEM,
@@ -28,11 +30,11 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
+from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, medlog, research
+from onvizit_api import audit, consent, eventstore, languages, medlog, research, staff_view
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
@@ -105,6 +107,24 @@ def consent_required(scope: str) -> SafeError:
 
 def invalid(code: str, message: str = "Gönderilen bilgiler geçersiz.") -> SafeError:
     return SafeError(code, message, status_code=422)
+
+
+@dataclass(frozen=True)
+class EditReading:
+    """An end-check edit's words read: the value (None: unreadable), the words no option explains,
+    and whether to keep the words as a note."""
+
+    value: Any
+    unmatched: tuple[str, ...] = ()
+    noted: bool = False
+
+
+@dataclass(frozen=True)
+class FactEdit:
+    value: Any  # the engine's typed value; None: this fact needs clarification
+    related: list[dict[str, Any]]
+    note: str | None  # the patient's words to vault as the decision's note
+    result: dict[str, Any]  # the per-fact ``edit_results`` entry
 
 
 @dataclass
@@ -605,6 +625,10 @@ class BoothService:
         limits = None if started else narrative_limits(self.s.settings)
         narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
         narrative["queued"] = queued_turns(loaded)
+        red = self.render_red(to_plain(get(state, "red")), language)
+        if red is not None:
+            # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
+            red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -619,7 +643,7 @@ class BoothService:
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
             "question": self.render_question(question, language) if question else None,
-            "red": self.render_red(to_plain(get(state, "red")), language),
+            "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
@@ -703,6 +727,8 @@ class BoothService:
             "confidence": fact.get("confidence", "needs_check"),
             # Story turns told this item differently ("ağrı var" … "şimdi ağrı yok"); one fact shown.
             "conflict": bool(fact.get("conflict", False)),
+            # "narrative", "reply" (a question-phase reply) or "implied" (stated by a history answer).
+            "origin": fact.get("origin") or "narrative",
         }
 
     # ------------------------------------------------------------------ endpoints
@@ -1029,6 +1055,7 @@ class BoothService:
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         facts += self._onset_fill(loaded, text, specs, facts, ref)
         facts += self._cue_fill(loaded, dept, text, specs, facts, ref)
+        facts += self._child_sex_fill(loaded, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -1093,6 +1120,48 @@ class BoothService:
             if item_id in known and item_id not in taken
         ]
 
+    def _child_sex_fill(
+        self,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Paediatrics (round 2, R2-M7): a parent's "oğlum"/"kızım" in the story is a pending fact for
+        the child's sex (checked at the end, P2), so it is not asked again. Only one child named (a
+        son or a daughter, not both), and only when no fact covers the item yet. No model run."""
+        dept = department_code(loaded.state) or ""
+        if not _PEDIATRIC.search(fold(dept)):
+            return []
+        spec = next((c for c in specs if c["item_id"] == SEX_ITEM and c.get("kind") == "single_choice"), None)
+        codes = {o.get("code") for o in (spec or {}).get("options") or []}
+        if spec is None or not {"erkek", "kadin"} <= codes:
+            return []
+        earlier = (
+            f
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+        if any(f.get("item_id") == SEX_ITEM for f in [*facts, *earlier]):
+            return []
+        found = child_sex_from_story(text)
+        if found is None:
+            return []
+        value, start, end = found
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": SEX_ITEM,
+                "value": value,
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+        ]
+
     def _cue_fill(
         self,
         loaded: Loaded,
@@ -1117,7 +1186,9 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in cue_facts_from_narrative(text, specs, dept == "pediatri")
+            for item_id, value, start, end in cue_facts_from_narrative(
+                text, specs, bool(_PEDIATRIC.search(fold(dept)))
+            )
             if item_id not in taken
         ]
 
@@ -1231,6 +1302,16 @@ class BoothService:
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
+        if any(not_positive(f["value"]) for f in facts):
+            # Round 2, R2-M2: an item the story already told positively ("tuvalet çok gitmek") is
+            # never filled "no"/"unknown"/"none" from a later reply; it is asked or checked instead.
+            story = await self.narrative_text(db, loaded)
+            by_id = {c["item_id"]: c for c in specs}
+            facts = [
+                f
+                for f in facts
+                if not (not_positive(f["value"]) and told_positive(item_terms_of(by_id[f["item_id"]]), story))
+            ]
         if skipped_reason is not None or not (facts or yellow):
             return
         await self.append(
@@ -1337,24 +1418,33 @@ class BoothService:
     async def confirm(
         self, db: AsyncSession, session_id: uuid.UUID, decisions: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        """The end check: every decision of the batch whose words the booth can read is recorded; an
+        edit it cannot read leaves only that fact pending (``edit_results`` status
+        ``needs_clarification``), never the whole batch (sim review round 2, R2-M1)."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         pending = {f.get("fact_id"): f for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
         if any(d["fact_id"] not in pending for d in decisions):
             raise conflict("unknown_fact")
         before = triage_of(loaded.state), get(loaded.state, "screen")
-        # Every edit is read first: an edit the booth cannot map fails the call naming its fact, and
-        # nothing of the batch is written.
-        payloads: list[dict[str, Any]] = []
+        # Every edit is read first: a typed value that does not fit fails the call naming its fact
+        # (nothing of the batch is written); words that cannot be read hold only their own fact.
+        payloads: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        results: list[dict[str, Any]] = []
         for d in decisions:
             payload: dict[str, Any] = {"fact_id": d["fact_id"], "decision": d["decision"]}
             if d["decision"] == "edit":
-                value, related = await self.fact_edit(db, loaded, pending[d["fact_id"]], d.get("value") or {})
-                payload["value"] = value
-                if related:
-                    payload["related"] = related
-            payloads.append(payload)
-        for d, payload in zip(decisions, payloads, strict=True):
+                edit = await self.fact_edit(db, loaded, pending[d["fact_id"]], d.get("value") or {})
+                results.append(edit.result)
+                if edit.value is None:
+                    continue
+                payload["value"] = edit.value
+                if edit.related:
+                    payload["related"] = edit.related
+                if edit.note is not None:
+                    payload["note"] = await self.s.vault.put_text(db, session_id, "edit_note", edit.note)
+            payloads.append((d, payload))
+        for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
             if fact_run and d["decision"] in ("reject", "edit"):
@@ -1367,7 +1457,8 @@ class BoothService:
                     stage,
                     f"fact:{d['fact_id']}:{d['decision']}",
                 )
-        return await self.finish(db, loaded, *before)
+        state = await self.finish(db, loaded, *before)
+        return {**state, "edit_results": results}
 
     def item_spec(self, loaded: Loaded, item_id: Any) -> dict[str, Any]:
         dept = department_code(loaded.state)
@@ -1378,58 +1469,97 @@ class BoothService:
 
     async def fact_edit(
         self, db: AsyncSession, loaded: Loaded, fact: dict[str, Any], body: dict[str, Any]
-    ) -> tuple[Any, list[dict[str, Any]]]:
-        """An end-check edit → (the engine's typed value, derived values its words state). Text is
-        read like an answer (the deterministic reader, no model); derived items (onset unit and
-        amount) follow the answer rule. Unreadable: 422 ``edit_not_understood`` naming the fact."""
+    ) -> FactEdit:
+        """An end-check edit → the engine's typed value, the derived values its words state, the
+        note to keep and the per-fact result for the booth. ``{"value": typed}`` that does not fit:
+        422 ``edit_not_understood`` naming the fact. ``{"text": ...}`` is read like an answer (the
+        deterministic reader, no model, ``read_edit``); words it cannot read give the result
+        ``needs_clarification`` and no value."""
         item_id = fact.get("item_id")
         spec = self.item_spec(loaded, item_id)
+        result: dict[str, Any] = {
+            "fact_id": str(fact.get("fact_id")),
+            "item_id": str(item_id),
+            "status": "needs_clarification",
+            "value": None,
+            "value_tr": None,
+            "unmatched": [],
+            "noted": False,
+        }
         text = body.get("text") if "value" not in body else None
-        try:
-            value = await self.typed_edit_value(db, loaded.session_id, spec, body, loaded)
-        except SafeError as exc:
-            if exc.code != "invalid_answer":
-                raise
-            raise SafeError(
-                "edit_not_understood",
-                "Düzeltmeniz anlaşılamadı. Lütfen seçeneklerden birini seçin ya da farklı yazın.",
-                status_code=422,
-                ids={"fact_id": str(fact.get("fact_id")), "item_id": str(item_id)},
-            ) from None
-        related = self.derived_values(loaded, str(item_id), {}, value, text) if isinstance(text, str) else []
-        return value, related
+        if "value" in body or not isinstance(text, str):
+            try:
+                value = await self.typed_edit_value(db, loaded.session_id, spec, body)
+            except SafeError as exc:
+                if exc.code != "invalid_answer":
+                    raise
+                raise SafeError(
+                    "edit_not_understood",
+                    "Düzeltmeniz anlaşılamadı. Lütfen seçeneklerden birini seçin ya da farklı yazın.",
+                    status_code=422,
+                    ids={"fact_id": str(fact.get("fact_id")), "item_id": str(item_id)},
+                ) from None
+            typed = body.get("value")
+            result |= {"status": "applied", "value": typed, "value_tr": self.shown(spec, typed)}
+            return FactEdit(value, [], None, result)
+        reading = self.read_edit(loaded, spec, fact.get("value"), text)
+        result["unmatched"] = list(reading.unmatched)
+        if reading.value is None:
+            return FactEdit(None, [], None, result)
+        value = await self._validate_answer(db, loaded.session_id, spec, reading.value, False)
+        related = self.derived_values(loaded, str(item_id), {}, value, text)
+        note = text if reading.noted else None
+        result |= {
+            "status": "applied",
+            "value": reading.value,
+            "value_tr": self.shown(spec, reading.value),
+            "noted": note is not None,
+        }
+        return FactEdit(value, related, note, result)
 
-    def read_text_value(self, loaded: Loaded, spec: dict[str, Any], text: str) -> Any:
-        """The patient's typed words → a value of the item's kind, as an answer is read: exact
-        option or yes/no words first, then the deterministic reader (``understand``, e.g. "2 ay
-        önce" → months), then the looser keyword reading. One reading only (a list of options for a
-        multi choice); otherwise the text is returned unchanged and validation refuses it."""
+    @staticmethod
+    def shown(spec: dict[str, Any], value: Any) -> str | None:
+        """An edit's value as the booth reads it back ("Şöyle anladım: …"), in Turkish."""
+        return render_value(spec, {"language": "tr"}, value)
+
+    def read_edit(self, loaded: Loaded, spec: dict[str, Any], previous: Any, text: str) -> EditReading:
+        """The patient's typed words on an end-check fact → a value of the item's kind, or None.
+
+        Exact option or yes/no words (and "bilmiyorum") first. Then, by kind (sim review round 2,
+        R2-M1): a multi choice adds to the fact's ``previous`` options unless a removal word is said,
+        and reports the words no option explains (kept as a note); a yes/no is read by
+        ``understand`` only (never the keyword "no"), or "yes" with a note when it abstains and the
+        words hold the item's term; other kinds take ``understand``'s single reading, then the
+        keyword reading's. Free text is its standard written form."""
         kind = spec.get("kind")
         if kind == "free_text":
-            return self.display_text(loaded, text) if text.strip() else text
+            return EditReading(self.display_text(loaded, text) if text.strip() else None)
         exact = text_to_value(spec, text)
-        if value_fits(spec, exact):
-            return exact
         terms = item_terms_of(spec)
+        if kind == "multi_choice":
+            if exact == "unknown" and value_fits(spec, exact):
+                return EditReading(exact)
+            choice = read_choice_edit(terms, previous, text)
+            codes = choice.codes if choice.codes and value_fits(spec, choice.codes) else None
+            if codes is None and value_fits(spec, exact):
+                codes = exact
+            return EditReading(codes, choice.unmatched, bool(codes) and bool(choice.unmatched))
+        if value_fits(spec, exact):
+            return EditReading(exact)
+        if kind == "yes_no":
+            yn = read_yes_no_edit(terms, text)
+            fits = yn.value is not None and value_fits(spec, yn.value)
+            return EditReading(yn.value if fits else None, (), fits and yn.noted)
         for values in (
             [c.value for c in understand(terms, text).candidates],
             [c.value for c in interpret_answer(terms, text)],
         ):
-            if kind == "multi_choice":
-                codes = list(dict.fromkeys(v for v in values if isinstance(v, str) and v != "unknown"))
-                if codes and value_fits(spec, codes):
-                    return codes
-            elif len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
-                return values[0]
-        return text
+            if len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
+                return EditReading(values[0])
+        return EditReading(None)
 
     async def typed_edit_value(
-        self,
-        db: AsyncSession,
-        session_id: uuid.UUID,
-        spec: dict[str, Any],
-        body: dict[str, Any],
-        loaded: Loaded | None = None,
+        self, db: AsyncSession, session_id: uuid.UUID, spec: dict[str, Any], body: dict[str, Any]
     ) -> Any:
         """``{"value": typed}`` or ``{"text": "..."}`` (what the patient typed) → the engine's typed
         value for the item kind: yes/no, an option code, a list of codes, a number or vaulted free text."""
@@ -1437,9 +1567,7 @@ class BoothService:
             raw = body["value"]
         elif isinstance(body.get("text"), str):
             text = body["text"]
-            raw = (
-                self.read_text_value(loaded, spec, text) if loaded is not None else text_to_value(spec, text)
-            )
+            raw = text_to_value(spec, text)
         else:
             raise invalid("invalid_answer")
         return await self._validate_answer(db, session_id, spec, raw, False)
@@ -1642,9 +1770,13 @@ class BoothService:
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
         terms = item_terms_of(spec, question)
-        # 1. Deterministic understanding (no model, works with the GPU cold): an intent or candidates.
+        # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
+        # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
+        # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
+        # the keyword reader may turn its bare "yok" into an absolute no (sim-review r2, R2-C1).
         understood = understand(terms, text)
         intent = understood.intent
+        abstain = understood.abstain
         candidates: list[dict[str, Any]] = [
             {
                 "value": c.value,
@@ -1655,7 +1787,7 @@ class BoothService:
             }
             for c in understood.candidates
         ]
-        source = "rules" if intent or candidates else "none"
+        source = "rules" if intent or candidates or abstain else "none"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -1692,7 +1824,9 @@ class BoothService:
             if rules:
                 candidates, source = rules, "rules"
         out = []
-        for c in [] if intent else candidates[:3]:
+        # A clear yes/no said with "why are you asking?" keeps its answer next to the intent (R2-C3);
+        # every other intent comes alone.
+        for c in candidates[:3] if not intent or intent in ANSWER_WITH_INTENT else []:
             value = c.get("value")
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
@@ -1719,7 +1853,9 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent else "none",
+            "source": source if out or intent or abstain else "none",
+            # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
+            "abstain": abstain,
             # The reply in standard written form, to show or read back instead of the raw typing.
             "display": self.display_text(loaded, text),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
@@ -2147,6 +2283,36 @@ class BoothService:
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}, job
 
+    async def staff_summary(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
+        """Staff/clinician view (R2-C2): the summary with every told but unconfirmed fact marked
+        "Hasta anlattı (doğrulanmadı)", plus the handoff (trigger, complaint, medicines, conflicts).
+        Never signed or hashed; reading it is audited as ``session.staff_summary_viewed``."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        summary = await staff_view.staff_summary(self, db, loaded)
+        handoff = await staff_view.handoff(self, db, loaded, summary)
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=staff_sub,
+            actor_realm="staff",
+            action="session.staff_summary_viewed",
+            target_type="session",
+            target_id=str(session_id),
+        )
+        triage = to_plain(get(loaded.state, "triage")) or {}
+        return {
+            "session_id": str(session_id),
+            "language": "tr",
+            "sections": summary.get("sections") or [],
+            "triage": {
+                "level": triage.get("level") or triage_of(loaded.state)["level"],
+                "rules_fired": list(triage.get("rules_fired") or []),
+                "yellow_review": list(triage.get("yellow_review") or []),
+            },
+            "handoff": handoff,
+        }
+
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
     ) -> dict[str, Any]:
@@ -2289,6 +2455,33 @@ _DONE_PHRASES = frozenset(
     )
 )
 _PUNCT = re.compile(r"[^\w\s']+")
+
+
+#: Paediatric departments (the parent tells the child's story).
+_PEDIATRIC = re.compile(r"pediatri|cocuk")
+SEX_ITEM = "sex"
+# "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
+# Turkish letters.
+_SON = re.compile(r"(?<!\w)o[gğ]l[uü]m\w{0,4}(?!\w)", re.IGNORECASE)
+_DAUGHTER = re.compile(r"(?<!\w)k[ıi]z[ıi]m(?:[ıi]n|[ıi]|a|da|dan|la)?(?!\w)", re.IGNORECASE)
+
+
+def child_sex_from_story(text: str) -> tuple[str, int, int] | None:
+    """(sex code, start, end) when the story names exactly one kind of child ("oğlum" → erkek,
+    "kızım" → kadin), else None."""
+    sons = list(_SON.finditer(text))
+    daughters = list(_DAUGHTER.finditer(text))
+    if bool(sons) == bool(daughters):
+        return None
+    m = (sons or daughters)[0]
+    return ("erkek" if sons else "kadin"), m.start(), m.end()
+
+
+def not_positive(value: Any) -> bool:
+    """A "no", "unknown" or multi-choice "none" value (what an unrelated reply tends to invent)."""
+    if isinstance(value, list):
+        return any(v in {"none", "hicbiri", "unknown"} for v in value)
+    return value in {"no", "unknown"}
 
 
 def is_done_phrase(text: str) -> bool:
@@ -2465,6 +2658,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         max=_number_or_none(question.get("max")),
         # "Şu anda ne kadar şiddetli?": the number said for now is offered first (sim review r2 M3)
         question=str(question.get("text_tr") or ""),
+        # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
     )
 
 

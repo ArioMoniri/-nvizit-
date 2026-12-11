@@ -71,6 +71,9 @@ class Frontier:
     #: first, then the narrative-related gaps, then the rest (the first non-empty group). Without a
     #: narrative relation it is all of ``eligible``.
     candidates: tuple[str, ...] = ()
+    #: Active items whose module only a pending fact opened (``FrontierInput.provisional``): asked,
+    #: but not "not asked" in a summary until the fact is confirmed.
+    provisional_only: frozenset[str] = frozenset()
 
 
 def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -117,6 +120,9 @@ def _ratio(done: int, total: int) -> float:
 
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     modules, trigger_items = active_modules(pack, {**inp.provisional, **inp.answers})
+    sure_modules, sure_items = (
+        active_modules(pack, inp.answers) if inp.provisional else (modules, trigger_items)
+    )
     planned = set(inp.planner_added)
     # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(
@@ -183,6 +189,14 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         t2_allowed=t2_allowed,
         stop=not eligible,
         coverage=coverage,
+        provisional_only=frozenset(
+            i
+            for i in active
+            if pack.items[i].module is not None
+            and pack.items[i].module not in sure_modules
+            and i not in sure_items
+            and i not in planned
+        ),
     )
 
 

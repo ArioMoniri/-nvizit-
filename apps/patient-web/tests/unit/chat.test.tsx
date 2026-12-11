@@ -179,6 +179,50 @@ describe("chat reducer", () => {
     expect(back.ask).toEqual({ kind: "facts" });
     expect(back.facts?.decisions).toBeNull();
   });
+
+  it("reads each edit back and reopens the check for a fact it could not read (sim round 2, R2-M1)", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    let st = shown(run([{ type: "server", state: c, copy }]));
+    const [a, b, d] = st.facts!.list;
+    st = run([{ type: "factsEdit", id: b!.fact_id, copy }, { type: "factsEditText", text: "bel, sag bacak, sag ayak", copy }], st);
+    st = run([{ type: "factsEdit", id: d!.fact_id, copy }, { type: "factsEditText", text: "su an yok, merdiven cikinca oluyi", copy }], st);
+    st = run([{ type: "factsConfirm" }], st);
+    // The server recorded a and b; d stays pending (same screen), with per-fact results.
+    const after = SessionState.parse({
+      ...c,
+      pending_confirmations: [c.pending_confirmations.find((f) => f.fact_id === d!.fact_id)],
+      edit_results: [
+        { fact_id: b!.fact_id, item_id: b!.item_id, status: "applied", value: ["gogus", "bel"], value_tr: "Göğüs, Bel", unmatched: ["sag ayak"], noted: true },
+        { fact_id: d!.fact_id, item_id: d!.item_id, status: "needs_clarification", value: null, value_tr: null, unmatched: [], noted: false },
+      ],
+    });
+    st = shown(chatReducer(st, { type: "server", state: after, copy }));
+    const said = texts(st);
+    expect(said).toContain(tr.booth2.editRead(b!.label_tr, "Göğüs, Bel", ["sag ayak"], true));
+    expect(said).toContain(tr.booth2.editUnclear(d!.label_tr));
+    expect(said.some((x) => x.includes("sag ayak"))).toBe(true);
+    expect(st.ask).toEqual({ kind: "facts" });
+    expect(st.facts?.decisions).toBeNull();
+    expect(st.facts?.list.map((f) => f.fact_id)).toEqual([d!.fact_id]);
+    expect(a).toBeDefined();
+    // Nothing recorded at all (every edit unclear): the same turn, the card open again.
+    const same = SessionState.parse({
+      ...c,
+      edit_results: [{ fact_id: d!.fact_id, item_id: d!.item_id, status: "needs_clarification", value: null, value_tr: null, unmatched: [], noted: false }],
+    });
+    let st2 = shown(run([{ type: "server", state: c, copy }]));
+    st2 = run([{ type: "factsEdit", id: d!.fact_id, copy }, { type: "factsEditText", text: "mavi bulut", copy }, { type: "factsConfirm" }], st2);
+    st2 = shown(chatReducer(st2, { type: "server", state: same, copy }));
+    expect(texts(st2).at(-1)).toBe(tr.booth2.editUnclear(d!.label_tr));
+    expect(st2.ask).toEqual({ kind: "facts" });
+    expect(st2.facts?.decisions).toBeNull();
+  });
+
+  it("checks facts an answer implied (no story span) at the end too", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const implied = { ...c.pending_confirmations[0]!, fact_id: "imp", spans: [], origin: "implied" };
+    expect(factsToConfirm([implied]).map((f) => f.fact_id)).toEqual(["imp"]);
+  });
 });
 
 describe("composer merge", () => {

@@ -73,7 +73,7 @@ reaches inference from an API process. Answers the current readiness (below).
   "language": "tr|en|ar|ru",
   "red": { "script_id": "string", "language": "tr|en|ar|ru", "text": "patient text (session language)",
            "text_tr": "same as text (key kept)", "staff_text_tr": "Turkish text for staff",
-           "clip_url": "string|null" } | null,
+           "clip_url": "string|null", "staff_handoff": StaffHandoff } | null,
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
@@ -118,7 +118,36 @@ yet); `closed_reason: "red_flag"` means a red-flag mention ended the narrative a
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
-`red.staff_text_tr`.
+`red.staff_text_tr` and `red.staff_handoff`.
+
+`StaffHandoff` (staff-only, always Turkish, never part of `PatientSummary` or the signed document; the booth
+shows it in the Turkish staff block of the RED takeover; the same object is `handoff` of
+`GET /sessions/{id}/staff-summary`):
+```json
+{ "level": "RED|YELLOW|GREEN",
+  "trigger": { "rule_id": "r_blood_vomit_stool", "items": [StaffEntry] } | null,
+  "complaint": StaffEntry | null,
+  "medicines": [StaffEntry],
+  "age": StaffEntry | null, "sex": StaffEntry | null,
+  "told": [StaffEntry],
+  "narrative_alert": [ { "item_id": "string", "label_tr": "string" } ],
+  "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
+                   "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ] }
+```
+`StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
+from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
+condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
+`medicines` are `current_medicines` and `medicine_list`, `age`/`sex` are `age_years`/`sex`, each when shown
+(answered, skipped or told). `told` lists every fact the patient told in the story or a reply and has not
+confirmed, with `value_tr` "Hasta anlattı (doğrulanmadı): <value>" (an item with a confirmed answer shows the
+answer instead). `narrative_alert`: the red-flag items whose mention closed the story (`closed_reason:
+"red_flag"`): a decision-table alert in the closing turn's words or a red-flag "yes" extracted from the story.
+`conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
+`"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
+they are for staff to check. Proposal, not implemented (needs clinical sign-off): the engine's
+`triage.yellow_review` (review codes that never change the level) is the natural carrier for a
+`red_flag_story_conflict` code, so the conflict also reaches the queue view; it is not used now because
+`yellow_review` is part of the engine's replayed triage and adding a code there is a triage change.
 
 `Question`:
 ```json
@@ -263,7 +292,7 @@ words when extraction gave no fact for them in that turn: `chest_pain_present` (
 "göğsüm"), `smoking` (`current`; `former` with "bıraktım"), `leg_weakness` ("sağ ayak uyuşuyo"),
 `numbness_tingling`, `urination_change` ("çok tuvalete gitmek", "gece kalkmak") and `pain_sites` (body words
 said with a pain word: "belim ağrıyor" → `bel`; an arm or a leg only with a side). The stems are one table
-shared with the extraction guards (`onvizit_protocols.item_synonyms`). Only in a clause with no negation
+shared with the extraction guards (`onvizit_protocols.item_vocab`; the cue fill uses its stricter `CUE_STEMS`). Only in a clause with no negation
 ("sigara içmiyorum", "çişi normal") and not about someone else ("babam sigara içiyor"); only items of the
 department's pack; never a red flag or a derived item. Each is a pending fact (`filled_by:
 "narrative_text"`, `confidence: "needs_check"`) in the turn's `facts_extracted` event (P2, P15); an urgent
@@ -296,22 +325,57 @@ Staff override (staff JWT as for `POST /booth/sessions`; no booth cookie needed)
 now and continue with the deterministic fallback (`ai_wait_ended { "reason": "staff_override" }`, audit
 action `session.ai_wait_skipped`). No open wait → the state unchanged. `404` unknown session, `410 session_closed` once it closed.
 
+### `GET /sessions/{id}/staff-summary` → `StaffSummary`
+Staff/clinician view (staff JWT as for `POST /booth/sessions`; no booth cookie needed; requires the session's
+`health_data_processing` consent). Audited as `session.staff_summary_viewed` (`data_access`). Also readable
+after the session closed.
+```json
+{ "session_id": "uuid", "language": "tr", "sections": [PatientSummary sections],
+  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [] }, "handoff": StaffHandoff }
+```
+`sections` are the patient summary's sections in Turkish, except that an item with no confirmed answer that
+the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
+No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sessions/{id}/summary` (what the
+patient reads and signs, and its `document_hash`) is unchanged by it.
+
 ### `POST /sessions/{id}/confirmations`
-`{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
+`{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState` plus `edit_results`
 Batch confirm is allowed (one tap "Hepsi doğru"); the booth sends a decision for every listed fact. A batch
 over every listed fact always goes through: a decision on a fact that an earlier decision of the same batch
 (or an answer) already settled is recorded and changes nothing. A `fact_id` that is not listed is
 `409 unknown_fact`, before anything is written. For `edit`, `value` is either `{ "value": <typed> }` (the
 item's kind: `"yes"|"no"|"unknown"` for yes_no, option code(s) for choices, a number for numeric, text for
-free_text) or `{ "text": "2 ay önce" }`: the patient's own words, read like an answer by the same
-deterministic reader (exact yes/no words, option code or `text_tr` first; then `understand`, e.g. "2 ay
-önce" → `months`, "gogus ve sol kol" → `["gogus", "sol_kol"]`, "Hayır, düzenli ilaç yok" → `"no"`; then the
-keyword reading; one reading only, never a model). Free text is stored in standard written form (as an
-answer). An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the
-answer rule (`fact_decided.related`). Every edit is read before anything is written: an edit that still
-cannot be mapped fails the call with `422 edit_not_understood` and the error names the fact
-(`error.fact_id`, `error.item_id`); nothing of the batch is recorded and the patient can correct that fact
-and send again.
+free_text) or `{ "text": "2 ay önce" }`: the patient's own words, read by the deterministic reader (never a
+model; `onvizit_protocols.edit_reading`):
+
+- exact yes/no, "bilmiyorum" or option words first;
+- **multi_choice** (sim review round 2, R2-M1): the words *add* to the fact's previous options, clause by
+  clause ("bel, sag bacak" on `["gogus"]` → `["gogus", "bel", "sag_bacak"]`); a clause with a removal word
+  ("değil", "yok", "çıkar", "hariç") takes its options out instead; "Hiçbiri" alone replaces the list.
+  Clauses with words no option explains are returned as `unmatched` and the patient's words are kept with
+  the answer as a vaulted note (`fact_decided.note`, summary evidence `{ "kind": "note" }`);
+- **yes_no**: `understand` only, never the keyword reading's "no" ("su an yok, merdiven cikinca oluyi" is
+  not "no"); when it abstains, the item's own term in the words (label words or a listed synonym,
+  `item_mentions`) gives `"yes"` with the words kept as a note;
+- other kinds: `understand`'s single reading ("2 ay önce" → `months`), then the keyword reading's; free
+  text is stored in standard written form (as an answer).
+
+An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the answer rule
+(`fact_decided.related`). Readable decisions are recorded; an edit whose words cannot be read holds **only
+its own fact** (it stays in `pending_confirmations`, the screen stays `confirm`) and the rest of the batch
+is recorded. The response lists every edit:
+`edit_results: [ { "fact_id", "item_id", "status": "applied|needs_clarification", "value", "value_tr",
+"unmatched": ["sag ayak"], "noted": bool } ]`, so the booth can say "Şöyle anladım: Göğüs, Bel, Sağ bacak —
+'sag ayak' seçeneklerde yok" and ask again about an unclear fact. A typed `{ "value": … }` that does not fit
+the item still fails the whole call with `422 edit_not_understood` naming the fact (`error.fact_id`,
+`error.item_id`); nothing of the batch is recorded.
+
+Pending facts carry `origin`: `narrative`, `reply` or `implied`. An `implied` fact comes from a confirmed
+history answer (R2-M7, engine table): `heart_history`/`chronic_conditions` naming hypertension or diabetes
+→ a pending `"yes"` for the single `hypertension`/`diabetes` item, "Hiçbiri" → a pending `"no"` for both;
+the item is then not asked, and the patient checks it at the end (never a direct answer, P2). A pending fact
+for the same item is superseded (a contradicted "yes" is flagged `conflict`). Answered, skipped and red-flag
+items are left alone; nothing is implied once the end check has begun.
 
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`
@@ -328,7 +392,15 @@ never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `con
 items go to `deferred` and are not asked. They are confirmed in one batch with the narrative facts once the
 questions are done (`screen = confirm`); a rejected fact puts its item back in the questions. Once the end
 check has begun no reply is extracted. Red flags are always asked directly
-(P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
+(P6, P9). A reply fact that is "no", "unknown" or a multi-choice "none" for an item the narrative already
+told positively (a clause naming the item, by its label words or a listed synonym, with no negation or
+uncertainty: "tuvalet çok gitmek" for `urination_change`) is dropped (sim review round 2, R2-M2); the
+extraction lane itself keeps an "unknown" only with the item's term in the uncertain clause, one per span.
+Engine event: `facts_extracted` with `origin: "reply"`.
+
+Paediatric departments (R2-M7): a story turn naming exactly one kind of child ("oğlum…" or "kızım…") fills
+a pending `sex` fact (`erkek`/`kadin`, `filled_by: "narrative_text"`, no model), checked at the end like the
+complaint and onset fills.
 
 Derived items: when the answered item has items with `derived_from` (today `onset` → `onset_unit`,
 `onset_amount`) and the deterministic reader finds exactly one reading of `text` equal to the confirmed
@@ -361,24 +433,41 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
-"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null" }`
+"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
+"abstain": "symptom_negation|episodic|said_before|past_event|null" }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
    diacritic folding (Turkish İ/ı; "gunderu", "hayir", "birkac gun once" match), typos at edit distance ≤1
    for words of ≥4 letters and ≤2 for ≥8, durations/onset in tr/en/ar/ru, colloquial yes/no/unknown, numbers,
    scale ranges, weight/height, option texts. Onset rule: under one day → `today`; 1–6 days → `few_days`;
-   7–27 days → `weeks`; 28 days or more, months or years → `months`. Several numbers on a scale are all
-   offered (checked): the highest first, except for a question about now (`severity`, or any item whose
-   signed question says "şu an(da)"/"şimdi"), where each number is bound to its clause — a clause with
-   şimdi/şu an/artık is the now value, one with "olunca", "tutunca", "en kötü", "merdivende", "atak" or an
-   "-ınca" converb is the peak, a clause with neither takes the last time word before it — and the now value
-   comes first ("şimdi yok ki. 0. merdivende olunca 5 6 olur" → 0, 6, 5).
-2. Only if that finds nothing, the model lane (`/internal/interpret`), which returns candidates or one intent
-   code (an enum; never text shown or spoken to the patient). Unknown intents and unsupported candidates are
-   dropped.
+   7–27 days → `weeks`; 28 days or more, months or years → `months`.
+   Several numbers on a scale are all offered (checked): the highest first, except for a question about now
+   (`severity`, or any item whose signed question says "şu an(da)"/"şimdi"), where each number is bound to
+   its clause — a clause with şimdi/şu an/artık is the now value, one with "olunca", "tutunca", "en kötü",
+   "merdivende", "atak" or an "-ınca" converb is the peak, a clause with neither takes the last time word
+   before it — and the now value comes first ("şimdi yok ki. 0. merdivende olunca 5 6 olur" → 0, 6, 5).
+   Yes/no items: an item term (its label words or a stem of the shared table
+   `onvizit_protocols.item_vocab`, the same one the inference guards use) in an affirmative verb form whose
+   only negation is a "şimdi/şu an … yok" is a checked `yes` ("dedim ya merdiven çıkınca sıkışıyı. şu an
+   yok" to chest pain; "sağ ayak uyuşuyor dedim ya" to leg weakness); so is a leading dialect "he/hee/hı"
+   with more words and no negation ("he biraz nefesim daralıyor").
+   The reader may also **abstain** on purpose (`abstain`, below): then steps 2 and 3 are skipped.
+2. Only if that finds nothing (no answer, no intent, no abstention), the model lane (`/internal/interpret`),
+   which returns candidates or one intent code (an enum; never text shown or spoken to the patient). Unknown
+   intents and unsupported candidates are dropped, and so is a "no" whose negated clause names no term of
+   the item ("şu an yok").
 3. If the model is unavailable or returns nothing, the older keyword matcher; else no candidates (the booth
    asks again).
+
+`abstain` (null on older servers and when the reader did not abstain): why the deterministic reader gave no
+answer on purpose, with `candidates: []`, `intent: null`, `source: "rules"`; neither the model lane nor the
+keyword matcher was asked, since both read a bare "yok" in such a reply as an absolute no (sim-review r2,
+R2-C1). `symptom_negation`: the negated verb is the symptom ("nefes alamadım"); `episodic`: an event told
+beside "şimdi/şu an … yok" or "geçti", or "bazen … ama şimdi yok"; `said_before`: "dedim ya" with more words
+and no yes/no; `past_event`: "şimdi yok"/"geçti" with no explicit past denial ("hiç olmadı") to a question
+about an event ("… oldu mu?", "… yaşadınız mı?", or a red flag whose text does not ask about "şu an"). The
+booth asks again (the clarify reply with the explicit choices); it never records a value from it.
 
 `confidence`: `confident` only when the deterministic reader matched unambiguously (folded option text, a clear
 duration/number/yes-no in a single onset bucket); `needs_check` for typo-corrected matches, ranges ("8-9 arası",
@@ -389,8 +478,11 @@ or more), anything from the model lane, and every red-flag item. Missing on olde
 through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
 soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
-`off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
-answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
+`off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty, except `why_asked` said
+with a clear yes/no ("yok. ne alakası var", "hayır kanama yok, ne alakası var ki"): then `candidates` holds
+that answer (`needs_check`) next to the intent, and the booth gives the reason and offers it back ("Yani
+hayır, doğru mu?", taken only on an explicit "Evet, doğru") instead of asking the question again. An intent
+alone is never an answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
 (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
 `display`: the whole reply in standard written Turkish (`onvizit_protocols.normalise_tr`, deterministic, no
 model; Turkish sessions only, else the reply as sent): letters restored and clear spoken forms written out
@@ -430,7 +522,7 @@ questions and drops optional T2 ones. Tables are drafts pending clinical review.
 {
   "sections": [
     { "section_id": "complaint", "title_tr": "Şikâyetiniz", "items": [
-        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span", "ref": "string" } ] } ],
+        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span|audio_segment|note", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
   "readback_text_tr": "plain patient-view paragraph to be read aloud, in the session language",

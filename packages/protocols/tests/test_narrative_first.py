@@ -635,3 +635,11 @@ def test_complaint_leaves_out_greetings_and_identity(text: str, expected: str) -
 @pytest.mark.parametrize("text", ["merhaba", "evet", "bu kadar", "sağolsun", "ben Ayşe"])
 def test_a_turn_with_no_story_gives_no_complaint(text: str) -> None:
     assert complaint_from_narrative(text) is None
+
+
+def test_cue_stems_are_a_stricter_subset_of_the_one_item_vocabulary() -> None:
+    from onvizit_protocols.item_vocab import CUE_STEMS, ITEM_SYNONYMS
+
+    for item_id, entries in CUE_STEMS.items():
+        own = {stems[0] for stems in ITEM_SYNONYMS[item_id]}
+        assert all(any(s in own for s in entry) for entry in entries), item_id

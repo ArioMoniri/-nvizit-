@@ -447,6 +447,11 @@ export const tr = {
     narrativeLeft: (n: number) => `İsterseniz ${n} kez daha ekleyebilirsiniz.`,
     narrativeCovered: "Not aldıklarım",
     replyNoted: (labels: string) => `Cevabınızdan not aldım: ${labels}. Sonda birlikte kontrol edeceğiz.`,
+    /** The end check read back (sim round 2, R2-M1): what an edit was read as, and words no option explains. */
+    editRead: (label: string, value: string, unmatched: readonly string[], noted: boolean) =>
+      `Şöyle anladım: ${label}: ${value}.` +
+      (unmatched?.length ? ` “${unmatched.join("”, “")}” seçeneklerde yok; sözlerinizi not aldım.` : noted ? " Sözlerinizi de not aldım." : ""),
+    editUnclear: (label: string) => `“${label}” için yazdığınızı anlayamadım. Lütfen “Düzelt”e dokunup başka sözlerle yazın.`,
     narrativeNoted: (labels: string) => `Not aldım: ${labels}.`,
     narrativeListen: "Tabii, dinliyorum.",
     guide: {
@@ -475,6 +480,16 @@ export const tr = {
     idleLock: "Şimdi kilitle",
     redAck: "Görevli onayı",
     redCopy: "Görevli için (Türkçe)",
+    // RED handoff (staff-only; pending clinical review, R2-C2).
+    handoffTitle: "Görevli için: hastanın anlattıkları",
+    handoffUnverified: "Hikâyedeki bilgiler hasta tarafından doğrulanmadı.",
+    handoffTrigger: "Acil uyarı",
+    handoffComplaint: "Şikâyet",
+    handoffMedicines: "İlaçlar",
+    handoffAgeSex: "Yaş / cinsiyet",
+    handoffAlert: "Hikâyede söylenen acil belirti",
+    handoffTold: "Hastanın anlattıkları (doğrulanmadı)",
+    handoffConflicts: "Çelişki",
     helpWanted: "Hasta yardım istiyor",
   },
 } as const;

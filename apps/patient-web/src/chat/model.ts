@@ -71,7 +71,7 @@ export type Ask =
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
-  | { kind: "choose"; q: Question; candidates: Candidate[] };
+  | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean };
 
 /** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
 export interface FactsCheck {
@@ -127,6 +127,7 @@ export type ChatEvent =
   | { type: "choose"; q: Question; candidates: Candidate[]; copy: Copy }
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
   | { type: "guide"; q: Question; guide: Guide; copy: Copy }
+  | { type: "whyCheck"; q: Question; candidate: Candidate; copy: Copy }
   | { type: "retry"; q: Question; copy: Copy }
   | { type: "toggle"; code: string }
   | { type: "more" }
@@ -149,7 +150,8 @@ export function stateKey(s: SessionState): string {
 /** Facts worth asking about: only those with evidence in what the patient said. */
 export function factsToConfirm(facts: readonly ExtractedFact[]): ExtractedFact[] {
   // Narrative facts need evidence; reply facts (#32, origin "reply") come to the one end check too.
-  return facts.filter((f) => f.origin === "reply" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
+  // R2-M7: facts a history answer implied ("Yüksek tansiyon" → hypertension) have no span; checked too.
+  return facts.filter((f) => f.origin === "reply" || f.origin === "implied" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
 }
 
 /** What a fact card row shows: the normalised value when the extraction lane gives one, else its own text. */
@@ -295,10 +297,41 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   return s;
 }
 
+/**
+ * The reply to the facts card (sim round 2, R2-M1): each edit read back ("Şöyle anladım: …", the words
+ * no option explains); an edit the server could not read stays pending and the card opens again with
+ * what is left to check. Null when there is nothing to read back.
+ */
+function editReadBack(st: ChatState, state: SessionState, copy: Copy): ChatState | null {
+  const results = state.edit_results ?? [];
+  if (!results.length || !st.facts?.decisions) return null;
+  const { t } = copy;
+  let s: ChatState = st;
+  for (const r of results) {
+    const label = st.facts.list.find((f) => f.fact_id === r.fact_id)?.label_tr ?? r.item_id;
+    s = say(s, r.status === "applied" ? t.booth2.editRead(label, r.value_tr ?? "", r.unmatched, r.noted) : t.booth2.editUnclear(label));
+  }
+  if (state.screen !== "confirm") return { ...s, facts: null };
+  const list = factsToConfirm(state.pending_confirmations);
+  return {
+    ...s,
+    key: stateKey(state),
+    screen: "confirm",
+    waiting: list.length === 0,
+    held: null,
+    fixing: null,
+    facts: { list, rejected: [], edits: {}, decisions: list.length ? null : [] },
+    ask: list.length ? { kind: "facts" } : null,
+  };
+}
+
 function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
   const key = stateKey(state);
   const { t, p } = copy;
   let st = st0;
+  const readBack = editReadBack(st, state, copy);
+  if (readBack && state.screen === "confirm") return readBack;
+  if (readBack) st = readBack;
   const f = st.fixing;
   if (f?.sent && st.waiting) {
     // The answer to a correction (PUT): same turn → back to it; a new turn (eligibility changed) → go on.
@@ -456,6 +489,13 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return e.text ? { ...say(st, e.text), waiting: false, held: null, ask: questionAsk(e.q) } : guideReply(st, e.q, "unclear", e.copy);
     case "guide":
       return guideReply(st, e.q, e.guide, e.copy);
+    case "whyCheck": {
+      // "yok. ne alakası var": the reason, then the answer read back ("Yani hayır, doğru mu?") instead
+      // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
+      const { t, p, lang } = e.copy;
+      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, lowerFirst(e.candidate.label, lang)));
+      return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
+    }
     case "retry":
       return { ...say(st, e.copy.t.chat.retry), waiting: false, ask: questionAsk(e.q) };
     case "toggle": {

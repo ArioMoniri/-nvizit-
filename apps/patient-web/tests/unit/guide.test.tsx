@@ -179,6 +179,54 @@ describe("the guide on the page", () => {
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
+  it("sim-review r2 (R2-C3): a clear answer with 'ne alakası var' gets the reason and 'Yani hayır, doğru mu?', not a re-ask", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () =>
+        json({ candidates: [{ code: "no", label: "Hayır", quote: "yok. ne alakasi var", confidence: "needs_check" }], needs_confirmation: true, intent: "why_asked", source: "rules" }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "yok. ne alakasi var{Enter}");
+    expect(await bubble(/ilgisiz görünebilir/)).toBeInTheDocument();
+    expect(await bubble(/^Yani hayır, doğru mu\?$/)).toBeInTheDocument();
+    expect(posts(calls, "/interpret")).toHaveLength(1);
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    await userEvent.click(await screen.findByRole("button", { name: tr.chat.factYes }));
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no" })]));
+  });
+
+  it("sim-review r2 (R2-C3): a typed 'evet' to the offered answer takes it; 'hayır' asks again", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": (b) =>
+        (b as { text: string }).text.includes("alaka")
+          ? json({ candidates: [{ code: "no", label: "Hayır", quote: "x" }], intent: "why_asked" })
+          : json({ candidates: [], yes_no: null }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "hayir kanama yok, ne alakasi var ki{Enter}");
+    expect(await bubble(/^Yani hayır, doğru mu\?$/)).toBeInTheDocument();
+    await userEvent.type(composer(), "hayır{Enter}");
+    const said = () => [...document.querySelectorAll(".pw-bubble__text")].map((n) => n.textContent);
+    await waitFor(() => expect(said()).toContain(tr.chat.retry), { timeout: 3000 });
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    await userEvent.type(composer(), "yok. ne alakasi var{Enter}");
+    await waitFor(() => expect(screen.getAllByText(/^Yani hayır, doğru mu\?$/, { selector: ".pw-bubble__text" })).toHaveLength(2), { timeout: 3000 });
+    await userEvent.type(composer(), "evet{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
+  });
+
+  it("sim-review r2 (R2-C1): an abstention (no candidates) asks again; nothing is sent", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [], intent: null, source: "rules", abstain: "episodic" }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "dün oldu geçti{Enter}");
+    expect(await bubble(/tam anlayamadım|anlayamadım/i)).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
   it("the api's intent (not_understood) is a guide reply, not an answer", async () => {
     const calls = mockApi(await stateFixture("question_1"), {
       "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet" }], needs_confirmation: true, intent: "not_understood" }),

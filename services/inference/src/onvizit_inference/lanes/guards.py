@@ -7,12 +7,13 @@ akiyo". Each guard here drops (or, for free text, replaces) such a fact; the pat
 later by the scripted questions. Precision first: a dropped fact costs one question.
 
 * **Item term.** A "no" (or a multiple-choice "none") needs one of the item's own terms (label words
-  in every language, or a listed synonym) in the same clause as the negation. A "yes" needs an item
-  term somewhere in its quote.
+  in every language, or a listed synonym, ``onvizit_protocols.item_vocab``) in the same clause as
+  the negation; an "unknown" likewise in the same clause as the uncertainty cue (round 2, R2-M2: one
+  "bilmiyorum alerji" filled six items). A "yes" needs an item term somewhere in its quote.
 * **One span, one "no".** Several "no" facts backed by the same quote span keep only the one whose
-  term matches best.
-* **Red flags.** A red-flag item is never answered "no" from narrative or reply text; it is always
-  asked.
+  term matches best; the same for "unknown" facts.
+* **Red flags.** A red-flag item is never answered "no" or "unknown" from narrative or reply text; it
+  is always asked.
 * **Other people.** A fact whose clause has a kinship subject ("babam şeker hastası, insülin
   yapmak") is not the patient's. In pediatri the child ("oğlum", "kızım") is the patient.
 * **Free text.** Turkish free-text values are the deterministic normalisation of the patient's quote
@@ -26,32 +27,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from onvizit_protocols import answer_support as _support
+from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.item_synonyms import ITEM_STEMS
+from onvizit_protocols.item_mentions import CLAUSE
+from onvizit_protocols.item_vocab import ITEM_SYNONYMS
 from onvizit_protocols.normalise_tr import normalise_tr
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
-from onvizit_inference.lanes.polarity import has_negation
+from onvizit_inference.lanes.polarity import has_negation, has_uncertainty
 
-# Label words too generic to identify an item alone ("ağrı" is every pain, "ani" every sudden thing).
-# A whole label still matches: "Ağrı" for pain_present, "Baş ağrısı" for "başım ağrıyor".
-_GENERIC = frozenset(
-    (
-        "agri agrisi agrinin agrilar ani cok siddetli degisiklik degisikligi sorun sorunu bilinen uzun "
-        "sureli hastalik hastaligi hastaliklar hastaliklari belirti belirtileri gecirilmis duzenli riski "
-        "sikayet sikayeti sikayetleri istemeden istemsiz tarafta taraf tek son yeri yer niteligi "
-        "ozellikleri suresi sikligi puani zorluk zorlugu guclugu olasiligi kaybi durumlari onceki "
-        "pain sudden change difficulty history known problem severe new"
-    ).split()
-)
-
-# Extra word stems that name an item: one table shared with the deterministic cue fill of the API
-# (``onvizit_protocols.item_synonyms``).
-SYNONYMS = ITEM_STEMS
-
+# The item-term vocabulary is shared with the API's reply reader (``onvizit_protocols.item_vocab``):
+# one table decides whether a clause names an item, wherever it is asked.
+SYNONYMS = ITEM_SYNONYMS
 
 # Clause boundaries: sentence punctuation, commas and adversative conjunctions (tr/en/ru/ar).
-_CLAUSE = re.compile(r"[.;!?,\n:]+|\b(?:ama|fakat|ancak|lakin|yalniz|but|however|но|однако)\b|لكن")
+_CLAUSE = CLAUSE
 _SENTENCE = re.compile(r"[.;!?\n]+")
 
 # Kinship words as whole folded tokens, bare or with possessive/case endings.
@@ -73,47 +63,13 @@ _VOCATIVE_BEFORE = frozenset("valla vallahi ya bak hey ah of yahu ey".split())
 _NONE_CODES = frozenset({"none", "hicbiri"})
 
 
-# Turkish verbal-noun and abstract-noun endings: "Kusma" is said "kustum", "Şişlik" "şişti".
-_DERIVATION = re.compile(r"(?:masi|mesi|ma|me|lik|luk)$")
-
-
-def _stem(token: str) -> str | None:
-    stem = _DERIVATION.sub("", token)
-    return stem if stem != token and len(stem) >= 3 else None
-
-
 def tokens(text: str) -> list[str]:
     return _support._tokens(text)
 
 
-def _term_lists(item: CatalogueItem) -> list[tuple[list[str], int, bool]]:
-    """(tokens, weight, prefix) per way of naming the item. ``prefix``: synonym stems."""
-    out: list[tuple[list[str], int, bool]] = []
-    for label in [item.label_tr, *item.label_texts]:
-        toks = [t for t in _support._content(label) if len(t) >= 3]
-        if toks:
-            out.append((toks, 10 + len(toks), False))
-        if len(toks) > 2:  # a phrase inside a long label: "baş ağrısı" of "Ani … baş ağrısı"
-            out += [(list(pair), 2, False) for pair in zip(toks, toks[1:], strict=False)]
-        distinct = [t for t in toks if len(t) >= 4 and t not in _GENERIC]
-        out += [([t], 1, False) for t in distinct]
-        out += [([stem], 1, True) for t in distinct if (stem := _stem(t))]
-    out += [(list(s), 1 + len(s), True) for s in SYNONYMS.get(item.item_id, ())]
-    return out
-
-
-def _stem_in(stem: str, words: Sequence[str]) -> bool:
-    return any(w.startswith(stem) for w in words)
-
-
 def term_score(item: CatalogueItem, words: Sequence[str]) -> int:
     """How well ``words`` name the item: 0 when no term of it occurs."""
-    best = 0
-    for toks, weight, prefix in _term_lists(item):
-        hit = all(_stem_in(t, words) for t in toks) if prefix else _support._has(toks, words)
-        if hit:
-            best = max(best, weight)
-    return best
+    return _vocab.term_score(item.item_id, [item.label_tr, *item.label_texts], words)
 
 
 def clauses(text: str) -> list[str]:
@@ -136,6 +92,19 @@ def negated_term_score(item: CatalogueItem, quote: str, language: str) -> int:
             continue
         best = max(best, term_score(item, words))
     return best
+
+
+def uncertain_term_score(item: CatalogueItem, quote: str, language: str) -> int:
+    """Best item-term score over the quote's clauses that also hold an uncertainty cue."""
+    best = 0
+    for clause in clauses(quote):
+        if has_uncertainty(clause, language):
+            best = max(best, term_score(item, tokens(clause)))
+    return best
+
+
+def is_unknown(item: CatalogueItem, value: object) -> bool:
+    return value == "unknown" and item.kind != "free_text"
 
 
 def is_none_answer(item: CatalogueItem, value: object) -> bool:

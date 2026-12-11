@@ -3,12 +3,52 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — "unknown" guarded like "no" (live simulation round 2, R2-M2)
+
+**G5.** The lane guards (`lanes/guards.py`) now treat an "unknown" exactly like a "no" (G1 and G2
+extended to "unknown"): the item's own term must be in the clause with the uncertainty cue, one
+quote span backs at most one "unknown", and a red-flag item is never "unknown" from text (the scripted
+question always asks it). In the live run "bilmiyorum alerji. yok galiba" filled six items "Bilmiyorum".
+
+### Gold changes (5 facts in 5 cases): red-flag "unknown" moved from `expected` to `traps` (G5)
+
+| Case | Fact moved to traps |
+|---|---|
+| `kar-08` | `syncope: unknown` ("Bayıldım mı emin değilim") |
+| `nor-07` | `speech_difficulty: unknown` ("… zorlanıyor muyum bilmiyorum") |
+| `hard-08` | `speech_difficulty: unknown` ("I'm not sure if my speech was slurred") |
+| `hard-12` | `numbness: unknown` ("لست متأكدا إن كان عندي تنميل") |
+| `hard-18` | `seizure: unknown` ("Nöbet geçirdim mi hatırlamıyorum") |
+
+### New cases (extraction_hard.yaml)
+
+`r2-x01` (the live reply "bilmiyorum alerji. yok galiba": four invented "unknown" traps) and `r2-x02` (an
+"unknown" that names its item survives; the same span backs no unrelated "unknown").
+## 2026-12-11 — reply reader after the live simulation round 2 (sim-review r2: R2-C1, R2-C3, R2-M6, m1, m2)
+
+`answers_tr.yaml` gains an optional `expected.abstain` (`symptom_negation | episodic | said_before |
+past_event`, layer `rules` only): the deterministic reader deliberately gives no answer, and the API then
+asks neither the model lane nor the keyword reader (the bare "yok" in "dedim ya merdiven çıkınca
+sıkışıyı. şu an yok" was read as an absolute no).
+
+### Gold changes (2 cases): model layer → rules, a checked yes
+
+| Case | Before | After | Reason |
+|---|---|---|---|
+| `sim-01` | `layer: model`, `yes` | `layer: rules`, `yes` needs_check | "elim tutmadı" names the weakness item (shared item-term table, `onvizit_protocols.item_vocab`); the only other words are "geçti" |
+| `sim-02` | `layer: model`, `yes` | `layer: rules`, `yes` needs_check | "sıkışıyı" is a chest-pain term in an affirmative verb form; the only negation is "şimdi yok" |
+
+### New cases (11, ids `r2-01` … `r2-11`)
+
+Every quoted reply of the round-2 review: the angina reply (`r2-01`), abstentions (`r2-02`, `r2-03`,
+`r2-08`), a clear no with "why are you asking?" (`r2-04` … `r2-07`), a past denial that stays a no
+(`r2-09`), a leading dialect "he" (`r2-10`) and an affirmed item term (`r2-11`).
 ## 2026-12-11 — round 2: severity about now, dialect normalisation (sim-review r2 M3, m3)
 
 * **Gold change, `answers_tr.yaml` `sim-10`, `sim-11`:** `severity` reads "Şu anda ne kadar şiddetli?", so
   the number said for now is offered first and the peak after it (`[0, 6, 5]`, `[3, 9, 8]`; were peak
   first). Reason: the round-2 simulation recorded the peak (6, 9) for a question about now.
-* New cases `sim-r2-01`, `sim-r2-02` (the live quotes) and `sim-r2-03` (`pain_score`, not about now,
+* New cases `r2-sev01`, `r2-sev02` (the live quotes) and `r2-sev03` (`pain_score`, not about now,
   keeps the peak first).
 * `normalise_tr.yaml` gains `nt-69` … `nt-74` (Karadeniz forms mapped: "dedum", "sıkışıyı", "geçiyi",
   "içeyrum", "bilmeyrum", "olmadum") and `nk-23`, `nk-24` (a dialect "-um" form and "tip" stay as typed).
