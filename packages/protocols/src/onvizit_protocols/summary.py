@@ -11,7 +11,15 @@ from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
 
-__all__ = ["YES_NO_TEXT", "build_patient_summary", "composed_value", "item_status", "render_value"]
+__all__ = [
+    "TOLD_UNCONFIRMED_TEXT",
+    "YES_NO_TEXT",
+    "build_patient_summary",
+    "composed_value",
+    "item_status",
+    "render_value",
+    "told_from_pending",
+]
 
 #: Read-back words per patient language (non-Turkish entries: see content/packs/README.md).
 YES_NO_TEXT = {
@@ -21,6 +29,9 @@ YES_NO_TEXT = {
     "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
 }
 SKIPPED_TEXT = {"tr": "Boş bırakıldı", "en": "Left blank", "ar": "تُرك دون إجابة", "ru": "Без ответа"}
+#: Staff/clinician label (never patient-facing) for a fact the patient told but has not confirmed yet.
+#: Staff read Turkish; the English entry is for tests and logs. Other languages fall back to Turkish.
+TOLD_UNCONFIRMED_TEXT = {"tr": "Hasta anlattı (doğrulanmadı)", "en": "Told by the patient (not confirmed)"}
 _DECIMAL_COMMA = frozenset({"tr", "ru"})
 
 
@@ -102,16 +113,45 @@ def composed_value(
     return rendered
 
 
-def item_status(item_id: str, answers: Mapping[str, Mapping[str, Any]], skipped: Collection[str]) -> str:
+def item_status(
+    item_id: str,
+    answers: Mapping[str, Mapping[str, Any]],
+    skipped: Collection[str],
+    told: Mapping[str, Any] | None = None,
+) -> str:
     if item_id in answers:
         return "unknown" if answers[item_id]["value"] == "unknown" else "answered"
-    return "skipped" if item_id in skipped else "not_asked"
+    if item_id in skipped:
+        return "skipped"
+    return "told_unconfirmed" if told and item_id in told else "not_asked"
+
+
+def told_from_pending(pending: Iterable[Any]) -> dict[str, Any]:
+    """``{item_id: value}`` of the facts still awaiting the patient's confirmation (the engine state's
+    ``pending_confirmations``); the last fact per item wins. Input for the staff view only."""
+    out: dict[str, Any] = {}
+    for f in pending:
+        if isinstance(f, Mapping) and isinstance(f.get("item_id"), str) and "value" in f:
+            out[f["item_id"]] = f["value"]
+    return out
+
+
+def _told_text(item: Item, value: Any, localized: LocalizedPack | None, lang: str) -> str | None:
+    try:
+        shown = render_value(item, value, localized)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return f"{TOLD_UNCONFIRMED_TEXT.get(lang, TOLD_UNCONFIRMED_TEXT['tr'])}: {shown}"
 
 
 def _shown_items(
-    pack: CompiledPack, active: Iterable[str], answers: Mapping[str, Any], skipped: Collection[str]
+    pack: CompiledPack,
+    active: Iterable[str],
+    answers: Mapping[str, Any],
+    skipped: Collection[str],
+    told: Collection[str] = (),
 ) -> list[str]:
-    shown = set(active) | set(answers) | set(skipped)
+    shown = set(active) | set(answers) | set(skipped) | set(told)
     return [i for i in pack.item_order if i in shown]
 
 
@@ -123,26 +163,40 @@ def build_patient_summary(
     approved: Collection[str],
     level: str,
     localized: LocalizedPack | None = None,
+    told: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
     With ``localized`` every text (labels, values, titles, read-back, triage text) is in that
-    language under the same keys; statuses, ids and evidence are language independent."""
+    language under the same keys; statuses, ids and evidence are language independent.
+
+    ``told`` (staff/clinician view only, never the patient's signed summary): ``{item_id: value}`` of
+    facts the patient told but has not confirmed (``told_from_pending``). An item with no confirmed
+    answer then shows ``told_unconfirmed`` with "Hasta anlattı (doğrulanmadı): <value>" instead of
+    "Sorulmadı"; told facts are never part of the read-back."""
     lang = localized.language if localized is not None else "tr"
-    shown = _shown_items(pack, active, answers, skipped)
+    told_text: dict[str, str] = {}
+    for item_id, value in (told or {}).items():
+        if item_id in pack.items and item_id not in answers and item_id not in skipped:
+            text = _told_text(pack.items[item_id], value, localized, lang)
+            if text is not None:
+                told_text[item_id] = text
+    shown = _shown_items(pack, active, answers, skipped, told_text)
     sections: list[dict[str, Any]] = []
     readback: list[str] = []
     for section in pack.sections:
         items = []
         for item_id in (i for i in shown if pack.items[i].section == section.id):
             item = pack.items[item_id]
-            status = item_status(item_id, answers, skipped)
+            status = item_status(item_id, answers, skipped, told_text)
             label = localized.labels[item_id] if localized is not None else item.label_tr
             if status in {"answered", "unknown"}:
                 value_tr = composed_value(
                     item_id, render_value(item, answers[item_id]["value"], localized), answers, lang
                 )
                 readback.append(f"{label}: {value_tr}.")
+            elif status == "told_unconfirmed":
+                value_tr = told_text[item_id]
             else:
                 value_tr = SKIPPED_TEXT[lang] if status == "skipped" else NOT_ASKED[lang]
             evidence = list(answers[item_id]["evidence"]) if item_id in answers else []

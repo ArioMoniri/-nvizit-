@@ -5,6 +5,7 @@ from collections import Counter
 import pytest
 from onvizit_evals.data import (
     FixtureError,
+    load_answers,
     load_catalogues,
     load_extraction,
     load_ranker,
@@ -220,7 +221,8 @@ def test_every_gold_change_is_documented():
     from pathlib import Path
 
     changes = (Path(__file__).resolve().parents[1] / "datasets" / "CHANGES.md").read_text(encoding="utf-8")
-    ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()}
+    # Ids named in CHANGES.md may belong to any dataset (answers_tr.yaml has its own sim-* cases).
+    ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()} | {c.id for c in load_answers()}
     listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk)-[a-z0-9-]+)`", changes))
     assert listed and listed <= ids, listed - ids
     for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04", "kar-02", "hard-17", "sim-05"):
@@ -276,20 +278,20 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
     from onvizit_protocols.understand import understand
 
     reg = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
-    pack = reg.pack("dahiliye")
-    locs = [reg.localized("dahiliye", lang) for lang in ("tr", "en", "ar", "ru")]
     cases = load_answers()
     assert len({c.id for c in cases}) == len(cases) >= 40
     intents = Counter(c.intent for c in cases if c.intent)
     assert set(intents) == ANSWER_INTENTS and min(intents.values()) >= 2
     assert sum("ascii" in c.tags for c in cases) >= 10
     for case in cases:
-        got = understand(item_terms(pack, case.item_id, locs), case.text)
+        locs = [reg.localized(case.department, lang) for lang in ("tr", "en", "ar", "ru")]
+        got = understand(item_terms(reg.pack(case.department), case.item_id, locs), case.text)
         if case.layer == "model":
             assert got.intent is None and not got.candidates, case.id
-        elif case.intent:
+        elif case.intent and not case.values:
             assert got.intent == case.intent and not got.candidates, case.id
         else:
+            assert got.intent == case.intent, case.id
             assert [c.value for c in got.candidates] == list(case.values), case.id
             assert {c.confidence for c in got.candidates} == {case.confidence}, case.id
 

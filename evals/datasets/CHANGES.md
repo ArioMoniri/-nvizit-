@@ -41,6 +41,13 @@ after the answer-support and polarity checks:
 (the father's diabetes and insulin), `sim-06` ("burnum akiyo" rewritten as "akmıyor") and `sim-07`
 ("vuruyo" rewritten as "vuruyorum"). The trap check in `tests/test_datasets.py` now runs the lane's
 own validation (`validate_output`) instead of re-implementing two of its checks.
+## 2026-12-11 — answer set: the live simulation's replies (sim-review C4, C6, M3, M5)
+
+`answers_tr.yaml` gains `sim-01` … `sim-19`, every reply the review quotes for the deterministic reader,
+and two format changes: an optional `department` (default dahiliye) and `expected` may carry `values`
+and an `intent` together (a clear yes/no with "why are you asking?" keeps both). No existing gold
+changed. "oturmak. direksiyon basinda" (daily limits) is not a case: it needs a new pack option
+(clinical sign-off), and the reader must not invent one.
 
 ## 2026-12-10 — gold made consistent with the extraction rules (extraction.v3)
 
