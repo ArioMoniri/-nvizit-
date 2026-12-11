@@ -117,6 +117,13 @@ describe("Interpretation", () => {
     expect(Interpretation.parse({ candidates: [], intent: "chat" }).intent).toBeNull();
     expect(Interpretation.parse({ candidates: [] }).intent).toBeUndefined();
   });
+
+  it("keeps the reader's typed abstention (sim-review r2, R2-C1) and tolerates unknown or missing ones", () => {
+    expect(Interpretation.parse({ candidates: [], abstain: "episodic" }).abstain).toBe("episodic");
+    expect(Interpretation.parse({ candidates: [], abstain: "past_event" }).abstain).toBe("past_event");
+    expect(Interpretation.parse({ candidates: [], abstain: "whatever" }).abstain).toBeNull();
+    expect(Interpretation.parse({ candidates: [] }).abstain).toBeUndefined();
+  });
 });
 
 describe("numbers", () => {

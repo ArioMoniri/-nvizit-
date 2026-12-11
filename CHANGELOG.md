@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- Reply reading (sim review r2, R2-C1): a deliberate "no answer" from the deterministic reader is now typed
+  and final. `POST …/interpret` returns `abstain` (`symptom_negation | episodic | said_before | past_event`)
+  with no candidates and asks neither the model lane nor the keyword reader, which read the bare "yok" in
+  "dedim ya merdiven çıkınca sıkışıyı. şu an yok" as "no chest pain". Better still, an item term in an
+  affirmative verb form whose only negation is "şimdi/şu an … yok" is a checked yes. The item-term table
+  moved from the inference guards to `onvizit_protocols.item_vocab` so both use one source (leg weakness and
+  tingling terms added); the interpret lane drops a "no" whose negated clause names no item term.
+- Why-asked with an answer (R2-C3): "yok. ne alakası var" and the other quoted replies keep their checked
+  answer next to `intent: why_asked`; the booth gives the reason and offers "Yani hayır, doğru mu?" (taken on
+  an explicit "Evet, doğru"; "Hayır" asks again) instead of repeating the question.
+- Past-event questions (R2-M6): "hayır, şimdi yok" to "… oldu mu?" (and red flags not asked about "şu an")
+  is an abstention, never "no"; "hayır hiç olmadı" stays a no.
+- Dialect yes (m1, m2): a leading "he/hee/hı" with more words and no negation ("he biraz nefesum da
+  daraliyi"), and an item-term stem in a non-negated verb form ("sag ayak uyusuyo dedim ya"), are a checked
+  yes. Eval gold: `sim-01`, `sim-02` move to the rules layer; new cases `r2-01` … `r2-11`
+  (`evals/datasets/CHANGES.md`).
 - Staff handoff (sim review r2 2026-12-11, R2-C2/C3): staff now see what the patient told in the story instead
   of "Sorulmadı". New engine `staff_summary(state)` (the patient summary with
   `told=told_from_pending(pending_confirmations)`, Turkish) and `red_trigger(state)`. New staff endpoint

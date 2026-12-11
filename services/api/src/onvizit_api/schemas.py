@@ -77,6 +77,11 @@ class InterpretResult(BaseModel):
     # The whole reply is only yes/no/unknown ("he", "hıhı", "aynen", "yoo", "bilmiyorum"): the answer to
     # a pending "Yani …, doğru mu?", never a free-text answer. None for any reply with other content.
     yes_no: Literal["yes", "no", "unknown"] | None = None
+    # The deterministic reader gave no answer on purpose (a negated verb that is the symptom, an event
+    # described beside "şu an yok", "dedim ya" with content, "şimdi yok" to a past-event question): no
+    # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
+    # explicit choices. None otherwise (and on older servers).
+    abstain: Literal["symptom_negation", "episodic", "said_before", "past_event"] | None = None
 
 
 class Progress(BaseModel):

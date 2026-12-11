@@ -71,7 +71,7 @@ export type Ask =
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
-  | { kind: "choose"; q: Question; candidates: Candidate[] };
+  | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean };
 
 /** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
 export interface FactsCheck {
@@ -127,6 +127,7 @@ export type ChatEvent =
   | { type: "choose"; q: Question; candidates: Candidate[]; copy: Copy }
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
   | { type: "guide"; q: Question; guide: Guide; copy: Copy }
+  | { type: "whyCheck"; q: Question; candidate: Candidate; copy: Copy }
   | { type: "retry"; q: Question; copy: Copy }
   | { type: "toggle"; code: string }
   | { type: "more" }
@@ -456,6 +457,13 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return e.text ? { ...say(st, e.text), waiting: false, held: null, ask: questionAsk(e.q) } : guideReply(st, e.q, "unclear", e.copy);
     case "guide":
       return guideReply(st, e.q, e.guide, e.copy);
+    case "whyCheck": {
+      // "yok. ne alakası var": the reason, then the answer read back ("Yani hayır, doğru mu?") instead
+      // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
+      const { t, p, lang } = e.copy;
+      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, lowerFirst(e.candidate.label, lang)));
+      return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
+    }
     case "retry":
       return { ...say(st, e.copy.t.chat.retry), waiting: false, ask: questionAsk(e.q) };
     case "toggle": {

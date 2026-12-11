@@ -97,6 +97,12 @@ export const Interpretation = z.object({
   /** Set only when the whole reply is a yes/no word ("he", "aynen", "yoo"): the reply to a pending check. */
   yes_no: z.enum(["yes", "no", "unknown"]).nullable().catch(null).optional(),
   /**
+   * The reader gave no answer on purpose (a negated verb that is the symptom, an event told beside "şu an
+   * yok", "dedim ya" with more words, "şimdi yok" to a "… oldu mu?" question): no candidates, and no
+   * model or keyword reading was tried. The booth asks again; missing on older servers.
+   */
+  abstain: z.enum(["symptom_negation", "episodic", "said_before", "past_event"]).nullable().catch(null).optional(),
+  /**
    * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */

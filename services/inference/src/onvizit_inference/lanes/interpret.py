@@ -1,9 +1,12 @@
 """Interpret lane: one free-text answer to one scripted question → candidate values to confirm.
 
 Same guard as extraction: a candidate survives only if its verbatim quote is in the answer and holds
-the words that state the value (``answer_support.supports``). The lane proposes; the patient confirms;
-triage runs on confirmed codes only (P1, P2). Without consent or a model it returns ``degraded`` and
-services/api answers from the deterministic keyword reader instead.
+the words that state the value (``answer_support.supports``); a yes/no "no" (or a multiple-choice
+"none") also needs one of the item's own terms in the negated clause (``guards.negated_term_score``):
+"şu an yok" beside "merdivende sıkışıyor" names no item and is no answer (sim-review r2, R2-C1).
+The lane proposes; the patient confirms; triage runs on confirmed codes only (P1, P2). Without consent
+or a model it returns ``degraded`` and services/api answers from the deterministic keyword reader
+instead.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.extract import locate, normalise_value
+from onvizit_inference.lanes.guards import has_terms, is_negative, negated_term_score
 from onvizit_inference.llm import LlmError, parse_json_object
 from onvizit_inference.pii import scrub
 from onvizit_inference.prompts import Prompt, load_prompt
@@ -66,7 +70,7 @@ def interpret_schema(item: CatalogueItem) -> dict[str, Any]:
 
 
 def validate_candidates(
-    parsed: dict[str, Any] | None, item: CatalogueItem, text: str
+    parsed: dict[str, Any] | None, item: CatalogueItem, text: str, language: str = "tr"
 ) -> tuple[list[dict[str, Any]], bool]:
     if parsed is None or not isinstance(parsed.get("candidates"), list):
         return [], False
@@ -85,6 +89,13 @@ def validate_candidates(
         key = json.dumps(norm[0], ensure_ascii=False)
         if support is None or key in seen:
             continue
+        if (
+            is_negative(item, norm[0])
+            and has_terms(item, language)
+            and not negated_term_score(item, quote, language)
+        ):
+            continue  # a "no" whose negated clause names no term of the item
+
         seen.add(key)
         out.append(
             {
@@ -145,5 +156,7 @@ async def interpret(deps: LaneDeps, req: InterpretRequest, prompt: Prompt | None
     except LlmError as exc:
         return done(degraded, "timeout" if exc.code == "timeout" else "error", True, resolved)
     # Quotes are checked against the anonymised text the model saw.
-    candidates, valid = validate_candidates(parse_json_object(result.text), req.item, scrubbed.text)
+    candidates, valid = validate_candidates(
+        parse_json_object(result.text), req.item, scrubbed.text, req.language
+    )
     return done({"candidates": candidates, "degraded": False}, "ok" if valid else "invalid", valid, resolved)

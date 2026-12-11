@@ -286,8 +286,11 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
     for case in cases:
         locs = [reg.localized(case.department, lang) for lang in ("tr", "en", "ar", "ru")]
         got = understand(item_terms(reg.pack(case.department), case.item_id, locs), case.text)
-        if case.layer == "model":
+        if case.abstain:
+            assert got.abstain == case.abstain, case.id
             assert got.intent is None and not got.candidates, case.id
+        elif case.layer == "model":
+            assert got.intent is None and not got.candidates and got.abstain is None, case.id
         elif case.intent and not case.values:
             assert got.intent == case.intent and not got.candidates, case.id
         else:

@@ -373,7 +373,8 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
-"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null" }`
+"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
+"abstain": "symptom_negation|episodic|said_before|past_event|null" }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -381,11 +382,27 @@ sends the value it uses through `POST /answers`, so only answered codes reach tr
    for words of ≥4 letters and ≤2 for ≥8, durations/onset in tr/en/ar/ru, colloquial yes/no/unknown, numbers,
    scale ranges, weight/height, option texts. Onset rule: under one day → `today`; 1–6 days → `few_days`;
    7–27 days → `weeks`; 28 days or more, months or years → `months`.
-2. Only if that finds nothing, the model lane (`/internal/interpret`), which returns candidates or one intent
-   code (an enum; never text shown or spoken to the patient). Unknown intents and unsupported candidates are
-   dropped.
+   Yes/no items: an item term (its label words or a stem of the shared table
+   `onvizit_protocols.item_vocab`, the same one the inference guards use) in an affirmative verb form whose
+   only negation is a "şimdi/şu an … yok" is a checked `yes` ("dedim ya merdiven çıkınca sıkışıyı. şu an
+   yok" to chest pain; "sağ ayak uyuşuyor dedim ya" to leg weakness); so is a leading dialect "he/hee/hı"
+   with more words and no negation ("he biraz nefesim daralıyor").
+   The reader may also **abstain** on purpose (`abstain`, below): then steps 2 and 3 are skipped.
+2. Only if that finds nothing (no answer, no intent, no abstention), the model lane (`/internal/interpret`),
+   which returns candidates or one intent code (an enum; never text shown or spoken to the patient). Unknown
+   intents and unsupported candidates are dropped, and so is a "no" whose negated clause names no term of
+   the item ("şu an yok").
 3. If the model is unavailable or returns nothing, the older keyword matcher; else no candidates (the booth
    asks again).
+
+`abstain` (null on older servers and when the reader did not abstain): why the deterministic reader gave no
+answer on purpose, with `candidates: []`, `intent: null`, `source: "rules"`; neither the model lane nor the
+keyword matcher was asked, since both read a bare "yok" in such a reply as an absolute no (sim-review r2,
+R2-C1). `symptom_negation`: the negated verb is the symptom ("nefes alamadım"); `episodic`: an event told
+beside "şimdi/şu an … yok" or "geçti", or "bazen … ama şimdi yok"; `said_before`: "dedim ya" with more words
+and no yes/no; `past_event`: "şimdi yok"/"geçti" with no explicit past denial ("hiç olmadı") to a question
+about an event ("… oldu mu?", "… yaşadınız mı?", or a red flag whose text does not ask about "şu an"). The
+booth asks again (the clarify reply with the explicit choices); it never records a value from it.
 
 `confidence`: `confident` only when the deterministic reader matched unambiguously (folded option text, a clear
 duration/number/yes-no in a single onset bucket); `needs_check` for typo-corrected matches, ranges ("8-9 arası",
@@ -396,8 +413,11 @@ or more), anything from the model lane, and every red-flag item. Missing on olde
 through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
 soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
-`off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
-answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
+`off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty, except `why_asked` said
+with a clear yes/no ("yok. ne alakası var", "hayır kanama yok, ne alakası var ki"): then `candidates` holds
+that answer (`needs_check`) next to the intent, and the booth gives the reason and offers it back ("Yani
+hayır, doğru mu?", taken only on an explicit "Evet, doğru") instead of asking the question again. An intent
+alone is never an answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
 (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
 `display`: the whole reply in standard written Turkish (`onvizit_protocols.normalise_tr`, deterministic, no
 model; Turkish sessions only, else the reply as sent): letters restored and clear spoken forms written out
