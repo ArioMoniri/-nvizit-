@@ -194,7 +194,7 @@ class BoothService:
     def __init__(self, services: Services) -> None:
         self.s = services
         settings = services.settings
-        # Draft medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
+        # Signed medicine/condition lexicons (content/lexicon); None: list answers carry no entries.
         self.lexicons = list_capture.lexicons_for(
             getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
         )
@@ -2004,7 +2004,7 @@ class BoothService:
         confirmed value comes back through ``POST /answers`` and only that reaches triage.
 
         A list item (medicines, allergies, conditions) also gets its ``entries`` read against the
-        draft lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
+        signed lexicon, each ``ok`` / ``check`` / ``unknown``; a number heard with low speech-to-text
         confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)

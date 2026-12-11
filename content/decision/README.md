@@ -1,8 +1,15 @@
 # Decision tables (`decision.v1`)
 
-**Status: every table here is a draft pending clinical review.** The tables were drafted from the
-guidelines listed in each file's `sources`. They have not been signed off (see
-`content/packs/SIGNOFF.md` for the pack sign-off process; the same reviewers own these tables).
+**Status: every table here is signed.** The tables were drafted from the guidelines listed in each
+file's `sources` and signed off by the clinician; the sign-off was recorded by `Vivax Teknoloji` on the
+clinical owner's instruction on 2026-12-11 (`content/packs/SIGNOFF.md`, revision 7). Each file carries
+`status: signed` and the record `signoff: {role, recorded_by, on_instruction_of, at, revision}`. The
+sign-off changes no behaviour: `ONVIZIT_DECISION_MODEL` still decides whether the tables pick
+questions, and the `dedupe` rules still apply whatever it says.
+
+Changing a signed table (a prior, a likelihood, a cue, an alert or a `dedupe` rule) bumps `version` and
+needs a new sign-off recorded in `content/packs/SIGNOFF.md` before it ships. Never add a signature on
+someone's behalf.
 
 ## What they are for
 
@@ -27,7 +34,9 @@ with the most expected information gain, minus a cost/fatigue penalty.
 ```yaml
 department: kardiyoloji          # must equal the file name
 version: "0.1.0"
-status: "draft — pending clinical review"   # required, exactly this text until sign-off
+status: signed                               # required, exactly this text
+signoff: {role: clinician, recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+                                             # required: role, recorded_by and at
 sources: ["<guideline name>", ...]           # required, non-empty
 settings:                                    # optional
   cost_weight: 0.05      # bits per minute of item answer time (pack cost_s)
@@ -44,7 +53,7 @@ likelihoods:
   <item>: {outcomes: [a, b], p: {<hyp>|default: [pa, pb]}}              # single choice
   <item>: {options: [a, b], p_each: {<hyp>|default: [pa, pb]}}          # multi choice (≤ 6)
   <item>: {bins: [[label, lo, hi|null]], p: {<hyp>|default: [...]}}     # numeric
-dedupe:                  # optional (sim review r3); drafts awaiting clinical review
+dedupe:                  # optional (sim review r3); signed with the table
   order_last: [severe_bleeding]          # after every other item of the decision model's pick pool
   covers:                # the item is not asked once every `by` item is answered or told
     - {item: pain_score, by: [severity], when_yes: [chest_pain_present], cues: ["agri"]}

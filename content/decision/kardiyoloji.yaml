@@ -2,10 +2,13 @@
 # patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
 # staff/ops review of the question order. See content/decision/README.md.
 # Changelog: 0.1.1 (2026-12-11, sim review r3: M4, M5, m1, m2) added the `dedupe` rules at the end.
-# They AWAIT CLINICAL REVIEW like the rest of this draft (see the list in CHANGELOG.md [Unreleased]).
+# They were signed with the rest of the table (see below).
+# Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
+# owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
 department: kardiyoloji
 version: "0.1.1"
-status: "draft — pending clinical review"
+status: signed
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 sources:
   - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
   - "ESC 2023 Guidelines for the management of acute coronary syndromes"
@@ -145,7 +148,7 @@ likelihoods:
       acs: [0.5, 0.5]
       default: [0.6, 0.4]
 
-# Question de-duplication (sim review r3). DRAFT — AWAITS CLINICAL REVIEW. Orders and de-duplicates
+# Question de-duplication (sim review r3). Signed with the table (revision 7). Orders and de-duplicates
 # questions only: never a red flag or an item a triage rule reads. See content/decision/README.md.
 dedupe:
   # m1: the universal bleeding screen comes after the department's red flags.

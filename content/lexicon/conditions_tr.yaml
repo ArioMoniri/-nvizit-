@@ -1,10 +1,12 @@
-# Draft lexicon of common chronic conditions with lay Turkish words (NOT a signed pack).
-# Assembled from general knowledge; awaits clinical review. Used only to recognise what the patient
-# said in the chronic-illness list and to offer spellings to choose from. Never a diagnosis.
+# Lexicon of common chronic conditions with lay Turkish words (data, not a pack).
+# Assembled from general knowledge; signed off by the pharmacist (recorded by Vivax Teknoloji on the
+# clinical owner's instruction, 2026-12-11, content/packs/SIGNOFF.md revision 7). Used only to recognise
+# what the patient said in the chronic-illness list and to offer spellings to choose from. Never a diagnosis.
 schema: onvizit.lexicon.conditions/1
 lexicon: conditions_tr
-version: "0.1.0-draft"
-status: draft
+version: "1.0.0"
+status: signed
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 language: tr
 conditions:
   - {code: diabetes, name: Diyabet, synonyms: [diyabet, diabet, şeker, şeker hastalığı, diyabetik, insülin direnci]}

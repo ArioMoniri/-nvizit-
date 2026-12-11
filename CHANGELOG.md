@@ -4,6 +4,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Signed: lexicons, decision tables and UI phrases (revision 7)
+- Recorded by `Vivax Teknoloji` on 2026-12-11 on the clinical owner's instruction, in a separate section at
+  the end of `content/packs/SIGNOFF.md` ("Lexicons, decision tables and UI phrases — revision 7"). No pack, rule,
+  number, match or question order changed.
+- Lexicons (pharmacist): `content/lexicon/medicines_tr.yaml` and `conditions_tr.yaml` are `status: signed`,
+  version `1.0.0` (was `0.1.0-draft`), with a `signoff: {role: "pharmacist", recorded_by, on_instruction_of,
+  at, revision}` record. `lexicon_version` now reads `medicines_tr@1.0.0+conditions_tr@1.0.0`. The loader
+  accepts `draft` or `signed` (no longer `reviewed`) and requires a `signoff` record exactly when signed.
+  Matching is unchanged (test: a draft and a signed copy read the same entries).
+- Decision tables (clinician): all 26 `content/decision/*.yaml` are `status: signed` (was `"draft — pending
+  clinical review"`), with a `signoff` record, `dedupe` rules included; versions unchanged. `parse_table`
+  requires `status: signed` and a `signoff` with `role`, `recorded_by` and `at`. `ONVIZIT_DECISION_MODEL` and
+  every other behaviour are unchanged; table refs (`<dept>@<version>:<sha12>`) get a new hash because the
+  status is part of the hashed table.
+- Patient-web catalogue strings (with their en/ar/ru translations): the `collected` group (#59), the `meds`
+  group (#61) and the staff label `staff.handoffLists`, listed key by key in the SIGNOFF.md section and checked
+  by `apps/patient-web/tests/unit/signoff.test.ts`.
+- Docs and comments that called the lexicons or tables drafts now say signed (`content/lexicon/README.md`,
+  `content/decision/README.md`, `docs/contracts/api.md`, `docs/contracts/safety-properties.md`).
+
 ### Added
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
   brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist

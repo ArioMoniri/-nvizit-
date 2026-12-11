@@ -155,7 +155,10 @@ export const tr = {
       almost: "Az kaldı, birkaç soru daha.",
     },
   },
-  /** The live "Topladığımız bilgiler" panel beside the conversation (display only, never triage). */
+  /**
+   * The live "Topladığımız bilgiler" panel beside the conversation (display only, never triage).
+   * Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
+   */
   collected: {
     title: "Topladığımız bilgiler",
     progress: (done: number, total: number) => `${done}/${total} tamamlandı`,
@@ -496,6 +499,7 @@ export const tr = {
   /**
    * Medicine, allergy and condition lists (medicine capture): each name the booth read is a chip; an unsure
    * one asks "Bunu doğru mu duydum?", a nameless one asks the patient to type it. Fixed copy only.
+   * Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
    */
   meds: {
     checkIntro: "Şunları not aldım. Lütfen bir bakın.",
@@ -549,6 +553,7 @@ export const tr = {
     // The patient's stated fear ("bu tümör mü?"), kept out of the complaint (sim review r3 m4).
     handoffConcerns: "Hastanın endişesi",
     // Structured medicine / allergy / condition lists, as the patient confirmed, corrected or typed them.
+    // Signed: content/packs/SIGNOFF.md, revision 7.
     handoffLists: "İlaç, alerji ve hastalık listesi",
     helpWanted: "Hasta yardım istiyor",
   },

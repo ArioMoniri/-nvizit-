@@ -146,6 +146,7 @@ export const en: Dict = {
       almost: "Almost there, just a few more questions.",
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   collected: {
     title: "Information we've collected",
     progress: (done: number, total: number) => `${done}/${total} complete`,
@@ -433,6 +434,7 @@ export const en: Dict = {
       },
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   meds: {
     checkIntro: "This is what I noted. Please have a look.",
     voicePrompt: "I could not hear some names clearly. Could you type them?",

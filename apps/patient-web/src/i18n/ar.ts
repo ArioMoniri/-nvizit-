@@ -147,6 +147,7 @@ export const ar: Dict = {
       almost: "اقتربنا، بقيت بعض الأسئلة فقط.",
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   collected: {
     title: "المعلومات التي جمعناها",
     progress: (done: number, total: number) => `${done}/${total} مكتمل`,
@@ -434,6 +435,7 @@ export const ar: Dict = {
       },
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   meds: {
     checkIntro: "هذا ما سجّلته. يرجى إلقاء نظرة.",
     voicePrompt: "لم أسمع بعض الأسماء بوضوح. هل يمكنك كتابتها؟",

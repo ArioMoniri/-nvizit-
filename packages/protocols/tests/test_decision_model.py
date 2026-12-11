@@ -59,15 +59,34 @@ def raw(dept: str = "kardiyoloji") -> dict[str, Any]:
 # --------------------------------------------------------------------------- content
 
 
-def test_every_department_has_a_valid_draft_table(repo, tables):
+def test_every_department_has_a_valid_signed_table(repo, tables):
     codes = {d.code for d in repo.departments()}
     assert codes <= set(tables), sorted(codes - set(tables))
     for code, table in tables.items():
-        assert table.status == STATUS == "draft — pending clinical review"
+        assert table.status == STATUS == "signed", code
         assert table.sources, code
         assert len(table.hypotheses) >= 2, code
         assert math.isclose(sum(h.prior for h in table.hypotheses), 1.0, abs_tol=1e-6), code
         assert validate_table(table, repo.pack(code)) == [], code
+
+
+def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
+    """Signed by the clinician, recorded by Vivax Teknoloji on the clinical owner's instruction
+    (content/packs/SIGNOFF.md, revision 7); no person's name is recorded on their behalf."""
+    files = sorted(p.stem for p in DECISION_DIR.glob("*.yaml"))
+    assert files == sorted(tables) and len(files) == 26
+    for code, table in tables.items():
+        assert table.signoff == {
+            "role": "clinician",
+            "recorded_by": "Vivax Teknoloji",
+            "on_instruction_of": "clinical owner",
+            "at": "2026-12-11",
+            "revision": 7,
+        }, code
+        text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
+        assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
+    readme = (DECISION_DIR / "README.md").read_text(encoding="utf-8")
+    assert "draft pending clinical review" not in readme and "revision 7" in readme
 
 
 def test_the_named_departments_have_a_real_differential(tables):
@@ -100,6 +119,10 @@ def test_validation_names_unknown_items_options_and_bad_probabilities(repo):
     ("mutate", "message"),
     [
         (lambda d: d.update(status="approved"), "status"),
+        (lambda d: d.update(status="draft — pending clinical review"), "status"),
+        (lambda d: d.pop("signoff"), "signoff"),
+        (lambda d: d["signoff"].pop("role"), "signoff"),
+        (lambda d: d["signoff"].update(at=""), "signoff"),
         (lambda d: d.update(sources=[]), "sources"),
         (lambda d: d["hypotheses"].append(dict(d["hypotheses"][0])), "duplicate"),
         (lambda d: d["hypotheses"][0].update(prior=0), "prior"),

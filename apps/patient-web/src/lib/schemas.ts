@@ -93,7 +93,7 @@ export const EntryFrequency = z.object({
 });
 export type EntryFrequency = z.infer<typeof EntryFrequency>;
 /**
- * One medicine, drug allergy or condition the api read from a list answer against its draft lexicon.
+ * One medicine, drug allergy or condition the api read from a list answer against its signed lexicon.
  * ok: matched; check: "Bunu doğru mu duydum?"; unknown: no name (a class word, "adını bilmiyorum").
  * Never stored as heard: the patient confirms, corrects or types each before the answer is sent.
  */
