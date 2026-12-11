@@ -29,9 +29,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - The narrative block shows the signed limits (`max_turns`, `time_left_s`) before the first turn (m3), and a
   red flag told in the story is `covered` with status `will_ask` (it is still asked directly) instead of
   `pending` (m4).
+- Deterministic reply reader (`onvizit_protocols.understand`), from the 2026-12-11 live simulation:
+  - A negated verb that is the symptom is never read as "no" ("sabah sağ elim tutmadı", "nefes alamadım",
+    "konuşamadım", "geçmiyor"): it is a checked yes with an explicit yes, otherwise no reading (the model
+    lane or a clarify takes over). A described event with "şimdi/şu an/artık … yok" or "geçti" is no
+    answer either; a bare "şimdi yok" is a checked no. "dedim ya / söyledim / yazmıştım" with more
+    content is checked, never confident.
+  - One-word intent phrases match only the exact word (+ suffix): "kusmadım" was read as the repeat
+    phrase "duymadım". A clear yes/no said with "why are you asking?" ("yok. ne alakası var") now
+    returns the answer (checked) and the intent together.
+  - "bazen", "arada (bir)", "ara sıra", "ihtiyaç olunca" and hearsay ("diyorlar", "diyolar",
+    "söylediler") are a checked yes. A multi-choice option is found by a word only it has
+    ("tansiyon dedim ya. başka yok" → Yüksek tansiyon, "yük kaldırmak" → Bir şey kaldırmak), checked.
+  - Several numbers on a scale ("şimdi sıfır, merdivende beş altı", "şu an 3 ama atak olunca 8-9")
+    offer the highest first, checked; a number with a hedge or a "yok" is checked. Explicit ranges are
+    unchanged.
+  - Golden cases for every quoted reply in protocols tests and `evals/datasets/answers_tr.yaml`
+    (`sim-01` … `sim-19`; the answer set now takes `department` and values together with an intent).
 - The API image now carries `content/interview/` (the signed narrative limits, 4 turns / 180 s). Without it the API fell back to a single-turn story, so the booth moved to questions after the patient's first sentence. A test checks that the image copies every content folder the API reads, and a missing policy now logs `narrative_policy_missing`.
 
 ### Added
+- Staff/clinician summary status `told_unconfirmed` (`onvizit_schemas.ItemStatus`): with
+  `build_patient_summary(..., told=told_from_pending(state.pending_confirmations))` a fact the patient
+  told but has not confirmed shows "Hasta anlattı (doğrulanmadı): <değer>" instead of "Sorulmadı", and
+  never enters the read-back. The patient's own summary is unchanged (no `told` argument).
 - Booth voice is interruptible (owner: "the voice should be disruptable and have an orb"). Barge-in:
   the booth's speech stops at once when the patient taps anywhere in the conversation or on an option,
   starts typing, presses the mic, or starts speaking (first recognised words from the STT socket, or the

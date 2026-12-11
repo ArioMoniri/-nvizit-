@@ -251,20 +251,20 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
     from onvizit_protocols.understand import understand
 
     reg = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
-    pack = reg.pack("dahiliye")
-    locs = [reg.localized("dahiliye", lang) for lang in ("tr", "en", "ar", "ru")]
     cases = load_answers()
     assert len({c.id for c in cases}) == len(cases) >= 40
     intents = Counter(c.intent for c in cases if c.intent)
     assert set(intents) == ANSWER_INTENTS and min(intents.values()) >= 2
     assert sum("ascii" in c.tags for c in cases) >= 10
     for case in cases:
-        got = understand(item_terms(pack, case.item_id, locs), case.text)
+        locs = [reg.localized(case.department, lang) for lang in ("tr", "en", "ar", "ru")]
+        got = understand(item_terms(reg.pack(case.department), case.item_id, locs), case.text)
         if case.layer == "model":
             assert got.intent is None and not got.candidates, case.id
-        elif case.intent:
+        elif case.intent and not case.values:
             assert got.intent == case.intent and not got.candidates, case.id
         else:
+            assert got.intent == case.intent, case.id
             assert [c.value for c in got.candidates] == list(case.values), case.id
             assert {c.confidence for c in got.candidates} == {case.confidence}, case.id
 

@@ -123,7 +123,8 @@ ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "call_staff
 
 @dataclass(frozen=True)
 class AnswerCase:
-    """One short reply to one scripted question: an answer (``values``) or a meta ``intent``."""
+    """One short reply to one scripted question: an answer (``values``), a meta ``intent``, or both
+    (a clear yes/no said together with "why are you asking?": "yok. ne alakası var")."""
 
     id: str
     item_id: str
@@ -134,6 +135,7 @@ class AnswerCase:
     intent: str | None = None
     language: str = "tr"
     tags: tuple[str, ...] = ()
+    department: str = "dahiliye"  # the pack whose item is asked
 
 
 def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
@@ -141,8 +143,8 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
     for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
         exp = r["expected"]
         intent = exp.get("intent")
-        if (intent is None) == (not exp.get("values")) or (intent and intent not in ANSWER_INTENTS):
-            raise FixtureError(f"{r['id']}: expected needs exactly one of values or a known intent")
+        if (intent is None and not exp.get("values")) or (intent and intent not in ANSWER_INTENTS):
+            raise FixtureError(f"{r['id']}: expected needs values, a known intent, or both")
         if r["layer"] not in {"rules", "model"}:
             raise FixtureError(f"{r['id']}: layer must be rules or model")
         cases.append(
@@ -156,6 +158,7 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
                 intent,
                 r.get("language", "tr"),
                 tuple(r.get("tags") or ()),
+                r.get("department", "dahiliye"),
             )
         )
     return cases
