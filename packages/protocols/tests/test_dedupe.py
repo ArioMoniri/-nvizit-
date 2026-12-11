@@ -239,19 +239,49 @@ def test_a_generic_quality_answer_covers_the_chest_pain_character(engine, tables
 # --------------------------------------------------------------------------- m2
 
 
-def test_chronic_illness_is_not_asked_after_the_history_list(engine, tables) -> None:
-    """P7: "Daha önce size bunlardan hangileri söylendi?" then the same as a yes/no."""
+@pytest.mark.parametrize("listed", [["none"], ["diabetes"]], ids=["hicbiri", "diyabet"])
+def test_an_illness_outside_the_history_list_is_still_recorded(engine, tables, listed) -> None:
+    """E8: the history list names four illnesses; any other one ("guatr") is only told through the
+    open question after the yes/no. The list never covers the yes/no (P2: nothing is lost)."""
     table = tables["dahiliye"]
-    for listed in (["none"], ["kidney"]):
-        log = _story("dahiliye")
-        log.answer("chronic_conditions", listed)
-        _run(engine, table, log, "cok su iciyorum, 6 kilo verdim", {}, use_model=False)
-        assert "chronic_illness" not in _asked(log), listed
-    # A general "no" first: the explicit list is still asked (clinically defensible, review r3 m2).
     log = _story("dahiliye")
-    log.answer("chronic_illness", "no")
-    _run(engine, table, log, "cok su iciyorum", {}, use_model=False)
-    assert "chronic_conditions" in _asked(log)
+    log.answer("chronic_conditions", listed)
+    state = _run(
+        engine,
+        table,
+        log,
+        "cok su iciyorum, 6 kilo verdim",
+        {"chronic_illness": "yes", "chronic_illness_list": "guatr"},
+        use_model=False,
+    )
+    asked = _asked(log)
+    assert "chronic_illness" in asked
+    assert "chronic_illness_list" in asked
+    assert asked.index("chronic_illness") < asked.index("chronic_illness_list")
+    assert not [e for e in log.events if e["type"] == "item_covered" and e["item_id"] == "chronic_illness"]
+    assert state.answers["chronic_illness_list"]["value"] == "guatr"
+    assert state.answers["chronic_conditions"]["value"] == listed
+    # deterministic replay (P15): the same log gives the same answers
+    assert engine.replay(log.events).answers == state.answers
+
+
+def test_the_history_list_is_asked_before_the_long_term_illness_question(engine, tables) -> None:
+    """m2 ordering (kept): the department list comes before the general yes/no."""
+    table = tables["dahiliye"]
+    log = _story("dahiliye")
+    _run(engine, table, log, "cok su iciyorum, 6 kilo verdim", {}, use_model=True)
+    asked = _asked(log)
+    assert asked.index("chronic_conditions") < asked.index("chronic_illness")
+
+
+def test_no_cover_rule_drops_free_text_history(engine, tables) -> None:
+    """E8: no table covers a history question whose follow-up is free text (illnesses, medicines,
+    allergies, surgeries): the open question is the only place an unlisted entry is told."""
+    for dept, table in tables.items():
+        pack = engine.registry.pack(dept)
+        for c in table.covers:
+            item = pack.items[c.item]
+            assert item.section != "history" and item.kind != "free_text", (dept, c.item)
 
 
 # --------------------------------------------------------------------------- m1

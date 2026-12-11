@@ -3,8 +3,11 @@
 # staff/ops review of the question order. See content/decision/README.md.
 # Changelog: 0.1.1 (2026-12-11, sim review r3: M4, M5, m1, m2) added the `dedupe` rules at the end.
 # They AWAIT CLINICAL REVIEW like the rest of this draft (see the list in CHANGELOG.md [Unreleased]).
+# 0.1.2 (2026-12-11, E8) removed the m2 cover `chronic_illness by chronic_conditions`: the list names
+# four illnesses only, so the cover dropped any other one (never asked: chronic_illness_list). Only
+# the ordering stays (the list comes first). Still AWAITS CLINICAL REVIEW.
 department: dahiliye
-version: "0.1.1"
+version: "0.1.2"
 status: "draft — pending clinical review"
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
@@ -120,6 +123,9 @@ likelihoods:
 # questions only: never a red flag or an item a triage rule reads. See content/decision/README.md.
 dedupe:
   # m1: the universal bleeding screen comes after the department's red flags.
+  # m2 (E8): the department's history list comes before the general long-term-illness yes/no. The
+  # yes/no is still asked (no cover): its open follow-up is the only place an illness outside the
+  # list's four options is told.
   order_last: [severe_bleeding, chronic_illness]
   covers:
     # M4: once the complaint's severity is answered and the complaint is pain, the 0-10 pain score
@@ -128,5 +134,3 @@ dedupe:
       by: [severity]
       when_yes: [abdominal_pain]
       cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
-    # m2: the department's history list already asked about long-term illness.
-    - {item: chronic_illness, by: [chronic_conditions]}

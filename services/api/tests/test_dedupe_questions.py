@@ -156,18 +156,32 @@ async def test_p5_child_fever_told_in_the_story_is_a_check(make_app, staff_heade
         assert asked.count("child_fever") == 1
 
 
-async def test_p7_chronic_illness_is_not_asked_after_the_history_list(make_app, staff_headers, inference):  # noqa: F811
-    """P7 (dahiliye): the history list, then "uzun süredir devam eden bir sağlık sorununuz var mı?"."""
-    async with client_for(make_app(decision_model=True)) as client:
+@pytest.mark.parametrize("listed", [["none"], ["diabetes"]], ids=["hicbiri", "diyabet"])
+async def test_e8_an_illness_outside_the_history_list_is_still_recorded(
+    make_app,  # noqa: F811
+    staff_headers,
+    inference,
+    listed,
+):
+    """E8 (dahiliye): the history list ("Hiçbiri" or "Şeker hastalığı"), then an illness it does not
+    list ("guatr"). The list never covers the yes/no, so the open question is asked and recorded."""
+    app = make_app(decision_model=True)
+    async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = []
         state = await say(client, sid, text="cok su iciyorum, 6 kilo verdim", done=True)
-        state, asked = await answer_through(client, sid, state, {"chronic_conditions": ["none"]}, "a")
+        values = {"chronic_conditions": listed, "chronic_illness": "yes", "chronic_illness_list": "guatr"}
+        state, asked = await answer_through(client, sid, state, values, "a")
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
-        state, more = await answer_through(client, sid, r.json(), {}, "b")
+        state, more = await answer_through(client, sid, r.json(), values, "b")
         asked += more
-        assert "chronic_conditions" in asked
-        # the yes/no is never asked once the list was answered (the table orders the list first)
-        assert "chronic_illness" not in asked[asked.index("chronic_conditions") :]
-        assert "chronic_illness" not in asked
+        # the department list first (m2 ordering), then the yes/no and its open follow-up
+        assert asked.index("chronic_conditions") < asked.index("chronic_illness")
+        assert asked.index("chronic_illness") < asked.index("chronic_illness_list")
+        covered = await events(app, sid, "item_covered")
+        assert "chronic_illness" not in [e["item_id"] for e in covered]
+        items = await summary_items(client, sid)
+        guatr = items["chronic_illness_list"]
+        assert (guatr["value_tr"], guatr["status"], guatr["confirmed"]) == ("guatr", "answered", True)
+        assert items["chronic_illness"]["value_tr"] == "Evet"
