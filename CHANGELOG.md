@@ -4,6 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- "Topladığımız bilgiler": a live panel of what the booth has written down, so the patient sees medicines,
+  allergies and the rest being marked complete. API: `SessionState.collected` (pydantic, zod, api.md),
+  computed every turn by the new engine facade `SessionEngine.collected` (`summary.build_collected`) with the
+  patient summary's own sections, titles, signed labels and value rendering in the session language. Item
+  statuses `done` (answered or confirmed), `to_check` (a told fact waiting for the patient's check, shown as
+  the end check shows it), `asking`, `upcoming` and `skipped`; items the engine will not ask are left out;
+  progress per section and overall (done / done + to_check + asking + upcoming). `null` on RED and before a
+  department. Display only: never read by triage (P2, new property invariant), a pure function of the log
+  (P15, new invariant); the engine state gains `askable` (the frontier's askable set). The patient
+  `/summary` and its `document_hash` are byte-identical to before (golden test against origin/main).
+- patient-web: a persistent glass side panel beside the chat on wide kiosk screens, a summary pill
+  ("5/12 tamamlandı") with a bottom sheet on narrow ones. Collapsible sections; rows with a filled check,
+  hollow ring (kontrol edilecek), pulsing dot (şimdi soruluyor) or faint dot (sırada); values clamp to two
+  lines and open in full on tap; multi-choice values and structured medicine `entries` (when the api sends
+  them) as chips. "Düzelt" reuses the conversation's fixes (a receipt's question, or the end-check edit);
+  otherwise the value is read-only. A calm check draw-in when an item completes (none under reduced motion);
+  new completions announced through a debounced polite live region, held while the booth speaks; the panel
+  never takes focus. RTL for Arabic; catalogue strings in tr/en/ar/ru. e2e fixture `collected` scenario and
+  screenshots `chat-collected.png`, `chat-collected-narrow.png`.
+
 ### Docs
 - Clinical sign-off proposal after simulation round 3 (proposal only; no pack, decision table, phrase or
   code changed): `docs/review/clinical-signoff-r3-2026-12-11.md`, in the layout of the wording proposal

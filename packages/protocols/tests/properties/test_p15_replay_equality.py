@@ -23,6 +23,8 @@ class P15Machine(SessionMachine):
         random.Random(len(events)).shuffle(shuffled)
         assert ENGINE.replay(shuffled) == self.state
         assert ENGINE.patient_summary(again) == ENGINE.patient_summary(self.state)
+        # The patient's live "collected information" panel is a function of the log too.
+        assert ENGINE.collected(again) == ENGINE.collected(self.state)
 
     @precondition(lambda self: self.pack is not None)
     @invariant()

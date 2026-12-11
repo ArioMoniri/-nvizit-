@@ -708,7 +708,32 @@ class BoothService:
             "ai": await self.ai_view(db, loaded, scopes),
             # Items a reply mentioned, waiting for the batched check: not asked again.
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
+            # The patient's live "collected information" panel (display only); None on RED.
+            "collected": await self.render_collected(db, loaded, pending),
         }
+
+    async def render_collected(
+        self, db: AsyncSession, loaded: Loaded, pending: list[dict[str, Any]]
+    ) -> dict[str, Any] | None:
+        """The patient-safe panel of what is written down so far: the engine's sections, labels and
+        statuses in the session language (signed pack text only), answered values resolved exactly as
+        ``/summary`` resolves them, and each fact still to check shown as the end check shows it.
+        Display only: computed beside the summary, never inside it; never triage. None on RED (the
+        panel is hidden) and with an engine that has no panel."""
+        build = getattr(self.s.engine, "collected", None)
+        if build is None or get(loaded.state, "red") is not None or triage_of(loaded.state)["level"] == "RED":
+            return None
+        raw = to_plain(build(loaded.state, self.language_of(loaded)))
+        if not raw:
+            return None
+        collected: dict[str, Any] = await self.s.vault.resolve_refs(db, raw)
+        shown = {str(f.get("item_id")): f.get("value_tr") for f in pending}  # the last fact per item wins
+        for section in collected.get("sections") or []:
+            for item in section.get("items") or []:
+                value = shown.get(str(item.get("item_id")))
+                if item.get("status") in {"to_check", "asking"} and isinstance(value, str):
+                    item["value_tr"] = value
+        return collected
 
     def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, options, unit) are in the session language."""

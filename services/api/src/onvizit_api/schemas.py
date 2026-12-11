@@ -127,6 +127,41 @@ class AiStatus(BaseModel):
     eta_s: int | None = None
 
 
+class CollectedProgress(BaseModel):
+    done: int
+    total: int
+
+
+class CollectedItem(BaseModel):
+    """One row of the patient's "collected information" panel. ``label_tr``/``value_tr`` carry the
+    session language's text (signed pack labels, values rendered as ``/summary`` renders them).
+    done: answered or confirmed; to_check: told, waiting for the patient's check; asking: the
+    current question; upcoming: still to be asked; skipped: the patient skipped it."""
+
+    item_id: str
+    label_tr: str
+    value_tr: str | None = None
+    status: Literal["done", "to_check", "asking", "upcoming", "skipped"]
+    # A multi-choice value's option texts, shown as chips (empty otherwise).
+    chips: list[str] = []
+
+
+class CollectedSection(BaseModel):
+    section_id: str
+    title_tr: str
+    items: list[CollectedItem]
+    progress: CollectedProgress
+
+
+class Collected(BaseModel):
+    """Display only (never signed, never read by triage): what the booth has written down so far, in
+    the summary's sections. Null before a department is set and on RED."""
+
+    language: str
+    sections: list[CollectedSection]
+    progress: CollectedProgress
+
+
 class SessionState(BaseModel):
     session_id: str
     language: str = "tr"
@@ -147,6 +182,8 @@ class SessionState(BaseModel):
     # Items a reply mentioned, waiting for the batched check (not asked again).
     deferred: list[str] = []
     ai: AiStatus | None = None
+    # The patient's live "collected information" panel (display only); null on RED.
+    collected: Collected | None = None
 
 
 class EditResult(BaseModel):
