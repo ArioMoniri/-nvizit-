@@ -536,7 +536,7 @@ export const tr = {
     idleLock: "Şimdi kilitle",
     redAck: "Görevli onayı",
     redCopy: "Görevli için (Türkçe)",
-    // RED handoff (staff-only; pending clinical review, R2-C2).
+    // RED handoff (staff-only, R2-C2): labels signed in pack SIGNOFF.md revision 7 (D1-D9, D11).
     handoffTitle: "Görevli için: hastanın anlattıkları",
     handoffUnverified: "Hikâyedeki bilgiler hasta tarafından doğrulanmadı.",
     handoffTrigger: "Acil uyarı",

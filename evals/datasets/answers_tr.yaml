@@ -255,3 +255,32 @@ cases:
      expected: {values: ["yes"], confidence: needs_check}}
   - {id: r4-a07, item_id: current_medicines, layer: rules, text: "her gün tansiyon ilacı içiyorum, başka yok",
      tags: [regression, regular_use, clauses], expected: {values: ["yes"], confidence: needs_check}}
+  # --- pack revision 7 (clinical sign-off r3, 2026-12-11): the signed wording and options
+  # A6e: "Oturmak ya da araç kullanmak" in ortopedi daily_limits (the r1/r2/r3 replies were rejected).
+  - {id: r7-01, department: ortopedi, item_id: daily_limits, layer: rules, text: "oturmak. direksiyon basinda",
+     tags: [regression, ascii], expected: {values: [sitting_driving], confidence: needs_check}}
+  - {id: r7-02, department: ortopedi, item_id: daily_limits, layer: rules, text: "oturmak. tır sürüyom ben",
+     tags: [regression, colloquial], expected: {values: [sitting_driving], confidence: needs_check}}
+  - {id: r7-03, department: ortopedi, item_id: daily_limits, layer: rules, text: "araba kullanmak",
+     expected: {values: [sitting_driving], confidence: needs_check}}
+  # A6f: "Diğer".
+  - {id: r7-04, department: ortopedi, item_id: daily_limits, layer: rules, text: "diger", tags: [ascii, label],
+     expected: {values: [other], confidence: confident}}
+  # A5a: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile." (episodic pain is a yes).
+  - {id: r7-05, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "oluyor",
+     expected: {values: ["yes"], confidence: confident}}
+  - {id: r7-06, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "bazen oluyor",
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r7-07, department: kardiyoloji, item_id: chest_pain_present, layer: rules,
+     text: "dedim ya merdivende sikisiyi. simdi yok", tags: [regression, said_before, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r7-08, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "olmuyor",
+     expected: {values: ["no"], confidence: confident}}
+  # A4b: the child's single onset question ("Çocuğunuzun bu şikâyeti ne zamandır var?").
+  - {id: r7-09, department: pediatri, item_id: onset, layer: rules, text: "3 gündür",
+     expected: {values: [few_days], confidence: confident}}
+  - {id: r7-10, department: pediatri, item_id: onset, layer: rules, text: "2 haftadir", tags: [ascii],
+     expected: {values: [weeks], confidence: confident}}
+  # C1b: "why?" on a child red flag that now carries a signed why_tr stays an intent, never an answer.
+  - {id: r7-11, department: pediatri, item_id: child_seizure, layer: rules, text: "neden soruyorsunuz",
+     expected: {intent: why_asked}}

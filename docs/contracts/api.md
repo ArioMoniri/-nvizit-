@@ -186,7 +186,8 @@ answer instead). `narrative_alert`: the red-flag items whose mention closed the 
 `"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
 they are for staff to check. `concerns` (sim review round 3, m4): a fear the patient stated in the story
 ("… diye korkuyorum", "kötü bir şey mi"), in standard written form; it is cut from the complaint and shown
-to staff only, never in the patient summary, the read-back or triage. Proposal, not implemented (needs clinical sign-off): the engine's
+to staff only, never in the patient summary, the read-back or triage. Proposal, not implemented (left open in the
+round-3 sign-off, F1: the owner has not chosen between its options): the engine's
 `triage.yellow_review` (review codes that never change the level) is the natural carrier for a
 `red_flag_story_conflict` code, so the conflict also reaches the queue view; it is not used now because
 `yellow_review` is part of the engine's replayed triage and adding a code there is a triage change.
@@ -198,6 +199,7 @@ to staff only, never in the patient summary, the read-back or triage. Proposal, 
   "kind": "yes_no|single_choice|multi_choice|free_text|number|scale",
   "text_tr": "verbatim pack text",
   "help_tr": "string|null",
+  "why_tr": "string|null",
   "options": [ { "code": "string", "text_tr": "string" } ],
   "unit": { "code": "mg", "text_tr": "miligram" } | null,
   "allow_skip": false,
@@ -211,6 +213,9 @@ to staff only, never in the patient summary, the read-back or triage. Proposal, 
   "told": { "label_tr": "Göğüs ağrısı", "value_tr": "Evet", "origin": "narrative|reply|implied" } | null
 }
 ```
+`why_tr` (pack revision 7, C1): the signed reason the booth says when the patient asks why the question is
+asked ("Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."), in the session language; null for an
+item without one (the booth then says its generic catalogue line). Never model text.
 `told` is set when the patient already told this item (a pending fact) and it is still asked directly: a red
 flag, an item a RED rule reads or an item whose trigger opens red-flag questions (sim review r3 M6). The booth
 then puts the question as a check of what was said ("Anlattıklarınızdan not aldım: Göğüs ağrısı: Evet. Önemli
@@ -285,8 +290,14 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
   "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative",
-  "confidence": "needs_check", "conflict": false }
+  "confidence": "needs_check", "conflict": false,
+  "related": [ { "item_id": "onset_unit", "value": "ay" }, { "item_id": "onset_amount", "value": 2 } ] }
 ```
+`related` (pack revision 7, A4a; `[]` for every other fact): values of the item's derived items that the same
+story clause states. Today only the onset filled from the story carries them ("2 aydır"); `value_tr` then
+shows them after the bucket ("Birkaç ay önce ya da daha da önce (2 ay önce)"). They are recorded with the
+fact's evidence only when the patient confirms the fact: never on reject or edit (an edit records only what its
+own words state), and they are dropped when another story turn gives a different start.
 Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
 only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
 
@@ -327,19 +338,13 @@ the extra pass.
 
 The onset said in the story is filled the same way (`filled_by: "narrative_text"`, pending, checked at the
 end): when exactly one clause gives when it started ("iki gündür", "dün akşam", "bu sabah başladı",
-"birkaç aydır"), the item `onset` gets its bucket code only (only when the department's pack has it; never
-on two different starts, a range or a relative phrase). The derived `onset_unit`/`onset_amount` are never
-filled from the story, even for a whole-number duration ("3 gündür"): `content/packs/README.md` fills a
-derived item only from an answer to its source item, so `_onset_fill` leaves them out. The onset is then
-not asked again.
+"birkaç aydır"), the item `onset` gets its bucket code (only when the department's pack has it; never
+on two different starts, a range or a relative phrase). For a whole-number duration ("3 gündür", "2 aydır")
+the onset fact carries the derived `onset_unit`/`onset_amount` as `related` (pack revision 7, A4a; the
+amended "Derived items" rule of `content/packs/README.md`); they are never facts of their own. The onset is
+then not asked again.
 
-**Needs sign-off.** Onset precision from the story (sim review r2 m5): today a story "2 aydır" keeps only
-the bucket, because pack revision 6 derives `onset_unit`/`onset_amount` from the onset answer and
-`content/packs/README.md` says narrative and reply facts never fill them. Proposal: the pending onset fact
-filled from the story carries the unit and amount its own clause states (`facts[].related`), shows them on
-the end-check card ("Birkaç ay önce ya da daha da önce (2 ay önce)") and records them with the onset's
-evidence only when the patient confirms it (never on reject, edit or a conflicting turn). Not implemented
-until the clinical owner signs off the README/SIGNOFF wording.
+**Signed (pack revision 7, A4a).** Onset precision from the story (sim review r2 m5): see `related` above.
 
 **Cue fill (deterministic).** A few items that gate a module or a rule are filled from the story's own
 words when extraction gave no fact for them in that turn: `chest_pain_present` ("boğrum sıkışıyı",
