@@ -71,7 +71,7 @@ _STOP = frozenset(
     ).split()
 )
 _NEGATION = re.compile(
-    r"^(yok|degil|hayir|olmad\w*|olmuyor|hic|asla|no|not|never|none|nope|dont|didnt|doesnt|havent|hasnt|isnt|"
+    r"^(yok|yoktur|mafi|mafis|degil|hayir|olmad\w*|olmuyor|hic|asla|no|not|never|none|nope|dont|didnt|doesnt|havent|hasnt|isnt|"
     r"нет|не|ни|никогда|لا|ليس|ليست|لم|لن|ما)$"
     r"|^\w{2,}m[ai](d|y|z|yor)\w*$"  # Turkish negative verb: bayıl-ma-dım, ağrı-mı-yor
 )
@@ -80,6 +80,17 @@ _UNCERTAIN = re.compile(
     r"possibly|probably|знаю|наверное|может|возможно|ربما|اعرف|متاكد)$"
 )
 _AFFIRM = re.compile(r"^(evet|var|oldu|oluyor|yes|yeah|yep|да|есть|бывает|نعم|اجل|بلى|يوجد)$")
+# "ma fi" (Arabic "there is none", as Syrian patients write it): a negation said in two words.
+_NEGATION_PAIRS = (("ma", "fi"),)
+#: Affirmative Turkish verb endings, folded, standard and spoken/dialect ("sıkışıyor", "sıkışıyo",
+#: "sıkışıyı", "uyuştu", "daralmış"). Shared with the reply reader (``understand``); a negative form
+#: (``-mıyor``, ``-madı``) is checked before it.
+TR_AFFIRM_VERB = re.compile(
+    r"(?:[aeiu]yo(?:r)?(?:um|m|uz|z|sun|lar|du|dum|di|dim|mus)?|[iu]y[iu](?:m)?|"
+    r"(?:d|t)[iu](?:m|k|n|niz|lar)?|m[iu]s(?:tim|tum|ti|tu)?)$"
+)
+# Words that open a contrast after a "no": "yok, sadece merdivende sıkışıyor" (sim-review r3, C4).
+CONTRAST_WORDS = frozenset("sadece ama ancak yalniz yalnizca fakat lakin".split())
 
 _WEEK = ("hafta", "week", "недел", "اسبوع", "اسابيع")
 _MONTH = ("ay", "month", "месяц", "شهر", "اشهر")
@@ -370,7 +381,7 @@ def supports(item: ItemTerms, value: Any, quote: str, narrative: str | None = No
 def _supports_yes_no(item: ItemTerms, value: Any, words: Sequence[str], whole: bool) -> Support | None:
     """Drop a whole-narrative quote that never mentions the item; anything short of
     topic + matching polarity + a focused quote is kept only for an explicit yes/no confirmation."""
-    negated = any(_NEGATION.match(w) for w in words)
+    negated = bool(_negations(words))
     uncertain = any(_UNCERTAIN.match(w) for w in words)
     relevant = _relevant(item, words)
     if value not in {"yes", "no", "unknown"}:
@@ -420,11 +431,46 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
     if item.kind == "yes_no":
         if any(_UNCERTAIN.match(w) for w in words):
             return [Candidate("unknown", text.strip(), True)]
-        if any(_NEGATION.match(w) for w in words):
+        negations = _negations(words)
+        if negations:
+            if _affirmed_after_contrast(item, words, min(negations)):
+                # "yok, sadece merdivende sıkışıyor": never a no; too loose a reader to say yes either
+                return []
             return [Candidate("no", text.strip(), True)]
-        if any(_AFFIRM.match(w) for w in words) or _relevant(item, words):
+        # A yes needs a yes word, or the item named with an affirmative verb ("ateşim yükseliyor"): the
+        # item's own word beside words it cannot read is no answer ("ateş mafi" was a yes, sim r3 C1).
+        if any(_AFFIRM.match(w) for w in words) or (
+            _relevant(item, words) and any(_affirm_verb(w) for w in words)
+        ):
             return [Candidate("yes", text.strip(), True)]
     return []
+
+
+def _negations(words: Sequence[str]) -> list[int]:
+    """Positions of negation words, the two-word "ma fi" included."""
+    found = [k for k, w in enumerate(words) if _NEGATION.match(w)]
+    for a, b in _NEGATION_PAIRS:
+        found += [k for k in range(len(words) - 1) if words[k] == a and words[k + 1] == b]
+    return sorted(found)
+
+
+def _affirm_verb(word: str) -> bool:
+    return (
+        word.isascii() and len(word) >= 5 and not _NEGATION.match(word) and bool(TR_AFFIRM_VERB.search(word))
+    )
+
+
+def _affirmed_after_contrast(item: ItemTerms, words: Sequence[str], first_negation: int) -> bool:
+    """After the first negation, a contrast word ("sadece", "ama", …) followed by words with no negation
+    that affirm something: an affirmative verb, a yes word or the item itself."""
+    for c in range(first_negation + 1, len(words)):
+        if words[c] not in CONTRAST_WORDS:
+            continue
+        seg = list(words[c + 1 :])
+        if seg and not _negations(seg):
+            if any(_affirm_verb(w) or _AFFIRM.match(w) for w in seg) or _relevant(item, seg):
+                return True
+    return False
 
 
 def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:

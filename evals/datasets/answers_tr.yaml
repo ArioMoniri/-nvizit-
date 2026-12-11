@@ -172,3 +172,36 @@ cases:
      layer: rules, tags: [regression, ascii, intermittent], expected: {values: [2, 9, 8], confidence: needs_check}}
   - {id: r2-sev03, item_id: pain_score, text: "su an hafif 2 falan ama agri tutunca 8 9 oluyo", layer: rules,
      tags: [regression, ascii, intermittent], expected: {values: [9, 8, 2], confidence: needs_check}}
+  # --- live simulation round 3, 2026-12-11 (sim-review r3: C1, C3, C4, M7, M8): every quoted reply
+  # C1: "mafi" is a no; the item's own word never makes a reply a yes ("ateş mafi" was read as yes).
+  - {id: r3-01, item_id: fever_present, text: "ateş mafi", layer: rules, tags: [regression, dialect, negation],
+     expected: {values: ["no"], confidence: confident}}
+  - {id: r3-02, item_id: fever_present, text: "ne ateşi? ateş yok dedim, mafi yani yok", layer: rules,
+     tags: [regression, dialect, negation, said_before], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r3-03, item_id: blood_vomit_stool, text: "kan mafi", layer: rules, tags: [regression, dialect, negation],
+     expected: {values: ["no"], confidence: needs_check}}
+  # C3: an explicit yes with "bu sabah … geçti" to a past-event red flag is a checked yes (it happened).
+  - {id: r3-04, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "evet dedim ya, sağ elim bu sabah. ama geçti", tags: [regression, temporal, past_event, said_before],
+     expected: {values: ["yes"], confidence: needs_check}}
+  # C4: a no, then "sadece/ama" with the item affirmed is a checked yes; with only a verb, an abstention.
+  - {id: r3-05, department: kardiyoloji, item_id: chest_pain_present, layer: rules,
+     text: "yok, sadece merdivende sıkışıyor", tags: [regression, contrast],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r3-06, department: kardiyoloji, item_id: chest_pain_present, layer: rules,
+     text: "yok sadece merdivende sikisiyi", tags: [regression, contrast, ascii, dialect],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r3-07, department: kardiyoloji, item_id: chest_pain_present, layer: rules,
+     text: "yok ama yokuşta ağırlaşıyor", tags: [regression, contrast], expected: {abstain: episodic}}
+  # M7: the clause that names the item (else the first) decides; "bazen" about another symptom does not block.
+  - {id: r3-08, item_id: blood_vomit_stool, layer: rules,
+     text: "yok yok, kan mafi. ama gözüm biraz bulanık olmak bazen", tags: [regression, clauses, dialect],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r3-09, item_id: pain_present, layer: rules, text: "ağrı yok dedim. bacak bazen karıncalanmak ama",
+     tags: [regression, clauses, said_before], expected: {values: ["no"], confidence: needs_check}}
+  # M8: a hedge lowers the confidence; it does not replace the stated polarity.
+  - {id: r3-10, department: kardiyoloji, item_id: exertional_dyspnea, layer: rules,
+     text: "biraz oyle. sigaradandur herhalde", tags: [regression, hedge, ascii, dialect],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r3-11, item_id: pregnancy, text: "yok sanmiyorum", layer: rules, tags: [regression, hedge, ascii],
+     expected: {values: ["no"], confidence: needs_check}}

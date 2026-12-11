@@ -105,6 +105,16 @@ export const Interpretation = z.object({
    */
   abstain: z.enum(["symptom_negation", "episodic", "said_before", "past_event"]).nullable().catch(null).optional(),
   /**
+   * The reply restates the answer to another item answered earlier ("ateş yok dedim" at a later question):
+   * surfaced only, never applied by the server. The booth ignores it for now (follow-up: offer the
+   * end-check edit for that item). Missing on older servers.
+   */
+  correction: z
+    .object({ item_id: z.string(), value: z.enum(["yes", "no"]) })
+    .nullable()
+    .catch(null)
+    .optional(),
+  /**
    * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */

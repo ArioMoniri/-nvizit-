@@ -14,6 +14,28 @@ accuracy on the next-question cases 0.875 (unchanged); triage and RED identical 
 script. (The stored snapshot `results/2026-12-11-decision.json`, 22.25 → 20.25, predates round 2 and was
 not regenerated.)
 
+## 2026-12-11 — reply reader polarity safety (live simulation round 3: C1, C3, C4, M7, M8)
+
+The deterministic reader (`onvizit_protocols.understand`) and the keyword reader (`answer_support.interpret_answer`):
+"mafi", "mafiş", "ma fi", "yoktur" are negations; the item's own word beside unreadable words is no
+longer a yes in the keyword reader ("ateş mafi" was offered as "Evet"); an explicit yes with "geçti/bu
+sabah/dün/düzeldi" to a past-event or red-flag question is a checked yes; a no followed by "sadece/ama/
+ancak/yalnız" and the item affirmed is a checked yes (only a verb: an `episodic` abstention); the clause
+that names the item (else the first clause) decides when another clause is about something else; hedges
+("herhalde", "galiba", "sanmıyorum") lower a stated yes/no to `needs_check` instead of replacing it with
+"unknown".
+
+### Gold changes
+
+None: every existing case reads as before.
+
+### New cases (11, ids `r3-01` … `r3-11`, `answers_tr.yaml`)
+
+"mafi" (`r3-01` … `r3-03`), the TIA "evet … ama geçti" (`r3-04`), a no then "sadece/ama" (`r3-05` …
+`r3-07`), the item clause deciding (`r3-08`, `r3-09`) and hedges (`r3-10`, `r3-11`). The correction intent
+("ateş yok dedim" at a later question) needs the answered items as context, which the answer set does not
+carry; it is covered by the protocols and API tests.
+
 ## 2026-12-11 — "unknown" guarded like "no" (live simulation round 2, R2-M2)
 
 **G5.** The lane guards (`lanes/guards.py`) now treat an "unknown" exactly like a "no" (G1 and G2

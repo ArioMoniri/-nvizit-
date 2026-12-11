@@ -385,6 +385,8 @@ def test_story_cues_fill_presence_items(dept: str, text: str, pediatric: bool, i
         ("noroloji", "ağrı dün başladı, başka yerim de ağrıyor", False),  # "başladı", "başka": not the head
         ("noroloji", "başım ağrımıyor", False),
         ("dahiliye", "ateş mafi", False),
+        ("dahiliye", "ateş ma fi", False),
+        ("dahiliye", "ateşim yoktur", False),
         ("dahiliye", "ateşim yok", False),
         ("dahiliye", "annemin ateşi var", False),
         ("dahiliye", "3 gündür ateşi var", False),  # someone else's fever outside pediatrics

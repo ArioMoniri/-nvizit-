@@ -468,7 +468,8 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
-"abstain": "symptom_negation|episodic|said_before|past_event|null" }`
+"abstain": "symptom_negation|episodic|said_before|past_event|null",
+"correction": { "item_id": "string", "value": "yes|no" } | null }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -486,13 +487,34 @@ sends the value it uses through `POST /answers`, so only answered codes reach tr
    only negation is a "şimdi/şu an … yok" is a checked `yes` ("dedim ya merdiven çıkınca sıkışıyı. şu an
    yok" to chest pain; "sağ ayak uyuşuyor dedim ya" to leg weakness); so is a leading dialect "he/hee/hı"
    with more words and no negation ("he biraz nefesim daralıyor").
+   Polarity safety (sim-review r3): "mafi", "mafiş", "ma fi", "yoktur", "mevcut değil" are a no. An explicit
+   yes with past or resolution words ("geçti", "bu sabah", "dün", "düzeldi") to a past-event or red-flag
+   question is a checked `yes` ("evet dedim ya, sağ elim bu sabah. ama geçti"); "hayır, şimdi yok" still
+   abstains (`past_event`). A no followed by "sadece/ama/ancak/yalnız" with the item affirmed is a checked
+   `yes` ("yok, sadece merdivende sıkışıyor"); with only an affirmative verb and no item term the reader
+   abstains (`episodic`, "yok ama yokuşta ağırlaşıyor"); never a no. Clauses are split at ". , ? ama ancak":
+   when the whole reply gives no reading, the clause that names the item (else the first) decides, checked,
+   if every other clause agrees or is about something else ("kan mafi. ama gözüm biraz bulanık olmak
+   bazen" → `no`); a "bazen/şimdi" clause about the item itself still abstains. Hedges ("herhalde",
+   "galiba", "belki", "sanırım") make a stated yes/no `needs_check`; alone they are `unknown`; "sanmıyorum",
+   "sanmam", "zannetmem" are a checked `no`.
    The reader may also **abstain** on purpose (`abstain`, below): then steps 2 and 3 are skipped.
 2. Only if that finds nothing (no answer, no intent, no abstention), the model lane (`/internal/interpret`),
    which returns candidates or one intent code (an enum; never text shown or spoken to the patient). Unknown
    intents and unsupported candidates are dropped, and so is a "no" whose negated clause names no term of
    the item ("şu an yok").
 3. If the model is unavailable or returns nothing, the older keyword matcher; else no candidates (the booth
-   asks again).
+   asks again). It offers `yes` only for a yes word or the item named with an affirmative verb ("ateşim
+   yükseliyor"), never for the item's own word beside words it cannot read ("ateş mafi"), and offers
+   nothing for a no followed by "sadece/ama …" and an affirmation.
+
+`correction` (null on older servers and when absent): the reply restates the answer to another yes/no item
+answered earlier in this session, not the current one, with a "dedim/söyledim" ("ne ateşi? ateş yok dedim,
+mafi yani yok" while cough is asked → `{ "item_id": "fever_present", "value": "no" }`), and does not name the
+current item. Then `candidates: []` (the reply does not answer the current question), `source: "rules"`, and
+neither the model lane nor the keyword matcher is asked. **It is never applied to the record**: the recorded
+answer changes only through the end check (`PATCH …/facts`) or `POST /answers`. The booth may ignore it
+(patient-web does, for now) or offer the end-check edit for that item (follow-up).
 
 `abstain` (null on older servers and when the reader did not abstain): why the deterministic reader gave no
 answer on purpose, with `candidates: []`, `intent: null`, `source: "rules"`; neither the model lane nor the

@@ -38,7 +38,7 @@ from typing import Any
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import CUE_STEMS
-from .understand import Duration, onset_buckets, parse_duration, tokens, yes_no_reply
+from .understand import _NO_PHRASES, _NO_WORDS, Duration, onset_buckets, parse_duration, tokens, yes_no_reply
 
 __all__ = [
     "COMPLAINT_ITEM",
@@ -157,7 +157,7 @@ _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)
 _NOT_ARM = ("kolay", "koles", "kolon", "kolej", "kolonya")
 # A clause that denies or plays down: a negation word or verb, or "normal".
 _DENY = re.compile(
-    r"^(?:yok(?:tu\w*|mu\w*|tur)?|degil\w*|hayir|olmad\w*|olmuyo\w*|hic|normal|mafi\w*|no|not|never|none)$"
+    r"^(?:yok(?:tu\w*|mu\w*|tur)?|degil\w*|hayir|olmad\w*|olmuyo\w*|hic|normal|no|not|never|none)$"
     r"|^\w{2,}m[aeiu](?:d[iu]|yo|z|m[iu]s)\w*$"  # iç-me-dim, ağrı-mı-yor, ol-maz, iç-me-miş
 )
 # Someone else's story: "babam sigara içiyor", "eşim şeker hastası" (pediatri: the child is the patient).
@@ -220,6 +220,15 @@ def _sites(words: list[str]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _denied(words: list[str]) -> bool:
+    """A clause that denies: a negation word or verb (``_DENY``), or a no word or phrase of the reply
+    reader (``understand``: one definition of "mafi", "yoktur", "ma fi" …). "tutamadı" (could not hold)
+    is the symptom itself, never a denial."""
+    if any((_DENY.match(w) or w in _NO_WORDS) and not w.startswith(_SYMPTOM_NEGATIVES) for w in words):
+        return True
+    return any(tuple(words[i : i + len(p)]) == p for p in _NO_PHRASES for i in range(len(words)))
+
+
 _FEVER_ITEMS = frozenset({"fever_present", "child_fever"})
 
 
@@ -255,7 +264,7 @@ def cue_facts_from_narrative(
     }
     out: dict[str, tuple[str, Any, int, int]] = {}
     for start, end, words in _clauses(text):
-        if not words or any(_DENY.match(w) and not w.startswith(_SYMPTOM_NEGATIVES) for w in words):
+        if not words or _denied(words):
             continue
         if any(_KIN.match(w) for w in words) or (not pediatric and any(_CHILD.match(w) for w in words)):
             continue  # someone else's story
