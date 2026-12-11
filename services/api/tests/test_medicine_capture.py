@@ -252,3 +252,40 @@ def test_conditions_entries_unit() -> None:
     assert list_capture.unsure_numbers("number", "yüz yetmiş", [{"w": "yetmiş", "p": 0.1}])
     assert not list_capture.unsure_numbers("number", "yüz yetmiş", [])
     assert not list_capture.unsure_numbers("free_text", "yüz yetmiş", [{"w": "yetmiş", "p": 0.1}])
+
+
+async def test_a_relatives_medicine_is_left_out_and_a_shared_one_is_checked(
+    make_app, staff_headers, inference
+):
+    """Sim review r5 R5-C2: a relative anywhere in the clause makes the entry someone else's; with
+    "ben de" it is the patient's too, ``check`` (reason ``relative``), never confirmed unseen."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await to_question(client, staff_headers, inference, "medicine_list")
+        body = await interpret(client, sid, "medicine_list", "coraspin annem kullanıyor")
+        assert not body["entries"]
+        [e] = (await interpret(client, sid, "medicine_list", "annem gibi ben de coraspin içiyorum"))[
+            "entries"
+        ]
+        assert (e["name"], e["status"], e["reason"], e["suggestions"]) == (
+            "Coraspin",
+            "check",
+            "relative",
+            ["Coraspin"],
+        )
+
+
+def test_a_relatives_condition_is_never_read_as_the_patients() -> None:
+    """Sim review r5 R5-C2: "şeker babam var" was the patient's Diyabet, ``ok``."""
+    from onvizit_protocols.medicines import load_lexicons
+
+    from onvizit_api import list_capture
+
+    lex = load_lexicons()
+    assert list_capture.interpret_entries(lex, "chronic_illness_list", "tr", "şeker babam var", ()) == []
+    assert list_capture.unconfirmed_entries(lex, "chronic_illness_list", "tr", "annem tansiyon hastası") == []
+    [e] = (
+        list_capture.interpret_entries(lex, "chronic_illness_list", "tr", "babam gibi bende de şeker var", ())
+        or []
+    )
+    assert (e["code"], e["status"], e["reason"]) == ("diabetes", "check", "relative")

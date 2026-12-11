@@ -69,6 +69,8 @@ __all__ = [
     "CUE_ITEMS",
     "complaint_from_narrative",
     "cue_facts_from_narrative",
+    "dizziness_not_head_pain",
+    "HEAD_WORDS",
     "onset_facts_from_narrative",
     "onset_from_narrative",
 ]
@@ -338,12 +340,32 @@ def _has(words: list[str], stems: tuple[str, ...]) -> bool:
     return all(any(w.startswith(s) for w in words) for s in stems)
 
 
+#: The folded words that name the head as a pain site ("başım", "kafam").
+HEAD_WORDS = frozenset(_SITES["bas"])
+# "başım dönüyor" is dizziness, never a head pain site (sim review r5, R5-m12): "dönüyo", "dönme", "döndü".
+_DIZZY = ("donu", "donme", "dondu", "doner")
+
+
+def dizziness_not_head_pain(words: list[str]) -> bool:
+    """Does the clause name the head only as dizziness ("başım dönüyo", "başım dönüyo karnım ağrıyo")?
+    A head word not followed by a turning word is a head site; so is "başım dönüyor ve ağrıyor", whose
+    pain word names no other site. Shared with the model lane's guard (``lanes.guards``)."""
+    heads = [i for i, w in enumerate(words) if w in HEAD_WORDS]
+    if not heads or any(i + 1 >= len(words) or not words[i + 1].startswith(_DIZZY) for i in heads):
+        return False
+    pain = any(w.startswith(_PAIN) for w in words)
+    other_site = any(w in forms for code, forms in _SITES.items() if code != "bas" for w in words) or any(
+        w.startswith(stems) for stems in _LIMB_STEMS.values() for w in words
+    )
+    return not pain or other_site
+
+
 def _sites(words: list[str]) -> list[str]:
     if not any(w.startswith(_PAIN) for w in words):
         return []
     out: list[str] = []
     for code, forms in _SITES.items():
-        if any(w in forms for w in words):
+        if any(w in forms for w in words) and not (code == "bas" and dizziness_not_head_pain(words)):
             out.append(code)
     for i, w in enumerate(words[:-1]):
         nxt = words[i + 1]

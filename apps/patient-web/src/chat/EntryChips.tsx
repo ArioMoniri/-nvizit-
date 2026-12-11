@@ -8,7 +8,8 @@ import { entryLabel, initialDrafts, pending, type EntryDraft, type ListKind } fr
 
 /**
  * The medicines (allergies, conditions) the booth read from a list answer, as glass squircle chips:
- * "Metformin 1000 mg · günde 2". An unsure one asks "Bunu doğru mu duydum?" with "Evet" / "Düzelt";
+ * "Metformin 1000 mg · günde 2". A matched one shows "Evet" (pre-selected) / "Düzelt" and is kept only on
+ * the patient's tap; an unsure one asks "Bunu doğru mu duydum?" with "Evet" / "Düzelt";
  * "Düzelt" opens a field prefilled with what was heard and the lexicon's spellings to tap. A nameless one
  * asks for the name ("Kutunun üstünde yazar") and can be skipped with "Bilmiyorum". With `voice` the first
  * unsure name opens for typing at once (the fixed prompt is said by the conversation, never by a model).
@@ -60,6 +61,8 @@ export function EntryChips({
         {drafts.map((d, i) => {
           const unknown = d.entry.status === "unknown" && d.decision === null;
           const check = d.entry.status === "check" && d.decision === null;
+          // A matched name is shown too and kept only on the patient's tap ("Evet" pre-selected).
+          const matched = d.entry.status === "ok" && d.decision === null;
           const open = editing === i || unknown;
           const state = d.decision === null ? d.entry.status : d.decision === "dont_know" ? "skipped" : "settled";
           return (
@@ -68,11 +71,11 @@ export function EntryChips({
                 {d.decision !== null && d.decision !== "dont_know" ? <Icon name="check" size={20} /> : null}
                 <bdi dir="auto">{d.decision === "dont_know" ? `${entryLabel(d, t, lang)} · ${m.nameUnknown}` : entryLabel(d, t, lang)}</bdi>
               </p>
-              {check && !open ? (
+              {(check || matched) && !open ? (
                 <>
-                  <p className="chatx-entry__ask">{m.heard}</p>
+                  {check ? <p className="chatx-entry__ask">{m.heard}</p> : null}
                   <div className="chatx-entry__acts">
-                    <button type="button" className="pw-chip" onClick={() => settle(i, "confirmed", d.entry.name)}>
+                    <button type="button" className={matched ? "pw-chip pw-chip--primary" : "pw-chip"} onClick={() => settle(i, "confirmed", d.entry.name)}>
                       {m.yes}
                     </button>
                     <button type="button" className="pw-chip pw-chip--quiet" onClick={() => edit(i)}>

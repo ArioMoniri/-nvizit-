@@ -470,3 +470,79 @@ def test_someone_elses_medicine_is_not_added():
     text = "aspirin içiyorum. babam insülin kullanıyor"
     v = run([("medicine_list", "aspirin", "aspirin içiyorum")], HISTORY, text, "dahiliye")
     assert kept(v) == {"medicine_list": "aspirin"}
+
+
+# ---------------------------------------------------------------- live simulation round 5 (R5-M4, R5-m12)
+
+PAIN_SITES = CatalogueItem(
+    item_id="pain_sites",
+    label_tr="Ağrının yeri",
+    kind="multi_choice",
+    options=[
+        Option(code="bas", text_tr="Baş"),
+        Option(code="karin", text_tr="Karın"),
+        Option(code="bel", text_tr="Bel"),
+    ],
+)
+R5 = [*HISTORY, PAIN_SITES]
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "value"),
+    [
+        ("evet dedim ya! altı kilo vermek, iki ayda", "altı kilo vermek", 6),  # sim r5 R5-M4 (P7)
+        ("evet dedim ya! altı kilo vermek, iki ayda", "altı kilo", 6),
+        ("son iki ayda 6 kilo verdim", "6 kilo verdim", 6),
+        ("zayıfladım 8 kilo", "8 kilo", 8),
+        ("5 kilo gitti iki ayda", "5 kilo gitti", 5),
+        ("kilom 10 kilo düştü", "10 kilo düştü", 10),
+        ("4 kilo kaybettim", "4 kilo", 4),
+        ("3 kilo aldım son ayda", "3 kilo aldım", 3),
+    ],
+)
+def test_a_weight_change_is_never_the_body_weight(text, quote, value):
+    """Sim review r5 R5-M4: "altı kilo vermek" was offered as "Kilo (beyan): 6 kilogram"."""
+    v = run([("weight_kg", value, quote)], R5, text, "dahiliye")
+    assert v.facts == [] and v.dropped == {"weight_change_not_weight": 1}
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "value"),
+    [
+        ("75 kilo", "75 kilo", 75),
+        ("kilom 82, son ayda 3 kilo verdim", "kilom 82", 82),
+        ("boyum bir yetmiş, bi 75 kilo", "bi 75 kilo", 75),
+    ],
+)
+def test_a_stated_weight_survives_the_weight_change_guard(text, quote, value):
+    v = run([("weight_kg", value, quote)], R5, text, "dahiliye")
+    assert kept(v) == {"weight_kg": value}
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("başım dönüyo", "başım dönüyo"),  # sim r5 R5-m12 (P6)
+        ("sabahtan beri başım dönüyor, midem bulanıyor", "başım dönüyor"),
+        ("başım dönüyo karnım ağrıyo", "başım dönüyo"),
+    ],
+)
+def test_dizziness_is_never_a_head_pain_site(text, quote):
+    """Sim review r5 R5-m12: "başım dönüyo" gave ``pain_sites`` "Baş" through the model lane."""
+    v = run([("pain_sites", "bas", quote)], R5, text, "dahiliye")
+    assert v.facts == [] and v.dropped == {"dizziness_not_head_pain": 1}
+
+
+def test_dizziness_drops_only_the_head_from_several_sites():
+    text = "başım dönüyo karnım ağrıyo"
+    v = run([("pain_sites", "bas,karin", text)], R5, text, "dahiliye")
+    assert kept(v) == {"pain_sites": ["karin"]}
+    assert v.facts[0]["value_tr"] == "Karın"
+
+
+@pytest.mark.parametrize(
+    "text", ["başım ağrıyor", "başım dönüyor ve ağrıyor", "başım dönüyo, başım da ağrıyo"]
+)
+def test_a_head_pain_with_dizziness_keeps_its_site(text):
+    v = run([("pain_sites", "bas", text)], R5, text, "dahiliye")
+    assert kept(v) == {"pain_sites": ["bas"]}

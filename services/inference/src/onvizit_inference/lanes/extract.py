@@ -16,6 +16,8 @@
   from the same span, any "no" or "unknown" on a red flag, a "yes" that does
   not name the item, and facts about another person ("babam şeker hastası"); a Turkish free-text
   value is the normalised quote unless the model's value is the patient's own words.
+* A weight lost or gained ("altı kilo vermek") is never the body weight, and "başım dönüyo" (dizziness)
+  is never the head as a pain site (sim review r5, R5-M4 and R5-m12).
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
   levels are produced exclusively by the rules engine over confirmed answers.
 """
@@ -37,6 +39,7 @@ from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.guards import (
     has_terms,
+    head_is_dizziness,
     height_tail,
     is_negative,
     is_pediatric,
@@ -47,6 +50,7 @@ from onvizit_inference.lanes.guards import (
     tokens,
     turkish_free_text,
     uncertain_term_score,
+    weight_change,
 )
 from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
 from onvizit_inference.llm import LlmError, parse_json_object
@@ -244,6 +248,8 @@ def _guard_reason(
         return "yes_without_item_term"
     if height_tail(item, value, scrubbed.text, *found):
         return "number_in_height"
+    if weight_change(item, value, scrubbed.text, *found):
+        return "weight_change_not_weight"
     if other_person(scrubbed.text, *found, pediatric):
         return "other_person"
     return None
@@ -353,6 +359,14 @@ def validate_output(
         if guard is not None:
             drop(guard)
             continue
+        if head_is_dizziness(item, norm[0], scrubbed.text, *found):
+            # "başım dönüyo": dizziness, not the head as a pain site (sim review r5, R5-m12)
+            rest = [c for c in norm[0] if c != "bas"] if isinstance(norm[0], list) else []
+            norm = normalise_value(item, ",".join(rest)) if rest else None
+            if norm is None:
+                drop("dizziness_not_head_pain")
+                continue
+            replaced["head_site_dizziness"] = replaced.get("head_site_dizziness", 0) + 1
         spans = [span]
         if item.kind == "free_text":
             if language == "tr":

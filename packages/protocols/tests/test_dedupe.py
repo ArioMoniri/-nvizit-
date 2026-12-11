@@ -462,3 +462,21 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
 def test_a_question_without_a_told_fact_has_no_told(engine) -> None:
     state = engine.replay(_story("noroloji").events)
     assert state.question is not None and state.question["told"] is None
+
+
+@pytest.mark.parametrize(
+    ("text", "sites"),
+    [
+        ("başım dönüyo karnım ağrıyo", ["karin"]),  # sim r5 R5-m12: dizziness is not a head pain site
+        ("başım dönüyor ve ağrıyor", ["bas"]),
+        ("başım ağrıyor", ["bas"]),
+        ("başım dönüyo, başım da ağrıyo", ["bas"]),
+    ],
+)
+def test_dizziness_is_never_a_head_pain_site(text: str, sites: list[str]) -> None:
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, dizziness_not_head_pain, tokens
+
+    got = {i: v for i, v, _, _ in cue_facts_from_narrative(text, _specs("genel"))}
+    assert got.get("pain_sites") == sites
+    assert dizziness_not_head_pain(tokens("başım dönüyo"))
+    assert not dizziness_not_head_pain(tokens("başım ağrıyo"))

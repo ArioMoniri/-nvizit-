@@ -431,3 +431,69 @@ def test_staff_lines() -> None:
 def test_deterministic() -> None:
     text = "her gün aspirin bi de ağrı kesici içiyorum, metformil 1000"
     assert [e.as_dict() for e in parse_medicines(text)] == [e.as_dict() for e in parse_medicines(text)]
+
+
+# --------------------------------------------------------------------------- a relative's (sim r5 R5-C2)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "şeker babam var",  # the review's probe: the relative after the illness word
+        "annem tansiyon hastası",
+        "tansiyon annemde var",
+        "astım kardeşimde var",
+        "babamın şekeri var",
+        "annemde şeker var",
+        "ailede şeker var",
+    ],
+)
+def test_a_relatives_condition_is_never_the_patients(text: str) -> None:
+    """Sim review r5 R5-C2: "şeker babam var" was read as the patient's Diyabet, status ``ok``."""
+    assert parse_conditions(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("babam gibi bende de şeker var", "diabetes"),  # r5: before, [] (the patient's own lost)
+        ("bende de şeker var babam gibi", "diabetes"),
+        ("annem gibi benim de tansiyonum var", "hypertension"),
+        ("annemde de var ben de tansiyon hastasıyım", "hypertension"),
+    ],
+)
+def test_a_self_marker_keeps_the_patients_own_condition_checked(text: str, code: str) -> None:
+    """With "bende", "benim", "ben de" the condition is the patient's too, but a relative in the same
+    clause makes it ``check``: never confirmed without the patient's tap."""
+    [e] = parse_conditions(text)
+    assert (e.code, e.status, e.reason) == (code, "check", "relative")
+    assert e.suggestions == (e.name,)
+
+
+def test_a_relative_in_another_clause_leaves_the_patients_own_ok() -> None:
+    entries = parse_conditions("babamda şeker var. bende tansiyon var")
+    assert [(e.code, e.status) for e in entries] == [("hypertension", "ok")]
+    assert [(e.code, e.status) for e in parse_conditions("şekerim var, annemde de astım var")] == [
+        ("diabetes", "ok")
+    ]
+
+
+@pytest.mark.parametrize(
+    "text", ["annem coraspin kullanıyor", "eşim metformin içiyor", "babamın ilacı Concor"]
+)
+def test_a_relatives_medicine_is_never_the_patients(text: str) -> None:
+    """The same guard for medicines and drug allergies: one clause about a relative is not the patient's."""
+    assert parse_medicines(text) == []
+
+
+def test_a_relatives_medicine_with_a_self_marker_is_checked() -> None:
+    [e] = parse_medicines("annem gibi ben de coraspin içiyorum")
+    assert (e.name, e.status, e.reason) == ("Coraspin", "check", "relative")
+
+
+def test_one_relative_word_list() -> None:
+    """R5-C2: the list readers, the reply reader and the story cue fill share one relative-word list."""
+    from onvizit_protocols import medicines, narrative_fill, understand
+
+    assert medicines.KIN is understand.KIN and narrative_fill._KIN is understand.KIN
+    assert not hasattr(medicines, "_KIN")

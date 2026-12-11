@@ -83,10 +83,14 @@ class ListEntry(BaseModel):
     frequency: EntryFrequency | None = None
     match: Literal["exact", "fuzzy", "unknown"]
     score: float
-    # ok: matched; check: ask "Bunu doğru mu duydum?" (fuzzy, ambiguous or heard with low STT
-    # confidence); unknown: no name (a class word, "adını bilmiyorum", a name not in the lexicon).
+    # ok: matched (still shown and confirmed by the patient's tap); check: ask "Bunu doğru mu duydum?"
+    # (fuzzy, ambiguous, heard with low STT confidence, or said of the patient and a relative:
+    # "babam gibi bende de şeker var"); unknown: no name (a class word, "adını bilmiyorum", a name not
+    # in the lexicon). A relative's own entry ("şeker babam var") is never returned.
     status: Literal["ok", "check", "unknown"]
-    reason: Literal["fuzzy", "ambiguous", "stt", "class_only", "no_name", "not_in_lexicon"] | None = None
+    reason: (
+        Literal["fuzzy", "ambiguous", "stt", "class_only", "no_name", "not_in_lexicon", "relative"] | None
+    ) = None
     drug_class: str | None = None
     suggestions: list[str] = Field(default_factory=list)  # lexicon spellings to tap
 
@@ -103,8 +107,10 @@ class ConfirmedEntry(Strict):
     frequency: EntryFrequency | None = None
     match: Literal["exact", "fuzzy", "unknown"] = "unknown"
     score: float = Field(default=0.0, ge=0.0, le=1.0)
-    # confirmed: as heard ("Evet"); corrected: a suggestion tapped or the heard name edited; typed:
-    # the patient typed a name the booth did not know; dont_know: "Bilmiyorum".
+    # confirmed: the patient tapped "Evet" on the shown entry (a matched one too: the booth never
+    # confirms an entry by default; staff read it as "hasta onayladı"); corrected: a suggestion tapped
+    # or the heard name edited; typed: the patient typed a name the booth did not know; dont_know:
+    # "Bilmiyorum".
     decision: Literal["confirmed", "corrected", "typed", "dont_know"]
 
 

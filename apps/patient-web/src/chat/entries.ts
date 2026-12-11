@@ -4,9 +4,9 @@ import type { ConfirmedEntry, EntryFrequency, ListEntry } from "@/lib/schemas";
 
 /**
  * Medicine, allergy and condition lists (medicine capture). The api reads the patient's list answer into
- * entries against its signed lexicon; the booth shows each as a chip and never stores a guess silently: an
- * unsure name (`check`) is confirmed or corrected, a nameless one (`unknown`) is typed or skipped with
- * "Bilmiyorum". The answer's value stays the patient's text (with their corrections); the entries ride
+ * entries against its signed lexicon; the booth shows each as a chip and never stores an entry silently: a
+ * matched (`ok`) or unsure (`check`) name is confirmed or corrected, a nameless one (`unknown`) is typed or
+ * skipped with "Bilmiyorum". The answer's value stays the patient's text (with their corrections); the entries ride
  * along for staff. Every word shown here is fixed catalogue copy or the patient's own / the lexicon's name.
  */
 
@@ -31,9 +31,13 @@ export interface EntryDraft {
   name: string | null;
 }
 
-/** Matched entries are confirmed as read; the rest wait for the patient. */
+/**
+ * Every entry waits for the patient, a matched (`ok`) one too: it is shown with "Evet" pre-selected and
+ * "Düzelt", and is "confirmed" only on the patient's tap. Staff read "hasta onayladı" as exactly that
+ * (sim review r5 R5-C2: "şeker babam var" was a Diyabet confirmed without being shown).
+ */
 export function initialDrafts(entries: readonly ListEntry[]): EntryDraft[] {
-  return entries.map((entry) => ({ entry, decision: entry.status === "ok" ? "confirmed" : null, name: entry.name }));
+  return entries.map((entry) => ({ entry, decision: null, name: entry.name }));
 }
 
 export function pending(drafts: readonly EntryDraft[]): boolean {

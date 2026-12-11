@@ -3,6 +3,30 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — a relative's list entry, weight lost, dizziness (live simulation round 5: R5-C2, R5-M4, R5-m12)
+
+The list reader (`onvizit_protocols.medicines`) drops a medicine, allergy or condition whose clause names a
+relative anywhere (`understand.KIN`, before or after the name); a clause that also says "bende", "benim" or
+"ben de" keeps it as the patient's, `check`. The model lane drops a body weight that is an amount lost or
+gained (`weight_change_not_weight`) and a head pain site said only as dizziness (`dizziness_not_head_pain`).
+
+### New cases
+
+- `medicines_tr.yaml`: `med-53` … `med-60`, the r5 probe "şeker babam var" (`ok` diabetes before),
+  "annem tansiyon hastası" (already `[]`), "tansiyon annemde var" (`ok` hypertension before),
+  "babam gibi bende de şeker var" (`[]` before, now a checked diabetes), "bende de şeker var babam gibi"
+  (`ok` before, now `check`), a relative in another sentence ("babamda şeker var. bende tansiyon var": the
+  patient's own stays `ok`), and the same for medicines ("annem coraspin kullanıyor", "annem gibi ben de
+  coraspin içiyorum").
+- `extraction_hard.yaml`: `r5-x01` … `r5-x04`, the r5 P7 quote "evet dedim ya! altı kilo vermek, iki ayda"
+  (trap: `weight_kg` 6), "kilom 82, son iki ayda 6 kilo verdim" (82 kept, 6 a trap), "başım dönüyo" (trap:
+  `pain_sites` `bas`) and "başım dönüyor ve ağrıyor" (head kept).
+- `catalogues.yaml`: `genel` gains `pain_sites` (Baş, Karın, Bel, Göğüs), for `r5-x03` and `r5-x04`.
+
+### Gold changes
+
+None. `med-47` "annemde şeker var" stays `[]`.
+
 ## 2026-12-11 — pack revision 7 (clinical sign-off r3)
 
 The signed rows of `docs/review/clinical-signoff-r3-2026-12-11.md` changed pack wording and options:
