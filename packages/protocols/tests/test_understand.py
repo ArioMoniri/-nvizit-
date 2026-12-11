@@ -16,6 +16,7 @@ from onvizit_protocols.understand import (
     parse_duration,
     tokens,
     understand,
+    yes_no_reply,
 )
 
 REG = PackRegistry.load(Path(__file__).resolve().parents[3] / "content" / "packs")
@@ -229,6 +230,43 @@ def test_yes_no(text, value, confidence):
 @pytest.mark.parametrize("text", ["evet ama yok", "hmm", "karnım", "hi"])
 def test_yes_no_needs_a_clear_single_polarity(text):
     assert read(PAIN, text) == []
+
+
+# Slang and colloquial yes/no, ASCII spellings included (regression: "he" to a "doğru mu?" read-back was
+# stored as the free-text answer).
+SLANG_YES = ["he", "hee", "heee", "hı", "hıhı", "hı hı", "aynen", "tamam", "evt", "eveet", "yes", "doğru",
+             "dogru", "öyle", "oyle"]  # fmt: skip
+SLANG_NO = ["yok", "yoo", "hayır", "hayir", "yo", "değil", "degil"]
+
+
+@pytest.mark.parametrize("text", SLANG_YES)
+def test_slang_yes(text):
+    assert read(PAIN, text) == [("yes", C)]
+    assert yes_no_reply(text) == "yes"
+
+
+@pytest.mark.parametrize("text", SLANG_NO)
+def test_slang_no(text):
+    assert read(PAIN, text) == [("no", C)]
+    assert yes_no_reply(text) == "no"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["dün he dedi ama ağrıyor", "o da he diyor işte", "he is in pain", "hi", "ateş var", "basim agriyo",
+     "neden soruyorsunuz", ""],
+)  # fmt: skip
+def test_he_inside_a_sentence_is_not_a_yes(text):
+    assert yes_no_reply(text) is None
+    assert ("yes", C) not in read(PAIN, text) or text == "ateş var"
+
+
+def test_yes_no_reply_is_only_the_whole_reply():
+    assert yes_no_reply("evet doğru") == "yes"
+    assert yes_no_reply("hayır değil") == "no"
+    assert yes_no_reply("bilmiyorum") == "unknown"
+    assert yes_no_reply("evet ama yok") is None
+    assert yes_no_reply("evet evet evet evet") is None
 
 
 def test_red_flags_are_never_confident():

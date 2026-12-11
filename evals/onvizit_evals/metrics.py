@@ -186,3 +186,33 @@ def score_ranker(
         "latency_p50_ms": percentile(lat, 50),
         "latency_p95_ms": percentile(lat, 95),
     }
+
+
+def score_normalise(results: list[tuple[str, str, str, str]]) -> dict[str, Any]:
+    """Turkish normaliser, results: (case id, text, expected, produced).
+
+    ``word_accuracy``: words equal to the gold word at their position (a case whose word count differs
+    scores 0 for its words); ``exact``: cases right as a whole; ``kept``: must-stay-unchanged cases
+    (``expected == text``) left unchanged; ``wrong``: ids of the cases not right as a whole."""
+    right = words = exact = kept = keep_cases = 0
+    wrong: list[str] = []
+    for case_id, text, expected, got in results:
+        want, have = expected.split(), got.split()
+        words += len(want)
+        if len(want) == len(have):
+            right += sum(w == h for w, h in zip(want, have, strict=True))
+        exact += got == expected
+        if got != expected:
+            wrong.append(case_id)
+        if text == expected:
+            keep_cases += 1
+            kept += got == text
+    n = len(results)
+    return {
+        "n": n,
+        "words": words,
+        "word_accuracy": round(right / words, 4) if words else 0.0,
+        "exact": round(exact / n, 4) if n else 0.0,
+        "kept": round(kept / keep_cases, 4) if keep_cases else 1.0,
+        "wrong": wrong,
+    }
