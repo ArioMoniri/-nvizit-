@@ -40,7 +40,7 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand, yes_no_reply
+from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, says_not_known, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1188,7 +1188,8 @@ class BoothService:
         ]
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         facts += self._onset_fill(loaded, text, specs, facts, ref)
-        facts += self._cue_fill(loaded, dept, text, specs, facts, ref)
+        before = await self._story_before(db, loaded, ref)
+        facts += self._cue_fill(loaded, dept, text, specs, facts, ref, before)
         facts += self._child_sex_fill(loaded, text, specs, facts, ref)
         await self.append(
             db,
@@ -1317,6 +1318,7 @@ class BoothService:
         specs: list[dict[str, Any]],
         facts: list[dict[str, Any]],
         ref: str,
+        before: str = "",
     ) -> list[dict[str, Any]]:
         """Items that gate a module or a rule (chest pain, smoking, leg numbness, urination change,
         pain sites; headache, fever, where chest pain spreads, a hand that would not hold: sim review
@@ -1336,10 +1338,25 @@ class BoothService:
                 "filled_by": "narrative_text",
             }
             for item_id, value, start, end in cue_facts_from_narrative(
-                text, specs, bool(_PEDIATRIC.search(fold(dept)))
+                text, specs, bool(_PEDIATRIC.search(fold(dept))), before
             )
             if item_id not in taken
         ]
+
+    async def _story_before(self, db: AsyncSession, loaded: Loaded, ref: str) -> str:
+        """The story turns submitted before the turn ``ref`` (decrypted for the deterministic cue fill
+        only, never logged): "belim ağrıyor" before "sağ bacağa iniyor" (sim review r6, R6-M7)."""
+        parts = []
+        for e in loaded.events:
+            if e.type != "narrative_submitted":
+                continue
+            if e.payload.get("text_ref") == ref:
+                break
+            vault_ref = parse_text_ref(e.payload.get("text_ref"))
+            value = await self.s.vault.get(db, vault_ref) if vault_ref is not None else None
+            if isinstance(value, str):
+                parts.append(value)
+        return "\n".join(parts)
 
     def pack_items(self, department: str, derived: bool = True) -> set[str]:
         """Item ids of the department's compiled pack (empty for a registry without one);
@@ -1885,6 +1902,8 @@ class BoothService:
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if related:
             payload["related"] = related
+        if self._unsure_none(stored, text):
+            payload["unsure"] = True
         try:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
@@ -1894,6 +1913,14 @@ class BoothService:
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
+
+    @staticmethod
+    def _unsure_none(value: Any, text: str | None) -> bool:
+        """A "Hiçbiri" whose words say the patient does not know or never saw a doctor ("ben bilmiyorum,
+        hiç doktor yok. hiçbiri yani"): the engine then implies no "no" from it (sim review r6, R6-M5).
+        Deterministic over the patient's words, recorded in the event (P15)."""
+        none = isinstance(value, list) and any(c in _NONE_CODES for c in value)
+        return none and isinstance(text, str) and says_not_known(text)
 
     async def _list_payload(
         self, db: AsyncSession, loaded: Loaded, item_id: str, value: str, entries: list[dict[str, Any]] | None
@@ -2789,6 +2816,8 @@ _PUNCT = re.compile(r"[^\w\s']+")
 
 #: Paediatric departments (the parent tells the child's story).
 _PEDIATRIC = re.compile(r"pediatri|cocuk")
+#: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
+_NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"
 # "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
 # Turkish letters.

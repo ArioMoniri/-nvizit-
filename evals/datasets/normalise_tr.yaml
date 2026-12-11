@@ -132,3 +132,8 @@ cases:
   # names no person or tense: it is never rewritten (sim review r4 m13).
   - {id: nk-27, text: "çok yorgun olmak", expected: "çok yorgun olmak", tags: [keep, infinitive]}
   - {id: nk-28, text: "her gün ilaç içmek", expected: "her gün ilaç içmek", tags: [keep, infinitive]}
+  # Round 6 (sim review r6 R6-M6): "hergun" as one word, "aydur"; "oyle bisey" and "iniyo" pinned.
+  - {id: r6-n01, text: "neredeyse hergun", expected: "neredeyse her gün", tags: [colloquial]}
+  - {id: r6-n02, text: "2 aydur", expected: "2 aydır", tags: [colloquial, dialect]}
+  - {id: r6-n03, text: "yok bilmeyrum oyle bisey", expected: "yok bilmiyorum öyle bir şey", tags: [deascii, colloquial, dialect]}
+  - {id: r6-n04, text: "sag bacaga iniyo ayaga kadar", expected: "sağ bacağa iniyor ayağa kadar", tags: [deascii, colloquial]}

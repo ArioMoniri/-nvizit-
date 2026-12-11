@@ -52,7 +52,11 @@ the same word):
   reading ``needs_check``. The patient's own words win (r5, R5-M3): in a clause that also names a
   relative, the words from a self marker ("bende", "benim", "ben de") to the next relative word are
   kept and read, ``needs_check`` ("babam gibi bende de şeker var" is the patient's diabetes).
-  "yok … bilmiyorum" is a checked no, never a confident unknown (R4-m1).
+  "yok … bilmiyorum" is a checked no, never a confident unknown (R4-m1). A neighbour ("komşu …") is
+  someone else too, and so is reported speech (r6, R6-M4: "o da demir hapı mı içiyon dedi", a
+  "dedi/diyor/demiş/sordu" with a second-person verb or a "mı" question): set aside like a relative.
+* Regular use (``current_medicines``, r6 R6-M3): a medicine named with a use verb in the patient's own,
+  non-negated clause is a checked yes ("dedim ya tansiyon hapı içiyorum"), never an abstention.
 * Intents: one-word phrases need the exact word (+ suffix); a clear yes/no with "why are you asking?"
   returns the answer (``needs_check``) and the intent together.
 
@@ -83,6 +87,8 @@ __all__ = [
     "edit_distance",
     "onset_buckets",
     "parse_duration",
+    "reported_speech",
+    "says_not_known",
     "tokens",
     "understand",
     "yes_no_reply",
@@ -418,11 +424,17 @@ def _word_is(word: str, known: str) -> int | None:
     return _close(word, known)
 
 
-def _find_phrase(toks: Sequence[str], phrase: Sequence[str]) -> tuple[int, int, bool] | None:
-    """(start, end, typo) of ``phrase`` in ``toks``, word by word with suffixes and typos tolerated."""
+def _find_phrase(
+    toks: Sequence[str], phrase: Sequence[str], same_start: bool = False
+) -> tuple[int, int, bool] | None:
+    """(start, end, typo) of ``phrase`` in ``toks``, word by word with suffixes and typos tolerated.
+    ``same_start``: a typo must keep the word's first letter ("bilmeyrum", never "içmiyorum" or
+    "gelmiyorum" for "bilmiyorum", sim review r6 R6-M4)."""
     n = len(phrase)
     for i in range(len(toks) - n + 1):
         ds = [_word_is(toks[i + k], phrase[k]) for k in range(n)]
+        if same_start and any(d and toks[i + k][:1] != phrase[k][:1] for k, d in enumerate(ds)):
+            continue
         if all(d is not None for d in ds):
             return i, i + n, any(d for d in ds)
     return None
@@ -843,6 +855,17 @@ _SOMETIMES_PHRASES = (("ara", "sira"), ("ara", "ara"), ("zaman", "zaman"), ("iht
 _HEARSAY = re.compile(
     r"^(di(yor|yo)(lar|lardi)?|dediler|demisler|soyle(diler|yorlar|yolar|mislerdi|misler)|soyluyo(r)?lar)$"
 )
+# "öyle bir şey" (such a thing) beside an answer is glue, not the yes word "öyle" (sim review r6, R6-M6:
+# "yok bilmeyrum oyle bisey" is a checked no). Folded; "bişey" folds to "bisey".
+_GLUE_PHRASES = (
+    ("oyle", "bir", "sey"),
+    ("oyle", "bi", "sey"),
+    ("oyle", "bisey"),
+    ("oyle", "birsey"),
+    ("oyle", "bisi"),
+    ("boyle", "bir", "sey"),
+    ("boyle", "bisey"),
+)
 # Words that carry no content of their own beside an answer.
 _GLUE = frozenset(
     "ya yani ama ve ki de da sadece zaten iste hic su an anda bu bir abi abla kizim oglum hocam "
@@ -853,11 +876,12 @@ _GLUE = frozenset(
 # Someone else's history (sim review r4, R4-C1): "babam şeker var", "annemde tansiyon var", "ailemde
 # çok". Folded whole words, bare or inflected. Not "abi/abla/kızım/oğlum" alone, which address the
 # listener ("dedim ya kızım"), nor "hala" (also "hâlâ": still); a child is the patient in pediatrics.
-# Shared with the story cue fill (``narrative_fill``).
+# A neighbour ("komşu", "komşuya", "komşum hanım", sim review r6 R6-M4) is someone else too. Shared with
+# the story cue fill (``narrative_fill``) and the list reader (``medicines``).
 KIN = re.compile(
     r"^(?:(?:baba|anne|anneanne|babaanne|dede|teyze|amca|dayi)\w*"
     r"|(?:abla|abi|nine)(?:m|s)\w*|halam\w*|agabey\w*|kardes\w*|esim\w*|esi(?:n|nin|nde|nden)?"
-    r"|kocam\w*|karim\w*|aile\w*|akraba\w*|komsum\w*|arkadasim\w*|torunum\w*"
+    r"|kocam\w*|karim\w*|aile\w*|akraba\w*|komsu\w*|arkadasim\w*|torunum\w*"
     r"|mother\w*|father\w*|mom|mum|dad|brother\w*|sister\w*|wife|husband|family|parents?|relatives?)$"
 )
 # Not told (R4-C1): "bana söylenmedi", "denmedi", "tanı konmadı". The patient was never told of it.
@@ -869,6 +893,31 @@ TOLD_NEG = re.compile(
 
 def _has_kin(words: Sequence[str]) -> bool:
     return any(KIN.match(w) for w in words)
+
+
+# Reported speech (sim review r6, R6-M4): someone else's words quoted by the patient, "o da demir hapı mı
+# içiyon dedi", "demir içiyor musun diye sordu". A reporting verb (not the patient's own "dedim/diyorum",
+# nor "diyorlar/dediler" alone: ``_HEARSAY``, the patient's diagnosis as told) with a second-person
+# present verb ("içiyon", "kullanıyor musun") or a question particle ("mı"). "doktor şekerin var dedi"
+# (a possessive, the patient's own diagnosis) is not reported speech.
+_REPORTING = frozenset(
+    "dedi dediler demis demisti demisler diyor diyo diyorlar diyolar diyordu der derdi sordu sordular "
+    "soruyor soruyo".split()
+)
+_SECOND_PERSON = re.compile(r"^\w{2,}[iu]yo(?:n|sun|rsun|nuz|sunuz|rsunuz)$")
+_QUESTION_PARTICLES = frozenset("mi mu misin musun misiniz musunuz".split())
+
+
+def reported_speech(words: Sequence[str]) -> bool:
+    """Does the clause (folded words) quote someone else's question or words to the patient?"""
+    return any(w in _REPORTING for w in words) and any(
+        w in _QUESTION_PARTICLES or _SECOND_PERSON.match(w) for w in words
+    )
+
+
+def _other_voice(words: Sequence[str]) -> bool:
+    """A clause about a relative or a neighbour, or someone else's words (``reported_speech``)."""
+    return _has_kin(words) or reported_speech(words)
 
 
 def _told_neg(words: Sequence[str]) -> bool:
@@ -1066,10 +1115,13 @@ def _read_whole(
     symptom: set[int] = set()
     now = _phrase_spans(toks, _NOW_PHRASES)
     sometimes = _phrase_spans(toks, _SOMETIMES_PHRASES)
+    glue = _phrase_spans(toks, _GLUE_PHRASES)
     hearsay = False
     leading_hi = text.lstrip().lower().startswith(("hı ", "hı,", "hı."))
     for k, w in enumerate(toks):
-        if w in _NOW_WORDS:
+        if k in glue:
+            used.add(k)  # "öyle bir şey": no yes word, no content (R6-M6)
+        elif w in _NOW_WORDS:
             now.add(k)
         elif w in _SOMETIMES_WORDS:
             sometimes.add(k)
@@ -1187,7 +1239,7 @@ def _read_yes_no(
       bulanık"), always checked; "bazen" about the item itself still abstains (r3, M7)."""
     if _DOTLESS_HI.match(text):
         return _YesNo("yes")
-    unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
+    unknown = [f for f in (_find_phrase(toks, p, True) for p in _UNKNOWN_PHRASES) if f is not None]
     if unknown:
         # "alerji yok bilmiyorum, hiç olmadı" (sim review r4, R4-m1): the explicit no the rest of the
         # reply says, checked; never a confident unknown. A yes, an abstention or nothing: unknown.
@@ -1320,6 +1372,25 @@ def _clause_reading(
             continue  # says nothing either way
         return None
     return _YesNo(sub.value, True)
+
+
+# "Never saw a doctor" (sim review r6, R6-M5): "hiç doktora gitmedim", "doktora gitmedim", "doktor yok".
+_DOCTOR = ("doktor", "hekim", "hastane")
+_NO_VISIT = frozenset(
+    "gitmedim gitmedik gitmemistim gitmemisim gitmiyorum gitmem gormedim gorunmedim yok yoktu olmadi".split()
+)
+
+
+def says_not_known(text: str) -> bool:
+    """Do the words say the patient does not know ("bilmiyorum", ``_UNKNOWN_PHRASES``) or never saw a
+    doctor ("hiç doktor yok", "doktora gitmedim")? A "Hiçbiri" said so is no evidence of a negative: the
+    engine implies no "no" from it (``AnswerRecorded.unsure``, sim review r6 R6-M5)."""
+    toks = [t for t in tokens(text) if t != "?"]
+    if any(_find_phrase(toks, p, True) is not None for p in _UNKNOWN_PHRASES):
+        return True
+    return any(
+        w.startswith(_DOCTOR) and any(v in _NO_VISIT for v in toks[k + 1 : k + 3]) for k, w in enumerate(toks)
+    )
 
 
 def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> tuple[str, bool] | None:
@@ -1753,7 +1824,7 @@ def _choice_guard(c: _Ctx) -> tuple[_Ctx, Abstain | None]:
     kept: list[list[str]] = []
     reason: Abstain | None = None
     for clause in clauses:
-        if kin_ok and _has_kin(clause):
+        if kin_ok and _other_voice(clause):
             reason = "other_person"
             clause = _own_part(clause)  # "babam gibi bende de şeker var" (R5-M3): read, checked
             if not clause:
@@ -1816,9 +1887,9 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     toks, text, kin = c.toks, c.text, False
     clauses = _clauses(_marked(c.toks, c.text))
     if not _about_kin(item):
-        own = [cl if not _has_kin(cl) else _own_part(cl) for cl in clauses]
+        own = [cl if not _other_voice(cl) else _own_part(cl) for cl in clauses]
         own = [cl for cl in own if cl]
-        if any(_has_kin(cl) for cl in clauses):
+        if any(_other_voice(cl) for cl in clauses):
             kin = True
             clauses = own
             text = ". ".join(" ".join(cl) for cl in own)
@@ -1835,6 +1906,8 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         regular = _regular_use(toks, text, item.labels)
         if regular is not None and regular.value != read.value:
             read = regular  # R4-M1: a regular-use reading, never an abstention
+        elif read.value is None and _medicine_use(clauses, item.labels):
+            read = _YesNo("yes", True)  # R6-M3: "dedim ya tansiyon hapı içiyorum"
     if read.value is None:
         return [], read.abstain or ("other_person" if kin else None)
     check = read.check or kin or _told_neg(c.toks)
@@ -1977,6 +2050,33 @@ def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesN
     if affirmed != denied:
         return _YesNo("yes" if affirmed else "no", True)
     return None
+
+
+# A use verb in an affirmative form (folded): "içiyorum", "içiyom", "iciyrum", "içerim", "kullanıyom",
+# "alıyorum", "insülin yapıyorum", "krem sürüyorum" (sim review r6, R6-M3). A negative form is a negation.
+_USE_VERB = re.compile(
+    r"^(?:kullan(?:iyo|iyr|ir|ici|dig|acag)|ic(?:iyo|iyr|eyr|erim|er$|iy|tig|ecek)|al(?:iyo|iyr|irim|dig)"
+    r"|yap(?:iyo|iyr|arim|tig)|sur(?:uyo|uyr|erim))\w*$"
+)
+
+
+def _medicine_use(clauses: Sequence[Sequence[str]], labels: Sequence[str]) -> bool:
+    """A clause of the patient's own (relatives and reported speech already set aside) with no negation
+    and no "ara sıra/bazen" that names a medicine (a medicine word, ``narrative_fill._MEDICINE_CUE``, or
+    an entry of the list reader) with a use verb: the regular-use question answered by its medicine."""
+    from .medicines import parse_medicines  # local: the list reader imports this module
+    from .narrative_fill import _MEDICINE_CUE
+
+    for clause in clauses:
+        if _negations(clause, labels) or _other_voice(clause):
+            continue
+        if any(w in _SOMETIMES_WORDS for w in clause) or _phrase_spans(clause, _SOMETIMES_PHRASES):
+            continue
+        if not any(_USE_VERB.match(w) for w in clause):
+            continue
+        if any(w.startswith(_MEDICINE_CUE) for w in clause) or parse_medicines(" ".join(clause)):
+            return True
+    return False
 
 
 def _without_span(words: Sequence[str], text: str, a: int, b: int) -> tuple[list[str], str]:

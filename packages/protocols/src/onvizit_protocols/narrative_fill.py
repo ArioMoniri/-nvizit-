@@ -51,6 +51,7 @@ from .understand import (
     Duration,
     onset_buckets,
     parse_duration,
+    reported_speech,
     tokens,
     yes_no_reply,
 )
@@ -231,6 +232,7 @@ def covered_by_items(words: str, items: Iterable[tuple[str, Iterable[str]]]) -> 
 
 # A clause about a medicine the patient takes: a use verb or a medicine word (folded word starts).
 _MEDICINE_CUE = ("kullan", "ilac", "hap", "insulin", "igne", "surup", "damla", "krem", "sprey", "tablet")
+_MEDICINE_WORD = _MEDICINE_CUE[1:]  # a medicine named, not only the verb
 
 
 def is_medicine_item(item_id: str, labels: Iterable[str] = ()) -> bool:
@@ -243,12 +245,20 @@ def is_medicine_item(item_id: str, labels: Iterable[str] = ()) -> bool:
 
 def medicine_clauses(text: str) -> list[tuple[int, int]]:
     """(start, end) of each clause of ``text`` that names a medicine the patient takes: a use verb or
-    medicine word, no negation, not about someone else."""
+    medicine word, no negation, not about someone else (a relative or neighbour, or reported speech:
+    "o da demir hapı mı içiyon dedi"), not denied by the very next clause ("…, içmiyorum ki"; sim
+    review r6, R6-M4)."""
+    from .medicines import denies_use  # local: medicines loads its lexicons lazily
+
     out = []
-    for start, end, words in _clauses(text):
+    parts = list(_clauses(text))
+    for n, (start, end, words) in enumerate(parts):
         if not any(w.startswith(_MEDICINE_CUE) for w in words):
             continue
-        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words):
+        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        after = parts[n + 1][2] if n + 1 < len(parts) else []
+        if after and not any(w.startswith(_MEDICINE_WORD) for w in after) and denies_use(after):
             continue
         out.append((start, end))
     return out
@@ -307,6 +317,9 @@ _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
 # options have no foot: "sağ ayak" is never "Sağ bacak" (a code-side guess no clinician reviewed). The
 # foot stays unmatched, kept in the patient's own complaint words, as an end-check edit keeps it.
 _PAIN = ("agri", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy")
+# Radiation verbs (sim review r6, R6-M7: "sağ bacağa iniyo"): a pain word only once the story named pain
+# in an earlier clause. "in-" (iniyor, indi, iner; never "inme", a stroke), "vur-", "yayıl-".
+_RADIATE = re.compile(r"^(?:ini(?:yo|yor|yi)\w*|indi\w*|iner\w*|vur(?:uyo|du|ar)\w*|yayil\w*)$")
 _SITES = {
     "bas": {"bas", "basim", "basimda", "basimin", "kafam", "kafamda", "kafamin"},
     "boyun": {"boyun", "boynum", "boynumda", "ensem", "ensemde"},
@@ -360,8 +373,14 @@ def dizziness_not_head_pain(words: list[str]) -> bool:
     return not pain or other_site
 
 
-def _sites(words: list[str]) -> list[str]:
-    if not any(w.startswith(_PAIN) for w in words):
+def _pain_named(words: list[str]) -> bool:
+    return any(w.startswith(_PAIN) for w in words)
+
+
+def _sites(words: list[str], radiating: bool = False) -> list[str]:
+    """The body sites a clause names with a pain word, or with a radiation verb when ``radiating`` (an
+    earlier clause of the story named pain: "belim ağrıyor. sağ bacağa iniyor", R6-M7)."""
+    if not _pain_named(words) and not (radiating and any(_RADIATE.match(w) for w in words)):
         return []
     out: list[str] = []
     for code, forms in _SITES.items():
@@ -403,13 +422,17 @@ def _radiation(words: list[str]) -> str | None:
 
 
 def cue_facts_from_narrative(
-    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False
+    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, before: str = ""
 ) -> list[tuple[str, Any, int, int]]:
     """(item, value, start, end) for each cue item of ``specs`` (the department's pack items) that a
     clause of ``text`` names without a negation: "yes" for a yes/no item, ``current`` (or ``former``,
     "bıraktım") for smoking, ``arm`` or ``jaw`` for where chest pain spreads, the body sites said with
     a pain word for ``pain_sites``. Red flags other than ``CUE_RED_FLAGS`` and derived items are never
-    filled; the first clause that names an item gives its span."""
+    filled; the first clause that names an item gives its span.
+
+    ``pain_sites`` gathers the sites of every clause (its span runs from the first to the last), and a
+    radiation verb ("iniyor", "vuruyor", "yayılıyor") names a site once an earlier clause of the story,
+    of ``text`` or of ``before`` (the story's earlier turns), named pain (sim review r6, R6-M7)."""
     allowed = {
         str(c["item_id"]): c
         for c in specs
@@ -418,20 +441,36 @@ def cue_facts_from_narrative(
         and not c.get("derived_from")
     }
     out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def own(words: list[str]) -> bool:
+        """The patient's own clause: not denied, not someone else's story ("babam sigara içiyor") or
+        words ("doktor sigara içiyon mu dedi", R6-M4)."""
+        if not words or _denied(words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            return False
+        return pediatric or not any(_CHILD.match(w) for w in words)
+
+    pain_before = any(own(words) and _pain_named(words) for _, _, words in _clauses(before))
     for start, end, words in _clauses(text):
-        if not words or _denied(words):
+        if not own(words):
             continue
-        if any(_KIN.match(w) for w in words) or (not pediatric and any(_CHILD.match(w) for w in words)):
-            continue  # someone else's story
+        radiating = pain_before
+        pain_before = pain_before or _pain_named(words)
         for item_id, spec in allowed.items():
+            codes = {str(o.get("code")) for o in spec.get("options") or []}
+            if item_id == "pain_sites":
+                sites = [c for c in _sites(words, radiating) if c in codes]
+                if sites:
+                    old = out.get(item_id)
+                    if old is not None:
+                        merged = list(dict.fromkeys([*old[1], *sites]))
+                        out[item_id] = (item_id, merged, old[2], end)
+                    else:
+                        out[item_id] = (item_id, sites, start, end)
+                continue
             if item_id in out:
                 continue
-            codes = {str(o.get("code")) for o in spec.get("options") or []}
             value: Any = None
-            if item_id == "pain_sites":
-                sites = [c for c in _sites(words) if c in codes]
-                value = sites or None
-            elif any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())):
+            if any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())):
                 if item_id in _FEVER_ITEMS and not pediatric and _third_fever_only(words):
                     value = None  # "ateşi var" in an adult department: someone else's fever
                 elif spec.get("kind") == "yes_no":

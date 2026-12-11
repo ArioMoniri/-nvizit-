@@ -585,7 +585,7 @@ class SessionEngine:
         elif self._value_ok(pack, e.item_id, e.value):
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
             self._record(acc, e.item_id, e.value, evidence, "answer")
-            self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}")
+            self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}", negatives=not e.unsure)
             if e.value != "unknown":
                 self._related_values(acc, pack, e.item_id, e, evidence, "answer")
                 return
@@ -594,9 +594,13 @@ class SessionEngine:
         if e.related:
             self._reject(acc, e, "related_dropped")
 
-    def _implied_facts(self, acc: _Acc, pack: CompiledPack, source_item: str, value: Any, ref: str) -> None:
+    def _implied_facts(
+        self, acc: _Acc, pack: CompiledPack, source_item: str, value: Any, ref: str, negatives: bool = True
+    ) -> None:
         """A confirmed history answer → pending facts for the yes/no items it states
-        (``_IMPLICATIONS``): "yes" for each named condition, "no" for every target on "none". A
+        (``_IMPLICATIONS``): "yes" for each named condition, "no" for every target on "none" (none at all
+        when ``negatives`` is False: the "Hiçbiri" was said with not knowing, ``AnswerRecorded.unsure``,
+        sim review r6 R6-M5; those items are asked). A
         pending fact for the same item is superseded (a different "yes" is flagged as a conflict);
         an answered, skipped or red-flag item is left alone, and nothing is added once the end check
         has begun (at most one extra pass). Fact ids come from the event (``ref``), so replay is
@@ -607,6 +611,8 @@ class SessionEngine:
         codes = [c for c in value if isinstance(c, str)]
         implied: dict[str, str] = {}
         if any(c in _NONE_CODES for c in codes):
+            if not negatives:
+                return
             implied = dict.fromkeys(dict.fromkeys(table.values()), "no")
         else:
             implied = {table[c]: "yes" for c in codes if c in table}

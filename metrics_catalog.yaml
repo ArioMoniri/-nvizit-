@@ -307,7 +307,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
-    help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used). Counts only, never patient text.
+    help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used) or as a "no" from a denial that names a body site the item does not (site_denial). Counts only, never patient text.
     labels: [reason]
     emitted_by: [api]
   - name: onvizit_api_inference_calls_total
