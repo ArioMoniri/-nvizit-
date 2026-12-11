@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import Choice, decide, match_alerts, settled
 from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
@@ -27,7 +27,7 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
+from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1614,9 +1614,13 @@ class BoothService:
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
         terms = item_terms_of(spec, question)
-        # 1. Deterministic understanding (no model, works with the GPU cold): an intent or candidates.
+        # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
+        # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
+        # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
+        # the keyword reader may turn its bare "yok" into an absolute no (sim-review r2, R2-C1).
         understood = understand(terms, text)
         intent = understood.intent
+        abstain = understood.abstain
         candidates: list[dict[str, Any]] = [
             {
                 "value": c.value,
@@ -1627,7 +1631,7 @@ class BoothService:
             }
             for c in understood.candidates
         ]
-        source = "rules" if intent or candidates else "none"
+        source = "rules" if intent or candidates or abstain else "none"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -1664,7 +1668,9 @@ class BoothService:
             if rules:
                 candidates, source = rules, "rules"
         out = []
-        for c in [] if intent else candidates[:3]:
+        # A clear yes/no said with "why are you asking?" keeps its answer next to the intent (R2-C3);
+        # every other intent comes alone.
+        for c in candidates[:3] if not intent or intent in ANSWER_WITH_INTENT else []:
             value = c.get("value")
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
@@ -1691,7 +1697,9 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent else "none",
+            "source": source if out or intent or abstain else "none",
+            # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
+            "abstain": abstain,
             # The reply in standard written form, to show or read back instead of the raw typing.
             "display": self.display_text(loaded, text),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
@@ -2435,6 +2443,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         red_flag=bool(spec.get("red_flag")),
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
+        # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
     )
 
 

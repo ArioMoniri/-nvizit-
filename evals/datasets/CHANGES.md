@@ -3,6 +3,26 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — reply reader after the live simulation round 2 (sim-review r2: R2-C1, R2-C3, R2-M6, m1, m2)
+
+`answers_tr.yaml` gains an optional `expected.abstain` (`symptom_negation | episodic | said_before |
+past_event`, layer `rules` only): the deterministic reader deliberately gives no answer, and the API then
+asks neither the model lane nor the keyword reader (the bare "yok" in "dedim ya merdiven çıkınca
+sıkışıyı. şu an yok" was read as an absolute no).
+
+### Gold changes (2 cases): model layer → rules, a checked yes
+
+| Case | Before | After | Reason |
+|---|---|---|---|
+| `sim-01` | `layer: model`, `yes` | `layer: rules`, `yes` needs_check | "elim tutmadı" names the weakness item (shared item-term table, `onvizit_protocols.item_vocab`); the only other words are "geçti" |
+| `sim-02` | `layer: model`, `yes` | `layer: rules`, `yes` needs_check | "sıkışıyı" is a chest-pain term in an affirmative verb form; the only negation is "şimdi yok" |
+
+### New cases (11, ids `r2-01` … `r2-11`)
+
+Every quoted reply of the round-2 review: the angina reply (`r2-01`), abstentions (`r2-02`, `r2-03`,
+`r2-08`), a clear no with "why are you asking?" (`r2-04` … `r2-07`), a past denial that stays a no
+(`r2-09`), a leading dialect "he" (`r2-10`) and an affirmed item term (`r2-11`).
+
 ## 2026-12-11 — lane guards after the live simulation (sim-review C7, C8, C9, M6)
 
 The extraction lane now applies deterministic guards (`services/inference/src/onvizit_inference/lanes/guards.py`)

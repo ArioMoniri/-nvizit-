@@ -119,6 +119,9 @@ def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]
 
 
 ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"})
+# Why the deterministic reader deliberately gives no answer (``onvizit_protocols.understand.Abstain``):
+# the booth asks again; neither the model lane nor the keyword reader may answer instead.
+ANSWER_ABSTAINS = frozenset({"symptom_negation", "episodic", "said_before", "past_event"})
 
 
 @dataclass(frozen=True)
@@ -136,6 +139,7 @@ class AnswerCase:
     language: str = "tr"
     tags: tuple[str, ...] = ()
     department: str = "dahiliye"  # the pack whose item is asked
+    abstain: str | None = None  # the rules abstain on purpose (no candidates, no intent, no model)
 
 
 def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
@@ -143,7 +147,11 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
     for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
         exp = r["expected"]
         intent = exp.get("intent")
-        if (intent is None and not exp.get("values")) or (intent and intent not in ANSWER_INTENTS):
+        abstain = exp.get("abstain")
+        if abstain is not None:
+            if abstain not in ANSWER_ABSTAINS or intent or exp.get("values") or r["layer"] != "rules":
+                raise FixtureError(f"{r['id']}: an abstention is a known reason alone, layer rules")
+        elif (intent is None and not exp.get("values")) or (intent and intent not in ANSWER_INTENTS):
             raise FixtureError(f"{r['id']}: expected needs values, a known intent, or both")
         if r["layer"] not in {"rules", "model"}:
             raise FixtureError(f"{r['id']}: layer must be rules or model")
@@ -159,6 +167,7 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
                 r.get("language", "tr"),
                 tuple(r.get("tags") or ()),
                 r.get("department", "dahiliye"),
+                abstain,
             )
         )
     return cases
