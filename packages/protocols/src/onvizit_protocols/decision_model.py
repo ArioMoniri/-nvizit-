@@ -54,6 +54,7 @@ __all__ = [
     "Implication",
     "ItemModel",
     "Ranked",
+    "alert_cues",
     "choose",
     "decide",
     "dedupe_actions",
@@ -550,6 +551,16 @@ def match_cues(table: DecisionTable, text: str) -> frozenset[str]:
     if not toks:
         return frozenset()
     return frozenset(h.id for h in table.hypotheses if h.cues and _said(toks, h.cues))
+
+
+def alert_cues(table: DecisionTable, item_id: str) -> tuple[tuple[str, ...], ...]:
+    """The alert cue phrases (folded word stems, in order) that name the red-flag item ``item_id``: what
+    the reply reader (``understand``) takes as the patient affirming that flag (sim review r5, R5-C1)."""
+    out: list[tuple[str, ...]] = []
+    for alert in table.alerts:
+        if item_id in alert.items:
+            out += [c for c in alert.cues if c not in out]
+    return tuple(out)
 
 
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:

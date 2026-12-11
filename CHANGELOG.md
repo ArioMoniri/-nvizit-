@@ -74,6 +74,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
+  changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
+  hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
+  Round-4 status: R4-m1 fixed; R4-C1, R4-M1, R4-M2, R4-H1 and R4-m13 improved; the rest still present.
+  The open round-3 items are listed. Two new critical probe findings: the melena red flag read as "no"
+  when the patient also denies red blood, and the illness-list parser taking a relative's illness named
+  after the word (confirmed unseen by patient-web). Every claim was checked at f562672 with file:line, and
+  harness artefacts were downgraded. Each finding names the signed r3 item that addresses it. Ends with a
+  prioritised fix list (R5-C1 to R5-m13), with files and whether each needs new clinical sign-off, and
+  flags that signed E8 conflicts with #58.
 - Simulation review round 4 (deployed 927ea88: #54, #55, #56; doc only, no code or content changed):
   `docs/review/sim-review-r4-2026-12-11.md`. Seven synthetic personas and a review panel. Both hidden
   emergencies went RED after one question. Round-3 status: C1, C3, C4, M1, M2, m3 fixed; C2, M3, M4, M7, M8
@@ -97,6 +107,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical (sim review r5, R5-C1):** an affirmed red flag could be read as "no". On `blood_vomit_stool`,
+  "kan görmedim, dışkım kömür gibiydi" and "kusmadım, kan görmedim. dışkım siyahtı" gave a checked "no":
+  the clause that named the item ("kan") decided and the melena clause counted as other content. A rules
+  reading is final, so the model lane never saw it. Now, on a red-flag item, a clause that says one of the
+  flag's own cues with no negation after it is a checked yes, whatever another clause denies. The cues are
+  the department decision table's signed `alerts` (new `decision_model.alert_cues`, passed by the booth
+  in the new `ItemTerms.cues`), plus the reader's own melena stems (`item_vocab.RED_FLAG_CUES`: "siyah",
+  "kapkara", "katran", "kömür", "kara dışkı"). A cue denied after it ("siyah dışkı yok", "kapkara
+  değildi") or by its own suffix ("kendimden geçmedim") stays a denial. A red flag with no cue never
+  takes a "no" from a denial beside other content ("ateşim yok, ama boynum kaskatı"): the reader
+  abstains (`episodic`) and the question is asked again. New P6 property
+  (`test_p06_red_flag_reply_reading.py`) and a parametrised test over every red-flag item with cues.
+  No patient-facing text and no signed content changed.
+- **Major (sim review r5, R5-M2):** the correction detector read P5's lethargy reply "yok ateşi düşünce
+  oynuyo dedim ya, …" as correcting `child_fever` to no, and dropped the reading of the current item.
+  A correction now needs a clause that restates the earlier item: its own term, a polarity word, then
+  "dedim" ("ateş yok dedim"); the polarity is read from that clause only.
+- **Major (sim review r5, R5-M3):** "babam gibi bende de şeker var" and "annem gibi benim de tansiyonum
+  var" abstained (`other_person`). In a clause that names a relative, the patient's own words, from a self
+  marker ("bende", "benim", "ben de") to the next relative word, are now read, always `needs_check`.
+  "benim babamda şeker var" still abstains.
 - **Critical (sim review r4, R4-C1):** another person's history or a negated history was recorded as the
   patient's own. On `chronic_conditions`, "bana söylenmedi. babam şeker var, ben bilmiyorum" gave
   diabetes, and "annemde tansiyon var" gave hypertension (on the yes/no item too). "şeker hastalığı yok"
