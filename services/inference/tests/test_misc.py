@@ -103,6 +103,46 @@ def test_user_data_rendering():
     assert tls_host_for_ip("1.2.3.4") == "1-2-3-4.sslip.io"
 
 
+def test_load_tts_voice_settings_from_env(monkeypatch):
+    for name in ("STABILITY", "SIMILARITY_BOOST", "STYLE", "SPEAKER_BOOST", "SPEED", "SEED"):
+        monkeypatch.delenv(f"ONVIZIT_TTS_{name}", raising=False)
+    s = load_settings()
+    assert (s.tts_stability, s.tts_similarity_boost, s.tts_style) == (0.5, 0.75, 0.0)
+    assert s.tts_speaker_boost is True and s.tts_speed == 1.0 and s.tts_seed == 20260101
+    monkeypatch.setenv("ONVIZIT_TTS_STABILITY", "0.9")
+    monkeypatch.setenv("ONVIZIT_TTS_SIMILARITY_BOOST", "0.7")
+    monkeypatch.setenv("ONVIZIT_TTS_STYLE", "0.05")
+    monkeypatch.setenv("ONVIZIT_TTS_SPEAKER_BOOST", "false")
+    monkeypatch.setenv("ONVIZIT_TTS_SPEED", "0.95")
+    monkeypatch.setenv("ONVIZIT_TTS_SEED", "42")
+    s = load_settings()
+    assert (s.tts_stability, s.tts_similarity_boost, s.tts_style, s.tts_speed) == (0.9, 0.7, 0.05, 0.95)
+    assert s.tts_speaker_boost is False and s.tts_seed == 42
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ONVIZIT_TTS_STABILITY", "1.5"),
+        ("ONVIZIT_TTS_SIMILARITY_BOOST", "-0.1"),
+        ("ONVIZIT_TTS_STYLE", "calm"),
+        ("ONVIZIT_TTS_SPEED", "1.15"),  # the booth speeds playback up itself; ElevenLabs caps at 1.2
+        ("ONVIZIT_TTS_SPEED", "0.5"),
+        ("ONVIZIT_TTS_SPEAKER_BOOST", "maybe"),
+        ("ONVIZIT_TTS_SEED", "-1"),
+        ("ONVIZIT_TTS_SEED", "4294967296"),
+        ("ONVIZIT_TTS_SEED", "1.5"),
+    ],
+)
+def test_tts_voice_settings_are_validated(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    if name == "ONVIZIT_TTS_SPEED" and value == "1.15":
+        assert load_settings().tts_speed == 1.15  # in range: accepted
+        return
+    with pytest.raises(ValueError, match=name):
+        load_settings()
+
+
 def test_load_settings_from_env(monkeypatch):
     monkeypatch.delenv("LAMBDA_API_KEY", raising=False)
     monkeypatch.setenv("ONVIZIT_GPU_FILESYSTEMS", "us-east-1=fs-a, bad, us-west-1=fs-b")

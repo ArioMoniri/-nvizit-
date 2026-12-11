@@ -77,6 +77,9 @@ services:
       ONVIZIT_COOKIE_SECURE: ${ONVIZIT_COOKIE_SECURE:-true}
       # Research capture is live only with both set (Settings.research_available).
       ONVIZIT_RESEARCH_ENABLED: ${ONVIZIT_RESEARCH_ENABLED:-false}
+      # Background rank planner (hidden differential, off the 800 ms deadline). Live eval 2026-12-11,
+      # 35 cases: plan accuracy 0.83 vs ranker.v1 0.69, informative 0.94 vs 0.83, no timeouts.
+      ONVIZIT_RANK_PLANNER: ${ONVIZIT_RANK_PLANNER:-on}
       ONVIZIT_ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
       # Consumed by the shim, then removed from the environment.
       OPENBAO_ADDR: http://openbao:8200

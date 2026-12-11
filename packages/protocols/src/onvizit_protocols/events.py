@@ -115,11 +115,22 @@ class QuestionPresented(_Base):
     chosen_by: StrictStr = "static"
 
 
+class RelatedValue(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    item_id: StrictStr
+    value: Any
+
+
 class AnswerRecorded(_Base):
+    """The patient's confirmed answer. ``related``: values of the item's derived items that the same
+    answer's own words state (``"6 gündür"`` on ``onset`` → ``onset_unit`` and ``onset_amount``),
+    read by the API from the text sent with this answer. Older logs have none."""
+
     type: Literal["answer_recorded"]
     item_id: StrictStr
     value: Any = None
     skipped: StrictBool = False
+    related: list[RelatedValue] = Field(default_factory=list)
 
 
 class PlanMerged(_Base):

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 1e6a031a1c6eba600086f9ffcbf43fcd2c7dcb41b9ad8f65e3042b8c51264077
+source_sha256: 4d36d6b124a6635ec35b68e4b47946b9d7467d0f7ada42258c538ac9751f3268
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 sections:
@@ -17,7 +17,6 @@ modules:
   pregnancy: Pregnancy
   allergy_detail: About your allergies
   medicine_detail: About your medicines
-  onset_detail: When it started
   pain: About your pain
   chronic_detail: Your long-term conditions
   surgery_detail: Your past operations
@@ -29,7 +28,8 @@ items:
     help: Start with what bothers you most. Take your time.
   onset:
     label: When it started
-    text: And when did this start?
+    text: How long have you had this complaint?
+    help: For example, since yesterday, for three days, or for two weeks.
     options:
       today: Today
       few_days: A few days ago

@@ -1,7 +1,10 @@
 # Question-quality review, December 2026 (proposal only)
 
-**Status: proposal, not signed. Nothing in `content/packs/` or `content/phrases/` was changed.** The packs are
-clinically signed ([content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md), revision 5). Every change below
+**Status: proposal, not signed, except two items that are now done:** merge 1 (one onset question) is in the
+packs as [SIGNOFF.md](../../content/packs/SIGNOFF.md) revision 6, and the narrative limits (4 turns / 180 s) are
+signed in [content/interview/SIGNOFF.md](../../content/interview/SIGNOFF.md) revision 1, both by `Vivax
+Teknoloji` on the clinical owner's instruction. Nothing else in `content/packs/` or `content/phrases/` was
+changed. The packs are clinically signed ([content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md), revision 5). Every change below
 needs the owner's approval, an edit in a separate PR, the new hashes listed under *Pending re-signoff* and a new
 sign-off before production serves it. Numbers (caps, thresholds) need a sign-off record each.
 
@@ -46,14 +49,20 @@ we recommend the clinical owner requires a direct question anyway (a pack-level 
 | --- | --- | --- | --- | --- |
 | `genel`, `dahiliye`, `kardiyoloji`, `ortopedi` | `budget.fatigue_max_questions` | 30 | **15** | The cap only limits T2 items (T0/T1 and red flags are never dropped, P8). With the narrative covering the main complaint, onset and severity, 15 asked questions leave room for every T0/T1 item of these packs plus a few T2. 30 was never reached in practice and gives no fatigue protection. |
 | all four | `budget.t2_coverage_target` | 0.6 | 0.6 (unchanged) | Keep; with the lower fatigue cap it rarely binds. |
-| interview | `narrative.max_turns` (`content/interview/narrative.yaml`) | (new) | **4** | Enough for "tell me more" twice and a last "anything else?"; pending sign-off in `content/interview/SIGNOFF.md`. |
-| interview | `narrative.time_cap_s` | (new) | **180** | Three minutes of talking from the first turn; the total session cap (`time_cap_s` 600) stays. Pending sign-off. |
+| interview | `narrative.max_turns` (`content/interview/narrative.yaml`) | (new) | **4** | Enough for "tell me more" twice and a last "anything else?". **Signed** (`content/interview/SIGNOFF.md` revision 1). |
+| interview | `narrative.time_cap_s` | (new) | **180** | Three minutes of talking from the first turn; the total session cap (`time_cap_s` 600) stays. **Signed** (revision 1). |
 
-Until `narrative.yaml` is signed, production keeps the single-turn narrative; dev and staging use 4 / 180.
+`narrative.yaml` is signed: every environment, production included, runs the multi-turn narrative with 4 / 180.
 
 ## Merges (the biggest wins)
 
-1. **Onset: `onset` + `onset_unit` + `onset_amount` → one item `onset_duration`**
+1. **Onset: `onset` + `onset_unit` + `onset_amount` → one question. Done (pack revision 6).** Implemented as
+   the second option below: `onset` stays the coded item (chips kept) with "Şikâyetiniz ne zamandır var?" and
+   the help "Örneğin: dünden beri, 3 gündür, 2 haftadır."; a free answer is read by
+   `onvizit_protocols.understand`; `onset_unit` and `onset_amount` carry `derived_from: onset`, are never asked
+   and are filled only from the amount and unit stated in the onset answer's own words (`answer_recorded.related`).
+   `t_onset_detail` and the `onset_detail` module are removed (they only opened the two questions). Original
+   proposal:
    "Şikâyetiniz ne zamandır var?" with free spoken/typed duration ("üç gündür", "2 hafta", "dünden beri",
    "yıllardır"), parsed deterministically into `{amount, unit}` by the answer-understanding duration parser
    (owned by the interpret work; not an LLM). It replaces three taps and the "Sadece sayıyı söyleyin" step.

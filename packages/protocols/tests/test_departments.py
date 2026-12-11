@@ -127,12 +127,12 @@ def test_new_common_questions_open_their_details(engine: SessionEngine) -> None:
     state = replay(
         engine, "genel", [("onset", "few_days"), ("pain_present", "yes"), ("chronic_illness", "yes")]
     )
-    assert {"onset_unit", "onset_amount", "pain_score", "pain_sites", "pain_qualities"} <= set(
-        state.active_items
-    )
+    assert {"pain_score", "pain_sites", "pain_qualities"} <= set(state.active_items)
+    # Onset amount and unit are never asked (derived from the onset answer's own words).
+    assert not {"onset_unit", "onset_amount"} & set(state.active_items)
     assert "chronic_illness_list" in state.active_items
     today = replay(engine, "genel", [("onset", "today"), ("pain_present", "no")])
-    assert "onset_unit" not in today.active_items and "pain_score" not in today.active_items
+    assert "pain_score" not in today.active_items
 
 
 def _summary_values(
