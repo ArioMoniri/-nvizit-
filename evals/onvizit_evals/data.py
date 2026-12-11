@@ -161,6 +161,33 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
     return cases
 
 
+@dataclass(frozen=True)
+class NormaliseCase:
+    """Turkish patient text as typed (no Turkish letters, spoken forms) and its standard written form;
+    ``expected == text`` means the text must stay unchanged."""
+
+    id: str
+    text: str
+    expected: str
+    tags: tuple[str, ...] = ()
+
+
+def load_normalise(path: Path = DATASETS / "normalise_tr.yaml") -> list[NormaliseCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        if not isinstance(r.get("text"), str) or not isinstance(r.get("expected"), str):
+            raise FixtureError(f"{r.get('id')}: text and expected must be strings")
+        cases.append(NormaliseCase(r["id"], r["text"], r["expected"], tuple(r.get("tags") or ())))
+    return cases
+
+
+def run_normalise(cases: list[NormaliseCase] | None = None) -> list[tuple[str, str, str, str]]:
+    """Deterministic (no model): (case id, text, expected, produced) for ``score_normalise``."""
+    from onvizit_protocols.normalise_tr import normalise_tr
+
+    return [(c.id, c.text, c.expected, normalise_tr(c.text)) for c in cases or load_normalise()]
+
+
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:
     """Deterministic train/validation split by hashed id."""
     train, val = set(), set()

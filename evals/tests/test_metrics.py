@@ -72,3 +72,22 @@ def test_ranker_informative_rate_keeps_top1_and_counts_the_wider_set():
     assert r["accuracy"] == 0.25 and r["informative_rate"] == 0.5
     # Without an informative set it equals top-1.
     assert score_ranker([(("a",), "a", 1.0), (("a",), "b", 1.0)])["informative_rate"] == 0.5
+
+
+def test_score_normalise_counts_words_cases_and_kept_text():
+    from onvizit_evals.metrics import score_normalise
+
+    r = score_normalise(
+        [
+            ("a", "basim agriyo", "başım ağrıyor", "başım ağrıyor"),
+            ("b", "ates var", "ateş var", "ates var"),
+            ("c", "bisey", "bir şey", "bisey"),
+            ("d", "ok", "ok", "ok"),
+            ("e", "su", "su", "şu"),
+        ]
+    )
+    assert r["n"] == 5 and r["words"] == 8
+    assert r["word_accuracy"] == 0.5  # a: 2, b: 1, c: 0 (word count differs), d: 1, e: 0
+    assert r["exact"] == 0.4 and r["kept"] == 0.5 and r["wrong"] == ["b", "c", "e"]
+    empty = {"n": 0, "words": 0, "word_accuracy": 0.0, "exact": 0.0, "kept": 1.0, "wrong": []}
+    assert score_normalise([]) == empty
