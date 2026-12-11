@@ -89,10 +89,16 @@ cases:
   - {id: nt-77, text: "agrı kesici içiyorum", expected: "ağrı kesici içiyorum", tags: [deascii]}
   - {id: nt-78, text: "merdivende bogrumda agri", expected: "merdivende göğsümde ağrı", tags: [deascii, dialect]}
   - {id: nt-79, text: "iki dakkada geciyi", expected: "iki dakikada geçiyor", tags: [colloquial, dialect]}
-  - {id: nt-80, text: "evet kirk senedur iciyrum", expected: "evet kırk senedur içiyorum", tags: [colloquial, dialect]}
+  - {id: nt-80, text: "evet kirk senedur iciyrum", expected: "evet kırk senedir içiyorum", tags: [colloquial, dialect]}
   - {id: nt-81, text: "adini bilmeyrum dedim", expected: "adını bilmiyorum dedim", tags: [colloquial, dialect]}
   - {id: nt-82, text: "kac kere diyecum", expected: "kaç kere diyeceğim", tags: [colloquial, dialect]}
   - {id: nt-83, text: "sol kolum da agirlasiyi", expected: "sol kolum da ağırlaşıyor", tags: [colloquial, dialect]}
+  # --- live simulation round 4 (sim review r4 m13): dialect quotes still shown raw in round 4
+  - {id: nt-84, text: "kirk senedur sigara", expected: "kırk senedir sigara", tags: [colloquial, dialect]}
+  - {id: nt-85, text: "doktora gosterem", expected: "doktora gösterem", tags: [deascii, dialect]}
+  - {id: nt-86, text: "dun buraya geldum", expected: "dün buraya geldim", tags: [colloquial, dialect]}
+  - {id: nt-87, text: "gece ateşi çıkıyo", expected: "gece ateşi çıkıyor", tags: [colloquial]}
+  - {id: nt-88, text: "cocuk hic bisey yemiyo", expected: "çocuk hiç bir şey yemiyor", tags: [deascii, colloquial]}
   # --- must stay unchanged
   - {id: nk-01, text: "I have a headache", expected: "I have a headache", tags: [keep, english]}
   - {id: nk-02, text: "my stomach hurts since yesterday", expected: "my stomach hurts since yesterday",
@@ -122,3 +128,7 @@ cases:
   # The Karadeniz "-iyi" → "-iyor" rule is for verb roots only: an accusative stays (sim review r3).
   - {id: nk-25, text: "kediyi", expected: "kediyi", tags: [keep, ambiguous]}
   - {id: nk-26, text: "kapiyi", expected: "kapiyi", tags: [keep, ambiguous]}
+  # Infinitive speech ("çok yorgun olmak": a learner's "I am very tired") is valid written Turkish and
+  # names no person or tense: it is never rewritten (sim review r4 m13).
+  - {id: nk-27, text: "çok yorgun olmak", expected: "çok yorgun olmak", tags: [keep, infinitive]}
+  - {id: nk-28, text: "her gün ilaç içmek", expected: "her gün ilaç içmek", tags: [keep, infinitive]}

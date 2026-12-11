@@ -90,13 +90,35 @@ describe("the guide (reducer)", () => {
     expect(texts(st).slice(-2)).toEqual(["Şikâyetin süresi doktorunuz için önemli.", w.question!.text_tr]);
   });
 
-  it("unrecognised on a choice question: 'Sizi tam anlayamadım. … hakkında soruyorum' and the question; free text keeps the clarify", async () => {
+  it("unrecognised on a choice question: 'Sizi tam anlayamadım. … hakkında soruyorum', the choices or typing, never the same question again; free text keeps the clarify", async () => {
+    // Sim review r4 (R4-M1): the question is still on screen; repeating it word for word is a loop.
     const s = await onsetUnit();
     const st = shown(run([{ type: "server", state: s, copy }, { type: "clarify", q: s.question!, copy }]));
-    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.unclear("Şikayetiniz ne kadar süredir var"), s.question!.text_tr]);
+    expect(texts(st).at(-1)).toBe(tr.booth2.guide.unclear("Şikayetiniz ne kadar süredir var"));
+    expect(texts(st).filter((x) => x === s.question!.text_tr)).toHaveLength(1);
+    expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "onset_unit" } });
     const f = await onsetUnit({ kind: "free_text", options: [] });
     const fst = shown(run([{ type: "server", state: f, copy }, { type: "clarify", q: f.question!, copy }]));
-    expect(texts(fst).slice(-2)).toEqual([tr.chat.phrases.clarify, f.question!.text_tr]);
+    expect(texts(fst).at(-1)).toBe(tr.chat.phrases.clarify);
+    expect(texts(fst).filter((x) => x === f.question!.text_tr)).toHaveLength(1);
+  });
+
+  it("sim r4 R4-M1: the server's clarify text (a new wording) is asked; the same wording again is not", async () => {
+    const s = await onsetUnit({ item_id: "current_medicines", kind: "yes_no", options: [], label_tr: "Düzenli kullanılan ilaç", text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?" });
+    const c = await onsetUnit({ item_id: "current_medicines", kind: "yes_no", options: [], label_tr: "Düzenli kullanılan ilaç", text_tr: "Her gün veya sık sık içtiğiniz bir ilaç var mı?" });
+    let st = shown(run([{ type: "server", state: s, copy }, { type: "wait" }, { type: "server", state: c, copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.unclear("Düzenli kullanılan ilaç"), c.question!.text_tr]);
+    st = shown(run([{ type: "wait" }, { type: "server", state: structuredClone(c), copy }], st));
+    expect(texts(st).at(-1)).toBe(tr.booth2.guide.unclear("Düzenli kullanılan ilaç"));
+    expect(texts(st).filter((x) => x === c.question!.text_tr)).toHaveLength(1);
+    expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "current_medicines" } });
+    expect(st.waiting).toBe(false);
+  });
+
+  it("the repeat guide still repeats on request ('tekrar eder misiniz')", async () => {
+    const s = await onsetUnit();
+    const st = shown(run([{ type: "server", state: s, copy }, { type: "clarify", q: s.question!, copy }, { type: "guide", q: s.question!, guide: "repeat", copy }]));
+    expect(texts(st).at(-1)).toBe(s.question!.text_tr);
   });
 
   it("repeat: the question again", async () => {
@@ -225,14 +247,45 @@ describe("the guide on the page", () => {
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
   });
 
-  it("sim-review r2 (R2-C1): an abstention (no candidates) asks again; nothing is sent", async () => {
-    const calls = mockApi(await stateFixture("question_1"), {
+  it("sim-review r2 (R2-C1) / r4 (R4-M1): an abstention posts not_understood (never an answer); the signed clarify is asked, then the choices or typing, never the same question twice", async () => {
+    const q1 = await stateFixture("question_1");
+    const clarified = structuredClone(q1);
+    (clarified.question as Record<string, unknown>).text_tr = "Kolunuza, çenenize ya da sırtınıza vuran bir ağrı var mı?";
+    const calls = mockApi(q1, {
       "/interpret": () => json({ candidates: [], intent: null, source: "rules", abstain: "episodic" }),
+      "/answers": () => json(clarified),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza, çenenize ya da sırtınıza yayılıyor/);
+    await userEvent.type(composer(), "dün oldu geçti{Enter}");
+    expect(await bubble(/vuran bir ağrı var mı/)).toBeInTheDocument();
+    const sent = posts(calls, "/answers") as { item_id: string; value: unknown; client_ts: string; text?: string }[];
+    expect(sent).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "not_understood", skipped: false })]);
+    expect(sent[0]!.text).toBeUndefined(); // the words are no answer: nothing is filled from them
+    // Again: not_understood again, and the same (clarify) wording is not asked a second time.
+    await userEvent.type(composer(), "dün oldu geçti{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/Sizi tam anlayamadım/, { selector: ".pw-bubble__text" })).toHaveLength(2));
+    expect(screen.getAllByText(/vuran bir ağrı var mı/, { selector: ".pw-bubble__text" })).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
+    // Each not_understood has its own client_ts: the real answer later is never taken for a retry of one.
+    const ts = (posts(calls, "/answers") as { client_ts: string }[]).map((b) => b.client_ts);
+    expect(new Set(ts).size).toBe(2);
+    await userEvent.click(screen.getByRole("button", { name: "Hayır" }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(3));
+    const last = (posts(calls, "/answers") as { value: unknown; client_ts: string }[]).at(-1)!;
+    expect(last.value).toBe("no");
+    expect(ts).not.toContain(last.client_ts);
+  });
+
+  it("R4-M1: offline (no interpret) an unread reply is asked again locally; nothing is sent", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ error: { code: "unavailable", message_tr: "Yok", retryable: true } }, 503),
     });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
-    await userEvent.type(composer(), "dün oldu geçti{Enter}");
-    expect(await bubble(/tam anlayamadım|anlayamadım/i)).toBeInTheDocument();
+    await userEvent.type(composer(), "şey işte{Enter}");
+    expect(await bubble(/tam anlayamadım/i)).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 

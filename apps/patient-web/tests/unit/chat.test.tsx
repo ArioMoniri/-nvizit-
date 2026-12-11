@@ -60,11 +60,12 @@ describe("chat reducer", () => {
     expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "cp_radiation_arm" } });
   });
 
-  it("the same state again while waiting means the answer was not taken: the guide says so, the question again", async () => {
+  it("the same state again while waiting means the answer was not taken: the guide says so and offers the choices, never the same question again", async () => {
     const q1 = SessionState.parse(await stateFixture("question_1"));
     const st = run([{ type: "server", state: q1, copy }, { type: "wait" }, { type: "server", state: q1, copy }]);
     // A choice question never gets "Biraz daha anlatır mısınız?"; that is for free-text questions only.
-    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.unclearPlain, q1.question!.text_tr]);
+    expect(texts(st).at(-1)).toBe(tr.booth2.guide.unclearPlain);
+    expect(texts(st).filter((x) => x === q1.question!.text_tr)).toHaveLength(1); // sim r4 R4-M1
     expect(texts(st)).not.toContain(tr.chat.phrases.clarify);
     expect(st.ask?.kind).toBe("question");
     expect(st.waiting).toBe(false);
@@ -445,7 +446,7 @@ describe("conversation page", () => {
     expect(await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
   });
 
-  it("no candidates on a choice question: the guide names it, the question and its chips again (never 'Biraz daha anlatır mısınız?')", async () => {
+  it("no candidates on a choice question: the guide names it and offers the chips (never 'Biraz daha anlatır mısınız?')", async () => {
     mockApi(await stateFixture("question_1"), { "/interpret": () => json({ candidates: [], needs_confirmation: true }) });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);

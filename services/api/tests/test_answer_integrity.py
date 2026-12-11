@@ -270,3 +270,58 @@ async def test_a_dialect_choice_reply_names_every_option_and_is_checked(
         candidates = r.json()["candidates"]
         assert {c["code"] for c in candidates} == codes
         assert {c["confidence"] for c in candidates} == {"needs_check"}
+
+
+# ------------------------------------------------------------------ R4-M1: abstentions and the clarify
+
+#: The signed clarify text of ``current_medicines`` (content/packs/common.yaml ``clarify_templates``).
+MEDICINES_CLARIFY = "Her gün veya sık sık içtiğiniz bir ilaç var mı?"
+
+
+async def test_r4_a_not_understood_keeps_the_item_and_asks_the_signed_clarify(
+    make_app, staff_headers, inference
+):
+    """Sim review r4 (R4-M1): after the reader abstains the booth posts ``not_understood``; the same item
+    stays on screen and is asked with its signed clarify text, never the same question word for word.
+    Nothing is recorded (P2): triage and the answers do not change, and a later answer is taken."""
+    async with client_for(make_app()) as client:
+        sid, state = await to_question(client, staff_headers, inference, "current_medicines")
+        asked = state["question"]["text_tr"]
+        assert asked != MEDICINES_CLARIFY
+        body = {"item_id": "current_medicines", "value": "not_understood", "mode": "typed"}
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json={**body, "client_ts": "nu1"})
+        assert r.status_code == 200, r.text
+        after = r.json()
+        assert after["question"]["item_id"] == "current_medicines"
+        assert after["question"]["text_tr"] == MEDICINES_CLARIFY
+        assert after["progress"]["answered"] == state["progress"]["answered"]
+        # Asked again: still the same item, still the clarify (the booth offers the choices or typing).
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json={**body, "client_ts": "nu2"})
+        assert r.json()["question"] == after["question"]
+        # The real answer, with its own client_ts, is taken and the interview goes on.
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers", json={**body, "value": "no", "client_ts": "nu3"}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["question"]["item_id"] != "current_medicines"
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("yok. agri kesici iciyom ara sira", "no"),
+        ("dedim ya agri kesici iciyorum neredeyse hergun parol majezik", "yes"),
+        ("her gün içiyorum", "yes"),
+    ],
+)
+async def test_r4_regular_use_replies_are_read_not_abstained(make_app, staff_headers, inference, text, value):
+    async with client_for(make_app()) as client:
+        sid, _ = await to_question(client, staff_headers, inference, "current_medicines")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers/current_medicines/interpret", json={"text": text}
+        )
+        assert r.status_code == 200, r.text
+        got = r.json()
+        assert [c.get("code") or c.get("value") for c in got["candidates"]] == [value]
+        assert got["candidates"][0]["confidence"] == "needs_check"
+        assert got.get("abstain") is None
