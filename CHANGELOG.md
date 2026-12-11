@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Docs
+- Simulation review round 4 (deployed 927ea88: #54, #55, #56; doc only, no code or content changed):
+  `docs/review/sim-review-r4-2026-12-11.md`. Seven synthetic personas and a review panel. Both hidden
+  emergencies went RED after one question. Round-3 status: C1, C3, C4, M1, M2, m3 fixed; C2, M3, M4, M7, M8
+  improved; M5 and M9 still present; M6 not verifiable (harness). One new critical finding (a relative's
+  diagnosis recorded as the patient's own, and the end-check rejection does not clear the source answer).
+  Each claim was checked at origin/main dfddb0e with file:line. The review notes what #58, PR #59 and the
+  in-progress medicine/condition lexicon change. Ends with a numbered fix list (R4-C1 to R4-m13), with
+  files and whether each needs clinical sign-off.
 - Clinical sign-off proposal after simulation round 3 (proposal only; no pack, decision table, phrase or
   code changed): `docs/review/clinical-signoff-r3-2026-12-11.md`, in the layout of the wording proposal
   (#40). 82 items, each with the pack file and item id, the current pack text (or "new item"), the
