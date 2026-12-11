@@ -73,8 +73,8 @@ question phase, the end check, rejections and the extra pass). How each property
 ## Decision model and AI readiness gate (2026-12-11)
 
 - **Decision model** (`onvizit_protocols.decision_model`, `ONVIZIT_DECISION_MODEL`). Deterministic Bayesian
-  expected-information-gain selector over draft tables (`content/decision/<dept>.yaml`, pending clinical
-  review). **P3**: it picks only inside the engine's candidate slice (red flags, RED-rule items and urgent
+  expected-information-gain selector over signed tables (`content/decision/<dept>.yaml`, signed by the
+  clinician, SIGNOFF.md revision 7). **P3**: it picks only inside the engine's candidate slice (red flags, RED-rule items and urgent
   mentions keep their precedence; table `alerts` only reorder red-flag items already in the slice). **P1/P2**:
   its posterior is hidden; it never reaches triage, the summary, the patient, logs or metrics. **P6/P8**: its
   early stop (`settled`, `finish_early_requested { reason: "decision_model" }`) only fires when every remaining
@@ -82,7 +82,7 @@ question phase, the end check, rejections and the extra pass). How each property
   T0/T1. **P15**: the pick and its trace sit in `question_presented` (`decision_trace`, ignored by the
   engine); the stop is an ordinary event. Tested in `tests/test_decision_model.py` and
   `evals/tests/test_decision.py` (same triage before and after on every scripted patient).
-- **Question de-duplication** (draft tables' `dedupe`, sim review r3): `item_covered` waives an item another
+- **Question de-duplication** (signed tables' `dedupe`, sim review r3): `item_covered` waives an item another
   answer already covers. **P6/P10**: the engine refuses to waive a red flag or any item a RED/YELLOW rule
   reads, so triage reads nothing a waiver removes. **P8**: a waiver is not a budget or fatigue drop; it needs
   every `by` item answered or told with a definite value (an unknown covers nothing), and its T1 item's

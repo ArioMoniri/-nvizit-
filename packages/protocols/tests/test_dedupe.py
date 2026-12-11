@@ -1,6 +1,6 @@
 """Repeated questions (live simulation round 3, 2026-12-11: M4, M5, M6, m1, m2).
 
-The draft decision tables' ``dedupe`` rules (awaiting clinical review) decide which items another
+The signed decision tables' ``dedupe`` rules (SIGNOFF.md revision 7) decide which items another
 answer already covers (``item_covered``) and which answers state another item (implied pending
 facts). The API writes both into the log, so replay never reads a table (P15); :func:`_booth` below
 does what the API does after every step. Red flags and triage inputs are never covered or implied

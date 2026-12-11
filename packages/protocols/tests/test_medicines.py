@@ -1,4 +1,4 @@
-"""Medicine and condition capture: the draft lexicons and the deterministic list reader."""
+"""Medicine and condition capture: the signed lexicons and the deterministic list reader."""
 
 from __future__ import annotations
 
@@ -35,9 +35,21 @@ def one(text: str):
 # --------------------------------------------------------------------------- lexicon schema
 
 
-def test_lexicons_load_and_are_drafts() -> None:
+def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
+    """Revision 7 (content/packs/SIGNOFF.md): the pharmacist signed both lexicons, recorded by Vivax
+    Teknoloji on the clinical owner's instruction; no person's name is recorded on their behalf."""
     lex = load_lexicons()
-    assert lex.medicines.status == "draft" and lex.conditions.status == "draft"
+    assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
+    assert lex.medicines.version == lex.conditions.version == "1.0.0"
+    assert lex.version == "medicines_tr@1.0.0+conditions_tr@1.0.0"
+    for signoff in (lex.medicines.signoff, lex.conditions.signoff):
+        assert signoff == {
+            "role": "pharmacist",
+            "recorded_by": "Vivax Teknoloji",
+            "on_instruction_of": "clinical owner",
+            "at": "2026-12-11",
+            "revision": 7,
+        }
     assert 150 <= lex.medicines.size <= 250
     assert lex.conditions.size >= 40
     assert lex.version.startswith("medicines_tr@") and "+conditions_tr@" in lex.version
@@ -70,6 +82,7 @@ def test_lexicon_covers_every_required_class() -> None:
 def test_lexicon_readme_states_source_and_review() -> None:
     readme = (default_lexicon_dir() / "README.md").read_text("utf-8")
     assert "general knowledge" in readme and "pharmacist" in readme
+    assert "Status: signed" in readme and "revision 7" in readme and "awaiting pharmacist" not in readme
 
 
 def _write(tmp: Path, med: dict, cond: dict | None = None) -> Path:
@@ -96,6 +109,32 @@ def _med(**over):
 def test_loader_accepts_a_minimal_lexicon(tmp_path: Path) -> None:
     lex = load_lexicons(_write(tmp_path, _med()))
     assert [e.ingredient for e in parse_medicines("Glifor", lex)] == ["metformin"]
+    assert lex.medicines.signoff is None
+
+
+def test_signing_changes_no_match(tmp_path: Path) -> None:
+    """The sign-off is metadata: a draft and a signed copy of the same lexicon read every text the same."""
+    signed = load_lexicons()
+    for name in ("medicines_tr.yaml", "conditions_tr.yaml"):
+        data = yaml.safe_load((default_lexicon_dir() / name).read_text("utf-8"))
+        data.update(status="draft", version="0.0.0-draft")
+        data.pop("signoff")
+        (tmp_path / name).write_text(yaml.safe_dump(data, allow_unicode=True), "utf-8")
+    draft = load_lexicons(tmp_path)
+    assert draft.medicines.status == "draft" and draft.medicines.names == signed.medicines.names
+    texts = [
+        "her gün aspirin bi de ağrı kesici içiyorum, metformin 1000 günde 2",
+        "Glifor'u sabah akşam, Coumadin 5 mg, tansiyon hapı",
+        "metformil ve kumadin",
+    ]
+    for text in texts:
+        assert [e.as_dict() for e in parse_medicines(text, draft)] == [
+            e.as_dict() for e in parse_medicines(text, signed)
+        ]
+    text = "şekerim var, bir de guatr ve tansiyon"
+    assert [e.as_dict() for e in parse_conditions(text, draft)] == [
+        e.as_dict() for e in parse_conditions(text, signed)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -103,7 +142,12 @@ def test_loader_accepts_a_minimal_lexicon(tmp_path: Path) -> None:
     [
         {"schema": "x"},
         {"version": ""},
-        {"status": "signed"},
+        {"status": "signed"},  # signed without a signoff record
+        {"status": "reviewed"},
+        {"signoff": {"role": "pharmacist", "recorded_by": "x", "at": "2026-12-11"}},  # a draft with a signoff
+        {"status": "signed", "signoff": {"role": "pharmacist", "at": "2026-12-11"}},
+        {"status": "signed", "signoff": {"role": "", "recorded_by": "x", "at": "2026-12-11"}},
+        {"status": "signed", "signoff": "pharmacist"},
         {"language": "en"},
         {"ingredients": [{"name": "metformin", "class": "nope"}]},
         {"ingredients": []},

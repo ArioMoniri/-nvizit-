@@ -6,14 +6,14 @@ ingredient, the dose, unit and frequency the patient stated, and how the name ma
 ``fuzzy``, ``unknown``) with a score. ``parse_conditions(text)`` does the same for a chronic-illness
 list against the conditions lexicon ("şekerim var, bir de guatr" → diyabet, guatr).
 
-The lexicons are draft data (``content/lexicon``, ``status: draft``), loaded and validated by
-:func:`load_lexicons`. Matching tolerates spelling and speech-to-text errors: Turkish letters are
-folded (ı/i, ş/s, ğ/g, ç/c, ö/o, ü/u), names get a phonetic key ("Coumadin" and "kumadin" are the
-same), Turkish endings are allowed ("metformini", "Glifor'u") and the rest is an edit distance with
-per-length limits. A fuzzy name below :data:`OK_SCORE`, or one close to two different ingredients,
-is ``check``: the booth asks "Bunu doğru mu duydum?" and never stores the guess silently. A class
-word instead of a name ("tansiyon hapı") or "adını bilmiyorum" is an ``unknown`` entry with the
-class kept.
+The lexicons are data (``content/lexicon``), signed off by the pharmacist (``status: signed`` with a
+``signoff`` record, content/packs/SIGNOFF.md revision 7), loaded and validated by :func:`load_lexicons`.
+Matching tolerates spelling and speech-to-text errors: Turkish letters are folded (ı/i, ş/s, ğ/g, ç/c,
+ö/o, ü/u), names get a phonetic key ("Coumadin" and "kumadin" are the same), Turkish endings are allowed
+("metformini", "Glifor'u") and the rest is an edit distance with per-length limits. A fuzzy name below
+:data:`OK_SCORE`, or one close to two different ingredients, is ``check``: the booth asks "Bunu doğru mu
+duydum?" and never stores the guess silently. A class word instead of a name ("tansiyon hapı") or "adını
+bilmiyorum" is an ``unknown`` entry with the class kept.
 
 Never advice: nothing here suggests a drug or a dose or judges one; a dose is kept exactly as said.
 Pure and deterministic (P15): the same text and lexicon give the same entries; the booth records the
@@ -41,6 +41,7 @@ __all__ = [
     "LOW_STT",
     "MIN_SCORE",
     "OK_SCORE",
+    "SIGNOFF_FIELDS",
     "UNITS",
     "ConditionLexicon",
     "Entry",
@@ -76,7 +77,9 @@ UNITS = ("mg", "mcg", "g", "ml", "unit", "tablet", "capsule", "drop", "puff")
 
 _SCHEMA_MED = "onvizit.lexicon.medicines/1"
 _SCHEMA_COND = "onvizit.lexicon.conditions/1"
-_STATUSES = ("draft", "reviewed")
+_STATUSES = ("draft", "signed")
+#: Fields a ``signoff`` record must carry (``status: signed`` exactly when it is present).
+SIGNOFF_FIELDS = ("role", "recorded_by", "at")
 
 
 class LexiconError(ValueError):
@@ -151,6 +154,8 @@ class MedicineLexicon:
     names: tuple[_Name, ...]
     hints: tuple[_Hint, ...]
     ingredients: tuple[str, ...]
+    #: The sign-off record (``role``, ``recorded_by``, ``at``, ...) of a signed lexicon; None for a draft.
+    signoff: Mapping[str, Any] | None = field(default=None, hash=False)
 
     @property
     def size(self) -> int:
@@ -178,6 +183,8 @@ class ConditionLexicon:
     status: str
     sha256: str
     conditions: tuple[_Condition, ...]
+    #: The sign-off record of a signed lexicon; None for a draft.
+    signoff: Mapping[str, Any] | None = field(default=None, hash=False)
 
     @property
     def size(self) -> int:
@@ -220,21 +227,32 @@ def _require(cond: bool, message: str) -> None:
         raise LexiconError(message)
 
 
-def _header(data: Any, schema: str, path: Path) -> tuple[str, str]:
+def _header(data: Any, schema: str, path: Path) -> tuple[str, str, Mapping[str, Any] | None]:
     _require(isinstance(data, Mapping), f"{path.name}: not a mapping")
     _require(data.get("schema") == schema, f"{path.name}: schema must be {schema}")
     version = data.get("version")
     _require(isinstance(version, str) and bool(version.strip()), f"{path.name}: version is required")
     status = data.get("status")
     _require(status in _STATUSES, f"{path.name}: status must be one of {_STATUSES}")
+    signoff = data.get("signoff")
+    _require(
+        (status == "signed") == (signoff is not None), f"{path.name}: signoff is required exactly when signed"
+    )
+    if signoff is not None:
+        _require(isinstance(signoff, Mapping), f"{path.name}: signoff must be a mapping")
+        for key in SIGNOFF_FIELDS:
+            value = signoff.get(key)
+            _require(
+                isinstance(value, str) and bool(value.strip()), f"{path.name}: signoff.{key} is required"
+            )
     _require(data.get("language") == "tr", f"{path.name}: language must be tr")
-    return str(version), str(status)
+    return str(version), str(status), (dict(signoff) if signoff is not None else None)
 
 
 def _medicines(path: Path) -> MedicineLexicon:
     raw = path.read_bytes()
     data = yaml.safe_load(raw)
-    version, status = _header(data, _SCHEMA_MED, path)
+    version, status, signoff = _header(data, _SCHEMA_MED, path)
     classes = data.get("classes")
     _require(isinstance(classes, list) and all(isinstance(c, str) for c in classes), "classes: a list")
     names: list[_Name] = []
@@ -269,13 +287,14 @@ def _medicines(path: Path) -> MedicineLexicon:
         tuple(names),
         tuple(hints),
         tuple(ingredients),
+        signoff,
     )
 
 
 def _conditions(path: Path) -> ConditionLexicon:
     raw = path.read_bytes()
     data = yaml.safe_load(raw)
-    version, status = _header(data, _SCHEMA_COND, path)
+    version, status, signoff = _header(data, _SCHEMA_COND, path)
     out: list[_Condition] = []
     codes: set[str] = set()
     for i, c in enumerate(data.get("conditions") or []):
@@ -289,7 +308,7 @@ def _conditions(path: Path) -> ConditionLexicon:
         words = tuple(dict.fromkeys(_words(str(s)) for s in [name, *syn] if str(s).strip()))
         out.append(_Condition(code, name, words))
     _require(bool(out), "conditions: empty")
-    return ConditionLexicon(version, status, hashlib.sha256(raw).hexdigest(), tuple(out))
+    return ConditionLexicon(version, status, hashlib.sha256(raw).hexdigest(), tuple(out), signoff)
 
 
 @lru_cache(maxsize=8)

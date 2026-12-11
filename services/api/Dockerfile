@@ -26,7 +26,7 @@ COPY --from=build /opt/venv /opt/venv
 COPY --chown=root:root content/packs /app/content/packs
 COPY --chown=root:root content/phrases /app/content/phrases
 COPY --chown=root:root content/decision /app/content/decision
-# Draft medicine and condition lexicons (medicine capture); without them list answers carry no entries.
+# Signed medicine and condition lexicons (medicine capture); without them list answers carry no entries.
 COPY --chown=root:root content/lexicon /app/content/lexicon
 # Signed narrative limits (4 turns / 180 s); without them the story is a single turn.
 COPY --chown=root:root content/interview /app/content/interview

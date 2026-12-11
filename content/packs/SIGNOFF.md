@@ -97,3 +97,48 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 4 | Full outpatient department list (20 new department packs, `common_genel`, `common_cocuk`), new common questions (onset amount, pain, past history, fall risk, blood group, height/weight, obstetric history); new numbers carry the unsigned marker (see docs/review/pack-wording-2026-12.md) | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
 | 5 | Sign-off of revisions 3–4 and of the English, Arabic and Russian translations (packs and UI phrases); every number that carried the unsigned marker now carries a sign-off record; no wording, rule or number changed | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
 | 6 | One onset question (see docs/review/question-quality-2026-12.md, merge 1): `onset` reads "Şikâyetiniz ne zamandır var?" with the help text "Örneğin: dünden beri, 3 gündür, 2 haftadır." and keeps its four option chips; `onset_unit` and `onset_amount` are no longer asked (`derived_from: onset`) and are filled only from the amount and unit the patient states in the onset answer; module `onset_detail`, trigger `t_onset_detail` and their two precedence rows removed; English, Arabic and Russian translations of the new text and help; no triage rule or number changed; `pediatri` unchanged | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
+
+## Lexicons, decision tables and UI phrases — revision 7
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-11 on the instruction of the clinical owner
+(`ArioMoniri`), who confirmed that the pharmacist, the clinician and Vivax Teknoloji signed off what this
+section lists. No person's name is recorded on their behalf. This section is separate from the pack
+hashes above: nothing here changes a pack, a rule or a number.
+
+**Lexicons (signed by the pharmacist).** `content/lexicon/medicines_tr.yaml` and
+`content/lexicon/conditions_tr.yaml`, version `1.0.0`, `status: signed`, each with
+`signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}`.
+Matching is unchanged. Test: `packages/protocols/tests/test_medicines.py`.
+
+**Decision tables (signed by the clinician).** Every `content/decision/*.yaml` (26 tables, version
+`0.1.1`; `dahiliye` `0.1.2`), `status: signed`, each with
+`signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}`,
+including their `dedupe` rules. No prior, likelihood, cue, alert or rule changed, and no behaviour
+changed. Test: `packages/protocols/tests/test_decision_model.py`.
+
+**Patient-web catalogue strings (signed with their translations).** The strings below in
+`apps/patient-web/src/i18n/{tr,en,ar,ru}.ts`, added by #59 (collected-information panel) and #61
+(medicine and condition confirm). `staff.handoffLists` is staff-only and Turkish only. Test:
+`apps/patient-web/tests/unit/signoff.test.ts`.
+
+- `collected.title`, `collected.progress`, `collected.status.done`, `collected.status.to_check`,
+  `collected.status.asking`, `collected.status.upcoming`, `collected.status.skipped`, `collected.fix`,
+  `collected.fixLabel`, `collected.readOnly`, `collected.open`, `collected.close`, `collected.empty`,
+  `collected.announce`
+- `meds.checkIntro`, `meds.voicePrompt`, `meds.heard`, `meds.yes`, `meds.fix`, `meds.typeName`,
+  `meds.typeCondition`, `meds.dontKnow`, `meds.save`, `meds.done`, `meds.suggestions`,
+  `meds.medicineName`, `meds.conditionName`, `meds.nameUnknown`, `meds.confirmed`, `meds.list`,
+  `meds.numberCheck`, `meds.numberType`, `meds.units.mg`, `meds.units.mcg`, `meds.units.g`,
+  `meds.units.ml`, `meds.units.unit`, `meds.units.tablet`, `meds.units.capsule`, `meds.units.drop`,
+  `meds.units.puff`, `meds.perDay`, `meds.perWeek`, `meds.perMonth`, `meds.daily`, `meds.weekly`,
+  `meds.monthly`, `meds.when.morning`, `meds.when.noon`, `meds.when.evening`, `meds.when.bedtime`,
+  `meds.food.fasting`, `meds.food.with_food`, `meds.food.before_meal`, `meds.food.after_meal`,
+  `meds.asNeeded`, `meds.everyOtherDay`
+- `staff.handoffLists`
+
+Changing one of these strings, in any language, needs a new sign-off recorded here.
+
+Also covered by revision 7, on the clinical owner's confirmation (2026-12-11): the full English, Arabic and
+Russian patient-web catalogues (`apps/patient-web/src/i18n/{en,ar,ru}.ts`, formerly marked "AI draft
+translation") and the Turkish staff-only RED handoff strings (`staff.*` in `tr.ts`, formerly "pending
+clinical review, R2-C2").

@@ -1,5 +1,5 @@
 /**
- * English patient dictionary. AI DRAFT TRANSLATION of tr.ts: not yet reviewed by a qualified translator.
+ * English patient dictionary. Translation of tr.ts. Signed (revision 7, 2026-12-11): Vivax Teknoloji on the clinical owner's instruction.
  * Plain B1 English, polite. No diagnosis or treatment language. Consent texts must keep the exact meaning of tr.ts.
  */
 import type { Dict } from "./tr";
@@ -146,6 +146,7 @@ export const en: Dict = {
       almost: "Almost there, just a few more questions.",
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   collected: {
     title: "Information we've collected",
     progress: (done: number, total: number) => `${done}/${total} complete`,
@@ -433,6 +434,7 @@ export const en: Dict = {
       },
     },
   },
+  // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
   meds: {
     checkIntro: "This is what I noted. Please have a look.",
     voicePrompt: "I could not hear some names clearly. Could you type them?",

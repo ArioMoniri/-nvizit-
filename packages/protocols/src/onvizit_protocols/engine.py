@@ -652,7 +652,7 @@ class SessionEngine:
         )
 
     def _cover(self, acc: _Acc, pack: CompiledPack, e: ev.ItemCovered) -> None:
-        """A draft decision-table ``covers`` rule: the item is not asked because the ``by`` items
+        """A signed decision-table ``covers`` rule: the item is not asked because the ``by`` items
         already hold the patient's answer in other words (sim review r3: M4, M5, m2). Never a red
         flag, a derived item or an item a RED/YELLOW rule reads (P6, P10: triage reads nothing a
         waiver removes); never an item that is answered, skipped, told or being asked."""
@@ -675,7 +675,7 @@ class SessionEngine:
             acc.waived[e.item_id] = list(e.by)
 
     def _rule_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
-        """Facts an answered or told item states through a draft decision-table implication (the API reads
+        """Facts an answered or told item states through a signed decision-table implication (the API reads
         the table and writes them, so replay never reads a table: P15): pending, origin "implied",
         checked at the end like #51's implied facts (P2). A told multi-choice value is joined with the
         pending fact of the same item ("Göğüs" added to the sites the story named)."""

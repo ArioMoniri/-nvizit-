@@ -54,7 +54,7 @@ services:
       ONVIZIT_DATABASE_URL: postgresql+asyncpg://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
       ONVIZIT_PACKS_DIR: /app/content/packs
       ONVIZIT_PHRASES_DIR: /app/content/phrases
-      # Decision model: deterministic question order from the draft tables in /app/content/decision.
+      # Decision model: deterministic question order from the signed tables in /app/content/decision.
       ONVIZIT_DECISION_MODEL: ${ONVIZIT_DECISION_MODEL:-on}
       # GPU readiness gate: the booth waits at the narrative at most this long while the GPU warms.
       ONVIZIT_AI_MAX_WAIT_S: ${ONVIZIT_AI_MAX_WAIT_S:-900}

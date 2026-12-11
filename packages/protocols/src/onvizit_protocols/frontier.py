@@ -55,7 +55,7 @@ class FrontierInput:
     #: modules their triggers open, so those questions are asked before the end check (sim review r2
     #: m8); they never cover an item and never reach triage (P2).
     provisional: Mapping[str, Any] = field(default_factory=dict)
-    #: Items another answer already covers (``item_covered``, a draft decision-table rule): never
+    #: Items another answer already covers (``item_covered``, a signed decision-table rule): never
     #: active, so neither asked nor "not asked". Red flags and triage inputs are never waived.
     waived: frozenset[str] = frozenset()
 
