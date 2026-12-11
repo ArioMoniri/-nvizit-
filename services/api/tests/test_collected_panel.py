@@ -1,0 +1,237 @@
+"""The patient's live "collected information" panel (``SessionState.collected``) against the real engine:
+statuses through a story, a question and the end check, RED (no panel), the session language, and
+a patient ``/summary`` that stays byte-identical whatever the panel shows."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.conftest import client_for, make_settings
+from tests.flows import give_consent, start
+from tests.stubs import network
+from tests.test_real_engine import confirm_all, drive, safe_value
+
+protocols = pytest.importorskip("onvizit_protocols")
+pytestmark = pytest.mark.integration
+PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
+# ``/summary`` of the flow in ``test_patient_summary_is_byte_identical_with_the_panel`` as origin/main
+# served it before the panel existed (5015604): the response bytes and the document hash. Regenerate
+# only for a deliberate change to the signed summary or to content/packs/kardiyoloji, never for the panel.
+GOLDEN_SUMMARY_SHA256 = "60fd67c408e14c9311b515555ec724bb9b1265cb8061ec0ec04029a77c8838e7"
+GOLDEN_DOCUMENT_HASH = "5cb2b22840e287296f72358fb560604f39d6ff07a1fd7ee5fc2c5488fa760e0b"
+STATUSES = {"done", "to_check", "asking", "upcoming", "skipped"}
+STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
+
+
+@pytest.fixture
+async def real_app(db_url, tmp_path, issuer, inference):
+    from onvizit_api.app import create_app
+
+    registry = protocols.PackRegistry.load(PACKS)
+    net = network(issuer, inference)
+    app = create_app(
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False),
+        engine=protocols.SessionEngine(registry),
+        registry=registry,
+        http_client=net,
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    yield app
+    await app.state.services.db_engine.dispose()
+    await net.aclose()
+
+
+def items_of(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {i["item_id"]: i for s in state["collected"]["sections"] for i in s["items"]}
+
+
+def keys_of(obj: Any) -> set[str]:
+    if isinstance(obj, dict):
+        return set(obj) | {k for v in obj.values() for k in keys_of(v)}
+    if isinstance(obj, list):
+        return {k for v in obj for k in keys_of(v)}
+    return set()
+
+
+async def to_story(client, staff_headers, inference, language: str = "tr") -> tuple[str, dict[str, Any]]:
+    inference.extract_facts = [
+        {"item_id": "palpitations", "value": "yes", "spans": [{"start": 0, "end": 5}]},
+    ]
+    inference.rank_status = 500
+    sid = await start(client, staff_headers, language=language)
+    await give_consent(client, sid)
+    await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/narrative",
+        json={"text": "Kalbim çarpıyor", "source": "typed", "done": True},
+    )
+    assert r.status_code == 200, r.text
+    return sid, r.json()
+
+
+async def test_statuses_through_story_question_and_end_check(real_app, staff_headers, inference):
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        state = await give_consent(client, sid)
+        assert state["collected"] is None  # no department yet: nothing to collect
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        inference.extract_facts = [
+            {"item_id": "palpitations", "value": "yes", "spans": [{"start": 0, "end": 5}]},
+        ]
+        inference.rank_status = 500
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Kalbim çarpıyor", "source": "typed", "done": True},
+            )
+        ).json()
+        assert state["screen"] == "question"
+        items = items_of(state)
+        assert {i["status"] for i in items.values()} <= STATUSES
+        # Told in the story: to check, with the value as the end check will show it.
+        assert items["palpitations"]["status"] == "to_check"
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        assert items["palpitations"]["value_tr"] == pending["palpitations"]["value_tr"]
+        assert items["chief_complaint"]["status"] == "to_check"
+        assert items["chief_complaint"]["value_tr"] == "Kalbim çarpıyor"
+        q = state["question"]
+        assert items[q["item_id"]]["status"] == "asking"
+        assert any(i["status"] == "upcoming" for i in items.values())
+        assert state["collected"]["progress"]["done"] == 0
+        # Patient-safe: no triage, red-flag logic, scores or staff-only data.
+        assert not keys_of(state["collected"]) & set(STAFF_ONLY)
+
+        # A question answered: done, with the summary's own rendering.
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": "c1"},
+        )
+        state = r.json()
+        items = items_of(state)
+        assert items[q["item_id"]]["status"] == "done"
+        assert state["collected"]["progress"]["done"] == 1
+        total = sum(s["progress"]["total"] for s in state["collected"]["sections"])
+        assert state["collected"]["progress"]["total"] == total
+
+        # The end check: every pending fact is to check, nothing is asked any more.
+        state = await drive(client, sid, state, confirm=False)
+        assert state["screen"] == "confirm"
+        items = items_of(state)
+        to_check = {k for k, v in items.items() if v["status"] == "to_check"}
+        assert to_check == {f["item_id"] for f in state["pending_confirmations"]}
+        assert not {v["status"] for v in items.values()} & {"asking", "upcoming"}
+
+        # Confirmed: done; the panel agrees with the summary the patient reads and signs.
+        state = await confirm_all(client, sid, state)
+        assert state["screen"] == "summary"
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        answered = {
+            i["item_id"]: (i["label_tr"], i["value_tr"])
+            for s in summary["sections"]
+            for i in s["items"]
+            if i["status"] in {"answered", "unknown"}
+        }
+        done = {
+            k: (v["label_tr"], v["value_tr"]) for k, v in items_of(state).items() if v["status"] == "done"
+        }
+        assert done == answered
+        titles = {s["section_id"]: s["title_tr"] for s in summary["sections"]}
+        for s in state["collected"]["sections"]:
+            assert titles.get(s["section_id"], s["title_tr"]) == s["title_tr"]
+
+
+async def test_red_session_has_no_panel(real_app, staff_headers, inference):
+    async with client_for(real_app) as client:
+        sid = await start(client, staff_headers)
+        await give_consent(client, sid)
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+        inference.rank_status = 500
+        state = (
+            await client.post(
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Ağrım var.", "source": "typed", "done": True},
+            )
+        ).json()
+        assert state["collected"] is not None
+        n = 0
+        while state["screen"] == "question" and n < 40:
+            n += 1
+            q = state["question"]
+            value = "yes" if q["kind"] == "yes_no" and q["tier"] == "T0" else safe_value(q)
+            state = (
+                await client.post(
+                    f"/api/v1/sessions/{sid}/answers",
+                    json={"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"r{n}"},
+                )
+            ).json()
+        assert state["screen"] == "red"
+        assert state["collected"] is None
+        assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["collected"] is None
+
+
+@pytest.mark.parametrize("language", ["en", "ar", "ru"])
+async def test_panel_is_in_the_session_language(db_url, tmp_path, issuer, inference, staff_headers, language):
+    from tests.test_languages import _app, to_questions_in
+
+    app, net = await _app(
+        db_url, tmp_path, issuer, inference, booth_languages="tr,en,ar,ru", allow_unreviewed_translations=True
+    )
+    inference.rank_status = 500
+    try:
+        async with client_for(app) as client:
+            sid, state = await to_questions_in(client, staff_headers, language)
+            assert state["collected"]["language"] == language
+            q = state["question"]
+            state = (
+                await client.post(
+                    f"/api/v1/sessions/{sid}/answers",
+                    json={"item_id": q["item_id"], "value": "no", "mode": "typed", "client_ts": "e1"},
+                )
+            ).json()
+            done = [i for i in items_of(state).values() if i["status"] == "done"]
+            no = {"en": "No", "ar": "لا", "ru": "Нет"}[language]
+            assert done and done[0]["value_tr"] == no
+            loc = app.state.services.engine.registry.localized("kardiyoloji", language)
+            for s in state["collected"]["sections"]:
+                assert s["title_tr"] == loc.sections[s["section_id"]]
+                for i in s["items"]:
+                    assert i["label_tr"] == loc.labels[i["item_id"]]
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+
+
+async def test_patient_summary_is_byte_identical_with_the_panel(real_app, staff_headers, inference):
+    """The panel is computed beside the summary, never inside it: ``/summary`` and its document hash
+    are the same bytes before and after the panel is rendered, and equal the engine's summary."""
+    async with client_for(real_app) as client:
+        sid, state = await to_story(client, staff_headers, inference)
+        state = await drive(client, sid, state)
+        assert state["screen"] == "summary" and state["collected"] is not None
+        first = await client.get(f"/api/v1/sessions/{sid}/summary")
+        for _ in range(2):
+            assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["collected"] is not None
+        second = await client.get(f"/api/v1/sessions/{sid}/summary")
+        assert first.content == second.content
+        assert first.json()["document_hash"] == GOLDEN_DOCUMENT_HASH
+        assert hashlib.sha256(first.content).hexdigest() == GOLDEN_SUMMARY_SHA256
+        body = first.json()
+        assert "collected" not in body
+        assert not any("progress" in s for s in body["sections"])
+        # The panel's own fields never reach the signed document.
+        for s in body["sections"]:
+            for i in s["items"]:
+                assert set(i) <= {
+                    "item_id",
+                    "label_tr",
+                    "value_tr",
+                    "status",
+                    "evidence",
+                    "source",
+                    "confirmed",
+                }

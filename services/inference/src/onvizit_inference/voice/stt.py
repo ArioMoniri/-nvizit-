@@ -8,8 +8,10 @@ and the ``xi-api-key`` header. Audio goes up as ``input_audio_chunk`` messages
 
 Client protocol (api.md): binary frames are audio; text ``{"type": "commit"}`` forces a commit,
 ``{"type": "end"}`` commits and closes after the last final. Events sent to the client:
-``{"type": "partial"|"final", "text", "words": [{"w", "start_ms", "end_ms"}], "stt_run_id"}`` and
-``{"type": "error", "code"}``. Transcripts are never logged; MEDLOG gets hashes only.
+``{"type": "partial"|"final", "text", "words": [{"w", "start_ms", "end_ms", "p"?}], "stt_run_id"}`` and
+``{"type": "error", "code"}``. ``p`` is the word's probability (``exp(logprob)`` of the provider's
+word, 0..1), present only when the provider sends a ``logprob``: the booth checks a medicine name or
+a number heard with low confidence. Transcripts are never logged; MEDLOG gets hashes only.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import math
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -60,14 +63,23 @@ def words_from(event: dict[str, Any]) -> list[dict[str, Any]]:
         if w.get("type", "word") != "word":
             continue
         start, end = w.get("start"), w.get("end")
-        out.append(
-            {
-                "w": str(w.get("text", "")),
-                "start_ms": int(round(float(start) * 1000)) if start is not None else None,
-                "end_ms": int(round(float(end) * 1000)) if end is not None else None,
-            }
-        )
+        word: dict[str, Any] = {
+            "w": str(w.get("text", "")),
+            "start_ms": int(round(float(start) * 1000)) if start is not None else None,
+            "end_ms": int(round(float(end) * 1000)) if end is not None else None,
+        }
+        p = probability(w.get("logprob"))
+        if p is not None:
+            word["p"] = p
+        out.append(word)
     return out
+
+
+def probability(logprob: Any) -> float | None:
+    """A word's ``logprob`` (-inf..0) as a probability rounded to 3 places, or None."""
+    if isinstance(logprob, bool) or not isinstance(logprob, int | float) or math.isnan(logprob):
+        return None
+    return round(min(1.0, max(0.0, math.exp(min(0.0, float(logprob))))), 3)
 
 
 @dataclass

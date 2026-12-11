@@ -1,0 +1,318 @@
+# Draft medicine lexicon for the booth's medicine capture (NOT a signed pack).
+# Assembled from general knowledge of Turkish primary and secondary care; awaits pharmacist review.
+# Used only to recognise and spell what the patient said and to offer spellings to choose from. It
+# never suggests a drug or a dose to the patient and never judges a dose. See README.md.
+schema: onvizit.lexicon.medicines/1
+lexicon: medicines_tr
+version: "0.1.0-draft"
+status: draft
+language: tr
+classes:
+  - antihypertensive
+  - antidiabetic
+  - insulin
+  - anticoagulant
+  - antiplatelet
+  - statin
+  - lipid
+  - ppi
+  - analgesic
+  - nsaid
+  - thyroid
+  - inhaler
+  - antidepressant
+  - psychiatric
+  - antiepileptic
+  - antibiotic
+  - antiviral
+  - antifungal
+  - contraceptive
+  - hormone
+  - cardiac
+  - diuretic
+  - antihistamine
+  - gastro
+  - urology
+  - bone
+  - supplement
+  - steroid
+  - immunology
+  - neurology
+# Words the patient may say instead of a name ("tansiyon hapı", "ağrı kesici"): an entry without a
+# name, its class kept. ``cue: true``: only with a medicine word right after ("şeker ilacı", never
+# "şeker hastasıyım").
+class_hints:
+  - {phrase: "tansiyon", class: antihypertensive, cue: true}
+  - {phrase: "tansiyon düşürücü", class: antihypertensive}
+  - {phrase: "şeker", class: antidiabetic, cue: true}
+  - {phrase: "diyabet", class: antidiabetic, cue: true}
+  - {phrase: "insülin", class: insulin}
+  - {phrase: "kan sulandırıcı", class: anticoagulant}
+  - {phrase: "kan inceltici", class: anticoagulant}
+  - {phrase: "kolesterol", class: statin, cue: true}
+  - {phrase: "mide", class: ppi, cue: true}
+  - {phrase: "mide koruyucu", class: ppi}
+  - {phrase: "ağrı kesici", class: analgesic}
+  - {phrase: "ağrı", class: analgesic, cue: true}
+  - {phrase: "romatizma", class: nsaid, cue: true}
+  - {phrase: "tiroit", class: thyroid, cue: true}
+  - {phrase: "tiroid", class: thyroid, cue: true}
+  - {phrase: "guatr", class: thyroid, cue: true}
+  - {phrase: "nefes açıcı", class: inhaler}
+  - {phrase: "astım", class: inhaler, cue: true}
+  - {phrase: "fıs fıs", class: inhaler}
+  - {phrase: "antidepresan", class: antidepressant}
+  - {phrase: "depresyon", class: antidepressant, cue: true}
+  - {phrase: "sinir", class: psychiatric, cue: true}
+  - {phrase: "uyku", class: psychiatric, cue: true}
+  - {phrase: "sara", class: antiepileptic, cue: true}
+  - {phrase: "epilepsi", class: antiepileptic, cue: true}
+  - {phrase: "antibiyotik", class: antibiotic}
+  - {phrase: "doğum kontrol", class: contraceptive}
+  - {phrase: "kalp", class: cardiac, cue: true}
+  - {phrase: "idrar söktürücü", class: diuretic}
+  - {phrase: "ödem", class: diuretic, cue: true}
+  - {phrase: "alerji", class: antihistamine, cue: true}
+  - {phrase: "prostat", class: urology, cue: true}
+  - {phrase: "vitamin", class: supplement}
+  - {phrase: "kortizon", class: steroid}
+ingredients:
+  # --- antihypertensive
+  - {name: amlodipin, class: antihypertensive, brands: [Norvasc]}
+  - {name: lerkanidipin, class: antihypertensive, brands: [Zanidip]}
+  - {name: nifedipin, class: antihypertensive, brands: [Adalat]}
+  - {name: diltiazem, class: antihypertensive, brands: [Diltizem]}
+  - {name: verapamil, class: antihypertensive, brands: [Isoptin]}
+  - {name: ramipril, class: antihypertensive, brands: [Delix]}
+  - {name: perindopril, class: antihypertensive, brands: [Coversyl]}
+  - {name: enalapril, class: antihypertensive, brands: [Renitec]}
+  - {name: lisinopril, class: antihypertensive, brands: [Zestril]}
+  - {name: kaptopril, class: antihypertensive, aliases: [captopril]}
+  - {name: valsartan, class: antihypertensive, brands: [Diovan]}
+  - {name: valsartan + hidroklorotiyazid, class: antihypertensive, brands: [Co-Diovan]}
+  - {name: losartan, class: antihypertensive, brands: [Cozaar]}
+  - {name: irbesartan, class: antihypertensive, brands: [Karvea]}
+  - {name: olmesartan, class: antihypertensive, brands: [Olmetec]}
+  - {name: kandesartan, class: antihypertensive, aliases: [candesartan], brands: [Atacand]}
+  - {name: telmisartan, class: antihypertensive, brands: [Micardis]}
+  - {name: metoprolol, class: antihypertensive, brands: [Beloc]}
+  - {name: bisoprolol, class: antihypertensive, brands: [Concor]}
+  - {name: nebivolol, class: antihypertensive, brands: [Vasoxen]}
+  - {name: karvedilol, class: antihypertensive, aliases: [carvedilol], brands: [Dilatrend]}
+  - {name: atenolol, class: antihypertensive, brands: [Tenormin]}
+  - {name: propranolol, class: antihypertensive, brands: [Dideral]}
+  - {name: doksazosin, class: antihypertensive, aliases: [doxazosin], brands: [Cardura]}
+  - {name: metildopa, class: antihypertensive, brands: [Alfamet]}
+  # --- diuretic
+  - {name: hidroklorotiyazid, class: diuretic, aliases: [hidroklorotiazid]}
+  - {name: indapamid, class: diuretic, brands: [Fludex]}
+  - {name: furosemid, class: diuretic, brands: [Lasix]}
+  - {name: spironolakton, class: diuretic, brands: [Aldactone]}
+  # --- antidiabetic
+  - {name: metformin, class: antidiabetic, brands: [Glifor, Glucophage, Matofin]}
+  - {name: gliklazid, class: antidiabetic, aliases: [gliclazide], brands: [Diamicron]}
+  - {name: glimepirid, class: antidiabetic, brands: [Amaryl]}
+  - {name: sitagliptin, class: antidiabetic, brands: [Januvia]}
+  - {name: sitagliptin + metformin, class: antidiabetic, brands: [Janumet]}
+  - {name: vildagliptin, class: antidiabetic, brands: [Galvus]}
+  - {name: vildagliptin + metformin, class: antidiabetic, brands: [Galvumet]}
+  - {name: linagliptin, class: antidiabetic, brands: [Trajenta]}
+  - {name: saksagliptin, class: antidiabetic, brands: [Onglyza]}
+  - {name: dapagliflozin, class: antidiabetic, brands: [Forxiga]}
+  - {name: empagliflozin, class: antidiabetic, brands: [Jardiance]}
+  - {name: pioglitazon, class: antidiabetic, brands: [Actos]}
+  - {name: akarboz, class: antidiabetic, aliases: [akarbos], brands: [Glucobay]}
+  - {name: repaglinid, class: antidiabetic, brands: [Novonorm]}
+  - {name: liraglutid, class: antidiabetic, brands: [Victoza]}
+  - {name: semaglutid, class: antidiabetic, brands: [Ozempic]}
+  - {name: dulaglutid, class: antidiabetic, brands: [Trulicity]}
+  # --- insulin
+  - {name: insülin glarjin, class: insulin, aliases: [glarjin], brands: [Lantus, Toujeo]}
+  - {name: insülin detemir, class: insulin, aliases: [detemir], brands: [Levemir]}
+  - {name: insülin degludek, class: insulin, aliases: [degludek], brands: [Tresiba]}
+  - {name: insülin aspart, class: insulin, aliases: [aspart], brands: [NovoRapid, NovoMix]}
+  - {name: insülin lispro, class: insulin, aliases: [lispro], brands: [Humalog]}
+  - {name: insülin glulisin, class: insulin, aliases: [glulisin], brands: [Apidra]}
+  - {name: insan insülini, class: insulin, brands: [Humulin]}
+  # --- antiplatelet / anticoagulant
+  - {name: asetilsalisilik asit, class: antiplatelet, aliases: [asetil salisilik asit], brands: [Aspirin, Coraspin, Ecopirin]}
+  - {name: klopidogrel, class: antiplatelet, aliases: [clopidogrel], brands: [Plavix]}
+  - {name: tikagrelor, class: antiplatelet, aliases: [ticagrelor], brands: [Brilinta]}
+  - {name: prasugrel, class: antiplatelet, brands: [Efient]}
+  - {name: varfarin, class: anticoagulant, aliases: [warfarin], brands: [Coumadin]}
+  - {name: rivaroksaban, class: anticoagulant, aliases: [rivaroxaban], brands: [Xarelto]}
+  - {name: apiksaban, class: anticoagulant, aliases: [apixaban], brands: [Eliquis]}
+  - {name: dabigatran, class: anticoagulant, brands: [Pradaxa]}
+  - {name: edoksaban, class: anticoagulant, aliases: [edoxaban], brands: [Lixiana]}
+  - {name: enoksaparin, class: anticoagulant, aliases: [enoxaparin], brands: [Clexane]}
+  # --- statin / lipid
+  - {name: atorvastatin, class: statin, brands: [Lipitor, Ator]}
+  - {name: rosuvastatin, class: statin, brands: [Crestor]}
+  - {name: simvastatin, class: statin, brands: [Zocor]}
+  - {name: pravastatin, class: statin}
+  - {name: pitavastatin, class: statin}
+  - {name: fluvastatin, class: statin, brands: [Lescol]}
+  - {name: ezetimib, class: lipid, aliases: [ezetimibe], brands: [Ezetrol]}
+  - {name: ezetimib + simvastatin, class: lipid, brands: [Inegy]}
+  - {name: fenofibrat, class: lipid, brands: [Lipanthyl]}
+  - {name: omega 3, class: supplement}
+  # --- PPI / gastro
+  - {name: pantoprazol, class: ppi, brands: [Pantpas, Controloc]}
+  - {name: lansoprazol, class: ppi, brands: [Lansor]}
+  - {name: omeprazol, class: ppi, brands: [Losec]}
+  - {name: esomeprazol, class: ppi, brands: [Nexium]}
+  - {name: rabeprazol, class: ppi, brands: [Pariet]}
+  - {name: dekslansoprazol, class: ppi, brands: [Dexilant]}
+  - {name: famotidin, class: gastro}
+  - {name: metoklopramid, class: gastro, brands: [Metpamid]}
+  - {name: domperidon, class: gastro, brands: [Motilium]}
+  - {name: ondansetron, class: gastro, brands: [Zofran]}
+  - {name: trimebutin, class: gastro, brands: [Debridat]}
+  - {name: laktuloz, class: gastro, brands: [Duphalac]}
+  - {name: mesalazin, class: gastro, brands: [Salofalk]}
+  - {name: loperamid, class: gastro, brands: [Imodium]}
+  - {name: bisakodil, class: gastro, brands: [Dulcolax]}
+  # --- analgesic / NSAID
+  - {name: parasetamol, class: analgesic, aliases: [asetaminofen], brands: [Parol, Minoset, Tylol, Calpol, Panadol]}
+  - {name: metamizol, class: analgesic, brands: [Novalgin]}
+  - {name: tramadol, class: analgesic, brands: [Contramal]}
+  - {name: ibuprofen, class: nsaid, brands: [Brufen, Pedifen, Advil, Nurofen]}
+  - {name: naproksen, class: nsaid, aliases: [naproxen], brands: [Apranax, Naprosyn]}
+  - {name: diklofenak, class: nsaid, aliases: [diclofenac], brands: [Voltaren, Dikloron]}
+  - {name: flurbiprofen, class: nsaid, brands: [Majezik]}
+  - {name: deksketoprofen, class: nsaid, aliases: [dexketoprofen], brands: [Arveles]}
+  - {name: etodolak, class: nsaid, brands: [Etol]}
+  - {name: meloksikam, class: nsaid, aliases: [meloxicam], brands: [Mobic]}
+  - {name: selekoksib, class: nsaid, aliases: [celecoxib], brands: [Celebrex]}
+  - {name: tiyokolşikozid, class: analgesic, aliases: [tiyokolsikosid], brands: [Muscoril]}
+  - {name: kolşisin, class: immunology, aliases: [kolsisin], brands: [Colchicum]}
+  - {name: sumatriptan, class: neurology, brands: [Imigran]}
+  # --- thyroid
+  - {name: levotiroksin, class: thyroid, aliases: [levotiroksin sodyum, levothyroxine], brands: [Levotiron, Euthyrox, Tefor]}
+  - {name: propiltiyourasil, class: thyroid, aliases: [propiltiourasil], brands: [Propycil]}
+  - {name: tiamazol, class: thyroid, aliases: [metimazol], brands: [Thyromazol]}
+  # --- inhaler / respiratory
+  - {name: salbutamol, class: inhaler, brands: [Ventolin]}
+  - {name: salmeterol + flutikazon, class: inhaler, brands: [Seretide]}
+  - {name: formoterol + budesonid, class: inhaler, brands: [Symbicort]}
+  - {name: formoterol + beklometazon, class: inhaler, brands: [Foster]}
+  - {name: vilanterol + flutikazon furoat, class: inhaler, brands: [Relvar]}
+  - {name: vilanterol + umeklidinyum, class: inhaler, brands: [Anoro]}
+  - {name: indakaterol + glikopironyum, class: inhaler, brands: [Ultibro]}
+  - {name: tiotropium, class: inhaler, brands: [Spiriva]}
+  - {name: budesonid, class: inhaler, brands: [Pulmicort]}
+  - {name: flutikazon, class: inhaler, brands: [Flixotide]}
+  - {name: ipratropium, class: inhaler, brands: [Atrovent]}
+  - {name: formoterol, class: inhaler, brands: [Foradil]}
+  - {name: montelukast, class: inhaler, brands: [Singulair]}
+  # --- antidepressant / psychiatric
+  - {name: sertralin, class: antidepressant, brands: [Lustral, Zoloft]}
+  - {name: essitalopram, class: antidepressant, aliases: [escitalopram, esitalopram], brands: [Cipralex]}
+  - {name: sitalopram, class: antidepressant, aliases: [citalopram], brands: [Cipram]}
+  - {name: fluoksetin, class: antidepressant, aliases: [fluoxetine], brands: [Prozac]}
+  - {name: paroksetin, class: antidepressant, aliases: [paroxetine], brands: [Paxil, Seroxat]}
+  - {name: venlafaksin, class: antidepressant, aliases: [venlafaxine], brands: [Efexor]}
+  - {name: duloksetin, class: antidepressant, aliases: [duloxetine], brands: [Cymbalta]}
+  - {name: mirtazapin, class: antidepressant, brands: [Remeron]}
+  - {name: bupropiyon, class: antidepressant, aliases: [bupropion], brands: [Wellbutrin]}
+  - {name: trazodon, class: antidepressant, brands: [Desyrel]}
+  - {name: amitriptilin, class: antidepressant, aliases: [amitriptyline], brands: [Laroxyl]}
+  - {name: agomelatin, class: antidepressant, brands: [Valdoxan]}
+  - {name: vortioksetin, class: antidepressant, aliases: [vortioxetine], brands: [Brintellix]}
+  - {name: ketiapin, class: psychiatric, aliases: [quetiapine], brands: [Seroquel]}
+  - {name: olanzapin, class: psychiatric, brands: [Zyprexa]}
+  - {name: risperidon, class: psychiatric, brands: [Risperdal]}
+  - {name: aripiprazol, class: psychiatric, brands: [Abilify]}
+  - {name: lityum, class: psychiatric, aliases: [lityum karbonat]}
+  - {name: alprazolam, class: psychiatric, brands: [Xanax]}
+  - {name: lorazepam, class: psychiatric, brands: [Ativan]}
+  - {name: diazepam, class: psychiatric, brands: [Diazem]}
+  - {name: klonazepam, class: psychiatric, aliases: [clonazepam], brands: [Rivotril]}
+  - {name: zolpidem, class: psychiatric, brands: [Stilnox]}
+  - {name: metilfenidat, class: psychiatric, brands: [Concerta, Ritalin]}
+  - {name: donepezil, class: neurology, brands: [Aricept]}
+  - {name: memantin, class: neurology, brands: [Ebixa]}
+  - {name: levodopa + karbidopa, class: neurology, brands: [Sinemet]}
+  - {name: pramipeksol, class: neurology, brands: [Mirapex]}
+  # --- antiepileptic
+  - {name: levetirasetam, class: antiepileptic, aliases: [levetiracetam], brands: [Keppra]}
+  - {name: valproik asit, class: antiepileptic, aliases: [valproat, sodyum valproat], brands: [Depakin]}
+  - {name: karbamazepin, class: antiepileptic, aliases: [carbamazepine], brands: [Tegretol]}
+  - {name: okskarbazepin, class: antiepileptic, aliases: [oxcarbazepine], brands: [Trileptal]}
+  - {name: lamotrijin, class: antiepileptic, aliases: [lamotrigine], brands: [Lamictal]}
+  - {name: topiramat, class: antiepileptic, brands: [Topamax]}
+  - {name: pregabalin, class: antiepileptic, brands: [Lyrica]}
+  - {name: gabapentin, class: antiepileptic, brands: [Neurontin]}
+  - {name: fenitoin, class: antiepileptic, aliases: [phenytoin], brands: [Epdantoin]}
+  - {name: lakozamid, class: antiepileptic, aliases: [lacosamide], brands: [Vimpat]}
+  - {name: fenobarbital, class: antiepileptic, brands: [Luminal]}
+  # --- antibiotic / antiviral / antifungal
+  - {name: amoksisilin + klavulanik asit, class: antibiotic, brands: [Augmentin, Klamoks, Amoklavin]}
+  - {name: amoksisilin, class: antibiotic, aliases: [amoxicillin], brands: [Largopen]}
+  - {name: penisilin, class: antibiotic}
+  - {name: ampisilin, class: antibiotic}
+  - {name: sefuroksim, class: antibiotic, aliases: [cefuroxime], brands: [Zinnat, Aksef]}
+  - {name: sefiksim, class: antibiotic, aliases: [cefixime], brands: [Suprax]}
+  - {name: seftriakson, class: antibiotic, aliases: [ceftriaxone]}
+  - {name: sefaleksin, class: antibiotic}
+  - {name: azitromisin, class: antibiotic, aliases: [azithromycin], brands: [Zitromax]}
+  - {name: klaritromisin, class: antibiotic, aliases: [clarithromycin], brands: [Klacid]}
+  - {name: siprofloksasin, class: antibiotic, aliases: [ciprofloxacin], brands: [Ciproxin]}
+  - {name: levofloksasin, class: antibiotic, aliases: [levofloxacin], brands: [Tavanic]}
+  - {name: moksifloksasin, class: antibiotic, aliases: [moxifloxacin], brands: [Avelox]}
+  - {name: doksisiklin, class: antibiotic, aliases: [doxycycline], brands: [Monodoks]}
+  - {name: trimetoprim + sülfametoksazol, class: antibiotic, brands: [Bactrim]}
+  - {name: nitrofurantoin, class: antibiotic}
+  - {name: fosfomisin, class: antibiotic, brands: [Monurol]}
+  - {name: metronidazol, class: antibiotic, brands: [Flagyl]}
+  - {name: klindamisin, class: antibiotic, aliases: [clindamycin]}
+  - {name: sülfonamid, class: antibiotic, aliases: [sulfonamid]}
+  - {name: oseltamivir, class: antiviral, brands: [Tamiflu]}
+  - {name: valasiklovir, class: antiviral, brands: [Valtrex]}
+  - {name: asiklovir, class: antiviral, aliases: [acyclovir], brands: [Zovirax]}
+  - {name: flukonazol, class: antifungal, brands: [Diflucan]}
+  # --- contraceptive / hormone
+  - {name: etinilestradiol + levonorgestrel, class: contraceptive, brands: [Microgynon]}
+  - {name: etinilestradiol + drospirenon, class: contraceptive, brands: [Yasmin, Yaz]}
+  - {name: etinilestradiol + siproteron, class: contraceptive, brands: [Diane]}
+  - {name: desogestrel, class: contraceptive, brands: [Cerazette]}
+  - {name: levonorgestrel, class: contraceptive, brands: [Norlevo, Mirena]}
+  - {name: etonogestrel, class: contraceptive, brands: [Implanon]}
+  - {name: estradiol, class: hormone, brands: [Estrofem]}
+  - {name: progesteron, class: hormone, brands: [Progestan]}
+  # --- cardiac
+  - {name: digoksin, class: cardiac, brands: [Lanoxin]}
+  - {name: amiodaron, class: cardiac, brands: [Cordarone]}
+  - {name: ivabradin, class: cardiac, brands: [Procoralan]}
+  - {name: trimetazidin, class: cardiac, brands: [Vastarel]}
+  - {name: sakubitril + valsartan, class: cardiac, brands: [Entresto]}
+  - {name: ranolazin, class: cardiac, brands: [Ranexa]}
+  - {name: izosorbid mononitrat, class: cardiac}
+  - {name: nitrogliserin, class: cardiac}
+  # --- antihistamine
+  - {name: setirizin, class: antihistamine, aliases: [cetirizine], brands: [Zyrtec]}
+  - {name: levosetirizin, class: antihistamine, aliases: [levocetirizine], brands: [Xyzal]}
+  - {name: desloratadin, class: antihistamine, brands: [Aerius]}
+  - {name: feksofenadin, class: antihistamine, aliases: [fexofenadine], brands: [Telfast]}
+  # --- urology
+  - {name: tamsulosin, class: urology, brands: [Flomax]}
+  - {name: finasterid, class: urology, brands: [Proscar]}
+  - {name: solifenasin, class: urology, brands: [Vesicare]}
+  - {name: sildenafil, class: urology, brands: [Viagra]}
+  - {name: tadalafil, class: urology, brands: [Cialis]}
+  - {name: allopurinol, class: urology, brands: [Zyloric, Ürikoliz]}
+  # --- bone / supplements
+  - {name: alendronat, class: bone, brands: [Fosamax]}
+  - {name: kolekalsiferol, class: supplement, aliases: [d vitamini], brands: [Devit-3]}
+  - {name: kalsiyum, class: supplement}
+  - {name: demir, class: supplement, aliases: [ferröz sülfat]}
+  - {name: folik asit, class: supplement}
+  - {name: b12 vitamini, class: supplement, aliases: [siyanokobalamin]}
+  - {name: magnezyum, class: supplement}
+  # --- steroid / immunology
+  - {name: metilprednizolon, class: steroid, brands: [Prednol, Medrol, Depo-Medrol]}
+  - {name: prednizolon, class: steroid, brands: [Deltacortril]}
+  - {name: deksametazon, class: steroid, aliases: [dexamethasone]}
+  - {name: hidroksiklorokin, class: immunology, brands: [Plaquenil]}
+  - {name: metotreksat, class: immunology, aliases: [methotrexate]}
+  - {name: izotretinoin, class: immunology, brands: [Roaccutane]}

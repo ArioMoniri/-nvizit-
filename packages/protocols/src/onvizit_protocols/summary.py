@@ -12,8 +12,10 @@ from .dsl import Item
 from .i18n import LocalizedPack
 
 __all__ = [
+    "COLLECTED_STATUSES",
     "TOLD_UNCONFIRMED_TEXT",
     "YES_NO_TEXT",
+    "build_collected",
     "build_patient_summary",
     "composed_value",
     "item_status",
@@ -253,3 +255,97 @@ def build_patient_summary(
     return model.model_dump(
         mode="json", exclude={"document_hash": True, "sections": {"__all__": {"clip_url"}}}
     )
+
+
+#: Statuses of the patient's live "collected information" panel (:func:`build_collected`).
+COLLECTED_STATUSES = ("done", "to_check", "asking", "upcoming", "skipped")
+#: The statuses an item counts toward progress with (``skipped`` is the patient's choice: neither).
+_RELEVANT = frozenset({"done", "to_check", "asking", "upcoming"})
+
+
+def _chips(item: Item, value: Any, localized: LocalizedPack | None) -> list[str]:
+    """Option texts of a multi-choice value (shown as chips); empty for any other value."""
+    if item.kind != "multi_choice" or not isinstance(value, list):
+        return []
+    options = (
+        localized.options[item.id] if localized is not None else {o.code: o.text_tr for o in item.options}
+    )
+    return [options[v] for v in value if v in options]
+
+
+def build_collected(
+    pack: CompiledPack,
+    answers: Mapping[str, Mapping[str, Any]],
+    skipped: Collection[str],
+    *,
+    asking: str | None,
+    upcoming: Iterable[str],
+    pending: Iterable[Mapping[str, Any]],
+    localized: LocalizedPack | None = None,
+) -> dict[str, Any]:
+    """The patient's live "collected information" panel: display only, never signed, never triage.
+
+    Same sections, titles, labels and answered values as :func:`build_patient_summary` (pack or
+    pack-translation text only). Per item: ``done`` (answered, also "Bilmiyorum"), ``to_check`` (a
+    pending fact: told in the story or a reply, waiting for the patient's check; its value is the
+    fact's own rendering, as in the end check), ``asking`` (the current question), ``upcoming``
+    (still to be asked: ``upcoming`` is the engine's askable set) and ``skipped``. Items the engine
+    will not ask (out of scope, covered by another answer, past the budget) are left out. Progress:
+    done over done + to_check + asking + upcoming, per section and overall."""
+    lang = localized.language if localized is not None else "tr"
+    told: dict[str, Mapping[str, Any]] = {}
+    for fact in pending:
+        item_id = fact.get("item_id")
+        if isinstance(item_id, str) and item_id in pack.items:
+            told[item_id] = fact  # the last fact per item wins, as in the staff view
+    later = set(upcoming)
+    shown = set(answers) | set(skipped) | set(told) | later | ({asking} if asking else set())
+    sections: list[dict[str, Any]] = []
+    done_all = total_all = 0
+    for section in pack.sections:
+        items: list[dict[str, Any]] = []
+        for item_id in pack.item_order:
+            if item_id not in shown or pack.items[item_id].section != section.id:
+                continue
+            item = pack.items[item_id]
+            value_tr: str | None = None
+            chips: list[str] = []
+            if item_id in answers:
+                status = "done"
+                value = answers[item_id]["value"]
+                value_tr = composed_value(item_id, render_value(item, value, localized), answers, lang)
+                chips = _chips(item, value, localized)
+            elif item_id in skipped:
+                status = "skipped"
+            elif item_id == asking or item_id in told:
+                status = "asking" if item_id == asking else "to_check"
+                fact = told.get(item_id)
+                if fact is not None:
+                    shown_value = fact.get("value_tr")
+                    value_tr = shown_value if isinstance(shown_value, str) else None
+                    chips = _chips(item, fact.get("value"), localized)
+            else:
+                status = "upcoming"
+            items.append(
+                {
+                    "item_id": item_id,
+                    "label_tr": localized.labels[item_id] if localized is not None else item.label_tr,
+                    "value_tr": value_tr,
+                    "status": status,
+                    "chips": chips,
+                }
+            )
+        if not items:
+            continue
+        done = sum(i["status"] == "done" for i in items)
+        total = sum(i["status"] in _RELEVANT for i in items)
+        done_all, total_all = done_all + done, total_all + total
+        sections.append(
+            {
+                "section_id": section.id,
+                "title_tr": localized.sections[section.id] if localized is not None else section.title_tr,
+                "items": items,
+                "progress": {"done": done, "total": total},
+            }
+        )
+    return {"language": lang, "sections": sections, "progress": {"done": done_all, "total": total_all}}

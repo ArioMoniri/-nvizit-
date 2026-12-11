@@ -146,6 +146,24 @@ export const ru: Dict = {
       almost: "Почти всё, ещё несколько вопросов.",
     },
   },
+  collected: {
+    title: "Собранная информация",
+    progress: (done: number, total: number) => `${done}/${total} готово`,
+    status: {
+      done: "Готово",
+      to_check: "Нужно проверить",
+      asking: "Спрашиваем сейчас",
+      upcoming: "Далее",
+      skipped: "Пропущено",
+    },
+    fix: "Исправить",
+    fixLabel: (label: string) => `Исправить: ${label}`,
+    readOnly: "Это можно исправить на экране сводки.",
+    open: "Показать собранную информацию",
+    close: "Закрыть",
+    empty: "Здесь появится то, что вы расскажете.",
+    announce: (labels: string) => `Готово: ${labels}`,
+  },
   chatx: {
     recording: "Запись голоса",
     cancelRecording: "Отменить запись",
@@ -420,4 +438,41 @@ export const ru: Dict = {
       },
     },
   },
+  meds: {
+    checkIntro: "Вот что я записал. Пожалуйста, проверьте.",
+    voicePrompt: "Некоторые названия я расслышал не полностью. Можете их написать?",
+    heard: "Я правильно расслышал?",
+    yes: "Да",
+    fix: "Исправить",
+    typeName: "Можете написать название? Оно указано на упаковке.",
+    typeCondition: "Можете написать название?",
+    dontKnow: "Не знаю",
+    save: "Сохранить",
+    done: "Хорошо, дальше",
+    suggestions: "Может быть, одно из этих?",
+    medicineName: "Название лекарства",
+    conditionName: "Название болезни",
+    nameUnknown: "Название неизвестно",
+    confirmed: "Подтверждено",
+    list: "Что вы сказали",
+    numberCheck: (value: string) => `Я правильно расслышал: ${value}?`,
+    numberType: "Пожалуйста, введите с клавиатуры.",
+    units: { mg: "мг", mcg: "мкг", g: "г", ml: "мл", unit: "ед.", tablet: "табл.", capsule: "капс.", drop: "кап.", puff: "вдох." },
+    perDay: (n: string) => `${n} ${ruTimes(n)} в день`,
+    perWeek: (n: string) => `${n} ${ruTimes(n)} в неделю`,
+    perMonth: (n: string) => `${n} ${ruTimes(n)} в месяц`,
+    daily: "каждый день",
+    weekly: "каждую неделю",
+    monthly: "каждый месяц",
+    when: { morning: "утром", noon: "днём", evening: "вечером", bedtime: "перед сном" },
+    food: { fasting: "натощак", with_food: "во время еды", before_meal: "до еды", after_meal: "после еды" },
+    asNeeded: "при необходимости",
+    everyOtherDay: "через день",
+  },
 };
+
+/** "раз" / "раза" after a count (2–4, but not 12–14, take "раза"). */
+function ruTimes(n: string): string {
+  const k = Number(n);
+  return k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? "раза" : "раз";
+}

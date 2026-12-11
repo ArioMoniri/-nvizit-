@@ -80,9 +80,41 @@ reaches inference from an API process. Answers the current readiness (below).
   "staff_call": { "at": "ts", "reason": "patient_request" } | null,
   "narrative": NarrativeState,
   "ai": AiStatus,
-  "deferred": ["item_id"]
+  "deferred": ["item_id"],
+  "collected": Collected | null
 }
 ```
+`Collected` (the patient's live "collected information" panel; display only):
+```json
+{ "language": "tr|en|ar|ru",
+  "progress": { "done": 5, "total": 12 },
+  "sections": [ { "section_id": "medications", "title_tr": "İlaçlarınız ve alerjileriniz",
+                  "progress": { "done": 1, "total": 3 },
+                  "items": [ { "item_id": "current_medicines", "label_tr": "Düzenli kullanılan ilaç",
+                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped",
+                               "chips": ["string"], "entries": [CollectedEntry] | null } ] } ] }
+```
+What the booth has written down so far, computed on every state from the engine state with the same section
+and label logic as the patient `/summary`: sections in pack order with their `/summary` ids and titles, signed
+pack labels in the session language (the summary's own fallback to Turkish), never model text. `done`: answered
+or confirmed (also "Bilmiyorum"), `value_tr` exactly as `/summary` renders it; `to_check`: a fact told in the
+story or a reply that waits for the patient's check, `value_tr` as `pending_confirmations` shows it (the end
+check); `asking`: the current question (`value_tr` is a told value or null); `upcoming`: still to be asked
+(`value_tr` null); `skipped`: the patient skipped it (`value_tr` null). Items the engine will not ask (out of
+scope, covered by another answer, past the question budget) are left out, so `/summary`'s "Sorulmadı" items
+never appear. `chips`: a multi-choice value's option texts (empty otherwise). `progress`: done over
+done + to_check + asking + upcoming (skipped counts in neither), per section and overall. Never carries the
+triage level, red-flag logic, scores or staff-only data; never read by triage (P2) and never part of the
+summary or its `document_hash`, which stay byte-identical; a pure function of the log (P15). `null` before a
+department is set, on RED (the panel is hidden), and from an engine without the panel.
+`entries` (medicine capture; `medicine_list`, `allergy_list`, `chronic_illness_list` when `done`): the names
+the patient confirmed, corrected or typed with the latest answer (`POST /answers` `entries`), read from the
+vault, never logged: `{ "name": "string", "dose": number|null, "unit": "mg|…|null", "frequency":
+EntryFrequency|null, "status": "confirmed|corrected|typed" }`. Entries the patient skipped ("Bilmiyorum") or
+the server's own unconfirmed reading are never shown; absent (null) otherwise, and the item shows `value_tr`.
+The booth words dose and frequency in the session language ("Glifor 1000 mg · günde 2 · sabah, akşam") and
+shows each entry as a chip. Display only, like the rest of the panel.
+
 `AiStatus` (always present):
 ```json
 { "state": "ready|warming|unavailable", "eta_s": 300 }
@@ -135,6 +167,13 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
                    "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
   "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ] }
 ```
+`lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list",
+"label_tr": "string|null", "lexicon_version": "string|null", "entries": [ { "line_tr": "Glifor (metformin) 1000 mg · günde 2 kez",
+"said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",
+"decision_tr": "hasta onayladı|hasta düzeltti|hasta yazdı|hasta adını bilmiyor|doğrulanmadı" } ] } ]`: the structured
+list of the latest answer of each list item (names read from the vault). An answer posted without `entries`
+shows the server's own reading as `unconfirmed`; a later correction (`PUT /answers`) drops the list until it
+is answered with entries again. Staff only, never in the patient summary or the signed document.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
@@ -428,8 +467,19 @@ table (P15):
   alerted them. `severe_bleeding` is still always asked (P6).
 
 ### `POST /sessions/{id}/answers`
-`{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`
+`{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null",
+"entries": [ConfirmedEntry] | null }` → `SessionState`
 Idempotent on `(session_id, item_id, client_ts)`.
+
+`entries` (medicine capture; list items `medicine_list`, `current_medications`, `allergy_list`,
+`chronic_illness_list` only; ≤ 30): the list as the patient left it, `{ "said", "name", "ingredient", "code",
+"dose", "unit", "frequency", "match", "score", "decision": "confirmed|corrected|typed|dont_know" }`. `value`
+stays the patient's text (with their corrections). The server keeps an `ingredient`/`code` only if it is in
+its lexicon, else finds it again from `name`; any other `decision` is `422 invalid_answer`. Names, doses and
+the patient's words go to the vault (`answer_entries`); `answer_recorded` carries `entries_ref`, per entry
+only `match`/`score`/`decision`/`status` (no names), and `lexicon_version`, so replay never re-reads the
+lexicon (P15). Without `entries`, a list answer stores the server's own reading with `decision:
+"unconfirmed"`. Entries never reach triage (P2). Metric `onvizit_api_list_entry_decisions_total{kind,outcome}`.
 
 Any reply can fill any item: `text` is the patient's own words for this reply (typed, or the STT transcript
 sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. A `free_text` answer is stored in standard
@@ -488,13 +538,14 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 `429 rate_limited` (retryable).
 
 ### `POST /sessions/{id}/answers/{item_id}/interpret`
-`{ "text": "string (≤ 2000)" }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
+`{ "text": "string (≤ 2000)", "stt_words": [ { "w": "string", "p": 0.0–1.0 } ] | null }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|null",
-"correction": { "item_id": "string", "value": "yes|no" } | null }`
+"correction": { "item_id": "string", "value": "yes|no" } | null,
+"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -577,6 +628,25 @@ form too (a model value already in proper spelling is kept) and `quote` is the v
 "tamam", "evt", "doğru", "öyle"; "yok", "yoo", "hayır", "değil"; "bilmiyorum"), so the booth answers a pending
 "Yani …, doğru mu?" with it instead of taking the reply as a free-text answer; `null` for any reply with other
 content ("dün he dedi ama…").
+
+`stt_words` (optional, ≤ 400): the final dictated words with their speech-to-text probability `p` (from
+the relay, below). Words under 0.6 are "unsure". `stt_unsure`: a number, scale or duration item whose number
+words were unsure; the candidates are then all `needs_check` and the booth reads the number back ("Bunu
+doğru mu duydum: 47?") with "Evet" / "Düzelt" (type it). Metric `onvizit_api_stt_unsure_total{kind}`.
+
+`entries` (medicine capture; null for other items and when an intent is found): the list answer read by the
+deterministic lexicon parser (`onvizit_protocols.medicines`, draft lexicons `content/lexicon/`, no model):
+`{ "said", "heard", "name", "ingredient", "code", "dose", "unit": "mg|mcg|g|ml|unit|tablet|capsule|drop|puff|null",
+"frequency": { "times", "per": "day|week|month|null", "when": ["morning|noon|evening|bedtime"], "food":
+"fasting|with_food|before_meal|after_meal|null", "as_needed", "every_other_day" } | null, "match":
+"exact|fuzzy|unknown", "score", "status": "ok|check|unknown", "reason", "drug_class", "suggestions": [] }`.
+`ok`: an exact lexicon name. `check`: a near spelling ("metformil"), a name close to two ingredients, or a
+name whose words were unsure in `stt_words` (`reason: "stt"`); `suggestions` are lexicon spellings. `unknown`:
+a class word without a name ("tansiyon hapı"), "adını bilmiyorum", or an unknown word with a dose; the
+booth asks for the name ("Adını yazabilir misiniz? Kutunun üstünde yazar.") with a "Bilmiyorum" skip. Doses
+are read as said, never judged or suggested. Conditions (`chronic_illness_list`) are read in Turkish sessions
+only. `lexicon_version`: `medicines_tr@<v>+conditions_tr@<v>` (null when `entries` is null). Metric
+`onvizit_api_list_entries_total{kind,status,reason}` (counts only, never names or doses).
 
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
@@ -711,7 +781,8 @@ record's objects and row (`data_access.v1` `research.record_withdrawn`).
   which relays to `services/inference` `WS /internal/stt/{session_id}`); requires `health_data_processing`,
   `voice_recording` and `ai_processing_cross_border` (close codes `4401` no/invalid cookie, `4403` consent,
   `4502` upstream unavailable). The API passes the session language upstream
-  (`/internal/stt/{session_id}?language=<lang>`); inference closes `4422` for a language it does not offer. Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0 } ], "stt_run_id": "uuid" }`.
+  (`/internal/stt/{session_id}?language=<lang>`); inference closes `4422` for a language it does not offer. Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0, "p": 0.97 } ], "stt_run_id": "uuid" }`
+  (`p`: the word's probability, `exp(logprob)` of the ElevenLabs word, 3 decimals; absent when the provider sends none).
 - `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
   Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
 - `POST /tts` `{ "text_tr": "string", "language": "tr|en|ar|ru (default tr)" }` → `{ "clip_url": "string" }`

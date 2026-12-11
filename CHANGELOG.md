@@ -4,7 +4,61 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
+  brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist
+  review. `onvizit_protocols.medicines` reads a list answer deterministically (no model): names exact or
+  misheard (Turkish folding, a phonetic key and edit distance by name length), "tansiyon hapı" with no
+  name, "adını bilmiyorum", doses and units, and frequencies ("günde 2", "sabah akşam", "aç karnına",
+  "gerektiğinde"). `POST …/interpret` returns `entries` (`ok|check|unknown`) and `lexicon_version`; the booth
+  shows them as glass chips: "Bunu doğru mu duydum?" (Evet / Düzelt, with the lexicon's spellings), "Adını
+  yazabilir misiniz? Kutunun üstünde yazar." with "Bilmiyorum"; in voice mode the first unsure name opens for
+  typing with a fixed spoken prompt. `POST /answers` takes the patient's `entries` (names in the vault, match
+  results and the lexicon version in `answer_recorded`, P15); the staff summary and the RED handoff show the
+  list with "hasta onayladı / düzeltti / yazdı / adını bilmiyor / doğrulanmadı" (`handoff.lists`). Same flow
+  for `allergy_list` and `chronic_illness_list` (conditions in Turkish sessions). Never a dose judged or
+  suggested; entries never reach triage (P2).
+- Speech confidence: the STT relay passes each word's probability (`p`, from the ElevenLabs `logprob`); the
+  booth sends the dictated words as `stt_words`. An exact medicine name heard below 0.6 becomes a check, and a
+  number, scale or duration heard below 0.6 is read back ("Bunu doğru mu duydum: 47?") or typed
+  (`stt_unsure`).
+- Metrics `onvizit_api_list_entries_total{kind,status,reason}`,
+  `onvizit_api_list_entry_decisions_total{kind,outcome}`, `onvizit_api_stt_unsure_total{kind}` (counts only).
+- Eval set `evals/datasets/medicines_tr.yaml` (52 cases, the live quote included), scored by
+  `score_medicines` (entry, name, dose, frequency accuracy; wrong names marked `ok`).
+- The "Topladığımız bilgiler" panel shows a list answer's confirmed, corrected or typed medicines (allergies,
+  conditions) as chips: `Collected` items gain `entries` (`name`, `dose`, `unit`, structured `frequency`,
+  `status`), from the vault; the booth words them in the session language. Skipped and unconfirmed entries are
+  not shown. `/summary` and its `document_hash` are unchanged.
+- "Topladığımız bilgiler": a live panel of what the booth has written down, so the patient sees medicines,
+  allergies and the rest being marked complete. API: `SessionState.collected` (pydantic, zod, api.md),
+  computed every turn by the new engine facade `SessionEngine.collected` (`summary.build_collected`) with the
+  patient summary's own sections, titles, signed labels and value rendering in the session language. Item
+  statuses `done` (answered or confirmed), `to_check` (a told fact waiting for the patient's check, shown as
+  the end check shows it), `asking`, `upcoming` and `skipped`; items the engine will not ask are left out;
+  progress per section and overall (done / done + to_check + asking + upcoming). `null` on RED and before a
+  department. Display only: never read by triage (P2, new property invariant), a pure function of the log
+  (P15, new invariant); the engine state gains `askable` (the frontier's askable set). The patient
+  `/summary` and its `document_hash` are byte-identical to before (golden test against origin/main).
+- patient-web: a persistent glass side panel beside the chat on wide kiosk screens, a summary pill
+  ("5/12 tamamlandı") with a bottom sheet on narrow ones. Collapsible sections; rows with a filled check,
+  hollow ring (kontrol edilecek), pulsing dot (şimdi soruluyor) or faint dot (sırada); values clamp to two
+  lines and open in full on tap; multi-choice values and structured medicine `entries` (when the api sends
+  them) as chips. "Düzelt" reuses the conversation's fixes (a receipt's question, or the end-check edit);
+  otherwise the value is read-only. A calm check draw-in when an item completes (none under reduced motion);
+  new completions announced through a debounced polite live region, held while the booth speaks; the panel
+  never takes focus. RTL for Arabic; catalogue strings in tr/en/ar/ru. e2e fixture `collected` scenario and
+  screenshots `chat-collected.png`, `chat-collected-narrow.png`.
+
 ### Docs
+- Simulation review round 4 (deployed 927ea88: #54, #55, #56; doc only, no code or content changed):
+  `docs/review/sim-review-r4-2026-12-11.md`. Seven synthetic personas and a review panel. Both hidden
+  emergencies went RED after one question. Round-3 status: C1, C3, C4, M1, M2, m3 fixed; C2, M3, M4, M7, M8
+  improved; M5 and M9 still present; M6 not verifiable (harness). One new critical finding (a relative's
+  diagnosis recorded as the patient's own, and the end-check rejection does not clear the source answer).
+  Each claim was checked at origin/main dfddb0e with file:line. The review notes what #58, PR #59 and the
+  in-progress medicine/condition lexicon change. Ends with a numbered fix list (R4-C1 to R4-m13), with
+  files and whether each needs clinical sign-off.
 - Clinical sign-off proposal after simulation round 3 (proposal only; no pack, decision table, phrase or
   code changed): `docs/review/clinical-signoff-r3-2026-12-11.md`, in the layout of the wording proposal
   (#40). 82 items, each with the pack file and item id, the current pack text (or "new item"), the

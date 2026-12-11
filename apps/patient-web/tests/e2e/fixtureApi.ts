@@ -57,6 +57,8 @@ export interface Scenario {
   ai?: "ready" | "unavailable" | { warmPolls: number; eta_s?: number | null };
   /** Clips are real (a short silent WAV) instead of 404, so the booth's player stays "speaking". */
   clips?: boolean;
+  /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
+  collected?: boolean;
 }
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
@@ -191,6 +193,7 @@ export class FixtureApi {
         closed_reason: null,
         covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
       };
+    if (this.scenario.collected) s.collected = collectedFor(this.current, s);
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;
@@ -394,3 +397,66 @@ function silentWav(): Buffer {
 }
 
 export const narrativeText = readFileSync(`${dir}narrative.txt`, "utf8");
+
+
+/**
+ * The "collected information" panel as services/api builds it for the scripted kardiyoloji session (Turkish
+ * signed labels, values as the summary renders them); null off the conversation's screens and on RED.
+ */
+export function collectedFor(current: StateName, s: Json): Json | null {
+  if (!["narrative", "confirm", "question_1", "question_2", "question_3"].includes(current)) return null;
+  const asking = ((s.question as Json | null)?.item_id as string | undefined) ?? null;
+  const step = current === "question_1" ? 1 : current === "question_2" ? 2 : current === "question_3" ? 3 : current === "confirm" ? 4 : 0;
+  type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean };
+  const sections: { section_id: string; title_tr: string; rows: Row[] }[] = [
+    {
+      section_id: "complaint",
+      title_tr: "Şikâyetiniz",
+      rows: [
+        { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1 },
+        { item_id: "onset", label_tr: "Başlangıç zamanı", value_tr: "2 gün önce", at: 1 },
+        { item_id: "cp_radiation_arm", label_tr: "Kola yayılan ağrı", value_tr: "Hayır", at: 2 },
+      ],
+    },
+    {
+      section_id: "pain",
+      title_tr: "Ağrınız",
+      rows: [
+        { item_id: "chest_pain", label_tr: "Göğüs ağrısı", value_tr: "Evet", at: 5, told: true },
+        { item_id: "exertional", label_tr: "Eforla artan ağrı", value_tr: "Evet", at: 5, told: true },
+        { item_id: "pain_score", label_tr: "Ağrı şiddeti", value_tr: null, at: 9 },
+      ],
+    },
+    {
+      section_id: "medications",
+      title_tr: "İlaçlarınız ve alerjileriniz",
+      rows: [
+        { item_id: "current_medicines", label_tr: "Düzenli kullanılan ilaç", value_tr: "Evet", at: 1 },
+        { item_id: "med_aspirin_dose", label_tr: "Aspirin dozu", value_tr: "100 mg", at: 3 },
+        { item_id: "allergies", label_tr: "Alerji", value_tr: "Evet", at: 2 },
+        { item_id: "allergy_kinds", label_tr: "Alerji türü", value_tr: "Penisilin, Polen", chips: ["Penisilin", "Polen"], at: 2 },
+      ],
+    },
+    {
+      section_id: "history",
+      title_tr: "Sağlık bilgileriniz",
+      rows: [
+        { item_id: "assoc_symptoms", label_tr: "Eşlik eden belirtiler", value_tr: null, at: 4 },
+        { item_id: "hypertension", label_tr: "Yüksek tansiyon", value_tr: null, at: 9 },
+      ],
+    },
+  ];
+  let done = 0;
+  let total = 0;
+  const out = sections.map((sec) => {
+    const items = sec.rows.map((r) => {
+      const status = r.item_id === asking ? "asking" : r.told && step >= 4 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
+      return { item_id: r.item_id, label_tr: r.label_tr, value_tr: status === "done" || status === "to_check" ? r.value_tr : null, status, chips: status === "done" ? (r.chips ?? []) : [] };
+    });
+    const d = items.filter((i) => i.status === "done").length;
+    done += d;
+    total += items.length;
+    return { section_id: sec.section_id, title_tr: sec.title_tr, items, progress: { done: d, total: items.length } };
+  });
+  return { language: "tr", sections: out, progress: { done, total } };
+}

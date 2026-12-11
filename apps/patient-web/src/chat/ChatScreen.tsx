@@ -5,7 +5,7 @@ import { Button, ChatBubble, Icon, VoiceOrb, usePrefersReducedMotion } from "@on
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import { uploadIntake } from "@/lib/intake";
-import type { Department, ExtractedFact, Mode, Question } from "@/lib/schemas";
+import type { ConfirmedEntry, Department, ExtractedFact, Mode, Question, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
 import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
@@ -15,6 +15,8 @@ import { candidateOf, confidentLocal, exampleChips, intentOf, isStepper, isZeroT
 import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
 import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
+import { EntryChips } from "./EntryChips";
+import { applyToText, initialDrafts, listKind, toConfirmed, type EntryDraft } from "./entries";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
@@ -24,6 +26,10 @@ import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
 import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
+import { CollectedPanel, useWide, type FixFor } from "./CollectedPanel";
+
+/** A heard word below this probability is "low confidence" (the api checks it; mirrors its threshold). */
+const LOW_STT = 0.6;
 
 /** Errors that mean "this api has no interpret endpoint (yet)": read the answer locally instead. */
 const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === "network" || e.status >= 500);
@@ -153,7 +159,7 @@ export default function ChatScreen({
 
   // One client_ts per item, so a retried answer stays idempotent (a Map that lives as long as the page).
   const [timestamps] = useState(() => new Map<string, string>());
-  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string) => {
+  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[]) => {
     if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
       await correct(q, value, label, mode, said);
       return;
@@ -163,7 +169,7 @@ export default function ChatScreen({
     dispatch({ type: "wait" });
     // The patient's own words go along (never a chip label), so the reply can fill other items (#32).
     const text = !skipped && said?.trim() ? said.trim().slice(0, 2000) : undefined;
-    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}) }));
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}) }));
     dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
   };
 
@@ -228,14 +234,16 @@ export default function ChatScreen({
    * needs_check one alike; the patient checks everything once, on the summary at the end. Only a red
    * flag read from loose words is asked again with its options (never taken unchecked, never a loop).
    */
-  const interpret = async (q: Question, text: string, mode: Mode) => {
+  const interpret = async (q: Question, text: string, mode: Mode, words?: SttWord[]) => {
     if (!copy) return;
     const local = intentOf(text, t, lang);
     // "yok. ne alakası var" may carry an answer: the api reads it (R2-C3); every other intent is local.
     const current = q.item_id === state.question?.item_id;
     if (local && !(local === "why_asked" && current && q.kind !== "free_text")) return onIntent(q, local);
-    if (q.kind === "free_text") return freeText(q, text, mode);
-    const sure = confidentLocal(q, text, t, lang);
+    if (q.kind === "free_text") return freeText(q, text, mode, words);
+    // A number heard with low confidence is never taken locally: the api reads it and it is checked.
+    const unsureHeard = mode === "voice" && !!words?.some((w) => (w.p ?? 1) < LOW_STT);
+    const sure = unsureHeard ? null : confidentLocal(q, text, t, lang);
     if (sure) return void submit(q, sure.value, sure.label, mode, false, text);
     if (q.kind === "number" || isZeroToTen(q)) {
       const n = readNumber(isZeroToTen(q) ? { ...q, min: 0, max: 10 } : q, text, lang);
@@ -246,6 +254,7 @@ export default function ChatScreen({
     }
     let found: Candidate[];
     let redFlag = false;
+    let heardUnsure = false;
     if (q.item_id !== state.question?.item_id) {
       // A correction of an earlier answer: interpret serves the current question only (409
       // question_mismatch), so the words are read locally and checked in the card.
@@ -253,7 +262,8 @@ export default function ChatScreen({
     } else {
       dispatch({ type: "wait" });
       try {
-        const r = await api.interpret(sessionId, q.item_id, text);
+        const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
+        heardUnsure = !!r.stt_unsure;
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });
@@ -280,6 +290,7 @@ export default function ChatScreen({
     const multi = q.kind === "multi_choice";
     const answer: Candidate | null = found.length === 0 ? null : multi ? { value: found.map((c) => c.value), label: found.map((c) => c.label).join(", ") } : found.length === 1 ? found[0]! : null;
     if (found.length === 0 || (answer && redFlag)) dispatch({ type: "clarify", q, copy });
+    else if (answer && heardUnsure && !multi) dispatch({ type: "heardCheck", q, candidate: answer, copy });
     else if (answer) void submit(q, answer.value, answer.label, mode, false, text);
     else dispatch({ type: "choose", q, candidates: found, copy });
   };
@@ -289,18 +300,25 @@ export default function ChatScreen({
    * receipt shows and what is posted as `value`, the patient's exact words only as `text`. Without
    * interpret (offline, older api) the raw words are posted and the receipt says just "Not aldım".
    */
-  const freeText = async (q: Question, text: string, mode: Mode) => {
+  const freeText = async (q: Question, text: string, mode: Mode, words?: SttWord[]) => {
     let label = text;
+    let entries: ConfirmedEntry[] | undefined;
     if (q.item_id === state.question?.item_id) {
       dispatch({ type: "wait" });
       try {
-        const r = await api.interpret(sessionId, q.item_id, text);
+        const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });
           return onIntent(q, intent);
         }
         label = r.candidates[0]?.label.trim() || r.display?.trim() || text;
+        // A list answer (medicines, allergies, conditions): an unsure or nameless entry is never stored as
+        // heard; the patient confirms, corrects or types it first (medicine capture).
+        if (r.entries?.length && copy) {
+          if (r.entries.some((e) => e.status !== "ok")) return dispatch({ type: "entries", q, said: text, display: label, entries: r.entries, mode, copy });
+          entries = toConfirmed(initialDrafts(r.entries));
+        }
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           dispatch({ type: "settled" });
@@ -308,7 +326,15 @@ export default function ChatScreen({
         }
       }
     }
-    void submit(q, label, label, mode, false, text);
+    void submit(q, label, label, mode, false, text, entries);
+  };
+
+  /** The list as the patient left it: the text with their corrections, the entries for staff. */
+  const submitEntries = (a: Extract<NonNullable<typeof chat.ask>, { kind: "entries" }>, drafts: EntryDraft[]) => {
+    composer.current?.cancelRecording();
+    hush();
+    const value = applyToText(a.display, drafts);
+    void submit(a.q, value, value, a.mode, false, a.said, toConfirmed(drafts));
   };
 
   /**
@@ -398,12 +424,16 @@ export default function ChatScreen({
         // "Yani hayır, doğru mu?" (R2-C3): a yes takes the offered answer, a no asks again.
         const [offered] = a.candidates;
         if (a.check && offered && yn === "yes") return pick(a.q, offered.value, offered.label);
-        if (a.check && yn === "no") return dispatch({ type: "retry", q: a.q, copy });
-        void interpret(a.q, m.text, mode);
+        if (a.check && yn === "no") return dispatch({ type: a.heard ? "typeAnswer" : "retry", q: a.q, copy });
+        void interpret(a.q, m.text, mode, m.words);
         return;
       }
+      case "entries":
+        // New words while the list is being checked: read as the answer again.
+        void interpret(a.q, m.text, mode, m.words);
+        return;
       case "question":
-        void interpret(a.q, m.text, mode);
+        void interpret(a.q, m.text, mode, m.words);
         return;
     }
   };
@@ -478,7 +508,28 @@ export default function ChatScreen({
             onYes={tap(chat.facts.rejected.length || Object.keys(chat.facts.edits).length ? b2.factsSave : b2.factsAllYes, () => confirmFacts(chat.facts!))}
           />
         ) : null;
+      case "entries":
+        return <EntryChips key={`${a.q.item_id}:${a.said}`} entries={a.entries} kind={listKind(a.q.item_id) ?? "medicines"} voice={a.voice} onDone={(drafts) => submitEntries(a, drafts)} />;
       case "choose":
+        if (a.check && a.heard) {
+          // A number heard with low confidence: "Evet" takes it, "Düzelt" asks for it typed.
+          const [offered] = a.candidates;
+          return offered ? (
+            <ChipGroup label={t.meds.heard}>
+              <ChipButton onClick={tap(t.meds.yes, () => pick(a.q, offered.value, offered.label))}>{t.meds.yes}</ChipButton>
+              <ChipButton
+                quiet
+                onClick={() => {
+                  hush();
+                  dispatch({ type: "typeAnswer", q: a.q, copy });
+                  composer.current?.focus();
+                }}
+              >
+                {t.meds.fix}
+              </ChipButton>
+            </ChipGroup>
+          ) : null;
+        }
         if (a.check) {
           const [offered] = a.candidates;
           return offered ? (
@@ -513,6 +564,32 @@ export default function ChatScreen({
   const lastMsg = chat.msgs.at(-1);
   const attach = chips && lastMsg?.from === "assistant" ? lastMsg.id : null;
 
+  // "Topladığımız bilgiler": shown from the story on (null before a department and on RED).
+  const wide = useWide();
+  const collected = state.collected && PANEL_SCREENS.has(state.screen) ? state.collected : null;
+  /** "Düzelt" from the panel reuses the conversation's own fixes: a receipt's question, or the end-check edit. */
+  const fixFor: FixFor = (item) => {
+    if (!copy || chat.waiting || chat.fixing) return null;
+    if (item.status === "done") {
+      const m = [...chat.msgs].reverse().find((x) => x.from === "patient" && x.card?.q?.item_id === item.item_id);
+      if (!m || m.from !== "patient" || !m.card || m.card.fix) return null;
+      return () => {
+        hush();
+        dispatch({ type: "reopen", id: m.id, copy });
+      };
+    }
+    if (item.status === "to_check" && chat.ask?.kind === "facts" && chat.facts && !chat.facts.decisions) {
+      const fact = chat.facts.list.find((f) => f.item_id === item.item_id);
+      if (!fact) return null;
+      return () => {
+        hush();
+        dispatch({ type: "factsEdit", id: fact.fact_id, copy });
+        composer.current?.focus();
+      };
+    }
+    return null;
+  };
+
   return (
     <Shell
       layout="chat"
@@ -529,9 +606,11 @@ export default function ChatScreen({
         </>
       }
     >
+      <div className="cp-layout" data-panel={collected ? (wide ? "side" : "sheet") : undefined}>
       {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
       <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
         <div className="pw-chat__pane">
+        {collected && !wide ? <CollectedPanel collected={collected} fixFor={fixFor} quiet={speech.speaking != null} /> : null}
         <div className="pw-chat__log" ref={log} onScroll={onScroll}>
           {holding ? <HoldPanel store={store} etaS={state.ai?.eta_s ?? null} queued={chat.msgs.some((m) => m.from === "patient")} /> : null}
           <ol className="pw-chat__msgs" hidden={holding}>
@@ -617,6 +696,8 @@ export default function ChatScreen({
           )}
         />
       </section>
+      {collected && wide ? <CollectedPanel collected={collected} fixFor={fixFor} quiet={speech.speaking != null} /> : null}
+      </div>
       {children}
       <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
         <p className="pw-lead">{t.common.tiredConfirmBody}</p>
@@ -646,6 +727,9 @@ export default function ChatScreen({
 function spokenOf(m: Extract<Msg, { from: "assistant" }>) {
   return m.clip ? { id: m.id, text: m.text, clip: m.clip } : { id: m.id, text: m.sub ? `${m.text} ${m.sub}` : m.text, clip: null };
 }
+
+/** Conversation screens that show the "collected information" panel. */
+const PANEL_SCREENS: ReadonlySet<string> = new Set(["narrative", "confirm", "question"]);
 
 /** Help ids are distinct from bubble ids so "Bu ne demek?" shows as its own speaking state. */
 const HELP_ID = 1_000_000;

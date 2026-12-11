@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from onvizit_inference.voice.stt import upstream_url, words_from
+from onvizit_inference.voice.stt import probability, upstream_url, words_from
 from websockets.asyncio.server import serve
 
 from tests.conftest import AUTH, medlog_bodies
@@ -153,4 +153,12 @@ def test_words_and_url_helpers():
     assert words_from({"words": [{"text": "a", "type": "audio_event"}, {"text": "b"}]}) == [
         {"w": "b", "start_ms": None, "end_ms": None}
     ]
+    # the provider's logprob becomes a probability the booth can check names and numbers with
+    words = [{"text": "metformin", "logprob": -1.2}, {"text": "kullanıyorum", "logprob": 0.0}]
+    assert words_from({"words": words}) == [
+        {"w": "metformin", "start_ms": None, "end_ms": None, "p": 0.301},
+        {"w": "kullanıyorum", "start_ms": None, "end_ms": None, "p": 1.0},
+    ]
+    assert probability(None) is None and probability(True) is None and probability(float("nan")) is None
+    assert probability(float("-inf")) == 0.0 and probability(0.4) == 1.0
     assert upstream_url("wss://h/p", "m", "tr").startswith("wss://h/p?model_id=m&language_code=tr")
