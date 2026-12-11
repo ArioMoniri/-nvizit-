@@ -115,6 +115,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Wording proposal for speech (proposal only, not signed; no pack or phrase changed):
+  `docs/review/wording-proposal-2026-12.md` and its machine-readable `.yaml` rewrite the Turkish pack texts
+  and booth phrases for natural spoken Turkish (TTS prosody, numbers as words, no noun chains), with a
+  meaning-change risk per row and the red flags that must stay explicit yes/no.
+  `scripts/apply_wording_proposal.py` applies the YAML after clinical approval (dry run by default; `--apply`
+  bumps the changed packs' version and lists the new hashes as pending re-signoff in SIGNOFF.md, never signs).
 - Booth chat (owner feedback): one card per assistant turn with one "Tekrar dinle" (splits only over
   320 characters); direct answers (exact option, yes/no word, number, or interpret `confident`) taken
   at once with a "✓ Not aldım" receipt and a quiet "Düzelt"; needs_check answers in one "Doğru anladım
