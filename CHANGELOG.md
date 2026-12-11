@@ -51,6 +51,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
+  changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
+  hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
+  Round-4 status: R4-m1 fixed; R4-C1, R4-M1, R4-M2, R4-H1 and R4-m13 improved; the rest still present.
+  The open round-3 items are listed. Two new critical probe findings: the melena red flag read as "no"
+  when the patient also denies red blood, and the illness-list parser taking a relative's illness named
+  after the word (confirmed unseen by patient-web). Every claim was checked at f562672 with file:line, and
+  harness artefacts were downgraded. Each finding names the signed r3 item that addresses it. Ends with a
+  prioritised fix list (R5-C1 to R5-m13), with files and whether each needs new clinical sign-off, and
+  flags that signed E8 conflicts with #58.
 - Simulation review round 4 (deployed 927ea88: #54, #55, #56; doc only, no code or content changed):
   `docs/review/sim-review-r4-2026-12-11.md`. Seven synthetic personas and a review panel. Both hidden
   emergencies went RED after one question. Round-3 status: C1, C3, C4, M1, M2, m3 fixed; C2, M3, M4, M7, M8
