@@ -127,6 +127,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "display": "epeydir",
             "yes_no": None,
             "abstain": None,
+            "correction": None,
         }
         # The deterministic reader still works with the model down.
         body = await interpret(client, sid, "onset", "dünden beri")
@@ -287,3 +288,92 @@ async def test_answers_without_an_abstention_still_use_the_model(app_and_inferen
         body = await interpret(client, sid, "severe_bleeding", "pek sayılmaz öyle bir şey")
         assert inference.paths().count("/internal/interpret") == 1
         assert body["abstain"] is None and body["source"] == "llm"
+
+
+# ---------------------------------------------------------------- live simulation round 3 (pipeline level)
+# Every quoted reply of sim-review-r3-2026-12-11 (C1, C3, C4, M7, M8) through the whole interpret
+# pipeline, with the inference double answering "no" to everything (the worst error is a wrong confident
+# "no" on a red flag): the rules decide each one, so the model is never asked.
+
+FEMALE = {"sex": "kadin", "age_years": 30}
+TIA = "evet dedim ya, sağ elim bu sabah. ama geçti"
+NO_BLOOD = "yok yok, kan mafi. ama gözüm biraz bulanık olmak bazen"
+R3_CASES = [
+    # (dept, item, picks, text, expected candidates [(code, confidence)], abstain)
+    # C1: "mafi" is a no (live: "Evet (needs_check)" from the keyword reader's item-word rule).
+    ("dahiliye", "fever_present", {}, "ateş mafi", [("no", "confident")], None),
+    ("dahiliye", "fever_present", {}, "ne ateşi? ateş yok dedim, mafi yani yok", CHECKED_NO, None),
+    ("dahiliye", "blood_vomit_stool", {}, "kan mafi", CHECKED_NO, None),
+    # C3: an explicit yes with "bu sabah … geçti" to a past-event red flag is a checked yes (the TIA RED).
+    ("noroloji", "sudden_one_side_weakness", {}, TIA, CHECKED_YES, None),
+    ("noroloji", "sudden_one_side_weakness", {}, "hayır, şimdi yok", [], "past_event"),  # R2-M6 kept
+    ("noroloji", "sudden_one_side_weakness", {}, "hayır hiç olmadı", CHECKED_NO, None),
+    ("kardiyoloji", "chest_pain_present", {}, ANGINA, CHECKED_YES, None),  # R2-C1 kept
+    # C4: a no, then "sadece/ama" and the item affirmed: never a confident no.
+    ("kardiyoloji", "chest_pain_present", {}, "yok, sadece merdivende sıkışıyor", CHECKED_YES, None),
+    ("kardiyoloji", "chest_pain_present", {}, "yok sadece merdivende sikisiyi", CHECKED_YES, None),
+    ("kardiyoloji", "chest_pain_present", {}, "yok ama yokuşta ağırlaşıyor", [], "episodic"),
+    # M7: the clause that names the item decides; a "bazen" clause about another symptom does not block.
+    ("dahiliye", "blood_vomit_stool", {}, NO_BLOOD, CHECKED_NO, None),
+    ("dahiliye", "pain_present", {}, "ağrı yok dedim. bacak bazen karıncalanmak ama", CHECKED_NO, None),
+    # M8: a hedge lowers the confidence, it does not replace the polarity.
+    ("kardiyoloji", "exertional_dyspnea", {}, "biraz oyle. sigaradandur herhalde", CHECKED_YES, None),
+    ("dahiliye", "pregnancy", FEMALE, "yok sanmiyorum", CHECKED_NO, None),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("dept", "item_id", "picks", "text", "expected", "abstain"), R3_CASES)
+async def test_r3_replies_through_the_whole_pipeline(
+    app_and_inference, staff_headers, dept, item_id, picks, text, expected, abstain
+):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, dept, item_id, picks)
+        inference.calls.clear()
+        body = await interpret(client, sid, item_id, text)
+        assert "/internal/interpret" not in inference.paths()  # the rules decided: no model call
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == expected
+        assert body["abstain"] == abstain and body["intent"] is None
+        assert body["source"] == "rules"
+        assert body["correction"] is None
+
+
+@pytest.mark.parametrize("status", [503, 200])
+async def test_r3_the_items_own_word_never_becomes_a_yes(app_and_inference, staff_headers, status):
+    """C1: with the model down (or saying nothing), the keyword reader read "ateş" beside words it could
+    not read as "yes". Now the item word alone is no answer."""
+    app, inference = app_and_inference
+    inference.interpret_status = status
+    inference.interpret_out = {"candidates": []}
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, "dahiliye", "fever_present")
+        body = await interpret(client, sid, "fever_present", "ateş tbt falan")
+        assert body["candidates"] == [] and body["source"] == "none"
+
+
+async def test_r3_a_correction_of_an_earlier_answer_is_surfaced_not_applied(app_and_inference, staff_headers):
+    """ "ne ateşi? ateş yok dedim" said at a later question: the booth gets ``correction``; the recorded
+    fever answer is unchanged and the reply is no answer to the question asked."""
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_NO
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, "dahiliye", "fever_present")
+        state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        state = (await answer(client, sid, state["question"], "yes", 500)).json()
+        n = 0
+        while state["screen"] == "question" and state["question"]["kind"] != "yes_no":
+            n += 1
+            assert n < 40
+            state = (
+                await answer(client, sid, state["question"], safe_value(state["question"]), 600 + n)
+            ).json()
+        assert state["screen"] == "question"
+        item_id = state["question"]["item_id"]
+        inference.calls.clear()
+        body = await interpret(client, sid, item_id, "ne ateşi? ateş yok dedim, mafi yani yok")
+        assert body["correction"] == {"item_id": "fever_present", "value": "no"}
+        assert body["candidates"] == [] and body["source"] == "rules"
+        assert "/internal/interpret" not in inference.paths()
+        values = await summary_values(client, sid)
+        assert values["fever_present"] == "Evet"  # never applied automatically

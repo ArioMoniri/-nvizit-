@@ -35,6 +35,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "içiyorum", "diyecum" → "diyeceğim", the Karadeniz "-iyi" → "-iyor" on verb roots ("oluyi", "gidiyi",
   "ağırlaşıyı"), and a word typed with only some Turkish letters ("agrı" → "ağrı"). Eval rows `nt-75` …
   `nt-83`, `nk-25`, `nk-26`; gold `nt-70` changed (`evals/datasets/CHANGES.md`).
+- Reply polarity safety (live simulation round 3, 2026-12-11; deterministic, no model, P2):
+  - C1: "ateş mafi" was offered as "Evet". "mafi", "mafiş", "ma fi", "yoktur" (and "mevcut değil") are a no in
+    both readers; the keyword fallback (`interpret_answer`) no longer offers "yes" for the item's own word beside
+    words it cannot read: a yes needs a yes word or the item named with an affirmative verb.
+  - C3 (regression that delayed a TIA RED by a turn): an explicit yes with "geçti/bu sabah/dün/düzeldi" to a
+    past-event or red-flag question ("evet dedim ya, sağ elim bu sabah. ama geçti") is a checked yes.
+    "hayır, şimdi yok" still abstains (`past_event`) and "hayır hiç olmadı" stays a no.
+  - C4: a no followed by "sadece/ama/ancak/yalnız" never gives a confident no: with the item affirmed ("yok,
+    sadece merdivende sıkışıyor") it is a checked yes, with only an affirmative verb ("yok ama yokuşta
+    ağırlaşıyor") an `episodic` abstention; the keyword fallback offers nothing for it.
+  - M7: replies are split into clauses (". , ? ama ancak"); when the whole reply gives no reading, the clause
+    that names the item (else the first) decides, checked, if the others agree or are about something else
+    ("yok yok, kan mafi. ama gözüm biraz bulanık olmak bazen" → no). "bazen" about the item still abstains, and
+    a clause that affirms something never yields to a no.
+  - M8: hedges ("herhalde", "galiba", "belki", "sanırım") lower a stated yes/no to `needs_check` instead of
+    turning it into a confident "unknown"; "sanmıyorum", "sanmam", "zannetmem" are a checked no.
+  - Correction intent: `POST …/interpret` returns an optional `correction: {item_id, value}` when the reply
+    restates the answer to a yes/no item answered earlier ("ne ateşi? ateş yok dedim" at a later question;
+    `understand(..., answered=...)` → `corrects_item`). It is surfaced only, never applied to the record, and
+    the reply is then no answer to the current question. patient-web parses and ignores it for now
+    (follow-up: offer the end-check edit for that item).
 - End-check edits never make the record worse (live simulation round 2, 2026-12-11, R2-M1). A multi-choice
   edit adds to the fact's previous options unless a removal word is said ("değil", "yok", "çıkar", "hariç"):
   "bel, sag bacak, sag ayak" keeps the earlier sites, and a migraine's `[throbbing, nausea]` no longer loses

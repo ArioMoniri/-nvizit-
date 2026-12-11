@@ -1886,9 +1886,16 @@ class BoothService:
         # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
         # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
         # the keyword reader may turn its bare "yok" into an absolute no (sim-review r2, R2-C1).
-        understood = understand(terms, text)
+        understood = understand(terms, text, self.answered_terms(loaded, item_id))
         intent = understood.intent
         abstain = understood.abstain
+        # "ateş yok dedim" about an item answered before: surfaced for the booth, never applied (the
+        # record changes only through the end check or POST /answers), sim-review r3 C1.
+        correction = (
+            {"item_id": understood.corrects_item[0], "value": understood.corrects_item[1]}
+            if understood.corrects_item
+            else None
+        )
         candidates: list[dict[str, Any]] = [
             {
                 "value": c.value,
@@ -1899,7 +1906,7 @@ class BoothService:
             }
             for c in understood.candidates
         ]
-        source = "rules" if intent or candidates or abstain else "none"
+        source = "rules" if intent or candidates or abstain or correction else "none"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -1965,15 +1972,34 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent or abstain else "none",
+            "source": source if out or intent or abstain or correction else "none",
             # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
             "abstain": abstain,
+            # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
+            "correction": correction,
             # The reply in standard written form, to show or read back instead of the raw typing.
             "display": self.display_text(loaded, text),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
             # "Yani …, doğru mu?", never a free-text answer.
             "yes_no": yes_no_reply(text),
         }
+
+    def answered_terms(self, loaded: Loaded, current: str) -> list[ItemTerms]:
+        """Reader terms of the yes/no items answered so far, other than ``current``: what a reply may
+        restate ("ateş yok dedim")."""
+        answered = {
+            e.payload.get("item_id")
+            for e in loaded.events
+            if e.type == "answer_recorded" and e.payload.get("item_id") != current
+        }
+        dept = department_code(loaded.state)
+        if not answered or not dept:
+            return []
+        return [
+            item_terms_of(spec)
+            for spec in catalogue(self.s.registry, dept, [])
+            if spec["item_id"] in answered and spec.get("kind") == "yes_no"
+        ]
 
     def display_text(self, loaded: Loaded, text: str) -> str:
         """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,

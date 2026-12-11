@@ -63,6 +63,13 @@ class InterpretCandidate(BaseModel):
     related: list[RelatedValue] = Field(default_factory=list)
 
 
+class InterpretCorrection(BaseModel):
+    """The reply restates the answer to another yes/no item answered before ("ateş yok dedim")."""
+
+    item_id: str
+    value: Literal["yes", "no"]
+
+
 class InterpretResult(BaseModel):
     item_id: str
     language: str
@@ -82,6 +89,10 @@ class InterpretResult(BaseModel):
     # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
     # explicit choices. None otherwise (and on older servers).
     abstain: Literal["symptom_negation", "episodic", "said_before", "past_event"] | None = None
+    # The reply restates the answer to an item answered before, not the current one ("ne ateşi? ateş yok
+    # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
+    # end-check edit); the reply then has no candidates for the current item. None otherwise.
+    correction: InterpretCorrection | None = None
 
 
 class Progress(BaseModel):

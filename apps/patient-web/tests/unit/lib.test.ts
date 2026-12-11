@@ -124,6 +124,14 @@ describe("Interpretation", () => {
     expect(Interpretation.parse({ candidates: [], abstain: "whatever" }).abstain).toBeNull();
     expect(Interpretation.parse({ candidates: [] }).abstain).toBeUndefined();
   });
+
+  it("parses a surfaced correction of an earlier answer (sim-review r3) and tolerates bad or missing ones", () => {
+    const correction = { item_id: "fever_present", value: "no" };
+    expect(Interpretation.parse({ candidates: [], correction }).correction).toEqual(correction);
+    expect(Interpretation.parse({ candidates: [], correction: { item_id: "x", value: "maybe" } }).correction).toBeNull();
+    expect(Interpretation.parse({ candidates: [], correction: null }).correction).toBeNull();
+    expect(Interpretation.parse({ candidates: [] }).correction).toBeUndefined();
+  });
 });
 
 describe("numbers", () => {

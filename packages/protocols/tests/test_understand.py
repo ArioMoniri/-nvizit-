@@ -736,3 +736,191 @@ def test_dialect_stems_in_a_multi_choice(item_id, text, expected):
 def test_a_stem_is_not_a_word_start_of_another_word():
     # "belki" is not "Bel"; "kolay" is not "kol".
     assert read(term("kardiyoloji", "pain_sites"), "belki") == []
+
+
+# --------------------------------------------------------------------------- live simulation r3, 2026-12-11
+# Every quoted reply of sim-review-r3-2026-12-11 (C1, C3, C4, M7, M8) read against the real pack item, plus
+# the correction intent ("ateş yok dedim" about an item answered before). A wrong confident "no" on a red
+# flag is the worst error: when unsure the reader abstains or asks for a check, never invents a polarity.
+
+FEVER = term("dahiliye", "fever_present")
+ANY_PAIN = term("dahiliye", "pain_present")
+PREGNANCY = term("dahiliye", "pregnancy")
+
+
+# C1: "mafi" (and "yoktur", "mevcut değil", "ma fi") is a no; the item's own word never makes it a yes.
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (FEVER, "ateş mafi", [("no", C)]),
+        (FEVER, "mafi", [("no", C)]),
+        (FEVER, "ateş mafiş", [("no", C)]),
+        (FEVER, "ateş ma fi", [("no", C)]),
+        (FEVER, "ateş yoktur", [("no", C)]),
+        (FEVER, "ateş mevcut değil", [("no", C)]),
+        (FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", [("no", N)]),
+        (BLOOD, "kan mafi", [("no", N)]),  # red flag: never confident
+    ],
+)
+def test_r3_mafi_is_a_no(item, text, expected):
+    got = understand(item, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == expected
+    assert got.abstain is None and got.intent is None
+
+
+@pytest.mark.parametrize("text", ["ateş mafi", "kan mafi", "ateş ma fi", "ateş yoktur", "ateş mevcut değil"])
+def test_r3_keyword_reader_reads_mafi_as_no(text):
+    from onvizit_protocols.answer_support import interpret_answer
+
+    for item in (FEVER, BLOOD):
+        assert [c.value for c in interpret_answer(item, text)] == ["no"], (item.item_id, text)
+
+
+@pytest.mark.parametrize("text", ["ateş", "ateş falan filan", "ateş hmm", "ateşi xyz", "ateş tbt"])
+def test_r3_the_items_own_word_alone_is_never_a_yes(text):
+    """C1: the keyword reader said "yes" for "ateş mafi" because the reply named the item. The item word
+    with unreadable or other words is no answer: yes needs a yes word or an affirmative verb."""
+    from onvizit_protocols.answer_support import interpret_answer
+
+    assert "yes" not in [c.value for c in interpret_answer(FEVER, text)]
+    assert "yes" not in [v for v, _ in read(FEVER, text)]
+
+
+def test_r3_keyword_reader_still_reads_an_affirmed_item_word():
+    from onvizit_protocols.answer_support import interpret_answer
+
+    assert [c.value for c in interpret_answer(FEVER, "ateşim var")] == ["yes"]
+    assert [c.value for c in interpret_answer(FEVER, "ateşlendim")] == ["yes"]
+    assert [c.value for c in interpret_answer(FEVER, "ateş yükseliyor")] == ["yes"]
+
+
+# C3: an explicit yes with past or resolution words to a past-event or red-flag question is a checked yes
+# (it happened). R2-M6 and R2-C1 unchanged.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "evet dedim ya, sağ elim bu sabah. ama geçti",
+        "evet, dün oldu, düzeldi",
+        "evet bu sabah oldu geçti",
+        "evet oldu ama şimdi yok",
+    ],
+)
+def test_r3_a_yes_with_geçti_to_a_past_event_question_is_a_checked_yes(text):
+    got = understand(WEAKNESS, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == [("yes", N)]
+    assert got.abstain is None
+
+
+def test_r3_past_event_now_and_denial_rules_are_kept():
+    assert understand(WEAKNESS, "hayır, şimdi yok").abstain == "past_event"  # R2-M6
+    assert read(WEAKNESS, "hayır hiç olmadı") == [("no", N)]
+    assert read(CHEST, "dedim ya merdiven cikinca sikisiyi. su an yok") == [("yes", N)]  # R2-C1
+    assert understand(CHEST, "dün oldu geçti").abstain == "episodic"
+
+
+# C4: a no word, then sadece/ama/ancak/yalnız with the item affirmed: a checked yes; with only an
+# affirmative verb and no item term: an abstention. Never a confident no, from any reader.
+@pytest.mark.parametrize(
+    ("text", "expected", "abstain"),
+    [
+        ("yok, sadece merdivende sıkışıyor", [("yes", N)], None),
+        ("yok sadece merdivende sikisiyi", [("yes", N)], None),
+        ("hayır, yalnız yokuşta göğsüm sıkışıyor", [("yes", N)], None),
+        ("yok ancak merdivende göğsüm ağrıyor", [("yes", N)], None),
+        ("yok ama yokuşta ağırlaşıyor", [], "episodic"),
+    ],
+)
+def test_r3_a_no_then_an_affirmed_contrast_is_never_a_no(text, expected, abstain):
+    from onvizit_protocols.answer_support import interpret_answer
+
+    got = understand(CHEST, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == expected
+    assert got.abstain == abstain
+    assert "no" not in [c.value for c in interpret_answer(CHEST, text)]
+
+
+def test_r3_a_contrast_that_is_itself_negated_stays_a_no():
+    assert read(CHEST, "yok, ama şimdi iyiyim") == [("no", N)]
+    assert read(CHEST, "yok ama göğsüm ağrımıyor") == [("no", C)]
+
+
+# M7: the polarity comes from the clause that names the item (or the first); a later "bazen" clause about
+# another symptom does not block it. "bazen" about the item itself still abstains.
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (BLOOD, "yok yok, kan mafi. ama gözüm biraz bulanık olmak bazen", [("no", N)]),
+        (ANY_PAIN, "ağrı yok dedim. bacak bazen karıncalanmak ama", [("no", N)]),
+        (CHEST, "yok. merdivende bazen göğsüm sıkışıyor", [("yes", N)]),
+    ],
+)
+def test_r3_the_clause_that_names_the_item_decides(item, text, expected):
+    got = understand(item, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == expected
+    assert got.abstain is None
+
+
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (PAIN, "bazen oluyor ama şimdi yok"),
+        (PAIN, "dedim ya merdiven cikinca oluyo. su an yok"),
+        (ANY_PAIN, "ağrı bazen oluyor. şimdi yok"),
+        # another clause with an affirmed verb is not set aside for a "no"
+        (CHEST, "yok. merdivende bazen zorlanıyorum"),
+    ],
+)
+def test_r3_bazen_about_the_item_still_abstains(item, text):
+    got = understand(item, text)
+    assert got.candidates == ()
+    assert got.abstain == "episodic"
+
+
+# M8: a hedge lowers confidence; it does not replace a stated polarity with "unknown".
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (EXERTION, "biraz oyle. sigaradandur herhalde", [("yes", N)]),
+        (PREGNANCY, "yok sanmiyorum", [("no", N)]),
+        (PREGNANCY, "sanmıyorum", [("no", N)]),
+        (PREGNANCY, "sanmam", [("no", N)]),
+        (PREGNANCY, "zannetmem", [("no", N)]),
+        (PAIN, "var galiba", [("yes", N)]),
+        (PAIN, "yok herhalde", [("no", N)]),
+        (PAIN, "galiba", [("unknown", C)]),
+        (PAIN, "bilmiyorum", [("unknown", C)]),
+        (PAIN, "emin değilim", [("unknown", C)]),
+    ],
+)
+def test_r3_hedges_lower_confidence(item, text, expected):
+    assert read(item, text) == expected
+
+
+# Correction intent: "X yok dedim" about an item answered before (not the current one) is surfaced, never
+# applied, and the reply is not read as an answer to the current item.
+def test_r3_a_correction_of_an_earlier_item_is_surfaced():
+    cough = ItemTerms("cough", "yes_no", labels=("Öksürük",))
+    got = understand(cough, "ne ateşi? ateş yok dedim, mafi yani yok", answered=(FEVER,))
+    assert got.corrects_item == ("fever_present", "no")
+    assert got.candidates == ()
+    assert not got.empty
+    got = understand(cough, "ateş var dedim ya", answered=(FEVER,))
+    assert got.corrects_item == ("fever_present", "yes")
+
+
+def test_r3_no_correction_without_an_earlier_item_or_for_the_current_one():
+    cough = ItemTerms("cough", "yes_no", labels=("Öksürük",))
+    assert understand(cough, "ateş yok dedim", answered=()).corrects_item is None
+    got = understand(FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", answered=(FEVER,))
+    assert got.corrects_item is None and read(FEVER, "ateş yok dedim") == [("no", C)]
+    # the current item named too: the reply answers it, no correction
+    got = understand(cough, "öksürük yok, ateş de yok dedim", answered=(FEVER,))
+    assert got.corrects_item is None and [c.value for c in got.candidates] == ["no"]
+    # a plain answer to the current item that names no earlier item
+    assert understand(cough, "yok dedim", answered=(FEVER,)).corrects_item is None
+
+
+def test_r3_a_hedged_number_is_still_checked():
+    assert read(SEVERITY, "belki 7") == [(7, N)]
+    assert read(SEVERITY, "7 galiba") == [(7, N)]
+    assert read(SEVERITY, "7") == [(7, C)]
