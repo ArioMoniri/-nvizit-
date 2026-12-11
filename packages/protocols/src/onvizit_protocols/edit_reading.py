@@ -117,8 +117,11 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
 
 
 def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
-    """``understand``'s single reading; on abstention an item term is "yes" (noted), else None."""
+    """``understand``'s single reading; a typed abstention (``Understanding.abstain``) is None; no
+    reading at all with an item term is "yes" (noted), else None."""
     reading = understand(item, text)
+    if reading.abstain is not None:
+        return YesNoEdit(None)  # a typed abstention ("şimdi yok" to a past event): ask again
     values = {c.value for c in reading.candidates}
     if len(values) == 1 and values <= {"yes", "no", "unknown"}:
         return YesNoEdit(next(iter(values)))

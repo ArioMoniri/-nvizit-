@@ -77,6 +77,11 @@ class InterpretResult(BaseModel):
     # The whole reply is only yes/no/unknown ("he", "hıhı", "aynen", "yoo", "bilmiyorum"): the answer to
     # a pending "Yani …, doğru mu?", never a free-text answer. None for any reply with other content.
     yes_no: Literal["yes", "no", "unknown"] | None = None
+    # The deterministic reader gave no answer on purpose (a negated verb that is the symptom, an event
+    # described beside "şu an yok", "dedim ya" with content, "şimdi yok" to a past-event question): no
+    # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
+    # explicit choices. None otherwise (and on older servers).
+    abstain: Literal["symptom_negation", "episodic", "said_before", "past_event"] | None = None
 
 
 class Progress(BaseModel):
@@ -229,6 +234,53 @@ class StaffCallBody(Strict):
 class StaffCallAccepted(BaseModel):
     status: Literal["accepted"]
     called_at: str
+
+
+class StaffEntry(BaseModel):
+    item_id: str
+    label_tr: str | None = None
+    value_tr: str | None = None
+    status: str | None = None
+
+
+class StaffTrigger(BaseModel):
+    rule_id: str | None
+    items: list[StaffEntry]
+
+
+class StaffAlert(BaseModel):
+    item_id: str
+    label_tr: str | None = None
+
+
+class StaffConflict(BaseModel):
+    item_id: str
+    label_tr: str | None = None
+    said: Literal["alert", "story_yes"]
+    answer_tr: str | None = None
+    text_tr: str
+
+
+class StaffHandoff(BaseModel):
+    """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
+
+    level: str | None
+    trigger: StaffTrigger | None
+    complaint: StaffEntry | None
+    medicines: list[StaffEntry]
+    age: StaffEntry | None
+    sex: StaffEntry | None
+    told: list[StaffEntry]
+    narrative_alert: list[StaffAlert]
+    conflicts: list[StaffConflict]
+
+
+class StaffSummary(BaseModel):
+    session_id: str
+    language: Literal["tr"]
+    sections: list[dict[str, Any]]
+    triage: dict[str, Any]
+    handoff: StaffHandoff
 
 
 class FinishEarlyBody(Strict):

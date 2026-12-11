@@ -104,3 +104,49 @@ def test_interpret_schema_constrains_values_by_kind():
 
 def test_interpret_requires_an_internal_caller(client):
     assert client.post("/internal/interpret", json=body(ONSET, "bugün")).status_code == 401
+
+
+# ---------------------------------------------------------------- sim-review r2 (R2-C1): item-term guard
+
+CHEST = {
+    "item_id": "chest_pain_present",
+    "label_tr": "Göğüs ağrısı",
+    "label_texts": ["Chest pain"],
+    "kind": "yes_no",
+}
+DYSPNEA = {"item_id": "exertional_dyspnea", "label_tr": "Eforla nefes darlığı", "kind": "yes_no"}
+ANGINA = "dedim ya merdiven cikinca sikisiyi. su an yok"
+
+
+def lane(client, route, item, text, value, quote):
+    route.mock(return_value=answer({"value": value, "quote": quote}))
+    resp = client.post("/internal/interpret", json=body(item, text), headers=AUTH)
+    return [c["value"] for c in resp.json()["candidates"]]
+
+
+def test_a_no_needs_an_item_term_in_its_negated_clause(client, router):
+    """ "şu an yok" names no item: the lane's "no" is dropped (the API asks again)."""
+    route = router.post(f"{LLM}/chat/completions")
+    assert lane(client, route, CHEST, ANGINA, "no", "su an yok") == []
+    assert lane(client, route, CHEST, ANGINA, "no", ANGINA) == []
+
+
+def test_a_no_with_the_item_term_in_its_clause_is_kept(client, router):
+    route = router.post(f"{LLM}/chat/completions")
+    text = "yok, göğsümde ağrı yok"
+    assert lane(client, route, CHEST, text, "no", text) == ["no"]
+    text = "merdivende nefesim daralmıyor, sadece yoruluyorum"
+    assert lane(client, route, DYSPNEA, text, "no", "nefesim daralmıyor") == ["no"]
+
+
+def test_a_yes_is_not_held_to_the_negated_clause_rule(client, router):
+    route = router.post(f"{LLM}/chat/completions")
+    assert lane(client, route, CHEST, ANGINA, "yes", "merdiven cikinca sikisiyi") == ["yes"]
+
+
+def test_the_guards_and_the_reply_reader_share_one_item_term_table():
+    from onvizit_inference.lanes import guards
+    from onvizit_protocols import item_vocab
+
+    assert guards.SYNONYMS is item_vocab.ITEM_SYNONYMS
+    assert ("uyus",) in item_vocab.ITEM_SYNONYMS["leg_weakness"]

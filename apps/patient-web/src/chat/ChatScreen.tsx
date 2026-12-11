@@ -231,7 +231,9 @@ export default function ChatScreen({
   const interpret = async (q: Question, text: string, mode: Mode) => {
     if (!copy) return;
     const local = intentOf(text, t, lang);
-    if (local) return onIntent(q, local);
+    // "yok. ne alakası var" may carry an answer: the api reads it (R2-C3); every other intent is local.
+    const current = q.item_id === state.question?.item_id;
+    if (local && !(local === "why_asked" && current && q.kind !== "free_text")) return onIntent(q, local);
     if (q.kind === "free_text") return freeText(q, text, mode);
     const sure = confidentLocal(q, text, t, lang);
     if (sure) return void submit(q, sure.value, sure.label, mode, false, text);
@@ -255,6 +257,9 @@ export default function ChatScreen({
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });
+          // A clear answer said with "why are you asking?": offer it back, never the same question again.
+          const [only] = r.candidates;
+          if (intent === "why_asked" && only && r.candidates.length === 1) return dispatch({ type: "whyCheck", q, candidate: candidateOf(only), copy });
           return onIntent(q, intent);
         }
         found = r.candidates.map(candidateOf);
@@ -264,6 +269,10 @@ export default function ChatScreen({
         if (e instanceof ApiError && e.status === 401) {
           dispatch({ type: "settled" });
           return;
+        }
+        if (local) {
+          dispatch({ type: "settled" });
+          return onIntent(q, local);
         }
         found = offline(e) || (e instanceof ApiError && e.code === "question_mismatch") ? localCandidates(q, text, t, lang) : [];
       }
@@ -347,7 +356,7 @@ export default function ChatScreen({
     hush();
     // "Ne alakası var?" is a question back, never a yes (it contains "var").
     const intent = intentOf(m.text, t, lang);
-    const pending = a?.kind === "facts" || a?.kind === "narrativeMore";
+    const pending = a?.kind === "facts" || a?.kind === "narrativeMore" || (a?.kind === "choose" && !!a.check);
     const local = intent ? null : replyYesNo(m.text, t, lang);
     // A yes/no to a read-back is a reply; other words are a new answer.
     dispatch({ type: "patient", text: m.text, via: m.via, reply: pending && local !== null });
@@ -385,8 +394,15 @@ export default function ChatScreen({
       case "factEdit":
         dispatch({ type: "factsEditText", text: m.text, copy });
         return;
+      case "choose": {
+        // "Yani hayır, doğru mu?" (R2-C3): a yes takes the offered answer, a no asks again.
+        const [offered] = a.candidates;
+        if (a.check && offered && yn === "yes") return pick(a.q, offered.value, offered.label);
+        if (a.check && yn === "no") return dispatch({ type: "retry", q: a.q, copy });
+        void interpret(a.q, m.text, mode);
+        return;
+      }
       case "question":
-      case "choose":
         void interpret(a.q, m.text, mode);
         return;
     }
@@ -463,6 +479,15 @@ export default function ChatScreen({
           />
         ) : null;
       case "choose":
+        if (a.check) {
+          const [offered] = a.candidates;
+          return offered ? (
+            <ChipGroup label={c.choose}>
+              <ChipButton onClick={tap(c.factYes, () => pick(a.q, offered.value, offered.label))}>{c.factYes}</ChipButton>
+              <ChipButton quiet onClick={tap(c.confirmNo, () => dispatch({ type: "retry", q: a.q, copy }))}>{c.confirmNo}</ChipButton>
+            </ChipGroup>
+          ) : null;
+        }
         return (
           <ChipGroup label={c.choose}>
             {a.candidates.map((cand, i) => (

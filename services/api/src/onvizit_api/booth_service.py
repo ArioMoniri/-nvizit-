@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import Choice, decide, match_alerts, settled
 from onvizit_protocols.edit_reading import read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import told_positive
@@ -29,11 +29,11 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
+from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, medlog, research
+from onvizit_api import audit, consent, eventstore, languages, medlog, research, staff_view
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
@@ -624,6 +624,10 @@ class BoothService:
         limits = None if started else narrative_limits(self.s.settings)
         narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
         narrative["queued"] = queued_turns(loaded)
+        red = self.render_red(to_plain(get(state, "red")), language)
+        if red is not None:
+            # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
+            red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -638,7 +642,7 @@ class BoothService:
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
             "question": self.render_question(question, language) if question else None,
-            "red": self.render_red(to_plain(get(state, "red")), language),
+            "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
@@ -1736,9 +1740,13 @@ class BoothService:
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
         terms = item_terms_of(spec, question)
-        # 1. Deterministic understanding (no model, works with the GPU cold): an intent or candidates.
+        # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
+        # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
+        # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
+        # the keyword reader may turn its bare "yok" into an absolute no (sim-review r2, R2-C1).
         understood = understand(terms, text)
         intent = understood.intent
+        abstain = understood.abstain
         candidates: list[dict[str, Any]] = [
             {
                 "value": c.value,
@@ -1749,7 +1757,7 @@ class BoothService:
             }
             for c in understood.candidates
         ]
-        source = "rules" if intent or candidates else "none"
+        source = "rules" if intent or candidates or abstain else "none"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -1786,7 +1794,9 @@ class BoothService:
             if rules:
                 candidates, source = rules, "rules"
         out = []
-        for c in [] if intent else candidates[:3]:
+        # A clear yes/no said with "why are you asking?" keeps its answer next to the intent (R2-C3);
+        # every other intent comes alone.
+        for c in candidates[:3] if not intent or intent in ANSWER_WITH_INTENT else []:
             value = c.get("value")
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
@@ -1813,7 +1823,9 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent else "none",
+            "source": source if out or intent or abstain else "none",
+            # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
+            "abstain": abstain,
             # The reply in standard written form, to show or read back instead of the raw typing.
             "display": self.display_text(loaded, text),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
@@ -2241,6 +2253,36 @@ class BoothService:
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}, job
 
+    async def staff_summary(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
+        """Staff/clinician view (R2-C2): the summary with every told but unconfirmed fact marked
+        "Hasta anlattı (doğrulanmadı)", plus the handoff (trigger, complaint, medicines, conflicts).
+        Never signed or hashed; reading it is audited as ``session.staff_summary_viewed``."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        summary = await staff_view.staff_summary(self, db, loaded)
+        handoff = await staff_view.handoff(self, db, loaded, summary)
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=staff_sub,
+            actor_realm="staff",
+            action="session.staff_summary_viewed",
+            target_type="session",
+            target_id=str(session_id),
+        )
+        triage = to_plain(get(loaded.state, "triage")) or {}
+        return {
+            "session_id": str(session_id),
+            "language": "tr",
+            "sections": summary.get("sections") or [],
+            "triage": {
+                "level": triage.get("level") or triage_of(loaded.state)["level"],
+                "rules_fired": list(triage.get("rules_fired") or []),
+                "yellow_review": list(triage.get("yellow_review") or []),
+            },
+            "handoff": handoff,
+        }
+
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
     ) -> dict[str, Any]:
@@ -2584,6 +2626,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         red_flag=bool(spec.get("red_flag")),
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
+        # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
     )
 
 

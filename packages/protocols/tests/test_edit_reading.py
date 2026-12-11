@@ -2,8 +2,9 @@
 
 A multi-choice edit adds to what the fact already held unless the patient says to remove something
 ("değil", "yok", "çıkar", "hariç"); words the reader cannot map are reported, never silently lost. A
-yes/no edit is read by ``understand`` only (never the keyword "no"); when it abstains, an item term in
-the words is a "yes" with the words kept as a note, else the fact needs clarification.
+yes/no edit is read by ``understand`` only (never the keyword "no"); a typed abstention
+(``Understanding.abstain``) needs clarification; with no reading at all, an item term in the words is
+a "yes" with the words kept as a note, else the fact needs clarification.
 """
 
 from __future__ import annotations
@@ -78,9 +79,12 @@ def test_nothing_mapped_or_everything_removed_is_unreadable(registry: PackRegist
 @pytest.mark.parametrize(
     ("dept", "item_id", "text", "value", "noted"),
     [
-        # Karadeniz: "no pain now, it comes on the stairs" is never the keyword "no".
+        # Karadeniz: "no pain now, it comes on the stairs" is never the keyword "no". ``understand``
+        # abstains (episodic), so the edit needs clarification: no term "yes" over an abstention.
         ("genel", "pain_present", "su an yok, merdiven cikinca oluyi", None, False),
-        ("genel", "pain_present", "su an yok, merdiven cikinca agriyo", "yes", True),
+        ("genel", "pain_present", "su an yok, merdiven cikinca agriyo", None, False),
+        ("genel", "pain_present", "bazen oluyor ama şimdi yok", None, False),
+        ("genel", "pain_present", "merdivende ağrıyor dedim ya", None, False),
         ("genel", "current_medicines", "Hayır, düzenli ilaç yok", "no", False),
         # Migraine aura: no yes/no word, but the item's own term ("göz").
         ("noroloji", "vision_change", "agridan 20 dk once gozumde zigzag simsekler", "yes", True),

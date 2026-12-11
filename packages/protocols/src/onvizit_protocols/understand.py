@@ -19,9 +19,14 @@ the same word):
   Exactly 7 or 28 days, 24 hours or more, and explicit ranges ("1-2 hafta") are ``needs_check``; a
   range that spans two buckets returns both for the patient to choose.
 * Yes/no/unknown, colloquial and ASCII ("evt", "hı hı", "yoq", "bilmiyom", "ağrım yok" → no). A negated
-  verb that is the symptom ("elim tutmadı", "nefes alamadım") is never a no; a described event with
-  "şimdi/şu an/artık … yok" or "geçti" is no answer (None); "dedim ya/söyledim" with more content,
-  frequency ("bazen", "arada bir") and hearsay ("diyorlar") are ``needs_check``.
+  verb that is the symptom ("nefes alamadım") is never a no; a described event with "şimdi/şu an/artık …
+  yok" or "geçti" is no answer; "şimdi yok" to a past-event question ("… oldu mu?") without an explicit
+  past denial ("hiç olmadı") is no answer. Those are typed abstentions (``Understanding.abstain``): the
+  caller asks again and never lets the model lane or the keyword reader answer instead. An item term
+  (``item_vocab``: label words and stems, shared with the inference guards) in an affirmative verb form
+  whose only negation is a "şu an … yok" is a checked yes ("merdivende sıkışıyor, şu an yok"), and so is a
+  leading dialect "he" with more words and no negation. "dedim ya/söyledim" with more content, frequency
+  ("bazen", "arada bir") and hearsay ("diyorlar") are ``needs_check``.
 * Numbers and scales: one number is ``confident``; a range ("8-9 arası") returns both, ``needs_check``;
   several numbers on a scale ("şimdi 0, merdivende 5-6") return the highest first, ``needs_check``.
 * Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``; a
@@ -40,9 +45,12 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .answer_support import ItemTerms, fold
+from .item_vocab import term_word as _term_word
 
 __all__ = [
+    "ANSWER_WITH_INTENT",
     "INTENTS",
+    "Abstain",
     "ONSET_RULE",
     "Duration",
     "Understanding",
@@ -799,7 +807,7 @@ _HEARSAY = re.compile(
 # Words that carry no content of their own beside an answer.
 _GLUE = frozenset(
     "ya yani ama ve ki de da sadece zaten iste hic su an anda bu bir abi abla kizim oglum hocam "
-    "efendim valla vallahi hani".split()
+    "efendim valla vallahi hani bunu bunlari onu daha once onceden size sana".split()
 )
 
 
@@ -827,25 +835,95 @@ def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[
     return out
 
 
-def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> tuple[str, bool] | None:
-    """("yes"|"no"|"unknown", check) or None when nothing, both polarities or no clear answer is said.
-    ``check`` is True when the patient must confirm the reading (typo, hedge, temporal qualifier, said
-    before with more content). A lone "hı" (dotless, as typed or transcribed; ASCII "hi" is a greeting)
-    is a yes.
+# Why the reader gives no answer on purpose (``Understanding.abstain``). The booth then asks again or
+# offers the explicit choices; it never asks the model lane or the keyword reader instead, which would
+# read a bare "yok" in the reply as an absolute no (sim-review r2, R2-C1).
+Abstain = Literal["symptom_negation", "episodic", "said_before", "past_event"]
 
-    Never a "no" from a negated verb that is the symptom ("elim tutmadı"); a described event with
-    "şimdi yok" / "geçti" is no answer (None: the model lane or a clarify reads it)."""
+# Affirmative Turkish verb forms, folded, standard and spoken/dialect ("sıkışıyor", "sıkışıyo",
+# "sıkışıyı", "uyuştu", "daralmış"); a negative form (``_TR_NEG_VERB``) is checked first.
+_TR_AFFIRM_VERB = re.compile(
+    r"(?:[aeiu]yo(?:r)?(?:um|m|uz|z|sun|lar|du|dum|di|dim|mus)?|[iu]y[iu](?:m)?|"
+    r"(?:d|t)[iu](?:m|k|n|niz|lar)?|m[iu]s(?:tim|tum|ti|tu)?)$"
+)
+# An explicit past denial ("hiç olmadı", "yaşamadım"): a "no" to a past-event question even beside
+# "şimdi"; "şimdi yok" alone is not one.
+_PAST_DENIAL = frozenset("olmadi olmamisti olmamis yasamadim gecirmedim never".split())
+_PAST_DENIAL_LOOSE = frozenset("hic hicbir asla".split())  # unless they qualify the "now"
+_TR_NEG_PAST = re.compile(r"^\w{2,}m[ae]d[iu]\w*$")
+# A leading "he" followed by English is the pronoun ("he is in pain"), not the dialect yes.
+_EN_AFTER_HE = frozenset("is was has had does did said says will can and would should".split())
+_OVER_WORDS = frozenset({"gecti", "gecmis", "gecmisti"})
+# How far (in words) a "şimdi/şu an" reaches: "şu an yok", "yok şu an", "şimdi de yok".
+_NOW_REACH = 3
+
+
+@dataclass(frozen=True)
+class _YesNo:
+    value: str | None = None  # "yes" | "no" | "unknown"; None: no answer
+    check: bool = False
+    abstain: Abstain | None = None
+
+
+def _affirmative_verb(word: str) -> bool:
+    if word in _YES_WORDS:
+        return True
+    if not word.isascii() or len(word) < 5 or _TR_NEG_VERB.match(word):
+        return False
+    return bool(_TR_AFFIRM_VERB.search(word))
+
+
+def _affirmed_term(
+    toks: Sequence[str], item_id: str, labels: Sequence[str], negated: set[int], symptom: set[int]
+) -> bool:
+    """An item term said in an affirmative verb form: the term word is the verb ("sıkışıyor",
+    "uyuşuyor", "elim tutmadı" for weakness) or a verb follows it within three words with no negation
+    between ("nefesim daralıyor", "sıkışma oldu")."""
+    if not labels and not item_id:
+        return False
+    for i, w in enumerate(toks):
+        if i in negated or not _term_word(item_id, labels, w):
+            continue
+        if i in symptom or _affirmative_verb(w):
+            return True
+        for j in range(i + 1, min(len(toks), i + 4)):
+            if j in negated:
+                break
+            if _affirmative_verb(toks[j]) or j in symptom:
+                return True
+    return False
+
+
+def _read_yes_no(
+    toks: Sequence[str],
+    text: str = "",
+    labels: Sequence[str] = (),
+    item_id: str = "",
+    past_event: bool = False,
+) -> _YesNo:
+    """The yes/no/unknown reading of a reply, or why there is none. ``check`` is True when the patient
+    must confirm the reading (typo, hedge, temporal qualifier, said before with more content, a dialect
+    "he" with more content, an item term read as a yes). A lone "hı" (dotless, as typed or transcribed;
+    ASCII "hi" is a greeting) is a yes.
+
+    Never a "no" from a negated verb that is the symptom ("elim tutmadı"), from "şimdi/şu an … yok"
+    beside a described event, or from "şimdi yok" to a past-event question; those abstain (typed). An
+    item term in an affirmative verb form whose only negation is a "şu an … yok" is a checked yes
+    ("merdivende sıkışıyor, şu an yok" to the chest pain question)."""
     if _DOTLESS_HI.match(text):
-        return "yes", False
+        return _YesNo("yes")
     unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
     if unknown:
-        return "unknown", all(f[2] for f in unknown)
-    yes = no = symptom = False
-    typo = False
+        return _YesNo("unknown", all(f[2] for f in unknown))
+    yes = no = False
+    typo = lead_sound = False
     used: set[int] = set()
+    negated: set[int] = set()
+    symptom: set[int] = set()
     now = _phrase_spans(toks, _NOW_PHRASES)
     sometimes = _phrase_spans(toks, _SOMETIMES_PHRASES)
     hearsay = False
+    leading_hi = text.lstrip().lower().startswith(("hı ", "hı,", "hı."))
     for k, w in enumerate(toks):
         if w in _NOW_WORDS:
             now.add(k)
@@ -855,18 +933,26 @@ def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> 
             hearsay = True
             used.add(k)
         elif _symptom_negation(w, labels):
-            symptom = True
+            symptom.add(k)
             used.add(k)
         elif w in _NO or (w.isascii() and _TR_NEG_VERB.match(w) and len(w) >= 6):
             no = True
+            negated.add(k)
             used.add(k)
         elif w in _YES or (k == 0 and len(toks) <= 3 and w in _YES_SOUNDS):
             yes = True
             used.add(k)
+        elif k == 0 and (w in _YES_SOUNDS or (w == "hi" and leading_hi)):
+            # "he biraz nefesim daralıyor": the dialect yes leading a longer reply (sim-review r2, m1)
+            if len(toks) < 2 or toks[1] not in _EN_AFTER_HE:
+                yes = lead_sound = True
+                used.add(k)
         else:
             for known in ("evet", "hayir"):
                 if _close(w, known):
                     yes, no = (True, no) if known == "evet" else (yes, True)
+                    if known == "hayir":
+                        negated.add(k)
                     typo = True
                     used.add(k)
     for p in _YES_PHRASES:
@@ -883,25 +969,54 @@ def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> 
         and not w.isdigit()
         and not _label_word(w, labels)
     ]
-    check = typo or bool(said and content)
+    check = typo or bool(said and content) or bool(lead_sound and content)
+    # The words that describe an event: not the item itself ("göğsüm ağrımıyor şu an" describes none).
+    described = [w for w in content if not (item_id and _term_word(item_id, labels, w))]
+
+    def near_now(k: int) -> bool:
+        return any(abs(k - j) <= _NOW_REACH for j in now)
+
+    free_negations = {k for k in negated if not near_now(k)}
+    if not free_negations and _affirmed_term(toks, item_id, labels, negated, symptom):
+        # R2-C1, m2: "dedim ya merdiven çıkınca sıkışıyor. şu an yok", "sağ ayak uyuşuyor dedim ya"
+        return _YesNo("yes", True)
     if symptom:
         # The symptom happened (or happens): a yes said with it is a checked yes, anything else open.
-        return ("yes", True) if yes and not no else None
+        return _YesNo("yes", True) if yes and not no else _YesNo(abstain="symptom_negation")
     if sometimes or hearsay:
         if no:
-            return None  # "bazen oluyor ama şimdi yok": for the model lane or a clarify
-        return "yes", True
+            return _YesNo(abstain="episodic")  # "bazen oluyor ama şimdi yok"
+        return _YesNo("yes", True)
     if yes and no:
-        return None
-    if now and (no or yes):
-        if content:
-            return None  # "merdivende sıkışıyor, şu an yok": a past event, not an absolute no
-        return ("no" if no else "yes"), True
+        return _YesNo()
+    if now:
+        denied = any(
+            w in _PAST_DENIAL
+            or (w in _PAST_DENIAL_LOOSE and not any(abs(k - j) <= 1 for j in now))
+            or (k in negated and _TR_NEG_PAST.match(w) and w.isascii())
+            for k, w in enumerate(toks)
+        )
+        now_over = any(w in _OVER_WORDS for w in toks)  # "geçti": it was there
+        if past_event and not yes and not denied:
+            return _YesNo(abstain="past_event")  # "hayır, şimdi yok" to "… oldu mu?" (R2-M6)
+        if (no or yes) and described or not (no or yes) and (described or now_over):
+            return _YesNo(abstain="episodic")  # "merdivende oluyor, şu an yok": not an absolute no
+        if not (no or yes):
+            return _YesNo()
+        return _YesNo("no" if no else "yes", True)
     if no:
-        return "no", check
+        return _YesNo("no", check)
     if yes:
-        return "yes", check
-    return None
+        return _YesNo("yes", check)
+    if said and content:
+        return _YesNo(abstain="said_before")  # "merdivende oluyor dedim ya": for a clarify
+    return _YesNo()
+
+
+def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> tuple[str, bool] | None:
+    """("yes"|"no"|"unknown", check), or None when there is no clear answer (``_read_yes_no``)."""
+    r = _read_yes_no(toks, text, labels)
+    return None if r.value is None else (r.value, r.check)
 
 
 _FILLERS = frozenset({"ya", "yani", "abi", "abla", "hocam", "efendim", "valla", "vallahi"})
@@ -940,10 +1055,13 @@ class Understanding:
     candidates: tuple[Understood, ...] = ()
     intent: str | None = None
     duration: Duration | None = None
+    # Set when the reader deliberately gives no answer (``Abstain``): final, the caller asks again or
+    # offers the explicit choices, never the model lane or the keyword reader.
+    abstain: Abstain | None = None
 
     @property
     def empty(self) -> bool:
-        return not self.candidates and self.intent is None
+        return not self.candidates and self.intent is None and self.abstain is None
 
 
 @dataclass(frozen=True)
@@ -1095,8 +1213,9 @@ def _height(toks: Sequence[str], nums: list[_Num]) -> tuple[list[float], Confide
     return list(dict.fromkeys(vals)), "needs_check"
 
 
-# The intents that a clear yes/no in the same reply still answers ("yok. ne alakası var").
-_ANSWER_WITH_INTENT = frozenset({"why_asked"})
+# The intents that a clear yes/no in the same reply still answers ("yok. ne alakası var"): the caller
+# keeps the candidates next to the intent.
+ANSWER_WITH_INTENT = frozenset({"why_asked"})
 
 
 def _hedged(toks: Sequence[str]) -> bool:
@@ -1147,16 +1266,17 @@ def understand(item: ItemTerms, text: str) -> Understanding:
     said = _intent_at(words, item.labels) if words else None
     intent = detect_intent(text, item.labels)
     if intent is not None:
-        if said is not None and said[0] in _ANSWER_WITH_INTENT and item.kind == "yes_no":
+        if said is not None and said[0] in ANSWER_WITH_INTENT and item.kind == "yes_no":
             rest = words[: said[1]] + words[said[2] :]
-            yn = _yes_no(rest, "", item.labels)
-            if yn is not None and yn[0] in {"yes", "no"}:
-                answer = Understood(yn[0], text.strip(), "needs_check")
+            yn = _read_yes_no(rest, "", item.labels, item.item_id, item.past_event)
+            if yn.value in {"yes", "no"}:
+                answer = Understood(yn.value, text.strip(), "needs_check")
                 return Understanding(candidates=(answer,), intent=intent)
         return Understanding(intent=intent)
     c = _Ctx(item, text, words)
     found: list[Understood] = []
     duration: Duration | None = None
+    abstain: Abstain | None = None
     if item.kind in {"single_choice", "multi_choice"}:
         found = _option_match(c)
         codes = set(item.options)
@@ -1175,9 +1295,10 @@ def understand(item: ItemTerms, text: str) -> Understanding:
             if yn and yn[0] == "unknown":
                 found = [Understood("unknown", text.strip(), _conf(yn[1]))]
     elif item.kind == "yes_no":
-        yn = _yes_no(c.toks, text, item.labels)
-        if yn is not None:
-            found = [Understood(yn[0], text.strip(), _conf(yn[1]))]
+        read = _read_yes_no(c.toks, text, item.labels, item.item_id, item.past_event)
+        if read.value is not None:
+            found = [Understood(read.value, text.strip(), _conf(read.check))]
+        abstain = read.abstain
     elif item.kind in {"number", "scale"}:
         yn = _yes_no(c.toks)
         if yn is not None and yn[0] == "unknown" and not _numbers(c.toks):
@@ -1189,7 +1310,7 @@ def understand(item: ItemTerms, text: str) -> Understanding:
                 found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
     if item.red_flag:
         found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
-    return Understanding(candidates=tuple(found), duration=duration)
+    return Understanding(candidates=tuple(found), duration=duration, abstain=abstain)
 
 
 # Word tables are written in plain spelling; compare them in the same folded form as the input

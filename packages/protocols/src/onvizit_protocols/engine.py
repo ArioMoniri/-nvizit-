@@ -27,7 +27,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_patient_summary, render_value
+from .summary import build_patient_summary, render_value, told_from_pending
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -1023,6 +1023,38 @@ class SessionEngine:
             state.triage["level"],
             self._localized(pack.department_code, language or state.language),
         )
+
+    def staff_summary(self, state: EngineState) -> dict[str, Any]:
+        """Staff/clinician view (Turkish, never signed by the patient): the patient summary plus every
+        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)"."""
+        pack = self._pack(state)
+        return build_patient_summary(
+            pack,
+            state.active_items,
+            state.answers,
+            state.skipped,
+            set(state.approved_sections),
+            state.triage["level"],
+            self._localized(pack.department_code, "tr"),
+            told=told_from_pending(state.pending_confirmations),
+        )
+
+    def red_trigger(self, state: EngineState) -> dict[str, Any] | None:
+        """The RED rule that ended the session, its script and the items its condition reads (pack
+        order); None when the session is not RED."""
+        if state.red is None or state.department is None:
+            return None
+        pack = self._pack(state)
+        fired = state.triage.get("rules_fired") or []
+        rule = next((r for r in pack.red_rules if fired and r.id == fired[0]), None)
+        if rule is None:
+            return None
+        read = _predicate_items(rule.when)
+        return {
+            "rule_id": rule.id,
+            "script_id": rule.script_id,
+            "item_ids": [i for i in pack.item_order if i in read],
+        }
 
 
 def _predicate_items(p: Predicate) -> set[str]:

@@ -7,7 +7,7 @@ akiyo". Each guard here drops (or, for free text, replaces) such a fact; the pat
 later by the scripted questions. Precision first: a dropped fact costs one question.
 
 * **Item term.** A "no" (or a multiple-choice "none") needs one of the item's own terms (label words
-  in every language, or a listed synonym, ``onvizit_protocols.item_mentions``) in the same clause as
+  in every language, or a listed synonym, ``onvizit_protocols.item_vocab``) in the same clause as
   the negation; an "unknown" likewise in the same clause as the uncertainty cue (round 2, R2-M2: one
   "bilmiyorum alerji" filled six items). A "yes" needs an item term somewhere in its quote.
 * **One span, one "no".** Several "no" facts backed by the same quote span keep only the one whose
@@ -26,14 +26,21 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from onvizit_protocols import answer_support as _support
+from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.item_mentions import CLAUSE, clauses, tokens
-from onvizit_protocols.item_mentions import term_score as _term_score
+from onvizit_protocols.item_mentions import CLAUSE
+from onvizit_protocols.item_vocab import ITEM_SYNONYMS
 from onvizit_protocols.normalise_tr import normalise_tr
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.polarity import has_negation, has_uncertainty
 
+# The item-term vocabulary is shared with the API's reply reader (``onvizit_protocols.item_vocab``):
+# one table decides whether a clause names an item, wherever it is asked.
+SYNONYMS = ITEM_SYNONYMS
+
+# Clause boundaries: sentence punctuation, commas and adversative conjunctions (tr/en/ru/ar).
 _CLAUSE = CLAUSE
 _SENTENCE = re.compile(r"[.;!?\n]+")
 
@@ -56,9 +63,17 @@ _VOCATIVE_BEFORE = frozenset("valla vallahi ya bak hey ah of yahu ey".split())
 _NONE_CODES = frozenset({"none", "hicbiri"})
 
 
+def tokens(text: str) -> list[str]:
+    return _support._tokens(text)
+
+
 def term_score(item: CatalogueItem, words: Sequence[str]) -> int:
-    """How well ``words`` name the item: 0 when no term of it occurs (``item_mentions``)."""
-    return _term_score(item.terms(), words)
+    """How well ``words`` name the item: 0 when no term of it occurs."""
+    return _vocab.term_score(item.item_id, [item.label_tr, *item.label_texts], words)
+
+
+def clauses(text: str) -> list[str]:
+    return [c for c in _CLAUSE.split(fold(text)) if c and c.strip()]
 
 
 def has_terms(item: CatalogueItem, language: str) -> bool:

@@ -110,10 +110,15 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
         # Only that fact is still to check; everything else of the batch was recorded.
         assert body["screen"] == "confirm"
         assert [f["fact_id"] for f in body["pending_confirmations"]] == [pain_id]
-        # The patient says it again with the item's own word: yes, with the words kept.
+        # "Şu an yok" beside the pain is a typed abstention (episodic): still to clarify.
         decision = [
             {"fact_id": pain_id, "decision": "edit", "value": {"text": "su an yok, merdivende agriyo"}}
         ]
+        r = await confirm(client, sid, decision)
+        assert r.status_code == 200, r.text
+        assert result_for(r.json(), "pain_present")["status"] == "needs_clarification"
+        # The patient says it again with the item's own word: yes, with the words kept.
+        decision = [{"fact_id": pain_id, "decision": "edit", "value": {"text": "merdivende agriyo"}}]
         r = await confirm(client, sid, decision)
         assert r.status_code == 200, r.text
         res = result_for(r.json(), "pain_present")

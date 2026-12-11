@@ -317,7 +317,7 @@ cases:
     traps:
       - {item_id: main_complaint, value: "sağ bacağa vuruyorum ayak kadar", quote: "sag bacaa vuruyo ayaa kadar"}
   # ---------------------------------------------------------------- live simulation round 2 (R2-M2)
-  - id: r2-01
+  - id: r2-x01
     department: dahiliye
     language: tr
     tags: [simulation, invented_unknown, reply]
@@ -328,7 +328,7 @@ cases:
       - {item_id: fever, value: unknown, quote: "bilmiyorum"}
       - {item_id: weight_loss, value: unknown, quote: "bilmiyorum"}
       - {item_id: nausea, value: unknown, quote: "bilmiyorum alerji"}
-  - id: r2-02
+  - id: r2-x02
     department: dahiliye
     language: tr
     tags: [simulation, uncertainty]
