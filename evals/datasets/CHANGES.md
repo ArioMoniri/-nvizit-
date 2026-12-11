@@ -3,6 +3,44 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — lane guards after the live simulation (sim-review C7, C8, C9, M6)
+
+The extraction lane now applies deterministic guards (`services/inference/src/onvizit_inference/lanes/guards.py`)
+after the answer-support and polarity checks:
+
+* **G1 item term.** A "no" (or multiple-choice "none") needs one of the item's own terms in the negated
+  clause; a "yes" needs an item term in its quote; one quote span backs at most one "no".
+* **G2 red flags.** A red-flag item is never answered "no" from narrative or reply text; the scripted
+  question always asks it (as the engine already does for reply facts).
+* **G3 other people.** A fact whose clause has a kinship subject ("babam şeker hastası") is dropped,
+  pediatri excepted for the child.
+* **G4 free text.** A Turkish free-text value is the normalised quote unless the model's value is the
+  patient's own words with the same polarity (scoring compares free text on item id only).
+
+### Gold changes (15 facts in 13 cases): red-flag "no" moved from `expected` to `traps` (G2)
+
+| Case | Fact moved to traps |
+|---|---|
+| `kar-02` | `chest_pain: no` ("Göğüs ağrım yok") |
+| `kar-05` | `syncope: no` ("Hiç bayılmadım") |
+| `kar-09` | `dyspnea: no` ("Nefes darlığım olmadı") |
+| `nor-04` | `speech_difficulty: no` ("Konuşmamda bir bozukluk yok") |
+| `nor-09` | `seizure: no` ("nöbet olmadı") |
+| `gog-06` | `hemoptysis: no` ("Kan tükürmedim hiç") |
+| `ort-07` | `leg_numbness: no` ("bacağımda uyuşma yok") |
+| `ml-07` | `numbness: no` ("No numbness") |
+| `hard-03` | `numbness: no`, `speech_difficulty: no` |
+| `hard-06` | `syncope: no` ("I have never fainted") |
+| `hard-13` | `chest_pain: no`, `dyspnea: no` |
+| `hard-17` | `syncope: no` ("bayılmadım") |
+
+### New negative cases (extraction_hard.yaml)
+
+`sim-01` (eight "no" facts from "Çok değil ama", incl. stroke red flags), `sim-02` ("Şimdi bişeyim yok"),
+`sim-03` (reply "yok, mafi kan"), `sim-04` (palpitations "yes" from "merdivende sikisiyi"), `sim-05`
+(the father's diabetes and insulin), `sim-06` ("burnum akiyo" rewritten as "akmıyor") and `sim-07`
+("vuruyo" rewritten as "vuruyorum"). The trap check in `tests/test_datasets.py` now runs the lane's
+own validation (`validate_output`) instead of re-implementing two of its checks.
 ## 2026-12-11 — answer set: the live simulation's replies (sim-review C4, C6, M3, M5)
 
 `answers_tr.yaml` gains `sim-01` … `sim-19`, every reply the review quotes for the deterministic reader,

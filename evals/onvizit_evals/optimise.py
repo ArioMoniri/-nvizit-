@@ -63,7 +63,7 @@ def extraction_feedback(
             0.0,
             "Output was not a JSON object with 'facts' and 'yellow_review_candidates'. Return only JSON.",
         )
-    validated = validate_output(parsed, catalogue, scrubbed, case.language)
+    validated = validate_output(parsed, catalogue, scrubbed, case.language, case.department)
     kinds = {c.item_id: c.kind for c in catalogue}
     tp, fp, fn = item_counts(list(case.expected), validated.facts, kinds)
     precision = tp / (tp + fp) if tp + fp else 1.0

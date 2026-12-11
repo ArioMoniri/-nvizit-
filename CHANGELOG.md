@@ -29,6 +29,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - The narrative block shows the signed limits (`max_turns`, `time_left_s`) before the first turn (m3), and a
   red flag told in the story is `covered` with status `will_ask` (it is still asked directly) instead of
   `pending` (m4).
+- Extraction no longer invents facts (live simulation 2026-12-11, review C7, C8, C9, M6). New deterministic
+  guards in `services/inference/.../lanes/guards.py` run after the answer-support and polarity checks, for
+  narrative and reply facts alike: a "no" (or multiple-choice "Hiçbiri") needs one of the item's own terms
+  (label words in every language, or a listed synonym) in the negated clause, and one quote span backs at
+  most one "no" ("Çok değil ama" gave eight, "yok, mafi kan" six); a "yes" needs an item term in its quote
+  (palpitations from "merdivende sikisiyi"); a red-flag item is never answered "no" from text; a fact whose
+  clause has a kinship subject is dropped ("babam şeker hastası, insülin yapmak"; pediatri keeps "oğlum",
+  "kızım"); a Turkish free-text value is `normalise_tr` of the patient's quote unless the model's value is
+  the patient's own words with the same polarity ("burnu akiyo" is no longer stored as "burnu akmıyor").
+  Drops are counted per guard in `onvizit_inference_extraction_dropped_total{reason}` (`red_flag_no`,
+  `no_without_item_term`, `yes_without_item_term`, `no_span_shared`, `other_person`,
+  `free_text_negation_flip`); replaced free text in the new
+  `onvizit_inference_extraction_replaced_total{reason="free_text_rewrite"}`. No text is logged. Eval gold:
+  15 red-flag "no" facts moved to traps, seven `sim-` negative cases added (evals/datasets/CHANGES.md).
 - Deterministic reply reader (`onvizit_protocols.understand`), from the 2026-12-11 live simulation:
   - A negated verb that is the symptom is never read as "no" ("sabah sağ elim tutmadı", "nefes alamadım",
     "konuşamadım", "geçmiyor"): it is a checked yes with an explicit yes, otherwise no reading (the model

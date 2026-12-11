@@ -1,0 +1,354 @@
+"""Deterministic guards on extracted facts (live simulation 2026-12-11, review C7, C8, C9, M6).
+
+Every text below was typed by a simulated patient; every dropped fact was proposed by the extraction
+model (Qwen3-30B-A3B) in the narrative or in the reply-fact pass, which runs this same lane.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from onvizit_inference.lanes.catalogue import CatalogueItem, Option
+from onvizit_inference.lanes.extract import validate_output
+from onvizit_inference.pii import scrub
+from onvizit_protocols.normalise_tr import normalise_tr
+
+from tests.conftest import AUTH, LLM, chat_response
+
+
+def yn(item_id: str, label: str, red_flag: bool = False, label_texts: tuple[str, ...] = ()) -> CatalogueItem:
+    return CatalogueItem(
+        item_id=item_id, label_tr=label, kind="yes_no", red_flag=red_flag, label_texts=list(label_texts)
+    )
+
+
+# Labels as in content/packs (noroloji, dahiliye, kardiyoloji, pediatri, common).
+CHIEF = CatalogueItem(item_id="chief_complaint", label_tr="Ana şikâyet", kind="free_text")
+MEDICINE_LIST = CatalogueItem(item_id="medicine_list", label_tr="Kullanılan ilaçlar", kind="free_text")
+NOROLOJI = [
+    CHIEF,
+    yn("dizziness", "Baş dönmesi"),
+    yn("pain_present", "Ağrı"),
+    yn("headache_present", "Baş ağrısı"),
+    yn("numbness_tingling", "Karıncalanma"),
+    yn("vision_change", "Görme değişikliği"),
+    yn("seizure", "Nöbet"),
+    yn("sudden_one_side_weakness", "Tek tarafta ani güçsüzlük veya uyuşma", red_flag=True),
+    yn("sudden_speech_difficulty", "Ani konuşma güçlüğü", red_flag=True),
+    yn("memory_change", "Unutkanlık"),
+]
+DAHILIYE = [
+    CHIEF,
+    MEDICINE_LIST,
+    yn("allergies", "Alerji"),
+    yn("pain_present", "Ağrı"),
+    yn("fever_present", "Ateş"),
+    yn("abdominal_pain", "Karın ağrısı"),
+    yn("previous_surgery", "Geçirilmiş ameliyat"),
+    yn("hypertension", "Yüksek tansiyon"),
+    yn("diabetes", "Diyabet (şeker hastalığı)"),
+    yn("chronic_illness", "Bilinen uzun süreli hastalık"),
+    yn("current_medicines", "Düzenli kullanılan ilaç"),
+    yn("fatigue", "Halsizlik"),
+    CatalogueItem(
+        item_id="digestive_symptoms",
+        label_tr="Mide ve bağırsak şikâyetleri",
+        kind="multi_choice",
+        options=[Option(code="nausea", text_tr="Bulantı"), Option(code="none", text_tr="Hiçbiri")],
+    ),
+]
+KARDIYOLOJI = [
+    yn("chest_pain_present", "Göğüs ağrısı"),
+    yn("palpitations", "Çarpıntı"),
+    yn("exertional_dyspnea", "Eforla nefes darlığı"),
+    yn("leg_swelling", "Bacaklarda şişlik"),
+]
+PEDIATRI = [CHIEF, yn("child_fever", "Ateş"), yn("infant_under_3_months", "Üç aylıktan küçük bebek")]
+
+
+def run(facts, catalogue, text, department="noroloji", language="tr"):
+    parsed = {
+        "facts": [{"item_id": i, "value": v, "quote": q} for i, v, q in facts],
+        "yellow_review_candidates": [],
+    }
+    return validate_output(parsed, catalogue, scrub(text), language, department=department)
+
+
+def kept(v) -> dict[str, object]:
+    return {f["item_id"]: f["value"] for f in v.facts}
+
+
+# --- C7: a "no" needs the item's own term in the negated clause --------------------------------
+
+TIA_1 = (
+    "Merhaba. Bi kaç gündür başım dönüyor, ayağa kalkınca hafif sersemlik gibi. "
+    "Çok değil ama eşim zorla getirdi."
+)
+TIA_2 = (
+    "Bi de bu sabah kahvaltıda bi tuhaflık oldu, sağ elim çay bardağını tutamadı, düşürdüm. Konuşurken de "
+    "dilim peltekleşti biraz, eşim fark etti. Bi 15 dakika sürdü herhalde, sonra geçti zaten. "
+    "Şimdi bişeyim yok."
+)
+NOT_SAID = [
+    "pain_present",
+    "headache_present",
+    "numbness_tingling",
+    "vision_change",
+    "seizure",
+    "sudden_one_side_weakness",
+    "sudden_speech_difficulty",
+    "memory_change",
+]
+
+
+def test_one_hedge_does_not_back_eight_no_facts_including_stroke_red_flags():
+    facts = [("dizziness", "yes", "başım dönüyor")] + [(i, "no", "Çok değil ama") for i in NOT_SAID]
+    v = run(facts, NOROLOJI, TIA_1)
+    assert kept(v) == {"dizziness": "yes"}
+    assert v.dropped == {"red_flag_no": 2, "no_without_item_term": 6}
+
+
+def test_nothing_now_is_not_a_no_for_dizziness():
+    facts = [(i, "no", "Şimdi bişeyim yok") for i in ("dizziness", "numbness_tingling", "seizure")]
+    v = run(facts, NOROLOJI, TIA_2)
+    assert v.facts == [] and v.dropped == {"no_without_item_term": 3}
+
+
+def test_reply_no_to_bleeding_does_not_deny_unrelated_items():
+    """M6: the reply-fact pass sends the reply without the answered item (and without red flags)."""
+    items = [
+        "allergies",
+        "pain_present",
+        "fever_present",
+        "abdominal_pain",
+        "previous_surgery",
+        "hypertension",
+    ]
+    reply = "yok, mafi kan. ama ağız kuru olmak hep"
+    v = run([(i, "no", "yok, mafi kan") for i in items], DAHILIYE, reply, "dahiliye")
+    assert v.facts == [] and v.dropped == {"no_without_item_term": 6}
+
+
+def test_reply_yes_needs_the_item_term():
+    reply = "dedim ya merdivende sikisiyi. simdi yok"
+    facts = [
+        ("palpitations", "yes", "merdivende sikisiyi"),
+        ("exertional_dyspnea", "no", "simdi yok"),
+        ("leg_swelling", "no", "simdi yok"),
+    ]
+    v = run(facts, KARDIYOLOJI, reply, "kardiyoloji")
+    assert v.facts == []
+    assert v.dropped == {"yes_without_item_term": 1, "no_without_item_term": 2}
+
+
+@pytest.mark.parametrize(
+    ("item_id", "value", "quote", "text"),
+    [
+        ("dizziness", "no", "başım dönmüyor", "başım dönmüyor"),
+        ("dizziness", "yes", "basim donuyo", "iki gundur basim donuyo"),
+        ("headache_present", "no", "Baş ağrım yok", "Baş ağrım yok, ateşim var"),
+        ("pain_present", "no", "simdi agri yok", "simdi agri yok. oglum zorla getirdi"),
+        ("seizure", "no", "Nöbet geçirmedim", "Nöbet geçirmedim"),
+        ("memory_change", "no", "unutkanlık yok", "unutkanlık yok"),
+    ],
+)
+def test_stated_items_survive(item_id, value, quote, text):
+    v = run([(item_id, value, quote)], NOROLOJI, text)
+    assert kept(v) == {item_id: value} and v.dropped == {}
+
+
+def test_the_term_must_be_in_the_negated_clause():
+    text = "Başım ağrıyor ama ateşim yok"
+    v = run([("headache_present", "no", text)], NOROLOJI, text)
+    assert v.facts == [] and v.dropped == {"no_without_item_term": 1}
+
+
+def test_one_span_backs_at_most_one_no_keeping_the_best_term_match():
+    text = "Baş ağrım yok"
+    facts = [("pain_present", "no", text), ("headache_present", "no", text)]
+    v = run(facts, NOROLOJI, text)
+    assert kept(v) == {"headache_present": "no"}
+    assert v.dropped == {"no_span_shared": 1}
+
+
+def test_none_of_a_multi_choice_needs_the_item_term_too():
+    text = "yok bayilmadum"
+    v = run([("digestive_symptoms", "none", "yok bayilmadum")], DAHILIYE, text, "dahiliye")
+    assert v.facts == []
+
+
+def test_red_flag_no_is_never_taken_from_text():
+    text = "Başım dönüyor. Tek tarafta ani güçsüzlük olmadı"
+    v = run([("sudden_one_side_weakness", "no", "Tek tarafta ani güçsüzlük olmadı")], NOROLOJI, text)
+    assert v.facts == [] and v.dropped == {"red_flag_no": 1}
+
+
+def test_red_flag_yes_is_still_proposed():
+    text = "sağ elim çay bardağını tutamadı, konuşurken dilim peltekleşti"
+    v = run([("sudden_speech_difficulty", "yes", "konuşurken dilim peltekleşti")], NOROLOJI, text)
+    assert kept(v) == {"sudden_speech_difficulty": "yes"}
+
+
+# --- C8: another person's condition is not the patient's ---------------------------------------
+
+SYRIAN = "babam şeker hastası, insülin yapmak. ben de çok yorgun, iş yapmak zor. şukran"
+
+
+def test_fathers_diabetes_is_not_the_patients():
+    facts = [
+        ("diabetes", "yes", "babam şeker hastası"),
+        ("chronic_illness", "yes", "şeker hastası"),
+        ("current_medicines", "yes", "insülin yapmak"),
+        ("medicine_list", "insülin", "insülin yapmak"),
+        ("fatigue", "yes", "çok yorgun"),
+    ]
+    v = run(facts, DAHILIYE, SYRIAN, "dahiliye")
+    assert kept(v) == {"fatigue": "yes"}
+    assert v.dropped == {"other_person": 4}
+
+
+@pytest.mark.parametrize(
+    "kin",
+    ["babam", "annem", "kardeşim", "eşim", "ablam", "abim", "dedem", "ninem", "baba", "anne", "Annemin"],
+)
+def test_kinship_subjects(kin):
+    text = f"{kin} şeker hastası. Ben yorgunum."
+    v = run([("diabetes", "yes", f"{kin} şeker hastası")], DAHILIYE, text, "dahiliye")
+    assert v.facts == [] and v.dropped == {"other_person": 1}
+
+
+def test_still_is_not_an_aunt():
+    text = "Başım hâlâ dönüyor. Ateşim yok."
+    v = run([("dizziness", "yes", "Başım hâlâ dönüyor")], NOROLOJI, text)
+    assert kept(v) == {"dizziness": "yes"}
+
+
+@pytest.mark.parametrize("kin", ["oğlum", "kızım", "oglum"])
+def test_son_or_daughter_is_another_person_outside_pediatrics(kin):
+    text = f"{kin} 3 gündür ateşi var"
+    v = run([("fever_present", "yes", "3 gündür ateşi var")], DAHILIYE, text, "dahiliye")
+    assert v.facts == []
+
+
+@pytest.mark.parametrize("kin", ["oğlum", "kızım", "oglum"])
+def test_in_pediatrics_the_child_is_the_patient(kin):
+    text = f"{kin} 4 yasinda, 3 gundur atesi var 39a kadar cikiyo"
+    v = run([("child_fever", "yes", "3 gundur atesi var")], PEDIATRI, text, "pediatri")
+    assert kept(v) == {"child_fever": "yes"}
+
+
+def test_in_pediatrics_a_parent_is_still_another_person():
+    text = "babasinin da atesi var. oglum 3 gundur atesli"
+    v = run([("child_fever", "yes", "babasinin da atesi var")], PEDIATRI, text, "pediatri")
+    assert v.dropped == {"other_person": 1}
+
+
+@pytest.mark.parametrize(
+    ("text", "item_id", "value", "quote"),
+    [
+        # a later clause naming the spouse does not take the patient's words with it
+        (TIA_2, "sudden_speech_difficulty", "yes", "Konuşurken de dilim peltekleşti"),
+        # forms of address are not subjects
+        (
+            "valla kızım nerden başlasam, 3 haftadır yemekten sonra bi yanma oluyo",
+            "chief_complaint",
+            "3 haftadır yemekten sonra bi yanma oluyor",
+            "3 haftadır yemekten sonra bi yanma oluyo",
+        ),
+        ("dedim ya kızım, başım dönüyor", "dizziness", "yes", "başım dönüyor"),
+        # the patient's own statement after a relative's
+        ("babam şeker hastası, ben de şeker hastasıyım", "diabetes", "yes", "ben de şeker hastasıyım"),
+    ],
+)
+def test_patient_statements_next_to_a_relative_are_kept(text, item_id, value, quote):
+    v = run([(item_id, value, quote)], NOROLOJI + DAHILIYE[1:], text, "dahiliye")
+    assert item_id in kept(v), v.dropped
+
+
+# --- C9: free text is the patient's words, normalised -------------------------------------------
+
+PED = (
+    "oglum 4 yasinda, 3 gundur atesi var 39a kadar cikiyo, oksuruyo burnu akiyo. "
+    "bi de sag kulagini cekistiriyo surekli."
+)
+
+
+def test_free_text_rewrite_that_flips_polarity_is_replaced_by_the_normalised_quote():
+    quote = "oksuruyo burnu akiyo. bi de sag kulagini cekistiriyo"
+    rewrite = "Öksürüyor, burnu akmıyor. Ayrıca sağ kulaklarını çekiştiriyor"
+    v = run([("chief_complaint", rewrite, quote)], PEDIATRI, PED, "pediatri")
+    (fact,) = v.facts
+    assert fact["value"] == normalise_tr(quote) == fact["value_tr"]
+    assert "akıyor" in fact["value"] and "akmıyor" not in fact["value"]
+    assert "kulağını" in fact["value"] and "kulaklarını" not in fact["value"]
+    assert v.replaced == {"free_text_rewrite": 1}
+
+
+def test_free_text_rewrite_into_another_person_is_replaced():
+    text = "belim agriyo. sag bacaa vuruyo ayaa kadar"
+    v = run(
+        [("chief_complaint", "sağ bacağa vuruyorum ayak kadar", "sag bacaa vuruyo ayaa kadar")],
+        DAHILIYE,
+        text,
+        "ortopedi",
+    )
+    (fact,) = v.facts
+    assert "vuruyorum" not in fact["value"] and "vuruyor" in fact["value"]
+
+
+def test_free_text_that_drops_a_negation_is_replaced():
+    text = "ilaç kullanmıyorum"
+    v = run([("medicine_list", "ilaç kullanıyorum", text)], DAHILIYE, text, "dahiliye")
+    (fact,) = v.facts
+    assert fact["value"] == normalise_tr(text)
+
+
+@pytest.mark.parametrize(
+    ("value", "quote"),
+    [
+        ("tansiyon ilacı", "tansiyon ilaci iciyorum"),
+        ("penisilin", "penisiline alerjim var"),
+        ("yok", "İlaç yok"),
+    ],
+)
+def test_free_text_made_of_the_patients_own_words_is_kept(value, quote):
+    v = run([("medicine_list", value, quote)], DAHILIYE, quote, "dahiliye")
+    assert kept(v) == {"medicine_list": value} and v.replaced == {}
+
+
+def test_non_turkish_free_text_whose_negation_differs_is_dropped():
+    text = "my nose is running"
+    v = run([("chief_complaint", "my nose is not running", text)], DAHILIYE, text, "dahiliye", "en")
+    assert v.facts == [] and v.dropped == {"free_text_negation_flip": 1}
+
+
+# --- metrics: counts per guard, no text ---------------------------------------------------------
+
+
+def test_guard_drops_and_replacements_are_counted_without_text(client, router):
+    out = {
+        "facts": [
+            {"item_id": "diabetes", "value": "yes", "quote": "babam şeker hastası"},
+            {"item_id": "allergies", "value": "no", "quote": "Şimdi bişeyim yok"},
+            {"item_id": "chief_complaint", "value": "burnu akmıyor", "quote": "burnu akiyo"},
+        ],
+        "yellow_review_candidates": [],
+    }
+    router.post(f"{LLM}/chat/completions").mock(
+        return_value=chat_response(json.dumps(out, ensure_ascii=False))
+    )
+    body = {
+        "session_id": "s-1",
+        "text": "babam şeker hastası. burnu akiyo. Şimdi bişeyim yok.",
+        "department": "dahiliye",
+        "catalogue": [c.model_dump() for c in DAHILIYE],
+        "ai_processing_cross_border": True,
+    }
+    resp = client.post("/internal/extract", json=body, headers=AUTH)
+    assert [(f["item_id"], f["value"]) for f in resp.json()["facts"]] == [("chief_complaint", "burnu akıyor")]
+    metrics = client.get("/metrics").text
+    assert 'onvizit_inference_extraction_dropped_total{reason="other_person"} 1.0' in metrics
+    assert 'onvizit_inference_extraction_dropped_total{reason="no_without_item_term"} 1.0' in metrics
+    assert 'onvizit_inference_extraction_replaced_total{reason="free_text_rewrite"} 1.0' in metrics
+    assert "babam" not in metrics and "akiyo" not in metrics

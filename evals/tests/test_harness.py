@@ -208,8 +208,10 @@ def test_feedback_functions():
         ensure_ascii=False,
     )
     score, feedback = optimise.extraction_feedback(case, cat[case.department], wrong)
-    assert score < 1 and "WRONG VALUE chest_pain" in feedback and "MISSED palpitations" in feedback
-    assert "EXTRA dyspnea" in feedback and "DROPPED" in feedback
+    # chest_pain "no" is not gold since red flags are never answered from text (CHANGES 2026-12-11)
+    assert score < 1 and "EXTRA chest_pain" in feedback and "MISSED palpitations" in feedback
+    # dyspnea "yes" quoting "çarpıntı" does not name the item: the lane drops it
+    assert "EXTRA dyspnea" not in feedback and "DROPPED" in feedback and "yes_without_item_term" in feedback
     assert optimise.extraction_feedback(case, cat[case.department], "nope")[0] == 0.0
     rk = load_ranker()[0]
     assert optimise.ranker_feedback(rk, rk.acceptable[0]) == (1.0, "Good choice.")

@@ -46,6 +46,12 @@ class Metrics:
             ["reason"],
             registry=r,
         )
+        self.extraction_replaced = Counter(
+            "onvizit_inference_extraction_replaced_total",
+            "Extracted free-text values replaced by the normalised patient quote",
+            ["reason"],
+            registry=r,
+        )
         self.pii_redactions = Counter(
             "onvizit_inference_pii_redactions_total",
             "Identifier occurrences removed before text was sent to an LLM",
