@@ -338,9 +338,14 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_ai_wait_seconds
     type: histogram
-    help: Seconds a booth waited for the AI at the opening narrative (ONVIZIT_AI_MAX_WAIT_S caps it).
+    help: Seconds a booth waited for the AI at the opening narrative (ONVIZIT_AI_MAX_WAIT_S caps it, default 90).
     labels: []
     buckets: session
+    emitted_by: [api]
+  - name: onvizit_api_ai_late_reads_total
+    type: counter
+    help: Story turns only the rules could read (GPU warming or the extraction lane down) read again by the model once the GPU was ready (R6-M1) - facts or nothing_new. Outcomes only, never facts.
+    labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_decision_model_total
     type: counter

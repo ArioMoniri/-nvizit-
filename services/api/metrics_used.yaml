@@ -120,6 +120,11 @@ metrics:
     help: "Seconds a booth waited for the AI at the opening narrative"
     labels: []
     service: api
+  - name: onvizit_api_ai_late_reads_total
+    type: counter
+    help: "Story turns read again by the model once the GPU was ready"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_decision_model_total
     type: counter
     help: "Decision-model question picks and stops"

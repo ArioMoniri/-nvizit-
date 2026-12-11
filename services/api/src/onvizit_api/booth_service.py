@@ -8,6 +8,7 @@ import binascii
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -66,6 +67,7 @@ from onvizit_api.inference import LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
+    AI_LATE_READS,
     AI_WAIT,
     AI_WAIT_SECONDS,
     ANSWER_CORRECTIONS,
@@ -93,6 +95,10 @@ from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
 _BACKGROUND: set[asyncio.Task[Any]] = set()
+#: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
+#: a lane that reports ready but fails does not hold every request for its timeout.
+_LATE_FAILED: dict[uuid.UUID, float] = {}
+_LATE_RETRY_S = 60.0
 
 ENGINE_CARE_ALIAS = "care"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
@@ -634,6 +640,7 @@ class BoothService:
     ) -> dict[str, Any]:
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
+        await self.reextract_story(db, loaded)
         await self.dedupe(db, loaded)
         await self.advance(db, loaded)
         await self.start_rank_plan(db, loaded)
@@ -1025,10 +1032,11 @@ class BoothService:
         if text is not None and not first and is_done_phrase(text):
             done = True
         elif text is not None and ai_waiting(loaded):
-            # The AI is warming up: the turn is kept (the patient loses nothing) and extracted when
-            # the wait ends. A red-flag mention ends the wait at once and the red flag is asked first.
-            await self._submit_turn(db, loaded, text, source, stt_run_id, first)
-            if await self.red_flag_said(loaded, text):
+            # The AI is warming up: the turn is kept (the patient loses nothing) and read by the
+            # deterministic fills at once; the model reads it once the GPU is ready (sim review r6,
+            # R6-M1). A red flag ends the wait at once and the red flag is asked first.
+            ref = await self._submit_turn(db, loaded, text, source, stt_run_id, first)
+            if await self._extract_turn(db, loaded, text, ref, source, model=False):
                 await self.end_ai_wait(db, loaded, "red_flag")
                 if get(loaded.state, "screen") == "narrative":
                     await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
@@ -1124,11 +1132,122 @@ class BoothService:
             if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
         )
         turns = [e for e in loaded.events if e.type == "narrative_submitted"]
+        # Turns queued without any reading (a log from before R6-M1): extracted now, in order.
         for turn in turns[extracted:]:
             ref = str(turn.payload.get("text_ref") or "")
-            vault_ref = parse_text_ref(ref)
-            text = await self.s.vault.get(db, vault_ref) if vault_ref is not None else ""
-            await self._extract_turn(db, loaded, str(text or ""), ref, turn.payload.get("source"))
+            text = await self._turn_text(db, ref)
+            await self._extract_turn(db, loaded, text, ref, turn.payload.get("source"))
+        await self.reextract_story(db, loaded)
+        return True
+
+    async def _turn_text(self, db: AsyncSession, ref: str) -> str:
+        vault_ref = parse_text_ref(ref)
+        text = await self.s.vault.get(db, vault_ref) if vault_ref is not None else ""
+        return str(text or "")
+
+    async def reextract_story(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Sim review r6, R6-M1: story turns only the rules could read (told while the GPU warmed, or
+        with the extraction lane down) are read by the model once the GPU is ready, while the
+        session is still in the story or the questions and before the end check. Each read is one
+        ``facts_extracted`` event with ``origin: "late"`` (the turn's ``text_ref``, the lane's
+        ``run_id``), so replay never calls a model (P15). Its facts are told and unconfirmed, like
+        any story fact (P2); items already answered, skipped, asked or told are left out (the
+        engine refuses them too), so nothing the patient said or decided is overwritten. A turn is
+        read once: a read that finds nothing is logged too; a lane failure is retried later."""
+        if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
+            return
+        if get(loaded.state, "final_check") or ai_waiting(loaded) or not owed_turns(loaded):
+            return
+        if time.monotonic() - _LATE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S:
+            return
+        if (await self.s.ai.current()).state != READY:
+            return
+        if not await self.ai_allowed(db, loaded.session_id, "extraction"):
+            return
+        # Under the session's chain lock and on a fresh log, so concurrent requests read a turn once.
+        await lock_chain(db, f"events:{loaded.session_id}")
+        loaded.events = await eventstore.load(db, loaded.session_id)
+        loaded.state = self.replay(loaded.events)
+        for ref, source in owed_turns(loaded):
+            if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
+                return
+            if get(loaded.state, "final_check"):
+                return
+            if not await self._late_turn(db, loaded, ref, source):
+                # The lane failed: the turn stays owed and is tried again after a pause.
+                if len(_LATE_FAILED) > 10_000:
+                    _LATE_FAILED.clear()
+                _LATE_FAILED[loaded.session_id] = time.monotonic()
+                return
+        _LATE_FAILED.pop(loaded.session_id, None)
+
+    async def _late_turn(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> bool:
+        """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
+        extraction lane failed and nothing was logged."""
+        dept = department_code(loaded.state) or ""
+        if not dept:
+            return False
+        state = loaded.state
+        taken = (
+            set(to_plain(get(state, "answers")) or {})
+            | set(to_plain(get(state, "skipped")) or [])
+            | {e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"}
+            | {
+                f.get("item_id")
+                for e in loaded.events
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts") or []
+            }
+        )
+        specs = [
+            c
+            for c in catalogue(self.s.registry, dept, eligible_ids(state))
+            if not c.get("derived_from") and c["item_id"] not in taken
+        ]
+        facts: list[dict[str, Any]] = []
+        yellow: list[Any] = []
+        run_id: str | None = None
+        if specs:
+            text = await self._turn_text(db, ref)
+            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+            if skipped is not None:
+                return False
+            validate = getattr(self.s.engine, "validate_answer", None)
+            by_id = {c["item_id"]: c for c in specs}
+            seen: set[str] = set()
+            kept: list[dict[str, Any]] = []
+            for f in facts:
+                item_id = f.get("item_id")
+                if item_id not in by_id or item_id in seen or f.get("value") == "not_understood":
+                    continue
+                if callable(validate) and not validate(state, item_id, f.get("value")):
+                    continue
+                seen.add(item_id)
+                kept.append(f)
+            facts = kept
+            yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": run_id,
+                "facts": facts,
+                "yellow_review": yellow,
+                "skipped": None,
+                "origin": "late",
+                "text_ref": ref,
+                "source": source,
+            },
+        )
+        AI_LATE_READS.labels(outcome="facts" if facts else "nothing_new").inc()
+        # A red flag the model read in a story still open ends it, so its question comes next (P6/P9).
+        red_flags = {c["item_id"] for c in specs if c.get("red_flag")}
+        if get(loaded.state, "screen") == "narrative" and any(
+            f.get("item_id") in red_flags and f.get("value") == "yes" for f in facts
+        ):
+            logger.info("narrative_red_flag session_id=%s", loaded.session_id)
+            await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
         return True
 
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
@@ -1150,11 +1269,14 @@ class BoothService:
 
     @staticmethod
     def _narrative_extracted(loaded: Loaded) -> bool:
-        """Whether any narrative turn reached the extraction lane (the planner then runs once)."""
+        """Whether any narrative turn reached the extraction lane, at the time or read again once
+        the GPU was ready (R6-M1); the planner then runs once."""
         return any(
             e.type == "facts_extracted"
-            and e.payload.get("origin", "narrative") == "narrative"
-            and e.payload.get("skipped") is None
+            and (
+                (e.payload.get("origin", "narrative") == "narrative" and e.payload.get("skipped") is None)
+                or (e.payload.get("origin") == "late" and e.payload.get("run_id") is not None)
+            )
             for e in loaded.events
         )
 
@@ -1171,12 +1293,20 @@ class BoothService:
         await self.append(db, loaded, "narrative_submitted", payload)
         return ref
 
-    async def _extract_turn(self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any) -> None:
-        """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``."""
+    async def _extract_turn(
+        self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any, model: bool = True
+    ) -> bool:
+        """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``.
+        ``model=False`` (the GPU is warming): the fills only, ``skipped: "ai_warming"``; the model
+        reads the turn later (:meth:`reextract_story`). True when the turn told a red flag (the
+        narrative is then finished)."""
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
         specs = [c for c in specs if not c.get("derived_from")]  # filled only from an answer's words
-        facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+        if model:
+            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+        else:
+            facts, yellow, run_id, skipped = [], [], None, AI_WARMING
         facts = [
             f
             for f in facts
@@ -1213,6 +1343,8 @@ class BoothService:
         ):
             logger.info("narrative_red_flag session_id=%s", loaded.session_id)
             await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
+            return True
+        return False
 
     def _onset_fill(
         self,
@@ -2885,15 +3017,50 @@ def waited_s(loaded: Loaded) -> float:
     return max(0.0, (utcnow() - started).total_seconds()) if started is not None else 0.0
 
 
+#: ``skipped`` of a story turn read by the deterministic fills only, while the GPU warmed (R6-M1).
+AI_WARMING = "ai_warming"
+#: Story turns the model still owes a reading: told while the GPU warmed, or with the lane down.
+_OWED = frozenset({AI_WARMING, "lane_unavailable"})
+
+
+def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:
+    """``(text_ref, source)`` of the story turns only the rules read and the model has not read
+    again yet (sim review r6, R6-M1), in the order told."""
+    read = {
+        e.payload.get("text_ref")
+        for e in loaded.events
+        if e.type == "facts_extracted" and e.payload.get("origin") == "late"
+    }
+    return [
+        (str(e.payload["text_ref"]), e.payload.get("source"))
+        for e in loaded.events
+        if e.type == "facts_extracted"
+        and e.payload.get("origin", "narrative") == "narrative"
+        and e.payload.get("skipped") in _OWED
+        and e.payload.get("text_ref")
+        and e.payload.get("text_ref") not in read
+    ]
+
+
 def queued_turns(loaded: Loaded) -> int:
-    """Narrative turns kept but not extracted yet (the booth is waiting for the AI)."""
+    """Story turns kept while the booth waits for the AI and not read by the model yet: queued
+    without a reading (logs from before R6-M1) or read by the rules only while the GPU warmed."""
     submitted = sum(1 for e in loaded.events if e.type == "narrative_submitted")
     extracted = sum(
         1
         for e in loaded.events
         if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
     )
-    return max(0, submitted - extracted)
+    warming = sum(1 for ref, _ in owed_turns(loaded) if ref in _warming_refs(loaded))
+    return max(0, submitted - extracted) + warming
+
+
+def _warming_refs(loaded: Loaded) -> set[str]:
+    return {
+        str(e.payload.get("text_ref"))
+        for e in loaded.events
+        if e.type == "facts_extracted" and e.payload.get("skipped") == AI_WARMING
+    }
 
 
 def render_narrative(raw: Any, screen: str, limits: dict[str, int] | None = None) -> dict[str, Any]:
