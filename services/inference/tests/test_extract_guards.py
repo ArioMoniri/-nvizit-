@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from onvizit_inference.lanes.catalogue import CatalogueItem, Option
+from onvizit_inference.lanes.catalogue import CatalogueItem, Option, Unit
 from onvizit_inference.lanes.extract import validate_output
 from onvizit_inference.pii import scrub
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -400,3 +400,73 @@ def test_a_red_flag_is_never_unknown_from_text():
     quote = "konuşmam bozuldu mu bilmiyorum"
     v = run([("sudden_speech_difficulty", "unknown", quote)], NOROLOJI, quote + ". başım dönüyor")
     assert v.facts == [] and v.dropped == {"red_flag_unknown": 1}
+
+
+# ---------------------------------------------------------------- live simulation round 3 (M1, m3)
+
+BLOOD_GROUP = CatalogueItem(
+    item_id="blood_group",
+    label_tr="Kan grubu",
+    kind="single_choice",
+    options=[
+        Option(code="a_rh_pozitif", text_tr="A Rh pozitif"),
+        Option(code="bilmiyorum", text_tr="Bilmiyorum"),
+    ],
+)
+HEIGHT = CatalogueItem(
+    item_id="height_cm", label_tr="Boy (beyan)", kind="number", unit=Unit(code="cm", text_tr="santimetre")
+)
+WEIGHT = CatalogueItem(
+    item_id="weight_kg", label_tr="Kilo (beyan)", kind="number", unit=Unit(code="kg", text_tr="kilogram")
+)
+HISTORY = [*DAHILIYE, BLOOD_GROUP, HEIGHT, WEIGHT]
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("tansiyon hapi. adini bilmeyrum dedim. beyaz kucuk bi hap sabahlari", "adini bilmeyrum dedim"),
+        ("alerji yok bilmemek", "bilmemek"),
+    ],
+)
+def test_a_bilmiyorum_option_needs_its_item_term(text, quote):
+    """Sim review r3 M1: the "Bilmiyorum" option of the blood group is an "unknown" for the guards."""
+    v = run([("blood_group", "bilmiyorum", quote)], HISTORY, text, "dahiliye")
+    assert v.facts == [] and v.dropped == {"unknown_without_item_term": 1}
+
+
+def test_a_bilmiyorum_option_with_its_term_survives():
+    text = "kan grubumu bilmiyorum"
+    v = run([("blood_group", "bilmiyorum", text)], HISTORY, text, "dahiliye")
+    assert kept(v) == {"blood_group": "bilmiyorum"}
+
+
+def test_the_centimetres_of_a_height_are_never_a_weight():
+    """Sim review r3 M1: "bir yetmiş beş" to the height question gave "Kilo (beyan): 75 kilogram"."""
+    v = run([("weight_kg", 75, "yetmiş beş")], HISTORY, "bir yetmiş beş", "dahiliye")
+    assert v.facts == [] and v.dropped == {"number_in_height": 1}
+    v = run([("weight_kg", 75, "bi 75 kilo")], HISTORY, "boyum bir yetmiş, bi 75 kilo", "dahiliye")
+    assert kept(v) == {"weight_kg": 75}
+
+
+def test_a_medicine_list_keeps_the_drugs_of_every_clause():
+    """Sim review r3 m3: "aspirin, ağrı kesici" was stored and metformin lost."""
+    text = "her gün aspirin bi de ağrı kesici içiyorum, şeker hastasıyım metformin kullanıyom"
+    v = run(
+        [("medicine_list", "aspirin, ağrı kesici", "her gün aspirin bi de ağrı kesici içiyorum")],
+        HISTORY,
+        text,
+        "dahiliye",
+    )
+    [fact] = v.facts
+    assert "metformin" in fact["value"] and fact["value"].startswith("aspirin, ağrı kesici")
+    assert len(fact["spans"]) == 2 and text[fact["spans"][1]["start"] : fact["spans"][1]["end"]].endswith(
+        "metformin kullanıyom"
+    )
+    assert v.replaced == {"medicine_clauses_added": 1}
+
+
+def test_someone_elses_medicine_is_not_added():
+    text = "aspirin içiyorum. babam insülin kullanıyor"
+    v = run([("medicine_list", "aspirin", "aspirin içiyorum")], HISTORY, text, "dahiliye")
+    assert kept(v) == {"medicine_list": "aspirin"}

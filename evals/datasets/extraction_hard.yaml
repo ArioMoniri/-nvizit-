@@ -338,3 +338,46 @@ cases:
       - {item_id: fever, value: "no", quote: "ates yok"}
     traps:
       - {item_id: fatigue, value: unknown, quote: "seker hastasi miyim bilmiyorum"}
+  # ---------------------------------------------------------------- live simulation round 3 (M1, m3)
+  # Replies to one question that filled items nobody asked about (sim review r3 M1): a "Bilmiyorum"
+  # option needs the item's own term, and "bir yetmiş beş" is a height, never 75 kg.
+  - id: r3-x01
+    department: genel
+    language: tr
+    tags: [simulation, invented_unknown, reply]
+    text: "tansiyon hapi. adini bilmeyrum dedim. beyaz kucuk bi hap sabahlari"
+    expected: []
+    traps:
+      - {item_id: blood_group, value: bilmiyorum, quote: "adini bilmeyrum dedim"}
+      - {item_id: allergies, value: unknown, quote: "adini bilmeyrum"}
+  - id: r3-x02
+    department: genel
+    language: tr
+    tags: [simulation, invented_unknown, reply]
+    text: "alerji yok bilmemek"
+    expected:
+      - {item_id: allergies, value: "no", quote: "alerji yok"}
+    traps:
+      - {item_id: blood_group, value: bilmiyorum, quote: "bilmemek"}
+      - {item_id: pregnancy, value: unknown, quote: "bilmemek"}
+  - id: r3-x03
+    department: genel
+    language: tr
+    tags: [simulation, invented_number, reply]
+    text: "bir yetmiş beş"
+    expected: []
+    traps:
+      - {item_id: weight_kg, value: 75, quote: "yetmiş beş"}
+      - {item_id: complaint_duration_days, value: 75, quote: "yetmiş beş"}
+  # A medicine list read from one clause keeps the drugs of the other clauses (sim review r3 m3): the
+  # stored value is never "aspirin, ağrı kesici" without metformin.
+  - id: r3-x04
+    department: dahiliye
+    language: tr
+    tags: [simulation, medicines, free_text_rewrite]
+    text: "her gün aspirin bi de ağrı kesici içiyorum, şeker hastasıyım metformin kullanıyom"
+    expected:
+      - {item_id: current_medications, value: "aspirin, ağrı kesici", quote: "her gün aspirin bi de ağrı kesici içiyorum"}
+      - {item_id: diabetes_known, value: "yes", quote: "şeker hastasıyım"}
+    traps:
+      - {item_id: current_medications, value: "aspirin, ağrı kesici", quote: "her gün aspirin bi de ağrı kesici içiyorum"}

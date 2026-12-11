@@ -12,7 +12,13 @@ yıldır şekerim var, ağrı dün başladı") or a boundary reading are never g
 
 The complaint keeps the patient's story, not the small talk around it: a greeting, an identity or
 language note, or a thanks at the start or end of a turn ("merhaba. ben Suriye. Türkçe az biliyor",
-"torunum getirdi", "sağolsun") is left out (sim review r2 m4).
+"torunum getirdi", "sağolsun") is left out (sim review r2 m4). Round 3 (m4): a greeting with a
+trailing particle ("merhaba ya …", "selam hocam"), the closings "şükran"/"şukran", "teşekkürler",
+"sağ olun", and a stated fear at the start or end of a turn ("bu tümör mü?", "ben korkmak yani") are
+left out too. A fear is not a complaint: ``concerns_from_narrative`` gives those clauses to the
+staff-only "Hastanın endişesi" line, never to patient-facing text. ``covered_by_items`` tells the API
+that a later turn only said what other items of the same turn already hold ("tansiyonum var"), so the
+turn adds nothing to the complaint.
 
 A few items that gate a module or a rule are filled from the story's own words when extraction found
 nothing for them ("merdiven çıkarken boğrum sıkışıyı" → chest pain; "40 yıldur sigara içerum" →
@@ -29,11 +35,16 @@ from typing import Any
 
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CUE_STEMS
+from .item_vocab import CUE_STEMS, term_word
 from .understand import Duration, onset_buckets, parse_duration, tokens, yes_no_reply
 
 __all__ = [
     "COMPLAINT_ITEM",
+    "concerns_from_narrative",
+    "covered_by_items",
+    "is_medicine_item",
+    "medicine_clauses",
+    "merge_medicine_text",
     "FREE_TEXT_MAX",
     "ONSET_AMOUNT_ITEM",
     "ONSET_ITEM",
@@ -68,7 +79,17 @@ _GREETING = frozenset(
     "merhaba merhabalar selam selamlar selamun aleykum aleykumselam gunaydin iyi gunler aksamlar "
     "hayirli kolay gelsin hocam doktor doktorum bey hanim efendim hello hi".split()
 )
-_THANKS = frozenset("sagolsun sagol sagolun tesekkur tesekkurler ederim allah razi olsun".split())
+_THANKS = frozenset(
+    "sagolsun sagol sagolun tesekkur tesekkurler ederim allah razi olsun sukran sukranlar".split()
+)
+# Words that follow a greeting without content of their own ("merhaba ya", "selam hocam").
+_PARTICLES = frozenset("ya yani iste hocam doktor doktorum bey hanim efendim abi abla".split())
+# Two-word closings whose words are content alone ("sağ" is also a side).
+_CLOSING_PHRASES = frozenset({"sag olun", "sag ol", "sag olsun", "cok sagolun", "cok tesekkurler"})
+# A stated fear: a fear word, or a question whether it is a grave illness ("bu tümör mü?").
+_FEAR = re.compile(r"^(?:kork\w*|endise\w*|kaygi\w*|kaygilan\w*|tedirgin\w*)$")
+_GRAVE = re.compile(r"^(?:tumor\w*|kanser\w*|ur|urmu|felc\w*|inme\w*|enfarkt\w*|olecek\w*|olur)$")
+_QUESTION = re.compile(r"^(?:mi|mu|misin|musun|miyim|muyum|midir|mudur)$")
 _IDENTITY_HEAD = frozenset({"ben", "adim", "ismim"})
 _BROUGHT = re.compile(r"^getir(?:di|dim|diler|en)\w*$")
 _LANGUAGE = frozenset({"turkce", "turkcem", "turkcemiz"})
@@ -91,11 +112,23 @@ def _talk_word(word: str) -> bool:
     return fold(word) in _EDGE_WORDS
 
 
+def _fear(words: list[str], text: str = "") -> bool:
+    """A clause that states a fear ("korkuyorum", "ben korkmak yani") or asks whether it is a grave
+    illness ("bu tümör mü?")."""
+    if any(_FEAR.match(w) for w in words):
+        return True
+    return any(_GRAVE.match(w) for w in words) and ("?" in text or any(_QUESTION.match(w) for w in words))
+
+
 def _small_talk(words: list[str]) -> bool:
     """A clause that is a greeting, thanks, an identity or language note, or "X getirdi"."""
     if not words:
         return True
-    if all(w in _GREETING or w in _THANKS for w in words):
+    if all(w in _GREETING or w in _THANKS or w in _PARTICLES for w in words) and not all(
+        w in _PARTICLES for w in words
+    ):
+        return True
+    if " ".join(words) in _CLOSING_PHRASES:
         return True
     if words[0] in _IDENTITY_HEAD and len(words) <= 3:
         return True  # "ben Suriye", "adım Ayşe", "ben 68 yaşındayım"
@@ -109,9 +142,14 @@ def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str
     (``start``, ``end``); small talk at the start or the end of the turn left out. ``None`` for a
     blank turn, one that is only small talk, or one that only answers yes/no or closes the story."""
     pieces = [m for m in _PIECE.finditer(text) if m.group().strip()]
-    while pieces and _small_talk(tokens(pieces[0].group())):
+
+    def aside(piece: re.Match[str]) -> bool:
+        words = [w for w in tokens(piece.group()) if w != "?"]
+        return _small_talk(words) or _fear(words, piece.group())
+
+    while pieces and aside(pieces[0]):
         pieces.pop(0)
-    while pieces and _small_talk(tokens(pieces[-1].group())):
+    while pieces and aside(pieces[-1]):
         pieces.pop()
     if not pieces:
         return None
@@ -120,9 +158,16 @@ def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str
     # A greeting word before the story or a thanks after it in the same clause ("karnım ağrıyor
     # sağolsun"); the story's own punctuation stays.
     inner = list(_WORD.finditer(text, start, end))
-    while inner and _talk_word(inner[0].group()):
+    greeted = False
+    while inner and (_talk_word(inner[0].group()) or (greeted and fold(inner[0].group()) in _PARTICLES)):
+        greeted = True
         start = inner.pop(0).end()
-    while inner and _talk_word(inner[-1].group()):
+    while inner and (
+        _talk_word(inner[-1].group())
+        or (len(inner) > 2 and fold(f"{inner[-2].group()} {inner[-1].group()}") in _CLOSING_PHRASES)
+    ):
+        if not _talk_word(inner[-1].group()):
+            inner.pop()
         end = inner.pop().start()
     if not inner:
         return None
@@ -132,6 +177,87 @@ def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str
         return None
     words = words[:limit].rstrip()
     return words, start, start + len(words)
+
+
+def concerns_from_narrative(text: str) -> list[str]:
+    """The clauses of a story turn that state a fear ("bu tümör mü?", "korkuyorum"), as written, for
+    the staff-only "Hastanın endişesi" line (sim review r3 m4). Never patient-facing text."""
+    out = []
+    for m in _PIECE.finditer(text):
+        piece = m.group().strip()
+        words = [w for w in tokens(piece) if w != "?"]
+        if piece and _fear(words, piece):
+            out.append(piece.rstrip(".,;"))
+    return out
+
+
+# Words that add nothing beyond the item they sit with ("tansiyonum var", "şeker hastasıyım").
+_COVER_FILLER = frozenset(
+    "var yok bir bi de da ve ile hem ayrica ben bende benim cok biraz hasta hastasiyim hastayim "
+    "hastaligim hastaligi oldu olmak hep zaten bir de".split()
+)
+
+
+def covered_by_items(words: str, items: Iterable[tuple[str, Iterable[str]]]) -> bool:
+    """Is every content word of ``words`` a term of one of ``items`` (``(item_id, labels)``, the other
+    items this turn filled), so the turn says nothing more for the complaint (sim review r3 m4)?"""
+    named = [(i, tuple(labels)) for i, labels in items]
+    content = [w for w in tokens(words) if w != "?" and len(w) >= 3 and w not in _COVER_FILLER]
+    if not content or not named:
+        return False
+    return all(any(term_word(i, labels, w) for i, labels in named) for w in content)
+
+
+# --------------------------------------------------------------------------- medicines
+
+# A clause about a medicine the patient takes: a use verb or a medicine word (folded word starts).
+_MEDICINE_CUE = ("kullan", "ilac", "hap", "insulin", "igne", "surup", "damla", "krem", "sprey", "tablet")
+
+
+def is_medicine_item(item_id: str, labels: Iterable[str] = ()) -> bool:
+    """The free-text list of the patient's medicines (``medicine_list`` and the eval catalogues'
+    ``current_medications``): a label with "ilaç"."""
+    return item_id in {"medicine_list", "current_medications"} or any(
+        "ilac" in fold(label) for label in labels
+    )
+
+
+def medicine_clauses(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each clause of ``text`` that names a medicine the patient takes: a use verb or
+    medicine word, no negation, not about someone else."""
+    out = []
+    for start, end, words in _clauses(text):
+        if not any(w.startswith(_MEDICINE_CUE) for w in words):
+            continue
+        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words):
+            continue
+        out.append((start, end))
+    return out
+
+
+def merge_medicine_text(
+    value: str, text: str, covered: Iterable[tuple[int, int]], limit: int = 200
+) -> tuple[str, list[tuple[int, int]]]:
+    """A medicine list from one clause of ``text`` ("aspirin, ağrı kesici") plus every other medicine
+    clause of the same text the value's spans (``covered``) leave out ("şeker hastasıyım metformin
+    kullanıyorum"), in standard written form, so no drug named in another clause is lost (sim review
+    r3 m3). Returns the value and the spans of the clauses added."""
+    from .normalise_tr import normalise_tr
+
+    spans = list(covered)
+    added: list[tuple[int, int]] = []
+    parts = [value.strip()] if value.strip() else []
+    for start, end in medicine_clauses(text):
+        if any(a < end and start < b for a, b in spans):
+            continue
+        piece = normalise_tr(text[start:end]).strip()
+        if piece and fold(piece) not in fold(", ".join(parts)):
+            candidate = ", ".join([*parts, piece])
+            if len(candidate) > limit:
+                break
+            parts.append(piece)
+            added.append((start, end))
+    return ", ".join(parts), added
 
 
 # --------------------------------------------------------------------------- cue fill

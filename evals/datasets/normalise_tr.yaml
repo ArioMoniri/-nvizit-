@@ -78,11 +78,21 @@ cases:
   - {id: nt-68, text: "karin agrisi var", expected: "karın ağrısı var", tags: [deascii]}
   # --- Karadeniz and dialect forms (sim review r2 m3): mapped, or left as typed, never mangled
   - {id: nt-69, text: "he dedum ya", expected: "he dedim ya", tags: [colloquial, dialect]}
-  - {id: nt-70, text: "bogrum sikisiyi", expected: "bogrum sıkışıyor", tags: [colloquial, dialect]}
+  - {id: nt-70, text: "bogrum sikisiyi", expected: "göğsüm sıkışıyor", tags: [colloquial, dialect]}
   - {id: nt-71, text: "durunca geciyi", expected: "durunca geçiyor", tags: [colloquial, dialect]}
   - {id: nt-72, text: "40 yildur sigara iceyrum", expected: "40 yildur sigara içiyorum", tags: [colloquial, dialect]}
   - {id: nt-73, text: "adini bilmeyrum", expected: "adını bilmiyorum", tags: [colloquial, dialect]}
   - {id: nt-74, text: "ben bayilmadum hic olmadum", expected: "ben bayilmadum hiç olmadım", tags: [colloquial, dialect]}
+  # --- live simulation round 3 (sim review r3 m5, M5): dialect and partly typed Turkish letters
+  - {id: nt-75, text: "ateşi çıkıyo gece", expected: "ateşi çıkıyor gece", tags: [colloquial]}
+  - {id: nt-76, text: "ayağım uyuşuyo", expected: "ayağım uyuşuyor", tags: [colloquial]}
+  - {id: nt-77, text: "agrı kesici içiyorum", expected: "ağrı kesici içiyorum", tags: [deascii]}
+  - {id: nt-78, text: "merdivende bogrumda agri", expected: "merdivende göğsümde ağrı", tags: [deascii, dialect]}
+  - {id: nt-79, text: "iki dakkada geciyi", expected: "iki dakikada geçiyor", tags: [colloquial, dialect]}
+  - {id: nt-80, text: "evet kirk senedur iciyrum", expected: "evet kırk senedur içiyorum", tags: [colloquial, dialect]}
+  - {id: nt-81, text: "adini bilmeyrum dedim", expected: "adını bilmiyorum dedim", tags: [colloquial, dialect]}
+  - {id: nt-82, text: "kac kere diyecum", expected: "kaç kere diyeceğim", tags: [colloquial, dialect]}
+  - {id: nt-83, text: "sol kolum da agirlasiyi", expected: "sol kolum da ağırlaşıyor", tags: [colloquial, dialect]}
   # --- must stay unchanged
   - {id: nk-01, text: "I have a headache", expected: "I have a headache", tags: [keep, english]}
   - {id: nk-02, text: "my stomach hurts since yesterday", expected: "my stomach hurts since yesterday",
@@ -109,3 +119,6 @@ cases:
   - {id: nk-22, text: "Ankara'dan geldim", expected: "Ankara'dan geldim", tags: [keep, name]}
   - {id: nk-23, text: "biraz nefesum daraliyor", expected: "biraz nefesum daralıyor", tags: [keep, dialect]}
   - {id: nk-24, text: "bu tip agri", expected: "bu tip ağrı", tags: [keep, ambiguous]}
+  # The Karadeniz "-iyi" → "-iyor" rule is for verb roots only: an accusative stays (sim review r3).
+  - {id: nk-25, text: "kediyi", expected: "kediyi", tags: [keep, ambiguous]}
+  - {id: nk-26, text: "kapiyi", expected: "kapiyi", tags: [keep, ambiguous]}

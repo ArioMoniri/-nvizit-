@@ -490,6 +490,8 @@ export const tr = {
     handoffAlert: "Hikâyede söylenen acil belirti",
     handoffTold: "Hastanın anlattıkları (doğrulanmadı)",
     handoffConflicts: "Çelişki",
+    // The patient's stated fear ("bu tümör mü?"), kept out of the complaint (sim review r3 m4).
+    handoffConcerns: "Hastanın endişesi",
     helpWanted: "Hasta yardım istiyor",
   },
 } as const;

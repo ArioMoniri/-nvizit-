@@ -16,7 +16,8 @@ function line(e: StaffEntry): string {
 /**
  * Staff-only handoff (R2-C2): always Turkish, never read to the patient. What the patient told in the story
  * is shown with the api's "Hasta anlattı (doğrulanmadı)" marking; conflicts are a red flag told in the story
- * and then answered "Hayır". Facts already listed above are not repeated under "told".
+ * and then answered "Hayır". Facts already listed above are not repeated under "told". A fear the patient stated
+ * ("bu tümör mü?") is listed last as "Hastanın endişesi".
  */
 function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
   const s = tr.staff;
@@ -35,6 +36,7 @@ function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
     [s.handoffAlert, handoff.narrative_alert.map((a) => a.label_tr ?? a.item_id)],
     [s.handoffConflicts, handoff.conflicts.map((c) => `${c.label_tr ?? c.item_id}: ${c.text_tr}`)],
     [s.handoffTold, rest.map(line)],
+    [s.handoffConcerns, handoff.concerns.map((c) => c.text_tr)],
   ];
   return (
     <section className="pw-red__staff pw-red__handoff" aria-label={s.handoffTitle} lang="tr" dir="ltr">

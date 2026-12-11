@@ -5,6 +5,36 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- Answer-turn integrity (live simulation round 3, 2026-12-11, M1). A fact taken from the reply to one
+  question now fills only an item related to the one asked (the same pack module) or one the reply names by
+  its own terms (`item_vocab`); an "unknown" (or a "Bilmiyorum" option) needs the item named, and a number the
+  asked number item reads is never a second unit-bearing item (`item_mentions.reply_fact_drop`, metric
+  `onvizit_api_reply_facts_dropped_total{reason}`). The medicines answer "tansiyon hapi. adini bilmeyrum
+  dedim …" and the allergy answer "alerji yok bilmemek" no longer create "Kan grubu: Bilmiyorum", and the
+  height answer "bir yetmiş beş" no longer creates "Kilo (beyan): 75 kilogram". The extraction guards also
+  treat a "Bilmiyorum" option as an "unknown" and drop a height's centimetres offered for another number.
+- The medicine list keeps the drugs of every clause (m3): "her gün aspirin bi de ağrı kesici içiyorum, şeker
+  hastasıyım metformin kullanıyom" no longer stores "aspirin, ağrı kesici" without metformin
+  (`narrative_fill.merge_medicine_text`, in the extraction lane and again in the API).
+- End-check edits keep detail their code cannot hold (M3): "evet kirk senedur iciyrum" (smoking `current`),
+  "haftada 3" (`weekly`) and "evet zikzak ışıklar" (yes) are applied with `noted: true` and the patient's
+  words as the vaulted note (`fact_decided.note`, evidence kind `note`), shown to staff in the staff summary
+  (`note_tr`, "Hastanın sözleri: …"). Words with no yes/no reading and no item term ("zikzak ışıklar"
+  alone) still need clarification, as unrelated words never confirm a fact. The onset row of the summary reads "2 ay
+  önce" when the same answer recorded its amount and unit (display only; nothing new is filled).
+- The complaint text (m4): greetings with a particle ("merhaba ya …"), the closings "şükran"/"şukran",
+  "teşekkürler", "sağ olun", and a stated fear at either end of a turn ("bu tümör mü?", "ben korkmak yani")
+  are left out; a later turn whose words only name items the same turn filled ("tansiyonum var") is not
+  appended. A stated fear goes to a staff-only handoff line, `handoff.concerns` ("Hastanın endişesi"), shown
+  on the RED staff block and in `GET /staff-summary`; never patient-facing.
+- Dialect multiple choice (M5): "bogrum ile sol kol" gives Göğüs and Sol kol (was a confident `[sol_kol]`),
+  "sikisiyi dedim" gives Sıkıştırıcı. The option reader matches a dropped-vowel stem ("göğsüm") and a verb
+  stem of a derived option ("sıkış-" → "Sıkıştırıcı"), also after the dialect normaliser; a multi-choice
+  reading is `confident` only when every option was said in full and no other content word is left over.
+- Normaliser (m5): "bogrum"/"bogrumda" → "göğsüm"/"göğsümde", "dakka(da)" → "dakika(da)", "iciyrum" →
+  "içiyorum", "diyecum" → "diyeceğim", the Karadeniz "-iyi" → "-iyor" on verb roots ("oluyi", "gidiyi",
+  "ağırlaşıyı"), and a word typed with only some Turkish letters ("agrı" → "ağrı"). Eval rows `nt-75` …
+  `nt-83`, `nk-25`, `nk-26`; gold `nt-70` changed (`evals/datasets/CHANGES.md`).
 - End-check edits never make the record worse (live simulation round 2, 2026-12-11, R2-M1). A multi-choice
   edit adds to the fact's previous options unless a removal word is said ("değil", "yok", "çıkar", "hariç"):
   "bel, sag bacak, sag ayak" keeps the earlier sites, and a migraine's `[throbbing, nausea]` no longer loses

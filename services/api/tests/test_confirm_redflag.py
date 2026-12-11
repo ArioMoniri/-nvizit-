@@ -220,7 +220,8 @@ async def test_edits_in_the_patients_own_words_are_read_like_answers(make_app, s
         state = await answer_all(client, sid, r.json(), "b")
         assert state["screen"] == "summary"
         items = await summary_items(client, sid)
-        assert items["onset"]["value_tr"] == "Birkaç ay önce ya da daha da önce"
+        # The onset reads back the amount its edit stated (sim review r3 M3; display only).
+        assert items["onset"]["value_tr"] == "2 ay önce"
         # The derived unit and amount follow the same rule as an answer's words.
         assert items["onset_unit"]["value_tr"] == "Ay"
         assert str(items["onset_amount"]["value_tr"]).startswith("2")

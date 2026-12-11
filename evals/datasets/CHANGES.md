@@ -3,6 +3,37 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — answer-turn integrity (live simulation round 3: M1, m3, M5, m5)
+
+**G6.** The lane guards (`lanes/guards.py`) treat a choice option that only says "Bilmiyorum"
+(`blood_group` `bilmiyorum`) as an "unknown" (G5: the item's own term in the uncertain clause); they drop a
+number said as the centimetres of a height ("bir yetmiş beş") for any other unit-bearing number item
+(`number_in_height`); and a medicine list read from one clause gets every other medicine clause of the
+text added in normalised form (`medicine_clauses_added`; "… metformin kullanıyom" was lost).
+
+### Catalogue (`catalogues.yaml`, `genel`)
+
+Added `blood_group` (single choice with `bilmiyorum`), `height_cm` and `weight_kg` (number, cm/kg) so the
+round-3 replies can be scored. No existing case uses them; no existing gold changed.
+
+### New cases (extraction_hard.yaml)
+
+`r3-x01` (the medicines reply "tansiyon hapi. adini bilmeyrum dedim …": `blood_group: bilmiyorum` and an
+allergy "unknown" are traps), `r3-x02` ("alerji yok bilmemek": the allergy "no" is kept, the blood group
+and pregnancy "unknown" are traps), `r3-x03` ("bir yetmiş beş": `weight_kg: 75` and a 75-day duration are
+traps) and `r3-x04` (the medicines sentence of the RED persona: the stored list is never "aspirin, ağrı
+kesici" without metformin; free text is scored on item id, the trap checks the stored value).
+
+### Gold change (normalise_tr.yaml, 1 row)
+
+| Case | Before | After | Reason |
+|---|---|---|---|
+| `nt-70` | "bogrum sıkışıyor" | "göğsüm sıkışıyor" | The Karadeniz "boğrum" (the chest) is now written "göğsüm" (sim review r3 M5, m5): the summary showed "bogrumda", and the pain-site reader needs the standard word. `test_normalise_tr` lists `nt-70` with `nt-44`/`nt-59` as rows that share no word with their input. |
+
+New rows `nt-75` … `nt-83` (the r3 quotes: "çıkıyo", "uyuşuyo", "agrı", "bogrumda", "dakkada", "iciyrum",
+"bilmeyrum", "diyecum", "ağırlaşıyı") and `nk-25`, `nk-26` (the Karadeniz "-iyi" → "-iyor" rule is for verb
+roots only: the accusatives "kediyi", "kapiyi" stay).
+
 ## 2026-12-11 — "unknown" guarded like "no" (live simulation round 2, R2-M2)
 
 **G5.** The lane guards (`lanes/guards.py`) now treat an "unknown" exactly like a "no" (G1 and G2

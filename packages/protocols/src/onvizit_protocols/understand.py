@@ -1098,10 +1098,76 @@ def _num(v: float) -> int | float:
     return int(v) if v == int(v) else v
 
 
+# Round 3 (sim review r3 M5): an option word said inflected with its last vowel dropped ("göğüs" →
+# "göğsüm", "boğrum" via ``normalise_tr``) or a verb said for an option's derived noun ("sıkışıyı" →
+# "Sıkıştırıcı", "zonkluyor" → "Zonklayıcı"). Stem hits are always checked.
+_VOWELS_F = frozenset("aeiou")
+_DROP_SUFFIXES = frozenset(
+    "um im u i e a de da den dan un in umu imi umda imde umdan imden umun imin".split()
+)
+_PROGRESSIVE_F = re.compile(r"(?:[iu]yor\w*|[iu]yo[mnz]?|[iu]yi|[iu]yu|[iu]yrum|[ae]rum)$")
+# Words of a multi-choice reply that carry no option of their own (folded): joiners, discourse words,
+# pain words. Any other word left over means the reading may have dropped something (needs_check).
+_CHOICE_FILLER = frozenset(
+    (
+        "ile ve veya ya da de bir bi bide hem sadece biraz cok az dedim diyorum dedi evet var yok ama "
+        "simdi su an ki mi mu yani iste hep bazen tarafi taraf tarafta tarafim yerim yerimde ben bende "
+        "benim and or also both"
+    ).split()
+)
+_PAIN_F = ("agri", "agriy", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy", "pain", "hurt")
+
+
+def _stem_hit(word: str, known: str) -> bool:
+    """``word`` names the option word ``known`` by a stem: a dropped last vowel before a vowel suffix
+    ("gogsum" for "gogus") or a verb whose stem starts ``known`` ("sikisiyor" for "sikistirici")."""
+    if not known.isascii() or len(known) < 4:
+        return False
+    if (
+        len(known) >= 5
+        and known[-2] in _VOWELS_F
+        and known[-1] not in _VOWELS_F
+        and known[-3] not in _VOWELS_F
+    ):
+        dropped = known[:-2] + known[-1]
+        if word.startswith(dropped) and word[len(dropped) :] in _DROP_SUFFIXES:
+            return True
+    m = _PROGRESSIVE_F.search(word)
+    if m is not None:
+        stem = word[: m.start()]
+        if len(stem) >= 4 and known.startswith(stem) and len(known) > len(stem):
+            return True
+    return False
+
+
+def _normalised_tokens(text: str) -> list[str]:
+    """The reply's words after the dialect normaliser ("bogrum" → "göğsüm", "sikisiyi" → "sıkışıyor")."""
+    from .normalise_tr import normalise_tr  # local: normalise_tr is display-only and loads its lexicon lazily
+
+    return [t for t in tokens(normalise_tr(text)) if t != "?"]
+
+
+def _leftover(c: _Ctx, used: set[int]) -> list[str]:
+    """Content words of the reply that no matched option explains."""
+    out = []
+    for k, w in enumerate(c.toks):
+        if k in used or len(w) < 3 or w.isdigit() or w in _CHOICE_FILLER or w.startswith(_PAIN_F):
+            continue
+        if _term_word(c.item.item_id, c.item.labels, w):
+            continue
+        out.append(w)
+    return out
+
+
 def _option_match(c: _Ctx) -> list[Understood]:
-    """Option texts said in full after folding (confident) or with small typos (needs_check)."""
+    """Option texts said in full after folding (confident) or with small typos or by a stem
+    (needs_check). A multi choice is the union of every option named; it is confident only when every
+    option was said in full and no other content word is left over (sim review r3 M5: "bogrum ile sol
+    kol" must not be a confident ``[sol_kol]``)."""
     exact: dict[str, int] = {}
     fuzzy: dict[str, int] = {}
+    used: set[int] = set()
+    alt = _normalised_tokens(c.text)
     for code, texts in c.item.options.items():
         for t in texts:
             phrase = [w for w in tokens(t) if w != "?"]
@@ -1113,16 +1179,30 @@ def _option_match(c: _Ctx) -> list[Understood]:
                 if all(d is not None for d in ds):
                     into = fuzzy if any(ds) else exact
                     into[code] = max(into.get(code, 0), n)
+                    used.update(range(i, i + n))
+            if n == 1:
+                for k, w in enumerate(c.toks):
+                    if _stem_hit(w, phrase[0]):
+                        fuzzy[code] = max(fuzzy.get(code, 0), 1)
+                        used.add(k)
+                if any(_word_is(w, phrase[0]) == 0 or _stem_hit(w, phrase[0]) for w in alt):
+                    fuzzy[code] = max(fuzzy.get(code, 0), 1)
+                    used.update(k for k, w in enumerate(c.toks) if w not in alt)
+    if c.item.kind == "multi_choice":
+        hits = {**fuzzy, **exact}
+        if not hits:
+            return []
+        clean = not (set(fuzzy) - set(exact)) and not _leftover(c, used)
+        conf: Confidence = "confident" if exact and clean else "needs_check"
+        return [Understood(code, c.text.strip(), conf) for code in c.item.options if code in hits]
     hits = exact or fuzzy
     if not hits:
         return []
-    if c.item.kind == "single_choice" and len(hits) > 1:
+    if len(hits) > 1:
         longest = max(hits.values())
         # "Birkaç hafta önce" said in full also contains no other option; ties are ambiguous.
         hits = {k: v for k, v in hits.items() if v == longest}
-    conf: Confidence = "confident" if exact and len(hits) == 1 else "needs_check"
-    if c.item.kind == "multi_choice" and exact:
-        conf = "confident"
+    conf = "confident" if exact and len(hits) == 1 else "needs_check"
     return [Understood(code, c.text.strip(), conf) for code in hits]
 
 
@@ -1303,7 +1383,7 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
         if nxt[:1] and nxt[0] in _NEGATED_AFTER or nxt[:2] in (["de", "yok"], ["da", "yok"]):
             continue
         for known, code in distinct.items():
-            if _word_is(w, known) == 0 and code not in hits:
+            if (_word_is(w, known) == 0 or _stem_hit(w, known)) and code not in hits:
                 hits.append(code)
     return [Understood(code, c.text.strip(), "needs_check") for code in hits]
 

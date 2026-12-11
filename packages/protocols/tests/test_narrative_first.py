@@ -16,7 +16,11 @@ from onvizit_protocols.narrative_fill import (
     FREE_TEXT_MAX,
     ONSET_ITEM,
     complaint_from_narrative,
+    concerns_from_narrative,
+    covered_by_items,
     cue_facts_from_narrative,
+    is_medicine_item,
+    merge_medicine_text,
     onset_facts_from_narrative,
     onset_from_narrative,
 )
@@ -630,6 +634,56 @@ def test_cue_fill_never_fills_red_flags_derived_items_or_items_outside_the_pack(
 def test_complaint_leaves_out_greetings_and_identity(text: str, expected: str) -> None:
     words, start, end = complaint_from_narrative(text) or ("", 0, 0)
     assert words == expected and text[start:end] == expected
+
+
+# Sim review r3 m4: greetings with a particle, closings, and a stated fear at either end.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("merhaba ya basim agriyo", "basim agriyo"),
+        ("merhaba ya. basim agriyo", "basim agriyo"),
+        ("selam hocam, karnim agriyo", "karnim agriyo"),
+        ("basim donuyo, ben korkmak yani. şukran", "basim donuyo"),
+        ("gogsum sikisiyo teşekkürler", "gogsum sikisiyo"),
+        ("gogsum sikisiyo sağ olun", "gogsum sikisiyo"),
+        ("basim agriyo 3 gundur. bu tümör mü?", "basim agriyo 3 gundur."),
+        ("sag kolum agriyo", "sag kolum agriyo"),  # "sağ" alone is a side, not a thanks
+        ("ya işte başım ağrıyor", "ya işte başım ağrıyor"),  # a particle without a greeting stays
+    ],
+)
+def test_complaint_leaves_out_particles_closings_and_fears(text: str, expected: str) -> None:
+    words, start, end = complaint_from_narrative(text) or ("", 0, 0)
+    assert words == expected and text[start:end] == expected
+
+
+def test_a_fear_goes_to_the_staff_concerns_only() -> None:
+    assert concerns_from_narrative("basim agriyo 3 gundur. bu tümör mü?") == ["bu tümör mü?"]
+    assert concerns_from_narrative("ben korkmak yani. şukran") == ["ben korkmak yani"]
+    assert concerns_from_narrative("korkuyorum, kanser mi bu") == ["korkuyorum", "kanser mi bu"]
+    assert concerns_from_narrative("tümör ameliyatı oldum") == []  # history, not a question or fear
+    assert complaint_from_narrative("korkuyorum") is None
+
+
+def test_a_turn_covered_by_another_item_adds_nothing() -> None:
+    hypertension = ("hypertension", ["Yüksek tansiyon"])
+    assert covered_by_items("tansiyonum var", [hypertension])
+    assert not covered_by_items("tansiyonum var, göğsüm de sıkışıyor", [hypertension])
+    assert not covered_by_items("tansiyonum var", [])
+
+
+def test_medicines_of_every_clause_are_kept() -> None:
+    text = "her gün aspirin bi de ağrı kesici içiyorum, şeker hastasıyım metformin kullanıyom"
+    value, added = merge_medicine_text("aspirin, ağrı kesici", text, [(0, 42)])
+    assert value == "aspirin, ağrı kesici, şeker hastasıyım metformin kullanıyorum"
+    assert [text[a:b] for a, b in added] == ["şeker hastasıyım metformin kullanıyom"]
+    # Someone else's medicine and a denial are never added.
+    assert merge_medicine_text("aspirin", "aspirin içiyorum. babam insülin kullanıyor", [(0, 16)]) == (
+        "aspirin",
+        [],
+    )
+    assert merge_medicine_text("aspirin", "aspirin içiyorum, başka ilaç kullanmıyorum", [(0, 16)])[1] == []
+    assert is_medicine_item("medicine_list") and is_medicine_item("x", ["Kullandığı ilaçlar"])
+    assert not is_medicine_item("chief_complaint", ["Ana şikâyet"])
 
 
 @pytest.mark.parametrize("text", ["merhaba", "evet", "bu kadar", "sağolsun", "ben Ayşe"])

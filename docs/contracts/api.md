@@ -132,7 +132,8 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "told": [StaffEntry],
   "narrative_alert": [ { "item_id": "string", "label_tr": "string" } ],
   "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
-                   "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ] }
+                   "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
+  "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ] }
 ```
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
@@ -144,7 +145,9 @@ answer instead). `narrative_alert`: the red-flag items whose mention closed the 
 "red_flag"`): a decision-table alert in the closing turn's words or a red-flag "yes" extracted from the story.
 `conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
 `"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
-they are for staff to check. Proposal, not implemented (needs clinical sign-off): the engine's
+they are for staff to check. `concerns` (sim review round 3, m4): a fear the patient stated in the story
+("… diye korkuyorum", "kötü bir şey mi"), in standard written form; it is cut from the complaint and shown
+to staff only, never in the patient summary, the read-back or triage. Proposal, not implemented (needs clinical sign-off): the engine's
 `triage.yellow_review` (review codes that never change the level) is the natural carrier for a
 `red_flag_story_conflict` code, so the conflict also reaches the queue view; it is not used now because
 `yellow_review` is part of the engine's replayed triage and adding a code there is a triage change.
@@ -266,8 +269,11 @@ complaint), the server fills it deterministically from that turn, so every story
 joined complaint: the patient's own words in standard written form (`normalise_tr`, Turkish sessions;
 "başım çatlıyor"), trimmed (≤ 2000), without small talk at the start or end of the turn (greetings
 "merhaba", thanks "sağolsun", an identity or language note "ben Suriye", "Türkçe az biliyor", "torunum
-getirdi"), vaulted as a `txt_` reference, span over the kept words in that turn's `text_ref`. A turn that is
-only small talk, a bare yes/no or "bu kadar" adds nothing. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
+getirdi"; sim review round 3, m4: a greeting with particles "merhaba şükran", closings "teşekkürler",
+"sağolun", a stated fear, which goes to the staff `concerns`), vaulted as a `txt_` reference, span over the kept words in that turn's `text_ref`. A turn that is
+only small talk, a bare yes/no or "bu kadar" adds nothing; nor does a later turn whose words are all
+covered by the other facts extracted from it ("metformin kullanıyorum" filling `medicine_list`), so the
+complaint does not repeat them (the first turn always gives the complaint). It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
 (`run_id: null`, `filled_by: "narrative_text"`; never judged against a model run), so it goes through the
 single batched check at the end (P2) and replays the same (P15). Rejected, the item is asked as a question in
 the extra pass.
@@ -335,7 +341,8 @@ after the session closed.
 ```
 `sections` are the patient summary's sections in Turkish, except that an item with no confirmed answer that
 the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
-No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sessions/{id}/summary` (what the
+An item whose decision kept the patient's extra words (evidence `note`) has `note_tr` with them, appended to
+`value_tr` as "(Hastanın sözleri: …)". No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sessions/{id}/summary` (what the
 patient reads and signs, and its `document_hash`) is unchanged by it.
 
 ### `POST /sessions/{id}/confirmations`
@@ -359,6 +366,13 @@ model; `onvizit_protocols.edit_reading`):
   `item_mentions`) gives `"yes"` with the words kept as a note;
 - other kinds: `understand`'s single reading ("2 ay önce" → `months`), then the keyword reading's; free
   text is stored in standard written form (as an answer).
+
+An edit that resolves to the code the fact already had but carries more words (sim review round 3, M3:
+"evet sol kola da vuruyor" on a "yes", "2 ay önce başladı, merdivende" on `months`) is `applied` with
+`noted: true`: the words not explained by the code (option and label words, fillers, polarity words, the
+number an onset edit used) are kept as `fact_decided.note` (summary evidence `{ "kind": "note" }`). The staff
+summary shows them ("… (Hastanın sözleri: …)", `note_tr`); they never change which items are filled. An onset
+with recorded `onset_amount`/`onset_unit` reads as said ("2 ay önce") when they agree with its code.
 
 An onset edit fills its derived `onset_unit`/`onset_amount` when its words state them, by the answer rule
 (`fact_decided.related`). Readable decisions are recorded; an edit whose words cannot be read holds **only
@@ -396,6 +410,15 @@ check has begun no reply is extracted. Red flags are always asked directly
 told positively (a clause naming the item, by its label words or a listed synonym, with no negation or
 uncertainty: "tuvalet çok gitmek" for `urination_change`) is dropped (sim review round 2, R2-M2); the
 extraction lane itself keeps an "unknown" only with the item's term in the uncertain clause, one per span.
+A reply fact must also be in the answer's scope (sim review round 3, M1): its item is the current item, an
+item of the same pack module (related), or one the reply names by its item terms (`item_mentions`); an
+"unknown" fills only the current or a named item, never a merely related one; when the current item is a
+number or scale, its number does not fill a second unit-bearing number item (`height_cm`, `weight_kg`) unless
+the clause holding it names that item ("1 75" for height is not a weight). Dropped facts are counted in
+`onvizit_api_reply_facts_dropped_total{reason="not_named|unknown_not_named|number_used"}` (no text logged).
+A free-text medicine answer keeps the drug names of every clause ("lansor ve metformin içiyorum" →
+"lansor, metformin"): clauses with a medicine cue that the extracted value does not cover are appended in
+standard written form, with their spans (m3).
 Engine event: `facts_extracted` with `origin: "reply"`.
 
 Paediatric departments (R2-M7): a story turn naming exactly one kind of child ("oğlum…" or "kızım…") fills

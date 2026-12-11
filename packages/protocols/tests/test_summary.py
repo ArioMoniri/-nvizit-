@@ -154,3 +154,22 @@ def test_a_told_value_that_does_not_render_is_not_shown() -> None:
         pack, ["hypertension"], {}, [], set(), "GREEN", told={"hypertension": "bogus"}
     )
     assert _items(staff)["hypertension"]["status"] == "not_asked"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ({"onset": "months", "onset_unit": "ay", "onset_amount": 2}, "2 ay önce"),
+        ({"onset": "few_days", "onset_unit": "gun", "onset_amount": 3}, "3 gün önce"),
+        # The amount does not fit the bucket (a later onset answer said otherwise): the bucket stays.
+        ({"onset": "today", "onset_unit": "ay", "onset_amount": 2}, "BUCKET"),
+        ({"onset": "months"}, "BUCKET"),
+    ],
+)
+def test_the_onset_reads_its_amount_when_one_was_recorded(answers: dict[str, Any], expected: str) -> None:
+    """Sim review r3 M3: an onset edit "2 ay önce" recorded the amount and unit; the onset row showed
+    only the bucket. Display only."""
+    from onvizit_protocols.summary import composed_value
+
+    recorded = {k: {"value": v} for k, v in answers.items()}
+    assert composed_value("onset", "BUCKET", recorded, "tr") == expected

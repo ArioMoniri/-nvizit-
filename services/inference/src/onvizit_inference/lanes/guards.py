@@ -18,6 +18,14 @@ later by the scripted questions. Precision first: a dropped fact costs one quest
   yapmak") is not the patient's. In pediatri the child ("oğlum", "kızım") is the patient.
 * **Free text.** Turkish free-text values are the deterministic normalisation of the patient's quote
   unless the model's value is only the patient's own words (possibly re-spelt) with the same polarity.
+* **"Bilmiyorum" options** (sim review round 3, M1). A choice option that only says "I do not know"
+  (``blood_group`` ``bilmiyorum``) is an "unknown" for the term guard: "adini bilmeyrum dedim" (the
+  medicine's name) never fills the blood group.
+* **Height tail** (round 3, M1). "bir yetmiş beş" is a height (1.75 m): its "yetmiş beş" is never a
+  second unit-bearing number (75 kg) unless a unit word follows it.
+* **Medicines in every clause** (round 3, m3). A medicine list taken from one clause ("aspirin bi de
+  ağrı kesici içiyorum") gets every other medicine clause of the text added ("şeker hastasıyım
+  metformin kullanıyom"), normalised (``narrative_fill.merge_medicine_text``).
 """
 
 from __future__ import annotations
@@ -29,7 +37,7 @@ from dataclasses import dataclass
 from onvizit_protocols import answer_support as _support
 from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.item_mentions import CLAUSE
+from onvizit_protocols.item_mentions import CLAUSE, UNKNOWN_CODES
 from onvizit_protocols.item_vocab import ITEM_SYNONYMS
 from onvizit_protocols.normalise_tr import normalise_tr
 
@@ -103,8 +111,39 @@ def uncertain_term_score(item: CatalogueItem, quote: str, language: str) -> int:
     return best
 
 
+_UNKNOWN_TEXTS = frozenset({"bilmiyorum", "bilinmiyor", "emin degilim"})
+
+
 def is_unknown(item: CatalogueItem, value: object) -> bool:
-    return value == "unknown" and item.kind != "free_text"
+    """ "unknown", or a single-choice option that only says "Bilmiyorum"."""
+    if item.kind == "free_text":
+        return False
+    if value == "unknown":
+        return True
+    if item.kind != "single_choice" or not isinstance(value, str):
+        return False
+    texts = [fold(o.text_tr) for o in item.options if o.code == value]
+    return value in UNKNOWN_CODES or any(t in _UNKNOWN_TEXTS for t in texts)
+
+
+# "bir yetmiş beş", "1 75": the metre of a height before its centimetres.
+_METRE = frozenset({"bir", "bi", "1"})
+_UNIT_AFTER = (
+    "kilo", "kg", "gun", "hafta", "ay", "yil", "sene", "saat", "dakika", "derece", "cm", "santim",
+    "metre", "adet", "tane", "kez", "defa", "kere", "puan", "doz", "mg",
+)  # fmt: skip
+
+
+def height_tail(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:
+    """Is the number at ``text[start:end]`` the centimetres of a height said "bir yetmiş beş" (a
+    metre word right before it, no unit word right after), offered for another number item?"""
+    if item.kind != "number" or item.unit is None or item.unit.code in {"cm", "m"}:
+        return False
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 40 <= value <= 99:
+        return False
+    before = tokens(text[:start])[-1:]
+    after = tokens(text[end:])[:1]
+    return bool(before) and before[0] in _METRE and not (after and after[0].startswith(_UNIT_AFTER))
 
 
 def is_none_answer(item: CatalogueItem, value: object) -> bool:
