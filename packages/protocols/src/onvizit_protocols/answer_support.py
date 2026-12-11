@@ -209,6 +209,10 @@ class ItemTerms:
     # The question asks about an event that may be over ("… oldu mu?", a red flag not asked about
     # "şu an"): "şimdi yok" / "geçti" does not answer it (``asks_past_event``).
     past_event: bool = False
+    #: Red-flag mention cues (folded word stems, consecutive) of this item: the department decision
+    #: table's ``alerts`` (``decision_model.alert_cues``). A clause that says one affirms the flag
+    #: (sim review r5, R5-C1); empty when the caller has no table.
+    cues: tuple[tuple[str, ...], ...] = ()
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")
