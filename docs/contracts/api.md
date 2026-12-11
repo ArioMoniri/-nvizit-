@@ -75,8 +75,11 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "deferred": ["item_id"]
 }
 ```
-`deferred`: items a question-phase reply already mentioned; they wait in `pending_confirmations` for the
-batched check and are not asked again (never red flags).
+`deferred`: items the narrative or a question-phase reply already mentioned; they wait in
+`pending_confirmations` for the single batched check at the end and are not asked again. Never deferred: red
+flags, items a RED rule reads and items whose trigger opens red-flag questions; those are asked directly and
+first, and the answer supersedes the pending fact. Once the end check has begun (engine `final_check`), no
+new reply facts are taken.
 
 `NarrativeState`:
 ```json
@@ -163,7 +166,10 @@ are covered so far. The screen stays `narrative` until the narrative ends, which
 - the signed time limit, counted from the first turn (`narrative.time_left_s`; checked when a turn is
   extracted, so the turn that crosses it is still kept).
 
-Then the single batched check (`screen = confirm`) and the questions follow. The planner runs once, when the
+Then the questions follow (`screen = question`): there is no check after the narrative. Its facts stay pending
+(`deferred`) and are checked once, together with reply facts, when the questions are done (`screen =
+confirm`, before the summary). Once begun, that check is finished before any question; a rejected fact puts
+its item back in the questions (one extra pass at most), then the flow ends. The planner runs once, when the
 narrative ends. The limits come from `content/interview/narrative.yaml` (signed `Signed` values, record
 `content/interview/SIGNOFF.md`; path `ONVIZIT_NARRATIVE_POLICY`, default beside `ONVIZIT_PACKS_DIR`) and are
 written into the first `narrative_submitted` event, so replay never depends on the file (P15). Unsigned values
@@ -174,10 +180,21 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
-  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative" }
+  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative",
+  "confidence": "needs_check" }
 ```
 Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
 only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
+
+The complaint (`chief_complaint`, the free-text item of `common.yaml` and `common_cocuk.yaml`) is never asked
+after a narrative turn with text. When extraction gives no fact for it (no facts, inference down, no AI
+consent, ASCII Turkish such as "basim catliyo"), the server fills it deterministically from the first such
+turn: the patient's own words, trimmed (≤ 2000), vaulted as a `txt_` reference, span over that turn's
+`text_ref`. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
+(`run_id: null`, `filled_by: "narrative_text"`; never judged against a model run), so it goes through the
+single batched check at the end (P2) and replays the same (P15). Rejected, the item is asked as a question in
+the extra pass.
+`value_tr` of a pending fact whose value is a `txt_` reference is the decrypted text.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
@@ -198,8 +215,9 @@ kept vaulted as the answer's quote (`answer_recorded.quote`) and are what extrac
 (`PUT /answers/{item_id}`) of a `free_text` answer is normalised the same way. With `ai_processing_cross_border`, the
 server runs extraction over it against the active items that are not answered, skipped, waiting or presented,
 never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `confidence: "needs_check"`), their
-items go to `deferred` and are not asked. They are confirmed in one batch once the questions are done
-(`screen = confirm`); a rejected fact puts its item back in the questions. Red flags are always asked directly
+items go to `deferred` and are not asked. They are confirmed in one batch with the narrative facts once the
+questions are done (`screen = confirm`); a rejected fact puts its item back in the questions. Once the end
+check has begun no reply is extracted. Red flags are always asked directly
 (P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
 
 ### `PUT /sessions/{id}/answers/{item_id}`

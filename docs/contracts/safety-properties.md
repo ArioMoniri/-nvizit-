@@ -28,24 +28,43 @@ Each property is a CI test in `packages/protocols/tests/properties/` (Hypothesis
 
 The multi-turn narrative and replies that fill other items are exercised by the same state machine
 (`properties/machine.py`: extra narrative turns, "done", signed turn and time limits, reply facts in the
-question phase). How each property holds:
+question phase, the end check, rejections and the extra pass). How each property holds:
 
 - **P2**: narrative turns and replies only add *pending* facts; they reach triage only through the batched
   check (`fact_decided`). Items waiting for that check (`deferred`) are neither covered nor answered.
-- **P3/P4**: the engine exposes an ordered `candidates` slice of `eligible` (red flags and required T0 first,
-  then gaps related to what the patient described, then the rest); a ranker pick outside the slice, an
-  error or a deadline miss falls back to the head of that order, which is always eligible. With the
-  background rank planner (`ONVIZIT_RANK_PLANNER=on`) the question-time pick from a cached plan is
-  deterministic and needs no model call (`onvizit_protocols.rank_plan.plan_pick`, always inside the
+- **One check, at the end (2026-12-11).** There is no confirm screen after the narrative: the engine goes
+  straight to the questions. Narrative and reply facts wait together (`deferred`) and are checked once,
+  when the frontier is empty, before the summary. Once that check has begun (`final_check`) it is finished
+  before any question, and no new reply fact is taken (`final_check_started`); a rejected fact puts its
+  item back in the questions, so there is at most one extra pass and the flow then ends. Old logs that
+  decided facts right after the narrative still replay (a decision is valid whenever the fact is pending).
+- **Mentions that are never deferred** (`SessionEngine.urgent_items`): a pending fact never holds back
+  1. a red flag (P6, P9);
+  2. an item a RED rule reads, even if it is not a red flag (today pediatri's `child_fever` and
+     `infant_under_3_months`, both T0): waiting would delay a RED until the end check (P10);
+  3. an item whose trigger opens red-flag questions (e.g. `chest_pain_present` when the chest-pain module
+     holds a red flag): waiting would hold those red flags back until the end.
+
+  These items are asked directly and first (`candidates` is only them while any is eligible); the answer
+  supersedes the pending fact, and a positive red-flag answer is RED on that turn. Items read only by
+  YELLOW rules (e.g. `severity`, `pregnancy`) and other triggers do wait for the end check: YELLOW asks for
+  staff review, not immediate action, and the triage level is final after the end check, before the
+  summary, read-back and signature. A trigger confirmed at the end opens its module in that one extra pass.
+- **P3/P4**: the engine exposes an ordered `candidates` slice of `eligible` (urgent mentions first, then red
+  flags and required T0, then gaps related to what the patient described, then the rest); a ranker pick
+  outside the slice, an error or a deadline miss falls back to the head of that order, always eligible.
+  With the background rank planner (`ONVIZIT_RANK_PLANNER=on`) the question-time pick from a cached plan
+  is deterministic and needs no model call (`onvizit_protocols.rank_plan.plan_pick`, always inside the
   slice); the slow differential runs off the deadline path with its own deadline.
 - **P1**: plan hypotheses (like ranker.v2 reasoning) only order questions; they never reach triage, the
   summary, the patient, logs or metrics.
-- **P6/P9**: red flags are never deferred: a reply that mentions one is not turned into a fact, and the
-  item is still asked directly. The stop rule (and `stop`) waits until no fact is pending.
+- **P6/P9**: red flags are never deferred: a reply that mentions one is not turned into a fact, and a
+  narrative mention is asked directly, first. The stop rule (and `stop`) waits until no fact is pending.
 - **P8**: fatigue counts questions actually presented and answered; items filled from the narrative or a
   reply never count, and T0/T1 are still never dropped.
-- **P10**: a RED rule satisfied by a confirmed reply or narrative fact fires on the confirming event.
-- **P13**: items waiting for the check count as done for progress; the fraction stays latched.
+- **P10**: a RED rule satisfied by an answer, or by a fact confirmed in the end check, fires on that event.
+- **P13**: items waiting for the check count as done for progress; the fraction stays latched (a rejected
+  fact can lower the raw fraction, never the shown one).
 - **P15**: the signed narrative limits are written into the first `narrative_submitted` event; the ranker's
   reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged. A pick from a
   rank plan is recorded the same way (`chosen_by: "ranker_plan"`, the plan in `ranker_reasoning`), so

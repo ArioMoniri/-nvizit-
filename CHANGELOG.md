@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The booth no longer asks "Sizi bugün buraya ne getirdi?" right after the patient told their story
+  (staging: "basim catliyo" was noted, then the complaint question came first). When extraction gives no
+  `chief_complaint` fact (no facts, inference down/cold, no AI consent, ASCII Turkish), the API fills it from
+  the patient's own words of the first narrative turn with text (`onvizit_protocols.narrative_fill`): a
+  pending `needs_check` fact in the same `facts_extracted` event (`run_id: null`), checked in the single
+  batched check (P2) and replayed the same (P15); rejected, the item is asked as usual. Same item id in
+  `common.yaml` and `common_cocuk.yaml`. Pending facts in `SessionState` now carry `confidence` (as the
+  contract already said) and show vaulted free text as the patient's words.
+
 ### Changed
 - Booth chat: no per-answer "Yani …, doğru mu?" loop. Typed or spoken answers (also needs_check ones)
   are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
@@ -31,6 +41,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "A− | A+", "Sesli okuma" and "Bu soruyu geçeyim"; the chat header keeps only "Görevli çağır",
   "Yoruldum" and "Sustur" while speaking. The mic stays visible at rest (ink fill); the
   placeholder is text-2 (never text-3).
+- One "doğru mu?" check, at the end. After the narrative the booth goes straight to the questions
+  (`screen = question`); narrative facts wait in `pending_confirmations` with the reply facts (`deferred`,
+  not asked) and are checked once, when the questions are done, before the summary. Once that check has
+  begun it is finished first and no new reply facts are taken, so a rejected fact is asked once more and
+  the flow ends (at most one extra pass; engine `final_check`, reply facts after it are rejected as
+  `final_check_started`). Never deferred, asked directly and first instead: red flags, items a RED rule
+  reads (pediatri's fever and age under 3 months) and items whose trigger opens red-flag questions
+  (`SessionEngine.urgent_items`); a positive red flag is still RED on that answer (P10). YELLOW-only items
+  wait for the end check (documented in `docs/contracts/safety-properties.md`). P2 unchanged; old logs
+  with a check right after the narrative still replay. The property machine checks the new invariants.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on

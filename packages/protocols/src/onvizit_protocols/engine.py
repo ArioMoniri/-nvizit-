@@ -94,6 +94,9 @@ class EngineState(BaseModel):
     stopped_at: str | None
     last_seq: int
     rejected_events: list[dict[str, Any]]
+    #: The single batched check at the end has begun: no new reply facts, so a rejected fact puts
+    #: its item back in the questions once and the flow then ends (at most one extra pass).
+    final_check: bool = False
 
 
 @dataclass
@@ -148,6 +151,8 @@ class _Acc:
     stop_at: datetime | None = None
     last_seq: int = 0
     rejected: list[dict[str, Any]] = field(default_factory=list)
+    frontier_stop: bool = False
+    final_check: bool = False
 
 
 def _iso(t: datetime | None) -> str | None:
@@ -163,6 +168,27 @@ class SessionEngine:
 
     def __init__(self, registry: PackRegistry) -> None:
         self.registry = registry
+        self._urgent_cache: dict[str, frozenset[str]] = {}
+
+    def urgent_items(self, pack: CompiledPack) -> frozenset[str]:
+        """Items a mention never defers: they are asked directly, first. Red flags (P6, P9), items a
+        RED rule reads (P10: pediatri's fever and age under 3 months) and items whose trigger opens
+        a red-flag question (so that question is not held back until the end check)."""
+        cached = self._urgent_cache.get(pack.hash)
+        if cached is not None:
+            return cached
+        urgent = {i for i, item in pack.items.items() if item.red_flag}
+        for rule in pack.red_rules:
+            urgent |= _predicate_items(rule.when)
+        for trigger in pack.triggers:
+            opened = set(trigger.activate_items) | {
+                i for i, item in pack.items.items() if item.module in trigger.activate_modules
+            }
+            if any(pack.items[i].red_flag for i in opened):
+                urgent |= _predicate_items(trigger.when)
+        result = frozenset(i for i in urgent if i in pack.items)
+        self._urgent_cache[pack.hash] = result
+        return result
 
     # ----------------------------------------------------------------- validation helpers
     def _localized(self, department: str, language: str) -> LocalizedPack:
@@ -317,7 +343,10 @@ class SessionEngine:
                 fact = acc.facts.get(e.fact_id)
                 if fact is None or fact.status != "pending":
                     self._reject(acc, e, "unknown_fact")
-                elif e.decision == "reject":
+                    return
+                if acc.extraction_done and acc.frontier_stop:
+                    acc.final_check = True  # the end check (not a decision right after the narrative)
+                if e.decision == "reject":
                     fact.status = "rejected"
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
@@ -414,6 +443,9 @@ class SessionEngine:
         if not acc.extraction_done:
             self._reject(acc, e, "not_in_questions")
             return
+        if acc.final_check:
+            self._reject(acc, e, "final_check_started")  # no new check after the end check
+            return
         acc.review.extend(e.yellow_review)
         ref = e.text_ref or "reply"
         for f in e.facts:
@@ -433,12 +465,18 @@ class SessionEngine:
                 voice = e.source == "voice"
                 acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice, origin="reply")
 
-    @staticmethod
-    def _deferred(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+    def _deferred(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        """Items with a pending fact (narrative or reply) waiting for the end check: not asked."""
+        urgent = self.urgent_items(pack)
         return frozenset(
-            f.item_id
-            for f in acc.facts.values()
-            if f.status == "pending" and f.origin == "reply" and not pack.items[f.item_id].red_flag
+            f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id not in urgent
+        )
+
+    def _urgent(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`)."""
+        urgent = self.urgent_items(pack)
+        return frozenset(
+            f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id in urgent
         )
 
     @staticmethod
@@ -500,6 +538,7 @@ class SessionEngine:
                 finish_early=acc.finish_early,
                 deferred=self._deferred(acc, pack),
                 related=self._related(acc, pack) if acc.extraction_done else frozenset(),
+                urgent=self._urgent(acc, pack) if acc.extraction_done else frozenset(),
             ),
         )
 
@@ -514,6 +553,7 @@ class SessionEngine:
         if acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
         frontier = self._frontier(acc, pack)
+        acc.frontier_stop = frontier.stop
         questioning_done = self._questioning_done(acc, frontier)
         if acc.stop_at is None and (acc.red is not None or questioning_done):
             acc.stop_at = acc.last_at
@@ -531,17 +571,17 @@ class SessionEngine:
     def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
         return acc.extraction_done and not self._pending(acc) and frontier.stop
 
-    @staticmethod
-    def _answered_count(acc: _Acc) -> int:
+    def _answered_count(self, acc: _Acc, pack: CompiledPack) -> int:
         """Answered, skipped, and items waiting for the batched check (for progress only)."""
         done = set(acc.answers) | set(acc.skipped)
-        waiting = {f.item_id for f in acc.facts.values() if f.status == "pending" and f.origin == "reply"}
+        waiting = self._deferred(acc, pack) if acc.extraction_done else frozenset()
         return len(done) + len(waiting - done)
 
     def _raw_fraction(self, acc: _Acc, frontier: Frontier) -> float:
         if self._questioning_done(acc, frontier) or acc.red is not None:
             return 1.0
-        answered = self._answered_count(acc)
+        assert acc.department is not None
+        answered = self._answered_count(acc, self.registry.pack(acc.department))
         return round(answered / (answered + len(frontier.askable)), 4)
 
     # ----------------------------------------------------------------- projection
@@ -556,12 +596,12 @@ class SessionEngine:
             return "department"
         if not acc.extraction_done:
             return "narrative"
-        if self._pending(acc, "narrative"):
-            return "confirm"
+        if acc.final_check and self._pending(acc):
+            return "confirm"  # the end check, once begun, is finished before any question
         if not frontier.stop:
-            return "question"
+            return "question"  # narrative and reply facts wait (deferred) or are asked (urgent)
         if self._pending(acc):
-            return "confirm"  # reply facts: one batched check once the questions are done
+            return "confirm"  # the single batched check, once the questions are done
         summary_sections = {s["section_id"] for s in self._summary_sections(acc, pack, frontier)}
         if not summary_sections <= acc.approved:
             return "summary"
@@ -652,7 +692,7 @@ class SessionEngine:
                 )
             elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
             time_left = max(0, int(pack.budget.time_cap_s.value - elapsed))
-        answered = self._answered_count(acc)
+        answered = self._answered_count(acc, pack) if pack is not None else 0
         askable = len(frontier.askable) if frontier else 0
         stop = bool(frontier is not None and (acc.red is not None or self._questioning_done(acc, frontier)))
         return EngineState(
@@ -701,6 +741,7 @@ class SessionEngine:
             stopped_at=_iso(acc.stop_at),
             last_seq=acc.last_seq,
             rejected_events=list(acc.rejected),
+            final_check=acc.final_check,
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
