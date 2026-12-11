@@ -5,6 +5,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- End check (sim review 2026-12-11, C1): confirming the end check no longer fails with `409
+  invalid_transition` when the story told an item more than once (three complaint fragments, "ağrı var" twice).
+  The engine folds later story facts for an item into the first pending one, so the patient checks one fact per
+  item: complaint fragments are joined in order, and a decision on a fact already settled earlier in the same
+  batch is a recorded no-op instead of a rejection that rolled back the whole batch. Replay stays deterministic
+  (P15) and only confirmed facts reach triage (P2).
+- Conflicting story facts (M1): a later "şimdi ağrı yok" never overrides an earlier "ağrı var". Rule
+  (deterministic, documented in `docs/contracts/api.md`): yes/no keeps a "yes" told in any turn, a multi choice
+  is the union, a single choice or number keeps the first value, a definite value replaces "unknown".
+  `pending_confirmations[].conflict` marks a fact whose turns disagreed.
+- Confirmation edits (C2) in the patient's own words ("2 ay önce", "gogus ve sol kol", "Hayır, düzenli ilaç
+  yok") are read like answers by the deterministic reader (`understand`, then the keyword reading); an onset
+  edit fills its derived unit and amount by the answer rule (`fact_decided.related`). Every edit is read before
+  anything is written; an edit that still cannot be mapped is `422 edit_not_understood` naming `fact_id` and
+  `item_id` (tr/en/ar/ru message), and the batch can be sent again.
+- Red flags in the story (C5): the decision-table alert match now runs on every narrative turn, not only
+  during the AI wait, and an extracted "yes" on a red-flag item counts too; either ends the narrative
+  (`closed_reason: "red_flag"`) so the red-flag questions come next. Draft alert cues added (still `status:
+  draft`, pending clinical review): melena "kapkara", "kömür gibi", "kara dışkı", "simsiyah", "siyah kaka"
+  (gastroenteroloji, dahiliye); one-sided weakness "elim tutmadı", "tutamadı", "bardağı düşürdüm"; speech
+  "peltek", "dilim ağırlaştı", "konuşmam bozuldu" (noroloji).
+- The narrative block shows the signed limits (`max_turns`, `time_left_s`) before the first turn (m3), and a
+  red flag told in the story is `covered` with status `will_ask` (it is still asked directly) instead of
+  `pending` (m4).
 - Extraction no longer invents facts (live simulation 2026-12-11, review C7, C8, C9, M6). New deterministic
   guards in `services/inference/.../lanes/guards.py` run after the answer-support and polarity checks, for
   narrative and reply facts alike: a "no" (or multiple-choice "Hiçbiri") needs one of the item's own terms

@@ -199,6 +199,7 @@ def test_narrative_facts_need_confirmation(engine: SessionEngine) -> None:
         "source_text_ref": "narrative",
         "origin": "narrative",
         "confidence": "needs_check",
+        "conflict": False,
     }
     # P1/P2: an unconfirmed RED fact and an LLM "RED" candidate leave triage untouched.
     assert s.triage == {"level": "GREEN", "rules_fired": [], "yellow_review": ["dyspnea"]}

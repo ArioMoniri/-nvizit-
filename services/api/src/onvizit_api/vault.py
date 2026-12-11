@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -15,6 +16,10 @@ from onvizit_api.ids import uuid7
 from onvizit_api.models import VaultRecord
 
 TEXT_REF_PREFIX = "txt_"
+#: A text reference inside a longer string: story fragments of one item joined by the engine
+#: ("txt_<uuid>, sağ bacağa vuruyor").
+_UUID = r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
+_EMBEDDED_REF = re.compile(re.escape(TEXT_REF_PREFIX) + _UUID)
 
 
 def _aad(ref: uuid.UUID, session_id: uuid.UUID | None, kind: str) -> bytes:
@@ -32,6 +37,11 @@ def parse_text_ref(value: Any) -> uuid.UUID | None:
         except ValueError:
             return None
     return None
+
+
+def has_text_ref(value: Any) -> bool:
+    """Whether ``value`` is, or contains, a vaulted text reference (never coded or shown as is)."""
+    return isinstance(value, str) and _EMBEDDED_REF.search(value) is not None
 
 
 class PiiVault:
@@ -66,10 +76,19 @@ class PiiVault:
         return text_ref(await self.put(db, session_id, kind, value))
 
     async def resolve_refs(self, db: AsyncSession, obj: Any) -> Any:
-        """Replace every ``txt_<uuid>`` string inside ``obj`` with its decrypted text."""
+        """Replace every ``txt_<uuid>`` string inside ``obj`` with its decrypted text, also a
+        reference inside a longer string (joined story fragments)."""
         ref = parse_text_ref(obj)
         if ref is not None:
             return await self.get(db, ref)
+        if has_text_ref(obj):
+            parts: list[str] = []
+            last = 0
+            for m in _EMBEDDED_REF.finditer(obj):
+                ref_id = uuid.UUID(m.group()[len(TEXT_REF_PREFIX) :])
+                parts += [obj[last : m.start()], str(await self.get(db, ref_id))]
+                last = m.end()
+            return "".join([*parts, obj[last:]])
         if isinstance(obj, dict):
             return {k: await self.resolve_refs(db, v) for k, v in obj.items()}
         if isinstance(obj, list):

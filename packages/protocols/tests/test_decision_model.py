@@ -339,5 +339,33 @@ def test_alerts_match_red_flag_mentions_only(tables, repo):
             assert set(alert.items) <= urgent, (table.department, alert.items)
 
 
+@pytest.mark.parametrize(
+    ("dept", "text", "item"),
+    [
+        # Melena in the patient's words (sim review 2026-12-11, C5).
+        ("gastroenteroloji", "dışkım kömür gibi kapkaraydı", "blood_vomit_stool"),
+        ("gastroenteroloji", "kara dışkı yaptım", "blood_vomit_stool"),
+        ("gastroenteroloji", "simsiyah oldu tuvaletim", "blood_vomit_stool"),
+        ("gastroenteroloji", "siyah kaka yapıyorum", "blood_vomit_stool"),
+        ("dahiliye", "kapkara bir dışkı", "blood_vomit_stool"),
+        ("dahiliye", "komur gibi kara", "blood_vomit_stool"),
+        ("dahiliye", "kara diski var", "blood_vomit_stool"),
+        ("dahiliye", "simsiyah", "blood_vomit_stool"),
+        ("dahiliye", "siyah kaka", "blood_vomit_stool"),
+        # One-sided weakness, told in the past tense.
+        ("noroloji", "sabah sağ elim tutmadı", "sudden_one_side_weakness"),
+        ("noroloji", "kolumu kaldıramadım tutamadım", "sudden_one_side_weakness"),
+        ("noroloji", "bardağı düşürdüm", "sudden_one_side_weakness"),
+        ("noroloji", "yüzüm kaydı gibi oldu", "sudden_one_side_weakness"),
+        # Speech.
+        ("noroloji", "peltek konuşuyordum", "sudden_speech_difficulty"),
+        ("noroloji", "dilim ağırlaştı", "sudden_speech_difficulty"),
+        ("noroloji", "konuşmam bozuldu", "sudden_speech_difficulty"),
+    ],
+)
+def test_story_red_flag_cues_in_the_patients_words(tables, dept, text, item):
+    assert item in match_alerts(tables[dept], text)
+
+
 def test_decision_tables_live_beside_the_packs():
     assert Path(DECISION_DIR).is_dir()

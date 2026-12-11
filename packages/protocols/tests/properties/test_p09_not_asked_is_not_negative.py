@@ -24,7 +24,15 @@ class P09Machine(SessionMachine):
         for item in items.values():
             if item["status"] == "not_asked":
                 assert item["value_tr"] not in {"Hayır", "Yok", "Evet"}
-                assert f"{item['label_tr']}:" not in summary["readback_text_tr"]
+                # Two signed items can share a label (ortopedi pain_location and common pain_sites,
+                # both "Ağrının yeri"): the read-back line then belongs to the answered one.
+                shared = any(
+                    o["label_tr"] == item["label_tr"] and o["status"] != "not_asked"
+                    for o in items.values()
+                    if o is not item
+                )
+                if not shared:
+                    assert f"{item['label_tr']}:" not in summary["readback_text_tr"]
 
 
 TestP09Machine = P09Machine.TestCase

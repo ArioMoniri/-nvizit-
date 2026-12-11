@@ -600,7 +600,9 @@ class BoothService:
             for f in to_plain(get(state, "pending_confirmations")) or []
         ]
         scopes = await consent.current_scopes(db, loaded.session_id)
-        narrative = render_narrative(to_plain(get(state, "narrative")), screen)
+        started = any(e.type == "narrative_submitted" for e in loaded.events)
+        limits = None if started else narrative_limits(self.s.settings)
+        narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
         narrative["queued"] = queued_turns(loaded)
         return {
             "session_id": str(loaded.session_id),
@@ -682,9 +684,9 @@ class BoothService:
                 "value_tr": display.get("value_original") or fact.get("value_tr") or display.get("value_tr"),
             }
         value_tr = display.get("value_tr", fact.get("value_tr"))
-        words = parse_text_ref(value_tr)
-        if words is not None:  # vaulted free text (the complaint filled from the narrative)
-            value_tr = await self.s.vault.get(db, words)
+        # Vaulted free text (the complaint filled from the narrative), also inside story fragments
+        # the engine joined into one fact.
+        value_tr = await self.s.vault.resolve_refs(db, value_tr)
         return {
             "fact_id": fact.get("fact_id"),
             "item_id": fact.get("item_id"),
@@ -697,6 +699,8 @@ class BoothService:
             "spans": fact.get("spans", []),
             "source_text_ref": "narrative",
             "confidence": fact.get("confidence", "needs_check"),
+            # Story turns told this item differently ("ağrı var" … "şimdi ağrı yok"); one fact shown.
+            "conflict": bool(fact.get("conflict", False)),
         }
 
     # ------------------------------------------------------------------ endpoints
@@ -1035,6 +1039,16 @@ class BoothService:
                 "source": source,
             },
         )
+        # A red flag told in any story turn (not only during the AI wait) ends the story, so its
+        # question comes next (P6/P9): a decision-table alert in the words, or a "yes" extracted for a
+        # red-flag item. The engine holds the close until every queued turn is extracted.
+        red_flags = {c["item_id"] for c in specs if c.get("red_flag")}
+        said_yes = any(f.get("item_id") in red_flags and f.get("value") == "yes" for f in facts)
+        if get(loaded.state, "screen") == "narrative" and (
+            said_yes or await self.red_flag_said(loaded, text)
+        ):
+            logger.info("narrative_red_flag session_id=%s", loaded.session_id)
+            await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
 
     def _onset_fill(
         self,
@@ -1301,11 +1315,18 @@ class BoothService:
         if any(d["fact_id"] not in pending for d in decisions):
             raise conflict("unknown_fact")
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        # Every edit is read first: an edit the booth cannot map fails the call naming its fact, and
+        # nothing of the batch is written.
+        payloads: list[dict[str, Any]] = []
         for d in decisions:
             payload: dict[str, Any] = {"fact_id": d["fact_id"], "decision": d["decision"]}
             if d["decision"] == "edit":
-                spec = self.item_spec(loaded, pending[d["fact_id"]].get("item_id"))
-                payload["value"] = await self.typed_edit_value(db, session_id, spec, d.get("value") or {})
+                value, related = await self.fact_edit(db, loaded, pending[d["fact_id"]], d.get("value") or {})
+                payload["value"] = value
+                if related:
+                    payload["related"] = related
+            payloads.append(payload)
+        for d, payload in zip(decisions, payloads, strict=True):
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
             if fact_run and d["decision"] in ("reject", "edit"):
@@ -1327,15 +1348,70 @@ class BoothService:
                 return {**spec, "allow_unknown": spec.get("allow_unknown", True)}
         raise invalid("invalid_answer")
 
+    async def fact_edit(
+        self, db: AsyncSession, loaded: Loaded, fact: dict[str, Any], body: dict[str, Any]
+    ) -> tuple[Any, list[dict[str, Any]]]:
+        """An end-check edit → (the engine's typed value, derived values its words state). Text is
+        read like an answer (the deterministic reader, no model); derived items (onset unit and
+        amount) follow the answer rule. Unreadable: 422 ``edit_not_understood`` naming the fact."""
+        item_id = fact.get("item_id")
+        spec = self.item_spec(loaded, item_id)
+        text = body.get("text") if "value" not in body else None
+        try:
+            value = await self.typed_edit_value(db, loaded.session_id, spec, body, loaded)
+        except SafeError as exc:
+            if exc.code != "invalid_answer":
+                raise
+            raise SafeError(
+                "edit_not_understood",
+                "Düzeltmeniz anlaşılamadı. Lütfen seçeneklerden birini seçin ya da farklı yazın.",
+                status_code=422,
+                ids={"fact_id": str(fact.get("fact_id")), "item_id": str(item_id)},
+            ) from None
+        related = self.derived_values(loaded, str(item_id), {}, value, text) if isinstance(text, str) else []
+        return value, related
+
+    def read_text_value(self, loaded: Loaded, spec: dict[str, Any], text: str) -> Any:
+        """The patient's typed words → a value of the item's kind, as an answer is read: exact
+        option or yes/no words first, then the deterministic reader (``understand``, e.g. "2 ay
+        önce" → months), then the looser keyword reading. One reading only (a list of options for a
+        multi choice); otherwise the text is returned unchanged and validation refuses it."""
+        kind = spec.get("kind")
+        if kind == "free_text":
+            return self.display_text(loaded, text) if text.strip() else text
+        exact = text_to_value(spec, text)
+        if value_fits(spec, exact):
+            return exact
+        terms = item_terms_of(spec)
+        for values in (
+            [c.value for c in understand(terms, text).candidates],
+            [c.value for c in interpret_answer(terms, text)],
+        ):
+            if kind == "multi_choice":
+                codes = list(dict.fromkeys(v for v in values if isinstance(v, str) and v != "unknown"))
+                if codes and value_fits(spec, codes):
+                    return codes
+            elif len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
+                return values[0]
+        return text
+
     async def typed_edit_value(
-        self, db: AsyncSession, session_id: uuid.UUID, spec: dict[str, Any], body: dict[str, Any]
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        spec: dict[str, Any],
+        body: dict[str, Any],
+        loaded: Loaded | None = None,
     ) -> Any:
         """``{"value": typed}`` or ``{"text": "..."}`` (what the patient typed) → the engine's typed
         value for the item kind: yes/no, an option code, a list of codes, a number or vaulted free text."""
         if "value" in body:
             raw = body["value"]
         elif isinstance(body.get("text"), str):
-            raw = text_to_value(spec, body["text"])
+            text = body["text"]
+            raw = (
+                self.read_text_value(loaded, spec, text) if loaded is not None else text_to_value(spec, text)
+            )
         else:
             raise invalid("invalid_answer")
         return await self._validate_answer(db, session_id, spec, raw, False)
@@ -2104,6 +2180,23 @@ def _fold(text: str) -> str:
     return " ".join(fold(text).replace("’", "'").split())
 
 
+def value_fits(spec: dict[str, Any], value: Any) -> bool:
+    """Whether ``value`` is a valid typed value of the item's kind (``_validate_answer``'s rule)."""
+    kind = spec.get("kind")
+    codes = {o.get("code") for o in spec.get("options") or [] if isinstance(o, dict)}
+    if spec.get("allow_unknown", True):
+        codes |= {"unknown"}
+    if kind == "yes_no":
+        return value in {"yes", "no"} or value == "unknown" and "unknown" in codes
+    if kind == "single_choice":
+        return isinstance(value, str) and value in codes
+    if kind == "multi_choice":
+        return isinstance(value, list) and bool(value) and all(v in codes for v in value)
+    if kind in ("number", "scale"):
+        return value == "unknown" or isinstance(value, int | float) and not isinstance(value, bool)
+    return isinstance(value, str) and bool(value.strip())
+
+
 def text_to_value(spec: dict[str, Any], text: str) -> Any:
     """Map typed text to a value of the item's kind; unmappable text is returned unchanged and then
     refused by answer validation (422)."""
@@ -2252,14 +2345,21 @@ def queued_turns(loaded: Loaded) -> int:
     return max(0, submitted - extracted)
 
 
-def render_narrative(raw: Any, screen: str) -> dict[str, Any]:
-    """The narrative block of the session state (signed labels only, never free text)."""
+def render_narrative(raw: Any, screen: str, limits: dict[str, int] | None = None) -> dict[str, Any]:
+    """The narrative block of the session state (signed labels only, never free text). ``limits``:
+    the signed policy limits, shown before the first turn (the log holds them from that turn on)."""
     n = raw if isinstance(raw, dict) else {}
+    is_open = bool(n.get("open", screen == "narrative"))
+    max_turns = int(n.get("max_turns") or 1)
+    time_left = n.get("time_left_s")
+    if limits and is_open and not n.get("turns"):
+        max_turns = int(limits.get("max_turns") or max_turns)
+        time_left = limits.get("time_cap_s") if time_left is None else time_left
     return {
-        "open": bool(n.get("open", screen == "narrative")),
+        "open": is_open,
         "turns": int(n.get("turns") or 0),
-        "max_turns": int(n.get("max_turns") or 1),
-        "time_left_s": n.get("time_left_s"),
+        "max_turns": max_turns,
+        "time_left_s": time_left,
         "closed_reason": n.get("closed_reason"),
         "covered": [
             {

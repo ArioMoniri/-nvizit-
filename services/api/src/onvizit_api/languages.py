@@ -154,6 +154,11 @@ PATIENT_ERRORS: dict[str, dict[str, str]] = {
         "ar": "تعذّر قبول هذه الإجابة. يُرجى المحاولة مرة أخرى.",
         "ru": "Этот ответ не удалось принять. Пожалуйста, попробуйте ещё раз.",
     },
+    "edit_not_understood": {
+        "en": "Your correction could not be understood. Please choose an option or write it differently.",
+        "ar": "تعذّر فهم تصحيحكم. يُرجى اختيار أحد الخيارات أو كتابته بطريقة أخرى.",
+        "ru": "Не удалось понять Ваше исправление. Пожалуйста, выберите вариант или напишите иначе.",
+    },
     "skip_not_allowed": {
         "en": "This question cannot be skipped.",
         "ar": "لا يمكن تخطي هذا السؤال.",
