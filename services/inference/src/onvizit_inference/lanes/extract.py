@@ -11,6 +11,10 @@
 * A yes/no "no" is kept only when its quote holds a negation, an "unknown" only when it holds an
   uncertainty cue, in the session language (``lanes.polarity``): an item the patient never
   mentioned is not proposed as "no" or "unknown".
+* Deterministic guards (``lanes.guards``) then drop a "no" whose quote does not name the item in
+  its negated clause, a second "no" from the same span, any "no" on a red flag, a "yes" that does
+  not name the item, and facts about another person ("babam şeker hastası"); a Turkish free-text
+  value is the normalised quote unless the model's value is the patient's own words.
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
   levels are produced exclusively by the rules engine over confirmed answers.
 """
@@ -19,7 +23,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from onvizit_protocols.answer_support import supports
@@ -28,7 +33,17 @@ from pydantic import BaseModel, Field
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
-from onvizit_inference.lanes.polarity import polarity_drop_reason
+from onvizit_inference.lanes.guards import (
+    has_terms,
+    is_negative,
+    is_pediatric,
+    negated_term_score,
+    other_person,
+    term_score,
+    tokens,
+    turkish_free_text,
+)
+from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
 from onvizit_inference.llm import LlmError, parse_json_object
 from onvizit_inference.pii import ScrubResult, scrub, tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
@@ -173,20 +188,77 @@ class Validated:
     review: list[dict[str, Any]]
     schema_valid: bool
     dropped: dict[str, int]
+    # Free-text values replaced by the normalised quote, by reason (counts only).
+    replaced: dict[str, int] = field(default_factory=dict)
+
+
+def _located(
+    scrubbed: ScrubResult, quote: Any
+) -> tuple[dict[str, int] | None, tuple[int, int] | None, str | None]:
+    """Original-text span, scrubbed-text span, or a drop reason."""
+    if not isinstance(quote, str):
+        return None, None, "bad_quote"
+    found = locate(scrubbed.text, quote)
+    if found is None:
+        return None, None, "span_not_found"
+    if scrubbed.span_touches_redaction(*found):
+        return None, None, "span_pii"
+    start, end = scrubbed.to_original(*found)
+    if end <= start:
+        return None, None, "span_not_found"
+    return {"start": start, "end": end}, found, None
 
 
 def _span(scrubbed: ScrubResult, quote: Any) -> tuple[dict[str, int] | None, str | None]:
-    if not isinstance(quote, str):
-        return None, "bad_quote"
-    found = locate(scrubbed.text, quote)
-    if found is None:
-        return None, "span_not_found"
-    if scrubbed.span_touches_redaction(*found):
-        return None, "span_pii"
-    start, end = scrubbed.to_original(*found)
-    if end <= start:
-        return None, "span_not_found"
-    return {"start": start, "end": end}, None
+    span, _, reason = _located(scrubbed, quote)
+    return span, reason
+
+
+def _guard_reason(
+    item: CatalogueItem,
+    value: Any,
+    quote: str,
+    scrubbed: ScrubResult,
+    found: tuple[int, int],
+    language: str,
+    pediatric: bool,
+) -> str | None:
+    """Drop reason from ``lanes.guards`` (C7/C8 of the 2026-12-11 simulation review), else None."""
+    named = has_terms(item, language)
+    if is_negative(item, value):
+        if item.red_flag:
+            return "red_flag_no"
+        if named and negated_term_score(item, quote, language) == 0:
+            return "no_without_item_term"
+    elif item.kind == "yes_no" and value == "yes" and named and term_score(item, tokens(quote)) == 0:
+        return "yes_without_item_term"
+    if other_person(scrubbed.text, *found, pediatric):
+        return "other_person"
+    return None
+
+
+def _one_no_per_span(
+    facts: list[dict[str, Any]], scores: dict[str, int], drop: Callable[[str], None]
+) -> list[dict[str, Any]]:
+    """Of several "no" facts on overlapping spans keep the best term match (the first on a tie)."""
+    negatives = [f for f in facts if f["fact_id"] in scores]
+    losers: set[str] = set()
+    for f in negatives:
+        s = f["spans"][0]
+        rivals = [
+            g
+            for g in negatives
+            if g is not f and g["spans"][0]["start"] < s["end"] and s["start"] < g["spans"][0]["end"]
+        ]
+        if any(
+            scores[g["fact_id"]] > scores[f["fact_id"]]
+            or (scores[g["fact_id"]] == scores[f["fact_id"]] and facts.index(g) < facts.index(f))
+            for g in rivals
+        ):
+            losers.add(f["fact_id"])
+    for _ in losers:
+        drop("no_span_shared")
+    return [f for f in facts if f["fact_id"] not in losers]
 
 
 def validate_output(
@@ -194,8 +266,12 @@ def validate_output(
     catalogue: list[CatalogueItem],
     scrubbed: ScrubResult,
     language: str = "tr",
+    department: str | None = None,
 ) -> Validated:
     dropped: dict[str, int] = {}
+    replaced: dict[str, int] = {}
+    pediatric = is_pediatric(department)
+    no_scores: dict[str, int] = {}
 
     def drop(reason: str) -> None:
         dropped[reason] = dropped.get(reason, 0) + 1
@@ -217,10 +293,11 @@ def validate_output(
         if item.item_id in seen:
             drop("duplicate")
             continue
-        span, reason = _span(scrubbed, raw.get("quote"))
-        if span is None:
+        span, found, reason = _located(scrubbed, raw.get("quote"))
+        if span is None or found is None:
             drop(reason or "span_not_found")
             continue
+        quote = scrubbed.text[found[0] : found[1]]
         norm = normalise_value(item, raw.get("value"))
         if norm is None:
             drop("value_invalid")
@@ -235,6 +312,19 @@ def validate_output(
         if polarity is not None:
             drop(polarity)
             continue
+        guard = _guard_reason(item, norm[0], quote, scrubbed, found, language, pediatric)
+        if guard is not None:
+            drop(guard)
+            continue
+        if item.kind == "free_text":
+            if language == "tr":
+                free = turkish_free_text(str(norm[0]), quote)
+                if free.replaced:
+                    replaced["free_text_rewrite"] = replaced.get("free_text_rewrite", 0) + 1
+                norm = (free.value, free.value)
+            elif has_negation(str(norm[0]), language) != has_negation(quote, language):
+                drop("free_text_negation_flip")
+                continue
         seen.add(item.item_id)
         fact = {
             "fact_id": uuid7(),
@@ -249,7 +339,10 @@ def validate_output(
         }
         if language != "tr" and item.kind == "free_text":
             fact |= machine_translated(norm[1], raw.get("value_tr"), language)
+        if is_negative(item, norm[0]) and has_terms(item, language):
+            no_scores[fact["fact_id"]] = negated_term_score(item, quote, language)
         facts.append(fact)
+    facts = _one_no_per_span(facts, no_scores, drop)
     review: list[dict[str, Any]] = []
     raw_review = parsed.get("yellow_review_candidates", [])
     if not isinstance(raw_review, list):
@@ -272,7 +365,7 @@ def validate_output(
                 "source_text_ref": "narrative",
             }
         )
-    return Validated(facts, review, schema_valid, dropped)
+    return Validated(facts, review, schema_valid, dropped, replaced)
 
 
 def build_messages(
@@ -343,8 +436,12 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
     except LlmError as exc:
         outcome = "timeout" if exc.code == "timeout" else "error"
         return done({**empty, "degraded": True}, outcome, True, resolved)
-    validated = validate_output(parse_json_object(result.text), req.catalogue, scrubbed, req.language)
+    validated = validate_output(
+        parse_json_object(result.text), req.catalogue, scrubbed, req.language, req.department
+    )
     for reason, count in validated.dropped.items():
         deps.metrics.extraction_dropped.labels(reason=reason).inc(count)
+    for reason, count in validated.replaced.items():
+        deps.metrics.extraction_replaced.labels(reason=reason).inc(count)
     body = {"facts": validated.facts, "yellow_review_candidates": validated.review}
     return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)
