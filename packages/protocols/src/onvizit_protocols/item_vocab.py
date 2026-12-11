@@ -31,7 +31,7 @@ GENERIC_LABEL_WORDS = frozenset(
 # and the eval catalogues). All stems of one entry must occur.
 ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "dizziness": (("donu",), ("donme",), ("donuy",), ("sersem",), ("dizzy",)),
-    "headache_present": (("bas", "agri"), ("bas", "catl"), ("migren",)),
+    "headache_present": (("bas", "agri"), ("bas", "catl"), ("migren",), ("basim", "agri"), ("kafam", "agri")),
     "headache": (("bas", "agri"), ("bas", "catl"), ("migren",)),
     "headache_sudden_onset": (("bas", "agri"), ("bas", "catl")),
     "worst_headache": (("bas", "agri"), ("bas", "catl")),
@@ -41,6 +41,16 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
     "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
+    # Where the chest pain spreads (kardiyoloji ``cp_radiation``): "sol koluma vuruyor", "çeneme yayılıyor".
+    "cp_radiation": (
+        ("vur",),
+        ("yayil",),
+        ("kol", "agir"),
+        ("kol", "agri"),
+        ("kol", "uyus"),
+        ("cene", "agri"),
+        ("cene", "agir"),
+    ),
     "palpitations": (("carp",), ("kalbim", "hizli"), ("kalbim", "atiy"), ("kalp", "atis")),
     "diabetes": (("seker",), ("diyabet",), ("insulin",)),
     "diabetes_known": (("seker",), ("diyabet",), ("insulin",)),
@@ -77,7 +87,14 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "current_medicines": (("ilac",), ("hap",), ("kullan",), ("insulin",), ("igne",)),
     "sudden_speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas"), ("kelime",)),
     "speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas")),
-    "sudden_one_side_weakness": (("gucsuz",), ("uyus",), ("tutmad",), ("tutamad",), ("kuvvet",)),
+    "sudden_one_side_weakness": (
+        ("gucsuz",),
+        ("uyus",),
+        ("tutmad",),
+        ("tutamad",),
+        ("kuvvet",),
+        ("kaldiramad",),
+    ),
     "leg_weakness": (("gucsuz",), ("uyus",), ("kuvvet",), ("karincalan",), ("dermansiz",)),
     "numbness_tingling": (("uyus",), ("karincalan",), ("kariman",)),
     "syncope": (("bayil",), ("bayg",), ("kendimden", "gec")),
@@ -115,6 +132,19 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "urination_change": tuple(
         (stem, word) for stem in ("tuvalet", "idrar", "cis") for word in ("cok", "sik", "gece", "yan")
     ),
+    # Sim review r3 M6: presence items the story told ("basim agriyor", "ateşi var", "sol koluma
+    # vuruyor", "sağ elim bardağı tutamadı"). The head or the hand is named: a bare "başladı" or
+    # "tutamadım" says too little.
+    "headache_present": (("basim", "agri"), ("basim", "catl"), ("kafam", "agri"), ("migren",)),
+    "fever_present": (("ates",),),
+    "child_fever": (("ates",),),
+    "cp_radiation": tuple(
+        (place, verb) for place in ("kol", "cene") for verb in ("agir", "agri", "vur", "yayil", "uyus")
+    ),
+    "sudden_one_side_weakness": tuple(
+        (limb, verb) for limb in ("elim", "kolum") for verb in ("tutmad", "tutamad", "kaldiramad", "gucsuz")
+    )
+    + (("bardag", "tutmad"), ("bardag", "tutamad")),
 }
 
 

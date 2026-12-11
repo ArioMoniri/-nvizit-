@@ -115,6 +115,15 @@ describe("the guide (reducer)", () => {
     expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.about("Karın ağrısı"), f.question!.text_tr]);
   });
 
+  it("sim r3 M6: a question whose item the patient already told is put as a check (question.told)", async () => {
+    const q3 = SessionState.parse(await stateFixture("question_3"));
+    const told = { label_tr: "Tek tarafta ani güçsüzlük veya uyuşma", value_tr: "Evet" };
+    const f = await onsetUnit({ item_id: "sudden_one_side_weakness", kind: "yes_no", options: [], told, context: { about_label: "Ağrı" } });
+    const st = shown(run([{ type: "server", state: q3, copy }, { type: "wait" }, { type: "server", state: f, copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.told(told.label_tr, told.value_tr), f.question!.text_tr]);
+    expect(tr.booth2.guide.told("Baş ağrısı", "Evet")).toBe("Anlattıklarınızdan not aldım: Baş ağrısı: Evet. Önemli olduğu için bir kez daha soruyorum.");
+  });
+
   it("brief acknowledgements come from the fixed set, now and then, never every turn", async () => {
     const base = SessionState.parse(await stateFixture("question_1"));
     let st = run([{ type: "server", state: base, copy }]);

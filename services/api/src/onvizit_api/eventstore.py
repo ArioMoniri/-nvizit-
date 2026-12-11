@@ -28,6 +28,7 @@ ENGINE_EVENT_TYPES = frozenset(
         "fact_decided",
         "question_presented",
         "answer_recorded",
+        "item_covered",
         "plan_merged",
         "finish_early_requested",
         "summary_edited",

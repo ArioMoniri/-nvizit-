@@ -35,6 +35,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "içiyorum", "diyecum" → "diyeceğim", the Karadeniz "-iyi" → "-iyor" on verb roots ("oluyi", "gidiyi",
   "ağırlaşıyı"), and a word typed with only some Turkish letters ("agrı" → "ağrı"). Eval rows `nt-75` …
   `nt-83`, `nk-25`, `nk-26`; gold `nt-70` changed (`evals/datasets/CHANGES.md`).
+- Repeated questions (live simulation round 3, 2026-12-11: M4/R2-M3, M5, M6/R2-M4, m1, m2). The decision
+  tables gain a `dedupe` section (drafts, **await clinical review**, every table now 0.1.1); the API writes
+  its outcome into the log after every step, whatever `ONVIZIT_DECISION_MODEL` says, so replay never reads a
+  table (P15). New engine event `item_covered { item_id, by, rule }` waives an item another answer covers
+  (never a red flag, a derived item or a RED/YELLOW input; `by` must be answered or told with a definite
+  value); `facts_extracted` takes `origin: "implied"` for pending facts a table implication states (P2).
+  - M4: `pain_score` is not asked once `severity` is known and the complaint is pain (a pain word in the
+    story, or the department's pain item "yes"): one severity in the record, no contradicting 0 and 6.
+  - M5: kardiyoloji `pain_qualities` ↔ `cp_character` (the same question) cover each other;
+    `chest_pain_present = yes` implies a pending `pain_sites` "Göğüs" (joined with sites the story named),
+    `cp_trigger = exertion` a pending `pain_frequency` "Gelip gidiyor"; nöroloji `headache_present = yes`
+    implies `pain_sites` "Baş".
+  - M6: the story cue fill also names `headache_present`, `fever_present`, `child_fever` (third person
+    only in pediatri), `cp_radiation` (arm/jaw) and the red flag `sudden_one_side_weakness` ("elim
+    tutmadı", "bardağı tutamadı"), which stays urgent and asked directly (P6/P9). An item asked directly
+    although told now carries `question.told` (signed label and value); the booth says "Anlattıklarınızdan
+    not aldım: … Önemli olduğu için bir kez daha soruyorum." before the signed question. "mafi" denies a
+    clause and "yokuşta" no longer does.
+  - m1: `order_last: [severe_bleeding]` in every table: the universal bleeding screen after the
+    department's red flags (still always asked, P6).
+  - m2: dahiliye `chronic_illness` is not asked once `chronic_conditions` is answered (and is ordered after
+    it); a general "no" first still leads to the explicit list.
+  - Proposals that need a signed pack change (not made): a signed "en kötü olduğunda" peak-pain item, or
+    dropping `pain_score` from `common.yaml` in favour of `severity` for pain complaints; making
+    `severe_bleeding` conditional (not asked when `blood_vomit_stool = no` and the complaint is not trauma)
+    needs a P6 amendment and pack sign-off; a signed "Söylediğiniz: … doğru mu?" confirmation template for
+    told red flags in place of the booth catalogue lead-in.
 - Reply polarity safety (live simulation round 3, 2026-12-11; deterministic, no model, P2):
   - C1: "ateş mafi" was offered as "Evet". "mafi", "mafiş", "ma fi", "yoktur" (and "mevcut değil") are a no in
     both readers; the keyword fallback (`interpret_answer`) no longer offers "yes" for the item's own word beside

@@ -82,6 +82,15 @@ question phase, the end check, rejections and the extra pass). How each property
   T0/T1. **P15**: the pick and its trace sit in `question_presented` (`decision_trace`, ignored by the
   engine); the stop is an ordinary event. Tested in `tests/test_decision_model.py` and
   `evals/tests/test_decision.py` (same triage before and after on every scripted patient).
+- **Question de-duplication** (draft tables' `dedupe`, sim review r3): `item_covered` waives an item another
+  answer already covers. **P6/P10**: the engine refuses to waive a red flag or any item a RED/YELLOW rule
+  reads, so triage reads nothing a waiver removes. **P8**: a waiver is not a budget or fatigue drop; it needs
+  every `by` item answered or told with a definite value (an unknown covers nothing), and its T1 item's
+  content is in that answer. Implied facts (`facts_extracted` `origin: "implied"`) are pending until the patient
+  confirms them (**P2**) and are never red flags. **P15**: the API writes both into the log; replay never reads
+  a table. `order_last` only reorders inside the decision model's pick pool. A cued red flag
+  (`sudden_one_side_weakness`) stays urgent: asked directly and first (**P6/P9**); the question carries the
+  told fact (`question.told`). Tested in `tests/test_dedupe.py`.
 - **Onset from the story** (`narrative_fill.onset_facts_from_narrative`): a deterministic pending fact like
   the complaint fill; it reaches triage only through the end check (**P2**).
 - **AI wait** (`ai_wait_started`/`ai_wait_ended`, engine events): while a wait is open the narrative does not

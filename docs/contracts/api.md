@@ -168,9 +168,16 @@ to staff only, never in the patient summary, the read-back or triage. Proposal, 
   "clip_sha256": "sha256 of the spoken text; other languages hash \"<lang>:<spoken>\"",
   "language": "tr|en|ar|ru",
   "group_id": "string|null",
-  "context": { "about_item": "pain_present", "about_label": "Ağrı" } | null
+  "context": { "about_item": "pain_present", "about_label": "Ağrı" } | null,
+  "told": { "label_tr": "Göğüs ağrısı", "value_tr": "Evet", "origin": "narrative|reply|implied" } | null
 }
 ```
+`told` is set when the patient already told this item (a pending fact) and it is still asked directly: a red
+flag, an item a RED rule reads or an item whose trigger opens red-flag questions (sim review r3 M6). The booth
+then puts the question as a check of what was said ("Anlattıklarınızdan not aldım: Göğüs ağrısı: Evet. Önemli
+olduğu için bir kez daha soruyorum."; a booth catalogue line, the question text stays the signed pack text).
+Signed label and rendered value only, never the patient's words (free-text items never carry it). The answer
+still decides triage (P2).
 `context` is set on a follow-up related to something the patient described (same module, the module a described
 answer opened, or the same section): `about_label` is the signed label of that fact in the session language, so
 the booth can say a templated lead-in ("Ağrı hakkında birkaç şey soracağım"). It never carries free text from the
@@ -300,9 +307,15 @@ words when extraction gave no fact for them in that turn: `chest_pain_present` (
 said with a pain word: "belim ağrıyor" → `bel`; an arm or a leg only with a side). The stems are one table
 shared with the extraction guards (`onvizit_protocols.item_vocab`; the cue fill uses its stricter `CUE_STEMS`). Only in a clause with no negation
 ("sigara içmiyorum", "çişi normal") and not about someone else ("babam sigara içiyor"); only items of the
-department's pack; never a red flag or a derived item. Each is a pending fact (`filled_by:
+department's pack; never a derived item, and never a red flag except `sudden_one_side_weakness`. Each is a pending fact (`filled_by:
 "narrative_text"`, `confidence: "needs_check"`) in the turn's `facts_extracted` event (P2, P15); an urgent
-item among them (chest pain) is still asked directly.
+item among them (chest pain) is still asked directly, with `question.told`. Sim review r3 (M6) adds
+`headache_present` ("başım ağrıyor", "kafam ağrıyor", "migren"; not "başladı"/"başka"), `fever_present`
+("ateşim var", "ateşlendim"), `child_fever` ("ateşi var", "ateşlendi": third person only in pediatri),
+`cp_radiation` (an arm or the jaw with a heaviness, pain or spread verb: "sol kolum da ağırlaşıyor" →
+`arm`, "çeneme vuruyor" → `jaw`) and the red flag `sudden_one_side_weakness` ("sağ elim bardağı tutamadı",
+"elim tutmadı": its fact stays urgent, so it is still asked directly and first, P6/P9). "mafi" denies a
+clause; "yokuşta" no longer does.
 
 **AI readiness gate.** While the session has `ai_processing_cross_border` consent and `ai.state` is
 `warming` when the narrative opens, the session waits at the narrative (event `ai_wait_started`
@@ -390,6 +403,27 @@ history answer (R2-M7, engine table): `heart_history`/`chronic_conditions` namin
 the item is then not asked, and the patient checks it at the end (never a direct answer, P2). A pending fact
 for the same item is superseded (a contradicted "yes" is flagged `conflict`). Answered, skipped and red-flag
 items are left alone; nothing is implied once the end check has begun.
+
+**Question de-duplication (draft decision tables, sim review r3: M4, M5, m1, m2).** After every step and
+before the next pick, whatever `ONVIZIT_DECISION_MODEL` says, the server applies the department table's
+`dedupe` rules (drafts awaiting clinical review) and writes their outcome into the log, so replay never reads a
+table (P15):
+- `covers`: an active item that another answer already covers is waived, event `item_covered { "item_id",
+  "by": ["item_id"], "rule": "<dept>@<version>:<sha12>#covers" }`. The item is then neither asked nor shown
+  as "not asked" (`SessionState` does not list it). The engine refuses (`409 invalid_transition`) a red flag,
+  a derived item, an item a RED/YELLOW rule reads, an item answered, skipped, told or being asked, and a
+  waiver whose `by` items are not all answered or told with a definite value. Rules now: `pain_score` once
+  `severity` is known and the complaint is pain (a pain word in the story, or the department's pain item
+  "yes"); kardiyoloji `pain_qualities` ↔ `cp_character`; dahiliye `chronic_illness` once `chronic_conditions`
+  is answered.
+- `implies`: an answered or told item with a given value states another item, written as `facts_extracted
+  { "origin": "implied", "text_ref": "event:<seq>|fact:<id>" }` with a pending fact (checked at the end,
+  never a direct answer, P2; a multi-choice value is joined with the item's pending fact). Rules now:
+  kardiyoloji `chest_pain_present = yes` → `pain_sites` `[gogus]`, `cp_trigger = exertion` →
+  `pain_frequency` `aralikli`; nöroloji `headache_present = yes` → `pain_sites` `[bas]`.
+- `order_last`: the decision model puts these items after every other item of its pick pool (the universal
+  `severe_bleeding` screen after the department's red flags; dahiliye also `chronic_illness`), unless the story
+  alerted them. `severe_bleeding` is still always asked (P6).
 
 ### `POST /sessions/{id}/answers`
 `{ "item_id": "string", "value": any, "mode": "voice|typed", "client_ts": "ts", "skipped": false, "text": "string|null" }` → `SessionState`

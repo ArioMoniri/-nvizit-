@@ -1,8 +1,10 @@
 # Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
 # patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
 # staff/ops review of the question order. See content/decision/README.md.
+# Changelog: 0.1.1 (2026-12-11, sim review r3: M4, M5, m1, m2) added the `dedupe` rules at the end.
+# They AWAIT CLINICAL REVIEW like the rest of this draft (see the list in CHANGELOG.md [Unreleased]).
 department: kulak_burun_bogaz
-version: "0.1.0"
+version: "0.1.1"
 status: "draft — pending clinical review"
 sources:
   - "IDSA 2012 Clinical Practice Guideline for Group A Streptococcal Pharyngitis"
@@ -101,3 +103,15 @@ likelihoods:
       hearing_tinnitus: [0.1, 0.35, 0.55]
       vestibular: [0.15, 0.45, 0.4]
       default: [0.35, 0.4, 0.25]
+
+# Question de-duplication (sim review r3). DRAFT — AWAITS CLINICAL REVIEW. Orders and de-duplicates
+# questions only: never a red flag or an item a triage rule reads. See content/decision/README.md.
+dedupe:
+  # m1: the universal bleeding screen comes after the department's red flags.
+  order_last: [severe_bleeding]
+  covers:
+    # M4: once the complaint's severity is answered and the complaint is pain, the 0-10 pain score
+    # is the same question.
+    - item: pain_score
+      by: [severity]
+      cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]

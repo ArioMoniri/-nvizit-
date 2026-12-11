@@ -8,7 +8,9 @@ Datasets in ``evals/decision`` (authored fixtures, not patient data):
 * ``scripts.yaml``: scripted patients with an oracle for every answer. Each is run through the real
   protocol engine twice: **before** (static follow-up order, as a cold patient got it) and **after**
   (the decision model picks and may settle the optional T2 questions; the onset said in the story is
-  filled from the narrative). The metric is the number of questions asked until the engine's stop.
+  filled from the narrative; the table's draft ``dedupe`` rules waive covered items and add implied
+  pending facts, as the booth writes them). The metric is the number of questions asked until the
+  engine's stop.
 
 Deterministic, no model, no network.
 """
@@ -23,7 +25,7 @@ from typing import Any
 
 import yaml
 from onvizit_protocols import PackRegistry, SessionEngine
-from onvizit_protocols.decision_model import DecisionTable, decide, load_tables, settled
+from onvizit_protocols.decision_model import DecisionTable, decide, dedupe_actions, load_tables, settled
 from onvizit_protocols.narrative_fill import ONSET_ITEM, onset_from_narrative
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -195,6 +197,8 @@ class Harness:
         out = Run()
         for _ in range(MAX_STEPS):
             state = self.engine.replay(log.events)
+            if decision_model and self._dedupe(table, pack, state, script.narrative, log):
+                continue
             if state.screen == "confirm":
                 for f in state.pending_confirmations:
                     log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
@@ -220,6 +224,17 @@ class Harness:
             out.asked.append(item)
         out.stopped_by = "max_steps"
         return out
+
+    @staticmethod
+    def _dedupe(table: DecisionTable, pack: Any, state: Any, text: str, log: _Log) -> bool:
+        """What the booth writes for the table's ``dedupe`` rules (``BoothService.dedupe``)."""
+        covers, implied = dedupe_actions(table, pack, state, text=text)
+        for item_id, by in covers:
+            log.add("item_covered", item_id=item_id, by=list(by), rule=table.ref)
+        for item_id, value, source in implied:
+            fact = {"fact_id": f"i{len(log.events)}", "item_id": item_id, "value": value, "spans": []}
+            log.add("facts_extracted", origin="implied", text_ref=f"answer:{source}", facts=[fact])
+        return bool(covers or implied)
 
 
 def report(harness: Harness | None = None) -> dict[str, Any]:

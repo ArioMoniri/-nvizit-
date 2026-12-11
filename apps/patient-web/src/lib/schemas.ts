@@ -31,6 +31,8 @@ export const Question = z.object({
   label_tr: z.string().nullable().optional(),
   /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
   context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
+  /** What the patient already told for an item still asked directly (newer api, sim r3 M6): signed label and value. */
+  told: z.object({ label_tr: z.string(), value_tr: z.string() }).passthrough().nullable().optional(),
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),

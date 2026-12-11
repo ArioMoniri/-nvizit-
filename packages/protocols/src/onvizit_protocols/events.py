@@ -90,14 +90,15 @@ class NarrativeFinished(_Base):
 
 
 class FactsExtracted(_Base):
-    """Facts from a narrative turn (``origin="narrative"``) or from a free-text/voice reply in the
-    question phase that mentioned other items (``origin="reply"``). Either way they stay pending
-    until the patient confirms them."""
+    """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
+    question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
+    through a draft decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
+    that answer). Either way they stay pending until the patient confirms them."""
 
     type: Literal["facts_extracted"]
     facts: list[Fact]
     yellow_review: list[Any] = Field(default_factory=list)
-    origin: Literal["narrative", "reply"] = "narrative"
+    origin: Literal["narrative", "reply", "implied"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
 
@@ -139,6 +140,18 @@ class AnswerRecorded(_Base):
     value: Any = None
     skipped: StrictBool = False
     related: list[RelatedValue] = Field(default_factory=list)
+
+
+class ItemCovered(_Base):
+    """An item the patient already answered in other words (a draft decision-table ``covers`` rule:
+    ``pain_score`` once the complaint's ``severity`` is known): not asked, not shown as "not asked".
+    Never a red flag nor an item a triage rule reads; every ``by`` item must be answered or told.
+    ``rule``: the table and rule that decided it (audit only)."""
+
+    type: Literal["item_covered"]
+    item_id: StrictStr
+    by: list[StrictStr] = Field(min_length=1)
+    rule: StrictStr | None = None
 
 
 class PlanMerged(_Base):
@@ -207,6 +220,7 @@ Event = Annotated[
     | FactDecided
     | QuestionPresented
     | AnswerRecorded
+    | ItemCovered
     | PlanMerged
     | FinishEarlyRequested
     | SummaryEdited
