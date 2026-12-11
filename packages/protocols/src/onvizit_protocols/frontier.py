@@ -48,6 +48,9 @@ class FrontierInput:
     #: Items in the same section or module as what the patient described: asked right after the
     #: red flags and required T0 items.
     related: frozenset[str] = frozenset()
+    #: Items the patient's words mentioned that must be asked directly and first, before anything
+    #: else: red flags and the items that can decide RED or open red-flag questions (P6, P9, P10).
+    urgent: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -158,6 +161,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     if inp.related and ordered:
         head = follow_up_group(pack, inp.related, ordered[0])
         candidates = tuple(i for i in ordered if follow_up_group(pack, inp.related, i) == head)
+    first = tuple(i for i in ordered if i in inp.urgent)
+    if first:  # what the patient mentioned that needs a direct answer comes before everything else
+        ordered = first + tuple(i for i in ordered if i not in inp.urgent)
+        candidates = first
     return Frontier(
         active=active,
         covered=covered,

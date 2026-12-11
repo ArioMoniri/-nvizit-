@@ -17,6 +17,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
+from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, complaint_from_narrative
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.understand import INTENTS, understand
 from sqlalchemy import func, select
@@ -595,6 +596,10 @@ class BoothService:
                 "label_tr": fact.get("label_tr") or display.get("label_tr"),
                 "value_tr": display.get("value_original") or fact.get("value_tr") or display.get("value_tr"),
             }
+        value_tr = display.get("value_tr", fact.get("value_tr"))
+        words = parse_text_ref(value_tr)
+        if words is not None:  # vaulted free text (the complaint filled from the narrative)
+            value_tr = await self.s.vault.get(db, words)
         return {
             "fact_id": fact.get("fact_id"),
             "item_id": fact.get("item_id"),
@@ -602,10 +607,11 @@ class BoothService:
                 display.get("confirm_explicitly", fact.get("confirm_explicitly", False))
             ),
             "label_tr": display.get("label_tr", fact.get("label_tr")),
-            "value_tr": display.get("value_tr", fact.get("value_tr")),
+            "value_tr": value_tr,
             "value": fact.get("value", {}),
             "spans": fact.get("spans", []),
             "source_text_ref": "narrative",
+            "confidence": fact.get("confidence", "needs_check"),
         }
 
     # ------------------------------------------------------------------ endpoints
@@ -810,6 +816,7 @@ class BoothService:
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+        facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -823,6 +830,44 @@ class BoothService:
                 "source": source,
             },
         )
+
+    async def _complaint_fill(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """The complaint is never asked after a narrative: when no extracted fact covers it (the model
+        was cold or down, or missed ASCII Turkish), the patient's own words of this turn fill it. A
+        pending fact like the others (P2), in the same ``facts_extracted`` event (P15); no model run."""
+        if not any(c["item_id"] == COMPLAINT_ITEM and c.get("kind") == "free_text" for c in specs):
+            return []
+        earlier = (
+            f
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+        if any(f.get("item_id") == COMPLAINT_ITEM for f in [*facts, *earlier]):
+            return []
+        words = complaint_from_narrative(text)
+        if words is None:
+            return []
+        value, start, end = words
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": COMPLAINT_ITEM,
+                "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", value),
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+        ]
 
     async def _extract(
         self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
@@ -861,6 +906,8 @@ class BoothService:
             return  # an engine without reply facts
         if get(loaded.state, "screen") not in {"question", "confirm"} or not text.strip():
             return
+        if get(loaded.state, "final_check"):
+            return  # the end check has begun: no new facts, so the flow ends after one extra pass
         dept = department_code(loaded.state)
         if not dept:
             return
@@ -1037,7 +1084,8 @@ class BoothService:
             if e.type == "facts_extracted":
                 for f in e.payload.get("facts", []):
                     if f.get("fact_id") == fact_id:
-                        return e.payload.get("run_id")
+                        # A fact filled without a model run (``run_id: null``) is never judged.
+                        return f.get("run_id", e.payload.get("run_id"))
         return None
 
     async def answer(

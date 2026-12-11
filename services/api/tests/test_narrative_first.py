@@ -82,10 +82,13 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert state["narrative"]["turns"] == 2
         assert {c["item_id"] for c in state["narrative"]["covered"]} == {"chief_complaint", "diabetes"}
         extractions = len([p for p in inference.paths() if p == "/internal/extract"])
-        # "Başka yok" ends the narrative without another extraction; then the single batched check.
+        # "Başka yok" ends the narrative without another extraction; then straight to the questions:
+        # the facts wait for the single batched check at the end and their items are not asked.
         state = (await say(client, sid, text="Hayır, başka yok.")).json()
         assert len([p for p in inference.paths() if p == "/internal/extract"]) == extractions
-        assert state["screen"] == "confirm"
+        assert state["screen"] == "question"
+        assert state["question"]["item_id"] not in {"chief_complaint", "diabetes"}
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes"}
         assert state["narrative"]["open"] is False
         assert state["narrative"]["closed_reason"] == "patient_done"
         assert {f["item_id"] for f in state["pending_confirmations"]} == {"chief_complaint", "diabetes"}
@@ -99,7 +102,9 @@ async def test_narrative_ends_after_the_signed_turn_limit(real_app, staff_header
         for n in range(4):
             state = (await say(client, sid, text=f"Anlatım {n}.")).json()
         assert state["narrative"]["closed_reason"] == "max_turns"
-        assert state["screen"] == "question"
+        # Extraction found nothing: the complaint is filled from the first turn and waits for the end.
+        assert state["screen"] == "question" and state["deferred"] == ["chief_complaint"]
+        assert [f["value_tr"] for f in state["pending_confirmations"]] == ["Anlatım 0."]
         r = await say(client, sid, text="Bir şey daha.")
         assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen"
 
@@ -113,59 +118,132 @@ async def test_done_without_text_and_body_validation(real_app, staff_headers, in
         assert state["narrative"]["turns"] == 0 and state["narrative"]["closed_reason"] == "patient_done"
 
 
-async def test_reply_fills_other_items_which_are_not_asked_again(real_app, staff_headers, inference):
-    inference.rank_status = 500  # static order: the free-text question comes early
+async def answer_all(client, sid: str, state: dict[str, Any], tag: str) -> tuple[dict[str, Any], list[str]]:
+    """Answer the questions with safe values until another screen comes; the items asked."""
+    asked: list[str] = []
+    while state["screen"] == "question":
+        assert len(asked) < 80
+        q = state["question"]
+        asked.append(q["item_id"])
+        body = {
+            "item_id": q["item_id"],
+            "value": safe_value(q),
+            "mode": "typed",
+            "client_ts": f"{tag}{len(asked)}",
+        }
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        state = r.json()
+    return state, asked
+
+
+async def decide(client, sid: str, decisions: dict[str, str], state: dict[str, Any]) -> dict[str, Any]:
+    by_item = {f["item_id"]: f["fact_id"] for f in state["pending_confirmations"]}
+    body = {"decisions": [{"fact_id": by_item[i], "decision": d} for i, d in decisions.items()]}
+    r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_narrative_and_reply_facts_are_checked_once_at_the_end(real_app, staff_headers, inference):
+    inference.rank_status = 500  # static order
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="Halsizim.", done=True)).json()
-        n = 0
-        while state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint":
-            n += 1
-            q = state["question"]
-            r = await client.post(
-                f"/api/v1/sessions/{sid}/answers",
-                json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"a{n}"},
-            )
-            state = r.json()
-        assert state["question"]["item_id"] == "chief_complaint"
-        # The reply mentions diabetes (fills it, pending) and bleeding (a red flag: never filled).
+        # No check after the narrative: the complaint (filled from the patient's words) waits.
+        assert state["screen"] == "question" and state["deferred"] == ["chief_complaint"]
+        [filled] = state["pending_confirmations"]
+        assert filled["item_id"] == "chief_complaint" and filled["value_tr"] == "Halsizim."
+        # A reply mentions diabetes (fills it, pending) and bleeding (a red flag: never filled).
         inference.extract_facts = [fact("diabetes", "yes"), fact("severe_bleeding", "no")]
+        q = state["question"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={
+                "item_id": q["item_id"],
+                "value": safe_value(q),
+                "mode": "typed",
+                "client_ts": "first",
+                "text": "Bir de şekerim var ve kanamam yok.",
+            },
+        )
+        assert r.status_code == 200, r.text
+        state = r.json()
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes"}
+        state, asked = await answer_all(client, sid, state, "a")
+        assert "diabetes" not in asked and "chief_complaint" not in asked
+        # The single batched check, at the end, for both.
+        assert state["screen"] == "confirm"
+        assert {f["item_id"] for f in state["pending_confirmations"]} == {"chief_complaint", "diabetes"}
+        state = await decide(client, sid, {"chief_complaint": "reject", "diabetes": "confirm"}, state)
+        # The rejected complaint is asked once more; a reply there is not extracted (no new check).
+        assert state["screen"] == "question" and state["question"]["item_id"] == "chief_complaint"
+        extractions = len([p for p in inference.paths() if p == "/internal/extract"])
         r = await client.post(
             f"/api/v1/sessions/{sid}/answers",
             json={
                 "item_id": "chief_complaint",
-                "value": "Halsizlik, bir de şekerim var ve kanamam yok.",
+                "value": "Halsizlik, bir de öksürüğüm var.",
                 "mode": "typed",
                 "client_ts": "cc",
             },
         )
         assert r.status_code == 200, r.text
-        state = r.json()
-        assert state["deferred"] == ["diabetes"]
-        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
-        assert set(pending) == {"diabetes"}
-        assert state["screen"] == "question" and state["question"]["item_id"] != "diabetes"
-        asked: list[str] = []
-        while state["screen"] == "question":
-            n += 1
-            q = state["question"]
-            asked.append(q["item_id"])
-            r = await client.post(
-                f"/api/v1/sessions/{sid}/answers",
-                json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"b{n}"},
-            )
-            state = r.json()
-        assert "diabetes" not in asked
-        assert state["screen"] == "confirm"
-        fid = state["pending_confirmations"][0]["fact_id"]
-        r = await client.post(
-            f"/api/v1/sessions/{sid}/confirmations",
-            json={"decisions": [{"fact_id": fid, "decision": "confirm"}]},
-        )
-        assert r.json()["screen"] == "summary"
+        assert len([p for p in inference.paths() if p == "/internal/extract"]) == extractions
+        state, _ = await answer_all(client, sid, r.json(), "b")
+        assert state["screen"] == "summary" and state["pending_confirmations"] == []
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
         assert items["diabetes"]["source"] == "narrative" and items["diabetes"]["confirmed"] is True
+        assert items["chief_complaint"]["source"] == "answer"
+
+
+@pytest.mark.parametrize("failure", ["no_facts", "inference_down"])
+async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
+    real_app, staff_headers, inference, failure
+):
+    """Staging bug: "basim catliyo" was noted, then "Sizi bugün buraya ne getirdi?" was asked."""
+    if failure == "inference_down":
+        inference.extract_status = 503
+    async with client_for(real_app) as client:
+        sid = await at_narrative(client, staff_headers)
+        state = (await say(client, sid, text="  basim catliyo ")).json()
+        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint"]
+        state = (await say(client, sid, done=True)).json()
+        # Straight to the questions, and not the complaint question.
+        assert state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint"
+        assert state["deferred"] == ["chief_complaint"]
+        state, asked = await answer_all(client, sid, state, "q")
+        assert "chief_complaint" not in asked
+        # The single batched check at the end shows the patient's words.
+        assert state["screen"] == "confirm"
+        [pending] = state["pending_confirmations"]
+        assert pending["item_id"] == "chief_complaint" and pending["confidence"] == "needs_check"
+        assert pending["value_tr"] == "basim catliyo" and pending["label_tr"] == "Ana şikâyet"
+        state = await decide(client, sid, {"chief_complaint": "confirm"}, state)
+        assert state["screen"] == "summary"
+        summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+        items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
+        complaint = items["chief_complaint"]
+        assert complaint["value_tr"] == "basim catliyo"
+        assert complaint["source"] == "narrative" and complaint["confirmed"] is True
+
+
+async def test_narrative_red_flag_is_asked_first_and_red_on_that_answer(real_app, staff_headers, inference):
+    async with client_for(real_app) as client:
+        sid = await at_narrative(client, staff_headers)
+        inference.extract_facts = [fact("diabetes", "yes"), fact("severe_bleeding", "yes")]
+        state = (await say(client, sid, text="Çok kanıyor, şekerim de var.", done=True)).json()
+        # P2: the pending "yes" is not triage; P6/P9: the red flag is asked directly, before anything.
+        assert state["screen"] == "question" and state["red"] is None
+        assert state["question"]["item_id"] == "severe_bleeding"
+        assert "severe_bleeding" not in state["deferred"] and "diabetes" in state["deferred"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": "severe_bleeding", "value": "yes", "mode": "typed", "client_ts": "rf"},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["screen"] == "red"  # P10: on that answer
 
 
 async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_headers, inference):
@@ -173,14 +251,8 @@ async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_header
         sid = await at_narrative(client, staff_headers)
         inference.extract_facts = [fact("pain_present", "yes")]
         state = (await say(client, sid, text="Çok ağrım var.", done=True)).json()
-        assert state["screen"] == "confirm"
-        fid = state["pending_confirmations"][0]["fact_id"]
-        state = (
-            await client.post(
-                f"/api/v1/sessions/{sid}/confirmations",
-                json={"decisions": [{"fact_id": fid, "decision": "confirm"}]},
-            )
-        ).json()
+        assert state["screen"] == "question"  # the facts wait for the check at the end
+        assert {f["item_id"] for f in state["pending_confirmations"]} == {"pain_present", "chief_complaint"}
         n = 0
         seen = None
         while state["screen"] == "question" and n < 40:
@@ -196,7 +268,9 @@ async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_header
             state = r.json()
         assert seen is not None
         # Only the signed label of the related narrative fact; never free text.
-        assert seen["context"] == {"about_item": "pain_present", "about_label": "Ağrı"}
+        signed = {"pain_present": "Ağrı", "chief_complaint": "Ana şikâyet"}
+        about = seen["context"]["about_item"]
+        assert seen["context"] == {"about_item": about, "about_label": signed[about]}
 
 
 # ---------------------------------------------------------------- ranker.v2 inputs and fallback
@@ -220,9 +294,7 @@ async def narrated_pain(client, staff_headers, inference) -> tuple[str, dict[str
     sid = await at_narrative(client, staff_headers)
     inference.extract_facts = [fact("pain_present", "yes"), fact("chief_complaint", "Başım ağrıyor")]
     state = (await say(client, sid, text="Başım çok ağrıyor.", done=True)).json()
-    decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
-    state = (await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})).json()
-    assert state["screen"] == "question"
+    assert state["screen"] == "question"  # no check after the narrative
     return sid, state
 
 
@@ -238,10 +310,11 @@ async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_heade
         assert 1 in groups  # the gaps the narrative touched come next
         assert all(c["label_tr"] for c in candidates)
         context = body["context"]
-        answers = {a["item_id"]: a for a in context["answers"]}
-        assert answers["pain_present"] == {"item_id": "pain_present", "label_tr": "Ağrı", "value": "yes"}
-        assert answers["chief_complaint"]["value"] is None  # free text never goes to the ranker
-        assert {f["item_id"] for f in context["facts"]} == {"pain_present", "chief_complaint"}
+        assert context["answers"] == []  # P2: pending facts are not answers
+        facts = {f["item_id"]: f for f in context["facts"]}
+        assert set(facts) == {"pain_present", "chief_complaint"}
+        assert facts["pain_present"]["value"] == "yes"
+        assert facts["chief_complaint"]["value"] is None  # free text never goes to the ranker
         assert context["asked"] == []
         assert "Başım" not in json.dumps(body, ensure_ascii=False)
         # The pick is the ranker's (inside the first group) and its reasoning is kept in the

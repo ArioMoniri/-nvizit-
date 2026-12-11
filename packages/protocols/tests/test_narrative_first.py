@@ -9,6 +9,7 @@ from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
+from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, FREE_TEXT_MAX, complaint_from_narrative
 
 
 def fi(**kw: Any) -> FrontierInput:
@@ -136,7 +137,9 @@ def test_narrative_ends_when_the_patient_is_done(engine: SessionEngine) -> None:
     log.add("facts_extracted", facts=[_fact("f1", "palpitations", "yes")])
     log.add("narrative_finished", reason="patient_done")
     state = engine.replay(log.events)
-    assert state.screen == "confirm"
+    # Straight to the questions: the fact waits for the single check at the end, its item is not asked.
+    assert state.screen == "question" and state.deferred == ["palpitations"]
+    assert "palpitations" not in state.eligible and state.answers == {}
     assert state.narrative["open"] is False and state.narrative["closed_reason"] == "patient_done"
     assert [f["fact_id"] for f in state.pending_confirmations] == ["f1"]
     assert state.pending_confirmations[0]["confidence"] == "needs_check"
@@ -338,3 +341,137 @@ def test_precedence_tells_the_ranker_each_candidates_group(engine: SessionEngine
     assert state.precedence["palpitations"] == 1  # same section as the described chest pain
     groups = [state.precedence[i] for i in state.eligible]
     assert groups == sorted(groups)
+
+
+# ---------------------------------------------------------------- no complaint question after a narrative
+
+
+def test_complaint_from_narrative_keeps_the_patients_words() -> None:
+    assert complaint_from_narrative("  basim catliyo \n") == ("basim catliyo", 2, 15)
+    assert complaint_from_narrative("") is None and complaint_from_narrative(" \n\t ") is None
+    words, start, end = complaint_from_narrative("a" * 2500) or ("", 0, 0)
+    assert len(words) == FREE_TEXT_MAX and (start, end) == (0, FREE_TEXT_MAX)
+    assert COMPLAINT_ITEM == "chief_complaint"
+
+
+def _value(engine: SessionEngine, item_id: str) -> Any:
+    item = engine.registry.pack("test_kardiyo").items[item_id]
+    if item.kind == "yes_no":
+        return "no"
+    if item.kind in ("single_choice", "multi_choice"):
+        code = item.options[0].code
+        return code if item.kind == "single_choice" else [code]
+    if item.kind in ("number", "scale"):
+        return item.min if item.min is not None else 1
+    return "evet"
+
+
+def _answer_all(engine: SessionEngine, log: Log) -> EngineState:
+    state = engine.replay(log.events)
+    for _ in range(60):
+        if state.screen != "question":
+            return state
+        item = engine.static_next(state)
+        assert item is not None
+        log.answer(item, _value(engine, item))
+        state = engine.replay(log.events)
+    raise AssertionError("the questions never ended")
+
+
+def _fallback_log() -> Log:
+    """The live bug: extraction found nothing, so the API filled the complaint from the turn."""
+    log = _opened()
+    fallback = {**_fact("c1", "chief_complaint", "ref:words"), "spans": [{"start": 0, "end": 13}]}
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=[fallback])
+    log.add("narrative_finished")
+    return log
+
+
+def test_narrative_complaint_is_not_asked_and_checked_at_the_end(engine: SessionEngine) -> None:
+    log = _fallback_log()
+    state = engine.replay(log.events)
+    assert state.screen == "question" and state.question is not None
+    assert state.question["item_id"] != "chief_complaint" and state.deferred == ["chief_complaint"]
+    assert state.answers == {}  # P2: pending until the batched check
+    state = _answer_all(engine, log)
+    assert state.screen == "confirm" and not state.stop and not state.final_check
+    assert [f["item_id"] for f in state.pending_confirmations] == ["chief_complaint"]
+    assert state.pending_confirmations[0]["confidence"] == "needs_check"
+    log.add("fact_decided", fact_id="c1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.final_check and state.stop and state.screen == "summary"
+    assert [p["item_id"] for p in state.presented].count("chief_complaint") == 0
+    answer = state.answers["chief_complaint"]
+    assert answer["source"] == "narrative"
+    assert answer["evidence"] == [{"kind": "narrative_span", "ref": "t1#0-13"}]
+
+
+def test_rejected_fact_is_asked_once_more_and_the_flow_ends(engine: SessionEngine) -> None:
+    log = _fallback_log()
+    _answer_all(engine, log)
+    log.add("fact_decided", fact_id="c1", decision="reject")
+    state = engine.replay(log.events)
+    assert state.final_check and state.screen == "question"
+    assert state.question is not None and state.question["item_id"] == "chief_complaint"
+    # No new check after the end check: a reply in the extra pass fills nothing.
+    log.add("facts_extracted", origin="reply", facts=[_fact("late", "palpitations", "yes")])
+    state = engine.replay(log.events)
+    assert state.rejected_events[-1]["reason"] == "final_check_started"
+    assert state.pending_confirmations == []
+    state = _answer_all(engine, log)
+    assert state.screen == "summary" and state.stop
+    assert state.answers["chief_complaint"]["source"] == "answer"
+
+
+def test_end_check_once_begun_is_finished_before_any_question(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add("facts_extracted", facts=[_fact("a", "palpitations", "yes"), _fact("b", "allergies", "x")])
+    log.add("narrative_finished")
+    _answer_all(engine, log)
+    log.add("fact_decided", fact_id="b", decision="reject")
+    state = engine.replay(log.events)
+    assert state.screen == "confirm" and [f["fact_id"] for f in state.pending_confirmations] == ["a"]
+    log.add("fact_decided", fact_id="a", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen == "question" and state.question is not None
+    assert state.question["item_id"] == "allergies"
+
+
+def test_narrative_red_flag_is_asked_first_and_red_on_that_turn(engine: SessionEngine) -> None:
+    log = _opened()
+    log.add(
+        "facts_extracted", facts=[_fact("p", "palpitations", "yes"), _fact("r", "severe_bleeding", "yes")]
+    )
+    log.add("narrative_finished")
+    state = engine.replay(log.events)
+    # P2: the pending "yes" is not triage; P6/P9: the red flag is asked directly, before anything.
+    assert state.screen == "question" and state.triage["level"] == "GREEN" and state.red is None
+    assert state.question is not None and state.question["item_id"] == "severe_bleeding"
+    assert state.candidates == ["severe_bleeding"] and "severe_bleeding" not in state.deferred
+    log.answer("severe_bleeding", "yes")
+    state = engine.replay(log.events)
+    assert state.screen == "red"  # P10: the same turn
+
+
+def test_items_that_decide_red_or_open_red_flags_are_never_deferred(engine: SessionEngine) -> None:
+    urgent = engine.urgent_items(engine.registry.pack("test_kardiyo"))
+    # red flags, and chest pain: its trigger opens the chest-pain module with a red flag
+    assert urgent == {"severe_bleeding", "cp_rest_20", "chest_pain_present"}
+    log = _opened()
+    log.add("facts_extracted", facts=[_fact("c", "chest_pain_present", "yes")])
+    log.add("narrative_finished")
+    state = engine.replay(log.events)
+    assert state.question is not None and state.question["item_id"] == "chest_pain_present"
+    log.answer("chest_pain_present", "yes")
+    state = engine.replay(log.events)
+    # The answer supersedes the pending fact: nothing about chest pain waits for the end check.
+    assert state.pending_confirmations == [] and "cp_rest_20" in state.eligible
+
+
+def test_old_log_with_a_check_right_after_the_narrative_replays(engine: SessionEngine) -> None:
+    log = _fallback_log()
+    log.add("fact_decided", fact_id="c1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen == "question" and not state.final_check
+    assert state.answers["chief_complaint"]["source"] == "narrative"
+    assert engine.replay(log.events) == state  # P15

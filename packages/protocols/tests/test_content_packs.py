@@ -110,6 +110,15 @@ def test_core_t0_items_everywhere(repo: PackRegistry) -> None:
             assert items[core].tier == "T0", (d.code, core)
 
 
+def test_every_department_has_the_free_text_complaint_the_narrative_fills(repo: PackRegistry) -> None:
+    """common.yaml and common_cocuk.yaml (pediatri) share the id the narrative fallback fills."""
+    from onvizit_protocols.narrative_fill import COMPLAINT_ITEM
+
+    for d in repo.departments():
+        assert repo.pack(d.code).items[COMPLAINT_ITEM].kind == "free_text", d.code
+    assert "common_cocuk" in repo.pack("pediatri").source_pack_ids
+
+
 def test_patient_copy_is_formal_and_free_of_diagnosis_language(repo: PackRegistry) -> None:
     for where, text in texts(repo):
         assert not FORBIDDEN.search(text), where
