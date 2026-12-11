@@ -1058,7 +1058,9 @@ class BoothService:
         )
         if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
             return []
-        known = self.pack_items(department_code(loaded.state) or "")
+        # Items derived from an answer (pack revision 6: onset unit and amount, ``derived_from:
+        # onset``) are filled only from that answer's own words, never as a story fact.
+        known = self.pack_items(department_code(loaded.state) or "", derived=False)
         taken = {f.get("item_id") for f in facts}
         return [
             {
@@ -1074,14 +1076,17 @@ class BoothService:
             if item_id in known and item_id not in taken
         ]
 
-    def pack_items(self, department: str) -> set[str]:
-        """Item ids of the department's compiled pack (empty for a registry without one)."""
+    def pack_items(self, department: str, derived: bool = True) -> set[str]:
+        """Item ids of the department's compiled pack (empty for a registry without one);
+        ``derived=False`` leaves out items derived from another item's answer."""
         try:
             pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
         except KeyError:
             return set()
         items = getattr(pack, "items", None)
-        return set(items) if isinstance(items, Mapping) else set()
+        if not isinstance(items, Mapping):
+            return set()
+        return {i for i, it in items.items() if derived or getattr(it, "derived_from", None) is None}
 
     async def _complaint_fill(
         self,

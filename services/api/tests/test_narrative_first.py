@@ -76,18 +76,14 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         narrative = state["narrative"]
         assert narrative["open"] and narrative["turns"] == 1 and narrative["max_turns"] == 4
         assert narrative["time_left_s"] is not None and narrative["time_left_s"] <= 180
-        # "iki gündür": the onset, its unit and amount are filled from the patient's words.
-        assert [c["item_id"] for c in narrative["covered"]] == [
-            "chief_complaint",
-            "onset",
-            "onset_unit",
-            "onset_amount",
-        ]
+        # "iki gündür": the onset is filled from the patient's words; its unit and amount are
+        # derived from the onset answer itself (pack revision 6), never filled from the story.
+        assert [c["item_id"] for c in narrative["covered"]] == ["chief_complaint", "onset"]
         assert narrative["covered"][0]["label_tr"] == "Ana şikâyet"  # the signed label, not model text
         inference.extract_facts = [fact("diabetes", "yes")]
         state = (await say(client, sid, text="Bir de şekerim var.")).json()
         assert state["narrative"]["turns"] == 2
-        onset = {"onset", "onset_unit", "onset_amount"}
+        onset = {"onset"}
         assert {c["item_id"] for c in state["narrative"]["covered"]} == {
             "chief_complaint",
             "diabetes",
@@ -109,7 +105,8 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
             *onset,
         }
         values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
-        assert (values["onset"], values["onset_unit"], values["onset_amount"]) == ("few_days", "gun", 2)
+        assert values["onset"] == "few_days"
+        assert "onset_unit" not in values and "onset_amount" not in values  # derived, never told
         # P2: nothing reached triage before the check.
         assert "/internal/plan" in inference.paths()
 
