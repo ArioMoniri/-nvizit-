@@ -71,6 +71,12 @@ class InterpretResult(BaseModel):
     # A meta reply instead of an answer; never an answer and never a confirmation.
     intent: Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"] | None = None
     source: Literal["llm", "rules", "none"]
+    # The reply in standard written form ("basim catliyo" → "başım çatlıyor"; Turkish sessions only,
+    # else the reply as sent): what the booth shows and reads back instead of the raw typing.
+    display: str | None = None
+    # The whole reply is only yes/no/unknown ("he", "hıhı", "aynen", "yoo", "bilmiyorum"): the answer to
+    # a pending "Yani …, doğru mu?", never a free-text answer. None for any reply with other content.
+    yes_no: Literal["yes", "no", "unknown"] | None = None
 
 
 class Progress(BaseModel):

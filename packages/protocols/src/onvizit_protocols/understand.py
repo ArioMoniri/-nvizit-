@@ -46,6 +46,7 @@ __all__ = [
     "parse_duration",
     "tokens",
     "understand",
+    "yes_no_reply",
 ]
 
 Confidence = Literal["confident", "needs_check"]
@@ -696,7 +697,8 @@ def detect_intent(text: str, labels: Sequence[str] = ()) -> str | None:
 # --------------------------------------------------------------------------- yes / no / unknown
 
 _YES = (
-    "evet evt eet ewet hihi aynen tabii tabi tabiki elbette olur dogru var vardi "
+    "evet evt eet ewet eveet eveett hihi hihii aynen tamam tamamdir tmm tabii tabi tabiki elbette olur dogru "
+    "oyle var vardi "
     "oldu oluyor yes yeah yep yup sure correct да есть бывает конечно угу نعم اجل بلى ايوه ايه يوجد"
 ).split()
 _YES_PHRASES = (("hi", "hi"), ("ha", "ha"), ("of", "course"))
@@ -717,8 +719,16 @@ _UNKNOWN_PHRASES = tuple(
 _TR_NEG_VERB = re.compile(r"^\w{2,}(m[aeiu]yo|m[aeiu]d[iu]|mam|mem|m[aeiu]z)\w*$")
 
 
-def _yes_no(toks: Sequence[str]) -> tuple[str, bool] | None:
-    """("yes"|"no"|"unknown", typo) or None when nothing or both polarities are said."""
+# Spoken "yes" sounds that are a yes only as the start of a short reply: "he" mid-sentence is not one.
+_YES_SOUNDS = frozenset({"he", "hee", "heee", "heeee", "hii", "hiii"})
+_DOTLESS_HI = re.compile(r"^\s*(?:h[ıI]+\s*)+[.!]*\s*$")
+
+
+def _yes_no(toks: Sequence[str], text: str = "") -> tuple[str, bool] | None:
+    """("yes"|"no"|"unknown", typo) or None when nothing or both polarities are said. A lone "hı"
+    (dotless, as typed or transcribed; ASCII "hi" is a greeting) is a yes."""
+    if _DOTLESS_HI.match(text):
+        return "yes", False
     unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
     if unknown:
         return "unknown", all(f[2] for f in unknown)
@@ -727,7 +737,7 @@ def _yes_no(toks: Sequence[str]) -> tuple[str, bool] | None:
     for k, w in enumerate(toks):
         if w in _NO or (w.isascii() and _TR_NEG_VERB.match(w) and len(w) >= 6):
             no = True
-        elif w in _YES or (k == 0 and w in {"he", "hee", "heee", "hii"}):
+        elif w in _YES or (k == 0 and len(toks) <= 3 and w in _YES_SOUNDS):
             yes = True
         else:
             for known in ("evet", "hayir"):
@@ -743,6 +753,25 @@ def _yes_no(toks: Sequence[str]) -> tuple[str, bool] | None:
     if yes:
         return "yes", typo
     return None
+
+
+_FILLERS = frozenset({"ya", "yani", "abi", "abla", "hocam", "efendim", "valla", "vallahi"})
+
+
+def yes_no_reply(text: str) -> str | None:
+    """``"yes"``/``"no"``/``"unknown"`` when the whole reply is only that ("he", "hıhı", "aynen",
+    "tamam", "evet doğru", "yoo", "hayır değil", "bilmiyorum"); None for anything with other content:
+    a sentence that merely contains "he" or "yok" is an answer, never a confirmation."""
+    toks = [t for t in tokens(text) if t != "?"]
+    if not toks or len(toks) > 3 or detect_intent(text) is not None:
+        return None
+    yn = _yes_no(toks, text)
+    if yn is None:
+        return None
+    if yn[0] == "unknown" or _DOTLESS_HI.match(text):
+        return yn[0]
+    known = _YES_WORDS | _NO_WORDS | _YES_SOUNDS | _FILLERS
+    return yn[0] if all(t in known or any(_close(t, k) for k in ("evet", "hayir")) for t in toks) else None
 
 
 # --------------------------------------------------------------------------- results
@@ -934,7 +963,7 @@ def understand(item: ItemTerms, text: str) -> Understanding:
             if yn and yn[0] == "unknown":
                 found = [Understood("unknown", text.strip(), _conf(yn[1]))]
     elif item.kind == "yes_no":
-        yn = _yes_no(c.toks)
+        yn = _yes_no(c.toks, text)
         if yn is not None:
             found = [Understood(yn[0], text.strip(), _conf(yn[1]))]
     elif item.kind in {"number", "scale"}:
@@ -968,4 +997,6 @@ _UNIT_WORDS = {_f(k): v for k, v in _UNIT_WORDS.items()}
 _RELATIVE = [(tuple(tokens(" ".join(p))), u, a, lo, hi) for p, u, a, lo, hi in _RELATIVE]
 _YES = [_f(w) for w in _YES]
 _NO = [_f(w) for w in _NO]
+_YES_WORDS = frozenset(_YES) | {"hi"}  # "hı hı"
+_NO_WORDS = frozenset(_NO)
 _UNKNOWN_PHRASES = tuple(tuple(tokens(" ".join(p))) for p in _UNKNOWN_PHRASES)
