@@ -90,6 +90,21 @@ metrics:
     help: "Background rank plan runs and their use"
     labels: [outcome]
     service: api
+  - name: onvizit_api_ai_wait_total
+    type: counter
+    help: "Booth waits for the AI at the opening narrative, by how they ended"
+    labels: [outcome]
+    service: api
+  - name: onvizit_api_ai_wait_seconds
+    type: histogram
+    help: "Seconds a booth waited for the AI at the opening narrative"
+    labels: []
+    service: api
+  - name: onvizit_api_decision_model_total
+    type: counter
+    help: "Decision-model question picks and stops"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_red_triggers_total
     type: counter
     help: "Sessions that moved to the RED screen"

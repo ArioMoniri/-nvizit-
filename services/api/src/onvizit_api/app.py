@@ -13,11 +13,13 @@ from fastapi import FastAPI
 from onvizit_obs import health_router, install_exception_handlers, install_http_metrics, setup_telemetry
 
 from onvizit_api import __version__, errors_i18n
+from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
+from onvizit_api.decision import DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
@@ -90,6 +92,14 @@ def create_app(
         engine, registry = build_protocol_engine(settings)
     http = http_client or httpx.AsyncClient()
     db_engine = make_engine(settings.database_url, settings.db_pool)
+    inference = InferenceClient(
+        settings.inference_url,
+        settings.inference_token,
+        http,
+        rank_deadline_ms=settings.rank_deadline_ms,
+        rank_plan_deadline_ms=settings.rank_plan_deadline_ms,
+        lane_timeout_ms=settings.lane_timeout_ms,
+    )
     services = Services(
         settings=settings,
         db_engine=db_engine,
@@ -99,14 +109,7 @@ def create_app(
         vault=PiiVault(key_provider or build_key_provider(settings)),
         signer=signer or build_signer(settings),
         storage=storage or build_storage(settings),
-        inference=InferenceClient(
-            settings.inference_url,
-            settings.inference_token,
-            http,
-            rank_deadline_ms=settings.rank_deadline_ms,
-            rank_plan_deadline_ms=settings.rank_plan_deadline_ms,
-            lane_timeout_ms=settings.lane_timeout_ms,
-        ),
+        inference=inference,
         validator=TokenValidator(
             settings.issuers,
             http,
@@ -122,6 +125,13 @@ def create_app(
             settings.keycloak_admin_client_secret,
             http,
         ),
+        ai=AiReadiness(
+            inference,
+            cache_s=settings.ai_status_cache_s,
+            warm_interval_s=settings.ai_warm_interval_s,
+            typical_eta_s=settings.ai_typical_eta_s,
+        ),
+        decision=DecisionTables.build(settings, registry),
     )
 
     @asynccontextmanager

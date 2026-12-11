@@ -127,6 +127,7 @@ class _Acc:
     narrative_time_cap_s: int | None = None
     narrative_started_at: datetime | None = None
     narrative_close_requested: bool = False
+    narrative_close_reason: str | None = None
     narrative_closed: str | None = None
     extraction_done: bool = False
     open_presentation: str | None = None
@@ -148,11 +149,29 @@ class _Acc:
     closed: bool = False
     first_at: datetime | None = None
     last_at: datetime | None = None
+    # AI waits (GPU cold start at the opening narrative): closed intervals and an open one.
+    waits: list[tuple[datetime, datetime]] = field(default_factory=list)
+    wait_started_at: datetime | None = None
     stop_at: datetime | None = None
     last_seq: int = 0
     rejected: list[dict[str, Any]] = field(default_factory=list)
     frontier_stop: bool = False
     final_check: bool = False
+
+
+def _paused(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
+    """Seconds of AI wait between ``start`` and ``end`` (event times only, P15)."""
+    if start is None or end is None:
+        return 0.0
+    spans = [*acc.waits, *([(acc.wait_started_at, end)] if acc.wait_started_at is not None else [])]
+    return sum(max(0.0, (min(b, end) - max(a, start)).total_seconds()) for a, b in spans)
+
+
+def _active_s(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
+    """Seconds from ``start`` to ``end`` that count against the time limits (AI waits excluded)."""
+    if start is None or end is None:
+        return 0.0
+    return (end - start).total_seconds() - _paused(acc, start, end)
 
 
 def _iso(t: datetime | None) -> str | None:
@@ -318,6 +337,7 @@ class SessionEngine:
                     self._reject(acc, e, "narrative_closed")
                 else:
                     acc.narrative_close_requested = True
+                    acc.narrative_close_reason = acc.narrative_close_reason or e.reason
                     self._maybe_close_narrative(acc, e.at, e.reason)
             case ev.FactsExtracted():
                 assert pack is not None
@@ -398,6 +418,14 @@ class SessionEngine:
                 acc.research_done = True
             case ev.SessionClosed():
                 acc.closed = True
+            case ev.AiWaitStarted():
+                if acc.wait_started_at is None:
+                    acc.wait_started_at = e.at
+            case ev.AiWaitEnded():
+                if acc.wait_started_at is not None:
+                    acc.waits.append((acc.wait_started_at, e.at))
+                    acc.wait_started_at = None
+                    self._maybe_close_narrative(acc, e.at, "patient_done")
 
     def _answer(self, acc: _Acc, pack: CompiledPack, e: ev.AnswerRecorded) -> None:
         item = pack.items.get(e.item_id)
@@ -427,13 +455,15 @@ class SessionEngine:
         signed turn limit is reached or the signed time limit has passed (event times only, P15)."""
         if acc.narrative_closed is not None or acc.narrative_turns < acc.narrative_submitted:
             return
+        if acc.wait_started_at is not None:
+            return  # waiting for the AI: the patient's turns are extracted once it ends
         started = acc.narrative_started_at or at
         cap = acc.narrative_time_cap_s
         if acc.narrative_close_requested:
-            acc.narrative_closed = reason
+            acc.narrative_closed = acc.narrative_close_reason or reason
         elif acc.narrative_turns >= acc.narrative_max_turns:
             acc.narrative_closed = "max_turns"
-        elif cap is not None and (at - started).total_seconds() >= cap:
+        elif cap is not None and _active_s(acc, started, at) >= cap:
             acc.narrative_closed = "time_cap"
         if acc.narrative_closed is not None:
             acc.extraction_done = True
@@ -526,7 +556,7 @@ class SessionEngine:
         return {"about_item": match.item_id, "about_label": loc.labels[match.item_id]}
 
     def _frontier(self, acc: _Acc, pack: CompiledPack) -> Frontier:
-        elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
+        elapsed = _active_s(acc, acc.first_at, acc.last_at)
         return compute_frontier(
             pack,
             FrontierInput(
@@ -690,7 +720,7 @@ class SessionEngine:
                         "confidence": "needs_check",
                     }
                 )
-            elapsed = (acc.last_at - acc.first_at).total_seconds() if acc.last_at and acc.first_at else 0.0
+            elapsed = _active_s(acc, acc.first_at, acc.last_at)
             time_left = max(0, int(pack.budget.time_cap_s.value - elapsed))
         answered = self._answered_count(acc, pack) if pack is not None else 0
         askable = len(frontier.askable) if frontier else 0
@@ -758,7 +788,7 @@ class SessionEngine:
         time_left = None
         if acc.narrative_time_cap_s is not None:
             started = acc.narrative_started_at or acc.last_at
-            used = (acc.last_at - started).total_seconds() if acc.last_at and started else 0.0
+            used = _active_s(acc, started, acc.last_at)
             time_left = max(0, int(acc.narrative_time_cap_s - used))
         covered: list[dict[str, str]] = []
         if pack is not None:

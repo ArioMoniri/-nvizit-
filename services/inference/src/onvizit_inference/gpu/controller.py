@@ -33,6 +33,8 @@ LAUNCH_SPACING_S = 12.0  # Lambda rate-limits launches to one per 12 s
 LAUNCH_GIVE_UP_S = 600.0
 ACTIVITY_FRESH_S = 300.0
 PROBE_FAILURES_BEFORE_LOADING = 3
+#: The smallest ETA reported while the GPU is still on its way (a late cold start is not "now").
+ETA_FLOOR_S = 30
 DEAD_STATUSES = {"terminated", "terminating", "preempted", "unhealthy"}
 
 
@@ -130,7 +132,23 @@ class GpuController:
             "max_runtime_hours_per_day": self.settings.gpu_max_runtime_hours_per_day,
             "enabled": self.enabled,
             "last_error": s.last_error,
+            "eta_s": self._eta_s(),
+            "cap_reached": self._cap_reached(),
         }
+
+    def _eta_s(self) -> int | None:
+        """Seconds until ready, for the booth's wait screen: 0 when ready; while launching or loading,
+        the last observed cold start (the typical one before any) minus the time already spent, never
+        below ``ETA_FLOOR_S``; None when cold or draining (nothing is on its way)."""
+        s = self.state
+        if s.state == "ready":
+            return 0
+        if s.state not in {"launching", "loading"}:
+            return None
+        typical = s.last_cold_start_s or float(self.settings.gpu_cold_start_typical_s)
+        requested = _parse(s.launch_requested_at)
+        spent = (self.clock() - requested).total_seconds() if requested else 0.0
+        return max(ETA_FLOOR_S, round(typical - spent))
 
     async def warm(self) -> dict[str, object]:
         if not self.enabled:
@@ -251,7 +269,9 @@ class GpuController:
             self.state.probe_failures = 0
             launched = _parse(self.state.launch_requested_at)
             if launched:
-                self.metrics.gpu_cold_start.observe((now - launched).total_seconds())
+                cold_start = (now - launched).total_seconds()
+                self.metrics.gpu_cold_start.observe(cold_start)
+                self.state.last_cold_start_s = cold_start
             self.state.last_used_at = self.state.last_used_at or _iso(now)
             self._set_state("ready")
             return

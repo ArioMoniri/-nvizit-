@@ -1,0 +1,96 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: kadin_dogum
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ACOG Practice Bulletin 200: Early Pregnancy Loss (2018)"
+  - "NICE NG126 Ectopic pregnancy and miscarriage: diagnosis and initial management"
+  - "FIGO 2018 Systems for abnormal uterine bleeding (PALM-COEIN)"
+  - "CDC 2021 Sexually Transmitted Infections Treatment Guidelines"
+  - "ACOG Practice Bulletin 228: Management of Symptomatic Uterine Leiomyomas (2021)"
+  - "NICE NG23 Menopause: diagnosis and management"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: pregnancy_routine
+    prior: 0.25
+    aliases: ["gebelik takibi", "antenatal", "prenatal", "normal gebelik"]
+    cues: ["hamile", "gebe", "bebek"]
+  - id: early_pregnancy_complication
+    prior: 0.08
+    aliases: ["dusuk", "miscarriage", "ektopik", "ectopic", "erken gebelik kanamasi"]
+    cues: ["lekelenme", "dusuk"]
+  - id: menstrual_disorder
+    prior: 0.2
+    aliases: ["adet bozuklugu", "menstrual disorder", "dismenore", "dysmenorrhoea", "anormal uterin kanama"]
+    cues: ["adet", "regl", "duzensiz"]
+  - id: pelvic_infection
+    prior: 0.2
+    aliases: ["vajinit", "vaginitis", "pid", "pelvik enfeksiyon", "pelvic infection"]
+    cues: ["akinti", "kasinti", "koku"]
+  - id: pelvic_mass
+    prior: 0.12
+    aliases: ["miyom", "fibroid", "over kisti", "ovarian cyst", "pelvik kitle"]
+    cues: ["miyom", "kist"]
+  - id: menopause
+    prior: 0.15
+    aliases: ["menopoz", "menopause", "perimenopoz"]
+    cues: ["menopoz", "sicak bas", "adet kesil"]
+alerts:
+  - cues: ["hamileyim kanama", "gebeyim kanama", "hamileyken kanama", "bebegim hareket", "bebek kipirda", "suyum geldi", "suyum akti"]
+    items: [pregnancy]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  pregnancy:
+    p_yes: {pregnancy_routine: 0.97, early_pregnancy_complication: 0.95, menstrual_disorder: 0.03, pelvic_infection: 0.08, pelvic_mass: 0.05, menopause: 0.01}
+  preg_vaginal_bleeding:
+    p_yes: {early_pregnancy_complication: 0.6, pregnancy_routine: 0.05, default: 0.2}
+  preg_severe_abdominal_pain:
+    p_yes: {early_pregnancy_complication: 0.45, pregnancy_routine: 0.03, default: 0.05}
+  pain_present:
+    p_yes: {pregnancy_routine: 0.2, early_pregnancy_complication: 0.7, menstrual_disorder: 0.55, pelvic_infection: 0.6, pelvic_mass: 0.5, menopause: 0.2}
+  pain_sites:
+    options: [karin, bel, diger]
+    p_each:
+      early_pregnancy_complication: [0.85, 0.3, 0.1]
+      menstrual_disorder: [0.8, 0.5, 0.1]
+      pelvic_infection: [0.8, 0.3, 0.2]
+      pelvic_mass: [0.7, 0.4, 0.1]
+      default: [0.3, 0.2, 0.2]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      menstrual_disorder: [0.85, 0.15]
+      early_pregnancy_complication: [0.3, 0.7]
+      default: [0.5, 0.5]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      pregnancy_routine: [0.02, 0.1, 0.4, 0.48]
+      early_pregnancy_complication: [0.4, 0.4, 0.15, 0.05]
+      menstrual_disorder: [0.03, 0.07, 0.2, 0.7]
+      pelvic_infection: [0.15, 0.45, 0.3, 0.1]
+      pelvic_mass: [0.01, 0.04, 0.2, 0.75]
+      menopause: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      pregnancy_routine: [0.88, 0.11, 0.01]
+      early_pregnancy_complication: [0.88, 0.11, 0.01]
+      menstrual_disorder: [0.6, 0.39, 0.01]
+      pelvic_infection: [0.65, 0.3, 0.05]
+      pelvic_mass: [0.4, 0.55, 0.05]
+      menopause: [0.02, 0.75, 0.23]
+  lmp_days_ago:
+    bins: [[under_35, 0, 35], [35_to_89, 35, 90], [90_plus, 90, null]]
+    p:
+      pregnancy_routine: [0.05, 0.55, 0.4]
+      early_pregnancy_complication: [0.1, 0.8, 0.1]
+      menopause: [0.03, 0.07, 0.9]
+      default: [0.8, 0.15, 0.05]

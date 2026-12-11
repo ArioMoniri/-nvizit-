@@ -1,0 +1,88 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: goz_hastaliklari
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "AAO 2023 Preferred Practice Pattern: Conjunctivitis"
+  - "AAO 2020 Preferred Practice Pattern: Primary Open-Angle Glaucoma"
+  - "AAO 2021 Preferred Practice Pattern: Cataract in the Adult Eye"
+  - "AAO 2019 Preferred Practice Pattern: Retinal and Ophthalmic Artery Occlusions"
+  - "AAO 2022 Preferred Practice Pattern: Bacterial Keratitis"
+  - "RCOphth 2020 Ophthalmic services guidance: emergency eye care"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: refractive_routine
+    prior: 0.3
+    aliases: ["kirma kusuru", "refractive error", "rutin", "routine", "gozluk"]
+    cues: ["gozluk", "numara", "okuyam"]
+  - id: conjunctivitis_surface
+    prior: 0.25
+    aliases: ["konjonktivit", "conjunctivitis", "kuru goz", "dry eye", "blefarit"]
+    cues: ["kizarik", "capak", "kasinti", "sulan"]
+  - id: cataract
+    prior: 0.15
+    aliases: ["katarakt", "cataract"]
+    cues: ["bulanik", "sis gibi", "katarakt"]
+  - id: glaucoma
+    prior: 0.1
+    aliases: ["glokom", "glaucoma", "goz tansiyonu"]
+    cues: ["goz tansiyon", "glokom"]
+  - id: retinal_vascular
+    prior: 0.08
+    aliases: ["retina", "retinal", "dekolman", "detachment", "tikanikligi", "occlusion"]
+    cues: ["perde", "sinek ucus", "isik cak"]
+  - id: uveitis_keratitis
+    prior: 0.07
+    aliases: ["uveit", "uveitis", "keratit", "keratitis"]
+    cues: ["isiga hassas"]
+  - id: eye_trauma
+    prior: 0.05
+    aliases: ["goz travmasi", "eye trauma", "kimyasal yanik", "chemical burn", "yabanci cisim"]
+    cues: ["carpti", "kimyasal", "kacti", "darbe"]
+alerts:
+  - cues: ["aniden goremiyor", "birden gormez", "gozum karard", "perde in"]
+    items: [sudden_vision_loss]
+  - cues: ["gozume kimyasal", "gozume camasir", "gozume kirec", "gozume deterjan", "gozume ilac kac"]
+    items: [chemical_eye_injury]
+  - cues: ["gozum cok agri"]
+    items: [painful_red_eye_vision]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  sudden_vision_loss:
+    p_yes: {retinal_vascular: 0.8, glaucoma: 0.15, uveitis_keratitis: 0.2, eye_trauma: 0.2, default: 0.02}
+  painful_red_eye_vision:
+    p_yes: {uveitis_keratitis: 0.75, glaucoma: 0.3, eye_trauma: 0.5, conjunctivitis_surface: 0.08, default: 0.02}
+  chemical_eye_injury:
+    p_yes: {eye_trauma: 0.6, default: 0.01}
+  pain_present:
+    p_yes: {conjunctivitis_surface: 0.5, uveitis_keratitis: 0.85, glaucoma: 0.45, eye_trauma: 0.9, retinal_vascular: 0.15, cataract: 0.05, refractive_routine: 0.15}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      refractive_routine: [0.02, 0.08, 0.2, 0.7]
+      conjunctivitis_surface: [0.25, 0.55, 0.15, 0.05]
+      cataract: [0.01, 0.04, 0.15, 0.8]
+      glaucoma: [0.1, 0.15, 0.25, 0.5]
+      retinal_vascular: [0.6, 0.25, 0.1, 0.05]
+      uveitis_keratitis: [0.25, 0.5, 0.2, 0.05]
+      eye_trauma: [0.8, 0.15, 0.04, 0.01]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      cataract: [0.02, 0.2, 0.78]
+      glaucoma: [0.05, 0.4, 0.55]
+      retinal_vascular: [0.05, 0.35, 0.6]
+      refractive_routine: [0.45, 0.4, 0.15]
+      conjunctivitis_surface: [0.45, 0.35, 0.2]
+      default: [0.35, 0.4, 0.25]
+  diabetes:
+    p_yes: {retinal_vascular: 0.4, cataract: 0.3, default: 0.1}
+  hypertension:
+    p_yes: {retinal_vascular: 0.55, glaucoma: 0.4, default: 0.3}

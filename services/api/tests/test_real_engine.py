@@ -24,7 +24,8 @@ async def real_app(db_url, tmp_path, issuer, inference):
     registry = protocols.PackRegistry.load(PACKS)
     net = network(issuer, inference)
     app = create_app(
-        make_settings(db_url, tmp_path, packs_dir=str(PACKS)),
+        # Static/ranker order under test: the decision model (tested in test_decision_gate.py) is off.
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False),
         engine=protocols.SessionEngine(registry),
         registry=registry,
         http_client=net,

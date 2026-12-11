@@ -1,0 +1,95 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: psikiyatri
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "APA 2019 Clinical Practice Guideline for the Treatment of Depression"
+  - "NICE CG113 Generalised anxiety disorder and panic disorder in adults"
+  - "NICE CG178 Psychosis and schizophrenia in adults"
+  - "NICE CG185 Bipolar disorder: assessment and management"
+  - "NICE NG225 Self-harm: assessment, management and preventing recurrence (2022)"
+  - "DSM-5-TR (2022)"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: depression
+    prior: 0.3
+    aliases: ["depresyon", "depression", "major depresif", "major depressive"]
+    cues: ["mutsuz", "isteksiz", "aglama", "depres", "umutsuz"]
+  - id: anxiety
+    prior: 0.3
+    aliases: ["anksiyete", "anxiety", "panik", "panic", "kaygi bozuklugu"]
+    cues: ["kaygi", "endise", "panik", "korku"]
+  - id: psychosis
+    prior: 0.07
+    aliases: ["psikoz", "psychosis", "sizofreni", "schizophrenia"]
+    cues: ["ses duy", "sesler", "takip ediliyor"]
+  - id: bipolar
+    prior: 0.07
+    aliases: ["bipolar", "mani", "mania", "iki uclu"]
+    cues: ["cok enerjik", "uyumadan", "asiri neseli"]
+  - id: substance_use
+    prior: 0.08
+    aliases: ["madde kullanimi", "substance use", "alkol", "alcohol", "bagimlilik", "addiction"]
+    cues: ["alkol", "madde", "esrar", "bagimli"]
+  - id: adhd_other
+    prior: 0.1
+    aliases: ["dehb", "adhd", "dikkat eksikligi", "attention deficit"]
+    cues: ["dikkat", "odaklan", "hiperaktif"]
+  - id: sleep_disorder
+    prior: 0.08
+    aliases: ["uyku bozuklugu", "sleep disorder", "insomni", "insomnia"]
+    cues: ["uykusuz", "uyuyam"]
+alerts:
+  - cues: ["birine zarar", "oldurmek", "oldurecegim", "saldiracag"]
+    items: [harm_to_others]
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  self_harm_thoughts:
+    p_yes: {depression: 0.35, bipolar: 0.3, psychosis: 0.2, substance_use: 0.25, default: 0.05}
+  harm_to_others:
+    p_yes: {psychosis: 0.15, substance_use: 0.1, bipolar: 0.1, default: 0.01}
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      depression: [0.85, 0.5, 0.85, 0.7]
+      anxiety: [0.5, 0.2, 0.7, 0.4]
+      psychosis: [0.4, 0.2, 0.6, 0.3]
+      bipolar: [0.4, 0.3, 0.8, 0.4]
+      substance_use: [0.5, 0.4, 0.6, 0.5]
+      adhd_other: [0.3, 0.1, 0.3, 0.1]
+      sleep_disorder: [0.7, 0.1, 0.95, 0.1]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      depression: [0.02, 0.08, 0.3, 0.6]
+      anxiety: [0.05, 0.1, 0.25, 0.6]
+      psychosis: [0.05, 0.15, 0.3, 0.5]
+      bipolar: [0.05, 0.2, 0.35, 0.4]
+      substance_use: [0.03, 0.07, 0.2, 0.7]
+      adhd_other: [0.01, 0.02, 0.07, 0.9]
+      sleep_disorder: [0.02, 0.08, 0.2, 0.7]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      adhd_other: [0.75, 0.22, 0.03]
+      psychosis: [0.6, 0.35, 0.05]
+      bipolar: [0.55, 0.4, 0.05]
+      default: [0.4, 0.45, 0.15]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      depression: [0.65, 0.35]
+      anxiety: [0.65, 0.35]
+      substance_use: [0.25, 0.75]
+      default: [0.5, 0.5]
+  pain_present:
+    p_yes: {anxiety: 0.35, depression: 0.4, default: 0.2}

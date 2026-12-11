@@ -1,0 +1,106 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: genel_cerrahi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "HerniaSurge Group 2018 International guidelines for groin hernia management"
+  - "WSES 2020 Jerusalem guidelines for the diagnosis and treatment of acute appendicitis"
+  - "Tokyo Guidelines 2018 (TG18) for acute cholecystitis"
+  - "ASCRS 2018 Clinical Practice Guidelines for the Management of Hemorrhoids"
+  - "ATA 2015 Management Guidelines for Adult Patients with Thyroid Nodules"
+  - "NICE NG12 Suspected cancer: recognition and referral"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: hernia
+    prior: 0.25
+    aliases: ["fitik", "hernia", "inguinal", "kasik fitigi"]
+    cues: ["fitik", "kasik", "ele gelen sis", "ikinca"]
+  - id: gallbladder
+    prior: 0.2
+    aliases: ["safra kesesi", "gallbladder", "kolelitiazis", "cholelithiasis", "kolesistit", "cholecystitis"]
+    cues: ["safra", "tas", "sag ust", "yagli yemek"]
+  - id: acute_abdomen
+    prior: 0.1
+    aliases: ["apandisit", "appendicitis", "akut karin", "acute abdomen", "peritonit"]
+    cues: ["sag alt", "gobek", "apandis"]
+  - id: anorectal
+    prior: 0.2
+    aliases: ["hemoroid", "haemorrhoid", "hemorrhoid", "anal fissur", "anal fissure", "pilonidal", "perianal"]
+    cues: ["basur", "hemoroid", "makat", "kil donmesi"]
+  - id: breast_thyroid_mass
+    prior: 0.15
+    aliases: ["meme kitlesi", "breast lump", "tiroid nodulu", "thyroid nodule", "guatr", "goitre"]
+    cues: ["meme", "guatr", "tiroid", "boyunda sis"]
+  - id: soft_tissue_lesion
+    prior: 0.1
+    aliases: ["lipom", "lipoma", "apse", "abscess", "kist", "cyst", "yumusak doku"]
+    cues: ["yara", "apse", "kist", "lipom"]
+alerts:
+  - cues: ["karnim tas", "karnim tahta", "karnim sert", "dayanilmaz karin", "birden karn"]
+    items: [severe_pain_rigid_abdomen]
+  - cues: ["kan kus", "kanli kus"]
+    items: [vomiting_blood]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  severe_pain_rigid_abdomen:
+    p_yes: {acute_abdomen: 0.5, gallbladder: 0.15, default: 0.02}
+  pain_present:
+    p_yes: {hernia: 0.7, gallbladder: 0.9, acute_abdomen: 0.97, anorectal: 0.7, breast_thyroid_mass: 0.2, soft_tissue_lesion: 0.4}
+  pain_sites:
+    options: [karin, boyun, gogus, sirt, diger]
+    p_each:
+      hernia: [0.75, 0.02, 0.05, 0.05, 0.3]
+      gallbladder: [0.9, 0.02, 0.15, 0.35, 0.05]
+      acute_abdomen: [0.95, 0.01, 0.03, 0.05, 0.05]
+      anorectal: [0.2, 0.01, 0.01, 0.1, 0.75]
+      breast_thyroid_mass: [0.05, 0.5, 0.5, 0.05, 0.1]
+      soft_tissue_lesion: [0.1, 0.15, 0.1, 0.2, 0.6]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      gallbladder: [0.75, 0.25]
+      acute_abdomen: [0.2, 0.8]
+      hernia: [0.7, 0.3]
+      default: [0.6, 0.4]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      acute_abdomen: [0.6, 0.35, 0.04, 0.01]
+      gallbladder: [0.2, 0.3, 0.25, 0.25]
+      hernia: [0.03, 0.12, 0.3, 0.55]
+      anorectal: [0.1, 0.3, 0.3, 0.3]
+      breast_thyroid_mass: [0.02, 0.08, 0.3, 0.6]
+      soft_tissue_lesion: [0.05, 0.2, 0.35, 0.4]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      acute_abdomen: [0.05, 0.35, 0.6]
+      gallbladder: [0.1, 0.4, 0.5]
+      hernia: [0.45, 0.4, 0.15]
+      default: [0.4, 0.4, 0.2]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      acute_abdomen: [0.6, 0.3, 0.1]
+      gallbladder: [0.25, 0.5, 0.25]
+      hernia: [0.25, 0.4, 0.35]
+      breast_thyroid_mass: [0.3, 0.5, 0.2]
+      default: [0.3, 0.45, 0.25]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      gallbladder: [0.7, 0.3]
+      hernia: [0.25, 0.75]
+      breast_thyroid_mass: [0.8, 0.2]
+      default: [0.5, 0.5]
+  previous_surgery:
+    p_yes: {hernia: 0.45, default: 0.3}
+  diabetes:
+    p_yes: {gallbladder: 0.2, soft_tissue_lesion: 0.25, default: 0.12}

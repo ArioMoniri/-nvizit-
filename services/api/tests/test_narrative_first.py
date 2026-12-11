@@ -26,7 +26,8 @@ async def real_app(db_url, tmp_path, issuer, inference):
     registry = protocols.PackRegistry.load(PACKS)
     net = network(issuer, inference)
     app = create_app(
-        make_settings(db_url, tmp_path, packs_dir=str(PACKS)),
+        # Static/ranker order under test: the decision model (tested in test_decision_gate.py) is off.
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False),
         engine=protocols.SessionEngine(registry),
         registry=registry,
         http_client=net,
@@ -75,23 +76,40 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         narrative = state["narrative"]
         assert narrative["open"] and narrative["turns"] == 1 and narrative["max_turns"] == 4
         assert narrative["time_left_s"] is not None and narrative["time_left_s"] <= 180
-        assert [c["item_id"] for c in narrative["covered"]] == ["chief_complaint"]
+        # "iki gündür": the onset, its unit and amount are filled from the patient's words.
+        assert [c["item_id"] for c in narrative["covered"]] == [
+            "chief_complaint",
+            "onset",
+            "onset_unit",
+            "onset_amount",
+        ]
         assert narrative["covered"][0]["label_tr"] == "Ana şikâyet"  # the signed label, not model text
         inference.extract_facts = [fact("diabetes", "yes")]
         state = (await say(client, sid, text="Bir de şekerim var.")).json()
         assert state["narrative"]["turns"] == 2
-        assert {c["item_id"] for c in state["narrative"]["covered"]} == {"chief_complaint", "diabetes"}
+        onset = {"onset", "onset_unit", "onset_amount"}
+        assert {c["item_id"] for c in state["narrative"]["covered"]} == {
+            "chief_complaint",
+            "diabetes",
+            *onset,
+        }
         extractions = len([p for p in inference.paths() if p == "/internal/extract"])
         # "Başka yok" ends the narrative without another extraction; then straight to the questions:
         # the facts wait for the single batched check at the end and their items are not asked.
         state = (await say(client, sid, text="Hayır, başka yok.")).json()
         assert len([p for p in inference.paths() if p == "/internal/extract"]) == extractions
         assert state["screen"] == "question"
-        assert state["question"]["item_id"] not in {"chief_complaint", "diabetes"}
-        assert set(state["deferred"]) == {"chief_complaint", "diabetes"}
+        assert state["question"]["item_id"] not in {"chief_complaint", "diabetes", *onset}
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes", *onset}
         assert state["narrative"]["open"] is False
         assert state["narrative"]["closed_reason"] == "patient_done"
-        assert {f["item_id"] for f in state["pending_confirmations"]} == {"chief_complaint", "diabetes"}
+        assert {f["item_id"] for f in state["pending_confirmations"]} == {
+            "chief_complaint",
+            "diabetes",
+            *onset,
+        }
+        values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
+        assert (values["onset"], values["onset_unit"], values["onset_amount"]) == ("few_days", "gun", 2)
         # P2: nothing reached triage before the check.
         assert "/internal/plan" in inference.paths()
 

@@ -96,8 +96,17 @@ class NarrativeState(BaseModel):
     turns: int
     max_turns: int
     time_left_s: int | None = None
-    closed_reason: Literal["patient_done", "max_turns", "time_cap"] | None = None
+    closed_reason: Literal["patient_done", "max_turns", "time_cap", "red_flag"] | None = None
     covered: list[CoveredItem] = []
+    # Turns kept while the booth waits for the AI, extracted when the wait ends.
+    queued: int = 0
+
+
+class AiStatus(BaseModel):
+    """GPU readiness: while ``warming`` at the opening narrative the booth waits (``eta_s`` seconds)."""
+
+    state: Literal["ready", "warming", "unavailable"]
+    eta_s: int | None = None
 
 
 class SessionState(BaseModel):
@@ -119,6 +128,11 @@ class SessionState(BaseModel):
     narrative: NarrativeState | None = None
     # Items a reply mentioned, waiting for the batched check (not asked again).
     deferred: list[str] = []
+    ai: AiStatus | None = None
+
+
+class WarmResult(BaseModel):
+    ai: AiStatus
 
 
 class SessionCreated(BaseModel):

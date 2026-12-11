@@ -52,6 +52,13 @@ or after 10 min without a request (`401 session_idle`).
 Staff (same auth as above) re-issues the booth cookie for an unsigned session within 7 days of its start
 (`410 resume_window_closed` otherwise). → `SessionState`
 
+### `POST /booth/warm` → `202 { "ai": AiStatus }`
+Staff (same auth as above), no body, no patient data. The booth calls it on app load and on the identity
+screen so the on-demand GPU (cold start ≈ 8.5 min) is warming before the patient reaches the narrative;
+`POST /booth/sessions` and `…/resume` warm it too (in the background). Idempotent: while the GPU is launching,
+loading or ready nothing happens, and at most one warm request per `ONVIZIT_AI_WARM_INTERVAL_S` (default 30)
+reaches inference from an API process. Answers the current readiness (below).
+
 ### `GET /sessions/{id}/state` → `SessionState`
 ```json
 {
@@ -72,9 +79,21 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "consents": ["health_data_processing", "voice_recording"],
   "staff_call": { "at": "ts", "reason": "patient_request" } | null,
   "narrative": NarrativeState,
+  "ai": AiStatus,
   "deferred": ["item_id"]
 }
 ```
+`AiStatus` (always present):
+```json
+{ "state": "ready|warming|unavailable", "eta_s": 300 }
+```
+`eta_s` is an integer number of seconds (an estimate, never below 30 while warming), `0` when `ready`, `null`
+when `unavailable`. `warming` with the screen `narrative` means the booth is waiting for the AI (see "AI
+readiness gate" under the narrative). `unavailable`: inference unreachable, the GPU cost cap reached, a failed
+launch, no `ai_processing_cross_border` consent, or this session's wait already ended without the AI; the
+interview runs on the deterministic fallback. The status is fetched from inference's
+`GET /internal/gpu/status` and reused for `ONVIZIT_AI_STATUS_CACHE_S` (default 5) seconds, so polling booths
+do not load inference; a `cold` GPU found by a status read is warmed (same throttle as `/booth/warm`).
 `deferred`: items the narrative or a question-phase reply already mentioned; they wait in
 `pending_confirmations` for the single batched check at the end and are not asked again. Never deferred: red
 flags, items a RED rule reads and items whose trigger opens red-flag questions; those are asked directly and
@@ -84,12 +103,13 @@ new reply facts are taken.
 `NarrativeState`:
 ```json
 { "open": true, "turns": 2, "max_turns": 4, "time_left_s": 95,
-  "closed_reason": "patient_done|max_turns|time_cap|null",
+  "closed_reason": "patient_done|max_turns|time_cap|red_flag|null", "queued": 0,
   "covered": [ { "item_id": "chief_complaint", "label_tr": "Ana şikâyet", "status": "pending|confirmed" } ] }
 ```
 `covered` lists the items the patient's own words (narrative turns and replies) cover so far, by their signed
 label in the session language; never model text. `max_turns` is 1 and `time_left_s` null when no signed
-narrative policy is in force.
+narrative policy is in force. `queued` counts the turns kept while the booth waits for the AI (not extracted
+yet); `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
@@ -196,6 +216,33 @@ single batched check at the end (P2) and replays the same (P15). Rejected, the i
 the extra pass.
 `value_tr` of a pending fact whose value is a `txt_` reference is the decrypted text.
 
+The onset said in the story is filled the same way (`filled_by: "narrative_text"`, pending, checked at the
+end): when exactly one clause gives when it started ("iki gündür", "dün akşam", "bu sabah başladı",
+"birkaç aydır"), the item `onset` gets its bucket code, and for a whole-number duration ("3 gündür")
+`onset_unit` and `onset_amount` too (only items the department's pack has; never on two different starts, a
+range or a relative phrase). The onset is then not asked again.
+
+**AI readiness gate.** While the session has `ai_processing_cross_border` consent and `ai.state` is
+`warming` when the narrative opens, the session waits at the narrative (event `ai_wait_started`
+`{ "reason": "warming", "eta_s" }`, once per session). The patient can keep telling the story: every turn
+is kept (`narrative_submitted`, vaulted) but not extracted (`narrative.queued` counts them), and `done: true`
+does not close the narrative yet. The wait ends (`ai_wait_ended { "reason", "waited_s" }`) when the GPU is
+`ready` (`reason: "ready"`), turns `unavailable` (`"unavailable"`), after `ONVIZIT_AI_MAX_WAIT_S` seconds
+(default 900; 0 turns the gate off; `"max_wait"`), on a red-flag mention (`"red_flag"`) or by staff
+(`"staff_override"`); the queued turns are then extracted in order (by the model when ready, else the
+deterministic fallback: complaint and onset fill), so no input is lost, and a `done` given meanwhile closes
+the narrative. Any `GET /state` or `POST /narrative` checks the wait, so the booth just keeps polling
+`GET /state` (every few seconds) while `ai.state` is `warming`. Wait time does not count against the
+narrative time limit or the session time budget. A red-flag mention typed during the wait (the department
+decision table's `alerts`, deterministic, e.g. "kolum tutmuyor", "soğuk soğuk terliyorum") ends the wait and
+the narrative at once (`narrative_finished { "reason": "red_flag" }`) and the red-flag questions follow
+immediately, whatever `ONVIZIT_DECISION_MODEL` says.
+
+### `POST /sessions/{id}/ai-wait/skip` → `SessionState`
+Staff override (staff JWT as for `POST /booth/sessions`; no booth cookie needed): end the session's AI wait
+now and continue with the deterministic fallback (`ai_wait_ended { "reason": "staff_override" }`, audit
+action `session.ai_wait_skipped`). No open wait → the state unchanged. `404` unknown session, `410 session_closed` once it closed.
+
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
 Batch confirm is allowed (one tap "Hepsi doğru"). For `edit`, `value` is either `{ "value": <typed> }` (the
@@ -283,6 +330,22 @@ content ("dün he dedi ama…").
 
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
+
+### Question order (decision model)
+Each question is chosen, in this precedence: (1) red flags, RED-rule items and urgent mentions (the engine's
+candidate slice, P3); (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
+compose stack and the tests): a deterministic Bayesian selector over the department's draft table
+(`content/decision/<dept>.yaml`, path `ONVIZIT_DECISION_DIR`, default beside `ONVIZIT_PACKS_DIR`) that picks
+the slice item with the highest expected information gain over the hidden differential, after a cost and
+fatigue penalty; the rank planner's hypotheses, when known to the table, raise their prior; (3) the rank
+planner and the live ranker (below) when the model has no table or no informative item; (4) static order.
+Recorded as `question_presented` `chosen_by: "decision_model"` with `decision_trace: { "model":
+"decision.v1", "table": "<dept>@<version>:<sha12>", "top": [["hypothesis", p]] (3), "eig": { "item_id": bits },
+"pick": "item_id" }`, which the engine ignores (P15); never shown, logged or measured. When every remaining
+item is an optional T2 item that no rule or trigger reads and the differential is settled, the server ends
+the optional questions (`finish_early_requested { "reason": "decision_model" }`; T0/T1 still enforced; not
+counted as patient fatigue in `/internal/ops/fatigue`). The model never changes triage: it only orders
+questions and drops optional T2 ones. Tables are drafts pending clinical review.
 
 ### `POST /sessions/{id}/mode`
 `{ "mode": "voice|typed" }` → `SessionState`
@@ -528,6 +591,11 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     deterministic reader found neither an answer nor an intent.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
+  - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
+    "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and
+    `POST /internal/gpu/warm` (no body) for the AI readiness gate. `eta_s`: 0 when ready, while launching or
+    loading the typical cold start (`ONVIZIT_GPU_COLD_START_TYPICAL_S`, default 510; the last measured cold
+    start once known) minus the time spent, never below 30; else null.
   - `POST /internal/voice/anonymise` (caller `api` only; research consent checked by the API) — raw body is the
     recording (`Content-Type` `audio/webm`, `audio/ogg` or `audio/mpeg`, codecs parameter allowed; 1 byte ..
     `ONVIZIT_VOICE_ANONYMISE_MAX_BYTES`, default 10 MiB) → `200` `audio/mpeg`: the same words in one fixed synthetic

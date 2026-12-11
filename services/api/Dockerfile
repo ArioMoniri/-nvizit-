@@ -25,6 +25,7 @@ RUN groupadd --system --gid 10001 onvizit \
 COPY --from=build /opt/venv /opt/venv
 COPY --chown=root:root content/packs /app/content/packs
 COPY --chown=root:root content/phrases /app/content/phrases
+COPY --chown=root:root content/decision /app/content/decision
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000

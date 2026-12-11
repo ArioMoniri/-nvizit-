@@ -1,0 +1,86 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: nefroloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of CKD"
+  - "KDIGO 2012 Clinical Practice Guideline for Acute Kidney Injury"
+  - "KDIGO 2021 Clinical Practice Guideline for the Management of Glomerular Diseases"
+  - "KDIGO 2021 Clinical Practice Guideline for the Management of Blood Pressure in CKD"
+  - "EAU 2024 Guidelines on Urological Infections"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: ckd_followup
+    prior: 0.35
+    aliases: ["kronik bobrek hastaligi", "chronic kidney disease", "ckd", "bobrek yetmezligi"]
+    cues: ["bobrek yetmez", "kreatinin", "diyaliz", "bobrek degerleri"]
+  - id: acute_kidney_injury
+    prior: 0.05
+    aliases: ["akut bobrek hasari", "acute kidney injury", "aki"]
+    cues: ["idrar azaldi", "idrarim az"]
+  - id: glomerular_disease
+    prior: 0.15
+    aliases: ["glomerulonefrit", "glomerulonephritis", "nefrotik", "nephrotic", "proteinuri", "proteinuria"]
+    cues: ["kopuk", "protein", "yuzum sis"]
+  - id: renal_hypertension
+    prior: 0.2
+    aliases: ["renal hipertansiyon", "renal hypertension", "hipertansiyon", "hypertension"]
+    cues: ["tansiyon"]
+  - id: stone_electrolyte
+    prior: 0.1
+    aliases: ["bobrek tasi", "kidney stone", "elektrolit", "electrolyte"]
+    cues: ["tas", "kum", "sanc"]
+  - id: uti_pyelonephritis
+    prior: 0.15
+    aliases: ["piyelonefrit", "pyelonephritis", "idrar yolu enfeksiyonu", "urinary tract infection"]
+    cues: ["yanarak", "yanma", "bulanik idrar"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  hypertension:
+    p_yes: {renal_hypertension: 0.9, ckd_followup: 0.7, glomerular_disease: 0.5, default: 0.3}
+  diabetes:
+    p_yes: {ckd_followup: 0.45, default: 0.12}
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      ckd_followup: [0.7, 0.2, 0.3, 0.5]
+      acute_kidney_injury: [0.7, 0.2, 0.2, 0.6]
+      glomerular_disease: [0.5, 0.5, 0.2, 0.3]
+      default: [0.3, 0.1, 0.2, 0.2]
+  fever:
+    p_yes: {uti_pyelonephritis: 0.7, acute_kidney_injury: 0.2, default: 0.05}
+  pain_present:
+    p_yes: {uti_pyelonephritis: 0.65, stone_electrolyte: 0.7, acute_kidney_injury: 0.3, default: 0.15}
+  pain_sites:
+    options: [bel, karin, tum_vucut]
+    p_each:
+      uti_pyelonephritis: [0.7, 0.4, 0.1]
+      stone_electrolyte: [0.8, 0.5, 0.05]
+      default: [0.2, 0.15, 0.1]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      acute_kidney_injury: [0.3, 0.5, 0.15, 0.05]
+      uti_pyelonephritis: [0.25, 0.55, 0.15, 0.05]
+      ckd_followup: [0.01, 0.04, 0.15, 0.8]
+      glomerular_disease: [0.05, 0.15, 0.35, 0.45]
+      renal_hypertension: [0.01, 0.04, 0.15, 0.8]
+      stone_electrolyte: [0.3, 0.4, 0.15, 0.15]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      ckd_followup: [0.05, 0.4, 0.55]
+      glomerular_disease: [0.45, 0.4, 0.15]
+      default: [0.3, 0.45, 0.25]
+  chronic_illness:
+    p_yes: {ckd_followup: 0.8, renal_hypertension: 0.6, default: 0.3}

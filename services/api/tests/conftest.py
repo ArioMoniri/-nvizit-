@@ -101,6 +101,9 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         keycloak_admin_client_id="onvizit-api-admin",
         keycloak_admin_client_secret="kc-secret",  # noqa: S106
         phrases_dir=str(Path(__file__).resolve().parents[3] / "content" / "phrases"),
+        decision_model=True,
+        ai_status_cache_s=0.0,
+        ai_warm_interval_s=0.0,
     )
     values.update(overrides)
     return Settings(**values)

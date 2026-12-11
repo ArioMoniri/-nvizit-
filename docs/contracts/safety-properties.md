@@ -69,3 +69,23 @@ question phase, the end check, rejections and the extra pass). How each property
   reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged. A pick from a
   rank plan is recorded the same way (`chosen_by: "ranker_plan"`, the plan in `ranker_reasoning`), so
   replay never recomputes it and an empty plan cache after a restart changes nothing already recorded.
+
+## Decision model and AI readiness gate (2026-12-11)
+
+- **Decision model** (`onvizit_protocols.decision_model`, `ONVIZIT_DECISION_MODEL`). Deterministic Bayesian
+  expected-information-gain selector over draft tables (`content/decision/<dept>.yaml`, pending clinical
+  review). **P3**: it picks only inside the engine's candidate slice (red flags, RED-rule items and urgent
+  mentions keep their precedence; table `alerts` only reorder red-flag items already in the slice). **P1/P2**:
+  its posterior is hidden; it never reaches triage, the summary, the patient, logs or metrics. **P6/P8**: its
+  early stop (`settled`, `finish_early_requested { reason: "decision_model" }`) only fires when every remaining
+  eligible item is T2, not a red flag and read by no RED/YELLOW rule or trigger; the engine still enforces
+  T0/T1. **P15**: the pick and its trace sit in `question_presented` (`decision_trace`, ignored by the
+  engine); the stop is an ordinary event. Tested in `tests/test_decision_model.py` and
+  `evals/tests/test_decision.py` (same triage before and after on every scripted patient).
+- **Onset from the story** (`narrative_fill.onset_facts_from_narrative`): a deterministic pending fact like
+  the complaint fill; it reaches triage only through the end check (**P2**).
+- **AI wait** (`ai_wait_started`/`ai_wait_ended`, engine events): while a wait is open the narrative does not
+  close (queued turns are extracted when it ends), and wait time is excluded from the narrative time limit
+  and the session budget, so waiting never costs the patient questions (**P8**). A red-flag mention during
+  the wait ends it and the narrative on that turn; the red-flag questions then come first (**P6/P10**).
+  Tested in `tests/test_ai_wait.py`; replay of old logs is unchanged (no wait events, no pauses).

@@ -1,0 +1,65 @@
+# Scripted patients for the questions-to-stop metric (authored fixtures, not patient data).
+# `answers` is the oracle for the questions the script cares about; any other question gets a
+# neutral answer (no, unknown or the first option, a middle number, "yok"). Each script runs twice
+# through the real engine: static follow-up order (before) and the decision model (after).
+scripts:
+  - id: kardiyo_owner_story
+    department: kardiyoloji
+    narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
+    facts: {chief_complaint: "göğsümde sıkışma", chest_pain_present: "yes", cp_trigger: exertion}
+    answers: {chest_pain_present: "yes", onset: months, severity: 5, age_years: 58, sex: erkek, cp_trigger: exertion, cp_character: [pressure], cp_radiation: none, smoking: current, hypertension: "yes", allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: kardiyo_palpitations
+    department: kardiyoloji
+    narrative: "Kalbim iki haftadır ara ara çok hızlı çarpıyor"
+    facts: {chief_complaint: "çarpıntı", palpitations: "yes"}
+    answers: {onset: weeks, severity: 4, age_years: 45, sex: erkek, palpitations: "yes", allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: noro_migraine
+    department: noroloji
+    narrative: "Başım zonklayarak ağrıyor, ışıktan rahatsız oluyorum, aylardır böyle"
+    facts: {chief_complaint: "baş ağrısı", headache_present: "yes"}
+    answers: {headache_present: "yes", headache_frequency: monthly, headache_features: [throbbing, light], severity: 6, age_years: 32, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: noro_dizziness
+    department: noroloji
+    narrative: "3 gündür başım dönüyor"
+    facts: {chief_complaint: "baş dönmesi", dizziness: "yes"}
+    answers: {dizziness: "yes", severity: 5, age_years: 60, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: dahiliye_dyspepsia
+    department: dahiliye
+    narrative: "Midem yanıyor, birkaç aydır yemekten sonra ekşime oluyor"
+    facts: {chief_complaint: "mide yanması", abdominal_pain: "yes"}
+    answers: {abdominal_pain: "yes", digestive_symptoms: [nausea], severity: 4, age_years: 40, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: dahiliye_fever
+    department: dahiliye
+    narrative: "Üç gündür ateşim var, titriyorum"
+    facts: {chief_complaint: "ateş", fever_present: "yes"}
+    answers: {fever_present: "yes", fever_max: 38.5, fever_days: 3, severity: 6, age_years: 35, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: gogus_cough
+    department: gogus_hastaliklari
+    narrative: "Üç haftadır öksürüyorum, balgamım sarı"
+    facts: {chief_complaint: "öksürük", cough_present: "yes"}
+    answers: {cough_present: "yes", cough_weeks: 3, sputum: coloured, fever: "yes", smoking: former, severity: 5, age_years: 50, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: orto_knee
+    department: ortopedi
+    narrative: "Dün maçta dizimi burktum"
+    facts: {chief_complaint: "diz ağrısı"}
+    answers: {pain_location: knee, recent_injury: "yes", cannot_bear_weight: "no", severity: 5, age_years: 25, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 5, pain_frequency: surekli, pain_sites: [diger], pain_qualities: [keskin]}
+  - id: kbb_sore_throat
+    department: kulak_burun_bogaz
+    narrative: "İki gündür boğazım ağrıyor"
+    facts: {chief_complaint: "boğaz ağrısı"}
+    answers: {severity: 5, age_years: 28, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 5, pain_frequency: surekli, pain_sites: [boyun], pain_qualities: [yanici]}
+  - id: uroloji_nocturia
+    department: uroloji
+    narrative: "Birkaç aydır gece sık idrara kalkıyorum"
+    facts: {chief_complaint: "sık idrara çıkma"}
+    answers: {severity: 3, age_years: 66, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}
+  - id: genel_cerrahi_hernia
+    department: genel_cerrahi
+    narrative: "Kasığımda şişlik var, 2 aydır ıkınınca çıkıyor"
+    facts: {chief_complaint: "kasıkta şişlik"}
+    answers: {severity: 3, age_years: 52, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 3, pain_frequency: aralikli, pain_sites: [karin], pain_qualities: [kunt]}
+  - id: gastro_reflux
+    department: gastroenteroloji
+    narrative: "Yıllardır reflüm var, ağzıma acı su geliyor"
+    facts: {chief_complaint: "reflü"}
+    answers: {severity: 4, age_years: 45, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 4, pain_frequency: aralikli, pain_sites: [gogus], pain_qualities: [yanici]}

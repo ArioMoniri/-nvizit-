@@ -1,0 +1,97 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: pediatri
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE NG143 Fever in under 5s: assessment and initial management (2021)"
+  - "AAP 2021 Clinical Practice Guideline: Evaluation and Management of Well-Appearing Febrile Infants 8 to 60 Days Old"
+  - "NICE CG84 Diarrhoea and vomiting caused by gastroenteritis in under 5s"
+  - "AAP 2014 Clinical Practice Guideline: Bronchiolitis"
+  - "AAP 2011 Febrile Seizures: Guideline for the Neurodiagnostic Evaluation"
+  - "WHO 2014 Integrated Management of Childhood Illness (IMCI) Chart Booklet"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: viral_uri
+    prior: 0.3
+    aliases: ["ust solunum yolu", "upper respiratory", "viral enfeksiyon", "nezle", "common cold"]
+    cues: ["burun akinti", "nezle", "oksur"]
+  - id: gastroenteritis
+    prior: 0.15
+    aliases: ["gastroenterit", "gastroenteritis"]
+    cues: ["ishal", "kusma"]
+  - id: lower_respiratory
+    prior: 0.12
+    aliases: ["bronsiolit", "bronchiolitis", "pnomoni", "pneumonia", "alt solunum"]
+    cues: ["hiriltili", "hizli nefes"]
+  - id: otitis_pharyngitis
+    prior: 0.15
+    aliases: ["otit", "otitis", "farenjit", "pharyngitis", "tonsillit"]
+    cues: ["kulak", "bogaz"]
+  - id: serious_bacterial_infection
+    prior: 0.05
+    aliases: ["ciddi bakteriyel enfeksiyon", "serious bacterial infection", "sepsis", "menenjit", "meningitis"]
+    cues: ["ates dusmuyor", "dokuntu", "cok halsiz"]
+  - id: routine_development
+    prior: 0.15
+    aliases: ["rutin kontrol", "well child", "gelisim", "development", "asi"]
+    cues: ["kontrol", "asi", "boy", "kilo", "gelisim"]
+  - id: febrile_seizure_neuro
+    prior: 0.08
+    aliases: ["febril konvulziyon", "febrile seizure", "havale", "nobet"]
+    cues: ["havale", "nobet", "titreme"]
+alerts:
+  - cues: ["morardi", "nefes alamiyor", "nefes almakta zorlan", "hiril", "inliyor"]
+    items: [child_breathing_difficulty]
+  - cues: ["havale", "nobet", "kasildi", "gozleri kaydi"]
+    items: [child_seizure]
+  - cues: ["uyanmiyor", "cok uykulu", "tepkisiz", "gevsek"]
+    items: [child_lethargy]
+  - cues: ["hic idrar yapm", "bez kuru", "gozyasi yok"]
+    items: [child_dehydration]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  child_fever:
+    p_yes: {viral_uri: 0.7, gastroenteritis: 0.45, lower_respiratory: 0.75, otitis_pharyngitis: 0.7, serious_bacterial_infection: 0.95, routine_development: 0.02, febrile_seizure_neuro: 0.9}
+  infant_under_3_months:
+    p_yes: {serious_bacterial_infection: 0.3, default: 0.08}
+  child_lethargy:
+    p_yes: {serious_bacterial_infection: 0.55, febrile_seizure_neuro: 0.3, gastroenteritis: 0.15, default: 0.05}
+  child_breathing_difficulty:
+    p_yes: {lower_respiratory: 0.6, viral_uri: 0.1, serious_bacterial_infection: 0.3, default: 0.03}
+  child_dehydration:
+    p_yes: {gastroenteritis: 0.5, serious_bacterial_infection: 0.2, default: 0.03}
+  child_seizure:
+    p_yes: {febrile_seizure_neuro: 0.8, serious_bacterial_infection: 0.1, default: 0.01}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      viral_uri: [0.3, 0.55, 0.1, 0.05]
+      gastroenteritis: [0.35, 0.55, 0.08, 0.02]
+      lower_respiratory: [0.25, 0.55, 0.15, 0.05]
+      otitis_pharyngitis: [0.3, 0.55, 0.1, 0.05]
+      serious_bacterial_infection: [0.6, 0.35, 0.04, 0.01]
+      routine_development: [0.02, 0.08, 0.2, 0.7]
+      febrile_seizure_neuro: [0.8, 0.15, 0.04, 0.01]
+  age_years:
+    bins: [[infant, 0, 1], [toddler, 1, 6], [school, 6, null]]
+    p:
+      viral_uri: [0.2, 0.5, 0.3]
+      gastroenteritis: [0.25, 0.55, 0.2]
+      lower_respiratory: [0.4, 0.45, 0.15]
+      otitis_pharyngitis: [0.15, 0.6, 0.25]
+      serious_bacterial_infection: [0.5, 0.35, 0.15]
+      routine_development: [0.35, 0.35, 0.3]
+      febrile_seizure_neuro: [0.15, 0.8, 0.05]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      serious_bacterial_infection: [0.05, 0.3, 0.65]
+      routine_development: [0.8, 0.15, 0.05]
+      default: [0.35, 0.45, 0.2]

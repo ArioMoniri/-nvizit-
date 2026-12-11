@@ -1,0 +1,113 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: gogus_hastaliklari
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "GINA 2024 Global Strategy for Asthma Management and Prevention"
+  - "GOLD 2025 Global Strategy for Prevention, Diagnosis and Management of COPD"
+  - "BTS 2009 Guidelines for the management of community acquired pneumonia in adults"
+  - "WHO 2022 Consolidated guidelines on tuberculosis"
+  - "ATS/ERS/JRS/ALAT 2022 Idiopathic Pulmonary Fibrosis guideline"
+  - "ESC 2019 Guidelines for the diagnosis and management of acute pulmonary embolism"
+  - "NICE NG12 Suspected cancer: recognition and referral (lung)"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: asthma
+    prior: 0.2
+    aliases: ["astim", "asthma"]
+    cues: ["hiriltili", "hirilti", "astim", "alerji", "gece oksur"]
+  - id: copd
+    prior: 0.2
+    aliases: ["koah", "copd", "kronik bronsit", "amfizem", "emphysema"]
+    cues: ["koah", "sigara", "yillardir oksur"]
+  - id: pneumonia_lrti
+    prior: 0.15
+    aliases: ["pnomoni", "pneumonia", "zaturre", "alt solunum yolu", "bronsit", "bronchitis"]
+    cues: ["ates", "titreme", "zaturre", "balgam renk"]
+  - id: lung_neoplasia
+    prior: 0.07
+    aliases: ["akciger kanseri", "lung cancer", "akciger kitlesi", "lung mass"]
+    cues: ["kilo kayb", "ses kisik"]
+  - id: tuberculosis
+    prior: 0.05
+    aliases: ["tuberkuloz", "tuberculosis", "verem"]
+    cues: ["gece terle", "verem", "uzun suredir oksur"]
+  - id: interstitial_lung
+    prior: 0.05
+    aliases: ["interstisyel", "interstitial", "fibroz", "fibrosis"]
+    cues: ["kuru oksur", "toz", "fibroz"]
+  - id: pulmonary_embolism
+    prior: 0.03
+    aliases: ["pulmoner emboli", "pulmonary embolism", "emboli"]
+    cues: ["bacak sis", "ani nefes", "yan agri"]
+  - id: sleep_other
+    prior: 0.25
+    aliases: ["uyku apnesi", "sleep apnoea", "sleep apnea", "osas", "kontrol"]
+    cues: ["horl", "uyku", "gunduz uyku"]
+alerts:
+  - cues: ["nefes alamiyor", "nefesim kesil", "boguluyor", "otururken nefes"]
+    items: [breathless_at_rest]
+  - cues: ["kan tukur", "kanli balgam", "oksurunce kan", "agzimdan kan"]
+    items: [coughing_blood]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  breathless_at_rest:
+    p_yes: {pulmonary_embolism: 0.5, pneumonia_lrti: 0.25, copd: 0.2, asthma: 0.15, interstitial_lung: 0.2, default: 0.03}
+  coughing_blood:
+    p_yes: {lung_neoplasia: 0.35, tuberculosis: 0.4, pulmonary_embolism: 0.2, pneumonia_lrti: 0.08, default: 0.02}
+  cough_present:
+    p_yes: {asthma: 0.75, copd: 0.85, pneumonia_lrti: 0.9, lung_neoplasia: 0.7, tuberculosis: 0.9, interstitial_lung: 0.8, pulmonary_embolism: 0.3, sleep_other: 0.2}
+  cough_weeks:
+    bins: [[under_3, 0, 3], [3_to_7, 3, 8], [8_plus, 8, null]]
+    p:
+      pneumonia_lrti: [0.8, 0.15, 0.05]
+      asthma: [0.2, 0.3, 0.5]
+      copd: [0.05, 0.15, 0.8]
+      lung_neoplasia: [0.1, 0.3, 0.6]
+      tuberculosis: [0.05, 0.45, 0.5]
+      interstitial_lung: [0.05, 0.15, 0.8]
+      default: [0.5, 0.3, 0.2]
+  sputum:
+    outcomes: [none, clear, coloured]
+    p:
+      pneumonia_lrti: [0.15, 0.2, 0.65]
+      copd: [0.2, 0.4, 0.4]
+      asthma: [0.5, 0.4, 0.1]
+      tuberculosis: [0.2, 0.3, 0.5]
+      default: [0.6, 0.3, 0.1]
+  fever:
+    p_yes: {pneumonia_lrti: 0.85, tuberculosis: 0.55, pulmonary_embolism: 0.15, default: 0.08}
+  exertional_dyspnea:
+    p_yes: {copd: 0.9, asthma: 0.6, interstitial_lung: 0.9, pulmonary_embolism: 0.6, lung_neoplasia: 0.45, pneumonia_lrti: 0.4, tuberculosis: 0.3, sleep_other: 0.3}
+  smoking:
+    outcomes: [current, former, never]
+    p:
+      copd: [0.55, 0.4, 0.05]
+      lung_neoplasia: [0.5, 0.35, 0.15]
+      asthma: [0.2, 0.2, 0.6]
+      default: [0.25, 0.2, 0.55]
+  night_sweats:
+    p_yes: {tuberculosis: 0.7, lung_neoplasia: 0.35, default: 0.08}
+  weight_loss:
+    p_yes: {lung_neoplasia: 0.6, tuberculosis: 0.65, copd: 0.2, default: 0.08}
+  exposure:
+    options: [dust, chemicals, animals]
+    p_each:
+      interstitial_lung: [0.4, 0.3, 0.3]
+      copd: [0.3, 0.2, 0.05]
+      asthma: [0.3, 0.2, 0.3]
+      default: [0.1, 0.08, 0.1]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      asthma: [0.5, 0.35, 0.15]
+      copd: [0.02, 0.38, 0.6]
+      lung_neoplasia: [0.02, 0.4, 0.58]
+      default: [0.3, 0.45, 0.25]

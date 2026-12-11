@@ -1,0 +1,103 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: uroloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "EAU 2024 Guidelines on the Management of Non-neurogenic Male LUTS"
+  - "EAU 2024 Guidelines on Urological Infections"
+  - "EAU 2024 Guidelines on Urolithiasis"
+  - "EAU 2024 Guidelines on Non-muscle-invasive Bladder Cancer"
+  - "EAU 2024 Guidelines on Paediatric Urology (acute scrotum)"
+  - "EAU 2024 Guidelines on Sexual and Reproductive Health"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: bph_luts
+    prior: 0.25
+    aliases: ["bph", "benign prostat", "prostat buyumesi", "luts", "alt uriner sistem"]
+    cues: ["gece idrar", "sik idrar", "kesik kesik", "prostat"]
+  - id: uti_prostatitis
+    prior: 0.2
+    aliases: ["idrar yolu enfeksiyonu", "urinary tract infection", "sistit", "cystitis", "prostatit", "prostatitis"]
+    cues: ["yanarak", "yanma", "bulanik idrar"]
+  - id: urolithiasis
+    prior: 0.2
+    aliases: ["bobrek tasi", "kidney stone", "urolitiyazis", "urolithiasis", "renal kolik"]
+    cues: ["tas", "sanc", "yan agri", "kasiga vuran"]
+  - id: urologic_malignancy
+    prior: 0.08
+    aliases: ["mesane kanseri", "bladder cancer", "prostat kanseri", "prostate cancer", "bobrek tumoru"]
+    cues: ["idrarda kan", "kanli idrar", "psa"]
+  - id: scrotal_testicular
+    prior: 0.07
+    aliases: ["testis torsiyonu", "testicular torsion", "epididimit", "epididymitis", "skrotal"]
+    cues: ["testis", "torba", "yumurta"]
+  - id: sexual_infertility
+    prior: 0.2
+    aliases: ["erektil disfonksiyon", "erectile dysfunction", "infertilite", "infertility", "kisirlik"]
+    cues: ["sertles", "cocuk olm", "kisir"]
+alerts:
+  - cues: ["idrar yapam", "idrarim gelmiyor", "idrar cikmiyor", "mesanem dolu"]
+    items: [urinary_retention]
+  - cues: ["testisim", "torbada ani", "yumurtalik agri", "hayam agri"]
+    items: [sudden_testicular_pain]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  urinary_retention:
+    p_yes: {bph_luts: 0.3, uti_prostatitis: 0.15, default: 0.02}
+  sudden_testicular_pain:
+    p_yes: {scrotal_testicular: 0.6, default: 0.01}
+  pain_present:
+    p_yes: {bph_luts: 0.2, uti_prostatitis: 0.6, urolithiasis: 0.97, urologic_malignancy: 0.25, scrotal_testicular: 0.9, sexual_infertility: 0.1}
+  pain_sites:
+    options: [bel, karin, diger]
+    p_each:
+      urolithiasis: [0.85, 0.5, 0.2]
+      uti_prostatitis: [0.3, 0.6, 0.3]
+      scrotal_testicular: [0.05, 0.2, 0.9]
+      default: [0.15, 0.15, 0.2]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      urolithiasis: [0.8, 0.2]
+      scrotal_testicular: [0.3, 0.7]
+      default: [0.5, 0.5]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      bph_luts: [0.01, 0.04, 0.15, 0.8]
+      uti_prostatitis: [0.25, 0.55, 0.15, 0.05]
+      urolithiasis: [0.5, 0.35, 0.1, 0.05]
+      urologic_malignancy: [0.02, 0.08, 0.3, 0.6]
+      scrotal_testicular: [0.5, 0.3, 0.1, 0.1]
+      sexual_infertility: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      bph_luts: [0.02, 0.4, 0.58]
+      uti_prostatitis: [0.35, 0.4, 0.25]
+      urolithiasis: [0.35, 0.5, 0.15]
+      urologic_malignancy: [0.03, 0.37, 0.6]
+      scrotal_testicular: [0.85, 0.13, 0.02]
+      sexual_infertility: [0.4, 0.5, 0.1]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      bph_luts: [0.02, 0.98]
+      scrotal_testicular: [0.01, 0.99]
+      sexual_infertility: [0.2, 0.8]
+      uti_prostatitis: [0.65, 0.35]
+      default: [0.4, 0.6]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      urolithiasis: [0.05, 0.25, 0.7]
+      default: [0.35, 0.45, 0.2]
+  diabetes:
+    p_yes: {sexual_infertility: 0.3, uti_prostatitis: 0.25, default: 0.12}

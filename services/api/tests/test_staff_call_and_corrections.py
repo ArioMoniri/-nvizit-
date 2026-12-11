@@ -25,7 +25,8 @@ async def app(db_url, tmp_path, issuer, inference):
     net = network(issuer, inference)
     inference.rank_status = 500
     app = create_app(
-        make_settings(db_url, tmp_path, packs_dir=str(PACKS)),
+        # Static/ranker order under test: the decision model (tested in test_decision_gate.py) is off.
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False),
         engine=protocols.SessionEngine(registry),
         registry=registry,
         http_client=net,

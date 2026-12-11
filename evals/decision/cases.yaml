@@ -1,0 +1,127 @@
+# Decision-model eval: the next question after a story (authored fixtures, not patient data).
+# A case hits when the model's pick is one of `expected` (up to three questions a clinician would
+# accept next) and none of `never` is in its top three. `facts` are what an extraction would give
+# from the narrative (pending until the batched check); `answers` are questions already answered.
+# The onset said in the narrative is filled deterministically, as in the booth.
+cases:
+  - id: kardiyo_owner_after_chest_pain
+    department: kardiyoloji
+    narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
+    facts: {chief_complaint: "göğsümde sıkışma", cp_trigger: exertion}
+    answers: {chest_pain_present: "yes"}
+    expected: [cp_rest_20min, cp_sweat_breath]
+    never: [onset, onset_unit]
+  - id: kardiyo_owner_follow_ups
+    department: kardiyoloji
+    narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
+    facts: {chief_complaint: "göğsümde sıkışma", cp_trigger: exertion}
+    answers:
+      chest_pain_present: "yes"
+      cp_rest_20min: "no"
+      cp_sweat_breath: "no"
+      syncope: "no"
+      severe_bleeding: "no"
+      severity: 5
+      age_years: 58
+      sex: erkek
+    expected: [cp_radiation, exertional_dyspnea, cp_character]
+    never: [onset]
+  - id: kardiyo_palpitations
+    department: kardiyoloji
+    narrative: "Kalbim ara ara çok hızlı çarpıyor, bazen tekliyor gibi oluyor"
+    facts: {chief_complaint: "çarpıntı", palpitations: "yes"}
+    answers: {chest_pain_present: "no", syncope: "no", severe_bleeding: "no", severity: 4, age_years: 45, sex: kadin}
+    expected: [exertional_dyspnea, heart_history, smoking]
+  - id: kardiyo_swelling_breathless
+    department: kardiyoloji
+    narrative: "Yatınca nefesim daralıyor, ayaklarım akşamları şişiyor"
+    facts: {chief_complaint: "nefes darlığı ve ayak şişliği"}
+    answers: {chest_pain_present: "no", syncope: "no", severe_bleeding: "no", severity: 5, age_years: 70, sex: erkek}
+    expected: [exertional_dyspnea, leg_swelling, heart_history]
+  - id: noro_stroke_mention
+    department: noroloji
+    narrative: "Sol kolum birden tutmuyor, yüzüm de kaydı gibi"
+    facts: {chief_complaint: "kolda güçsüzlük"}
+    answers: {}
+    expected: [sudden_one_side_weakness]
+  - id: noro_migraine
+    department: noroloji
+    narrative: "Başım zonklayarak ağrıyor, ışıktan rahatsız oluyorum, ayda birkaç kez"
+    facts: {chief_complaint: "baş ağrısı"}
+    answers:
+      sudden_one_side_weakness: "no"
+      sudden_speech_difficulty: "no"
+      severe_bleeding: "no"
+      headache_present: "yes"
+      worst_headache: "no"
+      severity: 6
+      age_years: 32
+      sex: kadin
+    expected: [headache_frequency, headache_features, vision_change]
+  - id: noro_dizziness
+    department: noroloji
+    narrative: "Başım dönüyor, etraf dönüyor gibi, yatakta dönünce artıyor"
+    facts: {chief_complaint: "baş dönmesi", dizziness: "yes"}
+    answers:
+      sudden_one_side_weakness: "no"
+      sudden_speech_difficulty: "no"
+      severe_bleeding: "no"
+      headache_present: "no"
+      severity: 5
+      age_years: 60
+      sex: kadin
+    expected: [vision_change, numbness_tingling, hypertension]
+  - id: dahiliye_dyspepsia
+    department: dahiliye
+    narrative: "Midem yanıyor, yemekten sonra ekşime oluyor"
+    facts: {chief_complaint: "mide yanması"}
+    answers: {blood_vomit_stool: "no", severe_bleeding: "no", fever_present: "no", severity: 4, age_years: 40, sex: erkek}
+    expected: [abdominal_pain, digestive_symptoms, weight_loss]
+  - id: dahiliye_fever
+    department: dahiliye
+    narrative: "Üç gündür ateşim var, titriyorum, her yerim ağrıyor"
+    facts: {chief_complaint: "ateş", fever_present: "yes"}
+    answers: {blood_vomit_stool: "no", severe_bleeding: "no", fever_present: "yes", abdominal_pain: "no", severity: 6, age_years: 35, sex: kadin}
+    expected: [fever_max, fever_days, urination_change]
+  - id: gogus_cough
+    department: gogus_hastaliklari
+    narrative: "Üç haftadır öksürüyorum, balgamım sarı, geceleri terliyorum"
+    facts: {chief_complaint: "öksürük", cough_present: "yes"}
+    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "yes", severity: 5, age_years: 50, sex: erkek}
+    expected: [cough_weeks, fever, sputum]
+  - id: gogus_exertional_dyspnea
+    department: gogus_hastaliklari
+    narrative: "Yokuş çıkarken nefesim daralıyor, yıllardır sigara içiyorum"
+    facts: {chief_complaint: "nefes darlığı"}
+    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "no", severity: 5, age_years: 62, sex: erkek}
+    expected: [exertional_dyspnea, smoking, fever]
+  - id: orto_back_pain
+    department: ortopedi
+    narrative: "Belim ağrıyor, bacağıma vuruyor"
+    facts: {chief_complaint: "bel ağrısı"}
+    answers: {severe_bleeding: "no", pain_location: back, recent_injury: "no"}
+    expected: [bladder_bowel_change]
+  - id: orto_knee_injury
+    department: ortopedi
+    narrative: "Maçta dizimi burktum, üstüne basamıyorum"
+    facts: {chief_complaint: "diz ağrısı"}
+    answers: {severe_bleeding: "no", pain_location: knee, recent_injury: "yes"}
+    expected: [limb_cold_numb]
+  - id: kbb_cannot_swallow
+    department: kulak_burun_bogaz
+    narrative: "Boğazım çok ağrıyor, tükürüğümü bile yutkunamıyorum"
+    facts: {chief_complaint: "boğaz ağrısı"}
+    answers: {}
+    expected: [cannot_swallow_saliva]
+  - id: uroloji_nocturia
+    department: uroloji
+    narrative: "Gece çok sık idrara kalkıyorum, idrarım kesik kesik geliyor"
+    facts: {chief_complaint: "sık idrara çıkma"}
+    answers: {}
+    expected: [urinary_retention, severe_bleeding]
+  - id: genel_cerrahi_hernia
+    department: genel_cerrahi
+    narrative: "Kasığımda şişlik var, ıkınınca çıkıyor, yatınca kayboluyor"
+    facts: {chief_complaint: "kasıkta şişlik"}
+    answers: {severe_pain_rigid_abdomen: "no", vomiting_blood: "no", severe_bleeding: "no"}
+    expected: [pain_present, age_years, sex]

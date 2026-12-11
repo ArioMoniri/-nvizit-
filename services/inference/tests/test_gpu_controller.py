@@ -505,3 +505,37 @@ async def test_reconcile_failure_is_retried_by_the_loop_before_any_tick(tmp_path
         await ctl.run()
     assert d.terminated == ["stray"]
     assert ctl.reconciled
+
+
+async def test_status_reports_an_eta_while_warming_and_the_cap(tmp_path, lam):
+    """The booth waits for the GPU: ``eta_s`` counts down from the last observed cold start (the
+    typical value before the first one); ``cap_reached`` says a warm would be refused."""
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_cold_start_typical_s=500)
+    cold = ctl.status()
+    assert cold["eta_s"] is None and cold["cap_reached"] is False
+    assert (await ctl.warm())["eta_s"] == 500
+    clock.advance(seconds=200)
+    assert ctl.status()["eta_s"] == 300
+    clock.advance(seconds=1000)
+    assert ctl.status()["eta_s"] == 30  # late: never zero or negative while still warming
+    clock.advance(seconds=-1200)
+    await bring_up(ctl, clock, d, router)
+    st = ctl.status()
+    assert st["state"] == "ready" and st["eta_s"] == 0
+    assert ctl.state.last_cold_start_s == 180.0
+    await ctl.terminate()
+    await ctl.tick()
+    assert (await ctl.warm())["eta_s"] == 180  # learned from the last cold start
+
+
+async def test_status_cap_reached_when_the_daily_runtime_is_spent(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_max_runtime_hours_per_day=0.1)
+    await bring_up(ctl, clock, d, router)
+    clock.advance(minutes=4)
+    ctl.touch()
+    await ctl.tick()
+    await ctl.tick()
+    st = ctl.status()
+    assert st["state"] == "cold" and st["cap_reached"] is True and st["eta_s"] is None

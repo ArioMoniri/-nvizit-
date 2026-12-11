@@ -1,0 +1,69 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: tibbi_onkoloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ESMO 2016 Clinical Practice Guidelines: Management of febrile neutropaenia"
+  - "ASCO/IDSA 2018 Outpatient Management of Fever and Neutropenia in Adults Treated for Malignancy"
+  - "MASCC/ESMO 2016 Antiemetic guideline"
+  - "NCCN Guidelines: Survivorship (2024)"
+  - "NICE NG12 Suspected cancer: recognition and referral"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: treatment_toxicity
+    prior: 0.35
+    aliases: ["kemoterapi yan etkisi", "chemotherapy toxicity", "tedavi toksisitesi", "treatment toxicity"]
+    cues: ["bulanti", "kusma", "ishal", "agiz yara", "kemoterapi"]
+  - id: neutropenic_infection
+    prior: 0.08
+    aliases: ["notropenik ates", "febrile neutropenia", "neutropenic fever", "notropeni"]
+    cues: ["ates", "titreme"]
+  - id: disease_progression
+    prior: 0.2
+    aliases: ["hastalik ilerlemesi", "disease progression", "progresyon", "metastaz", "metastasis"]
+    cues: ["agri artti", "yeni sislik", "kilo kayb"]
+  - id: new_diagnosis
+    prior: 0.2
+    aliases: ["yeni tani", "new diagnosis", "tani sureci", "work up"]
+    cues: ["yeni tani", "biyopsi", "kitle", "ilk kez"]
+  - id: survivorship
+    prior: 0.17
+    aliases: ["takip", "survivorship", "remisyon", "remission"]
+    cues: ["kontrol", "tedavi bitti", "takip"]
+alerts:
+  - cues: ["ates", "titreme", "usume"]
+    items: [recent_chemotherapy]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  recent_chemotherapy:
+    p_yes: {treatment_toxicity: 0.95, neutropenic_infection: 0.95, disease_progression: 0.5, new_diagnosis: 0.05, survivorship: 0.05}
+  fever_after_chemo:
+    p_yes: {neutropenic_infection: 0.9, treatment_toxicity: 0.1, default: 0.05}
+  pain_present:
+    p_yes: {disease_progression: 0.7, treatment_toxicity: 0.4, neutropenic_infection: 0.3, new_diagnosis: 0.4, survivorship: 0.2}
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      disease_progression: [0.3, 0.7]
+      default: [0.6, 0.4]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      treatment_toxicity: [0.2, 0.5, 0.25, 0.05]
+      neutropenic_infection: [0.6, 0.35, 0.04, 0.01]
+      disease_progression: [0.05, 0.2, 0.4, 0.35]
+      new_diagnosis: [0.02, 0.13, 0.35, 0.5]
+      survivorship: [0.02, 0.08, 0.2, 0.7]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      disease_progression: [0.15, 0.4, 0.45]
+      neutropenic_infection: [0.1, 0.4, 0.5]
+      default: [0.35, 0.45, 0.2]

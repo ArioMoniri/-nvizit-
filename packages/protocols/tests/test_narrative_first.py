@@ -9,7 +9,14 @@ from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
-from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, FREE_TEXT_MAX, complaint_from_narrative
+from onvizit_protocols.narrative_fill import (
+    COMPLAINT_ITEM,
+    FREE_TEXT_MAX,
+    ONSET_ITEM,
+    complaint_from_narrative,
+    onset_facts_from_narrative,
+    onset_from_narrative,
+)
 
 
 def fi(**kw: Any) -> FrontierInput:
@@ -475,3 +482,68 @@ def test_old_log_with_a_check_right_after_the_narrative_replays(engine: SessionE
     assert state.screen == "question" and not state.final_check
     assert state.answers["chief_complaint"]["source"] == "narrative"
     assert engine.replay(log.events) == state  # P15
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor", "months"),
+        ("basim 3 gundur agriyor", "few_days"),
+        ("Dün akşam başladı, midem bulanıyor", "few_days"),
+        ("bu sabah başladı", "today"),
+        ("iki haftadır öksürüyorum", "weeks"),
+        ("2 yıldır şeker hastasıyım. Bu ağrı bugün başladı", "months"),
+    ],
+)
+def test_onset_from_narrative_reads_one_unambiguous_start(text: str, code: str) -> None:
+    filled = onset_from_narrative(text)
+    if text.startswith("2 yıldır"):
+        # Two different starts in one story (an old illness, a new complaint): never guessed.
+        assert filled is None
+        return
+    assert filled is not None
+    value, start, end = filled
+    assert value == code
+    assert 0 <= start < end <= len(text)
+    assert text[start:end].strip() == text[start:end]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "   ", "göğsüm ağrıyor", "her gün ağrıyor", "1-2 hafta ya da bir ay", "6-8 gündür ağrı var"],
+)
+def test_onset_from_narrative_stays_silent_when_unsure(text: str) -> None:
+    assert onset_from_narrative(text) is None
+
+
+def test_onset_item_is_the_common_single_choice(registry: PackRegistry) -> None:
+    for dept in registry.departments():
+        item = registry.pack(dept.code).items.get(ONSET_ITEM)
+        if item is not None:
+            assert item.kind == "single_choice"
+            assert {o.code for o in item.options} >= {"today", "few_days", "weeks", "months"}
+
+
+def test_onset_facts_add_unit_and_amount_only_for_a_whole_number() -> None:
+    text = "Göğsüm iki gündür ağrıyor."
+    assert [(i, v) for i, v, _, _ in onset_facts_from_narrative(text)] == [
+        ("onset", "few_days"),
+        ("onset_unit", "gun"),
+        ("onset_amount", 2),
+    ]
+    assert [i for i, *_ in onset_facts_from_narrative("3 aydır öksürüyorum")] == [
+        "onset",
+        "onset_unit",
+        "onset_amount",
+    ]
+    assert [i for i, *_ in onset_facts_from_narrative("birkaç aydır ağrıyor")] == ["onset"]
+    assert [i for i, *_ in onset_facts_from_narrative("dün başladı")] == ["onset"]
+    assert onset_facts_from_narrative("ağrı var") == []
+
+
+def test_onset_detail_items_are_the_common_unit_and_amount(registry: PackRegistry) -> None:
+    for dept in registry.departments():
+        items = registry.pack(dept.code).items
+        if "onset_unit" in items:
+            assert {o.code for o in items["onset_unit"].options} >= {"gun", "hafta", "ay", "yil"}
+            assert items["onset_amount"].kind == "number" and items["onset_amount"].max >= 100

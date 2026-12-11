@@ -1,0 +1,103 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: kulak_burun_bogaz
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "IDSA 2012 Clinical Practice Guideline for Group A Streptococcal Pharyngitis"
+  - "AAO-HNS 2015 Clinical Practice Guideline: Adult Sinusitis"
+  - "AAP 2013 Clinical Practice Guideline: Acute Otitis Media"
+  - "AAO-HNS 2019 Clinical Practice Guideline: Sudden Hearing Loss"
+  - "AAO-HNS 2017 Clinical Practice Guideline: Benign Paroxysmal Positional Vertigo"
+  - "NICE NG84 Sore throat (acute): antimicrobial prescribing"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: pharyngotonsillitis
+    prior: 0.25
+    aliases: ["farenjit", "pharyngitis", "tonsillit", "tonsillitis", "bademcik"]
+    cues: ["bogaz", "yutkun", "bademcik"]
+  - id: otitis_ear
+    prior: 0.25
+    aliases: ["otit", "otitis", "kulak enfeksiyonu", "ear infection", "dis kulak"]
+    cues: ["kulak", "akinti"]
+  - id: sinonasal
+    prior: 0.25
+    aliases: ["sinuzit", "sinusitis", "rinit", "rhinitis", "nazal polip", "septum"]
+    cues: ["burun", "tikanik", "sinuzit", "geniz"]
+  - id: deep_neck_airway
+    prior: 0.05
+    aliases: ["derin boyun", "deep neck", "peritonsiller apse", "peritonsillar abscess", "epiglottit", "epiglottitis"]
+    cues: ["boyun sis", "agzimi acam", "salya"]
+  - id: hearing_tinnitus
+    prior: 0.1
+    aliases: ["isitme kaybi", "hearing loss", "tinnitus", "cinlama"]
+    cues: ["duyam", "isitme", "cinlama", "ugultu"]
+  - id: vestibular
+    prior: 0.1
+    aliases: ["vertigo", "bppv", "vestibuler", "vestibular", "meniere"]
+    cues: ["bas don", "donuyor", "denge"]
+alerts:
+  - cues: ["nefes alamiyor", "hiril", "boguluyor", "nefesim tikan"]
+    items: [breathing_difficulty_noisy]
+  - cues: ["yutkunam", "tukurugumu yutam", "salyam akiyor", "agzimi acam"]
+    items: [cannot_swallow_saliva]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  breathing_difficulty_noisy:
+    p_yes: {deep_neck_airway: 0.6, pharyngotonsillitis: 0.05, default: 0.02}
+  cannot_swallow_saliva:
+    p_yes: {deep_neck_airway: 0.65, pharyngotonsillitis: 0.1, default: 0.01}
+  pain_present:
+    p_yes: {pharyngotonsillitis: 0.9, otitis_ear: 0.85, sinonasal: 0.6, deep_neck_airway: 0.95, hearing_tinnitus: 0.1, vestibular: 0.1}
+  pain_sites:
+    options: [bas, boyun, diger]
+    p_each:
+      pharyngotonsillitis: [0.1, 0.6, 0.3]
+      otitis_ear: [0.25, 0.1, 0.7]
+      sinonasal: [0.8, 0.05, 0.3]
+      deep_neck_airway: [0.1, 0.9, 0.2]
+      default: [0.15, 0.1, 0.2]
+  pain_qualities:
+    options: [zonklayici, batici, yanici, dolgunluk]
+    p_each:
+      otitis_ear: [0.5, 0.5, 0.1, 0.4]
+      sinonasal: [0.3, 0.1, 0.05, 0.7]
+      pharyngotonsillitis: [0.1, 0.3, 0.6, 0.1]
+      default: [0.2, 0.2, 0.2, 0.2]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      sinonasal: [0.55, 0.45]
+      deep_neck_airway: [0.15, 0.85]
+      pharyngotonsillitis: [0.3, 0.7]
+      default: [0.6, 0.4]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      pharyngotonsillitis: [0.3, 0.6, 0.08, 0.02]
+      otitis_ear: [0.3, 0.55, 0.1, 0.05]
+      sinonasal: [0.1, 0.4, 0.3, 0.2]
+      deep_neck_airway: [0.25, 0.6, 0.1, 0.05]
+      hearing_tinnitus: [0.15, 0.15, 0.2, 0.5]
+      vestibular: [0.2, 0.3, 0.25, 0.25]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      deep_neck_airway: [0.05, 0.3, 0.65]
+      pharyngotonsillitis: [0.2, 0.5, 0.3]
+      otitis_ear: [0.2, 0.45, 0.35]
+      default: [0.4, 0.4, 0.2]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      otitis_ear: [0.5, 0.3, 0.2]
+      pharyngotonsillitis: [0.6, 0.3, 0.1]
+      hearing_tinnitus: [0.1, 0.35, 0.55]
+      vestibular: [0.15, 0.45, 0.4]
+      default: [0.35, 0.4, 0.25]

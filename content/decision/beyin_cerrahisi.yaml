@@ -1,0 +1,91 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: beyin_cerrahisi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NASS 2012 Clinical Guideline: Lumbar Disc Herniation with Radiculopathy"
+  - "NICE NG59 Low back pain and sciatica in over 16s"
+  - "GIRFT 2023 National Suspected Cauda Equina Syndrome Pathway"
+  - "AO Spine 2017 Clinical Practice Guideline for Degenerative Cervical Myelopathy"
+  - "NICE NG99 Brain tumours (primary) and brain metastases in over 16s"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: lumbar_disc
+    prior: 0.3
+    aliases: ["lomber disk", "lumbar disc", "bel fitigi", "radikulopati", "radiculopathy", "siyatik"]
+    cues: ["fitik", "siyatik", "bacagima vur"]
+  - id: cervical_spine
+    prior: 0.2
+    aliases: ["servikal", "cervical", "boyun fitigi", "miyelopati", "myelopathy"]
+    cues: ["boyun", "kolum uyus", "elim uyus"]
+  - id: spinal_stenosis
+    prior: 0.15
+    aliases: ["spinal stenoz", "spinal stenosis", "dar kanal"]
+    cues: ["yururken bacak", "daralma", "durunca gec"]
+  - id: cauda_equina
+    prior: 0.05
+    aliases: ["kauda ekina", "cauda equina"]
+    cues: ["idrar", "eyer", "iki bacag"]
+  - id: cranial_lesion
+    prior: 0.1
+    aliases: ["beyin tumoru", "brain tumour", "brain tumor", "intrakraniyal", "hidrosefali"]
+    cues: ["bas agri", "kitle", "tumor", "nobet"]
+  - id: postoperative
+    prior: 0.2
+    aliases: ["ameliyat sonrasi", "postoperative", "kontrol muayenesi"]
+    cues: ["ameliyat", "kontrol", "dikis"]
+alerts:
+  - cues: ["felc", "inme", "bir tarafim tutmuyor", "kolum tutmuyor", "bacagim tutmuyor", "yuzum kaydi"]
+    items: [sudden_one_side_weakness]
+  - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
+    items: [bladder_bowel_change]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  sudden_one_side_weakness:
+    p_yes: {cranial_lesion: 0.3, cervical_spine: 0.15, default: 0.05}
+  bladder_bowel_change:
+    p_yes: {cauda_equina: 0.85, spinal_stenosis: 0.1, cervical_spine: 0.1, default: 0.03}
+  pain_present:
+    p_yes: {lumbar_disc: 0.95, cervical_spine: 0.85, spinal_stenosis: 0.85, cauda_equina: 0.9, cranial_lesion: 0.5, postoperative: 0.6}
+  pain_sites:
+    options: [bel, boyun, bas, sag_bacak, sol_bacak]
+    p_each:
+      lumbar_disc: [0.9, 0.1, 0.05, 0.5, 0.5]
+      cervical_spine: [0.1, 0.9, 0.2, 0.05, 0.05]
+      spinal_stenosis: [0.85, 0.1, 0.05, 0.45, 0.45]
+      cauda_equina: [0.9, 0.05, 0.05, 0.6, 0.6]
+      cranial_lesion: [0.05, 0.15, 0.85, 0.05, 0.05]
+      postoperative: [0.4, 0.3, 0.3, 0.2, 0.2]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      spinal_stenosis: [0.8, 0.2]
+      cauda_equina: [0.2, 0.8]
+      default: [0.5, 0.5]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      lumbar_disc: [0.15, 0.35, 0.3, 0.2]
+      cervical_spine: [0.05, 0.15, 0.3, 0.5]
+      spinal_stenosis: [0.02, 0.08, 0.2, 0.7]
+      cauda_equina: [0.4, 0.4, 0.15, 0.05]
+      cranial_lesion: [0.1, 0.2, 0.3, 0.4]
+      postoperative: [0.05, 0.15, 0.4, 0.4]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      lumbar_disc: [0.35, 0.5, 0.15]
+      cervical_spine: [0.1, 0.5, 0.4]
+      spinal_stenosis: [0.02, 0.3, 0.68]
+      cauda_equina: [0.25, 0.55, 0.2]
+      cranial_lesion: [0.25, 0.4, 0.35]
+      default: [0.25, 0.45, 0.3]
+  previous_surgery:
+    p_yes: {postoperative: 0.95, default: 0.2}
