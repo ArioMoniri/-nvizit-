@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The API image now carries `content/interview/` (the signed narrative limits, 4 turns / 180 s). Without it the API fell back to a single-turn story, so the booth moved to questions after the patient's first sentence. A test checks that the image copies every content folder the API reads, and a missing policy now logs `narrative_policy_missing`.
+
 ### Added
 - Booth voice is interruptible (owner: "the voice should be disruptable and have an orb"). Barge-in:
   the booth's speech stops at once when the patient taps anywhere in the conversation or on an option,

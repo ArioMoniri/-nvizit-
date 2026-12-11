@@ -2181,6 +2181,7 @@ def _policy(path: str, env: str) -> dict[str, int] | None:
 
     file = Path(path)
     if not file.is_file():
+        logger.warning("narrative_policy_missing: single-turn narrative")
         return None
     try:
         policy = load_narrative_policy(file)
