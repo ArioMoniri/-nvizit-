@@ -26,6 +26,8 @@ COPY --from=build /opt/venv /opt/venv
 COPY --chown=root:root content/packs /app/content/packs
 COPY --chown=root:root content/phrases /app/content/phrases
 COPY --chown=root:root content/decision /app/content/decision
+# Signed narrative limits (4 turns / 180 s); without them the story is a single turn.
+COPY --chown=root:root content/interview /app/content/interview
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000
