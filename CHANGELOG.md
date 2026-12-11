@@ -29,8 +29,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
     owner decided to keep #58, so the general long-term illness question is always asked.
   - Left open (each needs an owner choice the proposal does not make, or a value it does not give): A1a,
     A2, A3 (so P6 is unchanged), A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2. TTS clips for the five
-    changed Turkish question and option texts are not rendered yet: the booth uses on-demand TTS, and the
-    CI step `verify_manifest` fails until `python -m onvizit_inference.clipbuild --yes` renders them.
+    changed Turkish question and option texts rendered (310 characters, owner-approved spend) and recorded
+    in `content/clips/manifest.json`; the old clips stay in the store (no prune) for the deployed release.
 
 ### Added
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
