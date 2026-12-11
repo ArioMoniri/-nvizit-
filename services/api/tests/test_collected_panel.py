@@ -21,8 +21,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # ``/summary`` of the flow in ``test_patient_summary_is_byte_identical_with_the_panel`` as origin/main
 # served it before the panel existed (5015604): the response bytes and the document hash. Regenerate
 # only for a deliberate change to the signed summary or to content/packs/kardiyoloji, never for the panel.
-GOLDEN_SUMMARY_SHA256 = "60fd67c408e14c9311b515555ec724bb9b1265cb8061ec0ec04029a77c8838e7"
-GOLDEN_DOCUMENT_HASH = "5cb2b22840e287296f72358fb560604f39d6ff07a1fd7ee5fc2c5488fa760e0b"
+# Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
+GOLDEN_SUMMARY_SHA256 = "cc324c273a019fd965b23fd1f312faddd9c3b221e5a70c6fcf03102ab7472a09"
+GOLDEN_DOCUMENT_HASH = "07755fd910dd9d45e2a87dfa7b7319ff62954a392e984d06613873142e53168b"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

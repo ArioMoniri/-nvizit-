@@ -46,7 +46,7 @@ items:
     tier: T0
     section: complaint
     label_tr: "Şikâyetin şiddeti"
-    text_tr: "Şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    text_tr: "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
     min: 0
     max: 10
   - id: age_years
@@ -114,6 +114,7 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+    why_tr: "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."
   # Never asked: filled only from the patient's own words in the onset answer ("6 gündür").
   - id: onset_unit
     kind: single_choice
@@ -141,7 +142,7 @@ items:
     kind: yes_no
     tier: T1
     section: pain
-    label_tr: "Ağrı"
+    label_tr: "Şu anda ağrı"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde ağrı var mı?"
   - id: pain_score
     kind: scale

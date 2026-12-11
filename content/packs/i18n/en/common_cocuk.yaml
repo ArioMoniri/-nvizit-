@@ -1,11 +1,11 @@
-# Translation (en) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
+# Translation (en) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: 671a76b0d48ca58624db9e8b66406f71a754d31f801c824fe4873e99cbd95d67
+source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
   complaint: Your child's main concern
   warning_signs: Important signs
@@ -24,12 +24,24 @@ items:
     help: Start with what bothers your child most. Take your time.
   onset:
     label: When it started
-    text: And when did your child's problem start?
+    text: How long has your child had this problem?
+    help: For example, since yesterday, three days or two weeks.
     options:
       today: Today
       few_days: A few days ago
       weeks: A few weeks ago
       months: A few months ago or earlier
+  onset_unit:
+    label: Unit of time since it started
+    text: And would you count it in days, weeks, months or years?
+    options:
+      gun: Days
+      hafta: Weeks
+      ay: Months
+      yil: Years
+  onset_amount:
+    label: How long ago it started
+    text: About how long ago did it start? Just the number is enough.
   severity:
     label: How strong it is
     text: How strong do you think your child's problem is right now? Zero means not at all, ten means unbearable.
@@ -70,18 +82,23 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your child's body that will not stop?
+    why: We ask this about every child, so that we do not miss anything urgent.
     clarify: Is any part of your child's body bleeding right now and not stopping?
   child_lethargy:
     label: Very sleepy, hard to wake
     text: Is your child much sleepier and floppier than usual, or is it hard to wake them?
+    why: We ask this about every child, so that we do not miss anything urgent.
   child_breathing_difficulty:
     label: Trouble breathing
     text: Is your child struggling to breathe, or does the skin between the ribs pull in with each breath?
+    why: We ask this about every child, so that we do not miss anything urgent.
   child_dehydration:
     label: Signs of not having enough fluid
     text: Is your child weeing much less than usual, or is their mouth very dry with no tears when crying?
+    why: We ask this about every child, so that we do not miss anything urgent.
   child_seizure:
     label: Fit (stiffening or shaking)
-    text: Today, has your child had a fit, with stiffening or shaking and not responding?
+    text: During this illness, has your child had a fit, with stiffening or shaking and not responding?
+    why: We ask this about every child, so that we do not miss anything urgent.
 red_scripts:
   s_red_child: Please tell a staff member right away. Someone will come to you straight away. Please stay with your child.

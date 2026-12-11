@@ -113,7 +113,14 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         }
         values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
         assert values["onset"] == "few_days" and values["pain_sites"] == ["gogus"]
-        assert "onset_unit" not in values and "onset_amount" not in values  # derived, never told
+        assert "onset_unit" not in values and "onset_amount" not in values  # derived, never own facts
+        # Pack revision 7 (A4a): the onset fact carries the duration its own clause states.
+        [onset_fact] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
+        assert onset_fact["related"] == [
+            {"item_id": "onset_unit", "value": "gun"},
+            {"item_id": "onset_amount", "value": 2},
+        ]
+        assert onset_fact["value_tr"] == "Birkaç gün önce (2 gün önce)"
         # P2: nothing reached triage before the check.
         assert "/internal/plan" in inference.paths()
 
@@ -404,3 +411,54 @@ def test_reasoning_is_bounded() -> None:
     big = {"hypotheses": ["a"], "candidates": [{"item_id": "x" * 100}] * 400}
     assert bounded_reasoning(big) == {"hypotheses": ["a"], "truncated": True}
     assert bounded_reasoning(object()) is None and bounded_reasoning(["y" * 20000]) is None
+
+
+async def test_story_onset_duration_is_recorded_only_when_the_patient_confirms(
+    real_app, staff_headers, inference
+):
+    """Pack revision 7 (A4a): "2 aydır" in the story → the pending onset shows "(2 ay önce)"; the unit
+    and amount reach the record with the onset's evidence only on "confirm" (P2)."""
+    inference.rank_status = 500  # static order
+    for decision in ("confirm", "reject"):
+        async with client_for(real_app) as client:
+            sid = await at_narrative(client, staff_headers)
+            state = (await say(client, sid, text="Göğsüm 2 aydır sıkışıyor.", done=True)).json()
+            state, _ = await answer_all(client, sid, state, decision[0])
+            assert state["screen"] == "confirm"
+            [onset] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
+            assert onset["value_tr"] == "Birkaç ay önce ya da daha da önce (2 ay önce)"
+            every = {f["item_id"]: "confirm" for f in state["pending_confirmations"]}
+            every["onset"] = decision
+            state = await decide(client, sid, every, state)
+            state, _ = await answer_all(client, sid, state, decision[0] + "x")
+            summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+            items = {i["item_id"]: i for sec in summary["sections"] for i in sec["items"]}
+            if decision == "confirm":
+                assert items["onset"]["value_tr"] == "2 ay önce"
+                assert items["onset_amount"]["confirmed"] is True
+            else:
+                assert "onset_amount" not in items and "onset_unit" not in items
+
+
+async def test_question_carries_the_signed_why(real_app, staff_headers, inference):
+    """Pack revision 7 (C1a): the universal bleeding red flag says why it is asked."""
+    inference.rank_status = 500
+    async with client_for(real_app) as client:
+        sid = await at_narrative(client, staff_headers)
+        state = (await say(client, sid, text="Halsizim.", done=True)).json()
+        seen: dict[str, Any] = {}
+        while state["screen"] == "question" and "severe_bleeding" not in seen:
+            q = state["question"]
+            seen[q["item_id"]] = q.get("why_tr", "missing")
+            r = await client.post(
+                f"/api/v1/sessions/{sid}/answers",
+                json={
+                    "item_id": q["item_id"],
+                    "value": safe_value(q),
+                    "mode": "typed",
+                    "client_ts": str(len(seen)),
+                },
+            )
+            state = r.json()
+        assert seen["severe_bleeding"] == "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."
+        assert all(v is None for k, v in seen.items() if k != "severe_bleeding")
