@@ -1,0 +1,110 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: romatoloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ACR/EULAR 2010 Rheumatoid arthritis classification criteria"
+  - "ASAS 2009 Classification criteria for axial spondyloarthritis"
+  - "ACR/EULAR 2015 Gout classification criteria"
+  - "EULAR/ACR 2019 Classification criteria for systemic lupus erythematosus"
+  - "EULAR/ACR 2012 Provisional classification criteria for polymyalgia rheumatica"
+  - "EULAR 2016 revised recommendations for the management of fibromyalgia"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: rheumatoid_arthritis
+    prior: 0.2
+    aliases: ["romatoid artrit", "rheumatoid arthritis"]
+    cues: ["sabah tutuk", "el eklem", "parmak sis", "romatoid"]
+  - id: spondyloarthritis
+    prior: 0.12
+    aliases: ["spondiloartrit", "spondyloarthritis", "ankilozan", "ankylosing"]
+    cues: ["bel tutuk", "gece bel", "sabah bel"]
+  - id: gout_crystal
+    prior: 0.1
+    aliases: ["gut", "gout", "kristal artropati", "crystal arthropathy", "psodogut"]
+    cues: ["ayak basparmak", "gut", "birden sis"]
+  - id: connective_tissue
+    prior: 0.12
+    aliases: ["lupus", "sle", "sjogren", "bag dokusu", "connective tissue"]
+    cues: ["lupus", "agiz kuru", "goz kuru", "guneste"]
+  - id: vasculitis_pmr
+    prior: 0.06
+    aliases: ["vaskulit", "vasculitis", "polimiyalji", "polymyalgia", "dev hucreli", "giant cell"]
+    cues: ["omuz kalca", "sakak", "cene agri"]
+  - id: osteoarthritis_mechanical
+    prior: 0.25
+    aliases: ["osteoartrit", "osteoarthritis", "kireclenme", "mekanik"]
+    cues: ["kireclen", "diz", "merdiven"]
+  - id: fibromyalgia
+    prior: 0.15
+    aliases: ["fibromiyalji", "fibromyalgia"]
+    cues: ["her yerim", "tum vucud", "uykusuz"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  pain_present:
+    p_yes: {rheumatoid_arthritis: 0.95, spondyloarthritis: 0.9, gout_crystal: 0.97, connective_tissue: 0.7, vasculitis_pmr: 0.8, osteoarthritis_mechanical: 0.95, fibromyalgia: 0.97}
+  pain_sites:
+    options: [bel, sirt, boyun, tum_vucut, sag_bacak, diger]
+    p_each:
+      rheumatoid_arthritis: [0.1, 0.1, 0.15, 0.35, 0.3, 0.7]
+      spondyloarthritis: [0.85, 0.5, 0.3, 0.2, 0.2, 0.3]
+      gout_crystal: [0.02, 0.02, 0.02, 0.05, 0.5, 0.6]
+      connective_tissue: [0.1, 0.1, 0.1, 0.5, 0.2, 0.5]
+      vasculitis_pmr: [0.1, 0.3, 0.6, 0.4, 0.2, 0.3]
+      osteoarthritis_mechanical: [0.4, 0.1, 0.3, 0.1, 0.5, 0.5]
+      fibromyalgia: [0.5, 0.5, 0.5, 0.85, 0.4, 0.3]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      gout_crystal: [0.85, 0.15]
+      fibromyalgia: [0.2, 0.8]
+      default: [0.5, 0.5]
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      rheumatoid_arthritis: [0.7, 0.2, 0.3, 0.2]
+      connective_tissue: [0.8, 0.2, 0.3, 0.2]
+      vasculitis_pmr: [0.8, 0.5, 0.3, 0.5]
+      fibromyalgia: [0.9, 0.1, 0.85, 0.2]
+      default: [0.4, 0.1, 0.2, 0.1]
+  fever:
+    p_yes: {connective_tissue: 0.4, vasculitis_pmr: 0.45, gout_crystal: 0.2, default: 0.05}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      gout_crystal: [0.55, 0.35, 0.07, 0.03]
+      rheumatoid_arthritis: [0.02, 0.08, 0.3, 0.6]
+      spondyloarthritis: [0.01, 0.04, 0.15, 0.8]
+      connective_tissue: [0.03, 0.1, 0.3, 0.57]
+      vasculitis_pmr: [0.05, 0.15, 0.45, 0.35]
+      osteoarthritis_mechanical: [0.01, 0.04, 0.15, 0.8]
+      fibromyalgia: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      rheumatoid_arthritis: [0.3, 0.5, 0.2]
+      spondyloarthritis: [0.7, 0.27, 0.03]
+      gout_crystal: [0.15, 0.5, 0.35]
+      connective_tissue: [0.55, 0.38, 0.07]
+      vasculitis_pmr: [0.02, 0.18, 0.8]
+      osteoarthritis_mechanical: [0.03, 0.37, 0.6]
+      fibromyalgia: [0.35, 0.55, 0.1]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      rheumatoid_arthritis: [0.75, 0.25]
+      spondyloarthritis: [0.35, 0.65]
+      gout_crystal: [0.15, 0.85]
+      connective_tissue: [0.9, 0.1]
+      fibromyalgia: [0.85, 0.15]
+      default: [0.5, 0.5]

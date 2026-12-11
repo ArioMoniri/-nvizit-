@@ -313,3 +313,31 @@ class InferenceClient:
             return False
         INFERENCE_CALLS.labels(lane="gpu_activity", outcome="ok" if resp.status_code < 400 else "error").inc()
         return resp.status_code < 400
+
+    async def gpu_status(self) -> dict[str, Any] | None:
+        """``GET /internal/gpu/status`` (state, eta_s, cap_reached, …); None when unreachable."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/gpu/status", headers=self._headers(), timeout=2.0
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane="gpu_status", outcome="error").inc()
+            return None
+        body = _json_or_none(resp) if resp.status_code < 400 else None
+        INFERENCE_CALLS.labels(
+            lane="gpu_status", outcome="ok" if isinstance(body, dict) else f"http_{resp.status_code // 100}xx"
+        ).inc()
+        return body if isinstance(body, dict) else None
+
+    async def gpu_warm(self) -> bool:
+        """``POST /internal/gpu/warm`` (idempotent on the inference side). Best effort: True when the
+        controller accepted it; a refusal (disabled controller, daily cap) or an error is False."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/gpu/warm", headers=self._headers(), timeout=2.0
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane="gpu_warm", outcome="error").inc()
+            return False
+        INFERENCE_CALLS.labels(lane="gpu_warm", outcome=f"http_{resp.status_code // 100}xx").inc()
+        return resp.status_code < 400

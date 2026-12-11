@@ -1,0 +1,115 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: dahiliye
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
+  - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
+  - "EASL 2016 Clinical Practice Guidelines on the management of gallstones"
+  - "EAU 2024 Guidelines on Urological Infections"
+  - "ADA Standards of Care in Diabetes 2025"
+  - "NICE NG12 Suspected cancer: recognition and referral"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: gastroenteritis
+    prior: 0.2
+    aliases: ["gastroenterit", "gastroenteritis", "enfeksiyoz ishal", "infectious diarrhoea"]
+    cues: ["ishal", "kusma", "bulanti"]
+  - id: peptic_dyspepsia
+    prior: 0.2
+    aliases: ["peptik", "peptic", "ulser", "ulcer", "dispepsi", "dyspepsia", "gastrit", "reflu"]
+    cues: ["mide", "yanma", "eksime", "hazimsiz"]
+  - id: hepatobiliary
+    prior: 0.1
+    aliases: ["safra", "biliary", "kolesistit", "cholecystitis", "hepatit", "hepatitis", "karaciger"]
+    cues: ["sag ust", "sarilik", "sararma", "safra"]
+  - id: urinary_renal
+    prior: 0.1
+    aliases: ["idrar yolu", "urinary tract", "piyelonefrit", "pyelonephritis", "bobrek"]
+    cues: ["idrar", "yanarak", "bobrek"]
+  - id: metabolic_endocrine
+    prior: 0.2
+    aliases: ["diyabet", "diabetes", "tiroid", "thyroid", "metabolik", "anemi", "anaemia"]
+    cues: ["seker", "tiroid", "halsiz", "cok su ic", "yorgun"]
+  - id: systemic_infection
+    prior: 0.1
+    aliases: ["sistemik enfeksiyon", "systemic infection", "sepsis", "viral enfeksiyon", "grip", "influenza"]
+    cues: ["ates", "titreme", "usume"]
+  - id: malignancy_constitutional
+    prior: 0.1
+    aliases: ["malignite", "malignancy", "kanser", "cancer", "lenfoma"]
+    cues: ["kilo kayb", "zayifla", "istahsiz", "gece terle"]
+alerts:
+  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran"]
+    items: [blood_vomit_stool]
+  - cues: ["birden karn", "aniden karn", "dayanilmaz karin", "karnim tahta"]
+    items: [abdominal_pain]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  blood_vomit_stool:
+    p_yes: {peptic_dyspepsia: 0.2, gastroenteritis: 0.08, malignancy_constitutional: 0.15, hepatobiliary: 0.05, default: 0.02}
+  fever_present:
+    p_yes: {gastroenteritis: 0.5, systemic_infection: 0.9, urinary_renal: 0.45, hepatobiliary: 0.35, peptic_dyspepsia: 0.05, metabolic_endocrine: 0.05, malignancy_constitutional: 0.25}
+  fever_max:
+    bins: [[below_38, 0, 38], [38_to_39, 38, 39], [39_plus, 39, null]]
+    p:
+      systemic_infection: [0.1, 0.45, 0.45]
+      gastroenteritis: [0.3, 0.5, 0.2]
+      urinary_renal: [0.2, 0.45, 0.35]
+      default: [0.5, 0.35, 0.15]
+  fever_days:
+    bins: [[under_3, 0, 3], [3_to_6, 3, 7], [7_plus, 7, null]]
+    p:
+      systemic_infection: [0.3, 0.35, 0.35]
+      gastroenteritis: [0.6, 0.3, 0.1]
+      malignancy_constitutional: [0.1, 0.2, 0.7]
+      default: [0.5, 0.3, 0.2]
+  abdominal_pain:
+    p_yes: {gastroenteritis: 0.7, peptic_dyspepsia: 0.85, hepatobiliary: 0.85, urinary_renal: 0.45, systemic_infection: 0.2, metabolic_endocrine: 0.1, malignancy_constitutional: 0.45}
+  abd_sudden_severe:
+    p_yes: {hepatobiliary: 0.3, peptic_dyspepsia: 0.1, urinary_renal: 0.2, gastroenteritis: 0.05, default: 0.02}
+  digestive_symptoms:
+    options: [nausea, vomiting, diarrhoea, constipation]
+    p_each:
+      gastroenteritis: [0.7, 0.6, 0.85, 0.05]
+      peptic_dyspepsia: [0.6, 0.3, 0.05, 0.1]
+      hepatobiliary: [0.6, 0.45, 0.1, 0.1]
+      malignancy_constitutional: [0.4, 0.2, 0.15, 0.3]
+      default: [0.2, 0.1, 0.1, 0.1]
+  weight_loss:
+    p_yes: {malignancy_constitutional: 0.75, metabolic_endocrine: 0.4, peptic_dyspepsia: 0.15, default: 0.08}
+  fatigue:
+    p_yes: {metabolic_endocrine: 0.75, malignancy_constitutional: 0.75, systemic_infection: 0.6, default: 0.3}
+  urination_change:
+    p_yes: {urinary_renal: 0.85, metabolic_endocrine: 0.45, default: 0.08}
+  chronic_conditions:
+    options: [diabetes, hypertension, kidney, liver]
+    p_each:
+      metabolic_endocrine: [0.55, 0.4, 0.1, 0.05]
+      urinary_renal: [0.2, 0.3, 0.35, 0.03]
+      hepatobiliary: [0.15, 0.25, 0.05, 0.35]
+      default: [0.12, 0.25, 0.05, 0.05]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      gastroenteritis: [0.3, 0.55, 0.1, 0.05]
+      peptic_dyspepsia: [0.05, 0.15, 0.3, 0.5]
+      hepatobiliary: [0.25, 0.35, 0.2, 0.2]
+      urinary_renal: [0.2, 0.5, 0.2, 0.1]
+      metabolic_endocrine: [0.02, 0.08, 0.2, 0.7]
+      systemic_infection: [0.2, 0.5, 0.2, 0.1]
+      malignancy_constitutional: [0.01, 0.04, 0.25, 0.7]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      malignancy_constitutional: [0.05, 0.4, 0.55]
+      metabolic_endocrine: [0.15, 0.5, 0.35]
+      gastroenteritis: [0.5, 0.35, 0.15]
+      default: [0.3, 0.45, 0.25]

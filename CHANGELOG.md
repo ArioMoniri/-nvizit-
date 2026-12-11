@@ -150,6 +150,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- GPU readiness gate (API, inference). The on-demand GPU (cold start ≈ 8.5 min) is warmed early: in the
+  background when staff create or resume a booth session, and by the new staff `POST /api/v1/booth/warm`
+  (idempotent, throttled by `ONVIZIT_AI_WARM_INTERVAL_S`, no patient data). `SessionState.ai` =
+  `{ "state": "ready|warming|unavailable", "eta_s": int|null }` from inference's GPU status (now with
+  `eta_s` and `cap_reached`; `ONVIZIT_GPU_COLD_START_TYPICAL_S`, default 510), cached
+  `ONVIZIT_AI_STATUS_CACHE_S` seconds. While warming, a session with AI consent waits at the opening
+  narrative (engine events `ai_wait_started`/`ai_wait_ended`): turns are kept and extracted, in order, once
+  the AI is ready (`narrative.queued`); after `ONVIZIT_AI_MAX_WAIT_S` (default 900) or when unavailable the
+  deterministic fallback runs. Staff override `POST /api/v1/sessions/{id}/ai-wait/skip` (audited
+  `session.ai_wait_skipped`). A red-flag mention during the wait ends it and the narrative at once
+  (`closed_reason: "red_flag"`). Wait time never counts against the narrative or session time budgets.
+  Metrics `onvizit_api_ai_wait_total{outcome}` and `onvizit_api_ai_wait_seconds`.
+- Decision model (`onvizit_protocols.decision_model`, `ONVIZIT_DECISION_MODEL=on|off`, default off; on in
+  compose and tests; `ONVIZIT_DECISION_DIR`): a deterministic Bayesian expected-information-gain question
+  selector over per-department tables in `content/decision/<dept>.yaml` (26 departments; **draft — pending
+  clinical review**, sources listed per table). Precedence: red flags/urgent mentions, then the decision
+  model (rank-planner hypotheses boost matching priors), then the rank planner/ranker, then static order.
+  `question_presented` carries `chosen_by: "decision_model"` and `decision_trace`; settled optional T2
+  questions end with `finish_early_requested { reason: "decision_model" }` (not counted as patient
+  fatigue). Metric `onvizit_api_decision_model_total{outcome}`. The onset said in the story ("iki gündür",
+  "dün akşam") is filled as a pending fact (`onset`, and `onset_unit`/`onset_amount` for a whole-number
+  duration) and not asked again.
+- Decision eval (`evals/decision`, `evals/tests/test_decision.py`): 16 next-question cases (top-3 accuracy
+  0.875) and 12 scripted patients through the real engine, mean questions to the stop 22.25 → 20.25 with
+  the same triage; results in `evals/results/2026-12-11-decision.json`.
 - Wording proposal for speech (proposal only, not signed; no pack or phrase changed):
   `docs/review/wording-proposal-2026-12.md` and its machine-readable `.yaml` rewrite the Turkish pack texts
   and booth phrases for natural spoken Turkish (TTS prosody, numbers as words, no noun chains), with a

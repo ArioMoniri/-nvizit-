@@ -157,7 +157,25 @@ class InferenceDouble:
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
+    # GET /internal/gpu/status and POST /internal/gpu/warm (the on-demand GPU controller).
+    gpu_state: str = "ready"
+    gpu_enabled: bool = True
+    gpu_eta_s: int | None = None
+    gpu_cap_reached: bool = False
+    gpu_last_error: str | None = None
+    gpu_status_reachable: bool = True
+    gpu_status_calls: int = 0
+    gpu_warms: int = 0
     pending_medlog: list[dict[str, Any]] = field(default_factory=list)
+
+    def gpu_status(self) -> dict[str, Any]:
+        return {
+            "state": self.gpu_state,
+            "enabled": self.gpu_enabled,
+            "eta_s": self.gpu_eta_s if self.gpu_state in ("launching", "loading") else None,
+            "cap_reached": self.gpu_cap_reached,
+            "last_error": self.gpu_last_error,
+        }
 
     def _record(self, lane: str, body: dict[str, Any], outcome: str, out: Any) -> str:
         run_id = str(uuid.uuid4())
@@ -206,6 +224,20 @@ class InferenceDouble:
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))
             return httpx.Response(200, json={"ok": True})
+        if path == "/internal/gpu/status":
+            self.gpu_status_calls += 1
+            if not self.gpu_status_reachable:
+                return httpx.Response(503, json={"error": {"code": "unavailable"}})
+            return httpx.Response(200, json=self.gpu_status())
+        if path == "/internal/gpu/warm":
+            self.gpu_warms += 1
+            if not self.gpu_enabled:
+                return httpx.Response(409, json={"error": {"code": "gpu_controller_disabled"}})
+            if self.gpu_cap_reached:
+                return httpx.Response(409, json={"error": {"code": "daily_runtime_cap_reached"}})
+            if self.gpu_state == "cold":
+                self.gpu_state = "launching"
+            return httpx.Response(202, json=self.gpu_status())
         self.calls.append((path, body))
         self.headers.append(dict(request.headers))
         if path == "/internal/rank":

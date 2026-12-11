@@ -173,6 +173,21 @@ class SessionClosed(_Base):
     type: Literal["session_closed"]
 
 
+class AiWaitStarted(_Base):
+    """The booth started waiting for the AI (GPU cold start) at the opening narrative. The engine
+    pauses the signed narrative time cap and the pack's time budget until :class:`AiWaitEnded`."""
+
+    type: Literal["ai_wait_started"]
+    reason: StrictStr | None = None
+
+
+class AiWaitEnded(_Base):
+    """The wait ended: AI ready, maximum wait, AI unavailable, staff override or a red-flag mention."""
+
+    type: Literal["ai_wait_ended"]
+    reason: StrictStr | None = None
+
+
 Event = Annotated[
     SessionStarted
     | ConsentGiven
@@ -191,7 +206,9 @@ Event = Annotated[
     | ReadbackRecorded
     | Signed
     | ResearchConsented
-    | SessionClosed,
+    | SessionClosed
+    | AiWaitStarted
+    | AiWaitEnded,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

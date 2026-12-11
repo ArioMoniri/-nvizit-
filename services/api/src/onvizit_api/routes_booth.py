@@ -52,6 +52,7 @@ from onvizit_api.schemas import (
     StaffCallBody,
     StartSession,
     SummaryEditBody,
+    WarmResult,
     WithdrawBody,
 )
 
@@ -98,6 +99,25 @@ async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, 
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).acknowledge_red(db, session_id, staff.sub)
+
+
+@router.post("/booth/warm", status_code=status.HTTP_202_ACCEPTED, response_model=WarmResult)
+async def warm_ai(request: Request) -> dict[str, Any]:
+    """Staff action (booth app load / identity screen): warm the on-demand GPU early. Idempotent,
+    carries no patient data; at most one warm request per ONVIZIT_AI_WARM_INTERVAL_S reaches inference."""
+    await staff_principal(request, *STAFF_ROLES)
+    ai = services(request).ai
+    await ai.warm()
+    return {"ai": (await ai.current()).as_dict()}
+
+
+@router.post("/sessions/{session_id}/ai-wait/skip", response_model=SessionState)
+async def skip_ai_wait(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """Staff override: stop waiting for the AI; the interview goes on with the deterministic fallback.
+    The staff JWT is the credential (audited as ``session.ai_wait_skipped``)."""
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        return await booth(request).skip_ai_wait(db, session_id, staff.sub)
 
 
 @router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionCreated)

@@ -1,0 +1,91 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: dermatoloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "AAD 2023 Guidelines of care for the management of atopic dermatitis in adults"
+  - "AAD-NPF 2019 Joint guidelines of care for the management of psoriasis"
+  - "AAD 2024 Guidelines of care for the management of acne vulgaris"
+  - "EAACI/GA2LEN/EuroGuiDerm/APAAACI 2022 guideline for urticaria"
+  - "BAD 2016 UK guidelines for the management of Stevens-Johnson syndrome/toxic epidermal necrolysis"
+  - "NICE NG12 Suspected cancer: recognition and referral (skin)"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: eczema_dermatitis
+    prior: 0.25
+    aliases: ["egzama", "eczema", "dermatit", "dermatitis"]
+    cues: ["egzama", "kasinti", "kuru"]
+  - id: psoriasis
+    prior: 0.1
+    aliases: ["sedef", "psoriasis", "psoriazis"]
+    cues: ["sedef", "pul pul"]
+  - id: acne_rosacea
+    prior: 0.15
+    aliases: ["akne", "acne", "rozase", "rosacea"]
+    cues: ["sivilce", "akne"]
+  - id: urticaria_allergy
+    prior: 0.15
+    aliases: ["urtiker", "urticaria", "kurdesen", "anjiyoodem", "angioedema"]
+    cues: ["kurdesen", "kabarti", "alerji"]
+  - id: skin_infection
+    prior: 0.15
+    aliases: ["selulit", "cellulitis", "deri enfeksiyonu", "skin infection", "mantar", "fungal"]
+    cues: ["iltihap", "apse", "mantar", "sicak"]
+  - id: pigmented_lesion
+    prior: 0.15
+    aliases: ["ben", "nevus", "melanom", "melanoma", "pigmente lezyon"]
+    cues: ["ben", "leke", "buyudu", "renk degis"]
+  - id: severe_drug_reaction
+    prior: 0.05
+    aliases: ["ilac reaksiyonu", "drug reaction", "sjs", "ten", "stevens johnson"]
+    cues: ["ilac", "su toplay", "soyul"]
+alerts:
+  - cues: ["agzimda yara", "dudaklarim soy", "derim soy", "su toplay"]
+    items: [rash_with_mouth_eye_sores]
+  - cues: ["yuzum sis", "dudagim sis", "dilim sis", "gozlerim sis"]
+    items: [sudden_face_swelling]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  rash_with_mouth_eye_sores:
+    p_yes: {severe_drug_reaction: 0.7, default: 0.02}
+  sudden_face_swelling:
+    p_yes: {urticaria_allergy: 0.35, severe_drug_reaction: 0.3, default: 0.02}
+  pain_present:
+    p_yes: {skin_infection: 0.7, severe_drug_reaction: 0.6, eczema_dermatitis: 0.2, default: 0.15}
+  pain_qualities:
+    options: [yanici, batici, zonklayici, hassasiyet]
+    p_each:
+      skin_infection: [0.3, 0.2, 0.5, 0.7]
+      severe_drug_reaction: [0.7, 0.3, 0.1, 0.5]
+      default: [0.3, 0.2, 0.1, 0.2]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      urticaria_allergy: [0.4, 0.4, 0.1, 0.1]
+      severe_drug_reaction: [0.3, 0.5, 0.15, 0.05]
+      skin_infection: [0.2, 0.5, 0.2, 0.1]
+      eczema_dermatitis: [0.05, 0.15, 0.3, 0.5]
+      psoriasis: [0.02, 0.08, 0.2, 0.7]
+      acne_rosacea: [0.02, 0.08, 0.2, 0.7]
+      pigmented_lesion: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      acne_rosacea: [0.85, 0.13, 0.02]
+      pigmented_lesion: [0.2, 0.45, 0.35]
+      psoriasis: [0.35, 0.45, 0.2]
+      eczema_dermatitis: [0.5, 0.3, 0.2]
+      default: [0.4, 0.4, 0.2]
+  current_medicines:
+    p_yes: {severe_drug_reaction: 0.85, urticaria_allergy: 0.4, default: 0.35}
+  allergies:
+    p_yes: {urticaria_allergy: 0.55, eczema_dermatitis: 0.4, severe_drug_reaction: 0.4, default: 0.2}
+  diabetes:
+    p_yes: {skin_infection: 0.25, default: 0.1}

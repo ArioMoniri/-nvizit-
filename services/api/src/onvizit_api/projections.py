@@ -14,6 +14,9 @@ from onvizit_api.engine_adapter import EngineFacade, department_code, get, to_pl
 from onvizit_api.eventstore import StoredEvent, load
 from onvizit_api.models import Event, SessionProjection
 
+#: ``finish_early_requested`` reason when the decision model settled the optional questions.
+DECISION_STOP = "decision_model"
+
 SCREEN_ORDER = (
     "consent",
     "department",
@@ -72,7 +75,10 @@ def build_row(
         "answered": answered,
         "estimated_total": total,
         "progress_fraction": max(fraction, previous.progress_fraction if previous else 0.0),
-        "finish_early": any(e.type == "finish_early_requested" for e in events),
+        # The patient's own early stop; the decision model settling the optional questions is not one.
+        "finish_early": any(
+            e.type == "finish_early_requested" and e.payload.get("reason") != DECISION_STOP for e in events
+        ),
         "furthest_screen": furthest,
         "identity_ref": uuid.UUID(first.payload["identity_ref"])
         if first.payload.get("identity_ref")

@@ -1,0 +1,106 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: ortopedi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE NG59 Low back pain and sciatica in over 16s"
+  - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
+  - "ACR/EULAR 2010 Rheumatoid arthritis classification criteria"
+  - "GIRFT 2023 National Suspected Cauda Equina Syndrome Pathway"
+  - "Ottawa ankle and knee rules"
+  - "BSR/BOA 2006 Guidelines for management of the hot swollen joint in adults"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: mechanical_back
+    prior: 0.2
+    aliases: ["mekanik bel agrisi", "mechanical back pain", "lumbago"]
+    cues: ["kaldirinca", "tutulma", "egilince"]
+  - id: radiculopathy
+    prior: 0.12
+    aliases: ["radikulopati", "radiculopathy", "siyatik", "sciatica", "disk hernisi", "disc herniation"]
+    cues: ["bacagima vur", "siyatik", "fitik"]
+  - id: osteoarthritis
+    prior: 0.2
+    aliases: ["osteoartrit", "osteoarthritis", "kireclenme", "gonartroz"]
+    cues: ["kireclen", "merdiven inerken", "gicirda"]
+  - id: soft_tissue_tendon
+    prior: 0.2
+    aliases: ["tendinit", "tendinopathy", "bursit", "bursitis", "rotator manset", "rotator cuff", "burkulma", "sprain"]
+    cues: ["omuz", "kol kaldiram", "tendon", "burkul"]
+  - id: fracture_injury
+    prior: 0.12
+    aliases: ["kirik", "fracture", "travma", "trauma", "yaralanma", "injury"]
+    cues: ["dustum", "carpti", "kirik", "kaza"]
+  - id: inflammatory_arthritis
+    prior: 0.08
+    aliases: ["inflamatuvar artrit", "inflammatory arthritis", "romatoid", "rheumatoid", "spondiloartrit"]
+    cues: ["sabah tutuk", "eklemler sis", "romatizma"]
+  - id: cauda_equina
+    prior: 0.03
+    aliases: ["kauda ekina", "cauda equina"]
+    cues: ["idrar", "eyer", "iki bacag"]
+  - id: septic_joint
+    prior: 0.05
+    aliases: ["septik artrit", "septic arthritis", "eklem enfeksiyonu"]
+    cues: ["sicak sis", "kizarik eklem", "ates"]
+alerts:
+  - cues: ["idrar kacir", "idrarimi tutam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
+    items: [bladder_bowel_change]
+  - cues: ["bacagim buz", "ayagim buz", "ayagim morardi", "elim morardi", "hissetmiyorum"]
+    items: [limb_cold_numb]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  pain_location:
+    outcomes: [back, neck, shoulder, knee, hip, hand_wrist, foot_ankle, other]
+    p:
+      mechanical_back: [0.8, 0.12, 0.02, 0.01, 0.02, 0.01, 0.01, 0.01]
+      radiculopathy: [0.7, 0.25, 0.01, 0.01, 0.01, 0.01, 0.005, 0.005]
+      osteoarthritis: [0.1, 0.05, 0.05, 0.4, 0.25, 0.1, 0.03, 0.02]
+      soft_tissue_tendon: [0.05, 0.05, 0.3, 0.15, 0.05, 0.2, 0.15, 0.05]
+      fracture_injury: [0.1, 0.05, 0.1, 0.1, 0.1, 0.25, 0.25, 0.05]
+      inflammatory_arthritis: [0.1, 0.05, 0.05, 0.2, 0.05, 0.4, 0.1, 0.05]
+      cauda_equina: [0.93, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
+      septic_joint: [0.05, 0.01, 0.1, 0.5, 0.15, 0.1, 0.07, 0.02]
+  recent_injury:
+    p_yes: {fracture_injury: 0.9, soft_tissue_tendon: 0.35, mechanical_back: 0.15, default: 0.05}
+  limb_cold_numb:
+    p_yes: {fracture_injury: 0.1, default: 0.01}
+  cannot_bear_weight:
+    p_yes: {fracture_injury: 0.7, septic_joint: 0.5, osteoarthritis: 0.15, default: 0.1}
+  bladder_bowel_change:
+    p_yes: {cauda_equina: 0.85, radiculopathy: 0.05, default: 0.02}
+  leg_weakness:
+    p_yes: {radiculopathy: 0.45, cauda_equina: 0.8, default: 0.05}
+  hot_swollen_joint:
+    p_yes: {septic_joint: 0.9, inflammatory_arthritis: 0.65, osteoarthritis: 0.15, fracture_injury: 0.3, default: 0.05}
+  night_pain:
+    p_yes: {inflammatory_arthritis: 0.55, septic_joint: 0.7, radiculopathy: 0.4, default: 0.2}
+  morning_stiffness:
+    p_yes: {inflammatory_arthritis: 0.85, osteoarthritis: 0.4, default: 0.15}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      mechanical_back: [0.15, 0.35, 0.3, 0.2]
+      radiculopathy: [0.1, 0.3, 0.35, 0.25]
+      osteoarthritis: [0.01, 0.04, 0.15, 0.8]
+      soft_tissue_tendon: [0.1, 0.3, 0.35, 0.25]
+      fracture_injury: [0.55, 0.35, 0.08, 0.02]
+      inflammatory_arthritis: [0.03, 0.12, 0.35, 0.5]
+      cauda_equina: [0.35, 0.45, 0.15, 0.05]
+      septic_joint: [0.4, 0.5, 0.08, 0.02]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      osteoarthritis: [0.03, 0.37, 0.6]
+      mechanical_back: [0.4, 0.45, 0.15]
+      soft_tissue_tendon: [0.4, 0.45, 0.15]
+      fracture_injury: [0.4, 0.3, 0.3]
+      inflammatory_arthritis: [0.4, 0.45, 0.15]
+      default: [0.3, 0.45, 0.25]

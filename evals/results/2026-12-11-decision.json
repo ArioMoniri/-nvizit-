@@ -1,0 +1,526 @@
+{
+  "top3_accuracy": 0.875,
+  "cases": [
+    {
+      "id": "kardiyo_owner_after_chest_pain",
+      "pick": "cp_rest_20min",
+      "top3": [
+        "cp_rest_20min",
+        "cp_sweat_breath",
+        "syncope"
+      ],
+      "hit": true
+    },
+    {
+      "id": "kardiyo_owner_follow_ups",
+      "pick": "cp_character",
+      "top3": [
+        "cp_character",
+        "leg_swelling",
+        "cp_radiation"
+      ],
+      "hit": true
+    },
+    {
+      "id": "kardiyo_palpitations",
+      "pick": "exertional_dyspnea",
+      "top3": [
+        "exertional_dyspnea",
+        "onset_unit"
+      ],
+      "hit": true
+    },
+    {
+      "id": "kardiyo_swelling_breathless",
+      "pick": "exertional_dyspnea",
+      "top3": [
+        "exertional_dyspnea",
+        "palpitations",
+        "onset_unit"
+      ],
+      "hit": true
+    },
+    {
+      "id": "noro_stroke_mention",
+      "pick": "sudden_one_side_weakness",
+      "top3": [
+        "sudden_one_side_weakness",
+        "sudden_speech_difficulty",
+        "severe_bleeding"
+      ],
+      "hit": true
+    },
+    {
+      "id": "noro_migraine",
+      "pick": "seizure",
+      "top3": [
+        "seizure",
+        "dizziness",
+        "vision_change"
+      ],
+      "hit": false
+    },
+    {
+      "id": "noro_dizziness",
+      "pick": "seizure",
+      "top3": [
+        "seizure",
+        "vision_change",
+        "onset_unit"
+      ],
+      "hit": false
+    },
+    {
+      "id": "dahiliye_dyspepsia",
+      "pick": "abdominal_pain",
+      "top3": [
+        "abdominal_pain"
+      ],
+      "hit": true
+    },
+    {
+      "id": "dahiliye_fever",
+      "pick": "fever_max",
+      "top3": [
+        "fever_max"
+      ],
+      "hit": true
+    },
+    {
+      "id": "gogus_cough",
+      "pick": "cough_weeks",
+      "top3": [
+        "cough_weeks",
+        "fever",
+        "exertional_dyspnea"
+      ],
+      "hit": true
+    },
+    {
+      "id": "gogus_exertional_dyspnea",
+      "pick": "exertional_dyspnea",
+      "top3": [
+        "exertional_dyspnea",
+        "fever"
+      ],
+      "hit": true
+    },
+    {
+      "id": "orto_back_pain",
+      "pick": "bladder_bowel_change",
+      "top3": [
+        "bladder_bowel_change",
+        "age_years",
+        "severity"
+      ],
+      "hit": true
+    },
+    {
+      "id": "orto_knee_injury",
+      "pick": "limb_cold_numb",
+      "top3": [
+        "limb_cold_numb",
+        "age_years",
+        "severity"
+      ],
+      "hit": true
+    },
+    {
+      "id": "kbb_cannot_swallow",
+      "pick": "cannot_swallow_saliva",
+      "top3": [
+        "cannot_swallow_saliva",
+        "age_years",
+        "breathing_difficulty_noisy"
+      ],
+      "hit": true
+    },
+    {
+      "id": "uroloji_nocturia",
+      "pick": "urinary_retention",
+      "top3": [
+        "urinary_retention",
+        "severe_bleeding",
+        "age_years"
+      ],
+      "hit": true
+    },
+    {
+      "id": "genel_cerrahi_hernia",
+      "pick": "sex",
+      "top3": [
+        "sex",
+        "severity",
+        "age_years"
+      ],
+      "hit": true
+    }
+  ],
+  "mean_questions_before": 22.25,
+  "mean_questions_after": 20.25,
+  "scripts": [
+    {
+      "id": "kardiyo_owner_story",
+      "before": 26,
+      "after": 22,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "chest_pain_present",
+        "cp_rest_20min",
+        "cp_sweat_breath",
+        "syncope",
+        "severe_bleeding",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "cp_character",
+        "palpitations",
+        "exertional_dyspnea",
+        "cp_radiation",
+        "leg_swelling",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "kardiyo_palpitations",
+      "before": 22,
+      "after": 18,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "syncope",
+        "severe_bleeding",
+        "chest_pain_present",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "exertional_dyspnea",
+        "heart_history",
+        "leg_swelling",
+        "hypertension",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "noro_migraine",
+      "before": 25,
+      "after": 22,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "headache_present",
+        "worst_headache",
+        "sudden_speech_difficulty",
+        "sudden_one_side_weakness",
+        "severe_bleeding",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "seizure",
+        "headache_frequency",
+        "headache_features",
+        "vision_change",
+        "dizziness",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "noro_dizziness",
+      "before": 21,
+      "after": 20,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "sudden_one_side_weakness",
+        "sudden_speech_difficulty",
+        "severe_bleeding",
+        "headache_present",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "seizure",
+        "vision_change",
+        "numbness_tingling",
+        "memory_change",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "dahiliye_dyspepsia",
+      "before": 22,
+      "after": 22,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "abdominal_pain",
+        "abd_sudden_severe",
+        "blood_vomit_stool",
+        "severe_bleeding",
+        "fever_present",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "digestive_symptoms",
+        "weight_loss",
+        "chronic_conditions",
+        "fatigue",
+        "urination_change",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "dahiliye_fever",
+      "before": 22,
+      "after": 21,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "blood_vomit_stool",
+        "severe_bleeding",
+        "abdominal_pain",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "digestive_symptoms",
+        "urination_change",
+        "chronic_conditions",
+        "fatigue",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "fever_max",
+        "fever_days",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "gogus_cough",
+      "before": 23,
+      "after": 22,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "coughing_blood",
+        "breathless_at_rest",
+        "severe_bleeding",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "fever",
+        "exertional_dyspnea",
+        "night_sweats",
+        "weight_loss",
+        "exposure",
+        "smoking",
+        "pain_present",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "cough_weeks",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "orto_knee",
+      "before": 26,
+      "after": 24,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "severe_bleeding",
+        "pain_location",
+        "recent_injury",
+        "limb_cold_numb",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "hot_swollen_joint",
+        "cannot_bear_weight",
+        "morning_stiffness",
+        "night_pain",
+        "pain_present",
+        "pain_score",
+        "pain_frequency",
+        "pain_sites",
+        "pain_qualities",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "kbb_sore_throat",
+      "before": 21,
+      "after": 19,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "cannot_swallow_saliva",
+        "breathing_difficulty_noisy",
+        "severe_bleeding",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "pain_present",
+        "pain_score",
+        "pain_frequency",
+        "pain_sites",
+        "pain_qualities",
+        "chronic_illness",
+        "diabetes",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "uroloji_nocturia",
+      "before": 17,
+      "after": 15,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "urinary_retention",
+        "severe_bleeding",
+        "age_years",
+        "sex",
+        "sudden_testicular_pain",
+        "severity",
+        "allergies",
+        "current_medicines",
+        "diabetes",
+        "pain_present",
+        "chronic_illness",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "genel_cerrahi_hernia",
+      "before": 21,
+      "after": 19,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "severe_pain_rigid_abdomen",
+        "severe_bleeding",
+        "vomiting_blood",
+        "sex",
+        "severity",
+        "age_years",
+        "allergies",
+        "current_medicines",
+        "pain_present",
+        "previous_surgery",
+        "diabetes",
+        "pain_score",
+        "pain_frequency",
+        "pain_sites",
+        "pain_qualities",
+        "chronic_illness",
+        "hypertension",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    },
+    {
+      "id": "gastro_reflux",
+      "before": 21,
+      "after": 19,
+      "before_stop": "summary",
+      "after_stop": "summary",
+      "after_asked": [
+        "blood_vomit_stool",
+        "abd_sudden_severe",
+        "severe_bleeding",
+        "age_years",
+        "severity",
+        "sex",
+        "allergies",
+        "current_medicines",
+        "pain_present",
+        "diabetes",
+        "pain_score",
+        "pain_frequency",
+        "pain_sites",
+        "pain_qualities",
+        "chronic_illness",
+        "hypertension",
+        "previous_surgery",
+        "onset_unit",
+        "onset_amount"
+      ],
+      "same_triage": true
+    }
+  ]
+}

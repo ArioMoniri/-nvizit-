@@ -1,0 +1,86 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: enfeksiyon_hastaliklari
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE NG240 Meningitis (bacterial) and meningococcal disease (2024)"
+  - "IDSA 2004 Practice Guidelines for the Management of Bacterial Meningitis"
+  - "Surviving Sepsis Campaign 2021 International Guidelines"
+  - "WHO 2022 Consolidated guidelines on tuberculosis"
+  - "T.C. Saglik Bakanligi Bruselloz Tani ve Tedavi Rehberi"
+  - "EAU 2024 Guidelines on Urological Infections"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: viral_systemic
+    prior: 0.3
+    aliases: ["viral enfeksiyon", "viral infection", "grip", "influenza", "covid"]
+    cues: ["grip", "nezle", "kas agri", "bogaz"]
+  - id: bacterial_focal
+    prior: 0.2
+    aliases: ["bakteriyel enfeksiyon", "bacterial infection", "selulit", "pnomoni", "pneumonia"]
+    cues: ["iltihap", "apse", "yara", "balgam"]
+  - id: uti_pyelonephritis
+    prior: 0.1
+    aliases: ["idrar yolu", "urinary tract", "piyelonefrit", "pyelonephritis"]
+    cues: ["idrar", "yanarak", "bobrek"]
+  - id: cns_infection
+    prior: 0.05
+    aliases: ["menenjit", "meningitis", "ensefalit", "encephalitis", "meningokok"]
+    cues: ["ense", "bilinc", "kafa karis"]
+  - id: chronic_infection
+    prior: 0.2
+    aliases: ["tuberkuloz", "tuberculosis", "bruselloz", "brucellosis", "hiv", "hepatit", "hepatitis"]
+    cues: ["gece terle", "kilo kayb", "uzun suredir ates", "peynir"]
+  - id: travel_zoonosis
+    prior: 0.15
+    aliases: ["seyahat", "travel", "zoonoz", "zoonosis", "kkka", "cchf", "sitma", "malaria"]
+    cues: ["seyahat", "yurt disi", "kene", "sivrisinek", "hayvan"]
+alerts:
+  - cues: ["ensem tutul", "boynum tutul", "boynumu egem", "ense sert", "boyun sert"]
+    items: [fever_present]
+  - cues: ["mor lek", "morluk", "dokuntu gecmiyor", "kanama lek"]
+    items: [fever_present]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  fever_present:
+    p_yes: {viral_systemic: 0.85, bacterial_focal: 0.8, uti_pyelonephritis: 0.7, cns_infection: 0.95, chronic_infection: 0.6, travel_zoonosis: 0.8}
+  fever_stiff_neck:
+    p_yes: {cns_infection: 0.8, default: 0.03}
+  fever_non_fading_rash:
+    p_yes: {cns_infection: 0.35, viral_systemic: 0.05, travel_zoonosis: 0.1, default: 0.02}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      viral_systemic: [0.3, 0.55, 0.1, 0.05]
+      bacterial_focal: [0.2, 0.5, 0.2, 0.1]
+      uti_pyelonephritis: [0.3, 0.5, 0.15, 0.05]
+      cns_infection: [0.55, 0.4, 0.04, 0.01]
+      chronic_infection: [0.02, 0.08, 0.3, 0.6]
+      travel_zoonosis: [0.15, 0.45, 0.3, 0.1]
+  pain_present:
+    p_yes: {bacterial_focal: 0.7, uti_pyelonephritis: 0.6, cns_infection: 0.8, default: 0.4}
+  pain_sites:
+    options: [bas, karin, bel, boyun, tum_vucut]
+    p_each:
+      cns_infection: [0.9, 0.05, 0.05, 0.6, 0.3]
+      uti_pyelonephritis: [0.1, 0.4, 0.6, 0.02, 0.1]
+      viral_systemic: [0.5, 0.1, 0.15, 0.1, 0.6]
+      bacterial_focal: [0.2, 0.3, 0.15, 0.1, 0.2]
+      chronic_infection: [0.2, 0.2, 0.3, 0.05, 0.3]
+      travel_zoonosis: [0.4, 0.3, 0.15, 0.05, 0.4]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      cns_infection: [0.05, 0.25, 0.7]
+      default: [0.3, 0.45, 0.25]
+  chronic_illness:
+    p_yes: {chronic_infection: 0.5, default: 0.25}
+  diabetes:
+    p_yes: {uti_pyelonephritis: 0.25, bacterial_focal: 0.25, default: 0.12}

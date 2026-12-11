@@ -37,6 +37,15 @@ INFERENCE_LATENCY = Histogram(
 RANKER_FALLBACK = Counter("onvizit_api_ranker_fallback", "Static-order fallbacks", ["reason"])
 # Background rank plans (ONVIZIT_RANK_PLANNER): outcomes only, never plan content.
 RANK_PLAN = Counter("onvizit_api_rank_plan", "Background rank plan runs and their use", ["outcome"])
+AI_WAIT = Counter(
+    "onvizit_api_ai_wait", "Booth waits for the AI at the opening narrative, by how they ended", ["outcome"]
+)
+AI_WAIT_SECONDS = Histogram(
+    "onvizit_api_ai_wait_seconds",
+    "Seconds a booth waited for the AI at the opening narrative",
+    buckets=SESSION_BUCKETS,
+)
+DECISION_MODEL = Counter("onvizit_api_decision_model", "Decision-model question picks and stops", ["outcome"])
 AI_LANES_SKIPPED = Counter(
     "onvizit_api_ai_lanes_skipped", "AI lane calls skipped for missing consent", ["lane"]
 )

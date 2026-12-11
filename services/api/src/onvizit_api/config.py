@@ -54,6 +54,20 @@ class Settings(BaseSettings):
     # after each step with its own deadline; question time then picks from it without a model call.
     rank_planner: bool = False
     rank_plan_deadline_ms: int = Field(default=15000, ge=1000, le=30000)
+    # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
+    # deterministic Bayesian question selector over the draft tables of content/decision (empty
+    # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red
+    # flags and urgent mentions and before the rank planner, the live ranker and static order.
+    decision_model: bool = False
+    decision_dir: str = ""
+    # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
+    # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then runs the deterministic fallback.
+    ai_max_wait_s: int = Field(default=900, ge=0, le=3600)
+    # Seconds a GPU status is reused (polling booths do not hammer inference) and between two warm
+    # requests from this process; the ETA shown before the controller reports one.
+    ai_status_cache_s: float = Field(default=5.0, ge=0.0, le=60.0)
+    ai_warm_interval_s: float = Field(default=30.0, ge=0.0, le=600.0)
+    ai_typical_eta_s: int = Field(default=510, ge=0, le=3600)
     lane_timeout_ms: int = 8000
 
     vault_backend: Literal["openbao", "local"] = "openbao"

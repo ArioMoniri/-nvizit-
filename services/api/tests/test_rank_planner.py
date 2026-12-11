@@ -32,7 +32,7 @@ async def make_real_app(db_url, tmp_path, issuer, inference):
         registry = protocols.PackRegistry.load(PACKS)
         net = network(issuer, inference)
         app = create_app(
-            make_settings(db_url, tmp_path, packs_dir=str(PACKS), **overrides),
+            make_settings(db_url, tmp_path, packs_dir=str(PACKS), **{"decision_model": False, **overrides}),
             engine=protocols.SessionEngine(registry),
             registry=registry,
             http_client=net,

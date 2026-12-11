@@ -1,0 +1,90 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: endokrinoloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ADA Standards of Care in Diabetes 2025"
+  - "ATA 2014 Guidelines for the Treatment of Hypothyroidism"
+  - "ATA 2016 Guidelines for Diagnosis and Management of Hyperthyroidism and Other Causes of Thyrotoxicosis"
+  - "Endocrine Society 2015 Pharmacological Management of Obesity"
+  - "Endocrine Society 2019 Pharmacological Management of Osteoporosis in Postmenopausal Women"
+  - "Endocrine Society 2016 Diagnosis and Treatment of Primary Adrenal Insufficiency"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: diabetes_dysglycaemia
+    prior: 0.35
+    aliases: ["diyabet", "diabetes", "prediyabet", "prediabetes", "insulin direnci"]
+    cues: ["seker", "insulin", "cok su ic", "sik idrar"]
+  - id: hypothyroidism
+    prior: 0.15
+    aliases: ["hipotiroidi", "hypothyroidism", "hashimoto"]
+    cues: ["usume", "kabizlik", "sac dokul", "kilo aldim"]
+  - id: hyperthyroidism
+    prior: 0.1
+    aliases: ["hipertiroidi", "hyperthyroidism", "graves", "tirotoksikoz", "thyrotoxicosis", "nodul"]
+    cues: ["carpinti", "terleme", "titreme", "kilo verdim", "guatr"]
+  - id: obesity_metabolic
+    prior: 0.15
+    aliases: ["obezite", "obesity", "metabolik sendrom", "metabolic syndrome"]
+    cues: ["obez", "zayiflamak"]
+  - id: adrenal_pituitary
+    prior: 0.05
+    aliases: ["adrenal", "hipofiz", "pituitary", "cushing", "addison"]
+    cues: ["kortizon", "hipofiz"]
+  - id: bone_calcium
+    prior: 0.1
+    aliases: ["osteoporoz", "osteoporosis", "kalsiyum", "calcium", "paratiroid", "parathyroid"]
+    cues: ["kemik erimesi", "osteoporoz", "kalsiyum"]
+  - id: non_endocrine
+    prior: 0.1
+    aliases: ["endokrin disi", "non endocrine", "stres", "uyku bozuklugu"]
+    cues: ["stres", "uykusuz", "mutsuz"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  diabetes:
+    p_yes: {diabetes_dysglycaemia: 0.95, obesity_metabolic: 0.35, default: 0.1}
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      diabetes_dysglycaemia: [0.6, 0.5, 0.2, 0.5]
+      hypothyroidism: [0.85, 0.6, 0.4, 0.3]
+      hyperthyroidism: [0.6, 0.75, 0.6, 0.6]
+      obesity_metabolic: [0.4, 0.8, 0.4, 0.4]
+      adrenal_pituitary: [0.85, 0.5, 0.2, 0.5]
+      bone_calcium: [0.3, 0.1, 0.1, 0.1]
+      non_endocrine: [0.7, 0.4, 0.7, 0.5]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      bone_calcium: [0.03, 0.37, 0.6]
+      hyperthyroidism: [0.5, 0.4, 0.1]
+      default: [0.3, 0.45, 0.25]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      hypothyroidism: [0.8, 0.2]
+      hyperthyroidism: [0.75, 0.25]
+      bone_calcium: [0.8, 0.2]
+      default: [0.5, 0.5]
+  hypertension:
+    p_yes: {obesity_metabolic: 0.55, adrenal_pituitary: 0.4, diabetes_dysglycaemia: 0.5, default: 0.25}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      hyperthyroidism: [0.05, 0.15, 0.4, 0.4]
+      adrenal_pituitary: [0.05, 0.15, 0.3, 0.5]
+      default: [0.02, 0.05, 0.18, 0.75]
+  pain_present:
+    p_yes: {bone_calcium: 0.6, default: 0.2}
+  self_harm_thoughts:
+    p_yes: {non_endocrine: 0.15, default: 0.02}

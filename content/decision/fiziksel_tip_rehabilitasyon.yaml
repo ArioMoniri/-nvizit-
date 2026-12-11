@@ -1,0 +1,94 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: fiziksel_tip_rehabilitasyon
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE NG59 Low back pain and sciatica in over 16s"
+  - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
+  - "EULAR 2016 revised recommendations for the management of fibromyalgia"
+  - "AHA/ASA 2016 Guidelines for Adult Stroke Rehabilitation and Recovery"
+  - "ASAS-EULAR 2022 recommendations for axial spondyloarthritis"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: mechanical_spine
+    prior: 0.3
+    aliases: ["mekanik bel", "mechanical spine", "bel agrisi", "boyun agrisi", "neck pain"]
+    cues: ["bel", "boyun", "tutulma", "fitik"]
+  - id: osteoarthritis
+    prior: 0.2
+    aliases: ["osteoartrit", "osteoarthritis", "kireclenme"]
+    cues: ["kireclen", "diz", "kalca"]
+  - id: soft_tissue_myofascial
+    prior: 0.2
+    aliases: ["miyofasiyal", "myofascial", "tendinit", "tendinopathy", "yumusak doku"]
+    cues: ["omuz", "kas agri", "tendon", "zorlan"]
+  - id: neuro_rehabilitation
+    prior: 0.1
+    aliases: ["norolojik rehabilitasyon", "neurological rehabilitation", "inme sonrasi", "post stroke"]
+    cues: ["felc", "inme", "yurume", "fizik tedavi"]
+  - id: inflammatory_arthritis
+    prior: 0.1
+    aliases: ["inflamatuvar", "inflammatory arthritis", "spondiloartrit", "spondyloarthritis"]
+    cues: ["sabah tutuk", "romatizma", "eklem sis"]
+  - id: fibromyalgia
+    prior: 0.1
+    aliases: ["fibromiyalji", "fibromyalgia", "yaygin agri", "widespread pain"]
+    cues: ["her yerim", "tum vucud", "yaygin agri"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  pain_present:
+    p_yes: {mechanical_spine: 0.95, osteoarthritis: 0.95, soft_tissue_myofascial: 0.9, neuro_rehabilitation: 0.5, inflammatory_arthritis: 0.85, fibromyalgia: 0.95}
+  pain_sites:
+    options: [bel, boyun, sirt, sag_bacak, tum_vucut, diger]
+    p_each:
+      mechanical_spine: [0.7, 0.4, 0.3, 0.2, 0.05, 0.1]
+      osteoarthritis: [0.2, 0.15, 0.05, 0.5, 0.1, 0.4]
+      soft_tissue_myofascial: [0.3, 0.5, 0.4, 0.15, 0.1, 0.4]
+      neuro_rehabilitation: [0.2, 0.1, 0.1, 0.4, 0.1, 0.3]
+      inflammatory_arthritis: [0.6, 0.3, 0.4, 0.2, 0.2, 0.3]
+      fibromyalgia: [0.5, 0.5, 0.5, 0.4, 0.85, 0.3]
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      fibromyalgia: [0.85, 0.1, 0.8, 0.2]
+      inflammatory_arthritis: [0.6, 0.15, 0.3, 0.2]
+      default: [0.3, 0.1, 0.25, 0.1]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      mechanical_spine: [0.1, 0.25, 0.3, 0.35]
+      osteoarthritis: [0.01, 0.04, 0.15, 0.8]
+      soft_tissue_myofascial: [0.1, 0.3, 0.3, 0.3]
+      neuro_rehabilitation: [0.05, 0.1, 0.3, 0.55]
+      inflammatory_arthritis: [0.02, 0.08, 0.3, 0.6]
+      fibromyalgia: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      osteoarthritis: [0.03, 0.37, 0.6]
+      mechanical_spine: [0.35, 0.45, 0.2]
+      inflammatory_arthritis: [0.6, 0.35, 0.05]
+      fibromyalgia: [0.35, 0.55, 0.1]
+      default: [0.3, 0.45, 0.25]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      mechanical_spine: [0.7, 0.3]
+      fibromyalgia: [0.2, 0.8]
+      default: [0.5, 0.5]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      fibromyalgia: [0.85, 0.15]
+      inflammatory_arthritis: [0.35, 0.65]
+      default: [0.5, 0.5]

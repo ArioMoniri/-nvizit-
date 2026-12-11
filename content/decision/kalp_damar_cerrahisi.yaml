@@ -1,0 +1,102 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: kalp_damar_cerrahisi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ESC 2024 Guidelines for the management of peripheral arterial and aortic diseases"
+  - "ESVS 2022 Clinical Practice Guidelines on the Management of Chronic Venous Disease"
+  - "ESVS 2020 Clinical Practice Guidelines on the Management of Acute Limb Ischaemia"
+  - "ESVS 2021 Clinical Practice Guidelines on the Management of Venous Thrombosis"
+  - "ESC/EACTS 2021 Guidelines for the management of valvular heart disease"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: peripheral_arterial
+    prior: 0.25
+    aliases: ["periferik arter", "peripheral arterial", "pad", "klodikasyon", "claudication"]
+    cues: ["yururken bacak", "baldir", "durunca gec"]
+  - id: venous_disease
+    prior: 0.3
+    aliases: ["varis", "varicose", "venoz yetmezlik", "venous insufficiency"]
+    cues: ["varis", "agirlik", "ayak bilegi sis"]
+  - id: aortic_disease
+    prior: 0.1
+    aliases: ["aort", "aortic", "anevrizma", "aneurysm", "diseksiyon", "dissection"]
+    cues: ["aort", "anevrizma", "yirtil"]
+  - id: acute_limb_ischaemia
+    prior: 0.05
+    aliases: ["akut ekstremite iskemisi", "acute limb ischaemia", "acute limb ischemia", "emboli"]
+    cues: ["buz", "morar", "nabiz"]
+  - id: postoperative_followup
+    prior: 0.2
+    aliases: ["bypass sonrasi", "post cabg", "kapak ameliyati", "valve surgery", "kontrol"]
+    cues: ["bypass", "kapak", "ameliyat", "kontrol"]
+  - id: dvt
+    prior: 0.1
+    aliases: ["derin ven trombozu", "deep vein thrombosis", "dvt", "tromboz"]
+    cues: ["tek bacak sis", "baldir sis", "uzun yolculuk"]
+alerts:
+  - cues: ["bacagim buz", "ayagim buz", "bacagim soguk", "ayagim morardi", "bacagim morardi"]
+    items: [cold_painful_limb]
+  - cues: ["yirtilir gibi", "bicak saplan", "gogsumden sirtima", "sirtima vuran"]
+    items: [tearing_chest_back_pain]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  cold_painful_limb:
+    p_yes: {acute_limb_ischaemia: 0.85, peripheral_arterial: 0.2, dvt: 0.1, default: 0.02}
+  tearing_chest_back_pain:
+    p_yes: {aortic_disease: 0.5, default: 0.01}
+  pain_present:
+    p_yes: {peripheral_arterial: 0.85, venous_disease: 0.6, aortic_disease: 0.6, acute_limb_ischaemia: 0.95, postoperative_followup: 0.4, dvt: 0.8}
+  pain_sites:
+    options: [sag_bacak, sol_bacak, gogus, sirt, karin]
+    p_each:
+      peripheral_arterial: [0.6, 0.6, 0.05, 0.05, 0.05]
+      venous_disease: [0.6, 0.6, 0.02, 0.02, 0.02]
+      aortic_disease: [0.05, 0.05, 0.6, 0.6, 0.4]
+      acute_limb_ischaemia: [0.5, 0.5, 0.02, 0.02, 0.02]
+      postoperative_followup: [0.1, 0.1, 0.6, 0.2, 0.05]
+      dvt: [0.5, 0.5, 0.1, 0.02, 0.02]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      peripheral_arterial: [0.85, 0.15]
+      venous_disease: [0.55, 0.45]
+      acute_limb_ischaemia: [0.1, 0.9]
+      dvt: [0.2, 0.8]
+      default: [0.5, 0.5]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      peripheral_arterial: [0.02, 0.08, 0.2, 0.7]
+      venous_disease: [0.01, 0.04, 0.15, 0.8]
+      aortic_disease: [0.3, 0.2, 0.2, 0.3]
+      acute_limb_ischaemia: [0.7, 0.25, 0.04, 0.01]
+      postoperative_followup: [0.02, 0.13, 0.35, 0.5]
+      dvt: [0.3, 0.5, 0.15, 0.05]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      peripheral_arterial: [0.02, 0.4, 0.58]
+      venous_disease: [0.25, 0.5, 0.25]
+      aortic_disease: [0.03, 0.37, 0.6]
+      default: [0.15, 0.45, 0.4]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      venous_disease: [0.65, 0.35]
+      peripheral_arterial: [0.35, 0.65]
+      aortic_disease: [0.25, 0.75]
+      default: [0.5, 0.5]
+  diabetes:
+    p_yes: {peripheral_arterial: 0.45, default: 0.15}
+  hypertension:
+    p_yes: {aortic_disease: 0.8, peripheral_arterial: 0.65, default: 0.35}
+  previous_surgery:
+    p_yes: {postoperative_followup: 0.95, default: 0.25}

@@ -35,6 +35,7 @@ class GpuState:
     last_prewarm_day: str = ""
     probe_failures: int = 0
     last_error: str | None = None
+    last_cold_start_s: float | None = None
     drain_reason: str | None = None
 
 

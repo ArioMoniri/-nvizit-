@@ -1,0 +1,112 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: noroloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "AHA/ASA 2021 Guideline for the Prevention of Stroke in Patients With Stroke and TIA"
+  - "ESO 2021 Guideline on intravenous thrombolysis for acute ischaemic stroke"
+  - "ICHD-3 International Classification of Headache Disorders (2018)"
+  - "NICE CG150 Headaches in over 12s"
+  - "ILAE 2017 Operational classification of seizure types"
+  - "Barany Society ICVD consensus criteria for vestibular disorders"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: stroke_tia
+    prior: 0.12
+    aliases: ["inme", "stroke", "tia", "gecici iskemik", "serebrovaskuler"]
+    cues: ["felc", "inme", "kaydi", "tutmuyor"]
+  - id: primary_headache
+    prior: 0.25
+    aliases: ["migren", "migraine", "gerilim tipi", "tension type", "primer bas agrisi"]
+    cues: ["migren", "zonkl", "isiga", "bulanti"]
+  - id: secondary_headache
+    prior: 0.08
+    aliases: ["sekonder bas agrisi", "subaraknoid", "subarachnoid", "menenjit", "meningitis", "kitle"]
+    cues: ["en siddetli", "aniden bas", "ense"]
+  - id: epilepsy_seizure
+    prior: 0.1
+    aliases: ["epilepsi", "epilepsy", "nobet", "seizure"]
+    cues: ["nobet", "sara", "kasil", "kendimi kaybet"]
+  - id: peripheral_neuropathy
+    prior: 0.15
+    aliases: ["noropati", "neuropathy", "karpal tunel", "radikulopati"]
+    cues: ["uyusma", "karincalan", "elleri"]
+  - id: vestibular_vertigo
+    prior: 0.15
+    aliases: ["vertigo", "bppv", "vestibuler", "vestibular", "bas donmesi"]
+    cues: ["bas don", "donuyor", "sallan", "dengesiz"]
+  - id: cognitive_disorder
+    prior: 0.15
+    aliases: ["demans", "dementia", "alzheimer", "bilissel", "cognitive"]
+    cues: ["unut", "hafiza", "aklimda tut"]
+alerts:
+  - cues: ["felc", "inme", "bir tarafim tutmuyor", "kolum tutmuyor", "bacagim tutmuyor", "yuzum kaydi", "agzim kaydi"]
+    items: [sudden_one_side_weakness]
+  - cues: ["konusamiyor", "konusmam bozul", "dilim dolas", "kelimeleri bulam"]
+    items: [sudden_speech_difficulty]
+  - cues: ["hayatimin en", "en siddetli bas", "aniden bas", "patlar gibi", "beynimden vurul"]
+    items: [headache_present]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  sudden_one_side_weakness:
+    p_yes: {stroke_tia: 0.7, secondary_headache: 0.1, epilepsy_seizure: 0.1, default: 0.04}
+  sudden_speech_difficulty:
+    p_yes: {stroke_tia: 0.5, secondary_headache: 0.08, epilepsy_seizure: 0.1, cognitive_disorder: 0.05, default: 0.02}
+  headache_present:
+    p_yes: {stroke_tia: 0.25, primary_headache: 0.97, secondary_headache: 0.9, epilepsy_seizure: 0.2, peripheral_neuropathy: 0.1, vestibular_vertigo: 0.25, cognitive_disorder: 0.1}
+  worst_headache:
+    p_yes: {stroke_tia: 0.1, primary_headache: 0.08, secondary_headache: 0.45, default: 0.03}
+  headache_frequency:
+    outcomes: [first_time, monthly, weekly, daily]
+    p:
+      primary_headache: [0.03, 0.5, 0.32, 0.15]
+      secondary_headache: [0.5, 0.1, 0.1, 0.3]
+      stroke_tia: [0.6, 0.1, 0.1, 0.2]
+      default: [0.25, 0.25, 0.25, 0.25]
+  vision_change:
+    p_yes: {stroke_tia: 0.3, primary_headache: 0.35, secondary_headache: 0.3, default: 0.07}
+  seizure:
+    p_yes: {epilepsy_seizure: 0.9, stroke_tia: 0.08, secondary_headache: 0.1, default: 0.02}
+  dizziness:
+    p_yes: {vestibular_vertigo: 0.9, stroke_tia: 0.35, primary_headache: 0.3, secondary_headache: 0.2, epilepsy_seizure: 0.15, peripheral_neuropathy: 0.1, cognitive_disorder: 0.15}
+  headache_features:
+    options: [throbbing, light, nausea]
+    p_each:
+      primary_headache: [0.8, 0.8, 0.7]
+      secondary_headache: [0.4, 0.3, 0.5]
+      default: [0.3, 0.2, 0.2]
+  numbness_tingling:
+    p_yes: {peripheral_neuropathy: 0.9, stroke_tia: 0.4, primary_headache: 0.15, default: 0.1}
+  memory_change:
+    p_yes: {cognitive_disorder: 0.9, stroke_tia: 0.2, secondary_headache: 0.15, epilepsy_seizure: 0.2, default: 0.05}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      stroke_tia: [0.6, 0.25, 0.1, 0.05]
+      primary_headache: [0.05, 0.1, 0.15, 0.7]
+      secondary_headache: [0.25, 0.3, 0.3, 0.15]
+      epilepsy_seizure: [0.15, 0.15, 0.2, 0.5]
+      peripheral_neuropathy: [0.02, 0.08, 0.2, 0.7]
+      vestibular_vertigo: [0.2, 0.3, 0.25, 0.25]
+      cognitive_disorder: [0.01, 0.04, 0.15, 0.8]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      stroke_tia: [0.05, 0.35, 0.6]
+      primary_headache: [0.55, 0.4, 0.05]
+      secondary_headache: [0.25, 0.4, 0.35]
+      epilepsy_seizure: [0.4, 0.35, 0.25]
+      peripheral_neuropathy: [0.1, 0.45, 0.45]
+      vestibular_vertigo: [0.2, 0.45, 0.35]
+      cognitive_disorder: [0.02, 0.18, 0.8]
+  hypertension:
+    p_yes: {stroke_tia: 0.7, cognitive_disorder: 0.45, secondary_headache: 0.35, default: 0.3}
+  diabetes:
+    p_yes: {peripheral_neuropathy: 0.5, stroke_tia: 0.35, default: 0.12}

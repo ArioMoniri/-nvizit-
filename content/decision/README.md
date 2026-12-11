@@ -1,0 +1,51 @@
+# Decision tables (`decision.v1`)
+
+**Status: every table here is a draft pending clinical review.** The tables were drafted from the
+guidelines listed in each file's `sources`. They have not been signed off (see
+`content/packs/SIGNOFF.md` for the pack sign-off process; the same reviewers own these tables).
+
+## What they are for
+
+One file per department (`<department>.yaml`, file name = department code). Each file lists a small
+hidden differential (working hypotheses with priors) and likelihoods `P(answer | hypothesis)` for
+the pack items that tell the hypotheses apart. The booth's decision model
+(`packages/protocols/src/onvizit_protocols/decision_model.py`) uses them to pick the next question
+with the most expected information gain, minus a cost/fatigue penalty.
+
+## What they never do
+
+- They only **order** questions. The pick is always one of the engine's candidates. Red flags and
+  urgent items come first. Static order is the fallback.
+- They never put text in front of the patient. No hypothesis id, alias or cue is shown or spoken to
+  the patient. Patient text lives only in `content/packs/**` and the i18n catalogues.
+- They never diagnose and never touch triage. RED/YELLOW rules, the summary and the department
+  routing ignore them.
+- Hypothesis ids show up only in the staff/ops `decision_trace` of the `question_presented` event.
+
+## Format
+
+```yaml
+department: kardiyoloji          # must equal the file name
+version: "0.1.0"
+status: "draft — pending clinical review"   # required, exactly this text until sign-off
+sources: ["<guideline name>", ...]           # required, non-empty
+settings:                                    # optional
+  cost_weight: 0.05      # bits per minute of item answer time (pack cost_s)
+  cue_weight: 3.0        # log-odds added to a hypothesis whose cue is in the opening story
+  plan_boost: 1.5        # log-odds added when the background planner named the hypothesis
+  min_pick_eig: 0.005    # below this, the model has no opinion (the next fallback picks)
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:              # priors sum to 1
+  - {id: stable_angina, prior: 0.2, aliases: [...], cues: [...]}
+alerts:                  # story phrases that make a red-flag/urgent item go first (yes/no items)
+  - {cues: ["soguk ter"], items: [chest_pain_present]}
+likelihoods:
+  <item>: {p_yes: {<hyp>|default: p}}                                   # yes/no
+  <item>: {outcomes: [a, b], p: {<hyp>|default: [pa, pb]}}              # single choice
+  <item>: {options: [a, b], p_each: {<hyp>|default: [pa, pb]}}          # multi choice (≤ 6)
+  <item>: {bins: [[label, lo, hi|null]], p: {<hyp>|default: [...]}}     # numeric
+```
+
+Cues and aliases are ASCII-folded, lower case and matched as word prefixes. A cue directly followed by
+a negation (`yok`, `değil`, …) does not count. `validate_table` checks that every item, option and
+outcome exists in the department pack. CI runs it (`packages/protocols/tests/test_decision_model.py`).

@@ -1,0 +1,100 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: gastroenteroloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ACG 2022 Clinical Guideline for the Diagnosis and Management of Gastroesophageal Reflux Disease"
+  - "ACG/CAG 2017 Clinical Guideline: Management of Dyspepsia"
+  - "Rome IV Diagnostic Criteria for Functional Gastrointestinal Disorders (2016)"
+  - "ECCO 2022 Guidelines on Crohn's disease and ulcerative colitis"
+  - "ESGE 2021 Endoscopic diagnosis and management of nonvariceal upper GI hemorrhage"
+  - "EASL 2024 Clinical Practice Guidelines on MASLD"
+  - "NICE NG12 Suspected cancer: recognition and referral (GI)"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: gerd_dyspepsia
+    prior: 0.3
+    aliases: ["reflu", "reflux", "gerd", "dispepsi", "dyspepsia", "gastrit"]
+    cues: ["reflu", "eksime", "yanma", "agzima aci"]
+  - id: functional_bowel
+    prior: 0.2
+    aliases: ["ibs", "irritable bowel", "huzursuz bagirsak", "fonksiyonel"]
+    cues: ["gaz", "siskinlik", "kabiz", "stres"]
+  - id: ibd
+    prior: 0.1
+    aliases: ["inflamatuvar bagirsak", "inflammatory bowel", "crohn", "ulseratif kolit", "ulcerative colitis"]
+    cues: ["kanli ishal", "gece ishal", "mukus"]
+  - id: peptic_bleeding
+    prior: 0.1
+    aliases: ["peptik ulser", "peptic ulcer", "gi kanama", "gi bleeding"]
+    cues: ["ulser", "ac karn", "agri kesici"]
+  - id: liver_disease
+    prior: 0.15
+    aliases: ["karaciger", "liver", "hepatit", "hepatitis", "siroz", "cirrhosis", "yaglanma"]
+    cues: ["karaciger", "sarilik", "sararma", "yaglanma"]
+  - id: colorectal_neoplasia
+    prior: 0.15
+    aliases: ["kolorektal", "colorectal", "kolon kanseri", "colon cancer", "polip"]
+    cues: ["kilo kayb", "diski incel"]
+alerts:
+  - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran"]
+    items: [blood_vomit_stool]
+  - cues: ["birden karn", "aniden karn", "dayanilmaz karin", "karnim tahta"]
+    items: [abd_sudden_severe]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  blood_vomit_stool:
+    p_yes: {peptic_bleeding: 0.55, ibd: 0.4, colorectal_neoplasia: 0.35, liver_disease: 0.1, default: 0.02}
+  abd_sudden_severe:
+    p_yes: {peptic_bleeding: 0.15, liver_disease: 0.1, default: 0.03}
+  pain_present:
+    p_yes: {gerd_dyspepsia: 0.6, functional_bowel: 0.85, ibd: 0.75, peptic_bleeding: 0.7, liver_disease: 0.4, colorectal_neoplasia: 0.45}
+  pain_sites:
+    options: [karin, gogus, sirt, bel]
+    p_each:
+      gerd_dyspepsia: [0.7, 0.5, 0.05, 0.02]
+      functional_bowel: [0.95, 0.02, 0.05, 0.15]
+      ibd: [0.95, 0.02, 0.05, 0.1]
+      peptic_bleeding: [0.95, 0.1, 0.2, 0.02]
+      liver_disease: [0.8, 0.02, 0.2, 0.05]
+      colorectal_neoplasia: [0.8, 0.02, 0.05, 0.1]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      functional_bowel: [0.85, 0.15]
+      gerd_dyspepsia: [0.75, 0.25]
+      colorectal_neoplasia: [0.4, 0.6]
+      default: [0.6, 0.4]
+  pain_qualities:
+    options: [yanici, kunt, dolgunluk, keskin]
+    p_each:
+      gerd_dyspepsia: [0.8, 0.2, 0.4, 0.1]
+      functional_bowel: [0.1, 0.4, 0.6, 0.3]
+      peptic_bleeding: [0.6, 0.4, 0.2, 0.2]
+      default: [0.2, 0.3, 0.3, 0.2]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      gerd_dyspepsia: [0.02, 0.08, 0.2, 0.7]
+      functional_bowel: [0.01, 0.04, 0.15, 0.8]
+      ibd: [0.05, 0.15, 0.35, 0.45]
+      peptic_bleeding: [0.15, 0.35, 0.3, 0.2]
+      liver_disease: [0.05, 0.15, 0.3, 0.5]
+      colorectal_neoplasia: [0.01, 0.04, 0.25, 0.7]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      functional_bowel: [0.55, 0.35, 0.1]
+      ibd: [0.6, 0.3, 0.1]
+      colorectal_neoplasia: [0.03, 0.4, 0.57]
+      gerd_dyspepsia: [0.3, 0.5, 0.2]
+      default: [0.3, 0.45, 0.25]
+  diabetes:
+    p_yes: {liver_disease: 0.3, default: 0.12}

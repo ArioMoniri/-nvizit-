@@ -311,6 +311,22 @@ metrics:
     help: Background rank plans (ONVIZIT_RANK_PLANNER) - started, ready, failed, timeout, superseded, and at question time used, missing, stale or no_pick. Outcomes only, never plan content.
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_ai_wait_total
+    type: counter
+    help: Booth waits for the AI (GPU cold start) at the opening narrative - started, then ended by ready, max_wait, unavailable, staff_override or red_flag. Outcomes only.
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_ai_wait_seconds
+    type: histogram
+    help: Seconds a booth waited for the AI at the opening narrative (ONVIZIT_AI_MAX_WAIT_S caps it).
+    labels: []
+    buckets: session
+    emitted_by: [api]
+  - name: onvizit_api_decision_model_total
+    type: counter
+    help: Decision-model (ONVIZIT_DECISION_MODEL) question picks - used, no_pick, no_table - and settled stops of the optional questions. Outcomes only, never hypotheses.
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_ai_lanes_skipped_total
     type: counter
     help: AI lane calls skipped for missing consent.

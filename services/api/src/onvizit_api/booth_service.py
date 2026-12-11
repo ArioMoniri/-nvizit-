@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
@@ -17,7 +18,13 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
-from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, complaint_from_narrative
+from onvizit_protocols.decision_model import Choice, decide, match_alerts, settled
+from onvizit_protocols.narrative_fill import (
+    COMPLAINT_ITEM,
+    ONSET_ITEM,
+    complaint_from_narrative,
+    onset_facts_from_narrative,
+)
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
@@ -25,8 +32,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit, consent, eventstore, languages, medlog, research
+from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
+from onvizit_api.chain import lock_chain
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (
     catalogue,
@@ -44,9 +53,12 @@ from onvizit_api.inference import LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
+    AI_WAIT,
+    AI_WAIT_SECONDS,
     ANSWER_CORRECTIONS,
     ANSWERS,
     CONSENT_DENIED,
+    DECISION_MODEL,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
     RANK_PLAN,
@@ -61,7 +73,7 @@ from onvizit_api.metrics import (
     STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
-from onvizit_api.projections import get_projection, progress_of, project
+from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.vault import parse_text_ref, text_ref
 
@@ -99,6 +111,8 @@ class Loaded:
     session_id: uuid.UUID
     events: list[StoredEvent]
     state: Any
+    # The planner already ran in this request (it runs once, when the narrative closes).
+    planned: bool = False
 
     @property
     def closed(self) -> bool:
@@ -304,9 +318,15 @@ class BoothService:
         reasoning: Any = None
         reason = "no_consent"
         via = "ranker"
-        allowed = await self.ai_allowed(db, loaded.session_id, "ranker")
+        decision = await self.decision_choice(db, loaded)
+        if decision is not None and decision.item_id is None:
+            return  # the decision model settled the optional questions (finish_early_requested)
+        allowed = decision is None and await self.ai_allowed(db, loaded.session_id, "ranker")
         planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
-        if planned is not None:
+        if decision is not None:
+            # Deterministic EIG pick over the hidden differential, inside the engine's slice (P3, P4).
+            via, ranked = "decision_model", decision.item_id
+        elif planned is not None:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
         elif allowed:
@@ -334,12 +354,62 @@ class BoothService:
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
         payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
+        if chosen_by == "decision_model" and decision is not None:
+            # Top hypotheses and the EIG of each candidate: staff/ops review only. The engine ignores
+            # the field (P15); never logged, measured, summarised or shown to the patient.
+            payload["decision_trace"] = decision.trace()
         if chosen_by != "static" and reasoning is not None:
             # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
             # engine ignores the field, so replay is unchanged, P15); never logged, measured,
             # summarised or shown.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
+
+    async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
+        """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
+        urgent mentions (which it puts first itself) and before the rank planner, the live ranker and
+        static order. None when it is off, the department has no table or nothing is informative.
+        When the differential is settled and only optional T2 questions remain it requests the early
+        finish (reason ``decision_model``) and returns a choice without an item."""
+        if not self.s.settings.decision_model:
+            return None
+        entry = self.s.decision.get(department_code(loaded.state))
+        if entry is None:
+            DECISION_MODEL.labels(outcome="no_table").inc()
+            return None
+        table, pack = entry
+        text = await self.narrative_text(db, loaded)
+        hypotheses = self.plan_hypotheses(loaded)
+        if not get(loaded.state, "finish_early") and settled(
+            table, pack, loaded.state, text=text, plan_hypotheses=hypotheses
+        ):
+            await self.append(db, loaded, "finish_early_requested", {"reason": DECISION_STOP})
+            DECISION_MODEL.labels(outcome="settled").inc()
+            if get(loaded.state, "screen") != "question" or not eligible_ids(loaded.state):
+                return Choice(None, (), ())
+        choice = decide(table, pack, loaded.state, text=text, plan_hypotheses=hypotheses)
+        DECISION_MODEL.labels(outcome="used" if choice.item_id else "no_pick").inc()
+        return choice if choice.item_id else None
+
+    def plan_hypotheses(self, loaded: Loaded) -> list[str]:
+        """The background planner's working hypotheses (an LLM aid): a prior boost for the decision
+        model's matching hypotheses; unknown ones are ignored."""
+        if not self.s.settings.rank_planner:
+            return []
+        plan = self.s.rank_plans.get(loaded.session_id)
+        return list(plan.hypotheses) if plan is not None else []
+
+    async def narrative_text(self, db: AsyncSession, loaded: Loaded) -> str:
+        """The patient's opening narrative, all turns (decrypted for the deterministic matchers only;
+        never logged)."""
+        parts = []
+        for e in loaded.events:
+            ref = parse_text_ref(e.payload.get("text_ref")) if e.type == "narrative_submitted" else None
+            if ref is not None:
+                value = await self.s.vault.get(db, ref)
+                if isinstance(value, str):
+                    parts.append(value)
+        return "\n".join(parts)
 
     def planned_pick(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
@@ -469,6 +539,8 @@ class BoothService:
     async def finish(
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
     ) -> dict[str, Any]:
+        if await self.sync_ai_wait(db, loaded):
+            await self._after_narrative(db, loaded)
         await self.advance(db, loaded)
         await self.start_rank_plan(db, loaded)
         await self.medlog_triage(db, loaded, triage_before)
@@ -479,6 +551,13 @@ class BoothService:
         )
         await self.report_activity(db)
         return await self.render_state(db, loaded, projection.progress_fraction)
+
+    def warm_ai(self) -> None:
+        """Warm the on-demand GPU as early as possible (staff opened a session, the booth app is on
+        its identity screen): a throttled, best-effort background request without patient data."""
+        task = asyncio.create_task(self.s.ai.warm())
+        _BACKGROUND.add(task)
+        task.add_done_callback(_BACKGROUND.discard)
 
     async def report_activity(self, db: AsyncSession) -> None:
         """Tell the inference GPU controller that booth sessions are live (throttled, best effort)."""
@@ -520,6 +599,9 @@ class BoothService:
             await self.render_fact(db, f, self.language_of(loaded))
             for f in to_plain(get(state, "pending_confirmations")) or []
         ]
+        scopes = await consent.current_scopes(db, loaded.session_id)
+        narrative = render_narrative(to_plain(get(state, "narrative")), screen)
+        narrative["queued"] = queued_turns(loaded)
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -540,9 +622,11 @@ class BoothService:
             and screen == "question"
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
-            "consents": sorted(await consent.current_scopes(db, loaded.session_id)),
+            "consents": sorted(scopes),
             "staff_call": last_staff_call(loaded),
-            "narrative": render_narrative(to_plain(get(state, "narrative")), screen),
+            "narrative": narrative,
+            # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
+            "ai": await self.ai_view(db, loaded, scopes),
             # Items a reply mentioned, waiting for the batched check: not asked again.
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
         }
@@ -665,6 +749,7 @@ class BoothService:
             target_id=str(session_id),
         )
         SESSIONS_STARTED.inc()
+        self.warm_ai()
         SESSIONS_STARTED_TOTAL.labels(department=department_code(loaded.state) or "none", mode=mode).inc()
         projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
         return (
@@ -675,6 +760,9 @@ class BoothService:
 
     async def state(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         loaded = await self.load(db, session_id)
+        if not loaded.closed and get(loaded.state, "screen") == "narrative":
+            # Polled while the booth waits for the AI: start or end the wait here.
+            return await self.finish(db, loaded, triage_of(loaded.state), "narrative")
         return await self.render_state(db, loaded)
 
     async def give_consent(
@@ -782,15 +870,125 @@ class BoothService:
             await self.require_scope(db, session_id, consent.VOICE)
         self.require_screen(loaded, "narrative")
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        if await self.sync_ai_wait(db, loaded):
+            await self._after_narrative(db, loaded)
+            self.require_screen(loaded, "narrative")
         first = not any(e.type == "narrative_submitted" for e in loaded.events)
         if text is not None and not first and is_done_phrase(text):
             done = True
+        elif text is not None and ai_waiting(loaded):
+            # The AI is warming up: the turn is kept (the patient loses nothing) and extracted when
+            # the wait ends. A red-flag mention ends the wait at once and the red flag is asked first.
+            await self._submit_turn(db, loaded, text, source, stt_run_id, first)
+            if await self.red_flag_said(loaded, text):
+                await self.end_ai_wait(db, loaded, "red_flag")
+                if get(loaded.state, "screen") == "narrative":
+                    await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
         elif text is not None:
-            await self._narrative_turn(db, loaded, text, source, stt_run_id, first)
+            ref = await self._submit_turn(db, loaded, text, source, stt_run_id, first)
+            await self._extract_turn(db, loaded, text, ref, source)
         if done and get(loaded.state, "screen") == "narrative":
+            # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
-        if get(loaded.state, "screen") != "narrative" and self._narrative_extracted(loaded):
-            await self._plan(db, loaded, department_code(loaded.state) or "")
+        await self._after_narrative(db, loaded)
+        return await self.finish(db, loaded, *before)
+
+    async def _after_narrative(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Once the narrative closed with extracted turns, the planner runs (once)."""
+        if get(loaded.state, "screen") == "narrative" or not self._narrative_extracted(loaded):
+            return
+        if loaded.planned:
+            return
+        loaded.planned = True
+        await self._plan(db, loaded, department_code(loaded.state) or "")
+
+    async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
+        """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
+        entry = self.s.decision.get(department_code(loaded.state))
+        return entry is not None and bool(match_alerts(entry[0], text))
+
+    # ------------------------------------------------------------------ AI readiness gate
+
+    async def ai_view(self, db: AsyncSession, loaded: Loaded, scopes: set[str]) -> dict[str, Any]:
+        """The ``ai`` block of the session state: ``warming`` means the booth waits (at the opening
+        narrative). A session without AI consent, or whose wait already ended without the AI, is
+        ``unavailable`` until the GPU is ready."""
+        found = await self.s.ai.current()
+        if consent.HEALTH_DATA in scopes and consent.AI_CROSS_BORDER not in scopes:
+            return {"state": UNAVAILABLE, "eta_s": None}
+        if found.state == WARMING and wait_ended(loaded):
+            return {"state": UNAVAILABLE, "eta_s": None}
+        return found.as_dict()
+
+    async def sync_ai_wait(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Start or end the session's AI wait at the opening narrative. One wait per session, only
+        with AI consent: it starts while the GPU is warming and ends when it is ready, unavailable,
+        or after ``ONVIZIT_AI_MAX_WAIT_S``. True when this call ended it (the queue was drained)."""
+        if loaded.closed or get(loaded.state, "screen") != "narrative":
+            return False
+        waiting = ai_waiting(loaded)
+        if not waiting and (wait_ended(loaded) or self.s.settings.ai_max_wait_s <= 0):
+            return False
+        ai_ok = consent.AI_CROSS_BORDER in await self.scopes(db, loaded.session_id)
+        if not waiting and not ai_ok:
+            return False
+        found = await self.s.ai.current()
+        if not waiting:
+            if found.state != WARMING:
+                return False
+            await self.append(db, loaded, "ai_wait_started", {"reason": "warming", "eta_s": found.eta_s})
+            AI_WAIT.labels(outcome="started").inc()
+            return False
+        if found.state == READY:
+            reason = "ready"
+        elif found.state == UNAVAILABLE or not ai_ok:
+            reason = "unavailable"
+        elif waited_s(loaded) >= self.s.settings.ai_max_wait_s:
+            reason = "max_wait"
+        else:
+            return False
+        return await self.end_ai_wait(db, loaded, reason)
+
+    async def end_ai_wait(self, db: AsyncSession, loaded: Loaded, reason: str) -> bool:
+        """End the open AI wait (``reason``) and extract the queued narrative turns, in order. Under
+        the session's chain lock and on a fresh log, so concurrent polls end it once."""
+        await lock_chain(db, f"events:{loaded.session_id}")
+        loaded.events = await eventstore.load(db, loaded.session_id)
+        loaded.state = self.replay(loaded.events)
+        if not ai_waiting(loaded):
+            return False
+        waited = waited_s(loaded)
+        await self.append(db, loaded, "ai_wait_ended", {"reason": reason, "waited_s": int(waited)})
+        AI_WAIT.labels(outcome=reason).inc()
+        AI_WAIT_SECONDS.observe(waited)
+        extracted = sum(
+            1
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+        )
+        turns = [e for e in loaded.events if e.type == "narrative_submitted"]
+        for turn in turns[extracted:]:
+            ref = str(turn.payload.get("text_ref") or "")
+            vault_ref = parse_text_ref(ref)
+            text = await self.s.vault.get(db, vault_ref) if vault_ref is not None else ""
+            await self._extract_turn(db, loaded, str(text or ""), ref, turn.payload.get("source"))
+        return True
+
+    async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
+        """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
+        loaded = await self.load_open(db, session_id)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        if await self.end_ai_wait(db, loaded, "staff_override"):
+            await audit.write(
+                db,
+                audit.DATA_ACCESS,
+                actor_sub=staff_sub,
+                actor_realm="staff",
+                action="session.ai_wait_skipped",
+                target_type="session",
+                target_id=str(session_id),
+            )
+            await self._after_narrative(db, loaded)
         return await self.finish(db, loaded, *before)
 
     @staticmethod
@@ -803,22 +1001,27 @@ class BoothService:
             for e in loaded.events
         )
 
-    async def _narrative_turn(
+    async def _submit_turn(
         self, db: AsyncSession, loaded: Loaded, text: str, source: str, stt_run_id: str | None, first: bool
-    ) -> None:
-        session_id = loaded.session_id
-        ref = await self.s.vault.put_text(db, session_id, "narrative", text)
+    ) -> str:
+        """Store one narrative turn (sealed in the vault) and log it; returns its text ref."""
+        ref = await self.s.vault.put_text(db, loaded.session_id, "narrative", text)
         payload: dict[str, Any] = {"text_ref": ref, "source": source, "stt_run_id": stt_run_id}
         if first:
             # The signed limits in force are written into the log, so replay never depends on the
             # policy file of the day (P15).
             payload |= narrative_limits(self.s.settings) or {}
         await self.append(db, loaded, "narrative_submitted", payload)
+        return ref
+
+    async def _extract_turn(self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any) -> None:
+        """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``."""
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
         specs = [c for c in specs if not c.get("derived_from")]  # filled only from an answer's words
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
+        facts += self._onset_fill(loaded, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -832,6 +1035,58 @@ class BoothService:
                 "source": source,
             },
         )
+
+    def _onset_fill(
+        self,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """When the story says one unambiguous start ("birkaç aydır", "iki gündür") and no extracted
+        fact covers the onset, fill it (and its unit and amount when a whole number was said) from
+        the patient's words: pending facts for the batched check (P2), so the booth does not ask
+        again what the patient already said. No model run."""
+        if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
+            return []
+        earlier = (
+            f
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+        if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
+            return []
+        # Items derived from an answer (pack revision 6: onset unit and amount, ``derived_from:
+        # onset``) are filled only from that answer's own words, never as a story fact.
+        known = self.pack_items(department_code(loaded.state) or "", derived=False)
+        taken = {f.get("item_id") for f in facts}
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": value,
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+            for item_id, value, start, end in onset_facts_from_narrative(text)
+            if item_id in known and item_id not in taken
+        ]
+
+    def pack_items(self, department: str, derived: bool = True) -> set[str]:
+        """Item ids of the department's compiled pack (empty for a registry without one);
+        ``derived=False`` leaves out items derived from another item's answer."""
+        try:
+            pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+        except KeyError:
+            return set()
+        items = getattr(pack, "items", None)
+        if not isinstance(items, Mapping):
+            return set()
+        return {i for i, it in items.items() if derived or getattr(it, "derived_from", None) is None}
 
     async def _complaint_fill(
         self,
@@ -1965,6 +2220,35 @@ def bounded_reasoning(raw: Any) -> Any:
     if isinstance(raw, dict) and "hypotheses" in raw:
         return bounded_reasoning({"hypotheses": raw["hypotheses"], "truncated": True})
     return None
+
+
+def ai_waiting(loaded: Loaded) -> bool:
+    """An AI wait is open (started and not ended)."""
+    for e in reversed(loaded.events):
+        if e.type in ("ai_wait_started", "ai_wait_ended"):
+            return e.type == "ai_wait_started"
+    return False
+
+
+def wait_ended(loaded: Loaded) -> bool:
+    return any(e.type == "ai_wait_ended" for e in loaded.events)
+
+
+def waited_s(loaded: Loaded) -> float:
+    """Seconds since the open wait started (0 without one)."""
+    started = next((e.at for e in reversed(loaded.events) if e.type == "ai_wait_started"), None)
+    return max(0.0, (utcnow() - started).total_seconds()) if started is not None else 0.0
+
+
+def queued_turns(loaded: Loaded) -> int:
+    """Narrative turns kept but not extracted yet (the booth is waiting for the AI)."""
+    submitted = sum(1 for e in loaded.events if e.type == "narrative_submitted")
+    extracted = sum(
+        1
+        for e in loaded.events
+        if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+    )
+    return max(0, submitted - extracted)
 
 
 def render_narrative(raw: Any, screen: str) -> dict[str, Any]:

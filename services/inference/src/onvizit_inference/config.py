@@ -156,6 +156,7 @@ class Settings:
     gpu_idle_minutes: int = 20
     gpu_max_runtime_hours_per_day: float = 11.0
     gpu_load_timeout_s: int = 1500
+    gpu_cold_start_typical_s: int = 510  # ETA before the first observed cold start
     gpu_schedule: str = ""  # e.g. "mon-fri 08:00-17:30"
     gpu_prewarm_lead_minutes: int = 15
     gpu_timezone: str = "Europe/Istanbul"
@@ -257,6 +258,7 @@ def load_settings() -> Settings:
         gpu_idle_minutes=_env_int("ONVIZIT_GPU_IDLE_MINUTES", 20),
         gpu_max_runtime_hours_per_day=_env_float("ONVIZIT_GPU_MAX_RUNTIME_HOURS_PER_DAY", 11.0),
         gpu_load_timeout_s=_env_int("ONVIZIT_GPU_LOAD_TIMEOUT_S", 1500),
+        gpu_cold_start_typical_s=_env_int("ONVIZIT_GPU_COLD_START_TYPICAL_S", 510),
         gpu_schedule=_env("ONVIZIT_GPU_SCHEDULE"),
         gpu_prewarm_lead_minutes=_env_int("ONVIZIT_GPU_PREWARM_LEAD_MINUTES", 15),
         gpu_timezone=_env("ONVIZIT_GPU_TIMEZONE", "Europe/Istanbul"),

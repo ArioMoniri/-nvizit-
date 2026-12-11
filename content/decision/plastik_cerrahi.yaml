@@ -1,0 +1,83 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: plastik_cerrahi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ASPS 2022 Evidence-Based Clinical Practice Guideline: Breast Reconstruction with Expanders and Implants"
+  - "NICE NG14 Melanoma: assessment and management (2022)"
+  - "BAD 2021 guidelines for the management of people with cutaneous squamous cell carcinoma"
+  - "ISBI 2016 Practice Guidelines for Burn Care"
+  - "AAOS 2016 Management of Carpal Tunnel Syndrome Evidence-Based Clinical Practice Guideline"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: aesthetic
+    prior: 0.35
+    aliases: ["estetik", "aesthetic", "cosmetic", "kozmetik"]
+    cues: ["estetik", "kirisik", "yuz germe"]
+  - id: reconstructive
+    prior: 0.2
+    aliases: ["rekonstruktif", "reconstructive", "rekonstruksiyon", "reconstruction"]
+    cues: ["rekonstruksiyon", "kaza sonrasi"]
+  - id: hand_surgery
+    prior: 0.15
+    aliases: ["el cerrahisi", "hand surgery", "karpal tunel", "carpal tunnel", "tetik parmak", "trigger finger"]
+    cues: ["parmak", "tetik", "uyusma el", "karpal"]
+  - id: skin_lesion
+    prior: 0.15
+    aliases: ["deri lezyonu", "skin lesion", "deri kanseri", "skin cancer", "lipom", "kist"]
+    cues: ["ben", "leke", "kitle", "kist", "lipom"]
+  - id: wound_burn
+    prior: 0.15
+    aliases: ["yara", "wound", "yanik", "burn", "kronik yara", "chronic wound"]
+    cues: ["yara", "yanik", "iyilesmiyor", "dikis"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  pain_present:
+    p_yes: {aesthetic: 0.05, reconstructive: 0.4, hand_surgery: 0.85, skin_lesion: 0.2, wound_burn: 0.8}
+  pain_sites:
+    options: [diger, sag_kol, sol_kol, ameliyat_yeri, tum_vucut]
+    p_each:
+      hand_surgery: [0.3, 0.5, 0.5, 0.2, 0.02]
+      wound_burn: [0.6, 0.2, 0.2, 0.3, 0.05]
+      reconstructive: [0.4, 0.1, 0.1, 0.6, 0.02]
+      default: [0.3, 0.05, 0.05, 0.1, 0.02]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      aesthetic: [0.01, 0.04, 0.15, 0.8]
+      reconstructive: [0.02, 0.08, 0.3, 0.6]
+      hand_surgery: [0.15, 0.25, 0.3, 0.3]
+      skin_lesion: [0.01, 0.04, 0.2, 0.75]
+      wound_burn: [0.3, 0.4, 0.2, 0.1]
+  previous_surgery:
+    p_yes: {reconstructive: 0.85, aesthetic: 0.4, default: 0.25}
+  diabetes:
+    p_yes: {wound_burn: 0.4, default: 0.1}
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      aesthetic: [0.1, 0.4, 0.1, 0.1]
+      default: [0.15, 0.1, 0.1, 0.1]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      aesthetic: [0.5, 0.45, 0.05]
+      skin_lesion: [0.15, 0.4, 0.45]
+      default: [0.35, 0.45, 0.2]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      aesthetic: [0.8, 0.2]
+      default: [0.5, 0.5]
+  fever:
+    p_yes: {wound_burn: 0.25, default: 0.03}

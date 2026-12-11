@@ -142,7 +142,7 @@ class ProtocolEngineDouble:
                 dept = ev["code"]
             elif t == "mode_set":
                 mode = ev["mode"]
-            elif t in ("narrative_submitted", "narrative_finished"):
+            elif t in ("narrative_submitted", "narrative_finished", "ai_wait_started", "ai_wait_ended"):
                 continue
             elif t == "facts_extracted":
                 extracted = True

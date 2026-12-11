@@ -1,0 +1,90 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: genel
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "NICE NG12 Suspected cancer: recognition and referral"
+  - "NICE NG51 Sepsis: recognition, diagnosis and early management"
+  - "NICE NG225 Self-harm: assessment, management and preventing recurrence (2022)"
+  - "ADA Standards of Care in Diabetes 2025"
+  - "ESH 2023 Guidelines for the management of arterial hypertension"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: acute_infection
+    prior: 0.25
+    aliases: ["akut enfeksiyon", "acute infection", "viral enfeksiyon", "grip", "influenza"]
+    cues: ["ates", "grip", "oksur", "bogaz", "titreme"]
+  - id: chronic_disease_followup
+    prior: 0.25
+    aliases: ["kronik hastalik", "chronic disease", "diyabet", "diabetes", "hipertansiyon", "hypertension"]
+    cues: ["seker", "tansiyon", "ilac", "kontrol", "recete"]
+  - id: gastrointestinal
+    prior: 0.15
+    aliases: ["gastrointestinal", "gastrit", "dispepsi", "dyspepsia", "gastroenterit"]
+    cues: ["karin", "mide", "ishal", "kusma", "bulanti"]
+  - id: musculoskeletal
+    prior: 0.15
+    aliases: ["kas iskelet", "musculoskeletal", "bel agrisi", "back pain"]
+    cues: ["bel", "eklem", "kas"]
+  - id: mental_health
+    prior: 0.1
+    aliases: ["depresyon", "depression", "anksiyete", "anxiety", "ruh sagligi", "mental health"]
+    cues: ["stres", "uyku", "kaygi", "sikinti", "mutsuz"]
+  - id: constitutional
+    prior: 0.1
+    aliases: ["konstitusyonel", "constitutional", "kilo kaybi", "weight loss", "malignite"]
+    cues: ["kilo kayb", "halsiz", "yorgun", "istahsiz"]
+alerts:
+  - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
+    items: [self_harm_thoughts]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  fever:
+    p_yes: {acute_infection: 0.8, constitutional: 0.3, default: 0.05}
+  general_symptoms:
+    options: [fatigue, weight_change, sleep, appetite]
+    p_each:
+      acute_infection: [0.7, 0.05, 0.2, 0.5]
+      chronic_disease_followup: [0.4, 0.2, 0.2, 0.1]
+      gastrointestinal: [0.3, 0.15, 0.1, 0.5]
+      musculoskeletal: [0.2, 0.05, 0.2, 0.05]
+      mental_health: [0.7, 0.2, 0.8, 0.5]
+      constitutional: [0.8, 0.7, 0.4, 0.6]
+  pain_present:
+    p_yes: {acute_infection: 0.5, chronic_disease_followup: 0.3, gastrointestinal: 0.8, musculoskeletal: 0.95, mental_health: 0.3, constitutional: 0.3}
+  pain_sites:
+    options: [bas, karin, bel, gogus, tum_vucut, diger]
+    p_each:
+      acute_infection: [0.5, 0.15, 0.1, 0.1, 0.5, 0.2]
+      gastrointestinal: [0.05, 0.95, 0.1, 0.15, 0.02, 0.05]
+      musculoskeletal: [0.1, 0.05, 0.6, 0.1, 0.2, 0.5]
+      mental_health: [0.4, 0.2, 0.1, 0.2, 0.2, 0.1]
+      default: [0.2, 0.15, 0.15, 0.1, 0.1, 0.2]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      acute_infection: [0.3, 0.55, 0.1, 0.05]
+      chronic_disease_followup: [0.02, 0.08, 0.2, 0.7]
+      gastrointestinal: [0.2, 0.4, 0.2, 0.2]
+      musculoskeletal: [0.1, 0.3, 0.3, 0.3]
+      mental_health: [0.02, 0.08, 0.3, 0.6]
+      constitutional: [0.02, 0.08, 0.35, 0.55]
+  diabetes:
+    p_yes: {chronic_disease_followup: 0.4, default: 0.1}
+  hypertension:
+    p_yes: {chronic_disease_followup: 0.6, default: 0.25}
+  self_harm_thoughts:
+    p_yes: {mental_health: 0.2, default: 0.01}
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      chronic_disease_followup: [0.1, 0.45, 0.45]
+      constitutional: [0.1, 0.4, 0.5]
+      default: [0.4, 0.4, 0.2]

@@ -44,8 +44,13 @@ cold ──warm──▶ launching ──instance active──▶ loading ──
   └──────────── draining ◀── idle 20 min / operator / daily cap / load timeout
 ```
 
-* `POST /internal/gpu/warm` (booth BFF on staff sign-in, ops) is idempotent; launch happens on the
-  next controller tick. Optional pre-warm: `ONVIZIT_GPU_SCHEDULE="mon-fri 08:00-17:30"`
+* `POST /internal/gpu/warm` (booth BFF on staff sign-in; services/api on session create and on the
+  booth's `POST /api/v1/booth/warm`; ops) is idempotent; launch happens on the next controller tick.
+* `GET /internal/gpu/status` also returns `eta_s` (seconds until ready: 0 when ready, a countdown
+  while launching/loading from the last observed cold start, `ONVIZIT_GPU_COLD_START_TYPICAL_S`
+  (default 510) before the first one, never below 30; null when cold or draining) and `cap_reached`.
+  services/api turns it into the booth's `ai` readiness (docs/contracts/api.md) and makes the booth
+  wait for `ready` before the interview leaves the opening narrative. Optional pre-warm: `ONVIZIT_GPU_SCHEDULE="mon-fri 08:00-17:30"`
   (Europe/Istanbul), `ONVIZIT_GPU_PREWARM_LEAD_MINUTES=15`, once per day.
 * Idle terminate after `ONVIZIT_GPU_IDLE_MINUTES` (default 20) with no LLM call and no active session
   (`POST /internal/gpu/activity {"active_sessions": n}` from services/api). `ONVIZIT_GPU_SCHEDULE_HOLD=true`

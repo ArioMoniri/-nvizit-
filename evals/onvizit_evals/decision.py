@@ -1,0 +1,258 @@
+"""Decision-model eval: next-question cases (top-3) and scripted patients (questions to the stop).
+
+Datasets in ``evals/decision`` (authored fixtures, not patient data):
+
+* ``cases.yaml``: a story (narrative text, the facts an extraction would give, answers so far) and the
+  items a clinician would accept as the next question (``expected``, up to three) plus items that
+  must not come next (``never``). A case hits when the decision model's pick is in ``expected``.
+* ``scripts.yaml``: scripted patients with an oracle for every answer. Each is run through the real
+  protocol engine twice: **before** (static follow-up order, as a cold patient got it) and **after**
+  (the decision model picks and may settle the optional T2 questions; the onset said in the story is
+  filled from the narrative). The metric is the number of questions asked until the engine's stop.
+
+Deterministic, no model, no network.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+import yaml
+from onvizit_protocols import PackRegistry, SessionEngine
+from onvizit_protocols.decision_model import DecisionTable, decide, load_tables, settled
+from onvizit_protocols.narrative_fill import ONSET_ITEM, onset_from_narrative
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = Path(__file__).resolve().parents[1] / "decision"
+PACKS = ROOT / "content" / "packs"
+TABLES = ROOT / "content" / "decision"
+T0 = dt.datetime(2026, 12, 10, 9, 0, 0, tzinfo=dt.UTC)
+MAX_STEPS = 120
+# The common opening questions every department asks first (T0: allergies, medicines, pregnancy,
+# onset). A next-question case is about the department follow-ups, so its log starts with these
+# answered unless the case gives them itself (or the story said the onset).
+COMMON_ANSWERS: dict[str, Any] = {
+    "allergies": "no",
+    "current_medicines": "no",
+    "pregnancy": "no",
+    "onset": "weeks",
+}
+
+
+@dataclass(frozen=True)
+class NextCase:
+    id: str
+    department: str
+    narrative: str
+    facts: dict[str, Any]
+    answers: dict[str, Any]
+    expected: tuple[str, ...]
+    never: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Script:
+    id: str
+    department: str
+    narrative: str
+    facts: dict[str, Any]
+    answers: dict[str, Any]
+
+
+@dataclass
+class Run:
+    asked: list[str] = field(default_factory=list)
+    stopped_by: str = ""
+    triage: dict[str, Any] = field(default_factory=dict)
+    red: dict[str, str] | None = None
+
+    @property
+    def questions(self) -> int:
+        return len(self.asked)
+
+
+def load_cases(path: Path = DATA / "cases.yaml") -> list[NextCase]:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return [
+        NextCase(
+            id=c["id"],
+            department=c["department"],
+            narrative=c.get("narrative", ""),
+            facts=dict(c.get("facts") or {}),
+            answers=dict(c.get("answers") or {}),
+            expected=tuple(c["expected"]),
+            never=tuple(c.get("never") or ()),
+        )
+        for c in raw["cases"]
+    ]
+
+
+def load_scripts(path: Path = DATA / "scripts.yaml") -> list[Script]:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return [
+        Script(
+            id=s["id"],
+            department=s["department"],
+            narrative=s.get("narrative", ""),
+            facts=dict(s.get("facts") or {}),
+            answers=dict(s.get("answers") or {}),
+        )
+        for s in raw["scripts"]
+    ]
+
+
+class _Log:
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def add(self, type_: str, **fields: Any) -> None:
+        at = T0 + dt.timedelta(seconds=5 * len(self.events))
+        self.events.append({"type": type_, "seq": len(self.events) + 1, "at": at.isoformat(), **fields})
+
+
+def _opening(department: str, narrative: str, facts: dict[str, Any], fill_onset: bool) -> _Log:
+    log = _Log()
+    log.add("session_started", department_booked=department, language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="eval")
+    log.add("department_set", code=department)
+    log.add("narrative_submitted", text_ref="n1", source="typed", max_turns=4, time_cap_s=180)
+    found = dict(facts)
+    said = onset_from_narrative(narrative) if fill_onset else None
+    if said is not None and ONSET_ITEM not in found:
+        found[ONSET_ITEM] = said[0]
+    log.add(
+        "facts_extracted",
+        facts=[
+            {"fact_id": f"f{n}", "item_id": item, "value": value, "spans": []}
+            for n, (item, value) in enumerate(found.items())
+        ],
+        yellow_review=[],
+        text_ref="n1",
+    )
+    log.add("narrative_finished", reason="patient_done")
+    return log
+
+
+def oracle_value(pack: Any, item_id: str, answers: dict[str, Any]) -> Any:
+    """The scripted answer, else a neutral one: no for yes/no, unknown or the first option, a
+    middle number, "yok" for free text."""
+    if item_id in answers:
+        return answers[item_id]
+    item = pack.items[item_id]
+    codes = [o.code for o in item.options]
+    if item.kind == "yes_no":
+        return "no"
+    if item.kind == "single_choice":
+        return "unknown" if item.allow_unknown else codes[0]
+    if item.kind == "multi_choice":
+        return ["none"] if "none" in codes else codes[:1]
+    if item.kind == "free_text":
+        return "yok"
+    low = item.min if item.min is not None else 0
+    high = item.max if item.max is not None else low + 10
+    return int((low + high) // 2)
+
+
+class Harness:
+    def __init__(self, packs: Path = PACKS, tables: Path = TABLES) -> None:
+        self.registry = PackRegistry.load(packs)
+        self.engine = SessionEngine(self.registry)
+        self.tables: dict[str, DecisionTable] = load_tables(tables)
+
+    def _answered_log(self, case: NextCase) -> _Log:
+        pack = self.registry.pack(case.department)
+        said = onset_from_narrative(case.narrative)
+        common = {
+            k: v
+            for k, v in COMMON_ANSWERS.items()
+            if k in pack.items
+            and k not in case.answers
+            and k not in case.facts
+            and not (k == ONSET_ITEM and said is not None)
+        }
+        log = _opening(case.department, case.narrative, case.facts, fill_onset=True)
+        for item_id, value in {**common, **case.answers}.items():
+            log.add("question_presented", item_id=item_id, chosen_by="eval")
+            log.add("answer_recorded", item_id=item_id, value=value, skipped=False)
+        return log
+
+    def next_pick(self, case: NextCase) -> tuple[str | None, list[str]]:
+        """The decision model's pick and its top three candidates for ``case``."""
+        state = self.engine.replay(self._answered_log(case).events)
+        pack = self.registry.pack(case.department)
+        choice = decide(self.tables[case.department], pack, state, text=case.narrative)
+        return choice.item_id, [r.item_id for r in choice.ranked[:3]]
+
+    def run(self, script: Script, *, decision_model: bool) -> Run:
+        """Questions asked until the engine stops, with the static order or the decision model."""
+        pack = self.registry.pack(script.department)
+        table = self.tables[script.department]
+        log = _opening(script.department, script.narrative, script.facts, fill_onset=decision_model)
+        out = Run()
+        for _ in range(MAX_STEPS):
+            state = self.engine.replay(log.events)
+            if state.screen == "confirm":
+                for f in state.pending_confirmations:
+                    log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
+                continue
+            out.triage, out.red = dict(state.triage or {}), state.red
+            if state.screen != "question":
+                out.stopped_by = state.screen
+                return out
+            if (
+                decision_model
+                and not state.finish_early
+                and settled(table, pack, state, text=script.narrative)
+            ):
+                log.add("finish_early_requested", reason="decision_model")
+                continue
+            ranked = decide(table, pack, state, text=script.narrative).item_id if decision_model else None
+            item = self.engine.choose_next(state, ranked) if ranked else self.engine.static_next(state)
+            if item is None:
+                out.stopped_by = "no_item"
+                return out
+            log.add("question_presented", item_id=item, chosen_by="decision_model" if ranked else "static")
+            log.add("answer_recorded", item_id=item, value=oracle_value(pack, item, script.answers))
+            out.asked.append(item)
+        out.stopped_by = "max_steps"
+        return out
+
+
+def report(harness: Harness | None = None) -> dict[str, Any]:
+    """Top-3 accuracy on the next-question cases and mean questions before/after on the scripts."""
+    h = harness or Harness()
+    cases = load_cases()
+    hits = 0
+    per_case = []
+    for case in cases:
+        pick, top3 = h.next_pick(case)
+        hit = pick in case.expected and not set(top3) & set(case.never)
+        hits += hit
+        per_case.append({"id": case.id, "pick": pick, "top3": top3, "hit": hit})
+    scripts = load_scripts()
+    runs = []
+    for script in scripts:
+        before = h.run(script, decision_model=False)
+        after = h.run(script, decision_model=True)
+        runs.append(
+            {
+                "id": script.id,
+                "before": before.questions,
+                "after": after.questions,
+                "before_stop": before.stopped_by,
+                "after_stop": after.stopped_by,
+                "after_asked": after.asked,
+                "same_triage": before.triage == after.triage and before.red == after.red,
+            }
+        )
+    return {
+        "top3_accuracy": hits / len(cases),
+        "cases": per_case,
+        "mean_questions_before": mean(r["before"] for r in runs),
+        "mean_questions_after": mean(r["after"] for r in runs),
+        "scripts": runs,
+    }

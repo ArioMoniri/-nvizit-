@@ -1,0 +1,85 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: dis_hekimligi
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "SDCEP 2013 Management of Acute Dental Problems"
+  - "AAE 2009 Consensus Conference Recommended Diagnostic Terminology"
+  - "EFP 2020 S3 level clinical practice guideline: treatment of stage I-III periodontitis"
+  - "AAOMS Parameters of Care: Odontogenic infections"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: caries_pulpitis
+    prior: 0.35
+    aliases: ["curuk", "caries", "pulpit", "pulpitis"]
+    cues: ["curuk", "soguk", "tatli", "sizla"]
+  - id: periodontal
+    prior: 0.2
+    aliases: ["periodontit", "periodontitis", "dis eti", "gingivitis"]
+    cues: ["dis eti", "sallan"]
+  - id: dental_abscess
+    prior: 0.15
+    aliases: ["apse", "abscess", "odontojenik enfeksiyon", "odontogenic infection"]
+    cues: ["sis", "apse", "iltihap", "zonkl"]
+  - id: tmj_disorder
+    prior: 0.1
+    aliases: ["tme", "tmj", "temporomandibuler", "temporomandibular", "cene eklemi"]
+    cues: ["cene eklem", "agzimi acarken", "kitirda"]
+  - id: routine_prosthetic
+    prior: 0.2
+    aliases: ["rutin", "routine", "protez", "prosthesis", "kontrol"]
+    cues: ["kontrol", "temizlik", "protez", "dolgu"]
+alerts:
+  - cues: ["yuzum sis", "boynum sis", "cenem sis", "yutkunam", "nefes alam", "agzimi acam"]
+    items: [face_neck_swelling_airway]
+  - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
+    items: [severe_bleeding]
+likelihoods:
+  face_neck_swelling_airway:
+    p_yes: {dental_abscess: 0.35, default: 0.01}
+  pain_present:
+    p_yes: {caries_pulpitis: 0.95, periodontal: 0.6, dental_abscess: 0.95, tmj_disorder: 0.85, routine_prosthetic: 0.1}
+  pain_qualities:
+    options: [zonklayici, keskin, batici, hassasiyet]
+    p_each:
+      caries_pulpitis: [0.5, 0.6, 0.3, 0.5]
+      dental_abscess: [0.85, 0.2, 0.2, 0.8]
+      periodontal: [0.2, 0.1, 0.2, 0.6]
+      tmj_disorder: [0.2, 0.1, 0.2, 0.5]
+      default: [0.1, 0.1, 0.1, 0.1]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      caries_pulpitis: [0.65, 0.35]
+      dental_abscess: [0.15, 0.85]
+      tmj_disorder: [0.6, 0.4]
+      default: [0.5, 0.5]
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      caries_pulpitis: [0.15, 0.4, 0.3, 0.15]
+      dental_abscess: [0.3, 0.5, 0.15, 0.05]
+      periodontal: [0.02, 0.13, 0.25, 0.6]
+      tmj_disorder: [0.05, 0.15, 0.3, 0.5]
+      routine_prosthetic: [0.05, 0.1, 0.2, 0.65]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      dental_abscess: [0.05, 0.3, 0.65]
+      caries_pulpitis: [0.15, 0.45, 0.4]
+      routine_prosthetic: [0.8, 0.15, 0.05]
+      default: [0.35, 0.45, 0.2]
+  diabetes:
+    p_yes: {periodontal: 0.3, dental_abscess: 0.2, default: 0.1}
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      routine_prosthetic: [0.2, 0.4, 0.4]
+      periodontal: [0.15, 0.5, 0.35]
+      default: [0.4, 0.4, 0.2]

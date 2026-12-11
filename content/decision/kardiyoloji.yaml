@@ -1,0 +1,144 @@
+# Decision-model knowledge table (decision.v1). ORDERS questions only: never shown or spoken to the
+# patient, never a diagnosis, never read by triage. Hypothesis ids are hidden working labels for
+# staff/ops review of the question order. See content/decision/README.md.
+department: kardiyoloji
+version: "0.1.0"
+status: "draft — pending clinical review"
+sources:
+  - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
+  - "ESC 2023 Guidelines for the management of acute coronary syndromes"
+  - "AHA/ACC 2021 Guideline for the Evaluation and Diagnosis of Chest Pain"
+  - "ESC 2021 Guidelines for the diagnosis and treatment of acute and chronic heart failure"
+  - "ESC 2018 Guidelines for the diagnosis and management of syncope"
+  - "ESC 2024 Guidelines for the management of atrial fibrillation"
+settings:
+  cost_weight: 0.05
+  cue_weight: 3.0
+  plan_boost: 1.5
+  stop: {confidence: 0.9, min_eig: 0.03}
+hypotheses:
+  - id: stable_angina
+    prior: 0.2
+    aliases: ["stabil angina", "angina pektoris", "stable angina", "kronik koroner", "chronic coronary", "efor anjini"]
+    cues: ["yokus", "merdiven", "efor", "yururken", "dinlenince gec", "dinlenince ge", "sikis", "baski"]
+  - id: acs
+    prior: 0.1
+    aliases: ["akut koroner", "acute coronary", "unstable angina", "kararsiz angina", "miyokard enfarkt", "myocardial infarction", "kalp krizi"]
+    cues: ["gecmiyor", "durmuyor", "dinlenirken", "soguk ter", "kola vur", "cene"]
+  - id: arrhythmia
+    prior: 0.15
+    aliases: ["aritmi", "arrhythmia", "atriyal fibrilasyon", "atrial fibrillation", "ritim", "tasikardi", "carpinti"]
+    cues: ["carpinti", "carpiyor", "kalbim hizli", "duzensiz", "tekliyor", "bayil"]
+  - id: heart_failure
+    prior: 0.15
+    aliases: ["kalp yetmezligi", "heart failure", "kalp yetersizligi"]
+    cues: ["nefes", "solu", "sislik", "sisiyor", "yatinca", "yastik"]
+  - id: risk_followup
+    prior: 0.15
+    aliases: ["hipertansiyon", "hypertension", "risk faktor", "risk factor", "kontrol", "check up"]
+    cues: ["tansiyon", "kontrol", "kolesterol", "check"]
+  - id: non_cardiac_chest_pain
+    prior: 0.25
+    aliases: ["kas iskelet", "musculoskeletal", "reflu", "reflux", "anksiyete", "anxiety", "kalp disi", "non cardiac", "kostokondrit"]
+    cues: ["batma", "batiyor", "yanma", "mide", "hareket edince", "bastirinca", "stres", "nefes alinca"]
+alerts:
+  - cues: ["soguk ter", "terle", "nefes alamiyor", "nefesim kesil", "20 dakika", "yirmi dakika", "gecmiyor"]
+    items: [chest_pain_present]
+  - cues: ["bayil", "kendimden gec", "kendimi kaybet", "yere dustum"]
+    items: [syncope]
+  - cues: ["cok kan", "kanama durmuyor", "kan kaybi"]
+    items: [severe_bleeding]
+likelihoods:
+  chest_pain_present:
+    p_yes: {stable_angina: 0.95, acs: 0.95, arrhythmia: 0.25, heart_failure: 0.3, risk_followup: 0.1, non_cardiac_chest_pain: 0.9}
+  cp_rest_20min:
+    p_yes: {stable_angina: 0.05, acs: 0.6, arrhythmia: 0.05, heart_failure: 0.1, risk_followup: 0.02, non_cardiac_chest_pain: 0.2}
+  cp_sweat_breath:
+    p_yes: {stable_angina: 0.25, acs: 0.65, arrhythmia: 0.2, heart_failure: 0.45, risk_followup: 0.03, non_cardiac_chest_pain: 0.1}
+  syncope:
+    p_yes: {stable_angina: 0.03, acs: 0.08, arrhythmia: 0.25, heart_failure: 0.06, risk_followup: 0.02, non_cardiac_chest_pain: 0.03}
+  cp_trigger:
+    outcomes: [exertion, rest, both, other]
+    p:
+      stable_angina: [0.8, 0.03, 0.12, 0.05]
+      acs: [0.25, 0.35, 0.35, 0.05]
+      arrhythmia: [0.2, 0.3, 0.2, 0.3]
+      heart_failure: [0.6, 0.1, 0.2, 0.1]
+      non_cardiac_chest_pain: [0.15, 0.3, 0.15, 0.4]
+      default: [0.25, 0.25, 0.25, 0.25]
+  cp_character:
+    options: [pressure, stabbing, burning]
+    p_each:
+      stable_angina: [0.8, 0.1, 0.15]
+      acs: [0.8, 0.1, 0.2]
+      non_cardiac_chest_pain: [0.25, 0.55, 0.35]
+      default: [0.4, 0.3, 0.25]
+  cp_radiation:
+    outcomes: [arm, jaw, back, none]
+    p:
+      stable_angina: [0.3, 0.15, 0.05, 0.5]
+      acs: [0.4, 0.2, 0.1, 0.3]
+      non_cardiac_chest_pain: [0.08, 0.03, 0.12, 0.77]
+      default: [0.15, 0.08, 0.1, 0.67]
+  palpitations:
+    p_yes: {stable_angina: 0.15, acs: 0.2, arrhythmia: 0.85, heart_failure: 0.35, risk_followup: 0.1, non_cardiac_chest_pain: 0.2}
+  exertional_dyspnea:
+    p_yes: {stable_angina: 0.45, acs: 0.4, arrhythmia: 0.3, heart_failure: 0.85, risk_followup: 0.15, non_cardiac_chest_pain: 0.15}
+  leg_swelling:
+    p_yes: {heart_failure: 0.65, default: 0.1}
+  heart_history:
+    options: [hypertension, diabetes, heart_attack, rhythm]
+    p_each:
+      stable_angina: [0.55, 0.3, 0.15, 0.08]
+      acs: [0.55, 0.35, 0.25, 0.08]
+      arrhythmia: [0.35, 0.15, 0.08, 0.5]
+      heart_failure: [0.65, 0.35, 0.3, 0.25]
+      risk_followup: [0.6, 0.25, 0.05, 0.05]
+      non_cardiac_chest_pain: [0.25, 0.1, 0.03, 0.05]
+  smoking:
+    outcomes: [current, former, never]
+    p:
+      stable_angina: [0.4, 0.25, 0.35]
+      acs: [0.45, 0.25, 0.3]
+      default: [0.25, 0.2, 0.55]
+  age_years:
+    bins: [[under_40, 0, 40], [40_64, 40, 65], [65_plus, 65, null]]
+    p:
+      stable_angina: [0.05, 0.5, 0.45]
+      acs: [0.05, 0.45, 0.5]
+      arrhythmia: [0.25, 0.4, 0.35]
+      heart_failure: [0.03, 0.32, 0.65]
+      risk_followup: [0.15, 0.55, 0.3]
+      non_cardiac_chest_pain: [0.45, 0.4, 0.15]
+  sex:
+    outcomes: [kadin, erkek]
+    p:
+      stable_angina: [0.35, 0.65]
+      acs: [0.35, 0.65]
+      default: [0.5, 0.5]
+  diabetes:
+    p_yes: {stable_angina: 0.3, acs: 0.3, arrhythmia: 0.15, heart_failure: 0.35, risk_followup: 0.25, non_cardiac_chest_pain: 0.1}
+  hypertension:
+    p_yes: {stable_angina: 0.55, acs: 0.55, arrhythmia: 0.4, heart_failure: 0.65, risk_followup: 0.7, non_cardiac_chest_pain: 0.25}
+  onset:
+    outcomes: [today, few_days, weeks, months]
+    p:
+      stable_angina: [0.02, 0.08, 0.2, 0.7]
+      acs: [0.45, 0.35, 0.15, 0.05]
+      arrhythmia: [0.15, 0.2, 0.25, 0.4]
+      heart_failure: [0.05, 0.2, 0.35, 0.4]
+      risk_followup: [0.02, 0.05, 0.13, 0.8]
+      non_cardiac_chest_pain: [0.2, 0.3, 0.25, 0.25]
+  severity:
+    bins: [[mild, 0, 4], [moderate, 4, 7], [severe, 7, null]]
+    p:
+      stable_angina: [0.3, 0.5, 0.2]
+      acs: [0.05, 0.3, 0.65]
+      non_cardiac_chest_pain: [0.35, 0.45, 0.2]
+      default: [0.35, 0.4, 0.25]
+  pain_frequency:
+    outcomes: [aralikli, surekli]
+    p:
+      stable_angina: [0.85, 0.15]
+      acs: [0.5, 0.5]
+      default: [0.6, 0.4]
