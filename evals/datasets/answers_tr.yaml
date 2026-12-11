@@ -108,11 +108,12 @@ cases:
      expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
   - {id: sim-09, item_id: severe_bleeding, text: "yok dedim ya", layer: rules, tags: [said_before],
      expected: {values: ["no"], confidence: needs_check}}
-  # M3: several numbers on a scale: the peak first, checked.
+  # M3: several numbers on a scale: checked. Round 2 (R2-M3): `severity` asks about now ("Şu anda ne
+  # kadar şiddetli?"), so the number said for now comes first and the peak after it.
   - {id: sim-10, item_id: severity, text: "simdi sifir. merdivende olunca bes alti", layer: rules,
-     tags: [regression, ascii, intermittent], expected: {values: [6, 5, 0], confidence: needs_check}}
+     tags: [regression, ascii, intermittent], expected: {values: [0, 6, 5], confidence: needs_check}}
   - {id: sim-11, item_id: severity, text: "su an 3 falan ama atak olunca 8-9 oluyo", layer: rules,
-     tags: [regression, ascii, intermittent], expected: {values: [9, 8, 3], confidence: needs_check}}
+     tags: [regression, ascii, intermittent], expected: {values: [3, 9, 8], confidence: needs_check}}
   - {id: sim-12, item_id: severity, text: "ne şiddetli? ağrı yok ki. susamak çok, belki 7", layer: rules,
      tags: [regression, hedge], expected: {values: [7], confidence: needs_check}}
   # M5: colloquial frequency, hearsay and multi-choice head nouns: a checked yes / option.
@@ -164,3 +165,10 @@ cases:
   - {id: r2-11, department: ortopedi, item_id: leg_weakness, layer: rules,
      text: "sag ayak uyusuyo dedim ya", tags: [regression, colloquial, ascii, said_before],
      expected: {values: ["yes"], confidence: needs_check}}
+  # Round 2 (R2-M3): the live quotes. A scale whose question is not about now keeps the peak first.
+  - {id: r2-sev01, department: kardiyoloji, item_id: severity, text: "simdi yok ki. 0. merdivende olunca 5 6 olur",
+     layer: rules, tags: [regression, ascii, intermittent, dialect], expected: {values: [0, 6, 5], confidence: needs_check}}
+  - {id: r2-sev02, department: noroloji, item_id: severity, text: "su an hafif 2 falan ama agri tutunca 8 9 oluyo",
+     layer: rules, tags: [regression, ascii, intermittent], expected: {values: [2, 9, 8], confidence: needs_check}}
+  - {id: r2-sev03, item_id: pain_score, text: "su an hafif 2 falan ama agri tutunca 8 9 oluyo", layer: rules,
+     tags: [regression, ascii, intermittent], expected: {values: [9, 8, 2], confidence: needs_check}}

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 
 from .answer_support import _content, _has
 
-__all__ = ["GENERIC_LABEL_WORDS", "ITEM_SYNONYMS", "term_lists", "term_score", "term_word"]
+__all__ = ["CUE_STEMS", "GENERIC_LABEL_WORDS", "ITEM_SYNONYMS", "term_lists", "term_score", "term_word"]
 
 # Label words too generic to identify an item alone ("ağrı" is every pain, "ani" every sudden thing).
 # A whole label still matches: "Ağrı" for pain_present, "Baş ağrısı" for "başım ağrıyor".
@@ -39,7 +39,7 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "hemoptysis": (("kan", "balgam"), ("kan", "tukur"), ("kanli",)),
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
-    "chest_pain_present": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
     "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
     "palpitations": (("carp",), ("kalbim", "hizli"), ("kalbim", "atiy"), ("kalp", "atis")),
     "diabetes": (("seker",), ("diyabet",), ("insulin",)),
@@ -78,7 +78,7 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "sudden_speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas"), ("kelime",)),
     "speech_difficulty": (("konus",), ("pelte",), ("dil", "dolas")),
     "sudden_one_side_weakness": (("gucsuz",), ("uyus",), ("tutmad",), ("tutamad",), ("kuvvet",)),
-    "leg_weakness": (("gucsuz",), ("uyus",), ("kuvvet",), ("karincalan",)),
+    "leg_weakness": (("gucsuz",), ("uyus",), ("kuvvet",), ("karincalan",), ("dermansiz",)),
     "numbness_tingling": (("uyus",), ("karincalan",), ("kariman",)),
     "syncope": (("bayil",), ("bayg",), ("kendimden", "gec")),
     "fever_present": (("ates",),),
@@ -95,9 +95,28 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "memory_change": (("unut",), ("hafiza",)),
     "weight_loss": (("kilo",),),
     "urination_change": (("idrar",), ("tuvalet",), ("cis",)),
+    "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
 }
+
+#: The stricter subset of :data:`ITEM_SYNONYMS` the API's story cue fill uses
+#: (``narrative_fill.cue_facts_from_narrative``): a stem that alone, in a clause without a negation,
+#: makes a story turn a pending "yes" for an item that gates a module or a rule (sim review r2 M4).
+#: Every entry is an :data:`ITEM_SYNONYMS` stem of the same item, alone or with a second word that
+#: pins the reading: a bare "sıkışıyor", "uyuşuyor" (leg) or "tuvalet" says too little to fill a fact.
+CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",)),
+    "smoking": (("sigara",),),
+    "leg_weakness": tuple(
+        (limb, stem) for stem in ("uyus", "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")
+    ),
+    "numbness_tingling": (("karincalan",), ("uyus",)),
+    "urination_change": tuple(
+        (stem, word) for stem in ("tuvalet", "idrar", "cis") for word in ("cok", "sik", "gece", "yan")
+    ),
+}
+
 
 # Turkish verbal-noun and abstract-noun endings: "Kusma" is said "kustum", "Şişlik" "şişti".
 _DERIVATION = re.compile(r"(?:masi|mesi|ma|me|lik|luk)$")

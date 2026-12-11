@@ -193,6 +193,8 @@ class ItemTerms:
     red_flag: bool = False
     min: float | None = None
     max: float | None = None
+    #: The signed question text as asked (Turkish): "Şu anda ne kadar şiddetli?" asks about now.
+    question: str = ""
     # The question asks about an event that may be over ("… oldu mu?", a red flag not asked about
     # "şu an"): "şimdi yok" / "geçti" does not answer it (``asks_past_event``).
     past_event: bool = False
@@ -445,5 +447,6 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         red_flag=bool(getattr(item, "red_flag", False)),
         min=getattr(item, "min", None),
         max=getattr(item, "max", None),
+        question=str(getattr(item, "text_tr", "") or ""),
         past_event=asks_past_event(getattr(item, "text_tr", None), bool(getattr(item, "red_flag", False))),
     )

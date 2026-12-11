@@ -185,7 +185,11 @@ async def test_a_reply_never_fills_an_item_the_story_told_positively(make_app, s
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
         assert r.status_code == 200, r.text
         deferred = set(r.json()["deferred"])
-        assert "urination_change" not in deferred and "previous_surgery" in deferred
+        assert "previous_surgery" in deferred
+        # The story's own cue fill (api.md "Cue fill") already holds urination_change as a pending
+        # "yes"; the reply's "unknown" never replaces it.
+        told = [f for f in r.json()["pending_confirmations"] if f["item_id"] == "urination_change"]
+        assert [f["value"] for f in told] == ["yes"]
 
 
 async def test_none_answered_supersedes_a_pending_diabetes_fact(make_app, staff_headers, inference):

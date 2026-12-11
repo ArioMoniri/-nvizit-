@@ -43,6 +43,16 @@ sıkışıyı. şu an yok" was read as an absolute no).
 Every quoted reply of the round-2 review: the angina reply (`r2-01`), abstentions (`r2-02`, `r2-03`,
 `r2-08`), a clear no with "why are you asking?" (`r2-04` … `r2-07`), a past denial that stays a no
 (`r2-09`), a leading dialect "he" (`r2-10`) and an affirmed item term (`r2-11`).
+## 2026-12-11 — round 2: severity about now, dialect normalisation (sim-review r2 M3, m3)
+
+* **Gold change, `answers_tr.yaml` `sim-10`, `sim-11`:** `severity` reads "Şu anda ne kadar şiddetli?", so
+  the number said for now is offered first and the peak after it (`[0, 6, 5]`, `[3, 9, 8]`; were peak
+  first). Reason: the round-2 simulation recorded the peak (6, 9) for a question about now.
+* New cases `r2-sev01`, `r2-sev02` (the live quotes) and `r2-sev03` (`pain_score`, not about now,
+  keeps the peak first).
+* `normalise_tr.yaml` gains `nt-69` … `nt-74` (Karadeniz forms mapped: "dedum", "sıkışıyı", "geçiyi",
+  "içeyrum", "bilmeyrum", "olmadum") and `nk-23`, `nk-24` (a dialect "-um" form and "tip" stay as typed).
+  No existing gold changed.
 
 ## 2026-12-11 — lane guards after the live simulation (sim-review C7, C8, C9, M6)
 

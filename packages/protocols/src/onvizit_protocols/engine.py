@@ -110,6 +110,9 @@ class EngineState(BaseModel):
     #: The single batched check at the end has begun: no new reply facts, so a rejected fact puts
     #: its item back in the questions once and the flow then ends (at most one extra pass).
     final_check: bool = False
+    #: Active items only a pending fact's module opened (sim review r2 m8): asked, never shown as
+    #: "not asked" in a summary.
+    provisional_items: list[str] = []
 
 
 @dataclass
@@ -734,8 +737,24 @@ class SessionEngine:
                 deferred=self._deferred(acc, pack),
                 related=self._related(acc, pack) if acc.extraction_done else frozenset(),
                 urgent=self._urgent(acc, pack) if acc.extraction_done else frozenset(),
+                provisional=self._provisional(acc, pack) if acc.extraction_done else {},
             ),
         )
+
+    def _provisional(self, acc: _Acc, pack: CompiledPack) -> dict[str, Any]:
+        """Pending facts that may plan (never triage) the module their answer would open: the
+        questions of the pain module come before the end check when the story told of pain. Not
+        for a fact whose turns disagreed, nor for an urgent item (asked directly, its own answer
+        opens its module)."""
+        urgent = self.urgent_items(pack)
+        return {
+            f.item_id: f.value
+            for f in acc.facts.values()
+            if f.status == "pending"
+            and not f.conflict
+            and f.item_id not in urgent
+            and f.item_id not in acc.answers
+        }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
         return evaluate(pack, {k: v["value"] for k, v in acc.answers.items()}, acc.review)
@@ -808,7 +827,12 @@ class SessionEngine:
 
     def _summary_sections(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> list[dict[str, Any]]:
         summary = build_patient_summary(
-            pack, frontier.active, acc.answers, acc.skipped, acc.approved, "GREEN"
+            pack,
+            [i for i in frontier.active if i not in frontier.provisional_only],
+            acc.answers,
+            acc.skipped,
+            acc.approved,
+            "GREEN",
         )
         sections: list[dict[str, Any]] = summary["sections"]
         return sections
@@ -909,6 +933,7 @@ class SessionEngine:
             deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
             narrative=self._narrative(acc, pack),
             active_items=list(frontier.active) if frontier else [],
+            provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
                 "answered": answered,
                 "estimated_total": answered + askable,
@@ -1016,7 +1041,7 @@ class SessionEngine:
         pack = self._pack(state)
         return build_patient_summary(
             pack,
-            state.active_items,
+            [i for i in state.active_items if i not in state.provisional_items],
             state.answers,
             state.skipped,
             set(state.approved_sections),
@@ -1030,7 +1055,7 @@ class SessionEngine:
         pack = self._pack(state)
         return build_patient_summary(
             pack,
-            state.active_items,
+            [i for i in state.active_items if i not in state.provisional_items],
             state.answers,
             state.skipped,
             set(state.approved_sections),

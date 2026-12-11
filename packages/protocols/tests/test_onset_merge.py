@@ -248,3 +248,56 @@ def test_compiler_rejects_derived_items_in_precedence() -> None:
     common.setdefault("precedence", []).append({"before": "severity", "after": "complaint_days"})
     with pytest.raises(PackCompileError, match="precedence"):
         _build(common)
+
+
+# --------------------------------------------------------------------------- sim review r2 m8
+
+
+def _pain_story(engine: SessionEngine) -> Log:
+    log = Log()
+    log.add("session_started", department_booked="genel", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="genel")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    fact = {"fact_id": "p1", "item_id": "pain_present", "value": "yes", "spans": [{"start": 0, "end": 5}]}
+    log.add("facts_extracted", facts=[fact], yellow_review=[])
+    return log
+
+
+def test_a_pending_pain_fact_plans_the_pain_questions_before_the_end_check(engine: SessionEngine) -> None:
+    """The pain module's questions are asked with the others, not after the end check (progress 1.0);
+    the pending fact itself still decides nothing (P2)."""
+    log = _pain_story(engine)
+    state = engine.replay(log.events)
+    assert {"pain_score", "pain_sites"} <= set(state.active_items)
+    assert "pain_present" not in state.answers and state.deferred.count("pain_present") == 1
+    # planned, but not "not asked" in a summary while the pain is unconfirmed
+    assert "pain_score" in state.provisional_items
+    shown = {i["item_id"] for sec in engine.patient_summary(state)["sections"] for i in sec["items"]}
+    assert "pain_score" not in shown
+    asked: list[str] = []
+    for _ in range(80):
+        if state.screen != "question":
+            break
+        item = engine.static_next(state)
+        assert item is not None
+        asked.append(item)
+        spec = engine.registry.pack("genel").items[item]
+        value: Any = {"yes_no": "no", "scale": 3, "number": 30, "free_text": "x"}.get(spec.kind)
+        if spec.kind in ("single_choice", "multi_choice"):
+            code = spec.options[0].code
+            value = code if spec.kind == "single_choice" else [code]
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value=value, skipped=False)
+        state = engine.replay(log.events)
+    assert "pain_score" in asked and state.screen == "confirm"
+    log.add("fact_decided", fact_id="p1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.screen != "question"  # nothing left to ask after the end check
+
+
+def test_a_rejected_pain_fact_closes_the_provisional_module(engine: SessionEngine) -> None:
+    log = _pain_story(engine)
+    log.add("fact_decided", fact_id="p1", decision="reject")
+    state = engine.replay(log.events)
+    assert "pain_score" not in state.active_items
