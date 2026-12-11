@@ -14,7 +14,7 @@ with the most expected information gain, minus a cost/fatigue penalty.
 
 ## What they never do
 
-- They only **order** questions. The pick is always one of the engine's candidates. Red flags and
+- They only **order** and **de-duplicate** questions (`dedupe`, below). The pick is always one of the engine's candidates. Red flags and
   urgent items come first. Static order is the fallback.
 - They never put text in front of the patient. No hypothesis id, alias or cue is shown or spoken to
   the patient. Patient text lives only in `content/packs/**` and the i18n catalogues.
@@ -44,7 +44,20 @@ likelihoods:
   <item>: {outcomes: [a, b], p: {<hyp>|default: [pa, pb]}}              # single choice
   <item>: {options: [a, b], p_each: {<hyp>|default: [pa, pb]}}          # multi choice (≤ 6)
   <item>: {bins: [[label, lo, hi|null]], p: {<hyp>|default: [...]}}     # numeric
+dedupe:                  # optional (sim review r3); drafts awaiting clinical review
+  order_last: [severe_bleeding]          # after every other item of the decision model's pick pool
+  covers:                # the item is not asked once every `by` item is answered or told
+    - {item: pain_score, by: [severity], when_yes: [chest_pain_present], cues: ["agri"]}
+  implies:               # an answered or told value states another item: a pending implied fact
+    - {when: {item: chest_pain_present, eq: "yes"}, item: pain_sites, value: [gogus]}
 ```
+
+`dedupe` rules never name a red flag (covered or implied) or an item a RED/YELLOW rule reads (covered);
+`validate_table` checks this and every item, option and value. `when_yes`/`cues` (optional, either is enough):
+the cover applies only when a `when_yes` item is "yes" (answered or told) or the story says a cue. The API
+writes the outcome into the session log (`item_covered`, `facts_extracted` with `origin: "implied"`), whatever
+`ONVIZIT_DECISION_MODEL` says, so replay never reads a table (P15). A covered item is neither asked nor shown
+as "not asked"; an implied fact is checked by the patient at the end (P2).
 
 Cues and aliases are ASCII-folded, lower case and matched as word prefixes. A cue directly followed by
 a negation (`yok`, `değil`, …) does not count. `validate_table` checks that every item, option and

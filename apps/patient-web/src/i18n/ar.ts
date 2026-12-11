@@ -399,6 +399,8 @@ export const ar: Dict = {
     guide: {
       /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
       about: (label: string) => `سأسألك بضعة أسئلة أخرى عن ${label}.`,
+      /** Lead-in before a question whose item the patient already told (`question.told`, sim r3 M6): a check, not a cold question. */
+      told: (label: string, value: string) => `لقد أخبرتني: ${label}: ${value}. لأن هذا مهم، أسأل مرة أخرى للتأكد.`,
       why: "معك حق، قد يبدو السؤال غير متعلق. نطرح بعض الأسئلة المهمة على الجميع حتى لا يفوتنا شيء. تكفي إجابة قصيرة ونكمل.",
       explain: (label: string, help: string | null) => `أسأل عن: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `لم أفهم تمامًا. أسأل عن ${label}؛ يمكنك الاختيار من الأسفل أو الإجابة بكلماتك.`,
