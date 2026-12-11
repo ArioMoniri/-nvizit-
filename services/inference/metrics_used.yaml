@@ -49,7 +49,7 @@ metrics:
   - name: onvizit_inference_clip_cache_total
     type: counter
     labels: [result]
-    help: TTS clip lookups by result (hit, miss, not_found)
+    help: TTS clip lookups by result (hit, miss, stale, not_found)
   - name: onvizit_inference_tts_characters_total
     type: counter
     labels: []

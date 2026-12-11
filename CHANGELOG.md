@@ -4,6 +4,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Booth voice is interruptible (owner: "the voice should be disruptable and have an orb"). Barge-in:
+  the booth's speech stops at once when the patient taps anywhere in the conversation or on an option,
+  starts typing, presses the mic, or starts speaking (first recognised words from the STT socket, or the
+  mic level above `VOICE_LEVEL` for ~180 ms). Latest-wins is unchanged.
+- Voice orb redesign (`VoiceOrb`, packages/ui): a calm living glass sphere with clear states (idle
+  breathes; listening swells with the mic level; thinking turns faster; speaking swells with the
+  playback level read by an `AnalyserNode` on the audio element's captured stream, so playback itself is
+  untouched). In the chat it sits above the composer (`OrbDock`); while it speaks it is a button
+  ("Konuşmayı durdur") and a tap stops the voice. Its state is announced politely in tr/en/ar/ru. Under
+  reduced motion nothing moves: only the state colour and a state icon. Booth messages carry a small orb
+  + name row (idle avatars never animate).
+- Warming hold (GPU): `SessionState.ai = {state: "ready"|"warming"|"unavailable", eta_s}` is read when the
+  api sends it (optional; an older api or an unreadable value is ignored). While `warming` on the opening
+  story the booth shows a calm hold ("Sizin için hazırlanıyoruz…", "Yaklaşık 5 dakika"; tr/en/ar/ru),
+  polls the state every 3 s and goes on by itself when `ready` (or `unavailable`). The patient can
+  already speak or type: it is posted as narrative (the server queues it) and acknowledged without
+  echoing the words. Nothing is spoken during the hold. The e2e fixture api mocks it (`ai`, queued
+  narrative).
+- packages/ui tokens: conversation canvas stops (`--c-chat-sky/-mist/-dawn`), chat glass
+  (`--c-glass-chat`, `--c-glass-tint`), squircle radii and shape (`--r-squircle-sm/md/lg`,
+  `--squircle-shape`, `.squircle*` utilities), layered elevation (`--elev-1…3`) and the glass highlight;
+  mirrored in `tokens.ts` (`squircle`, `glass`) with AA pairings for every text over every gradient stop.
+### Booth voice: Derya on eleven_v4, natural pace; rank planner on
+- TTS voice is now Derya (native Turkish, NNn9dv8zq2kUo7d3JSGG, owner's pick) on `eleven_v4`, with `language_code`
+  per request. Only stability (0.5) and similarity (0.75) are sent and fingerprinted: v4 has no style, speed or
+  speaker boost. All booth clips are re-rendered with the new voice.
+- Clips play at their natural speed (was 1.15x): Derya already speaks at that pace, and time-stretching sounded
+  mechanical.
+- The background rank planner is on by default (`ONVIZIT_RANK_PLANNER=on`): live eval 0.83 accuracy vs 0.69 for
+  ranker.v1, informative 0.94, no timeouts.
+- Onset pack revision 6 (from #35): one onset question, unit and amount derived from the answer.
+
 ### Fixed
 - The booth no longer asks "Sizi bugün buraya ne getirdi?" right after the patient told their story
   (staging: "basim catliyo" was noted, then the complaint question came first). When extraction gives no
@@ -15,6 +48,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   contract already said) and show vaulted free text as the patient's words.
 
 ### Changed
+- Booth chat restyled in liquid glass (owner: "more Apple Health-like, liquid glass and squircle"): a
+  calm gradient canvas; booth messages as plain text (no card) with the question as the one large bold
+  sentence; the patient's words in tinted glass; options as glass squircles in a frosted tray; the
+  composer as a floating glass capsule with "+", mic and send; a glass "newest message" button when the
+  patient scrolls back; the header progress (Anlatım / Sorular / Özet) as a glass segmented control.
+  Squircles use `corner-shape: superellipse()` where supported (no mask: shadows and blur stay intact)
+  and the large radius elsewhere. Solid fallbacks for reduced transparency, more contrast, forced colours
+  and no backdrop-filter; logical properties throughout (Arabic mirrors). AA and axe clean.
+- End-of-interview check reads everyday yes/no locally (`slangYesNo`, `lib/voiceMatch`): "he", "hee",
+  "hıhı", "aynen", "tabi", "olur" → yes; "yok", "yoo", "hayır", "değil", "yok yok" → no; only for a whole
+  reply of at most three words with no "ama"/"ancak" (a reply with a "but" never confirms the check).
+  `/interpret` (409 outside the question screen) is no longer needed for it.
+- Booth voice: every ElevenLabs request (pre-rendered clips and on-demand `/tts`) now pins the same
+  calm `voice_settings` — stability 0.75, similarity 0.8, style 0, speaker boost on, speed 1.0 —
+  with the fixed seed, so the tone no longer varies from line to line. Configurable with
+  `ONVIZIT_TTS_STABILITY`, `ONVIZIT_TTS_SIMILARITY_BOOST`, `ONVIZIT_TTS_STYLE`,
+  `ONVIZIT_TTS_SPEAKER_BOOST`, `ONVIZIT_TTS_SPEED` (validated ranges). The settings are part of
+  a clip's identity (`settings_sha` in the manifest, a fingerprint in the clip store): a clip rendered
+  with other settings is re-rendered, never reused, and `/tts` clip URLs carry `?v=<fingerprint>`.
+  **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
+  characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
+  warns; `--strict-settings` fails.
+- Booth department picker (owner: "this branch selector is not nice"): one calm, searchable list
+  (`DepartmentPicker`, apps/patient-web) replaces the row of department chips. Alphabetised in the
+  session language's collation (Ç after C, Ö after O), a labelled search that folds diacritics
+  ("cocuk" finds "Çocuk Sağlığı", "ic" finds "İç") and matches every word, large options (72 px) with a
+  check and `aria-selected`, the booked department tagged "Randevunuz". One tab stop; arrows (left/right
+  flip right-to-left, up/down move a row), Home/End, Enter/Space; ↓ from the search enters the list and
+  Enter there picks the first match. Tokens and motion v2 from packages/ui, nothing moves under reduced
+  motion. Strings in tr/en/ar/ru.
+- Staff P2 (Hasta bilgileri): optional "Randevu bölümü" with the same picker; sent as
+  `booked_department` (null when left empty, so the patient chooses). Shown only when the booth has a
+  department list.
+- Booth chat: the unused per-answer check card (`ConfirmCard`, ask/event `confirm`, `.pw-confirm`
+  styles, `chat.confirmYes`, `booth2.checkTitle`) is removed; the one facts card at the end stays.
+- e2e fixture api: `/interpret` answers `display` (recorded spellings, e.g. "basim catliyo" →
+  "başım çatlıyor") and `yes_no` (whole-reply yes/no words only); new e2e tests for both, and for the
+  picker (staff, patient, Arabic RTL, reduced motion; axe clean).
 - Booth chat: no per-answer "Yani …, doğru mu?" loop. Typed or spoken answers (also needs_check ones)
   are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
   words) and checked once on the final summary; a red-flag item read from loose words is asked again
@@ -51,6 +122,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (`SessionEngine.urgent_items`); a positive red flag is still RED on that answer (P10). YELLOW-only items
   wait for the end check (documented in `docs/contracts/safety-properties.md`). P2 unchanged; old logs
   with a check right after the narrative still replay. The property machine checks the new invariants.
+- One onset question (SIGNOFF.md revision 6, signed off by `Vivax Teknoloji` on the clinical owner's
+  instruction): `onset` asks "Şikâyetiniz ne zamandır var?" (help "Örneğin: dünden beri, 3 gündür, 2
+  haftadır."), keeps its four chips and reads free answers ("6 gündür", "2 haftadır") with
+  `onvizit_protocols.understand`. `onset_unit` and `onset_amount` are no longer asked: new DSL field
+  `derived_from` (never active, eligible or planned; narrative and reply facts never fill it; compiler
+  rejects modules, groups, red flags, triggers and precedence on it). `POST /answers` with the patient's
+  `text` records the amount and unit those words state as `answer_recorded.related`, only when the
+  deterministic reader's single reading equals the confirmed value; the summary still reads "6 gün önce".
+  A new onset answer clears them. Old logs replay unchanged (asked unit/amount answers are still recorded).
+  The booth sends `text` with an answer whose interpret candidate carried `related` values. `onset_detail`
+  module, `t_onset_detail` and their precedence rows removed; en/ar/ru translations updated. 25 pack hashes
+  change (`pediatri` unchanged; its child core never had the two questions). One Turkish clip to render
+  ("Şikâyetiniz ne zamandır var?"); P11 stays red until it is.
+- Narrative limits signed (`content/interview/SIGNOFF.md` revision 1, `Vivax Teknoloji` on the clinical
+  owner's instruction): 4 turns / 180 s; production now runs the multi-turn narrative instead of a single
+  turn.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
@@ -88,6 +175,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Decision eval (`evals/decision`, `evals/tests/test_decision.py`): 16 next-question cases (top-3 accuracy
   0.875) and 12 scripted patients through the real engine, mean questions to the stop 22.25 → 20.25 with
   the same triage; results in `evals/results/2026-12-11-decision.json`.
+- Wording proposal for speech (proposal only, not signed; no pack or phrase changed):
+  `docs/review/wording-proposal-2026-12.md` and its machine-readable `.yaml` rewrite the Turkish pack texts
+  and booth phrases for natural spoken Turkish (TTS prosody, numbers as words, no noun chains), with a
+  meaning-change risk per row and the red flags that must stay explicit yes/no.
+  `scripts/apply_wording_proposal.py` applies the YAML after clinical approval (dry run by default; `--apply`
+  bumps the changed packs' version and lists the new hashes as pending re-signoff in SIGNOFF.md, never signs).
 - Booth chat (owner feedback): one card per assistant turn with one "Tekrar dinle" (splits only over
   320 characters); direct answers (exact option, yes/no word, number, or interpret `confident`) taken
   at once with a "✓ Not aldım" receipt and a quiet "Düzelt"; needs_check answers in one "Doğru anladım
@@ -153,7 +246,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
   extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
   on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
-  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  180 s, signed in `content/interview/SIGNOFF.md`, see *Changed*; production kept a single turn until
   signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
   mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
   asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after

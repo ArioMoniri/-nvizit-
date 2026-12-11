@@ -1,0 +1,217 @@
+/*
+ * Department picker (patient chat and the staff screen): a labelled search pill, then a calm grid of
+ * large options. Logical properties only (right-to-left needs nothing extra); colours, radii, sizes and
+ * motion come from @onvizit/ui tokens, which zero the durations for reduced motion.
+ */
+.pw-dept {
+  display: grid;
+  gap: var(--s-4);
+}
+.pw-dept__search {
+  display: grid;
+  gap: var(--s-2);
+}
+.pw-dept__label {
+  font: 700 var(--pw-fs-min, 18px) / 1.3 var(--font-sans);
+  color: var(--c-text-2);
+}
+.pw-dept__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pw-dept__glass {
+  position: absolute;
+  inset-inline-start: var(--s-5);
+  color: var(--c-text-2);
+  pointer-events: none;
+}
+.pw-dept__input {
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding-block: 0;
+  padding-inline: calc(var(--s-5) + 36px) calc(var(--s-2) + 56px);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 600 20px/1.2 var(--font-sans);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.pw-dept__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.pw-dept__input:focus-visible {
+  outline: none;
+  border-color: var(--c-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-focus) 35%, transparent);
+}
+.pw-dept__clear {
+  position: absolute;
+  inset-inline-end: var(--s-2);
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--c-text-2);
+  cursor: pointer;
+}
+.pw-dept__clear:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 0;
+}
+
+.pw-dept__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--s-3);
+}
+.pw-dept__list[hidden] {
+  display: none;
+}
+.pw-dept__opt {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: var(--hit-booth);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5) var(--s-4);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: 20px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 600 20px/1.25 var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.pw-dept__opt:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .pw-dept__opt:hover {
+    border-color: var(--accent);
+  }
+}
+.pw-dept__name {
+  flex: 1;
+  min-inline-size: 0;
+}
+.pw-dept__tag {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  font: var(--t-meta);
+}
+.pw-dept__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 2px solid var(--c-hairline-strong);
+  border-radius: var(--r-pill);
+  color: var(--accent-on);
+}
+.pw-dept__opt[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 700;
+}
+.pw-dept__opt[aria-selected="true"] .pw-dept__mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.pw-dept__opt[aria-selected="true"] .pw-dept__tag {
+  background: var(--c-surface);
+}
+
+.pw-dept__none {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-radius: 20px;
+  background: var(--c-surface);
+}
+.pw-dept__none p {
+  margin: 0;
+  color: var(--c-text-2);
+  font: 600 var(--pw-fs-min, 18px) / 1.4 var(--font-sans);
+}
+
+/* In the chat the picker sits in the answer tray. */
+.chatx-answers--dept {
+  padding: var(--s-4);
+}
+
+/* Staff screen: the field's title, its hint and "Seçimi kaldır" on one line. */
+.pw-deptfield {
+  gap: var(--s-3);
+}
+.pw-deptfield__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 48px;
+}
+.pw-deptfield__title {
+  margin: 0;
+}
+.pw-deptfield__hint {
+  margin: 0 0 var(--s-2);
+  color: var(--c-text-2);
+  font: 500 var(--pw-fs-min, 18px) / 1.4 var(--font-sans);
+}
+
+.pw-shell[data-text="large"] .pw-dept__opt,
+.pw-shell[data-text="large"] .pw-dept__input {
+  font-size: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pw-dept__opt {
+    /* The tray leads, the options follow: 40 ms apart, at most 6 staggered. */
+    animation: ov-enter var(--dur-3) var(--ease-emph) both;
+    animation-delay: calc(var(--dur-1) + var(--i, 0) * var(--stagger));
+  }
+  .pw-dept__opt:active {
+    transform: scale(0.98);
+  }
+  .pw-dept__opt[aria-selected="true"] .pw-dept__mark {
+    animation: ov-pop var(--dur-2) var(--ease-emph) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-dept__opt,
+  .pw-dept__mark {
+    animation: none;
+    transform: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .pw-dept__opt,
+  .pw-dept__input,
+  .pw-dept__mark {
+    border-color: var(--c-text);
+  }
+  .pw-dept__label,
+  .pw-dept__none p,
+  .pw-deptfield__hint {
+    color: var(--c-text);
+  }
+}

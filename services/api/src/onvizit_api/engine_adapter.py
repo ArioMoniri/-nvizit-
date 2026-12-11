@@ -150,6 +150,8 @@ def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]
             else {"code": get(unit, "code"), "text_tr": get(unit, "text_tr") or ""},
             "red_flag": bool(get(item, "red_flag", False)),
             "tier": get(item, "tier"),
+            # Never asked: filled only from the words of an answer to this source item.
+            "derived_from": get(item, "derived_from"),
         }
         out.append({k: v for k, v in spec.items() if v is not None})
     return out

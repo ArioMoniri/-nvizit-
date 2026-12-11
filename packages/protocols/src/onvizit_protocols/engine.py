@@ -274,6 +274,11 @@ class SessionEngine:
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
+        if acc.department is not None:
+            # A new answer to a source item makes the values derived from the old one stale; the
+            # caller records the new answer's own related values afterwards.
+            for derived in self.registry.pack(acc.department).derived_items(item_id):
+                acc.answers.pop(derived, None)
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
@@ -352,7 +357,9 @@ class SessionEngine:
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for f in e.facts:
-                    if f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
+                    if pack.is_derived(f.item_id):
+                        self._reject(acc, e, "derived_item")  # filled only from an answer's words
+                    elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice)
                     else:
@@ -446,9 +453,32 @@ class SessionEngine:
         elif e.value == "not_understood":
             acc.not_understood[e.item_id] = acc.not_understood.get(e.item_id, 0) + 1
         elif self._value_ok(pack, e.item_id, e.value):
-            self._record(acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "answer")
+            evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
+            self._record(acc, e.item_id, e.value, evidence, "answer")
+            if e.value != "unknown":
+                self._related_values(acc, pack, e, evidence)
+                return
         else:
             self._reject(acc, e, "invalid_value")
+        if e.related:
+            self._reject(acc, e, "related_dropped")
+
+    def _related_values(
+        self, acc: _Acc, pack: CompiledPack, e: ev.AnswerRecorded, evidence: list[dict[str, str]]
+    ) -> None:
+        """Values of the answered item's derived items, stated by the same answer's own words: recorded
+        with that answer's evidence. Anything else is dropped."""
+        dropped = False
+        for r in e.related:
+            item = pack.items.get(r.item_id)
+            if item is None or item.derived_from != e.item_id or not self._value_ok(pack, r.item_id, r.value):
+                dropped = True
+            elif r.value in _SPECIAL:
+                dropped = True
+            else:
+                self._record(acc, r.item_id, r.value, list(evidence), "answer")
+        if dropped:
+            self._reject(acc, e, "related_dropped")
 
     def _maybe_close_narrative(self, acc: _Acc, at: datetime, reason: str) -> None:
         """Close the narrative once every submitted turn is extracted and the patient is done, the
@@ -482,6 +512,8 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._reject(acc, e, "fact_dropped")
+            elif item.derived_from is not None:
+                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
             elif item.red_flag:
                 self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:

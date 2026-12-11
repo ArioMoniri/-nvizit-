@@ -134,7 +134,7 @@ describe("the guide (reducer)", () => {
     const strings = (o: unknown): string[] =>
       typeof o === "string" ? [o] : typeof o === "function" ? [String((o as (a: string, b: string) => string)("X", "Y"))] : o && typeof o === "object" ? Object.values(o).flatMap(strings) : [];
     for (const d of [tr, en, ar, ru]) {
-      const all = [...strings(d.booth2.guide), d.booth2.factsIntro, d.booth2.factsAgain, d.booth2.factsHint, d.booth2.checkTitle, d.booth2.narrativeMore, d.booth2.narrativeCue];
+      const all = [...strings(d.booth2.guide), d.booth2.factsIntro, d.booth2.factsAgain, d.booth2.factsHint, d.booth2.narrativeMore, d.booth2.narrativeCue];
       for (const s of all) for (const re of deny) expect(s, `${s} ~ ${re}`).not.toMatch(re);
     }
   });
@@ -188,7 +188,7 @@ describe("the guide on the page", () => {
     await userEvent.type(composer(), "bu soru neyi soruyor acaba{Enter}");
     await waitFor(() => expect(document.querySelectorAll(".pw-bubble__text").length).toBeGreaterThan(2));
     expect(posts(calls, "/answers")).toHaveLength(0);
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe("the guide on the page", () => {
     await bubble(/kolunuza/);
     await userEvent.type(composer(), "pek sayılmaz{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -224,7 +224,7 @@ describe("the guide on the page", () => {
     await bubble(/kolunuza/);
     await userEvent.type(composer(), "biraz öyle{Enter}");
     expect(await bubble(/Sizi tam anlayamadım/)).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(screen.queryByText(/doğru mu\?/)).toBeNull();
     expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
     expect(posts(calls, "/answers")).toHaveLength(0);

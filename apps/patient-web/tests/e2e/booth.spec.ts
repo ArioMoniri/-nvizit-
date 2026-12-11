@@ -48,7 +48,10 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await page.getByLabel("Ad", { exact: true }).fill("Deniz");
   await page.getByLabel("Soyad").fill("Kaya");
   await page.getByLabel("Protokol numarası").fill("20261210");
+  // The appointment's department: the patient then only confirms it.
+  await page.getByRole("listbox", { name: "Randevu bölümü" }).getByRole("option", { name: "Kardiyoloji" }).click();
   await page.getByRole("button", { name: "Oturumu başlat" }).click();
+  await expect.poll(() => api.posts("/booth/sessions")[0]).toMatchObject({ booked_department: "kardiyoloji" });
 
   // Intro (patient): three calm steps before consent; never the patient's name.
   await expect(page.getByRole("heading", { level: 1, name: /Birlikte kısa bir ön görüşme yapacağız/ })).toBeVisible();

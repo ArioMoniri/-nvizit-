@@ -1,0 +1,510 @@
+/*
+ * The conversation in liquid glass (Apple Health / "Advisor"-like): a calm gradient canvas; the booth
+ * speaks in plain text under a small orb + name row; the patient's words in tinted glass; options as glass
+ * squircles in a frosted tray; a floating glass composer capsule; a glass segmented progress control.
+ *
+ * Material: backdrop blur + saturation, an inner highlight (the rim) and soft layered elevation
+ * (packages/ui tokens: --c-glass-chat, --c-glass-tint, --glass-highlight, --elev-1…3). AA is checked
+ * for every text over every gradient stop (packages/ui tests/contrast.test.ts).
+ * Squircles: large radii everywhere, drawn as a superellipse where `corner-shape` exists (no mask, so
+ * shadows and blur stay intact and nothing is repainted per frame).
+ * Logical properties only (Arabic mirrors by itself). Solid fallbacks for reduced transparency, more
+ * contrast and forced colours. Loaded after the other booth sheets: it only restyles.
+ */
+
+/* ── Canvas ── */
+.pw-shell[data-layout="chat"] {
+  background:
+    radial-gradient(70% 55% at 8% 0%, color-mix(in srgb, var(--c-blue) 12%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 28%, color-mix(in srgb, var(--c-indigo) 9%, transparent), transparent 70%),
+    radial-gradient(80% 60% at 50% 112%, color-mix(in srgb, var(--c-orange) 9%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--c-chat-sky) 0%, var(--c-chat-mist) 55%, var(--c-chat-dawn) 100%);
+  background-attachment: fixed;
+}
+
+/* ── Header: lighter glass, the progress as a glass segmented control ── */
+.pw-shell[data-layout="chat"] .pw-top--chat.glass-chrome {
+  background: color-mix(in srgb, var(--c-surface) 52%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  border: 0;
+  border-block-end: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+}
+.pw-shell[data-layout="chat"] .chatx-eyebrow {
+  display: none;
+}
+.pw-progress .pw-legend--header {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  border-radius: var(--r-squircle-md);
+  background: color-mix(in srgb, var(--c-text) 6%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+.pw-progress .pw-legend--header li {
+  min-inline-size: 128px;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--s-4) 10px;
+  border-radius: var(--r-squircle-sm);
+  text-align: center;
+  color: var(--c-text-2);
+  transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.pw-progress .pw-legend--header li.is-now {
+  background: color-mix(in srgb, var(--c-surface) 92%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+  color: var(--c-text);
+}
+.pw-progress .pw-legend--header li.is-done {
+  color: var(--c-text);
+}
+.pw-progress .pw-legend--header .pw-legend__bar {
+  inline-size: 100%;
+  block-size: 4px;
+}
+/* The count sits in its segment ("Sorular · 3/8"), visible now that the eyebrow is gone. */
+.pw-progress .pw-legend--header .pw-legend__count {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: nowrap;
+}
+
+/* ── The transcript: generous air, a clear hierarchy ── */
+.pw-chat__pane {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pw-chat__msgs {
+  gap: var(--s-6);
+  padding: var(--s-8) var(--s-6) var(--s-10);
+  max-inline-size: 880px;
+}
+.pw-chat__msgs[hidden] {
+  display: none;
+}
+/* Booth messages: plain text on the canvas (no card), under a small orb + name row. */
+.pw-chat .ov-bubble--assistant {
+  max-inline-size: min(100%, 760px);
+}
+.pw-chat .ov-bubble--assistant .ov-bubble__body {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font: 500 21px/1.5 var(--font-sans);
+  color: var(--c-text);
+}
+.chatx-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block-end: var(--s-3);
+  font: 700 17px/1.2 var(--font-sans);
+  letter-spacing: 0.01em;
+  color: var(--c-text-2);
+}
+/* The question: the one dark, large, bold sentence (SF-like title weight and tracking). */
+.pw-chat .pw-bubble--question .ov-bubble__body {
+  font-size: 22px;
+}
+.pw-chat .pw-bubble__text.chatx-ask {
+  font-size: 27px;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.pw-chat .pw-bubble__text.chatx-mixed {
+  font-size: 22px;
+}
+.pw-chat .pw-bubble__tool {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c-surface) 62%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+}
+.pw-chat .pw-bubble__help,
+.pw-chat .chatx-why__body {
+  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  border-radius: var(--r-squircle-sm);
+  box-shadow: var(--glass-highlight);
+}
+
+/* The patient's words: tinted glass. */
+.pw-chat .ov-bubble--patient .ov-bubble__body {
+  padding: 14px var(--s-5);
+  border: 1px solid color-mix(in srgb, var(--c-surface) 60%, transparent);
+  border-radius: var(--r-squircle-lg);
+  border-end-end-radius: 10px;
+  background: var(--c-glass-tint);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-1);
+  color: var(--c-text);
+}
+
+/* ── The answer tray: one frosted squircle; options as glass squircles inside it ── */
+.pw-chat .ov-bubble.pw-bubble--answers .ov-bubble__body {
+  padding: 0;
+}
+.pw-chat .chatx-answers {
+  gap: var(--s-4);
+  margin-block-start: var(--s-5);
+  padding: var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--c-surface) 65%, transparent);
+  border-radius: var(--r-squircle-lg);
+  background: var(--c-glass-chat);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-2);
+}
+.chatx-answers::before {
+  content: none;
+}
+.pw-chat__item--chips > .chatx-answers {
+  box-shadow: var(--glass-highlight), var(--elev-2);
+}
+.chatx-answers .pw-chip,
+.chatx-yn__cell,
+.chatx-onset__cell,
+.chatx-answers .pw-scale__key,
+.chatx-answers .pw-stepper__btn,
+.chatx-answers .pw-datepick__input {
+  border: 1px solid color-mix(in srgb, var(--c-surface) 75%, transparent);
+  background: color-mix(in srgb, var(--c-surface) 86%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+}
+.chatx-answers .pw-chip {
+  min-block-size: 64px;
+  padding-inline: 22px;
+  border-radius: var(--r-squircle-sm);
+}
+.chatx-yn__cell,
+.chatx-onset__cell,
+.chatx-answers .pw-datepick__input {
+  border-radius: var(--r-squircle-sm);
+}
+.chatx-answers .pw-scale__key {
+  border-radius: 16px;
+}
+/* The 0–10 keys keep their calm green → red hue; the glass only lifts them. */
+.chatx-answers .pw-scale__key:not([aria-pressed="true"]) {
+  background: hsl(var(--hue) 70% 93%);
+  border-color: hsl(var(--hue) 55% 42% / 0.55);
+}
+.chatx-answers .pw-chip--quiet {
+  background: color-mix(in srgb, var(--c-surface) 45%, transparent);
+  border-color: color-mix(in srgb, var(--c-text) 10%, transparent);
+  box-shadow: none;
+}
+.chatx-answers .pw-chip[aria-pressed="true"],
+.chatx-answers .pw-chip--primary,
+.chatx-yn__cell[aria-pressed="true"],
+.chatx-onset__cell[aria-checked="true"],
+.chatx-answers .pw-scale__key[aria-pressed="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+  box-shadow: var(--elev-2);
+}
+.chatx-facts__list {
+  background: color-mix(in srgb, var(--c-surface) 86%, transparent);
+  border-radius: var(--r-squircle-md);
+  box-shadow: var(--glass-highlight);
+}
+
+/* ── Newest message: a glass button floats above the composer when the patient scrolled back ── */
+.pw-latest {
+  position: absolute;
+  z-index: 3;
+  inset-block-end: var(--s-4);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-2);
+  color: var(--c-text);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+.pw-latest:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 3px;
+}
+
+/* ── The voice orb beside the composer: state in words, a tap stops it while it speaks ── */
+.pw-orbdock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  padding: var(--s-1) var(--s-6) 0;
+}
+.pw-orbdock .ov-orb {
+  gap: 0;
+}
+.pw-orbdock__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 12ch;
+  margin: 0;
+  font: 700 18px/1.25 var(--font-sans);
+  color: var(--c-text-2);
+}
+.pw-orbdock[data-state="speaking"] .pw-orbdock__state,
+.pw-orbdock[data-state="listening"] .pw-orbdock__state {
+  color: var(--c-text);
+}
+.pw-orbdock__hint {
+  font: 600 16px/1.25 var(--font-sans);
+  color: var(--c-text-2);
+}
+
+/* ── The composer: a floating glass capsule ("Write to Advisor") with mic and send ── */
+.pw-shell[data-layout="chat"] .pw-composer.glass-chrome {
+  padding: var(--s-2) var(--s-6) calc(var(--s-5) + env(safe-area-inset-bottom));
+  border: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.pw-composer .pw-composer__row {
+  align-items: flex-end;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border: 1px solid color-mix(in srgb, var(--c-surface) 65%, transparent);
+  border-radius: 44px;
+  background: color-mix(in srgb, var(--c-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-3);
+}
+.pw-composer[data-roomy] .pw-composer__row {
+  border-radius: var(--r-squircle-lg);
+}
+.pw-composer .pw-composer__field,
+.pw-composer[data-roomy] .pw-composer__field {
+  background: transparent;
+  border-color: transparent;
+}
+.pw-composer .pw-composer__live {
+  border-color: transparent;
+}
+/* The cue above the capsule lines up with the text inside it. */
+.pw-composer .pw-composer__cue {
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding-inline: calc(64px + var(--s-4));
+}
+/* The focused field rings the whole capsule (one clear target), where :has() exists. */
+@supports selector(:has(a)) {
+  .pw-composer .pw-composer__field:focus-visible {
+    outline: none;
+  }
+  .pw-composer .pw-composer__row:has(.pw-composer__field:focus-visible) {
+    outline: 3px solid var(--c-focus);
+    outline-offset: 3px;
+  }
+}
+.pw-composer .pw-plus {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c-text) 6%, transparent);
+}
+.pw-composer .pw-helpers {
+  border: 1px solid color-mix(in srgb, var(--c-surface) 65%, transparent);
+  border-radius: var(--r-squircle-md);
+  background: color-mix(in srgb, var(--c-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-2);
+}
+.pw-composer .chatx-capsule {
+  box-shadow: var(--elev-3);
+}
+
+/* ── The warming hold: the orb, a gentle estimate, an invitation to begin ── */
+.pw-hold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  box-sizing: border-box;
+  max-inline-size: 680px;
+  margin: 0 auto;
+  padding: clamp(var(--s-6), 7vh, 72px) var(--s-6) var(--s-8);
+  text-align: center;
+}
+.pw-hold__title {
+  margin: var(--s-4) 0 0;
+  font: 800 34px/1.15 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--c-text);
+  text-wrap: balance;
+}
+.pw-hold__eta {
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--c-surface) 72%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-1);
+  font: 700 20px/1.3 var(--font-sans);
+  color: var(--c-text);
+}
+.pw-hold__body {
+  margin: 0;
+  font: 500 21px/1.5 var(--font-sans);
+  color: var(--c-text-2);
+  text-wrap: pretty;
+}
+.pw-hold__queued {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font: 700 19px/1.35 var(--font-sans);
+  color: var(--c-text);
+}
+.pw-hold__queued svg {
+  color: var(--c-green);
+}
+
+/* Larger text: the hierarchy scales with it. */
+.pw-shell[data-text="large"] .pw-chat .pw-bubble__text.chatx-ask {
+  font-size: 32px;
+}
+.pw-shell[data-text="large"] .pw-chat .pw-bubble__text.chatx-mixed,
+.pw-shell[data-text="large"] .pw-hold__body {
+  font-size: 25px;
+}
+
+/* ── Squircles where the browser draws them (plain large radius elsewhere) ── */
+@supports (corner-shape: squircle) {
+  .pw-progress .pw-legend--header,
+  .pw-progress .pw-legend--header li,
+  .pw-chat .ov-bubble--patient .ov-bubble__body,
+  .chatx-answers,
+  .chatx-answers .pw-chip,
+  .chatx-yn__cell,
+  .chatx-onset__cell,
+  .chatx-answers .pw-scale__key,
+  .chatx-answers .pw-datepick__input,
+  .chatx-facts__list,
+  .pw-chat .pw-bubble__help,
+  .pw-chat .chatx-why__body,
+  .pw-composer[data-roomy] .pw-composer__row,
+  .pw-composer .pw-helpers {
+    corner-shape: var(--squircle-shape);
+  }
+}
+
+/* ── Motion: glass lifts gently; nothing moves under reduced motion ── */
+@media (prefers-reduced-motion: no-preference) {
+  .chatx-answers .pw-chip,
+  .chatx-yn__cell,
+  .chatx-onset__cell {
+    transition:
+      transform var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out),
+      background-color var(--dur-2) var(--ease-out);
+  }
+  .chatx-answers .pw-chip:active:not(:disabled),
+  .chatx-yn__cell:active,
+  .chatx-onset__cell:active {
+    transform: scale(0.975);
+  }
+  .pw-latest {
+    animation: pw-latest-in var(--dur-2) var(--ease-out) both;
+  }
+  .pw-hold {
+    animation: ov-fade-in var(--dur-3) var(--ease-out) both;
+  }
+  @keyframes pw-latest-in {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(8px);
+    }
+  }
+}
+
+/* ── Solid fallbacks: no backdrop filter, reduced transparency, more contrast ── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .chatx-answers,
+  .pw-composer .pw-composer__row,
+  .pw-latest {
+    background: var(--c-surface);
+  }
+  .pw-chat .ov-bubble--patient .ov-bubble__body {
+    background: var(--c-blue-bg);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .pw-shell[data-layout="chat"] {
+    background: var(--c-canvas);
+  }
+  .chatx-answers,
+  .pw-composer .pw-composer__row,
+  .pw-composer .pw-helpers,
+  .pw-latest,
+  .pw-hold__eta,
+  .pw-shell[data-layout="chat"] .pw-top--chat.glass-chrome {
+    background: var(--c-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--c-hairline-strong);
+  }
+  .pw-chat .ov-bubble--patient .ov-bubble__body {
+    background: var(--c-blue-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .chatx-answers .pw-chip,
+  .chatx-yn__cell,
+  .chatx-onset__cell {
+    background: var(--c-surface);
+  }
+}
+@media (prefers-contrast: more) {
+  /* Booth messages are plain text now: no outline around them. */
+  .pw-chat .ov-bubble--assistant .ov-bubble__body {
+    outline: none;
+  }
+  .chatx-who,
+  .pw-orbdock__label,
+  .pw-orbdock__hint,
+  .pw-hold__body,
+  .pw-progress .pw-legend--header li {
+    color: var(--c-text);
+  }
+  .chatx-answers .pw-chip,
+  .chatx-yn__cell,
+  .chatx-onset__cell,
+  .pw-composer .pw-composer__row {
+    border-color: var(--c-text);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-answers,
+  .pw-composer .pw-composer__row,
+  .pw-latest,
+  .pw-chat .ov-bubble--patient .ov-bubble__body,
+  .pw-progress .pw-legend--header li.is-now {
+    border: 1px solid CanvasText;
+  }
+}

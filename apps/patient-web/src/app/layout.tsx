@@ -7,6 +7,8 @@ import "./chat-enhance.css";
 import "./finish.css";
 import "./intro.css";
 import "./motion.css";
+import "./picker.css";
+import "./chat-glass.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

@@ -2,7 +2,7 @@ import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
-import type { Department, ExtractedFact, Mode, Question, Screen, SessionState } from "@/lib/schemas";
+import type { Department, ExtractedFact, Question, Screen, SessionState } from "@/lib/schemas";
 
 /**
  * The conversation as a pure state machine. Server states and patient turns go in; the transcript, the
@@ -54,15 +54,6 @@ export interface Fixing {
   sent: { label: string; said?: string } | null;
 }
 
-/** An answer the booth was not sure of (`needs_check`): shown in the one check card, submitted only once confirmed. */
-export interface Pending {
-  value: unknown;
-  label: string;
-  mode: Mode;
-  /** The patient's own words behind it ("Sizin sözleriniz: …"); shown, never spoken. */
-  quote?: string;
-}
-
 export interface Candidate {
   value: unknown;
   label: string;
@@ -80,8 +71,7 @@ export type Ask =
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
-  | { kind: "choose"; q: Question; candidates: Candidate[] }
-  | { kind: "confirm"; q: Question; answer: Pending };
+  | { kind: "choose"; q: Question; candidates: Candidate[] };
 
 /** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
 export interface FactsCheck {
@@ -134,7 +124,6 @@ export type ChatEvent =
   | { type: "fixUnavailable"; copy: Copy }
   | { type: "deptChoose"; copy: Copy }
   | { type: "deptPick"; copy: Copy }
-  | { type: "confirm"; q: Question; answer: Pending }
   | { type: "choose"; q: Question; candidates: Candidate[]; copy: Copy }
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
   | { type: "guide"; q: Question; guide: Guide; copy: Copy }
@@ -461,9 +450,6 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return { ...say(st, e.copy.t.chat.deptChoose), ask: { kind: "department", choosing: true } };
     case "deptPick":
       return { ...say(st, e.copy.t.chat.deptPick), ask: st.ask };
-    case "confirm":
-      // The one check card (no "Yani …, doğru mu?" bubble beside it): its title asks.
-      return { ...st, waiting: false, held: null, ask: { kind: "confirm", q: e.q, answer: e.answer } };
     case "choose":
       return { ...say(st, e.copy.t.chat.choose), waiting: false, ask: { kind: "choose", q: e.q, candidates: e.candidates } };
     case "clarify":

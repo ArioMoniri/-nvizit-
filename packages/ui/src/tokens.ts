@@ -34,6 +34,14 @@ type Neutrals = {
   focus: string;
   ink: string;
   "ink-on": string;
+  /** Conversation canvas gradient stops. */
+  "chat-sky": string;
+  "chat-mist": string;
+  "chat-dawn": string;
+  /** Frosted glass over the conversation canvas (answer tray, chips, composer capsule). */
+  "glass-chat": string;
+  /** Tinted glass for the patient's own bubble. */
+  "glass-tint": string;
 };
 
 export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neutrals: Neutrals }> = {
@@ -61,6 +69,11 @@ export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neu
       focus: "#0062D6",
       ink: "#1C1C1E",
       "ink-on": "#FFFFFF",
+      "chat-sky": "#EAF0FB",
+      "chat-mist": "#F2EFF8",
+      "chat-dawn": "#FAF1EB",
+      "glass-chat": "rgba(255, 255, 255, 0.6)",
+      "glass-tint": "rgba(221, 234, 251, 0.84)",
     },
   },
   dark: {
@@ -87,6 +100,11 @@ export const palette: Record<ThemeName, { roles: Record<ColorRole, RoleSet>; neu
       focus: "#409CFF",
       ink: "#F2F2F7",
       "ink-on": "#000000",
+      "chat-sky": "#0B1020",
+      "chat-mist": "#120F1E",
+      "chat-dawn": "#17110E",
+      "glass-chat": "rgba(44, 44, 50, 0.62)",
+      "glass-tint": "rgba(12, 40, 70, 0.84)",
     },
   },
 };
@@ -115,6 +133,20 @@ const roleTextPairs: ContrastPair[] = colorRoles.flatMap((r) => [
   { fg: `c-${r}`, bg: `c-${r}-bg`, kind: "ui", use: `${r} icon on tint` },
 ] as ContrastPair[]);
 
+/** The conversation's glass over each stop of its gradient canvas: text must hold AA at every stop. */
+const chatStops = ["c-chat-sky", "c-chat-mist", "c-chat-dawn"] as const;
+const chatGlassPairs: ContrastPair[] = chatStops.flatMap((stop) => [
+  { fg: "c-text", bg: stop, kind: "text", use: `booth message on the canvas (${stop})` },
+  { fg: "c-text-2", bg: stop, kind: "text", use: `lead-in on the canvas (${stop})` },
+  { fg: "c-text-3", bg: stop, kind: "text", use: `meta on the canvas (${stop})` },
+  { fg: "c-blue-fg", bg: stop, kind: "text", use: `link/action text on the canvas (${stop})` },
+  { fg: "c-text", bg: "c-glass-chat", over: stop, kind: "text", use: `chip/composer text on glass (${stop})` },
+  { fg: "c-text-2", bg: "c-glass-chat", over: stop, kind: "text", use: `placeholder/quiet chip on glass (${stop})` },
+  { fg: "c-text", bg: "c-glass-tint", over: stop, kind: "text", use: `patient bubble on tinted glass (${stop})` },
+  { fg: "c-blue-fg", bg: "c-glass-tint", over: stop, kind: "text", use: `voice mark on tinted glass (${stop})` },
+  { fg: "c-focus", bg: stop, kind: "ui", use: `focus ring on the canvas (${stop})` },
+] as ContrastPair[]);
+
 /** Every colour pairing the design system declares. Anything not listed here is not allowed. */
 export const contrastPairs: ContrastPair[] = [
   ...roleTextPairs,
@@ -140,6 +172,7 @@ export const contrastPairs: ContrastPair[] = [
   { fg: "c-ink", bg: "c-surface", kind: "ui", use: "primary button / p50 tag on card" },
   { fg: "c-hairline-strong", bg: "c-surface", kind: "ui", use: "form control border on card" },
   { fg: "c-hairline-strong", bg: "c-canvas", kind: "ui", use: "form control border on canvas" },
+  ...chatGlassPairs,
 ];
 
 export const motion = {
@@ -155,6 +188,17 @@ export const motion = {
 };
 
 export const radii = { card: 22, pill: 999, control: 14, inner: 12 } as const;
+
+/** Squircle radii (px; drawn as a superellipse where `corner-shape` exists) and the shape itself. */
+export const squircle = { sm: 18, md: 26, lg: 34, shape: "superellipse(1.6)" } as const;
+
+/** Glass material for the conversation: blur, saturation and the layered elevation steps (CSS vars). */
+export const glass = {
+  blur: "var(--glass-blur-soft)",
+  saturate: "var(--glass-saturate-strong)",
+  highlight: "var(--glass-highlight)",
+  elevation: { 1: "var(--elev-1)", 2: "var(--elev-2)", 3: "var(--elev-3)" },
+} as const;
 
 export const type = {
   title: { size: 36, weight: 800, tracking: "-0.02em" },
@@ -183,5 +227,5 @@ export const cssVar = {
   accent: "var(--accent)",
 } as const;
 
-export const tokens = { palette, contrastPairs, motion, radii, type, moduleAccent, cssVar, colorRoles, roleMeaning };
+export const tokens = { palette, contrastPairs, motion, radii, squircle, glass, type, moduleAccent, cssVar, colorRoles, roleMeaning };
 export default tokens;

@@ -11,8 +11,12 @@ The ElevenLabs account is pay-as-you-go, so the build is explicit about spend:
 already-rendered keys are skipped, the character total is printed first, ``--dry-run`` stops there,
 and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--max-chars``).
 
-Manifest (content/clips/manifest.json): ``{sha256: {object_key, voice_id, model_id, bytes, audio_sha256}}``;
-object_key is relative to the store prefix.
+Manifest (content/clips/manifest.json):
+``{sha256: {object_key, voice_id, model_id, voice_settings, settings_sha, bytes, audio_sha256}}``;
+object_key is relative to the store prefix. ``settings_sha`` is the voice fingerprint (voice, model,
+output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``): an entry with another
+fingerprint is stale and is re-rendered, so changed voice settings never reuse old audio. The key stays
+sha256(normalised text) (P11).
 
     python -m onvizit_inference.clipbuild --dry-run
     python -m onvizit_inference.clipbuild --yes
@@ -114,12 +118,14 @@ class PlanItem:
     sha: str
     spoken: str
     sources: list[str]
+    language: str = "tr"
 
 
 @dataclass
 class Plan:
     render: list[PlanItem] = field(default_factory=list)
     present: int = 0
+    stale: int = 0  # of ``render``: rendered before, with another voice fingerprint
     invalid: list[tuple[str, str]] = field(default_factory=list)  # (source, reason)
     orphans: list[str] = field(default_factory=list)
 
@@ -153,13 +159,19 @@ async def build_plan(
         if sha in wanted:
             wanted[sha].sources.extend(sources)
             continue
-        wanted[sha] = PlanItem(sha, normalised, list(sources))
+        wanted[sha] = PlanItem(sha, normalised, list(sources), lang)
     for sha, item in wanted.items():
         entry = manifest.get(sha)
-        fresh = entry and entry.get("voice_id") == voice.voice_id and entry.get("model_id") == voice.model_id
+        fresh = (
+            entry
+            and entry.get("voice_id") == voice.voice_id
+            and entry.get("model_id") == voice.model_id
+            and entry.get("settings_sha") == voice.fingerprint
+        )
         if fresh and await store.exists(sha):
             plan.present += 1
         else:
+            plan.stale += bool(entry and not fresh)
             plan.render.append(item)
     plan.orphans = sorted(set(manifest) - set(wanted))
     return plan
@@ -188,13 +200,15 @@ async def render(
 ) -> int:
     done = 0
     for item in plan.render:
-        audio = await tts.synthesize(item.spoken, voice)
-        await store.put(item.sha, audio)
+        audio = await tts.synthesize(item.spoken, voice, item.language)
+        await store.put(item.sha, audio, voice.fingerprint)
         manifest[item.sha] = {
             # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
             "object_key": object_key("", item.sha),
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
+            "voice_settings": voice.request_settings,
+            "settings_sha": voice.fingerprint,
             "bytes": len(audio),
             "audio_sha256": sha256_bytes(audio),
         }
@@ -254,7 +268,7 @@ async def run(
 ) -> int:
     spoken = spoken or resolve_spoken()
     store = store or make_store(settings)
-    voice = Voice(settings.tts_voice_id, settings.tts_model_id, settings.tts_output_format, settings.tts_seed)
+    voice = Voice.from_settings(settings)
     texts: dict[TextKey, list[str]] = dict(collect_texts(args.packs, [UI_PHRASES, *args.phrases]))
     languages = [c.strip() for c in getattr(args, "languages", "").split(",") if c.strip()]
     texts |= collect_localized(args.packs, languages)
@@ -264,7 +278,10 @@ async def run(
         f"texts: {len(texts)}  present: {plan.present}  "
         f"to render: {len(plan.render)}  orphans: {len(plan.orphans)}"
     )
-    print(f"voice: {voice.voice_id}  model: {voice.model_id}")
+    print(f"voice: {voice.voice_id}  model: {voice.model_id}  seed: {voice.seed}")
+    print(f"voice settings: {json.dumps(voice.settings.as_json())}  fingerprint: {voice.fingerprint}")
+    if plan.stale:
+        print(f"stale (rendered with other voice settings, to re-render): {plan.stale}")
     print(f"characters to send to ElevenLabs: {plan.characters}")
     for source, reason in plan.invalid:
         print(f"INVALID {source}: {reason}", file=sys.stderr)

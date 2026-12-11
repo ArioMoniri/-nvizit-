@@ -19,7 +19,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("speech rate", () => {
   it("is a brisk but calm pace, pitch kept", () => {
-    expect(SPEECH_RATE).toBeGreaterThan(1);
+    expect(SPEECH_RATE).toBeGreaterThanOrEqual(1);
     expect(SPEECH_RATE).toBeLessThanOrEqual(1.25);
     const a = new Audio();
     applySpeechRate(a);

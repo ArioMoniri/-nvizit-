@@ -16,11 +16,23 @@ def settings(env: str, **kw: str) -> SimpleNamespace:
     return SimpleNamespace(env=env, packs_dir=str(PACKS), narrative_policy=kw.get("policy", ""))
 
 
-def test_unsigned_limits_serve_outside_production_only() -> None:
-    assert narrative_limits(settings("staging")) == {"max_turns": 4, "time_cap_s": 180}
-    assert narrative_limits(settings("dev")) == {"max_turns": 4, "time_cap_s": 180}
-    # Production keeps the signed single-turn narrative until the new numbers are signed.
-    assert narrative_limits(settings("production")) is None
+def test_signed_repo_limits_serve_everywhere() -> None:
+    # Signed (content/interview/SIGNOFF.md revision 1): production runs the multi-turn narrative too.
+    for env in ("dev", "staging", "production"):
+        assert narrative_limits(settings(env)) == {"max_turns": 4, "time_cap_s": 180}, env
+
+
+def test_unsigned_limits_serve_outside_production_only(tmp_path: Path) -> None:
+    marker = '"proposed by engineering, requires clinical sign-off"'
+    policy = tmp_path / "narrative.yaml"
+    policy.write_text(
+        f"max_turns: {{value: 5, signoff: {marker}}}\ntime_cap_s: {{value: 200, signoff: {marker}}}\n",
+        encoding="utf-8",
+    )
+    assert narrative_limits(settings("staging", policy=str(policy))) == {"max_turns": 5, "time_cap_s": 200}
+    assert narrative_limits(settings("dev", policy=str(policy))) == {"max_turns": 5, "time_cap_s": 200}
+    # Production keeps the single-turn narrative while numbers are unsigned.
+    assert narrative_limits(settings("production", policy=str(policy))) is None
 
 
 def test_signed_limits_serve_in_production(tmp_path: Path) -> None:

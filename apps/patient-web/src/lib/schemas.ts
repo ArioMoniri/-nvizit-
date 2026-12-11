@@ -181,6 +181,17 @@ export type StaffCallInfo = z.infer<typeof StaffCallInfo>;
 export const StaffCallAccepted = z.object({ status: z.literal("accepted"), called_at: z.string() });
 export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
 
+/**
+ * The model lane behind the interview (GPU): `warming` while it starts (the booth shows a calm hold and
+ * the narrative is queued by the server), `unavailable` when the booth goes on without it. Absent on an
+ * older api; an unreadable value is treated as absent (the booth just carries on).
+ */
+export const AiState = z.object({
+  state: z.enum(["ready", "warming", "unavailable"]),
+  eta_s: z.number().nonnegative().nullable().optional().default(null),
+});
+export type AiState = z.infer<typeof AiState>;
+
 export const SessionState = z.object({
   session_id: z.string(),
   screen: Screen,
@@ -206,6 +217,7 @@ export const SessionState = z.object({
   narrative: NarrativeState.nullable().optional().catch(null),
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
   deferred: z.array(z.string()).catch([]).default([]),
+  ai: AiState.optional().catch(undefined),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

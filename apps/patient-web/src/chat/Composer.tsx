@@ -48,6 +48,7 @@ export function Composer({
   handle,
   roomy = false,
   helpers,
+  onBargeIn,
 }: {
   sessionId: string;
   /** voice_recording consent: the mic is offered. */
@@ -69,11 +70,20 @@ export function Composer({
    * helper can close the panel after acting.
    */
   helpers?: (close: () => void) => ReactNode;
+  /**
+   * The patient takes the floor (starts typing, presses the mic, starts speaking): the assistant's
+   * voice stops at once.
+   */
+  onBargeIn?: () => void;
 }) {
   const { t } = useI18n();
   const c = t.chat.composer;
   const x = t.chatx;
-  const stt = useStt(sessionId, { record });
+  const bargeIn = useRef(onBargeIn);
+  useEffect(() => {
+    bargeIn.current = onBargeIn;
+  });
+  const stt = useStt(sessionId, { record, onVoice: () => bargeIn.current?.() });
   const [text, setText] = useState("");
   const [typed, setTyped] = useState(false);
   const [dictated, setDictated] = useState(false);
@@ -173,6 +183,7 @@ export function Composer({
   }, [text, live]);
 
   const startRec = () => {
+    bargeIn.current?.();
     setBase(text);
     setLate(null);
     stt.reset();
@@ -325,6 +336,7 @@ export function Composer({
           autoComplete="off"
           onKeyDown={onKey}
           onChange={(e) => {
+            bargeIn.current?.();
             setText(e.target.value);
             setTyped(true);
             setLate(null);

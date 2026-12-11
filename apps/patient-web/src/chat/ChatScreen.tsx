@@ -13,14 +13,17 @@ import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
 import { candidateOf, confidentLocal, exampleChips, intentOf, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, valueLabel, type Chip, type Intent } from "./answer";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
-import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Pending, type Phrases } from "./model";
+import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
+import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
+import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
+import { createPresenceStore } from "@/components/presence";
 
 /** Errors that mean "this api has no interpret endpoint (yet)": read the answer locally instead. */
 const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === "network" || e.status >= 500);
@@ -28,15 +31,16 @@ const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.
 /**
  * The conversation page (department → narrative → facts → questions): one assistant card per turn on the
  * start side, the patient's bubbles on the end side, the answers in a tray inside the question's card,
- * one composer. A direct answer (a tap, or words that map exactly) is the patient's own confirmation and
- * is taken at once with a receipt; anything less certain and the narrative's facts go through one check
- * card. Only confirmed answers reach the server; the server still decides what comes next.
+ * one composer. Answers are taken at once with a receipt ("✓ Not aldım", the corrected text, "Düzelt");
+ * there is no per-answer check: the narrative's and replies' facts are checked once, together, in the one
+ * facts card at the end. The server still decides what comes next.
  */
 export default function ChatScreen({
   sessionId,
   state,
   booth,
   act,
+  refresh,
   busy,
   voiceAllowed,
   presence,
@@ -54,6 +58,11 @@ export default function ChatScreen({
   const speech = useSpeech(speakerOn, lang, recording);
   const recordIntake = voiceAllowed && booth.features.research_enabled;
   const composer = useRef<ComposerHandle>(null);
+  // The orb reads the composer's presence (listening, mic level); a page of its own when none is given.
+  const [ownPresence] = useState(createPresenceStore);
+  const store = presence ?? ownPresence;
+  // The model is still starting at the opening story: a calm hold; the server queues what is said.
+  const holding = state.ai?.state === "warming" && state.screen === "narrative";
 
   const copy = useMemo<Copy | null>(
     () => (phrases ? { t, p: phrases, lang, departments: booth.departments, voice: voiceAllowed } : null),
@@ -82,6 +91,8 @@ export default function ChatScreen({
   const spoken = useRef(0);
   const { say, stop: hush } = speech;
   useEffect(() => {
+    // Nothing is said during the hold; once ready, only the latest turn is (latest wins).
+    if (holding) return;
     let turn = 0;
     for (const m of chat.msgs) {
       if (m.from === "patient") turn += 1;
@@ -89,7 +100,14 @@ export default function ChatScreen({
       spoken.current = m.id;
       if (m.from === "assistant") say({ ...spokenOf(m), turn });
     }
-  }, [chat.msgs, say]);
+  }, [chat.msgs, say, holding]);
+
+  // While warming, ask again now and then; `ready` (or `unavailable`: go on without it) ends the hold.
+  useEffect(() => {
+    if (!holding) return;
+    const id = window.setInterval(() => void refresh(), AI_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [holding, refresh]);
 
   // Narrative without facts to check: nothing to decide, tell the server so (once).
   const postedFacts = useRef<string | null>(null);
@@ -108,9 +126,17 @@ export default function ChatScreen({
 
   // Newest message in view.
   const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const toLatest = useCallback(() => end.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" }), [reduced]);
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" });
-  }, [chat.msgs.length, chat.queue.length, chat.ask, chat.waiting, reduced]);
+    toLatest();
+  }, [chat.msgs.length, chat.queue.length, chat.ask, chat.waiting, toLatest]);
+  // Scrolled back to read: a "newest message" button floats above the composer.
+  const [away, setAway] = useState(false);
+  const onScroll = () => {
+    const el = log.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+  };
 
   // The first time the patient speaks, the session is a voice session (read-back aloud later).
   const modeSent = useRef(false);
@@ -321,7 +347,7 @@ export default function ChatScreen({
     hush();
     // "Ne alakası var?" is a question back, never a yes (it contains "var").
     const intent = intentOf(m.text, t, lang);
-    const pending = a?.kind === "confirm" || a?.kind === "facts" || a?.kind === "narrativeMore";
+    const pending = a?.kind === "facts" || a?.kind === "narrativeMore";
     const local = intent ? null : replyYesNo(m.text, t, lang);
     // A yes/no to a read-back is a reply; other words are a new answer.
     dispatch({ type: "patient", text: m.text, via: m.via, reply: pending && local !== null });
@@ -359,12 +385,6 @@ export default function ChatScreen({
       case "factEdit":
         dispatch({ type: "factsEditText", text: m.text, copy });
         return;
-      case "confirm":
-        if (intent) onIntent(a.q, intent);
-        else if (yn === "yes") void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote);
-        else if (yn === "no") dispatch({ type: "retry", q: a.q, copy });
-        else void interpret(a.q, m.text, mode);
-        return;
       case "question":
       case "choose":
         void interpret(a.q, m.text, mode);
@@ -378,7 +398,7 @@ export default function ChatScreen({
     const a = chat.ask;
     if (!a || !copy) return null;
     const c = t.chat;
-    const reply = a.kind === "confirm" || a.kind === "choose" || a.kind === "facts" || a.kind === "narrativeMore" || a.kind === "factEdit";
+    const reply = a.kind === "choose" || a.kind === "facts" || a.kind === "narrativeMore" || a.kind === "factEdit";
     const b2 = t.booth2;
     const tap = (label: string, run: () => void) => () => {
       // A tapped answer replaces whatever was being said (WHOOP-style: chips stay usable mid-recording),
@@ -400,13 +420,17 @@ export default function ChatScreen({
             </ChipGroup>
           );
         return (
-          <ChipGroup label={c.deptChoose}>
-            {(booked ? [booked, ...others] : others).map((d) => (
-              <ChipButton key={d.code} onClick={tap(deptName(d, lang), () => chooseDept(d))}>
-                {deptName(d, lang)}
-              </ChipButton>
-            ))}
-          </ChipGroup>
+          <div className="chatx-answers chatx-answers--dept">
+            <DepartmentPicker
+              departments={booth.departments}
+              lang={lang}
+              // Nothing pre-selected: the patient is choosing (the booked one only carries its tag).
+              value={null}
+              suggested={booked?.code ?? null}
+              copy={{ list: c.deptList, search: c.deptSearch, none: c.deptNone, clear: c.deptClear, count: c.deptCount, suggested: c.deptBookedTag }}
+              onPick={(d) => tap(deptName(d, lang), () => chooseDept(d))()}
+            />
+          </div>
         );
       case "narrativeMore":
         return (
@@ -438,14 +462,6 @@ export default function ChatScreen({
             onYes={tap(chat.facts.rejected.length || Object.keys(chat.facts.edits).length ? b2.factsSave : b2.factsAllYes, () => confirmFacts(chat.facts!))}
           />
         ) : null;
-      case "confirm":
-        return (
-          <ConfirmCard
-            answer={a.answer}
-            onYes={tap(c.confirmYes, () => void submit(a.q, a.answer.value, a.answer.label, a.answer.mode, false, a.answer.quote))}
-            onFix={tap(c.fix, () => dispatch({ type: "retry", q: a.q, copy }))}
-          />
-        );
       case "choose":
         return (
           <ChipGroup label={c.choose}>
@@ -488,9 +504,12 @@ export default function ChatScreen({
         </>
       }
     >
-      <section className="pw-chat" aria-label={t.chat.log}>
-        <div className="pw-chat__log">
-          <ol className="pw-chat__msgs">
+      {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
+      <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
+        <div className="pw-chat__pane">
+        <div className="pw-chat__log" ref={log} onScroll={onScroll}>
+          {holding ? <HoldPanel store={store} etaS={state.ai?.eta_s ?? null} queued={chat.msgs.some((m) => m.from === "patient")} /> : null}
+          <ol className="pw-chat__msgs" hidden={holding}>
             {turns(chat.msgs).map((g) =>
               g.from === "assistant" ? (
                 <li key={g.msgs[0]!.id} className="pw-chat__item pw-chat__item--assistant">
@@ -527,17 +546,25 @@ export default function ChatScreen({
           </ol>
           <div ref={end} className="pw-chat__end" />
         </div>
+        {away && !holding ? (
+          <button type="button" className="pw-latest" aria-label={t.chatx.latest} onClick={toLatest}>
+            <Icon name="chevron-down" size={28} />
+          </button>
+        ) : null}
+        </div>
         {/* Only new assistant bubbles are announced; the patient's own words are not read back to them. */}
         <div className="pw-sr-only" aria-live="polite">
-          {lastSaid ? lastSaid.text : ""}
+          {lastSaid && !holding ? lastSaid.text : ""}
         </div>
+        {(voiceAllowed || speakerOn) && !holding ? <OrbDock store={store} voice={speech.speaking != null ? "speaking" : typing ? "thinking" : "idle"} playback={speech.level} onStop={hush} /> : null}
         <Composer
           sessionId={sessionId}
           voice={voiceAllowed}
           record={recordIntake}
           busy={busy || chat.waiting}
           speaking={speech.speaking != null}
-          presence={presence}
+          presence={store}
+          onBargeIn={hush}
           onSend={onSend}
           onRecording={onRecording}
           handle={composer}
@@ -646,6 +673,11 @@ function AssistantTurn({
   const cls = ["pw-bubble", "chatx-turn", q ? "pw-bubble--question" : "", answers ? "pw-bubble--answers" : ""].filter(Boolean).join(" ");
   return (
     <ChatBubble role="assistant" speaker={t.chat.assistant} className={cls}>
+      {/* Who speaks, like a quiet name row: a small orb and the name (the bubble already names it for screen readers). */}
+      <span className="chatx-who" aria-hidden="true">
+        <VoiceOrb variant="mini" state={speaking != null && own.has(speaking) ? "speaking" : "idle"} size={26} />
+        <span className="chatx-who__name">{t.chat.assistant}</span>
+      </span>
       {lines.map((l, n) => (
         <span key={l.key} className="chatx-line">
           <AskText text={l.text} id={l.id} />
@@ -832,30 +864,6 @@ function AskText({ text, id }: { text: string; id: string }) {
       {`${lead} `}
       <strong className="pw-bubble__text chatx-ask">{ask}</strong>
     </span>
-  );
-}
-
-/** The one check card ("Doğru anladım mı?"): the answer, the patient's own words (shown, not spoken), then the quiet + primary pair. */
-function ConfirmCard({ answer, onYes, onFix }: { answer: Pending; onYes: () => void; onFix: () => void }) {
-  const { t } = useI18n();
-  const id = useId();
-  return (
-    <div className="chatx-answers pw-confirm" role="group" aria-labelledby={id}>
-      <p className="pw-confirm__title" id={id}>
-        {t.booth2.checkTitle}
-      </p>
-      <p className="pw-confirm__answer">{answer.label}</p>
-      {answer.quote && answer.quote !== answer.label ? <p className="pw-confirm__quote">{t.chat.yourWords(answer.quote)}</p> : null}
-      <div className="ov-btnpair">
-        <button type="button" className="ov-btn ov-btn--quiet ov-btn--lg" onClick={onFix}>
-          {t.chat.fix}
-        </button>
-        <button type="button" className="ov-btn ov-btn--primary ov-btn--lg" onClick={onYes}>
-          <Icon name="check" size={24} />
-          {t.chat.confirmYes}
-        </button>
-      </div>
-    </div>
   );
 }
 
