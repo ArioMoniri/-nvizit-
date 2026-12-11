@@ -1,0 +1,286 @@
+/*
+ * Booth motion v2 (packages/ui/MOTION.md "Entrance, sequence and swap"; motion2.md P1–P10, designer P8/P10).
+ * Transform, opacity and filter only; blur only while entering. Reduced motion: no movement, only
+ * opacity crossfades of at most --dur-fade (120 ms). No particles, nothing overshoots.
+ */
+
+/* P10: retire the overshoot in the booth only (consoles keep --ease-spring for their toggles). */
+.pw-shell {
+  --ease-spring: var(--ease-emph);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* P1: the card leads, its inline content follows by --dur-1. */
+  .pw-shell .ov-bubble {
+    animation: ov-enter var(--dur-3) var(--ease-emph) both;
+  }
+  .pw-chat__item--assistant .chatx-answers,
+  .pw-chat__item--chips,
+  .pw-receipt {
+    animation: ov-enter var(--dur-3) var(--ease-emph) var(--dur-1) both;
+  }
+  /* P9: unified press feedback, no blur. */
+  .pw-shell :is(.pw-chip, .ov-btn, .chatx-yn__cell, .chatx-onset__cell, .pw-plus, .chatx-morph, .pw-textsize) {
+    transition-property: transform, background-color, border-color, color;
+    transition-duration: var(--dur-2);
+    transition-timing-function: var(--ease-emph);
+  }
+  .pw-shell :is(.pw-chip, .ov-btn, .chatx-yn__cell, .chatx-onset__cell, .pw-plus, .chatx-morph, .pw-textsize):active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.98);
+    transition-duration: var(--dur-1);
+    transition-timing-function: var(--ease-out);
+  }
+  /* Designer P10: a chosen option settles from .98. */
+  .pw-shell :is(.pw-chip[aria-pressed="true"], .chatx-yn__cell[aria-pressed="true"], .chatx-onset__cell[aria-checked="true"]) {
+    animation: pw-settle var(--dur-1) var(--ease-emph) both;
+  }
+  /* P8: text swaps are never a cut. */
+  .pw-call__status,
+  .fin-confirm__status,
+  .pw-composer__note,
+  .fin-sheet__swap {
+    animation: ov-swap-in var(--dur-2) var(--ease-emph) both;
+  }
+}
+@keyframes pw-settle {
+  from {
+    transform: scale(0.98);
+  }
+}
+
+/* Reduced motion: an opacity fade of at most 120 ms, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .pw-shell .ov-bubble,
+  .pw-chat__item--assistant .chatx-answers,
+  .pw-receipt {
+    animation: ov-fade-in var(--dur-fade) linear both;
+  }
+}
+[data-motion="reduce"] .pw-shell .ov-bubble,
+[data-motion="reduce"] .pw-chat__item--assistant .chatx-answers,
+[data-motion="reduce"] .pw-receipt {
+  animation: ov-fade-in var(--dur-fade) linear both;
+}
+
+/* P2: the tapped chip becomes the patient's bubble (View Transitions, feature detected in ChatScreen). */
+html.pw-echoing .pw-chat__item--patient:nth-last-child(1 of .pw-chat__item--patient) .ov-bubble {
+  view-transition-name: pw-echo;
+}
+::view-transition-group(pw-echo) {
+  animation-duration: var(--dur-3);
+  animation-timing-function: var(--ease-emph);
+}
+::view-transition-old(pw-echo),
+::view-transition-new(pw-echo) {
+  animation-duration: var(--dur-2);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-2);
+}
+
+/* P3: readback rows tick as the patient reads (state-driven; never gates signing). */
+.fin-checklist[data-reading] .fin-checklist__row {
+  position: relative;
+}
+.fin-checklist[data-reading] .fin-checklist__row::before {
+  content: "";
+  position: absolute;
+  inset-block: -2px;
+  inset-inline: -8px;
+  z-index: -1;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.fin-checklist__row[data-read="current"]::before {
+  opacity: 1;
+  transition-delay: var(--seq-gap);
+}
+.fin-checklist[data-reading] .fin-checklist__mark {
+  animation: none;
+  transition:
+    opacity var(--dur-2) var(--ease-emph),
+    transform var(--dur-2) var(--ease-emph);
+}
+.fin-checklist__row[data-read="pending"] .fin-checklist__mark {
+  opacity: 0.45;
+  transform: scale(0.85);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fin-checklist__row[data-read="done"] .fin-checklist__mark.is-ok {
+    animation: ov-enter var(--dur-2) var(--ease-emph) both;
+  }
+}
+
+/* P4: "İmzala" → "İmzalanıyor…" → "✓ İmzalandı" in place; one soft ring, no particles. */
+.pw-signbtn {
+  position: relative;
+}
+.pw-signbtn__labels {
+  display: inline-grid;
+}
+.pw-signbtn__labels > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+}
+.pw-signbtn__labels > [data-active="false"] {
+  visibility: hidden;
+}
+.pw-signbtn[data-phase="signed"] {
+  background: var(--c-green);
+  border-color: var(--c-green);
+  color: var(--c-green-on);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-signbtn:not([data-phase="idle"]) .pw-signbtn__labels > [data-active="true"] {
+    animation: ov-swap-in var(--dur-2) var(--ease-emph) var(--dur-1) both;
+  }
+  .pw-signbtn[data-phase="signed"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 2px var(--c-green);
+    pointer-events: none;
+    animation: pw-signring 600ms var(--ease-out) 1 both;
+  }
+}
+@keyframes pw-signring {
+  from {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+@media (forced-colors: active) {
+  .pw-signbtn[data-phase="signed"] {
+    forced-color-adjust: auto;
+    border: 2px solid ButtonText;
+  }
+}
+
+/* P5: staff-call sheet with an exit and a backdrop (@starting-style; keyframe fallback in finish.css). */
+@supports (transition-behavior: allow-discrete) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pw-dialog.fin-sheet {
+      transform: translateY(24px);
+      opacity: 0;
+      transition:
+        transform var(--dur-2) var(--ease-exit),
+        opacity var(--dur-2) var(--ease-exit),
+        overlay var(--dur-2) allow-discrete,
+        display var(--dur-2) allow-discrete;
+    }
+    .pw-dialog.fin-sheet[open] {
+      animation: none;
+      transform: none;
+      opacity: 1;
+      transition-duration: var(--dur-3);
+      transition-timing-function: var(--ease-emph);
+    }
+    @starting-style {
+      .pw-dialog.fin-sheet[open] {
+        transform: translateY(24px);
+        opacity: 0;
+      }
+    }
+    .pw-dialog.fin-sheet::backdrop {
+      opacity: 0;
+      transition:
+        opacity var(--dur-2) var(--ease-out),
+        overlay var(--dur-2) allow-discrete,
+        display var(--dur-2) allow-discrete;
+    }
+    .pw-dialog.fin-sheet[open]::backdrop {
+      opacity: 1;
+    }
+    @starting-style {
+      .pw-dialog.fin-sheet[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pw-dialog.fin-sheet[open] {
+      animation: ov-fade-in var(--dur-fade) linear both;
+    }
+  }
+}
+
+/* P6: intro steps crossfade (View Transitions); the text leads, the glyph follows. */
+@supports (view-transition-name: none) {
+  .pw-intro__text {
+    view-transition-name: intro-text;
+  }
+  .pw-intro__glyph {
+    view-transition-name: intro-glyph;
+  }
+  .pw-intro__stage {
+    animation: none;
+  }
+}
+::view-transition-old(intro-text) {
+  animation: ov-swap-out var(--dur-2) var(--ease-exit) both;
+}
+::view-transition-new(intro-text) {
+  animation: ov-enter var(--dur-3) var(--ease-emph) var(--dur-1) both;
+}
+::view-transition-old(intro-glyph),
+::view-transition-new(intro-glyph) {
+  animation-duration: var(--dur-3);
+  animation-timing-function: var(--ease-emph);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--dur-fade) !important;
+    animation-name: ov-fade-in !important;
+  }
+}
+
+/* P7: done screen, one thing at a time (the countdown starts after DONE_LEAD_MS). */
+@media (prefers-reduced-motion: no-preference) {
+  .pw-done .fin-next {
+    animation: ov-enter var(--dur-3) var(--ease-emph) 520ms both;
+  }
+  .pw-done .pw-figure {
+    animation: ov-enter var(--dur-3) var(--ease-emph) 640ms both;
+  }
+  .pw-done .pw-done__visit-facts > div + div .pw-figure {
+    animation-delay: 680ms;
+  }
+  .pw-done .pw-done__summary {
+    animation: ov-enter var(--dur-3) var(--ease-emph) 760ms both;
+  }
+}
+
+/* Designer P8: one card rhythm. Edges by shadow; a hairline only in more contrast, strong in forced colours. */
+.pw-chat .chatx-answers {
+  border-radius: 16px;
+}
+@media (prefers-contrast: more) {
+  .pw-chat .ov-bubble__body,
+  .fin-sumcard {
+    outline: 1px solid var(--c-hairline);
+  }
+}
+@media (forced-colors: active) {
+  .pw-chat .ov-bubble__body,
+  .fin-sumcard {
+    border: 1px solid CanvasText;
+  }
+}
+/* Signature surface: a solid hairline. */
+.pw-shell .ov-sig__surface {
+  border-style: solid;
+}

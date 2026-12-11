@@ -35,6 +35,8 @@ INFERENCE_LATENCY = Histogram(
     buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8),
 )
 RANKER_FALLBACK = Counter("onvizit_api_ranker_fallback", "Static-order fallbacks", ["reason"])
+# Background rank plans (ONVIZIT_RANK_PLANNER): outcomes only, never plan content.
+RANK_PLAN = Counter("onvizit_api_rank_plan", "Background rank plan runs and their use", ["outcome"])
 AI_LANES_SKIPPED = Counter(
     "onvizit_api_ai_lanes_skipped", "AI lane calls skipped for missing consent", ["lane"]
 )

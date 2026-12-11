@@ -163,6 +163,8 @@ export const en: Dict = {
   },
   textSize: {
     label: "Larger text",
+    smaller: "Smaller text",
+    group: "Text size",
   },
   // DRAFT — needs native review.
   intro: {
@@ -320,6 +322,8 @@ export const en: Dict = {
     confirmQuestion: "Is this information correct?",
     confirmYes: "Yes, it is correct",
     confirmFix: "I want to correct something",
+    allReviewed: "All answers reviewed.",
+    signedButton: "Signed",
     confirmed: "Thank you. Now tick the boxes and sign.",
     fixTitle: "Let us fix it together",
     fixBody: "You have already approved your summary, so it cannot be changed here. A staff member will come and correct it with you.",
@@ -336,5 +340,58 @@ export const en: Dict = {
     doneEyebrow: "You are all set",
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
+  },
+  booth2: {
+    nextTitle: "What happens next?",
+    nextSummary: [
+      ["After you approve, you will ", "read and sign", " the text."],
+      ["Your summary is ", "kept safely in Önvizit", " and is not sent to any other system."],
+      ["If something is wrong, ", "tap its line to correct it", "."],
+    ],
+    saving: "Saving…",
+    ready: "All set",
+    /** The one check card: a read-back the patient was not sure of (`needs_check`). */
+    checkTitle: "Did I get that right?",
+    /** Narrative facts, checked together in one card (one confirmations call). */
+    factsIntro: "Here is what I noted from what you told me. Please check it.",
+    factsAgain: "I updated the list. Could you look at it once more?",
+    factsHint: "If a line is wrong, tap “Fix” next to it. If everything is right, just say “Yes, all correct”.",
+    factsAllYes: "Yes, all correct",
+    factsSave: "OK, save it like this",
+    factsUndo: "Undo",
+    factsRemoved: "Removed",
+    factsList: "What I noted",
+    /**
+     * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
+     * `intents` are whole short replies read locally when the api sends no `intent`.
+     */
+    /** The opening: long answers are welcome; after a narrative turn, what was noted and "anything else?". */
+    helpers: "More options",
+    narrativeCue: "Take as long as you like.",
+    narrativeMore: "Is there anything else you would like to add?",
+    narrativeMoreYes: "Yes, let me tell you",
+    narrativeMoreNo: "That's all, nothing else",
+    narrativeLeft: (n: number) => `You can add up to ${n} more time${n === 1 ? "" : "s"} if you like.`,
+    narrativeCovered: "What I noted",
+    replyNoted: (labels: string) => `From your answer I noted: ${labels}. We will check it together at the end.`,
+    narrativeNoted: (labels: string) => `Noted: ${labels}.`,
+    narrativeListen: "Of course, I'm listening.",
+    guide: {
+      /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
+      about: (label: string) => `I have a few more questions about ${label}.`,
+      why: "Fair question, it may seem unrelated. We ask a few important questions to everyone so that nothing is missed. A short answer is enough and we will move on.",
+      explain: (label: string, help: string | null) => `I am asking about: ${label}.${help ? ` ${help}` : ""}`,
+      unclear: (label: string) => `I didn't quite understand. I am asking about ${label}; you can choose below or answer in your own words.`,
+      unclearPlain: "I didn't quite understand. You can choose below or answer in your own words.",
+      onsetContext: "About when your complaint started:",
+      acks: ["I see.", "Thank you.", "Noted."],
+      intents: {
+        why: ["why do you ask", "why are you asking", "why ask that", "what does that have to do with it", "why is that relevant", "why"],
+        notUnderstood: ["what does that mean", "what do you mean", "i don't understand", "i dont understand", "pardon"],
+        repeat: ["repeat", "say again", "say that again", "can you repeat"],
+        staff: ["call staff", "call someone", "help me"],
+        stop: ["i'm tired", "im tired", "stop", "finish"],
+      },
+    },
   },
 };

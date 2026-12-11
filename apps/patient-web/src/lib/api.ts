@@ -132,11 +132,14 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/department`, SessionState, post({ code })),
     narrative: (id: string, b: { text: string; source: "typed" | "voice"; stt_run_id: string | null }) =>
       request(fetcher, `${s(id)}/narrative`, SessionState, post(b)),
+    /** Multi-turn narrative (#32): "Bu kadar, başka yok" ends the narrative (`done: true`). */
+    narrativeDone: (id: string) => request(fetcher, `${s(id)}/narrative`, SessionState, post({ done: true, source: "typed" })),
     confirmations: (
       id: string,
       decisions: { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown }[],
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean }) =>
+    /** `text`: the patient's own words for this reply (typed or the STT transcript), so it can fill other items. */
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
@@ -177,7 +180,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
-    tts: (text: string, language: Lang) => request(fetcher, `${API_PREFIX}/tts`, TtsResponse, post({ text_tr: text, language })),
+    tts: (text: string, language: Lang, signal?: AbortSignal) =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),
     sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
   };
 }

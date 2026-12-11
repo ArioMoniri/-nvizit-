@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, VoiceOrb } from "@onvizit/ui";
+import { flushSync } from "react-dom";
+import { Button, VoiceOrb, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import { daypartAt } from "@/lib/daypart";
@@ -36,10 +37,14 @@ export default function IntroScreen({ sessionId, onDone }: { sessionId: string; 
     setFetching(false);
     stop();
   };
+  const reduced = usePrefersReducedMotion();
   const go = (n: number) => {
     silence();
     moved.current = true;
-    setStep(n);
+    // Text leads, glyph follows (motion2 P6); without View Transitions the stage remounts with pw-rise.
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (reduced || typeof doc.startViewTransition !== "function") return setStep(n);
+    doc.startViewTransition(() => flushSync(() => setStep(n)));
   };
   const finish = () => {
     silence();

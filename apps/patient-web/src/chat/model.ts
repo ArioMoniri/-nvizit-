@@ -7,7 +7,8 @@ import type { Department, ExtractedFact, Mode, Question, Screen, SessionState } 
 /**
  * The conversation as a pure state machine. Server states and patient turns go in; the transcript, the
  * bubbles still to be "typed" and what the assistant is waiting for come out. Side effects (API calls,
- * speech) live in ChatScreen.
+ * speech) live in ChatScreen. Every assistant word is fixed app text, a signed phrase or a signed pack
+ * field: never the patient's own words and never model text.
  */
 
 export type Phrases = Dict["chat"]["phrases"];
@@ -30,8 +31,9 @@ export type Msg =
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
- * A finished exchange, collapsed: what was asked, what was written down, and how to fix it. With `q` the
- * question reopens inline (`PUT /answers/{item_id}`); `fix` marks one left for the summary (older api).
+ * A finished exchange: what was written down and how to fix it (the receipt under the patient's
+ * bubble). With `q` the question reopens inline (`PUT /answers/{item_id}`); `fix` marks one left for
+ * the summary (older api).
  */
 export interface FactCard {
   label: string;
@@ -52,12 +54,12 @@ export interface Fixing {
   sent: { label: string; said?: string } | null;
 }
 
-/** An answer read back to the patient; only a confirmed one is submitted. */
+/** An answer the booth was not sure of (`needs_check`): shown in the one check card, submitted only once confirmed. */
 export interface Pending {
   value: unknown;
   label: string;
   mode: Mode;
-  /** The patient's own words behind it ("Sizin sözleriniz: …"); none for a tapped chip. */
+  /** The patient's own words behind it ("Sizin sözleriniz: …"); shown, never spoken. */
   quote?: string;
 }
 
@@ -68,17 +70,31 @@ export interface Candidate {
 
 export type FactDecision = { fact_id: string; decision: "confirm" | "reject" | "edit"; value?: unknown };
 
+/** What the guide says about the current question (never an answer, never confirms anything). */
+export type Guide = "why" | "explain" | "repeat" | "unclear";
+
 export type Ask =
   | { kind: "department"; choosing: boolean }
   | { kind: "narrative" }
-  | { kind: "fact"; fact: ExtractedFact }
-  | { kind: "factFix"; fact: ExtractedFact }
-  | { kind: "factFixConfirm"; fact: ExtractedFact; text: string }
+  | { kind: "narrativeMore"; covered: string[]; left: number | null }
+  | { kind: "facts" }
+  | { kind: "factEdit"; fact: ExtractedFact }
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
   | { kind: "choose"; q: Question; candidates: Candidate[] }
   | { kind: "confirm"; q: Question; answer: Pending };
 
+/** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
+export interface FactsCheck {
+  list: ExtractedFact[];
+  rejected: string[];
+  /** fact_id → the patient's corrected words (shown in the card, sent as an `edit`; never spoken). */
+  edits: Record<string, string>;
+  decisions: FactDecision[] | null;
+}
+
 export interface ChatState {
+  /** Pending fact ids already announced (narrative or "Cevabınızdan not aldım"). */
+  seenFacts: string[];
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -92,15 +108,16 @@ export interface ChatState {
   /** Identity of the last server state handled (screen, item, pending facts). */
   key: string | null;
   screen: Screen | null;
-  /** Narrative facts confirmed one at a time; decisions are posted together. */
-  facts: { list: ExtractedFact[]; i: number; decisions: FactDecision[] } | null;
+  facts: FactsCheck | null;
   /** A fact card reopened with "Düzelt". */
   fixing: Fixing | null;
   cheer: Encouragement;
+  /** The last question asked (for context lead-ins). */
+  asked: Question | null;
   next: number;
 }
 
-export const initialChat: ChatState = { msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", next: 1 };
+export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1 };
 
 export type ChatEvent =
   | { type: "server"; state: SessionState; copy: Copy }
@@ -117,16 +134,20 @@ export type ChatEvent =
   | { type: "fixUnavailable"; copy: Copy }
   | { type: "deptChoose"; copy: Copy }
   | { type: "deptPick"; copy: Copy }
-  | { type: "confirm"; q: Question; answer: Pending; copy: Copy; choice: boolean }
+  | { type: "confirm"; q: Question; answer: Pending }
   | { type: "choose"; q: Question; candidates: Candidate[]; copy: Copy }
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
+  | { type: "guide"; q: Question; guide: Guide; copy: Copy }
   | { type: "retry"; q: Question; copy: Copy }
   | { type: "toggle"; code: string }
   | { type: "more" }
-  | { type: "factDecide"; decision: "confirm" | "reject"; copy: Copy }
-  | { type: "factFix"; copy: Copy }
-  | { type: "factFixText"; text: string; copy: Copy }
-  | { type: "factFixed"; copy: Copy };
+  | { type: "narrativeMore"; more: boolean; copy: Copy }
+  | { type: "factsToggle"; id: string }
+  | { type: "factsEdit"; id: string; copy: Copy }
+  | { type: "factsEditText"; text: string; copy: Copy }
+  | { type: "factsEditCancel" }
+  | { type: "factsHint"; copy: Copy }
+  | { type: "factsConfirm" };
 
 /** Screens shown as the conversation. */
 export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question"]);
@@ -138,7 +159,13 @@ export function stateKey(s: SessionState): string {
 
 /** Facts worth asking about: only those with evidence in what the patient said. */
 export function factsToConfirm(facts: readonly ExtractedFact[]): ExtractedFact[] {
-  return facts.filter((f) => f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative"));
+  // Narrative facts need evidence; reply facts (#32, origin "reply") come to the one end check too.
+  return facts.filter((f) => f.origin === "reply" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
+}
+
+/** What a fact card row shows: the normalised value when the extraction lane gives one, else its own text. */
+export function factValue(f: ExtractedFact): string {
+  return f.value_normalized_tr?.trim() || f.value_tr;
 }
 
 /** First letter lower-cased for read-backs ("Yani evet, …"), unless the label starts with an acronym. */
@@ -152,7 +179,7 @@ function bubble(st: ChatState, text: string, extra: Partial<Extract<Msg, { from:
   return [{ ...st, next: st.next + 1 }, { id: st.next, from: "assistant", text, ...extra }];
 }
 
-/** Queues assistant bubbles (typed out one by one by the view). */
+/** Queues assistant bubbles (typed out one by one by the view, shown as one card per turn). */
 function say(st: ChatState, ...items: (string | Partial<Extract<Msg, { from: "assistant" }>> & { text: string })[]): ChatState {
   let s = st;
   const out: Msg[] = [];
@@ -178,22 +205,45 @@ function askDepartment(st: ChatState, state: SessionState, copy: Copy): ChatStat
 /** Department name in the session language (`names`), Turkish otherwise. */
 export const deptName = departmentName;
 
-function factBubble(st: ChatState, f: ExtractedFact, copy: Copy): ChatState {
-  return say(st, copy.t.chat.factCheck(f.label_tr, lowerFirst(f.value_tr, copy.lang)));
-}
-
-/** The next fact to confirm, or no ask once every fact has a decision (ChatScreen posts them). */
-function nextFact(st: ChatState, copy: Copy): ChatState {
-  const f = st.facts;
-  if (!f) return st;
-  const fact = f.list[f.i];
-  if (!fact) return { ...say(st, copy.p.ack_short_2), ask: null, waiting: true };
-  return { ...factBubble(st, fact, copy), ask: { kind: "fact", fact } };
-}
-
 /** The question asked as a bubble (with its help and spoken clip). */
 function questionBubble(st: ChatState, q: Question): ChatState {
-  return say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) });
+  return { ...say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) }), asked: q };
+}
+
+/** The question's signed short label for the guide (Turkish sessions only: the label is Turkish). */
+function subject(q: Question, copy: Copy): string | null {
+  const l = q.label_tr?.trim();
+  return l && copy.lang === "tr" ? l : null;
+}
+
+/**
+ * The guide: a short, fixed reply about the current question, then the question (or its chips) again.
+ * Text is app i18n plus the question's signed fields; it never answers, advises or reasons.
+ */
+export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): ChatState {
+  const { t, p, lang } = copy;
+  const gd = t.booth2.guide;
+  const label = subject(q, copy);
+  let s = st;
+  switch (g) {
+    case "why":
+      s = questionBubble(say(s, q.why_tr?.trim() || gd.why), q);
+      break;
+    case "explain": {
+      const help = q.help_tr?.trim() || null;
+      const text = label ? gd.explain(lowerFirst(label, lang), help) : help;
+      s = text ? say(s, text) : questionBubble(s, q);
+      break;
+    }
+    case "repeat":
+      s = questionBubble(s, q);
+      break;
+    case "unclear":
+      // "Biraz daha anlatır mısınız?" only where the patient's own words are the answer.
+      s = questionBubble(say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain), q);
+      break;
+  }
+  return { ...s, waiting: false, held: null, ask: questionAsk(q) };
 }
 
 /** The index of the patient's latest answer (not a "Evet, doğru" reply), or -1. */
@@ -225,6 +275,37 @@ function resumeAfterFix(st: ChatState, resume: Ask | null, fallback: Ask | null,
   return { ...s, waiting: false, held: null, ask };
 }
 
+/** After a narrative turn the server stayed on the narrative: what was noted, then "anything else?". */
+function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatState {
+  const b = copy.t.booth2;
+  const n = state.narrative;
+  // #32: the covered items' signed labels (shown as chips); an api without them: the pending facts' labels.
+  const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
+  let s = covered.length ? say(st, b.narrativeNoted(covered.join(", "))) : say(st, copy.p.ack_short_1);
+  s = say(s, b.narrativeMore);
+  const left = n && n.max_turns > 1 ? Math.max(0, n.max_turns - n.turns) : null;
+  return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore", covered, left } };
+}
+
+/** Facts a question-phase reply already filled (#32): "Cevabınızdan not aldım: …", checked at the end. */
+function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
+  const fresh = state.pending_confirmations.filter((f) => !st.seenFacts.includes(f.fact_id) && (f.origin === "reply" || state.deferred.includes(f.item_id)));
+  const seenFacts = [...st.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id).filter((id) => !st.seenFacts.includes(id))];
+  const labels = [...new Set(fresh.map((f) => f.label_tr.trim()).filter(Boolean))];
+  const s = { ...st, seenFacts };
+  return labels.length ? say(s, copy.t.booth2.replyNoted(labels.join(", "))) : s;
+}
+
+/** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
+function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy): ChatState {
+  const gd = copy.t.booth2.guide;
+  let s = st;
+  const about = q.context?.about_label?.trim();
+  if (about) s = say(s, gd.about(about));
+  else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
+  return s;
+}
+
 function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
   const key = stateKey(state);
   const { t, p } = copy;
@@ -239,10 +320,12 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     // The server kept us on the same turn (answer not taken): ask again, kindly.
     if (!st.waiting) return st;
     const q = state.question;
-    if (state.screen === "question" && q) return { ...say(st, p.clarify), waiting: false, held: null, ask: questionAsk(q) };
+    if (state.screen === "question" && q) return guideReply(st, q, "unclear", copy);
+    if (state.screen === "narrative") return narrativeMore(st, state, copy);
     return { ...st, waiting: false, held: null, ask: lastAsk(st, state, copy) };
   }
   const prev = st.screen;
+  const prevQ = st.asked;
   let s: ChatState = { ...st, key, screen: state.screen, waiting: false, ask: null, held: null, fixing: null };
   if (st.key === null) {
     if (state.screen === "department" || state.screen === "narrative") s = say(s, p.greeting, p.how_it_works, copy.voice ? p.voice_or_type : t.chat.typeOnly);
@@ -252,25 +335,33 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     case "department":
       return askDepartment(s, state, copy);
     case "narrative":
+      // A multi-turn narrative (newer api): the server stays here after a turn.
+      if (prev === "narrative" && st.waiting) return narrativeMore(s, state, copy);
       return { ...say(s, t.chat.notEmergency, { text: p.narrative_prompt, sub: t.chat.narrativeExamples }), ask: { kind: "narrative" } };
     case "confirm": {
-      if (prev === "narrative") s = say(s, p.ack_short_1);
+      // One card for every fact: the patient checks them together; nothing counts until confirmed.
       const list = factsToConfirm(state.pending_confirmations);
-      s = { ...s, facts: { list, i: 0, decisions: [] } };
+      s = { ...s, facts: { list, rejected: [], edits: {}, decisions: list.length ? null : [] } };
       if (list.length === 0) return { ...s, waiting: true };
-      return nextFact(say(s, t.chat.factIntro), copy);
+      return { ...say(s, t.booth2.factsIntro), ask: { kind: "facts" } };
     }
     case "question": {
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
+      const before = s.msgs.length + s.queue.length;
+      s = prev === "question" ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
+      const noted = s.msgs.length + s.queue.length > before;
       if (prev && prev !== "question") {
-        if (prev === "narrative") s = say(s, p.ack_short_1);
         s = say(s, p.transition_questions);
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
+      } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
+        // A brief acknowledgement now and then (never every turn, never echoing the answer).
+        const acks = t.booth2.guide.acks;
+        s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);
       }
-      s = questionBubble(s, q);
+      s = questionBubble(leadIns(s, prevQ, q, copy), q);
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
     default:
@@ -283,13 +374,23 @@ function lastAsk(st: ChatState, state: SessionState, copy: Copy): Ask | null {
   if (state.screen === "department") return { kind: "department", choosing: !(state.booked_department ?? state.department) || copy.departments.length === 0 };
   if (state.screen === "narrative") return { kind: "narrative" };
   if (state.screen === "question" && state.question) return questionAsk(state.question);
-  const fact = st.facts?.list[st.facts.i];
-  return fact ? { kind: "fact", fact } : null;
+  return st.facts && st.facts.list.length ? { kind: "facts" } : null;
 }
 
 /** Shows every queued bubble at once (the patient spoke up while the assistant was still "typing"). */
 function flush(st: ChatState): ChatState {
   return st.queue.length ? { ...st, msgs: [...st.msgs, ...st.queue], queue: [] } : st;
+}
+
+/** The decisions of the facts card: rejected, corrected (the patient's words), else confirmed. */
+export function factDecisions(f: FactsCheck): FactDecision[] {
+  return f.list.map((x) =>
+    f.rejected.includes(x.fact_id)
+      ? { fact_id: x.fact_id, decision: "reject" }
+      : f.edits[x.fact_id] !== undefined
+        ? { fact_id: x.fact_id, decision: "edit", value: { text: f.edits[x.fact_id] } }
+        : { fact_id: x.fact_id, decision: "confirm" },
+  );
 }
 
 export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
@@ -311,9 +412,17 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return { ...st, waiting: true, held: st.ask ?? st.held, ask: null };
     case "settled":
       // A request failed: the turn comes back as it was (the error toast says what happened).
-      return { ...st, waiting: false, ask: st.ask ?? st.held, held: null, fixing: st.fixing ? { ...st.fixing, sent: null } : null };
+      return {
+        ...st,
+        waiting: false,
+        ask: st.ask ?? st.held,
+        held: null,
+        fixing: st.fixing ? { ...st.fixing, sent: null } : null,
+        // A failed confirmations call: the card is open again and can be confirmed again.
+        facts: st.facts?.decisions && st.facts.list.length && (st.ask ?? st.held)?.kind === "facts" ? { ...st.facts, decisions: null } : st.facts,
+      };
     case "noted": {
-      // The answer itself, not the "Evet, doğru" that confirmed it.
+      // The answer itself, not the "Evet, doğru" that confirmed it: it gets the receipt.
       const i = lastAnswer(st.msgs);
       const m = st.msgs[i];
       if (!m || m.from !== "patient") return st;
@@ -326,7 +435,7 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return say({ ...st, msgs }, e.copy.t.chat.fixLater);
     }
     case "reopen": {
-      // "Düzelt" on a fact card: its question again, inline; the current turn waits.
+      // "Düzelt" on a receipt: its question again, inline; the current turn waits.
       const card = st.msgs.find((m) => m.id === e.id);
       if (st.waiting || st.fixing || !card || card.from !== "patient" || !card.card) return st;
       if (!card.card.q) return chatReducer(st, { type: "fixLater", id: e.id, copy: e.copy });
@@ -352,20 +461,15 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return { ...say(st, e.copy.t.chat.deptChoose), ask: { kind: "department", choosing: true } };
     case "deptPick":
       return { ...say(st, e.copy.t.chat.deptPick), ask: st.ask };
-    case "confirm": {
-      const { t, p, lang } = e.copy;
-      // "Yani terleme, bulantı, doğru mu?": each listed answer reads as part of the sentence.
-      const spoken = e.answer.label
-        .split(", ")
-        .map((l) => lowerFirst(l, lang))
-        .join(", ");
-      const text = e.choice ? t.chat.confirmChoice(e.answer.label) : t.chat.confirmAnswer(p.confirm_prefix, spoken);
-      return { ...say(st, text), waiting: false, ask: { kind: "confirm", q: e.q, answer: e.answer } };
-    }
+    case "confirm":
+      // The one check card (no "Yani …, doğru mu?" bubble beside it): its title asks.
+      return { ...st, waiting: false, held: null, ask: { kind: "confirm", q: e.q, answer: e.answer } };
     case "choose":
       return { ...say(st, e.copy.t.chat.choose), waiting: false, ask: { kind: "choose", q: e.q, candidates: e.candidates } };
     case "clarify":
-      return { ...say(st, e.text ?? e.copy.p.clarify), waiting: false, ask: questionAsk(e.q) };
+      return e.text ? { ...say(st, e.text), waiting: false, held: null, ask: questionAsk(e.q) } : guideReply(st, e.q, "unclear", e.copy);
+    case "guide":
+      return guideReply(st, e.q, e.guide, e.copy);
     case "retry":
       return { ...say(st, e.copy.t.chat.retry), waiting: false, ask: questionAsk(e.q) };
     case "toggle": {
@@ -377,32 +481,40 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       const a = st.ask;
       return a?.kind === "question" ? { ...st, ask: { ...a, more: true } } : st;
     }
-    case "factDecide": {
-      const a = st.ask;
-      if (a?.kind !== "fact" || !st.facts) return st;
-      const facts = { ...st.facts, i: st.facts.i + 1, decisions: [...st.facts.decisions, { fact_id: a.fact.fact_id, decision: e.decision }] };
-      return nextFact({ ...st, facts }, e.copy);
+    case "narrativeMore":
+      if (st.ask?.kind !== "narrativeMore") return st;
+      return e.more ? { ...say(st, e.copy.t.booth2.narrativeListen), ask: { kind: "narrative" } } : { ...st, waiting: true, held: st.ask, ask: null };
+    case "factsToggle": {
+      const f = st.facts;
+      if (!f || f.decisions || (st.ask?.kind !== "facts" && st.ask?.kind !== "factEdit")) return st;
+      const rejected = f.rejected.includes(e.id) ? f.rejected.filter((x) => x !== e.id) : [...f.rejected, e.id];
+      return { ...st, facts: { ...f, rejected } };
     }
-    case "factFix": {
-      const a = st.ask;
-      if (a?.kind !== "fact" && a?.kind !== "factFixConfirm") return st;
-      return { ...say(st, e.copy.t.chat.factFixPrompt), ask: { kind: "factFix", fact: a.fact } };
+    case "factsEdit": {
+      const fact = st.facts?.list.find((x) => x.fact_id === e.id);
+      if (!fact || st.facts?.decisions || st.ask?.kind !== "facts") return st;
+      return { ...say(st, e.copy.t.chat.factFixPrompt), ask: { kind: "factEdit", fact } };
     }
-    case "factFixText": {
+    case "factsEditText": {
       const a = st.ask;
-      if (a?.kind !== "fact" && a?.kind !== "factFix" && a?.kind !== "factFixConfirm") return st;
-      return { ...say(st, e.copy.t.chat.factFixConfirm(e.text)), ask: { kind: "factFixConfirm", fact: a.fact, text: e.text } };
+      const f = st.facts;
+      if (a?.kind !== "factEdit" || !f) return st;
+      const rejected = f.rejected.filter((x) => x !== a.fact.fact_id);
+      return { ...say(st, e.copy.t.booth2.factsAgain), facts: { ...f, rejected, edits: { ...f.edits, [a.fact.fact_id]: e.text } }, ask: { kind: "facts" } };
     }
-    case "factFixed": {
-      const a = st.ask;
-      if (a?.kind !== "factFixConfirm" || !st.facts) return st;
-      const d: FactDecision = { fact_id: a.fact.fact_id, decision: "edit", value: { text: a.text } };
-      return nextFact({ ...st, facts: { ...st.facts, i: st.facts.i + 1, decisions: [...st.facts.decisions, d] } }, e.copy);
+    case "factsEditCancel":
+      return st.ask?.kind === "factEdit" ? { ...st, ask: { kind: "facts" } } : st;
+    case "factsHint":
+      return st.ask?.kind === "facts" ? say(st, e.copy.t.booth2.factsHint) : st;
+    case "factsConfirm": {
+      const f = st.facts;
+      if (!f || f.decisions || st.ask?.kind !== "facts") return st;
+      return { ...st, facts: { ...f, decisions: factDecisions(f) }, ask: null, waiting: true, held: { kind: "facts" } };
     }
   }
 }
 
-/** All facts decided and not yet posted. */
+/** The facts card was confirmed and its decisions are not yet posted. */
 export function factsReady(st: ChatState): boolean {
-  return st.screen === "confirm" && !!st.facts && st.facts.i >= st.facts.list.length;
+  return st.screen === "confirm" && !!st.facts?.decisions;
 }

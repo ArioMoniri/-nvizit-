@@ -108,19 +108,21 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await expect.poll(() => api.posts("/narrative")[0]).toEqual({ text: narrativeText, source: "typed", stt_run_id: null });
   expect(api.posts("/recordings/intake")).toHaveLength(0);
 
-  // What was understood is checked one thing at a time, never as a list.
-  await expect(said(page, "Göğüs ağrısı: var, 2 gündür. Doğru anlamış mıyım?")).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect(said(page, /^Eforla artma:/)).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect(said(page, /^Dinlenince geçme:/)).toBeVisible();
+  // What was understood is checked together in one card: a row per fact, one "Evet" for all.
+  await expect(said(page, "Anlattıklarınızı şöyle not aldım, lütfen kontrol edin.")).toBeVisible();
+  const facts = page.getByRole("group", { name: "Not aldıklarım" });
+  await expect(facts.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByText(/Doğru anlamış mıyım/)).toHaveCount(0);
   await expectNoAxeViolations(page, "Sohbet: anlatılanı doğrulama");
-  await page.getByRole("button", { name: "Bunu söylemedim" }).click();
+  await designShot(page, "chat-facts");
+  await facts.getByRole("listitem").nth(2).getByRole("button", { name: "Bunu söylemedim" }).click();
+  expect(api.posts("/confirmations")).toHaveLength(0);
+  await facts.getByRole("button", { name: "Tamam, böyle kaydet" }).click();
   await expect.poll(() => api.posts("/confirmations").length).toBe(1);
   const decisions = (api.posts("/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision);
   expect(decisions).toEqual(["confirm", "confirm", "reject"]);
 
-  // Questions. A red-flag item is always read back before it is submitted.
+  // Questions. A tap is the patient's own answer: taken at once, with a receipt and "Düzelt".
   await expect(said(page, /Şimdi birkaç kısa soru soracağım/)).toBeVisible();
   await expect(said(page, "Ağrı kolunuza, çenenize ya da sırtınıza yayılıyor mu?")).toBeVisible();
   await expect(page.getByRole("list", { name: "İlerleme" })).toContainText("Sorular · 4/12");
@@ -128,26 +130,24 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await expectNoAxeViolations(page, "Sohbet: evet/hayır sorusu");
   await designShot(page, "chat-chips");
   await page.getByRole("button", { name: "Hayır", exact: true }).click();
-  await expect(said(page, "Emin olmak için soruyorum: cevabınız “Hayır”, doğru mu?")).toBeVisible();
-  expect(api.posts("/answers")).toHaveLength(0);
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers").length).toBe(1);
   expect(api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "typed", skipped: false });
+  await expect(page.getByText(/doğru mu\?/)).toHaveCount(0);
 
-  // Own words: read, read back with the patient's words quoted, then submitted.
+  // Looser words: taken at once with a receipt; no "Yani …" bubble and no card (checked on the summary).
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
-  await expect(chat.locator(".pw-factcard").filter({ hasText: "Hayır" })).toBeVisible();
+  await expect(chat.locator(".pw-factcard").filter({ hasText: "Not aldım" })).toBeVisible();
   await composer(page).fill("100 tane değil, 100 miligram");
   await composer(page).press("Enter");
-  await expect(said(page, "Yani 100 miligram, doğru mu?")).toBeVisible();
-  await expect(chat.getByText("Sizin sözleriniz: “100 tane değil, 100 miligram”")).toBeVisible();
-  expect(api.posts("/answers")).toHaveLength(1);
-  await expectNoAxeViolations(page, "Sohbet: cevap onayı");
-  await designShot(page, "chat-confirm");
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
-  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
-
+  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100, text: "100 tane değil, 100 miligram" });
+  await expect(page.getByText(/doğru mu\?/)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
+  await expect(chat.locator(".pw-receipt").last()).toContainText("Not aldım: 100 miligram");
+  // Scan once the next question (and its tray) has arrived, not while it enters.
   await expect(said(page, "Ağrıyla birlikte bunlardan hangileri oluyor?")).toBeVisible();
+  await expectNoAxeViolations(page, "Sohbet: cevap alındı");
+  await designShot(page, "chat-confirm");
+
   await page.getByRole("button", { name: "Terleme" }).click();
   await page.getByRole("button", { name: "Bulantı" }).click();
   await page.getByRole("button", { name: "Bulantı" }).click();
@@ -214,7 +214,6 @@ test("RED interrupts the chat at once: full-screen script, no way past it until 
   await page.goto("/");
   await expect(said(page, /kolunuza/)).toBeVisible();
   await page.getByRole("button", { name: "Evet", exact: true }).click();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   const alarm = page.getByRole("alertdialog");
   await expect(alarm).toBeVisible();
   await expect(alarm.getByRole("heading", { name: "Lütfen görevliye haber verin" })).toBeVisible();
@@ -251,11 +250,16 @@ test("older api: no phrases or interpret endpoint, the booth still talks and rea
   await api.install(page);
   await page.goto("/");
   await expect(said(page, "Kaldığımız yerden devam edelim.")).toBeVisible();
+  // An exact "yok" is a direct answer: no interpret call needed, taken at once.
   await composer(page).fill("yok");
   await composer(page).press("Enter");
-  await expect(said(page, "Yani hayır, doğru mu?")).toBeVisible();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no" });
+  await expect(page.locator(".pw-receipt")).toContainText("Not aldım: Hayır");
+  // Looser words are read locally and taken with a receipt (checked on the summary at the end).
+  await composer(page).fill("100 tane değil, 100 miligram");
+  await composer(page).press("Enter");
+  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
 });
 
 test("staff call: alerts staff, shows the help sign, and a second call within a minute says staff already know", async ({ page }) => {
@@ -289,44 +293,38 @@ test("staff call: alerts staff, shows the help sign, and a second call within a 
   await expect(page.getByRole("button", { name: "Görevli geliyor" })).toBeVisible();
 });
 
-test("“Düzelt” on a fact card: the question again inline, read back, PUT; a correction to a red flag raises RED", async ({ page }) => {
+test("“Düzelt” on a receipt: the question again inline, PUT; a correction to a red flag raises RED", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1", redOnCorrectionYes: true });
   await api.install(page);
   await page.goto("/");
   await expect(said(page, /kolunuza/)).toBeVisible();
   await page.getByRole("button", { name: "Hayır", exact: true }).click();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
-  const card = page.locator(".pw-factcard").filter({ hasText: "Hayır" });
+  const card = page.locator(".pw-factcard").first();
   await card.getByRole("button", { name: /düzelt$/ }).click();
   await expect(said(page, "Tabii, bu cevabı birlikte düzeltelim.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Vazgeç" })).toBeVisible();
   await expectNoAxeViolations(page, "Sohbet: Düzelt");
   await designShot(page, "chat-fix");
+  // A tapped correction is the patient's own choice: sent at once.
   await page.getByRole("button", { name: "Evet", exact: true }).click();
-  // A red-flag correction is read back like any red-flag answer; nothing is sent before "Evet, doğru".
-  await expect(said(page, /cevabınız “Evet”, doğru mu\?/)).toBeVisible();
-  expect(api.puts("/answers/cp_radiation_arm")).toHaveLength(0);
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect.poll(() => api.puts("/answers/cp_radiation_arm")[0]).toMatchObject({ value: "yes", mode: "typed", client_ts: expect.any(String) });
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
-test("“Düzelt” on a fact card: corrected in place, then back to the waiting question", async ({ page }) => {
+test("“Düzelt” on a receipt: corrected in place, then back to the waiting question", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1" });
   await api.install(page);
   await page.goto("/");
   await expect(said(page, /kolunuza/)).toBeVisible();
   await page.getByRole("button", { name: "Hayır", exact: true }).click();
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
   await page.locator(".pw-factcard").getByRole("button", { name: /düzelt$/ }).click();
   await composer(page).fill("bilmiyorum");
   await composer(page).press("Enter");
-  await page.getByRole("button", { name: "Evet, doğru" }).click();
   await expect(said(page, "Düzelttim, teşekkür ederim.")).toBeVisible();
-  await expect(page.locator(".pw-factcard__value")).toContainText("Düzeltildi");
+  await expect(page.locator(".pw-factcard")).toContainText("Düzeltildi");
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
   expect(api.puts("/answers/cp_radiation_arm")).toEqual([expect.objectContaining({ value: "unknown" })]);
   expect(api.posts("/answers")).toHaveLength(1);

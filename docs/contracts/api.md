@@ -75,8 +75,11 @@ Staff (same auth as above) re-issues the booth cookie for an unsigned session wi
   "deferred": ["item_id"]
 }
 ```
-`deferred`: items a question-phase reply already mentioned; they wait in `pending_confirmations` for the
-batched check and are not asked again (never red flags).
+`deferred`: items the narrative or a question-phase reply already mentioned; they wait in
+`pending_confirmations` for the single batched check at the end and are not asked again. Never deferred: red
+flags, items a RED rule reads and items whose trigger opens red-flag questions; those are asked directly and
+first, and the answer supersedes the pending fact. Once the end check has begun (engine `final_check`), no
+new reply facts are taken.
 
 `NarrativeState`:
 ```json
@@ -163,7 +166,10 @@ are covered so far. The screen stays `narrative` until the narrative ends, which
 - the signed time limit, counted from the first turn (`narrative.time_left_s`; checked when a turn is
   extracted, so the turn that crosses it is still kept).
 
-Then the single batched check (`screen = confirm`) and the questions follow. The planner runs once, when the
+Then the questions follow (`screen = question`): there is no check after the narrative. Its facts stay pending
+(`deferred`) and are checked once, together with reply facts, when the questions are done (`screen =
+confirm`, before the summary). Once begun, that check is finished before any question; a rejected fact puts
+its item back in the questions (one extra pass at most), then the flow ends. The planner runs once, when the
 narrative ends. The limits come from `content/interview/narrative.yaml` (signed `Signed` values, record
 `content/interview/SIGNOFF.md`; path `ONVIZIT_NARRATIVE_POLICY`, default beside `ONVIZIT_PACKS_DIR`) and are
 written into the first `narrative_submitted` event, so replay never depends on the file (P15). Unsigned values
@@ -174,10 +180,21 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
-  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative" }
+  "value": {}, "spans": [ { "start": 12, "end": 30 } ], "source_text_ref": "narrative",
+  "confidence": "needs_check" }
 ```
 Confirmed or edited facts are recorded with source `narrative` (evidence: the turn's or reply's text span) and
 only then reach triage (P2). A fact whose item is answered meanwhile drops out of the list.
+
+The complaint (`chief_complaint`, the free-text item of `common.yaml` and `common_cocuk.yaml`) is never asked
+after a narrative turn with text. When extraction gives no fact for it (no facts, inference down, no AI
+consent, ASCII Turkish such as "basim catliyo"), the server fills it deterministically from the first such
+turn: the patient's own words, trimmed (≤ 2000), vaulted as a `txt_` reference, span over that turn's
+`text_ref`. It is an ordinary pending fact (`confidence: "needs_check"`) in the same `facts_extracted` event
+(`run_id: null`, `filled_by: "narrative_text"`; never judged against a model run), so it goes through the
+single batched check at the end (P2) and replays the same (P15). Rejected, the item is asked as a question in
+the extra pass.
+`value_tr` of a pending fact whose value is a `txt_` reference is the decrypted text.
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState`
@@ -191,11 +208,16 @@ free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes
 Idempotent on `(session_id, item_id, client_ts)`.
 
 Any reply can fill any item: `text` is the patient's own words for this reply (typed, or the STT transcript
-sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. With `ai_processing_cross_border`, the
+sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. A `free_text` answer is stored in standard
+written Turkish (Turkish sessions; `normalise_tr`, as `display` of `/interpret`), so the summary and the
+read-back show "başım çatlıyor" for "basim catliyo"; the verbatim words (`text` if sent, else `value`) are
+kept vaulted as the answer's quote (`answer_recorded.quote`) and are what extraction reads. A correction
+(`PUT /answers/{item_id}`) of a `free_text` answer is normalised the same way. With `ai_processing_cross_border`, the
 server runs extraction over it against the active items that are not answered, skipped, waiting or presented,
 never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `confidence: "needs_check"`), their
-items go to `deferred` and are not asked. They are confirmed in one batch once the questions are done
-(`screen = confirm`); a rejected fact puts its item back in the questions. Red flags are always asked directly
+items go to `deferred` and are not asked. They are confirmed in one batch with the narrative facts once the
+questions are done (`screen = confirm`); a rejected fact puts its item back in the questions. Once the end
+check has begun no reply is extracted. Red flags are always asked directly
 (P6, P9). Engine event: `facts_extracted` with `origin: "reply"`.
 
 ### `PUT /sessions/{id}/answers/{item_id}`
@@ -223,7 +245,7 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
-"source": "llm|rules|none" }`
+"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null" }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -248,6 +270,16 @@ soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"),
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
 answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
 (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
+`display`: the whole reply in standard written Turkish (`onvizit_protocols.normalise_tr`, deterministic, no
+model; Turkish sessions only, else the reply as sent): letters restored and clear spoken forms written out
+("basim catliyo" → "başım çatlıyor", "nefes alamiyom" → "nefes alamıyorum", "bi" → "bir"); a word it is not
+sure of stays as typed; digits and negations never change. The booth shows and reads back `display` (or a
+candidate `label`), never the raw typing. For `free_text` items each candidate's `value`/`label` is in that
+form too (a model value already in proper spelling is kept) and `quote` is the verbatim reply.
+`yes_no`: set only when the whole reply is a yes/no/unknown word ("he", "hee", "hı", "hıhı", "aynen",
+"tamam", "evt", "doğru", "öyle"; "yok", "yoo", "hayır", "değil"; "bilmiyorum"), so the booth answers a pending
+"Yani …, doğru mu?" with it instead of taking the reply as a free-text answer; `null` for any reply with other
+content ("dün he dedi ama…").
 
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
@@ -460,6 +492,30 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     (null). `reasoning` (ranker.v2 hypotheses) is stored only in the `question_presented` event
     (`ranker_reasoning`, ≤ 16 000 characters), which the engine ignores (P15); never logged, measured,
     summarised or shown.
+  - `POST /internal/rank/plan` (the background rank plan; the same body as `/internal/rank`, `deadline_ms`
+    1000..30000, default `ONVIZIT_RANK_PLAN_DEADLINE_MS` = 15000 in inference; the registry's ranker
+    `timeout_ms` does not cap it) → `{ "hypotheses": ["short label"] (≤ 5), "scores": [ { "item_id", "value":
+    0..1, "discriminates": [hypothesis index] } ], "completion_tokens": n | null, "run_id" }`. `scores` holds
+    every eligible item not yet answered or asked, in follow-up order and across all precedence groups (an
+    item the model did not score, or beyond the first 40 offered, has value 0). `409 no_rankable_item`,
+    `503 no_consent|lane_disabled|gpu_not_ready`, `504 deadline_exceeded`, `502 invalid_plan`. Prompt
+    `rank_plan.v<N>` (pin `ONVIZIT_PROMPT_RANK_PLAN`); MEDLOG lane `ranker`; metrics lane label
+    `ranker_plan`. The model writes a compact form (`{"h": [labels], "s": [{"i": index, "v": 0..9, "d":
+    [hypothesis index]}]}`, `max_tokens` = 100 + 24 per offered item) after a fixed system prompt and a user
+    message ordered for vLLM prefix caching (department, then the append-only answers).
+    **services/api use** (`ONVIZIT_RANK_PLANNER=on|off`, default `off`; `ONVIZIT_RANK_PLAN_DEADLINE_MS`,
+    default 15000): after every step that leaves the session on a question or the batched check (an answer,
+    reply facts, the end of the narrative, confirmations) the API fires the plan without awaiting it (one
+    run per session; a newer step supersedes a run in flight; timeout deadline + 2 s) and caches the result
+    in process memory, keyed to the event version (seq and hash of the last event). At question time a plan
+    applies if it was made at the current version, or after the question just answered was presented and
+    every item it scored is still eligible; the pick is then the highest-scored item of the engine's
+    candidate slice (an item that splits no hypothesis counts half; ties in follow-up order), with no model
+    call, recorded as `question_presented` `chosen_by: "ranker_plan"`, `run_id` of the plan run and
+    `ranker_reasoning: { "source": "plan", "plan_seq", "hypotheses", "scores" }`. No applicable plan, or no
+    positive score in the slice: `/internal/rank` as above, then static order. A restart or another worker
+    has no plan (the live ranker decides). Counter `onvizit_api_rank_plan_total{outcome}` carries outcomes
+    only (`started`, `ready`, `failed`, `timeout`, `superseded`, `used`, `missing`, `stale`, `no_pick`).
   - `POST /internal/plan` `{ "session_id", "department", "catalogue": [item specs not yet planned], "planned": ["item_id"], "context" }` → `{ "add_items": ["item_id"], "run_id" }`
   - `POST /internal/extract` `{ "session_id", "text" (anonymised), "department", "language", "catalogue": [item specs with label/option texts per language], "identifiers": [first name, last name, protocol no] (transient, for the second scrub; never logged) }` → `{ "facts": [...], "yellow_review_candidates": [...], "run_id" }`.
     Facts carry codes, the patient's supporting quote and `confirm_explicitly`; a value its quote does not

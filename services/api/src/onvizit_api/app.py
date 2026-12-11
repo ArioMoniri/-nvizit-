@@ -104,6 +104,7 @@ def create_app(
             settings.inference_token,
             http,
             rank_deadline_ms=settings.rank_deadline_ms,
+            rank_plan_deadline_ms=settings.rank_plan_deadline_ms,
             lane_timeout_ms=settings.lane_timeout_ms,
         ),
         validator=TokenValidator(
@@ -129,6 +130,7 @@ def create_app(
         try:
             yield
         finally:
+            await services.rank_plans.close()
             await db_engine.dispose()
             if http_client is None:
                 await http.aclose()

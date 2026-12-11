@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The booth no longer asks "Sizi bugün buraya ne getirdi?" right after the patient told their story
+  (staging: "basim catliyo" was noted, then the complaint question came first). When extraction gives no
+  `chief_complaint` fact (no facts, inference down/cold, no AI consent, ASCII Turkish), the API fills it from
+  the patient's own words of the first narrative turn with text (`onvizit_protocols.narrative_fill`): a
+  pending `needs_check` fact in the same `facts_extracted` event (`run_id: null`), checked in the single
+  batched check (P2) and replayed the same (P15); rejected, the item is asked as usual. Same item id in
+  `common.yaml` and `common_cocuk.yaml`. Pending facts in `SessionState` now carry `confidence` (as the
+  contract already said) and show vaulted free text as the patient's words.
+
 ### Changed
 - Booth voice: every ElevenLabs request (pre-rendered clips and on-demand `/tts`) now pins the same
   calm `voice_settings` — stability 0.75, similarity 0.8, style 0, speaker boost on, speed 1.0 —
@@ -15,6 +25,42 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   **The 283 committed Turkish clips are stale until re-rendered** (`clipbuild --dry-run`: 11,714
   characters; owner approves the spend, then `clipbuild --yes`). Until then `verify_manifest.py`
   warns; `--strict-settings` fails.
+- Booth chat: no per-answer "Yani …, doğru mu?" loop. Typed or spoken answers (also needs_check ones)
+  are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
+  words) and checked once on the final summary; a red-flag item read from loose words is asked again
+  with its options. Regression tests for the staging bugs (one bubble per turn, latest-wins voice).
+- Booth chat: free text goes through `/interpret` too; the corrected text (candidate label, else
+  `display`) is shown in the receipt and posted as `value`, the raw words only as `text`. A reply while
+  a check is pending uses the api's `yes_no` ("he", "aynen", "yoo") and never answers the current question.
+- Booth chat: the one end check (confirm after the questions, before the summary) lists narrative and
+  reply facts (`origin: "reply"`) in the single batched card; nothing assumes a confirm right after the narrative.
+- Booth motion v2 (motion2, designer P8/P10): new tokens `--ease-emph`, `--ease-exit`, `--blur-in`,
+  `--rise`, `--stagger`, `--seq-gap`, `--dur-fade` and keyframes `ov-enter`/`ov-swap-in`/`ov-swap-out`/
+  `ov-fade-in` in packages/ui (MOTION.md "Entrance, sequence and swap"); `--ease-spring` retired in the
+  booth only; cards lead and their content follows, chips 40 ms apart (max 6); a tapped chip morphs into
+  the patient's bubble (View Transitions, feature detected); readback rows tick as they are read (never
+  gates signing); "İmzala" → "İmzalanıyor…" → "✓ İmzalandı" in place, then the signed view; the staff
+  sheet enters and exits with `@starting-style` (keyframe fallback); intro steps crossfade; the done
+  screen arrives one thing at a time and its countdown starts after it. Reduced motion: only ≤ 120 ms
+  fades. No dashed borders, no confetti.
+- Narrative-first (#32): the narrative composer stays open while `narrative.open`; covered items show as
+  "✓" chips with "Bu kadar, başka yok" (`done: true`) and the remaining turns; answers carry the
+  patient's own words (`text`); facts a reply filled show as "Cevabınızdan not aldım: …" and are checked
+  in the batched card; `context.about_label` gets "{label} hakkında birkaç şey daha soracağım."
+- Booth composer (designer P7): [+] [quiet field pill] [mic]. The "+" ("Diğer seçenekler") holds
+  "A− | A+", "Sesli okuma" and "Bu soruyu geçeyim"; the chat header keeps only "Görevli çağır",
+  "Yoruldum" and "Sustur" while speaking. The mic stays visible at rest (ink fill); the
+  placeholder is text-2 (never text-3).
+- One "doğru mu?" check, at the end. After the narrative the booth goes straight to the questions
+  (`screen = question`); narrative facts wait in `pending_confirmations` with the reply facts (`deferred`,
+  not asked) and are checked once, when the questions are done, before the summary. Once that check has
+  begun it is finished first and no new reply facts are taken, so a rejected fact is asked once more and
+  the flow ends (at most one extra pass; engine `final_check`, reply facts after it are rejected as
+  `final_check_started`). Never deferred, asked directly and first instead: red flags, items a RED rule
+  reads (pediatri's fever and age under 3 months) and items whose trigger opens red-flag questions
+  (`SessionEngine.urgent_items`); a positive red flag is still RED on that answer (P10). YELLOW-only items
+  wait for the end check (documented in `docs/contracts/safety-properties.md`). P2 unchanged; old logs
+  with a check right after the narrative still replay. The property machine checks the new invariants.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
@@ -27,6 +73,54 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no clip is re-rendered; one constant (`SPEECH_RATE` in `apps/patient-web/src/lib/speechRate.ts`).
 
 ### Added
+- Booth chat (owner feedback): one card per assistant turn with one "Tekrar dinle" (splits only over
+  320 characters); direct answers (exact option, yes/no word, number, or interpret `confident`) taken
+  at once with a "✓ Not aldım" receipt and a quiet "Düzelt"; needs_check answers in one "Doğru anladım
+  mı?" card; narrative facts in one batched check card ("Evet, hepsi doğru", per-row "Düzelt" /
+  "Bunu söylemedim") sent as one confirmations call.
+- Booth guide replies from app i18n only: "ne demek", "neden soruyorsunuz", "tekrar", "görevli
+  çağırın", "yoruldum" and the interpret `intent` (incl. `off_topic`) never count as answers; rotated
+  brief acks; onset context after a multi-select; `context.about_label` lead-ins; a roomy narrative
+  composer and "Başka eklemek istediğiniz bir şey var mı?" after each narrative turn.
+- Speech "latest wins": a new turn or any answer stops playback, empties the queues and aborts
+  in-flight TTS; the patient's raw words are never sent to TTS.
+- "Önvizit yazıyor" is a 40 px AI orb (`VoiceOrb variant="mini"`, static under reduced motion, an
+  outlined circle in forced colours) with a visually hidden status label.
+- "A− | A+" text-size pair in the header; each end is aria-disabled.
+- Background rank planner (`ONVIZIT_RANK_PLANNER=on|off`, default **off**; production turns it on after
+  the live eval): the ranker.v2 hidden differential moves off the 800 ms question path. New inference
+  endpoint `POST /internal/rank/plan` (prompt `rank_plan.v1`, deadline `ONVIZIT_RANK_PLAN_DEADLINE_MS`,
+  default 15 s) returns up to five short hypothesis labels and a score `{item_id, value 0..1,
+  discriminates}` for every eligible item; the model writes a compact index form (one-digit values, no
+  prose, `max_tokens` 100 + 24 per item, measured against the longest valid output with the fake model)
+  after a fixed prompt prefix for vLLM prefix caching. services/api fires it without waiting after each
+  answer, reply facts, the end of the narrative and confirmations, caches it in memory per session event
+  version, and at question time picks the highest-scored item of the frontier slice deterministically
+  (`onvizit_protocols.rank_plan.plan_pick`) when the plan is for the current version or the previous
+  step with all its items still eligible; otherwise ranker v1 as before, then static order. The pick is
+  recorded as `chosen_by: "ranker_plan"` with the plan in `ranker_reasoning` (replay never recomputes
+  it, P15); hypotheses never reach logs, metrics, the summary or the UI (P1). New counter
+  `onvizit_api_rank_plan_total{outcome}`. Evals: planner mode (`run_ranker_plan`; `python -m
+  onvizit_evals.evaluate --ranker-only` reports v1 and `ranker_plan` accuracy, informative rate, plan
+  latency p50/p95 and completion tokens side by side).
+- Deterministic Turkish normalisation of patient free text (`onvizit_protocols.normalise_tr`, no model, no
+  GPU, no new dependency): letters restored and clear spoken forms written out ("basim catliyo" → "başım
+  çatlıyor", "nefes alamiyom" → "nefes alamıyorum", "gelcem" → "geleceğim", "bi" → "bir", "yokmu" → "yok
+  mu"). Our own lexicon approach: the words of the signed Turkish content (`normalise_tr_lexicon.txt`, built
+  by `build_lexicon`) plus curated medical/everyday words and verb roots, stem + suffix chain with vowel
+  harmony and consonant softening; a folded form with two readings ("su"/"şu", "kasim") and anything it is
+  not sure of stays as typed; digits, negations and English sentences never change. A `free_text` answer
+  (`POST /answers`, and its correction) is stored in this form for the summary, read-back and TTS, with the
+  verbatim words vaulted as the answer's quote (`answer_recorded.quote`, what extraction reads). Interpret
+  returns `display` (the reply normalised) and, for `free_text` items, normalised candidate values (a model
+  value in proper spelling is kept; `quote` stays verbatim). Eval set `evals/datasets/normalise_tr.yaml`
+  (90 rows, 22 must-stay-unchanged) with `score_normalise`: word accuracy 1.0 on the set; 0.956 on a
+  30-phrase held-out check, where every miss was a word left as typed.
+- Slang/colloquial yes-no in the deterministic reader: "he", "hee", "hı", "hıhı", "aynen", "tamam", "evt",
+  "eveet", "doğru", "öyle" (and ASCII forms) are yes; "yok", "yoo", "yo", "hayır", "değil" are no. "he" is a
+  yes only at the start of a short reply, never inside a sentence; ASCII "hi" stays a greeting.
+  `understand.yes_no_reply(text)` reads a whole reply that is only yes/no/unknown, and interpret returns it
+  as `yes_no` so a "he" to "Yani …, doğru mu?" is a confirmation, not a free-text answer (regression).
 - Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
   spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
   var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit
@@ -115,6 +209,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   each step aloud through the booth's own TTS on tap only, "Hemen başla" skips. Shown once per session.
 
 ### Changed
+- Booth chat: the answers now sit in a grey tray inside the question's own card (solid options, ink
+  with a check when chosen, "Bilmiyorum"/"Başka bir şey" on their own row; no floating "Örneğin" row).
+  Question bubbles mute the lead-in (`--c-text-2`, 500) and keep the question dark and bold, from the
+  sentence structure only (pack text unchanged). One button pair everywhere (`.ov-btnpair`, new
+  `quiet` Button variant): read-back card, staff-call sheet (green "staff told" status tray), tired
+  dialog, summary inline edit.
+- Summary and readback: one checklist card (mark, muted question, dark answer, quiet "Düzelt" on the
+  summary) instead of a grid of tiles; the summary closes with "Sırada ne olacak?" (true lines only:
+  read and sign next, kept in Önvizit, not sent elsewhere). Consent shows its short notice as checklist
+  rows (the same hashed words) and "Devam et" changes in place to "Kaydediliyor…" then "✓ Hazırız"
+  (`StateButton`, polite status, width held, done held 600 ms, never before RED). i18n group `booth2`.
+- Answer tray variants: yes/no as two 80 px cells (icon + word), the 0–10 severity row inside the tray
+  (anchor words 18 px, chosen key ink with a check), and the pack's onset item (`single_choice` with
+  codes today/few_days/weeks/months) as a four-cell strip (radiogroup, arrow keys, today's weekday as a
+  small line, no preselection). Same answer codes; no new API fields, no pack edits.
 - Patient-facing wording rewritten to sound warm and natural (pending re-signoff).
 
 ### Fixed

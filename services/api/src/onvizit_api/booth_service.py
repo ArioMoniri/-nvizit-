@@ -17,7 +17,10 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
-from onvizit_protocols.understand import INTENTS, understand
+from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, complaint_from_narrative
+from onvizit_protocols.normalise_tr import normalise_tr
+from onvizit_protocols.rank_plan import plan_pick
+from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +49,7 @@ from onvizit_api.metrics import (
     CONSENT_DENIED,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
+    RANK_PLAN,
     RANKER_FALLBACK,
     RED_TRIGGERS,
     SESSION_DURATION,
@@ -58,6 +62,7 @@ from onvizit_api.metrics import (
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import get_projection, progress_of, project
+from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
@@ -298,7 +303,13 @@ class BoothService:
         run_id: str | None = None
         reasoning: Any = None
         reason = "no_consent"
-        if await self.ai_allowed(db, loaded.session_id, "ranker"):
+        via = "ranker"
+        allowed = await self.ai_allowed(db, loaded.session_id, "ranker")
+        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        if planned is not None:
+            # A background plan for this step: deterministic pick, no model call (P4).
+            via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed:
             specs, context = self.rank_inputs(loaded, eligible, candidates)
             res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
             candidate = (res.body or {}).get("item_id")
@@ -315,7 +326,7 @@ class BoothService:
             choice = item_id_of(self.s.engine.static_next(loaded.state))
         if choice is None:
             return
-        chosen_by = "ranker" if ranked is not None and choice == ranked else "static"
+        chosen_by = via if ranked is not None and choice == ranked else "static"
         if chosen_by == "static":
             RANKER_FALLBACK.labels(reason=reason if ranked is None else "engine_override").inc()
             if ranked is not None and run_id:
@@ -323,12 +334,76 @@ class BoothService:
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
         payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
-        if chosen_by == "ranker" and reasoning is not None:
+        if chosen_by != "static" and reasoning is not None:
             # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
             # engine ignores the field, so replay is unchanged, P15); never logged, measured,
             # summarised or shown.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
+
+    def planned_pick(
+        self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
+    ) -> tuple[str, str, Any] | None:
+        """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
+        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        if not self.s.settings.rank_planner:
+            return None
+        plan = self.s.rank_plans.get(loaded.session_id)
+        if plan is None:
+            RANK_PLAN.labels(outcome="missing").inc()
+            return None
+        if not plan_applies(plan, loaded.events, eligible):
+            RANK_PLAN.labels(outcome="stale").inc()
+            return None
+        pick = plan_pick(plan.scores, slice_ids)
+        if pick is None:
+            RANK_PLAN.labels(outcome="no_pick").inc()
+            return None
+        RANK_PLAN.labels(outcome="used").inc()
+        return pick, plan.run_id, bounded_reasoning(plan.reasoning())
+
+    async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Fire the background rank plan for the session's current version (planner on, AI consent,
+        on a question or the batched check). Its inputs are computed now; the run itself touches no
+        session state and is never awaited by the request."""
+        settings = self.s.settings
+        if not settings.rank_planner or not loaded.events:
+            return
+        if get(loaded.state, "screen") not in ("question", "confirm"):
+            self.s.rank_plans.forget(loaded.session_id)
+            return
+        if consent.AI_CROSS_BORDER not in await self.scopes(db, loaded.session_id):
+            return
+        eligible = eligible_ids(loaded.state)
+        if not eligible:
+            return
+        candidates = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible] or eligible
+        specs, context = self.rank_inputs(loaded, eligible, candidates)
+        last = loaded.events[-1]
+        session_id, seq, hash_ = loaded.session_id, last.seq, last.hash
+        inference, sessionmaker = self.s.inference, self.s.sessionmaker
+
+        async def run() -> Plan | None:
+            res = await inference.rank_plan(session_id, eligible, context, specs)
+            body = res.body or {}
+            scores = body.get("scores")
+            hypotheses = body.get("hypotheses")
+            if not res.remote_run:
+                # The request never reached the lane (which MEDLOGs its own runs): record the attempt.
+                async with sessionmaker() as db2:
+                    await self.medlog_lane(db2, Loaded(session_id, [], None), res, False, None)
+                    await db2.commit()
+            if not res.ok or not isinstance(scores, list) or not isinstance(hypotheses, list):
+                return None
+            return Plan(
+                seq=seq,
+                hash=hash_,
+                run_id=str(res.run_id),
+                hypotheses=[str(h) for h in hypotheses],
+                scores=[s for s in scores if isinstance(s, dict)],
+            )
+
+        self.s.rank_plans.start(session_id, run, timeout_s=settings.rank_plan_deadline_ms / 1000 + 2)
 
     def rank_inputs(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
@@ -395,6 +470,7 @@ class BoothService:
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
     ) -> dict[str, Any]:
         await self.advance(db, loaded)
+        await self.start_rank_plan(db, loaded)
         await self.medlog_triage(db, loaded, triage_before)
         if get(loaded.state, "screen") == "red" and screen_before != "red":
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
@@ -521,6 +597,10 @@ class BoothService:
                 "label_tr": fact.get("label_tr") or display.get("label_tr"),
                 "value_tr": display.get("value_original") or fact.get("value_tr") or display.get("value_tr"),
             }
+        value_tr = display.get("value_tr", fact.get("value_tr"))
+        words = parse_text_ref(value_tr)
+        if words is not None:  # vaulted free text (the complaint filled from the narrative)
+            value_tr = await self.s.vault.get(db, words)
         return {
             "fact_id": fact.get("fact_id"),
             "item_id": fact.get("item_id"),
@@ -528,10 +608,11 @@ class BoothService:
                 display.get("confirm_explicitly", fact.get("confirm_explicitly", False))
             ),
             "label_tr": display.get("label_tr", fact.get("label_tr")),
-            "value_tr": display.get("value_tr", fact.get("value_tr")),
+            "value_tr": value_tr,
             "value": fact.get("value", {}),
             "spans": fact.get("spans", []),
             "source_text_ref": "narrative",
+            "confidence": fact.get("confidence", "needs_check"),
         }
 
     # ------------------------------------------------------------------ endpoints
@@ -736,6 +817,7 @@ class BoothService:
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+        facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -749,6 +831,44 @@ class BoothService:
                 "source": source,
             },
         )
+
+    async def _complaint_fill(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """The complaint is never asked after a narrative: when no extracted fact covers it (the model
+        was cold or down, or missed ASCII Turkish), the patient's own words of this turn fill it. A
+        pending fact like the others (P2), in the same ``facts_extracted`` event (P15); no model run."""
+        if not any(c["item_id"] == COMPLAINT_ITEM and c.get("kind") == "free_text" for c in specs):
+            return []
+        earlier = (
+            f
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+        if any(f.get("item_id") == COMPLAINT_ITEM for f in [*facts, *earlier]):
+            return []
+        words = complaint_from_narrative(text)
+        if words is None:
+            return []
+        value, start, end = words
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": COMPLAINT_ITEM,
+                "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", value),
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+        ]
 
     async def _extract(
         self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
@@ -787,6 +907,8 @@ class BoothService:
             return  # an engine without reply facts
         if get(loaded.state, "screen") not in {"question", "confirm"} or not text.strip():
             return
+        if get(loaded.state, "final_check"):
+            return  # the end check has begun: no new facts, so the flow ends after one extra pass
         dept = department_code(loaded.state)
         if not dept:
             return
@@ -963,7 +1085,8 @@ class BoothService:
             if e.type == "facts_extracted":
                 for f in e.payload.get("facts", []):
                     if f.get("fact_id") == fact_id:
-                        return e.payload.get("run_id")
+                        # A fact filled without a model run (``run_id: null``) is never judged.
+                        return f.get("run_id", e.payload.get("run_id"))
         return None
 
     async def answer(
@@ -996,25 +1119,29 @@ class BoothService:
         }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        # A free-text answer is stored in its standard written form (display, read-back, summary); the
+        # patient's verbatim words are kept as the quote (evidence).
+        verbatim = value
+        if question.get("kind") == "free_text" and isinstance(value, str) and not skipped:
+            verbatim = text if isinstance(text, str) and text.strip() else value
+            value = self.display_text(loaded, value)
         stored = await self._validate_answer(db, session_id, question, value, skipped)
+        payload: dict[str, Any] = {
+            "item_id": item_id,
+            "value": stored,
+            "skipped": skipped,
+            "mode": mode,
+            "client_ts": client_ts,
+        }
+        if isinstance(verbatim, str) and verbatim != value:
+            payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         try:
-            await self.append(
-                db,
-                loaded,
-                "answer_recorded",
-                {
-                    "item_id": item_id,
-                    "value": stored,
-                    "skipped": skipped,
-                    "mode": mode,
-                    "client_ts": client_ts,
-                },
-            )
+            await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
-        said = text if text is not None else value if question.get("kind") == "free_text" else None
+        said = text if text is not None else verbatim if question.get("kind") == "free_text" else None
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
@@ -1050,11 +1177,12 @@ class BoothService:
         if isinstance(value, dict):
             stored = await self.typed_edit_value(db, session_id, spec, value)
         else:
-            raw = (
-                text_to_value(spec, value)
-                if isinstance(value, str) and spec.get("kind") != "free_text"
-                else value
-            )
+            if not isinstance(value, str):
+                raw = value
+            elif spec.get("kind") == "free_text":
+                raw = self.display_text(loaded, value)
+            else:
+                raw = text_to_value(spec, value)
             stored = await self._validate_answer(db, session_id, spec, raw, False)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         # The engine's answer-replacing event; RED stays latched (engine invariant).
@@ -1198,6 +1326,9 @@ class BoothService:
         out = []
         for c in [] if intent else candidates[:3]:
             value = c.get("value")
+            if spec.get("kind") == "free_text" and isinstance(value, str):
+                # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
+                value = self.display_text(loaded, value)
             shown = render_value(spec, question, value)
             if shown is None:
                 continue
@@ -1221,7 +1352,17 @@ class BoothService:
             "needs_confirmation": True,
             "intent": intent,
             "source": source if out or intent else "none",
+            # The reply in standard written form, to show or read back instead of the raw typing.
+            "display": self.display_text(loaded, text),
+            # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
+            # "Yani …, doğru mu?", never a free-text answer.
+            "yes_no": yes_no_reply(text),
         }
+
+    def display_text(self, loaded: Loaded, text: str) -> str:
+        """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,
+        no model). For display, read-back and summary only; the verbatim text stays the evidence."""
+        return normalise_tr(text) if self.language_of(loaded) == "tr" else text
 
     def related_ok(self, loaded: Loaded, related: dict[str, Any]) -> bool:
         """A related value is offered only for an item of this pack that it renders for."""

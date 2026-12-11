@@ -27,6 +27,10 @@ export const Question = z.object({
   item_id: z.string(),
   kind: QuestionKind,
   text_tr: z.string(),
+  /** The item's signed short label (newer api); the guide names the subject with it. */
+  label_tr: z.string().nullable().optional(),
+  /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
+  context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),
@@ -88,6 +92,15 @@ export const Interpretation = z.object({
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
   intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"]).nullable().catch(null).optional(),
   needs_confirmation: z.boolean().default(true),
+  /** The patient's reply in proper spelling ("basim catliyo" → "başım çatlıyor"): the only form shown or spoken. */
+  display: z.string().nullable().catch(null).optional(),
+  /** Set only when the whole reply is a yes/no word ("he", "aynen", "yoo"): the reply to a pending check. */
+  yes_no: z.enum(["yes", "no", "unknown"]).nullable().catch(null).optional(),
+  /**
+   * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
+   * candidate. "confident" = taken at once with a receipt; anything else = the check card.
+   */
+  confidence: z.string().optional(),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
 
@@ -103,11 +116,30 @@ export const ExtractedFact = z.object({
   item_id: z.string(),
   label_tr: z.string(),
   value_tr: z.string(),
+  /** The value in plain, correctly spelled words (newer extraction lane), e.g. "başım ağrıyor". */
+  value_normalized_tr: z.string().nullable().optional(),
   value: z.unknown().optional(),
   spans: z.array(Span).default([]),
   source_text_ref: z.string().optional(),
+  /** "reply": noticed in a question-phase reply (deferred to the batched check); else the narrative. */
+  origin: z.string().nullable().optional(),
 });
 export type ExtractedFact = z.infer<typeof ExtractedFact>;
+
+/** Multi-turn narrative (#32): turns, limits in force and the items the patient's words cover so far. */
+export const NarrativeState = z.object({
+  open: z.boolean(),
+  turns: z.number().int().default(0),
+  max_turns: z.number().int().default(1),
+  time_left_s: z.number().nullable().optional(),
+  closed_reason: z.string().nullable().optional(),
+  /** Signed labels in the session language; never model text. */
+  covered: z
+    .array(z.object({ item_id: z.string(), label_tr: z.string(), status: z.string().optional() }))
+    .catch([])
+    .default([]),
+});
+export type NarrativeState = z.infer<typeof NarrativeState>;
 
 export const Screen = z.enum([
   "consent",
@@ -170,6 +202,10 @@ export const SessionState = z.object({
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
   staff_call: StaffCallInfo.nullable().optional().default(null),
+  /** Absent on an older api (single-turn narrative). */
+  narrative: NarrativeState.nullable().optional().catch(null),
+  /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
+  deferred: z.array(z.string()).catch([]).default([]),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

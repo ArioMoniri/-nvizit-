@@ -6,6 +6,7 @@ import "./booth.css";
 import "./chat-enhance.css";
 import "./finish.css";
 import "./intro.css";
+import "./motion.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

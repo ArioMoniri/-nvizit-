@@ -1,0 +1,522 @@
+import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SessionRunner } from "@/booth/BoothApp";
+import { tr } from "@/i18n/tr";
+import { en } from "@/i18n/en";
+import { ar } from "@/i18n/ar";
+import { ru } from "@/i18n/ru";
+import { SessionState, type BoothContext } from "@/lib/schemas";
+import { chatReducer, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
+import { SpeechQueue, type SpeechItem } from "@/chat/speech";
+import { confidentLocal, intentOf } from "@/chat/answer";
+import ctx from "../fixtures/context_session.json";
+
+/**
+ * Owner feedback round: one card per assistant turn, one facts card, direct answers taken at once,
+ * the guide (why / what it means / again / staff / stop), latest-wins speech, never the patient's raw
+ * words to TTS, the narrative continuation and follow-up lead-ins.
+ */
+
+const booth = ctx as BoothContext;
+const sid = booth.session_id ?? "";
+const copy: Copy = { t: tr, p: tr.chat.phrases, lang: "tr", departments: booth.departments, voice: true };
+
+async function stateFixture(name: string) {
+  return structuredClone((await import(`../fixtures/states/${name}.json`)).default) as Record<string, unknown>;
+}
+const run = (events: ChatEvent[], from: ChatState = initialChat) => events.reduce(chatReducer, from);
+const shown = (st: ChatState) => {
+  let s = st;
+  while (s.queue.length) s = chatReducer(s, { type: "reveal" });
+  return s;
+};
+const texts = (st: ChatState) => shown(st).msgs.map((m) => m.text);
+
+type Call = { url: string; body: unknown; method: string };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+function mockApi(state: Record<string, unknown>, routes: Record<string, (body: unknown) => Response> = {}) {
+  const calls: Call[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+    const method = init?.method ?? "GET";
+    calls.push({ url, body, method });
+    const key = Object.keys(routes).find((k) => url.includes(k));
+    if (key) return routes[key]!(body);
+    if (url.includes("/booth/phrases") || url.endsWith("/tts")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+    return json(state);
+  });
+  return calls;
+}
+const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body);
+const bubble = (re: RegExp) => screen.findByText(re, { selector: ".pw-bubble__text" });
+const composer = () => screen.getByRole("textbox", { name: "Mesajınız" });
+
+describe("the guide (reducer)", () => {
+  const onsetUnit = async (extra: Record<string, unknown> = {}) => {
+    const s = await stateFixture("question_1");
+    s.question = {
+      ...(s.question as object),
+      item_id: "onset_unit",
+      kind: "single_choice",
+      text_tr: "Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi?",
+      label_tr: "Şikayetiniz ne kadar süredir var",
+      help_tr: "Gün, hafta, ay ya da yıl olarak seçebilirsiniz.",
+      options: [
+        { code: "gun", text_tr: "Gün" },
+        { code: "hafta", text_tr: "Hafta" },
+      ],
+      ...extra,
+    };
+    return SessionState.parse(s);
+  };
+
+  it("not understood: names the subject with the signed label and help, then the chips again", async () => {
+    const s = await onsetUnit();
+    const st = shown(run([{ type: "server", state: s, copy }, { type: "guide", q: s.question!, guide: "explain", copy }]));
+    expect(texts(st).at(-1)).toBe("Şunu soruyorum: şikayetiniz ne kadar süredir var. Gün, hafta, ay ya da yıl olarak seçebilirsiniz.");
+    expect(st.ask).toMatchObject({ kind: "question", q: { item_id: "onset_unit" } });
+  });
+
+  it("why asked: the fixed warm explanation (or the pack's why), then the question again", async () => {
+    const s = await onsetUnit();
+    let st = shown(run([{ type: "server", state: s, copy }, { type: "guide", q: s.question!, guide: "why", copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.why, s.question!.text_tr]);
+    const w = await onsetUnit({ why_tr: "Şikâyetin süresi doktorunuz için önemli." });
+    st = shown(run([{ type: "server", state: w, copy }, { type: "guide", q: w.question!, guide: "why", copy }]));
+    expect(texts(st).slice(-2)).toEqual(["Şikâyetin süresi doktorunuz için önemli.", w.question!.text_tr]);
+  });
+
+  it("unrecognised on a choice question: 'Sizi tam anlayamadım. … hakkında soruyorum' and the question; free text keeps the clarify", async () => {
+    const s = await onsetUnit();
+    const st = shown(run([{ type: "server", state: s, copy }, { type: "clarify", q: s.question!, copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.unclear("Şikayetiniz ne kadar süredir var"), s.question!.text_tr]);
+    const f = await onsetUnit({ kind: "free_text", options: [] });
+    const fst = shown(run([{ type: "server", state: f, copy }, { type: "clarify", q: f.question!, copy }]));
+    expect(texts(fst).slice(-2)).toEqual([tr.chat.phrases.clarify, f.question!.text_tr]);
+  });
+
+  it("repeat: the question again", async () => {
+    const s = await onsetUnit();
+    const st = shown(run([{ type: "server", state: s, copy }, { type: "guide", q: s.question!, guide: "repeat", copy }]));
+    expect(texts(st).filter((x) => x === s.question!.text_tr)).toHaveLength(2);
+  });
+
+  it("onset after a multi-select gets a context line; a follow-up with context.about_label gets its lead-in", async () => {
+    const q3 = SessionState.parse(await stateFixture("question_3"));
+    const s = await onsetUnit();
+    let st = shown(run([{ type: "server", state: q3, copy }, { type: "wait" }, { type: "server", state: s, copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.onsetContext, s.question!.text_tr]);
+    const f = await onsetUnit({ item_id: "pain_site", context: { about_label: "Karın ağrısı" } });
+    st = shown(run([{ type: "server", state: q3, copy }, { type: "wait" }, { type: "server", state: f, copy }]));
+    expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.about("Karın ağrısı"), f.question!.text_tr]);
+  });
+
+  it("brief acknowledgements come from the fixed set, now and then, never every turn", async () => {
+    const base = SessionState.parse(await stateFixture("question_1"));
+    let st = run([{ type: "server", state: base, copy }]);
+    const acks: string[] = [];
+    for (let n = 4; n <= 9; n += 1) {
+      const s = SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: `q${n}` }, progress: { answered: n, estimated_total: 40, fraction: 0.1 } });
+      const before = shown(st).msgs.length;
+      st = shown(run([{ type: "wait" }, { type: "server", state: s, copy }], st));
+      acks.push(...st.msgs.slice(before).map((m) => m.text).filter((x) => (tr.booth2.guide.acks as readonly string[]).includes(x)));
+    }
+    expect(acks.length).toBeGreaterThan(0);
+    expect(acks.length).toBeLessThan(6);
+  });
+
+  it("templates carry no advice, reasoning or diagnosis words (all four languages)", () => {
+    const deny = [/tanı/i, /teşhis/i, /ilaç al/i, /endişelenme/i, /\bnormal/i, /ciddi değil/i, /merak etme/i, /geçer\b/i, /diagnos/i, /don't worry/i, /take (a|your) /i, /not serious/i, /تشخيص/, /لا تقلق/, /диагноз/i, /не волнуйтесь/i];
+    const strings = (o: unknown): string[] =>
+      typeof o === "string" ? [o] : typeof o === "function" ? [String((o as (a: string, b: string) => string)("X", "Y"))] : o && typeof o === "object" ? Object.values(o).flatMap(strings) : [];
+    for (const d of [tr, en, ar, ru]) {
+      const all = [...strings(d.booth2.guide), d.booth2.factsIntro, d.booth2.factsAgain, d.booth2.factsHint, d.booth2.checkTitle, d.booth2.narrativeMore, d.booth2.narrativeCue];
+      for (const s of all) for (const re of deny) expect(s, `${s} ~ ${re}`).not.toMatch(re);
+    }
+  });
+});
+
+describe("direct answers and intents (pure)", () => {
+  it("exact option, yes/no and number words are confident; looser words are not", async () => {
+    const q1 = SessionState.parse(await stateFixture("question_1")).question!;
+    expect(confidentLocal(q1, "yok", tr, "tr")).toEqual({ value: "no", label: "Hayır" });
+    expect(confidentLocal(q1, "Evet.", tr, "tr")).toEqual({ value: "yes", label: "Evet" });
+    expect(confidentLocal(q1, "evet var biraz", tr, "tr")).toBeNull();
+    const q2 = SessionState.parse(await stateFixture("question_2")).question!;
+    expect(confidentLocal(q2, "yüz", tr, "tr")).toMatchObject({ value: 100 });
+    expect(confidentLocal(q2, "100 miligram", tr, "tr")).toMatchObject({ value: 100 });
+    // A negation or a whole sentence is not a plain number: interpret and the check card decide.
+    expect(confidentLocal(q2, "100 tane değil, 100 miligram", tr, "tr")).toBeNull();
+    expect(confidentLocal(q2, "sanırım sabah yüz miligram kadar aldım", tr, "tr")).toBeNull();
+    expect(confidentLocal({ ...q1, kind: "single_choice", options: [{ code: "gun", text_tr: "Gün" }] }, "gun", tr, "tr")).toEqual({ value: "gun", label: "Gün" });
+  });
+
+  it("'ne alakası var', 'ne demek', 'tekrar' are intents; the api's intent wins; answers are not", () => {
+    expect(intentOf("ne alakası var", tr, "tr")).toBe("why_asked");
+    expect(intentOf("Ne demek?", tr, "tr")).toBe("not_understood");
+    expect(intentOf("tekrar", tr, "tr")).toBe("repeat");
+    expect(intentOf("görevli çağırın", tr, "tr")).toBe("call_staff");
+    expect(intentOf("yoruldum", tr, "tr")).toBe("stop");
+    expect(intentOf("yok", tr, "tr")).toBeNull();
+    expect(intentOf("üç gündür başım ağrıyor", tr, "tr")).toBeNull();
+    expect(intentOf("bilmem", tr, "tr", "why_asked")).toBe("why_asked");
+    expect(intentOf("bilmem", tr, "tr", "something_else")).toBeNull();
+  });
+});
+
+describe("the guide on the page", () => {
+  it("'ne alakası var' is never an answer: the reason, then the question again; nothing is sent", async () => {
+    const calls = mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "ne alakası var{Enter}");
+    expect(await bubble(/ilgisiz görünebilir/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Hayır" })).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
+  it("the api's intent (not_understood) is a guide reply, not an answer", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet" }], needs_confirmation: true, intent: "not_understood" }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "bu soru neyi soruyor acaba{Enter}");
+    await waitFor(() => expect(document.querySelectorAll(".pw-bubble__text").length).toBeGreaterThan(2));
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
+  });
+
+  it("contract #31: intent off_topic is the 'Sizi tam anlayamadım' guide reply, never an answer", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [], needs_confirmation: true, intent: "off_topic" }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "bugün hava çok güzel{Enter}");
+    expect(await bubble(/Sizi tam anlayamadım/)).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    expect(screen.queryByText(/Biraz daha anlatır mısınız/)).toBeNull();
+  });
+
+  it("contract #31: per-candidate confident is taken with a receipt; confident on a red-flag item still goes to the check card", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [{ code: "no", label: "Hayır", quote: "pek sayılmaz", confidence: "confident" }], needs_confirmation: false }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "pek sayılmaz{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("contract #31: a red flag read from loose words is never taken: asked again with its options, no 'doğru mu?' loop", async () => {
+    const calls = mockApi(await stateFixture("question_1"), {
+      "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet", quote: "biraz", confidence: "needs_check", confirm_explicitly: true }], needs_confirmation: true }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "biraz öyle{Enter}");
+    expect(await bubble(/Sizi tam anlayamadım/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: tr.booth2.checkTitle })).toBeNull();
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
+    expect(await screen.findByRole("button", { name: "Evet" })).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
+  it("'görevli çağırın' opens the staff-call sheet; 'yoruldum' opens the finish-early dialog", async () => {
+    const q1 = await stateFixture("question_1");
+    q1.can_finish_early = true;
+    mockApi(q1);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "görevli çağırın{Enter}");
+    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Evet, çağır" })).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Vazgeç" }));
+    await userEvent.type(composer(), "yoruldum{Enter}");
+    expect(await screen.findByRole("dialog", { name: tr.common.tiredConfirmTitle })).toBeInTheDocument();
+  });
+
+  it("the narrative opening is roomy: a taller field and a 'long answers are welcome' line, no chips", async () => {
+    mockApi(await stateFixture("narrative"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Bugün sizi buraya ne getirdi/);
+    expect(composer()).toHaveAttribute("rows", "3");
+    expect(composer()).toHaveAccessibleDescription(tr.booth2.narrativeCue);
+    expect(document.querySelector(".chatx-answers")).toBeNull();
+  });
+
+  it("#32 multi-turn narrative: covered labels as '✓' chips, the composer stays open, 'Bu kadar, başka yok' sends done: true", async () => {
+    const n = await stateFixture("narrative");
+    const c = await stateFixture("confirm");
+    const after = {
+      ...structuredClone(n),
+      narrative: { open: true, turns: 1, max_turns: 4, time_left_s: 95, closed_reason: null, covered: [{ item_id: "chief_complaint", label_tr: "Ana şikâyet", status: "pending" }, { item_id: "pain_present", label_tr: "Ağrı", status: "pending" }] },
+    };
+    const calls = mockApi(n, {
+      "/narrative": (body) => json((body as { done?: boolean }).done ? c : after),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Bugün sizi buraya ne getirdi/);
+    await userEvent.type(composer(), "basim agriyo iki gundur{Enter}");
+    expect(await bubble(/Not aldım: Ana şikâyet, Ağrı/)).toBeInTheDocument();
+    expect(await bubble(/Başka eklemek istediğiniz bir şey var mı\?/)).toBeInTheDocument();
+    const group = await screen.findByRole("group", { name: tr.booth2.narrativeMore });
+    const covered = within(group).getByRole("list", { name: tr.booth2.narrativeCovered });
+    expect(within(covered).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ana şikâyet", "Ağrı"]);
+    // Covered items are not buttons; remaining turns are said softly.
+    expect(within(group).queryByRole("button", { name: "Ağrı" })).toBeNull();
+    expect(within(group).getByText(tr.booth2.narrativeLeft(3))).toBeInTheDocument();
+    // The roomy composer stays open for another turn.
+    expect(composer()).toHaveAttribute("rows", "3");
+    await userEvent.click(within(group).getByRole("button", { name: "Bu kadar, başka yok" }));
+    await waitFor(() => expect(posts(calls, "/narrative").at(-1)).toMatchObject({ done: true }));
+    expect(calls.some((x) => x.url.endsWith("/narrative/done"))).toBe(false);
+  });
+
+  it("#32 the patient's own words go with the answer (text), never a chip label; reply facts are noted and not asked", async () => {
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    const after = {
+      ...q2,
+      deferred: ["onset_unit"],
+      pending_confirmations: [{ fact_id: "f-reply-1", item_id: "onset_unit", label_tr: "Ne zamandır", value_tr: "2 gündür", spans: [], origin: "reply" }],
+    };
+    const calls = mockApi(q1, { "/answers": () => json(after) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "yok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no", text: "yok" });
+    expect(await bubble(/Cevabınızdan not aldım: Ne zamandır\./)).toBeInTheDocument();
+    // Never the value the model read, only the signed label.
+    expect(screen.queryByText(/2 gündür/)).toBeNull();
+  });
+
+  it("#32 a chip tap sends no text", async () => {
+    const calls = mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).not.toHaveProperty("text");
+  });
+
+  it("#32 context.about_label: '{label} hakkında birkaç şey daha soracağım.' (that field only)", () => {
+    expect(tr.booth2.guide.about("Ağrı")).toBe("Ağrı hakkında birkaç şey daha soracağım.");
+  });
+});
+
+describe("speech: latest wins, never the patient's own words", () => {
+  it("a newer turn stops the older one at once, aborts its fetch and never plays it late", async () => {
+    const played: string[] = [];
+    const signals: AbortSignal[] = [];
+    const pending: ((u: string) => void)[] = [];
+    const q = new SpeechQueue({
+      resolve: (i, signal) => {
+        signals.push(signal);
+        return new Promise<string>((r) => pending.push(() => r(`tts:${i.text}`)));
+      },
+      play: async (url, current) => {
+        if (current()) played.push(url);
+      },
+      stop: () => undefined,
+    });
+    const item = (id: number, text: string, turn: number): SpeechItem => ({ id, text, clip: null, turn });
+    q.enqueue(item(1, "soru 1", 0));
+    q.enqueue(item(2, "soru 2", 1));
+    q.enqueue(item(3, "soru 3", 2));
+    // The fetches of turns 0 and 1 resolve late: they must not play.
+    pending.forEach((f) => f(""));
+    await new Promise((r) => setTimeout(r, 0));
+    pending.slice(2).forEach((f) => f(""));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[1]!.aborted).toBe(true);
+    expect(played).toEqual(["tts:soru 3"]);
+    // A late item of an older turn is dropped.
+    q.enqueue(item(4, "eski", 1));
+    expect(q.pending).toBe(0);
+  });
+
+  it("answering three questions quickly: only the last question's clip plays, no earlier play() after a newer turn", async () => {
+    const plays: string[] = [];
+    class FakeAudio {
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        plays.push(this.src);
+        return Promise.resolve();
+      }
+      pause() {}
+      removeAttribute() {
+        this.src = "";
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const consents = ["health_data_processing", "voice_recording"];
+    const [q1, q2, q3, sum] = await Promise.all(["question_1", "question_2", "question_3", "summary"].map(stateFixture));
+    for (const s of [q1, q2, q3, sum]) s!.consents = consents;
+    let n = 0;
+    const next = [q2, q3, sum];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+      if (url.endsWith("/tts")) return json({ clip_url: `/clip/${encodeURIComponent(body.text_tr)}` });
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      if (url.endsWith("/answers")) return json(next[n++]);
+      return json(n === 0 ? q1 : next[n - 1]);
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await bubble(/aspirin/);
+    await userEvent.click(await screen.findByRole("button", { name: "Bilmiyorum" }));
+    await bubble(/hangileri/);
+    await waitFor(() => expect(plays.at(-1)).toContain(encodeURIComponent("hangileri")));
+    const firstQ3 = plays.findIndex((p) => p.includes(encodeURIComponent("hangileri")));
+    expect(plays.slice(firstQ3).every((p) => !p.includes(encodeURIComponent("kolunuza")) && !p.includes(encodeURIComponent("aspirin")))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("staging bug 1: after the narrative, ack + transition + question are ONE assistant bubble with one replay and one TTS sequence", async () => {
+    const plays: string[] = [];
+    class FakeAudio {
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        plays.push(this.src);
+        // Finish at once so the turn's clip queue runs through.
+        queueMicrotask(() => this.onended?.());
+        return Promise.resolve();
+      }
+      pause() {}
+      removeAttribute() {
+        this.src = "";
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const consents = ["health_data_processing", "voice_recording"];
+    const n = await stateFixture("narrative");
+    const q1 = await stateFixture("question_1");
+    n.consents = consents;
+    q1.consents = consents;
+    const tts: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+      if (url.endsWith("/tts")) {
+        tts.push(body.text_tr);
+        return json({ clip_url: `/clip/${tts.length}` });
+      }
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      if (url.endsWith("/narrative")) return json(q1);
+      return json(n);
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Bugün sizi buraya ne getirdi/);
+    const before = document.querySelectorAll(".pw-chat__item--assistant").length;
+    await userEvent.type(composer(), "İki gündür göğsüm ağrıyor.{Enter}");
+    await bubble(/kolunuza/);
+    await waitFor(() => expect(document.querySelectorAll(".pw-chat__item--assistant").length).toBe(before + 1));
+    const turn = [...document.querySelectorAll(".pw-chat__item--assistant")].at(-1)!;
+    // The acknowledgement / transition and the question share the one card…
+    expect(turn.textContent).toMatch(/Şimdi birkaç kısa soru soracağım/);
+    expect(turn.textContent).toMatch(/kolunuza/);
+    expect(turn.querySelectorAll(".ov-bubble")).toHaveLength(1);
+    // …with one replay control.
+    expect(within(turn as HTMLElement).getAllByRole("button", { name: tr.chat.replay ?? "Tekrar dinle" })).toHaveLength(1);
+    // One TTS sequence, in order: transition before the question, nothing from an older turn after it.
+    await waitFor(() => expect(tts.some((x) => /kolunuza/.test(x))).toBe(true));
+    const iTrans = tts.findIndex((x) => /Şimdi birkaç kısa soru/.test(x));
+    const iQ = tts.findIndex((x) => /kolunuza/.test(x));
+    expect(iTrans).toBeGreaterThanOrEqual(0);
+    expect(iTrans).toBeLessThan(iQ);
+    expect(tts.slice(iTrans).some((x) => /Bugün sizi buraya ne getirdi/.test(x))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("staging bug 2: a new assistant message stops the previous one's speech at once; typing or tapping stops it too", async () => {
+    const events: string[] = [];
+    class FakeAudio {
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        events.push(`play ${this.src}`);
+        return Promise.resolve(); // never ends on its own: a long message still playing
+      }
+      pause() {
+        events.push("pause");
+      }
+      removeAttribute() {
+        this.src = "";
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const consents = ["health_data_processing", "voice_recording"];
+    const [q1, q2] = await Promise.all(["question_1", "question_2"].map(stateFixture));
+    q1!.consents = consents;
+    q2!.consents = consents;
+    let answered = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+      if (url.endsWith("/tts")) return json({ clip_url: `/clip/${encodeURIComponent(body.text_tr)}` });
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      if (url.endsWith("/answers")) {
+        answered = true;
+        return json(q2);
+      }
+      return json(answered ? q2 : q1);
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    // The resume turn ("Kaldığımız yerden…" + the question) is being read and never ends on its own.
+    await waitFor(() => expect(events.some((e) => e.startsWith("play"))).toBe(true));
+    const playing = events.length;
+    // The patient taps while the question is still being read: speech stops before anything else.
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    expect(events.slice(playing)[0]).toBe("pause");
+    await bubble(/aspirin/);
+    // The new message starts (its first clip), and nothing from the previous message plays after the tap.
+    await waitFor(() => expect(events.slice(playing).some((e) => e.startsWith("play"))).toBe(true));
+    const old = (e: string) => e.includes(encodeURIComponent("kolunuza")) || e.includes(encodeURIComponent("Kaldığımız"));
+    expect(events.slice(playing).some(old)).toBe(false);
+    // Typing (sending) stops the current message too.
+    const mark = events.length;
+    await userEvent.type(composer(), "100{Enter}");
+    expect(events.slice(mark)[0]).toBe("pause");
+    vi.unstubAllGlobals();
+  });
+
+  it("the patient's raw words are never sent to TTS (facts card, check card)", async () => {
+    const c = await stateFixture("confirm");
+    c.consents = ["health_data_processing", "voice_recording"];
+    const facts = c.pending_confirmations as Record<string, unknown>[];
+    facts[0] = { ...facts[0], label_tr: "Ana şikâyet", value_tr: "basim agriyo" };
+    const calls = mockApi(c);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("group", { name: tr.booth2.factsList });
+    await waitFor(() => expect(posts(calls, "/tts").length).toBeGreaterThan(0));
+    const spoken = posts(calls, "/tts").map((b) => (b as { text_tr: string }).text_tr);
+    expect(spoken.some((x) => /basim agriyo|Merdiven çıkınca|Geçiyor/.test(x))).toBe(false);
+    expect(spoken).toContain(tr.booth2.factsIntro);
+  });
+});
+
+describe("CSS", () => {
+  it("the receipt and the facts card use logical properties and no dashed borders", () => {
+    const sheet = readFileSync(resolve(__dirname, "../../src/app/chat-enhance.css"), "utf8");
+    const block = sheet.slice(sheet.indexOf("/* ── Receipts and the facts card"));
+    expect(block).not.toMatch(/(margin|padding)-(left|right)|\b(left|right):|dashed/);
+  });
+});

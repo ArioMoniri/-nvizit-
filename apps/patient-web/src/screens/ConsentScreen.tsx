@@ -1,17 +1,21 @@
 "use client";
 import { useState } from "react";
-import { Button, Checkbox } from "@onvizit/ui";
+import { Button, Checkbox, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
 import { consentHashes, type ProcessingScope } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
 import { ScreenHead } from "@/components/Shell";
+import { ChecklistMark } from "@/components/AnswerChecklist";
+import { DONE_HOLD_MS, hold, StateButton, type StatePhase } from "@/components/StateButton";
 import type { ScreenProps } from "@/booth/types";
 
 /**
- * P2 (patient half) — short aydınlatma metni ("Tamamını oku" expands) and one explicit, unchecked
- * checkbox per consent scope. Only health data processing is required to continue.
+ * P2 (patient half) — short aydınlatma metni as a checklist ("Tamamını oku" expands) and one explicit,
+ * unchecked checkbox per consent scope. Only health data processing is required to continue. The
+ * checklist shows exactly the hashed short lines (no extra words), so the consent hash is unchanged.
+ * "Devam et" turns into "Kaydediliyor…" and then "✓ Hazırız" in place before the next screen.
  */
 export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenProps) {
   const { t, lang } = useI18n();
@@ -20,6 +24,8 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
   const [voice, setVoice] = useState(false);
   const [research, setResearch] = useState(false);
   const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<StatePhase>("idle");
+  const reduced = usePrefersReducedMotion();
 
   const submit = () => {
     const scopes: ConsentScope[] = ["health_data_processing"];
@@ -28,14 +34,23 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     if (research && booth.features.research_enabled) scopes.push("research");
     writeConsents(scopes);
     const processing = scopes.filter((x): x is ProcessingScope => x !== "research");
-    void act(async (api) =>
-      api.consent(sessionId, {
+    setPhase("busy");
+    void act(async (api) => {
+      const next = await api.consent(sessionId, {
         // Hash of the text in the language it was shown in; the version says which translation.
         terms_version: termsVersionFor(booth.terms_version, lang),
         scopes: processing,
         text_sha256: await consentHashes(processing, t),
-      }),
-    );
+      });
+      // A short "✓ Hazırız" beat in place; never before RED.
+      if (next.screen !== "red") {
+        setPhase("done");
+        await hold(reduced ? 0 : DONE_HOLD_MS);
+      }
+      return next;
+    }).then((ok) => {
+      if (!ok) setPhase("idle");
+    });
   };
 
   return (
@@ -44,7 +59,15 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
       <div className="pw-terms glass-thick">
         <h2 className="pw-terms__title">{t.consent.textTitle}</h2>
         <div className="pw-terms__body" id="terms-body">
-          {[...t.consent.short, ...(open ? t.consent.text : [])].map((p) => (
+          <ul className="fin-checklist pw-terms__list">
+            {t.consent.short.map((p) => (
+              <li key={p} className="fin-checklist__row">
+                <ChecklistMark ok />
+                <span className="pw-terms__line">{p}</span>
+              </li>
+            ))}
+          </ul>
+          {(open ? t.consent.text : []).map((p) => (
             <p key={p}>{p}</p>
           ))}
         </div>
@@ -61,9 +84,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         ) : null}
       </div>
       <div className="pw-actions pw-actionbar glass-pill">
-        <Button variant="primary" size="booth" disabled={!health} loading={busy} onClick={submit}>
-          {t.consent.accept}
-        </Button>
+        <StateButton phase={phase} idle={t.consent.accept} busy={t.booth2.saving} done={t.booth2.ready} disabled={!health || busy} onClick={submit} />
       </div>
     </section>
   );

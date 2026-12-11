@@ -267,3 +267,25 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
         else:
             assert [c.value for c in got.candidates] == list(case.values), case.id
             assert {c.confidence for c in got.candidates} == {case.confidence}, case.id
+
+
+def test_normalise_set_is_read_without_a_model():
+    """Turkish free text typed without Turkish letters / in spoken forms → standard spelling
+    (onvizit_protocols.normalise_tr), deterministic: the gate on the authored table."""
+    from onvizit_evals.data import load_normalise, run_normalise
+    from onvizit_evals.metrics import score_normalise
+
+    cases = load_normalise()
+    assert len({c.id for c in cases}) == len(cases) >= 60
+    assert sum(c.text == c.expected for c in cases) >= 15  # negative rows: must stay unchanged
+    score = score_normalise(run_normalise(cases))
+    assert score["word_accuracy"] >= 0.95 and score["kept"] == 1.0, score
+
+
+def test_bad_normalise_fixture_is_rejected(tmp_path):
+    from onvizit_evals.data import load_normalise
+
+    bad = tmp_path / "n.yaml"
+    bad.write_text("cases:\n  - {id: x, text: 1, expected: a}\n", encoding="utf-8")
+    with pytest.raises(FixtureError):
+        load_normalise(bad)

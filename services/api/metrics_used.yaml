@@ -85,6 +85,11 @@ metrics:
     help: "Static-order fallbacks"
     labels: [reason]
     service: api
+  - name: onvizit_api_rank_plan_total
+    type: counter
+    help: "Background rank plan runs and their use"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_red_triggers_total
     type: counter
     help: "Sessions that moved to the RED screen"

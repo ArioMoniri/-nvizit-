@@ -1,6 +1,7 @@
 /*
- * Chat interview enhancements (chatx): recording capsule + waveform, morphing mic⇄send button, dashed
- * example chips, short bubbles with the question in bold, shimmer "thinking" text, header eyebrow.
+ * Chat interview enhancements (chatx): recording capsule + waveform, morphing mic⇄send button, the
+ * answer tray inside the question card, short bubbles with a muted lead-in and the question in bold,
+ * thinking orb (VoiceOrb mini), header eyebrow.
  * Logical properties only (Arabic mirrors by itself); every animation sits in a no-preference block.
  */
 
@@ -122,7 +123,7 @@
 }
 .chatx-morph:disabled {
   background: var(--c-surface-2);
-  color: var(--c-text-3);
+  color: var(--c-text-2);
   cursor: default;
 }
 .chatx-morph__icon {
@@ -156,17 +157,357 @@
   field-sizing: content;
 }
 
-/* ── Example chips: dashed "you could say…", solid once chosen; wrap, never scroll ── */
-.pw-chip.chatx-chip {
-  min-block-size: 56px;
-  border-style: dashed;
+/* ── Answer tray inside the question card: hairline, surface-2 tray, solid options; wrap, never scroll ── */
+.pw-chat .ov-bubble.pw-bubble--answers {
+  inline-size: min(100%, 680px);
+  max-inline-size: min(100%, 680px);
 }
-.pw-chip.chatx-chip:active:not(:disabled),
-.pw-chip.chatx-chip[aria-pressed="true"] {
-  border-style: solid;
-  border-color: var(--accent);
-  background: var(--accent-bg);
+.pw-chat .ov-bubble.pw-bubble--answers .ov-bubble__body {
+  align-self: stretch;
+  box-sizing: border-box;
+  border-radius: var(--r-card);
+  padding: var(--s-5);
+}
+.chatx-answers {
+  position: relative;
+  display: grid;
+  gap: var(--s-3);
+  margin-block-start: calc(2 * var(--s-4) + 1px);
+  padding: var(--s-3);
+  border-radius: calc(var(--r-card) - 6px);
+  background: var(--c-surface-2);
+  font-weight: 500;
+}
+/* The hairline between the question and its answers. */
+.chatx-answers::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(-1 * var(--s-4) - 1px);
+  block-size: 1px;
+  background: var(--c-hairline);
+}
+/* A tray that stands alone in the log (the patient spoke last) keeps the card look itself. */
+.pw-chat__item--chips > .chatx-answers {
+  margin-block-start: 0;
+  box-shadow: var(--shadow-card);
+}
+.pw-chat__item--chips > .chatx-answers::before {
+  content: none;
+}
+.chatx-answers__hint {
+  margin: 0;
+  font: 600 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-answers__opts,
+.chatx-answers__escape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.chatx-answers .pw-chip {
+  min-block-size: 64px;
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
   color: var(--c-text);
+  font: 600 20px/1.2 var(--font-sans);
+}
+.chatx-answers .pw-chip[aria-pressed="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-answers .pw-chip--primary {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+  font-weight: 700;
+}
+/* Escape answers ("Bilmiyorum", "Başka bir şey"): their own row, quieter, never faint (text-2). */
+.chatx-answers .pw-chip--quiet {
+  background: transparent;
+  border-color: var(--c-hairline);
+  color: var(--c-text-2);
+}
+.chatx-answers .pw-chip:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+/* The read-back inside the tray: the answer, the patient's words, the button pair. */
+.chatx-answers.pw-confirm {
+  max-inline-size: none;
+  border: 0;
+  animation: none;
+}
+.chatx-answers.pw-confirm .pw-confirm__answer {
+  color: var(--c-text);
+}
+
+/* ── Typed trays (P2/P9): yes/no cells, onset strip, the 0–10 row ── */
+.chatx-yn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.chatx-yn__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-block-size: 80px;
+  padding-inline: var(--s-4);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-control);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: 700 22px/1.2 var(--font-sans);
+  cursor: pointer;
+}
+.chatx-yn__cell[aria-pressed="true"],
+.chatx-onset__cell[aria-checked="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-onset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--s-2);
+}
+.chatx-onset__cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-block-size: var(--hit-booth);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-control);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  text-align: center;
+}
+.chatx-onset__micro {
+  min-block-size: 1.2em;
+  font: 600 18px/1.2 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-onset__cell[aria-checked="true"] .chatx-onset__micro {
+  color: inherit;
+}
+.chatx-onset__main {
+  font: 700 20px/1.2 var(--font-sans);
+}
+.chatx-onset__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: transparent;
+}
+.chatx-onset__cell[aria-checked="true"] .chatx-onset__dot {
+  background: currentColor;
+}
+.chatx-yn__cell:focus-visible,
+.chatx-onset__cell:focus-visible,
+.chatx-answers .pw-scale__key:focus-visible {
+  outline: 3px solid var(--c-focus, var(--c-ink));
+  outline-offset: 3px;
+}
+.chatx-answers .pw-scale {
+  max-inline-size: none;
+}
+.chatx-answers .pw-scale__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-width: 1px;
+}
+.chatx-answers .pw-scale__key[aria-pressed="true"] {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.chatx-answers .pw-scale__word {
+  font: 600 18px/1.2 var(--font-sans);
+  color: var(--c-text-2);
+}
+@media (prefers-contrast: more) {
+  .chatx-yn__cell,
+  .chatx-onset__cell {
+    border-color: var(--c-text);
+  }
+  .chatx-onset__micro,
+  .chatx-answers .pw-scale__word {
+    color: var(--c-text);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-yn__cell[aria-pressed="true"],
+  .chatx-onset__cell[aria-checked="true"],
+  .chatx-answers .pw-scale__key[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* ── One card per assistant turn: each message a line; lines that do not ask are the muted lead-in ── */
+.chatx-line {
+  display: block;
+}
+.chatx-line + .chatx-line {
+  margin-block-start: var(--s-2);
+}
+.chatx-turn.pw-bubble--question .chatx-line > .pw-bubble__text:not(.chatx-ask, .chatx-mixed) {
+  color: var(--c-text-2);
+  font-weight: 500;
+}
+
+/* ── Receipts and the facts card ── */
+/* The receipt under the patient's bubble: "✓ Not aldım: …" and a quiet "Düzelt"; small, non-blocking. */
+.pw-factcard.pw-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--s-2);
+  max-inline-size: min(86%, 640px);
+  margin-block-start: var(--s-1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+.pw-receipt__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+.pw-receipt .pw-factcard__value {
+  font: 600 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.pw-receipt .pw-factcard__quote {
+  font-size: var(--pw-fs-min, 18px);
+}
+.pw-receipt .pw-factcard__fix {
+  min-block-size: 48px;
+  padding-inline: var(--s-3);
+  border: 0;
+  background: transparent;
+  color: var(--accent-fg, var(--c-text));
+  font: 700 18px/1 var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pw-receipt .pw-factcard__marked {
+  max-inline-size: none;
+}
+.pw-receipt.pw-factcard--fixing {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 4px;
+  border-radius: var(--r-control);
+}
+/* The one check card's title ("Doğru anladım mı?"). */
+.pw-confirm__title {
+  margin: 0;
+  font: 600 18px/1.3 var(--font-sans);
+  color: var(--c-text-2);
+}
+/* Narrative facts: one row per fact (label, value, actions), one primary for all. */
+.chatx-facts__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--c-surface);
+  border-radius: var(--r-control);
+}
+.chatx-facts__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1) var(--s-3);
+  align-items: center;
+  padding: var(--s-3) var(--s-4);
+}
+.chatx-facts__row + .chatx-facts__row {
+  border-block-start: 1px solid var(--c-hairline);
+}
+.chatx-facts__label {
+  grid-column: 1;
+  font: 600 var(--pw-fs-min, 18px) / 1.3 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-facts__value {
+  grid-column: 1;
+  font: 700 21px/1.35 var(--font-sans);
+  color: var(--c-text);
+}
+.chatx-facts__quote,
+.chatx-facts__note {
+  grid-column: 1;
+  font: 500 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.chatx-facts__note {
+  font-weight: 700;
+}
+.chatx-facts__acts {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+.chatx-facts__row[data-state="removed"] .chatx-facts__value {
+  text-decoration: line-through;
+  color: var(--c-text-2);
+}
+.chatx-facts__row[data-state="editing"] {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: -2px;
+  border-radius: var(--r-control);
+}
+@media (max-width: 760px) {
+  .chatx-facts__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chatx-facts__acts {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+/* The opening story: a taller field and a gentle "long answers are welcome" line. */
+.pw-composer__cue {
+  margin: 0 0 var(--s-2);
+  font: 600 var(--pw-fs-min, 18px) / 1.3 var(--font-sans);
+  color: var(--c-text-2);
+}
+.pw-composer[data-roomy] .pw-composer__field {
+  min-block-size: 120px;
+}
+@media (prefers-contrast: more) {
+  .pw-receipt .pw-factcard__value,
+  .chatx-facts__label,
+  .chatx-facts__quote,
+  .chatx-facts__note,
+  .pw-confirm__title,
+  .pw-composer__cue,
+  .chatx-turn.pw-bubble--question .chatx-line > .pw-bubble__text:not(.chatx-ask, .chatx-mixed) {
+    color: var(--c-text);
+  }
 }
 
 /* ── Assistant bubbles: short parts, the asked sentence bold ── */
@@ -179,8 +520,13 @@
 .pw-bubble__text .pw-bubble__text {
   display: inline;
 }
-.chatx-ask,
+/* Emphasis by contrast weight: lead-in muted (text-2, ≥ 8.4:1), the question itself dark and bold. */
+.pw-bubble__text.chatx-mixed {
+  color: var(--c-text-2);
+  font-weight: 500;
+}
 .pw-bubble__text.chatx-ask {
+  color: var(--c-text);
   font-weight: 700;
 }
 .chatx-why {
@@ -211,10 +557,11 @@
 }
 
 /* ── "Önvizit yazıyor" as text; the shimmer only darkens, so every frame stays above AA ── */
+/* The thinking orb sits in a bubble-sized slot (no visible words; the status text is visually hidden). */
 .chatx-thinking {
-  display: inline-block;
-  font: 600 20px/1.4 var(--font-sans);
-  color: var(--c-text-2);
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
 }
 
 /* ── Header eyebrow: SECTION · n / N (the legend keeps the count for screen readers) ── */
@@ -247,24 +594,15 @@
       background-color 180ms var(--ease-out);
   }
   .pw-chip.chatx-chip {
-    animation: chatx-chip-in var(--dur-3) var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 60ms);
+    animation: chatx-chip-in var(--dur-3) var(--ease-emph) both;
+    /* Container first: the card leads, chips follow; 40 ms apart, at most 6 staggered. */
+    animation-delay: calc(var(--dur-1) + min(var(--i, 0), 5) * var(--stagger));
   }
   .chatx-capsule {
     animation: chatx-capsule-in 220ms var(--ease-out) both;
   }
   .chatx-capsule__dot {
     animation: chatx-pulse 1600ms ease-in-out infinite;
-  }
-  .chatx-thinking {
-    color: transparent;
-    background: linear-gradient(90deg, var(--c-text-2) 35%, var(--c-text) 50%, var(--c-text-2) 65%) 0 0 / 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    animation: chatx-shimmer 1800ms linear infinite;
-  }
-  [dir="rtl"] .chatx-thinking {
-    animation-direction: reverse;
   }
   @keyframes chatx-chip-in {
     from {
@@ -283,32 +621,146 @@
       opacity: 0.45;
     }
   }
-  @keyframes chatx-shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: 0 0;
-    }
-  }
 }
 
 @media (forced-colors: active) {
-  .chatx-thinking {
-    color: CanvasText;
-    background: none;
-  }
   .chatx-capsule {
     border: 2px solid CanvasText;
   }
 }
 @media (prefers-contrast: more) {
-  .pw-chip.chatx-chip {
-    border-style: solid;
+  .chatx-answers .pw-chip {
     border-color: var(--c-text);
   }
-  .chatx-eyebrow,
-  .chatx-thinking {
+  .pw-bubble__text.chatx-mixed,
+  .chatx-answers__hint,
+  .chatx-answers .pw-chip--quiet,
+  .chatx-eyebrow {
     color: var(--c-text);
+  }
+  .chatx-answers {
+    outline: 1px solid var(--c-hairline-strong);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-answers {
+    border: 1px solid CanvasText;
+  }
+  .chatx-answers .pw-chip[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* ── Composer row (P7): [+] [quiet field pill] [mic/send]; helpers open above the row ── */
+.pw-composer .pw-composer__field {
+  min-block-size: 64px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+}
+.pw-composer .pw-composer__field::placeholder {
+  /* Never text-3 for anything the patient must read. */
+  color: var(--c-text-2);
+  font-weight: 500;
+}
+.pw-composer[data-roomy] .pw-composer__field {
+  border-radius: var(--r-card);
+}
+.chatx-morph[data-mode="mic"] {
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+}
+.pw-plus {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 50%;
+  border: 1px solid var(--c-hairline-strong);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+}
+.pw-plus[aria-expanded="true"] {
+  background: var(--c-surface-2);
+}
+.pw-plus:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.pw-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  padding: var(--s-3);
+  border-radius: 16px;
+  background: var(--c-surface-2);
+}
+.pw-helpers .pw-textsize {
+  min-block-size: 56px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-helpers {
+    animation: pw-helpers-in var(--dur-2, 200ms) var(--ease-out, ease-out);
+  }
+}
+@keyframes pw-helpers-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-contrast: more) {
+  .pw-composer .pw-composer__field,
+  .pw-plus {
+    border-color: var(--c-text);
+  }
+  .pw-helpers {
+    outline: 1px solid var(--c-hairline-strong);
+  }
+}
+@media (forced-colors: active) {
+  .pw-composer .pw-composer__field,
+  .pw-plus,
+  .pw-helpers {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ── What the narrative covers so far (#32): quiet "✓" chips, not buttons ── */
+.chatx-covered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chatx-covered__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 40px;
+  padding-inline: var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--c-green-bg);
+  color: var(--c-green-fg);
+  font: 600 var(--pw-fs-min, 18px) / 1.2 var(--font-sans);
+}
+@media (prefers-contrast: more) {
+  .chatx-covered__chip {
+    outline: 1px solid var(--c-green-fg);
+  }
+}
+@media (forced-colors: active) {
+  .chatx-covered__chip {
+    border: 1px solid CanvasText;
   }
 }

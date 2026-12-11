@@ -29,6 +29,8 @@ from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
+from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
+from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
@@ -243,7 +245,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/readyz")
     async def readyz() -> JSONResponse:
         try:
-            for lane in LLM_LANES:
+            for lane in (*LLM_LANES, RANK_PLAN_PROMPT):
                 load_prompt(lane)
         except FileNotFoundError:
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
@@ -258,13 +260,17 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return {
             "service": "onvizit-inference",
             "version": __version__,
-            "prompts": {lane: load_prompt(lane).tag for lane in LLM_LANES},
+            "prompts": {lane: load_prompt(lane).tag for lane in (*LLM_LANES, RANK_PLAN_PROMPT)},
         }
 
     # ---- lanes
     @app.post("/internal/rank", dependencies=internal)
     async def rank_ep(req: RankRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await rank(svc.deps, req), background)
+
+    @app.post("/internal/rank/plan", dependencies=internal)
+    async def rank_plan_ep(req: RankPlanRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await rank_plan(svc.deps, req), background)
 
     @app.post("/internal/plan", dependencies=internal)
     async def plan_ep(req: PlanRequest, background: BackgroundTasks) -> JSONResponse:

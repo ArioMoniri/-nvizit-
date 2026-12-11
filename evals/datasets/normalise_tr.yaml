@@ -1,0 +1,102 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Turkish free text typed without Turkish letters and/or in spoken (colloquial) forms, as patients type
+# it at the booth, with the standard written form `onvizit_protocols.normalise_tr` should produce.
+# `expected` equal to `text` means the text must stay unchanged (English, numbers, already-correct
+# Turkish, ambiguous words). Scored word by word (`onvizit_evals.metrics.score_normalise`).
+# Tags: deascii (letters restored), colloquial (spoken → written form), keep (must not change).
+cases:
+  # --- symptoms typed in ASCII and spoken forms
+  - {id: nt-01, text: "basim agriyo", expected: "başım ağrıyor", tags: [deascii, colloquial]}
+  - {id: nt-02, text: "basim catliyo", expected: "başım çatlıyor", tags: [deascii, colloquial]}
+  - {id: nt-03, text: "midem bulaniyo", expected: "midem bulanıyor", tags: [deascii, colloquial]}
+  - {id: nt-04, text: "ates var dunden beri", expected: "ateş var dünden beri", tags: [deascii]}
+  - {id: nt-05, text: "gogsum sikisiyo", expected: "göğsüm sıkışıyor", tags: [deascii, colloquial]}
+  - {id: nt-06, text: "nefes alamiyom", expected: "nefes alamıyorum", tags: [deascii, colloquial]}
+  - {id: nt-07, text: "bogazim yaniyo", expected: "boğazım yanıyor", tags: [deascii, colloquial]}
+  - {id: nt-08, text: "ishalim var 3 gundur", expected: "ishalim var 3 gündür", tags: [deascii]}
+  - {id: nt-09, text: "kusuyorum", expected: "kusuyorum", tags: [keep]}
+  - {id: nt-10, text: "dizim sisti", expected: "dizim şişti", tags: [deascii]}
+  - {id: nt-11, text: "cocugum ateslendi", expected: "çocuğum ateşlendi", tags: [deascii]}
+  - {id: nt-12, text: "basim donuyo", expected: "başım dönüyor", tags: [deascii, colloquial]}
+  - {id: nt-13, text: "karnim agriyor", expected: "karnım ağrıyor", tags: [deascii]}
+  - {id: nt-14, text: "cok oksuruyorum", expected: "çok öksürüyorum", tags: [deascii]}
+  - {id: nt-15, text: "oksurugum var", expected: "öksürüğüm var", tags: [deascii]}
+  - {id: nt-16, text: "bulanti var", expected: "bulantı var", tags: [deascii]}
+  - {id: nt-17, text: "kulagim agriyo", expected: "kulağım ağrıyor", tags: [deascii, colloquial]}
+  - {id: nt-18, text: "disim agriyor", expected: "dişim ağrıyor", tags: [deascii]}
+  - {id: nt-19, text: "sirtim agriyo", expected: "sırtım ağrıyor", tags: [deascii, colloquial]}
+  - {id: nt-20, text: "belim tutuldu", expected: "belim tutuldu", tags: [keep]}
+  - {id: nt-21, text: "gozum kizardi", expected: "gözüm kızardı", tags: [deascii]}
+  - {id: nt-22, text: "ellerim usuyor", expected: "ellerim üşüyor", tags: [deascii]}
+  - {id: nt-23, text: "ayagim sismis", expected: "ayağım şişmiş", tags: [deascii]}
+  - {id: nt-24, text: "kasintim var", expected: "kaşıntım var", tags: [deascii]}
+  - {id: nt-25, text: "her yerim kasiniyo", expected: "her yerim kaşınıyor", tags: [deascii, colloquial]}
+  - {id: nt-26, text: "basim donuyor ve bayiliyorum", expected: "başım dönüyor ve bayılıyorum", tags: [deascii]}
+  - {id: nt-27, text: "halsizim cok", expected: "halsizim çok", tags: [deascii]}
+  - {id: nt-28, text: "uyuyamiyorum", expected: "uyuyamıyorum", tags: [deascii]}
+  - {id: nt-29, text: "iki gundur ishal", expected: "iki gündür ishal", tags: [deascii]}
+  - {id: nt-30, text: "dun aksam basladi", expected: "dün akşam başladı", tags: [deascii]}
+  - {id: nt-31, text: "bu sabah kustum", expected: "bu sabah kustum", tags: [keep]}
+  - {id: nt-32, text: "gecen haftadan beri oksuruk", expected: "geçen haftadan beri öksürük", tags: [deascii]}
+  - {id: nt-33, text: "titriyorum usuyorum", expected: "titriyorum üşüyorum", tags: [deascii]}
+  - {id: nt-34, text: "kalbim carpiyo", expected: "kalbim çarpıyor", tags: [deascii, colloquial]}
+  - {id: nt-35, text: "idrarda yanma var", expected: "idrarda yanma var", tags: [keep]}
+  - {id: nt-36, text: "basim agriyo bi de midem bulaniyo", expected: "başım ağrıyor bir de midem bulanıyor",
+     tags: [deascii, colloquial]}
+  - {id: nt-37, text: "bi haftadir oksuruyorum", expected: "bir haftadır öksürüyorum", tags: [deascii, colloquial]}
+  - {id: nt-38, text: "agrim yok", expected: "ağrım yok", tags: [deascii]}
+  - {id: nt-39, text: "ates yok", expected: "ateş yok", tags: [deascii]}
+  - {id: nt-40, text: "kusmadim", expected: "kusmadım", tags: [deascii]}
+  - {id: nt-41, text: "agrimiyor", expected: "ağrımıyor", tags: [deascii]}
+  - {id: nt-42, text: "bogazim agriyo yutkunamiyorum", expected: "boğazım ağrıyor yutkunamıyorum",
+     tags: [deascii, colloquial]}
+  - {id: nt-43, text: "cocugun atesi var", expected: "çocuğun ateşi var", tags: [deascii]}
+  - {id: nt-44, text: "napiyim bilmiyorum", expected: "ne yapayım bilmiyorum", tags: [colloquial]}
+  - {id: nt-45, text: "nolur yardim edin", expected: "ne olur yardım edin", tags: [colloquial, deascii]}
+  - {id: nt-46, text: "ilac kullaniyorum", expected: "ilaç kullanıyorum", tags: [deascii]}
+  - {id: nt-47, text: "tansiyonum yukseldi", expected: "tansiyonum yükseldi", tags: [deascii]}
+  - {id: nt-48, text: "sekerim dustu", expected: "şekerim düştü", tags: [deascii]}
+  - {id: nt-49, text: "merdivenden dustum", expected: "merdivenden düştüm", tags: [deascii]}
+  - {id: nt-50, text: "bilegim burkuldu", expected: "bileğim burkuldu", tags: [deascii]}
+  - {id: nt-51, text: "yarin gelcem", expected: "yarın geleceğim", tags: [deascii, colloquial]}
+  - {id: nt-52, text: "doktor ne zaman gelcek", expected: "doktor ne zaman gelecek", tags: [colloquial]}
+  - {id: nt-53, text: "yokmu", expected: "yok mu", tags: [colloquial]}
+  - {id: nt-54, text: "ates var mi", expected: "ateş var mı", tags: [deascii]}
+  - {id: nt-55, text: "Basim Agriyo", expected: "Başım Ağrıyor", tags: [deascii, colloquial]}
+  - {id: nt-56, text: "BASIM AGRIYOR", expected: "BAŞIM AĞRIYOR", tags: [deascii]}
+  - {id: nt-57, text: "agri kesici ictim", expected: "ağrı kesici içtim", tags: [deascii]}
+  - {id: nt-58, text: "gozlerim bulanik goruyor", expected: "gözlerim bulanık görüyor", tags: [deascii]}
+  - {id: nt-59, text: "bisey yiyemiyorum", expected: "bir şey yiyemiyorum", tags: [colloquial]}
+  - {id: nt-60, text: "kolum uyusuyo", expected: "kolum uyuşuyor", tags: [deascii, colloquial]}
+  - {id: nt-61, text: "basim cok agriyo 2 gundur", expected: "başım çok ağrıyor 2 gündür", tags: [deascii, colloquial]}
+  - {id: nt-62, text: "eşim gelcek", expected: "eşim gelecek", tags: [colloquial]}
+  - {id: nt-63, text: "başım ağrıyo", expected: "başım ağrıyor", tags: [colloquial]}
+  - {id: nt-64, text: "hic ates olmadi", expected: "hiç ateş olmadı", tags: [deascii]}
+  - {id: nt-65, text: "degil", expected: "değil", tags: [deascii]}
+  - {id: nt-66, text: "sol kolumda uyusma", expected: "sol kolumda uyuşma", tags: [deascii]}
+  - {id: nt-67, text: "gogus agrisi", expected: "göğüs ağrısı", tags: [deascii]}
+  - {id: nt-68, text: "karin agrisi var", expected: "karın ağrısı var", tags: [deascii]}
+  # --- must stay unchanged
+  - {id: nk-01, text: "I have a headache", expected: "I have a headache", tags: [keep, english]}
+  - {id: nk-02, text: "my stomach hurts since yesterday", expected: "my stomach hurts since yesterday",
+     tags: [keep, english]}
+  - {id: nk-03, text: "38.5", expected: "38.5", tags: [keep, number]}
+  - {id: nk-04, text: "3 gün", expected: "3 gün", tags: [keep, number]}
+  - {id: nk-05, text: "Başım ağrıyor", expected: "Başım ağrıyor", tags: [keep]}
+  - {id: nk-06, text: "Midem bulanıyor ve kusuyorum", expected: "Midem bulanıyor ve kusuyorum", tags: [keep]}
+  - {id: nk-07, text: "su iciyorum", expected: "su içiyorum", tags: [deascii, ambiguous]}
+  - {id: nk-08, text: "kasim", expected: "kasim", tags: [keep, ambiguous]}
+  - {id: nk-09, text: "on gundur", expected: "on gündür", tags: [deascii, number]}
+  - {id: nk-10, text: "120/80", expected: "120/80", tags: [keep, number]}
+  - {id: nk-11, text: "Ahmet Yilmaz", expected: "Ahmet Yilmaz", tags: [keep, name]}
+  - {id: nk-12, text: "migren", expected: "migren", tags: [keep]}
+  - {id: nk-13, text: "radyo dinliyorum", expected: "radyo dinliyorum", tags: [keep]}
+  - {id: nk-14, text: "enfeksiyon", expected: "enfeksiyon", tags: [keep]}
+  - {id: nk-15, text: "kocam getirdi", expected: "kocam getirdi", tags: [keep]}
+  - {id: nk-16, text: "hayır yok", expected: "hayır yok", tags: [keep]}
+  - {id: nk-17, text: "evet var", expected: "evet var", tags: [keep]}
+  - {id: nk-18, text: "covid testi pozitif", expected: "covid testi pozitif", tags: [keep]}
+  - {id: nk-19, text: "donuyorum", expected: "donuyorum", tags: [keep, ambiguous]}
+  - {id: nk-20, text: "alcak", expected: "alcak", tags: [keep, ambiguous]}
+  - {id: nk-21, text: "ok", expected: "ok", tags: [keep, english]}
+  - {id: nk-22, text: "Ankara'dan geldim", expected: "Ankara'dan geldim", tags: [keep, name]}

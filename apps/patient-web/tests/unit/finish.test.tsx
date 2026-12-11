@@ -151,7 +151,8 @@ describe("Done: all set", () => {
       expect(ring).toHaveAttribute("aria-hidden", "true");
       expect(ring).toHaveTextContent("45");
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(3_000);
+        // The countdown starts after the arrival sequence (DONE_LEAD_MS = 900).
+        await vi.advanceTimersByTimeAsync(3_900);
       });
       expect(ring).toHaveTextContent("42");
       expect(Number(ring!.getAttribute("data-left"))).toBe(42);
