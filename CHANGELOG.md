@@ -25,8 +25,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
     evidence only when the patient confirms it (never on reject, edit or a different start in another
     turn). `facts[].related` in the API. Old logs replay unchanged (P15).
   - Recorded with the revision: the staff labels D1–D14 as they stand and the decision tables' `dedupe`
-    rules E1–E7 (the rest of each table stays a draft). E8 is held: conflicts with #58 (illness
-    loss), awaiting the owner; the dahiliye cover `chronic_illness by chronic_conditions` stays removed.
+    rules E1–E7 (the rest of each table stays a draft). E8 was not adopted: the clinical
+    owner decided to keep #58, so the general long-term illness question is always asked.
   - Left open (each needs an owner choice the proposal does not make, or a value it does not give): A1a,
     A2, A3 (so P6 is unchanged), A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2. TTS clips for the five
     changed Turkish question and option texts are not rendered yet: the booth uses on-demand TTS, and the

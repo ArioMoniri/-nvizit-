@@ -7,7 +7,7 @@
 # 0.1.2 (2026-12-11, E8) removed the m2 cover `chronic_illness by chronic_conditions`: the list names
 # four illnesses only, so the cover dropped any other one (never asked: chronic_illness_list). Only
 # the ordering stays (the list comes first). Still AWAITS CLINICAL REVIEW. E8 (which would bring
-# the cover back) is held: it conflicts with this removal (illness loss); awaiting the owner.
+# the cover back) was not adopted: the clinical owner kept this removal on 2026-12-11.
 department: dahiliye
 version: "0.1.2"
 status: "draft — pending clinical review"

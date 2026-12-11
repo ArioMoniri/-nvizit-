@@ -5,8 +5,8 @@ guidelines listed in each file's `sources`. They have not been signed off (see
 `content/packs/SIGNOFF.md` for the pack sign-off process; the same reviewers own these tables). The one
 exception is the `dedupe` section as shipped on 2026-12-11 (rules E1-E7 of
 `docs/review/clinical-signoff-r3-2026-12-11.md`), signed off with pack revision 7: changing those rules needs
-a new sign-off. E8 (the dahiliye cover `chronic_illness by chronic_conditions`) is held: it conflicts with its
-removal in #58 (an illness outside the four listed options was lost), awaiting the owner; the cover stays removed.
+a new sign-off. E8 (the dahiliye cover `chronic_illness by chronic_conditions`) was not adopted: the clinical owner
+decided on 2026-12-11 to keep its removal in #58, so the general long-term illness question is always asked.
 
 ## What they are for
 
