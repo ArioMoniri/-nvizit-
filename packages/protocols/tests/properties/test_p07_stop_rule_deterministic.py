@@ -60,7 +60,11 @@ def test_p07_any_ranker_order_reaches_the_same_stop(department: str, seed_a: int
         return {
             "yes_no": "no",
             "single_choice": item.options[0].code if item.options else None,
-            "multi_choice": [item.options[0].code] if item.options else None,
+            # "none" where offered: a named condition would imply a "yes" for its own yes/no item
+            # (R2-M7) against that item's fixed "no" when the ranker asked it first.
+            "multi_choice": [next((o.code for o in item.options if o.code == "none"), item.options[0].code)]
+            if item.options
+            else None,
             "scale": int(item.min or 0),
             "number": item.min if item.min is not None else 1,
             "free_text": "yok",
@@ -72,6 +76,12 @@ def test_p07_any_ranker_order_reaches_the_same_stop(department: str, seed_a: int
         log = Log(step_s=1).start(department)
         state = ENGINE.replay(log.events)
         for _ in range(200):
+            if state.screen == "confirm":
+                # Facts an answer implied (R2-M7) wait for the end check: the patient confirms them.
+                for f in state.pending_confirmations:
+                    log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
+                state = ENGINE.replay(log.events)
+                continue
             if state.screen != "question":
                 break
             item = ENGINE.choose_next(state, rng.choice(state.eligible))

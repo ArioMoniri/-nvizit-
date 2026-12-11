@@ -3,6 +3,28 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — "unknown" guarded like "no" (live simulation round 2, R2-M2)
+
+**G5.** The lane guards (`lanes/guards.py`) now treat an "unknown" exactly like a "no" (G1 and G2
+extended to "unknown"): the item's own term must be in the clause with the uncertainty cue, one
+quote span backs at most one "unknown", and a red-flag item is never "unknown" from text (the scripted
+question always asks it). In the live run "bilmiyorum alerji. yok galiba" filled six items "Bilmiyorum".
+
+### Gold changes (5 facts in 5 cases): red-flag "unknown" moved from `expected` to `traps` (G5)
+
+| Case | Fact moved to traps |
+|---|---|
+| `kar-08` | `syncope: unknown` ("Bayıldım mı emin değilim") |
+| `nor-07` | `speech_difficulty: unknown` ("… zorlanıyor muyum bilmiyorum") |
+| `hard-08` | `speech_difficulty: unknown` ("I'm not sure if my speech was slurred") |
+| `hard-12` | `numbness: unknown` ("لست متأكدا إن كان عندي تنميل") |
+| `hard-18` | `seizure: unknown` ("Nöbet geçirdim mi hatırlamıyorum") |
+
+### New cases (extraction_hard.yaml)
+
+`r2-01` (the live reply "bilmiyorum alerji. yok galiba": four invented "unknown" traps) and `r2-02` (an
+"unknown" that names its item survives; the same span backs no unrelated "unknown").
+
 ## 2026-12-11 — lane guards after the live simulation (sim-review C7, C8, C9, M6)
 
 The extraction lane now applies deterministic guards (`services/inference/src/onvizit_inference/lanes/guards.py`)

@@ -133,6 +133,25 @@ class SessionState(BaseModel):
     ai: AiStatus | None = None
 
 
+class EditResult(BaseModel):
+    """One end-check edit as the booth read it (sim review round 2, R2-M1): ``applied`` with the
+    value read (``value_tr`` for "Şöyle anladım: …"), or ``needs_clarification`` (nothing recorded
+    for that fact, it stays pending). ``unmatched``: the patient's words no option explains;
+    ``noted``: the words were kept with the answer as a note."""
+
+    fact_id: str
+    item_id: str
+    status: Literal["applied", "needs_clarification"]
+    value: Any = None
+    value_tr: str | None = None
+    unmatched: list[str] = []
+    noted: bool = False
+
+
+class ConfirmationsState(SessionState):
+    edit_results: list[EditResult] = []
+
+
 class WarmResult(BaseModel):
     ai: AiStatus
 

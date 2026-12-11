@@ -121,7 +121,8 @@ export const ExtractedFact = z.object({
   value: z.unknown().optional(),
   spans: z.array(Span).default([]),
   source_text_ref: z.string().optional(),
-  /** "reply": noticed in a question-phase reply (deferred to the batched check); else the narrative. */
+  /** "reply": noticed in a question-phase reply (deferred to the batched check); "implied": stated by a
+   *  history answer (no story span); else the narrative. */
   origin: z.string().nullable().optional(),
 });
 export type ExtractedFact = z.infer<typeof ExtractedFact>;
@@ -192,6 +193,20 @@ export const AiState = z.object({
 });
 export type AiState = z.infer<typeof AiState>;
 
+/** One end-check edit as the server read it (`POST /confirmations` only; sim round 2, R2-M1). */
+export const EditResult = z.object({
+  fact_id: z.string(),
+  item_id: z.string(),
+  status: z.enum(["applied", "needs_clarification"]),
+  value: z.unknown().optional(),
+  /** The value read, for "Şöyle anladım: …" (Turkish option texts). */
+  value_tr: z.string().nullable().optional().default(null),
+  /** The patient's words no option explains (kept by the server as a note). */
+  unmatched: z.array(z.string()).catch([]).default([]),
+  noted: z.boolean().catch(false).default(false),
+});
+export type EditResult = z.infer<typeof EditResult>;
+
 export const SessionState = z.object({
   session_id: z.string(),
   screen: Screen,
@@ -218,6 +233,8 @@ export const SessionState = z.object({
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
   deferred: z.array(z.string()).catch([]).default([]),
   ai: AiState.optional().catch(undefined),
+  /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
+  edit_results: z.array(EditResult).optional().catch(undefined),
 });
 export type SessionState = z.infer<typeof SessionState>;
 

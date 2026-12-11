@@ -232,10 +232,12 @@ async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
         assert "chief_complaint" not in asked
         # The single batched check at the end shows the patient's words.
         assert state["screen"] == "confirm"
-        [pending] = state["pending_confirmations"]
+        # (A history answer may also have stated other items: pending "implied" facts, R2-M7.)
+        [pending] = [f for f in state["pending_confirmations"] if f["origin"] != "implied"]
         assert pending["item_id"] == "chief_complaint" and pending["confidence"] == "needs_check"
         assert pending["value_tr"] == "basim catliyo" and pending["label_tr"] == "Ana şikâyet"
-        state = await decide(client, sid, {"chief_complaint": "confirm"}, state)
+        every = {f["item_id"]: "confirm" for f in state["pending_confirmations"]}
+        state = await decide(client, sid, every, state)
         assert state["screen"] == "summary"
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}

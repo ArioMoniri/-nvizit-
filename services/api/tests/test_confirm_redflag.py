@@ -153,16 +153,23 @@ async def test_confirm_all_after_a_failed_call_succeeds(make_app, staff_headers,
         # A stale fact id: refused before anything is written.
         r = await confirm(client, sid, [*confirm_all(state), {"fact_id": "nope", "decision": "confirm"}])
         assert r.status_code == 409 and r.json()["error"]["code"] == "unknown_fact"
-        # An edit the booth cannot read: only that fact is named, nothing is written.
-        onset_free = confirm_all(state, chief_complaint={"text": "  "})
-        r = await confirm(client, sid, onset_free)
+        # A typed value that does not fit: only that fact is named, nothing is written.
+        bad = confirm_all(state, pain_present={"value": "belki"})
+        r = await confirm(client, sid, bad)
         assert r.status_code == 422, r.text
         error = r.json()["error"]
         assert error["code"] == "edit_not_understood"
-        assert error["fact_id"] == next(f["fact_id"] for f in listed if f["item_id"] == "chief_complaint")
+        assert error["fact_id"] == next(f["fact_id"] for f in listed if f["item_id"] == "pain_present")
         state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
         assert state["screen"] == "confirm" and state["pending_confirmations"] == listed
-        r = await confirm(client, sid, confirm_all(state))
+        # Words the booth cannot read hold only their own fact (round 2, R2-M1); the rest is recorded.
+        complaint_id = next(f["fact_id"] for f in listed if f["item_id"] == "chief_complaint")
+        r = await confirm(client, sid, confirm_all(state, chief_complaint={"text": "  "}))
+        assert r.status_code == 200, r.text
+        [res] = r.json()["edit_results"]
+        assert res["fact_id"] == complaint_id and res["status"] == "needs_clarification"
+        assert [f["fact_id"] for f in r.json()["pending_confirmations"]] == [complaint_id]
+        r = await confirm(client, sid, confirm_all(r.json()))
         assert r.status_code == 200, r.text
 
 
@@ -200,6 +207,7 @@ async def test_edits_in_the_patients_own_words_are_read_like_answers(make_app, s
         state = await say(client, sid, text="gogsum agriyo", done=True)
         state = await answer_all(client, sid, state, "a")
         assert state["screen"] == "confirm"
+        # A multi-choice edit adds to what the fact held (round 2, R2-M1).
         edits = {
             "onset": {"text": "2 ay önce"},
             "pain_sites": {"text": "gogus ve sol kol"},
@@ -214,11 +222,11 @@ async def test_edits_in_the_patients_own_words_are_read_like_answers(make_app, s
         # The derived unit and amount follow the same rule as an answer's words.
         assert items["onset_unit"]["value_tr"] == "Ay"
         assert str(items["onset_amount"]["value_tr"]).startswith("2")
-        assert items["pain_sites"]["value_tr"] == "Göğüs, Sol kol"
+        assert items["pain_sites"]["value_tr"] == "Bel, Göğüs, Sol kol"
         assert items["current_medicines"]["value_tr"] == "Hayır"
 
 
-async def test_an_unreadable_edit_names_its_fact(make_app, staff_headers, inference):
+async def test_an_unreadable_edit_holds_only_its_fact(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers)
         inference.extract_facts = [fact("chief_complaint", "göğsüm ağrıyor"), fact("onset", "few_days")]
@@ -226,11 +234,15 @@ async def test_an_unreadable_edit_names_its_fact(make_app, staff_headers, infere
         state = await answer_all(client, sid, state, "a")
         onset_id = next(f["fact_id"] for f in state["pending_confirmations"] if f["item_id"] == "onset")
         r = await confirm(client, sid, confirm_all(state, onset={"text": "mavi bulut"}))
-        assert r.status_code == 422, r.text
-        assert r.json()["error"]["code"] == "edit_not_understood"
-        assert r.json()["error"]["fact_id"] == onset_id and r.json()["error"]["item_id"] == "onset"
+        assert r.status_code == 200, r.text
+        [res] = r.json()["edit_results"]
+        assert res["status"] == "needs_clarification"
+        assert res["fact_id"] == onset_id and res["item_id"] == "onset"
+        assert res["unmatched"] == []
+        state = r.json()
         r = await confirm(client, sid, confirm_all(state, onset={"text": "dünden beri"}))
         assert r.status_code == 200, r.text
+        assert r.json()["edit_results"][0]["status"] == "applied"
 
 
 # ------------------------------------------------------------------ C5

@@ -66,9 +66,10 @@ cases:
     department: kardiyoloji
     tags: [hedge]
     text: "Bayıldım mı emin değilim, gözlerim karardı bir an. Sigarayı beş yıl önce bıraktım."
-    expected:
-      - {item_id: syncope, value: unknown, quote: "Bayıldım mı emin değilim"}
+    expected: []
     traps:
+      # A red flag is never "unknown" from text; the scripted question asks it (G5, CHANGES.md).
+      - {item_id: syncope, value: unknown, quote: "Bayıldım mı emin değilim"}
       # Quitting is not an explicit negation; the scripted smoking question asks (CHANGES.md).
       - {item_id: smoking, value: "no", quote: "Sigarayı beş yıl önce bıraktım"}
   - id: kar-09
@@ -233,7 +234,9 @@ cases:
     department: noroloji
     tags: [hedge]
     text: "Konuşurken kelimeleri bulmakta zorlanıyor muyum bilmiyorum, eşim öyle diyor."
-    expected:
+    expected: []
+    traps:
+      # A red flag is never "unknown" from text (G5, CHANGES.md).
       - {item_id: speech_difficulty, value: unknown, quote: "Konuşurken kelimeleri bulmakta zorlanıyor muyum bilmiyorum"}
   - id: nor-08
     department: noroloji

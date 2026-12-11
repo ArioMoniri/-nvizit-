@@ -118,6 +118,9 @@ class FactDecided(_Base):
     decision: Literal["confirm", "reject", "edit"]
     value: Any = None
     related: list[RelatedValue] = Field(default_factory=list)
+    #: Vault ref of the edit's own words when the reader left some of them unmapped (or read a
+    #: yes/no from an item term): kept with the answer as ``note`` evidence. Older logs have none.
+    note: StrictStr | None = None
 
 
 class QuestionPresented(_Base):

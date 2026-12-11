@@ -394,6 +394,10 @@ export const ru: Dict = {
     narrativeLeft: (n: number) => `Если хотите, можно добавить ещё ${n} раз(а).`,
     narrativeCovered: "Что я записал",
     replyNoted: (labels: string) => `Из вашего ответа я записал: ${labels}. В конце проверим вместе.`,
+    editRead: (label: string, value: string, unmatched: readonly string[], noted: boolean) =>
+      `Я понял так: ${label}: ${value}.` +
+      (unmatched?.length ? ` «${unmatched.join("», «")}» нет среди вариантов; я записал ваши слова.` : noted ? " Ваши слова я тоже записал." : ""),
+    editUnclear: (label: string) => `Я не понял, что вы написали для «${label}». Нажмите «Исправить» и напишите иначе.`,
     narrativeNoted: (labels: string) => `Записал: ${labels}.`,
     narrativeListen: "Конечно, я слушаю.",
     guide: {

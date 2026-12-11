@@ -230,11 +230,14 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         state = await drive(client, sid, state, confirm=False)
         assert state["screen"] == "confirm"  # the single check, at the end
         fid = next(f["fact_id"] for f in state["pending_confirmations"] if f["item_id"] == "palpitations")
-        # Text the deterministic reader cannot map ("belki" now reads as "unknown", like an answer).
+        # Text the deterministic reader cannot map ("belki" now reads as "unknown", like an answer):
+        # that fact alone stays to check (sim review round 2, R2-M1), nothing is recorded for it.
         bad = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "mavi bulut"}}]}
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=bad)
-        assert r.status_code == 422 and r.json()["error"]["code"] == "edit_not_understood"
-        assert r.json()["error"]["fact_id"] == fid
+        assert r.status_code == 200, r.text
+        [res] = r.json()["edit_results"]
+        assert res["fact_id"] == fid and res["status"] == "needs_clarification"
+        assert fid in [f["fact_id"] for f in r.json()["pending_confirmations"]]
         complaint = [
             {"fact_id": f["fact_id"], "decision": "confirm"}
             for f in state["pending_confirmations"]
