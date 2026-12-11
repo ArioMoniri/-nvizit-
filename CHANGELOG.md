@@ -101,6 +101,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Clinical sign-off proposal round 4 (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-2026-12-11.md`, 65 rows (clinician 51, pharmacist 5, Vivax Teknoloji 9) re-proposing the 46 r3 rows left open by revision 7 and adding the round-5 and round-6 items (sweat/breath split, red-flag `deny_cues`, child neck stiffness and non-blanching rash, DKA screen, `cp_relief_rest`, `cp_radiation` laterality, vaccines, dedupe covers, staff texts).
 - Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
   changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
   hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
