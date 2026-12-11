@@ -816,6 +816,7 @@ class BoothService:
         await self.append(db, loaded, "narrative_submitted", payload)
         dept = department_code(loaded.state) or ""
         specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
+        specs = [c for c in specs if not c.get("derived_from")]  # filled only from an answer's words
         facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         await self.append(
@@ -922,6 +923,7 @@ class BoothService:
             for c in catalogue(self.s.registry, dept, [])
             if c["item_id"] in active
             and not c.get("red_flag")
+            and not c.get("derived_from")
             and c["item_id"] not in answers
             and c["item_id"] not in skipped
             and c["item_id"] not in waiting
@@ -1011,7 +1013,11 @@ class BoothService:
         if not await self.ai_allowed(db, loaded.session_id, "planner"):
             return
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
-        specs = [c for c in catalogue(self.s.registry, dept, []) if c["item_id"] not in planned]
+        specs = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c["item_id"] not in planned and not c.get("derived_from")
+        ]
         context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
         res = await self.s.inference.plan(loaded.session_id, dept, specs, planned, context)
         add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
@@ -1136,6 +1142,9 @@ class BoothService:
         if isinstance(verbatim, str) and verbatim != value:
             payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
+        if related:
+            payload["related"] = related
         try:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
@@ -1363,6 +1372,32 @@ class BoothService:
         """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,
         no model). For display, read-back and summary only; the verbatim text stays the evidence."""
         return normalise_tr(text) if self.language_of(loaded) == "tr" else text
+
+    def derived_values(
+        self, loaded: Loaded, item_id: str, question: dict[str, Any], value: Any, text: str | None
+    ) -> list[dict[str, Any]]:
+        """Values of ``item_id``'s derived items that this answer's own words state ("6 gündür" on
+        ``onset`` → ``onset_unit`` gun, ``onset_amount`` 6). Only when the deterministic reader finds
+        exactly one reading of ``text`` and it is the confirmed ``value``; never from the model."""
+        if not isinstance(text, str) or not text.strip() or value in (None, "unknown"):
+            return []
+        dept = department_code(loaded.state)
+        derived = (
+            {c["item_id"] for c in catalogue(self.s.registry, dept, []) if c.get("derived_from") == item_id}
+            if dept
+            else set()
+        )
+        if not derived:
+            return []
+        spec = self.item_spec(loaded, item_id)
+        read = understand(item_terms_of(spec, question), text).candidates
+        if len(read) != 1 or read[0].value != value:
+            return []
+        return [
+            {"item_id": i, "value": v}
+            for i, v in read[0].related
+            if i in derived and self.related_ok(loaded, {"item_id": i, "value": v})
+        ]
 
     def related_ok(self, loaded: Loaded, related: dict[str, Any]) -> bool:
         """A related value is offered only for an item of this pack that it renders for."""

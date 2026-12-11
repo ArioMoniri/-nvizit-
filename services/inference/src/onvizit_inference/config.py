@@ -104,7 +104,7 @@ class Settings:
     elevenlabs_base_url: str = "https://api.elevenlabs.io"
     elevenlabs_ws_url: str = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
     tts_model_id: str = "eleven_v4"
-    tts_voice_id: str = "DpEiQMnL9WxMsymCsjPY"  # Emrullah, native Turkish (owner pick 2026-12-11)
+    tts_voice_id: str = "NNn9dv8zq2kUo7d3JSGG"  # Derya, native Turkish (owner pick 2026-12-11)
     tts_output_format: str = "mp3_44100_128"
     tts_seed: int = 20260101
     # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
@@ -217,7 +217,7 @@ def load_settings() -> Settings:
         elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),
         elevenlabs_ws_url=_env("ELEVENLABS_STT_WS_URL", "wss://api.elevenlabs.io/v1/speech-to-text/realtime"),
         tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_v4"),
-        tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "DpEiQMnL9WxMsymCsjPY"),
+        tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "NNn9dv8zq2kUo7d3JSGG"),
         tts_output_format=_env("ONVIZIT_TTS_OUTPUT_FORMAT", "mp3_44100_128"),
         tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
         tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.5, 0.0, 1.0),

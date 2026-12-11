@@ -18,7 +18,7 @@ from tests.conftest import FIXTURES, spoken_double
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import verify_manifest  # noqa: E402
 
-TTS = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
+TTS = "https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG"
 MP3 = b"ID3-test-audio"
 
 
@@ -87,7 +87,7 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
     voice = Voice.from_settings(settings)
     assert manifest[sha] == {
         "object_key": f"{sha}.mp3",
-        "voice_id": "DpEiQMnL9WxMsymCsjPY",
+        "voice_id": "NNn9dv8zq2kUo7d3JSGG",
         "model_id": "eleven_v4",
         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
         "settings_sha": voice.fingerprint,
@@ -102,7 +102,7 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         tmp_path / "manifest.json",
         [],
         spoken_double,
-        voice_id="DpEiQMnL9WxMsymCsjPY",
+        voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_v4",
         prefix="clips/",
         store=store,
@@ -140,7 +140,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
     sha = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))
     entry = {
         "object_key": f"{sha}.mp3",
-        "voice_id": "DpEiQMnL9WxMsymCsjPY",
+        "voice_id": "NNn9dv8zq2kUo7d3JSGG",
         "model_id": "eleven_multilingual_v2",
         "bytes": 3,
         "audio_sha256": "b" * 64,
@@ -154,7 +154,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
             path,
             [],
             spoken_double,
-            voice_id="DpEiQMnL9WxMsymCsjPY",
+            voice_id="NNn9dv8zq2kUo7d3JSGG",
             model_id="eleven_multilingual_v2",
             prefix="clips/",
             allow_missing=True,  # other fixture texts have no clip at all
@@ -172,7 +172,7 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
         path,
         [],
         spoken_double,
-        voice_id="DpEiQMnL9WxMsymCsjPY",
+        voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
         prefix="clips/",
         settings_sha=expected,
@@ -292,7 +292,7 @@ async def test_verify_manifest_detects_problems(tmp_path):
     manifest = {
         sha: {
             "object_key": "wrong",
-            "voice_id": "DpEiQMnL9WxMsymCsjPY",
+            "voice_id": "NNn9dv8zq2kUo7d3JSGG",
             "model_id": "eleven_multilingual_v2",
             "bytes": 0,
             "audio_sha256": "nothex",
@@ -309,7 +309,7 @@ async def test_verify_manifest_detects_problems(tmp_path):
         path,
         [],
         spoken_double,
-        voice_id="DpEiQMnL9WxMsymCsjPY",
+        voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
         prefix="clips/",
         store=store,

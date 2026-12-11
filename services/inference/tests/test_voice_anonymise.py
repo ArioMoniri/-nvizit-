@@ -8,7 +8,7 @@ from onvizit_inference.config import load_settings
 
 from tests.conftest import AUTH, BFF_AUTH, METRICS_AUTH, medlog_bodies
 
-STS_URL = "https://api.elevenlabs.io/v1/voice-changer/DpEiQMnL9WxMsymCsjPY"
+STS_URL = "https://api.elevenlabs.io/v1/voice-changer/NNn9dv8zq2kUo7d3JSGG"
 PATH = "/internal/voice/anonymise"
 WEBM = b"\x1a\x45\xdf\xa3fake-webm-opus"
 MP3 = b"ID3\x04\x00converted-mpeg-frames"

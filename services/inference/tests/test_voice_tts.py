@@ -13,7 +13,7 @@ from onvizit_inference.voice.tts import Voice, VoiceSettings
 
 from tests.conftest import AUTH, spoken_double
 
-TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
+TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG"
 MP3 = b"ID3\x04\x00fake-mpeg-frames"
 
 
@@ -157,7 +157,7 @@ def test_voice_from_settings():
         Settings(tts_stability=0.6, tts_style=0.1, tts_speaker_boost=False, tts_speed=0.9, tts_seed=7),
         model_id="eleven_v4",
     )
-    assert voice.voice_id == "DpEiQMnL9WxMsymCsjPY" and voice.model_id == "eleven_v4" and voice.seed == 7
+    assert voice.voice_id == "NNn9dv8zq2kUo7d3JSGG" and voice.model_id == "eleven_v4" and voice.seed == 7
     assert voice.settings == VoiceSettings(
         stability=0.6, similarity_boost=0.75, style=0.1, use_speaker_boost=False, speed=0.9
     )

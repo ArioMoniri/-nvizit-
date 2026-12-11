@@ -1,6 +1,6 @@
 # Limits of the opening narrative (multi-turn). The narrative ends when the patient says they are
 # done, after max_turns turns or after time_cap_s seconds from the first turn, whichever comes first.
-# New numbers: proposed by engineering, awaiting clinical sign-off (see SIGNOFF.md in this folder).
-# Until signed, production keeps the single-turn narrative; dev and staging use these values.
-max_turns: {value: 4, signoff: "proposed 2026-12-10 by engineering, requires clinical sign-off"}
-time_cap_s: {value: 180, signoff: "proposed 2026-12-10 by engineering, requires clinical sign-off"}
+# Signed off by Vivax Teknoloji on 2026-12-10 on the instruction of the clinical owner (see SIGNOFF.md
+# in this folder, revision 1). Any change to a number needs a new sign-off.
+max_turns: {value: 4, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+time_cap_s: {value: 180, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}

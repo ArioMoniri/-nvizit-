@@ -96,6 +96,14 @@ class CompiledPack:
     def unsigned_values(self) -> list[UnsignedValue]:
         return list(self._unsigned)
 
+    def derived_items(self, source: str) -> tuple[str, ...]:
+        """Items filled only from the values an answer to ``source`` states (never asked)."""
+        return tuple(i for i in self.item_order if self.items[i].derived_from == source)
+
+    def is_derived(self, item_id: str) -> bool:
+        item = self.items.get(item_id)
+        return item is not None and item.derived_from is not None
+
     def order_index(self, item_id: str) -> int:
         return self.item_order.index(item_id)
 
@@ -202,6 +210,33 @@ def _check_item(
             raise PackCompileError(f"{where}: red-flag items must be tier T0 or T1")
         if item.allow_skip:
             raise PackCompileError(f"{where}: red-flag items may not allow skip")
+
+
+def _check_derived(
+    pack_id: str, items: Mapping[str, Item], triggers: Iterable[Trigger], edges: Iterable[tuple[str, str]]
+) -> None:
+    """A derived item is never asked: no module, group, red flag, trigger or precedence may make it
+    a question, and its source is another item of the pack."""
+    derived = {i.id for i in items.values() if i.derived_from is not None}
+    for item_id in sorted(derived):
+        item = items[item_id]
+        where = f"{pack_id}: derived item '{item_id}'"
+        if item.derived_from == item_id:
+            raise PackCompileError(f"{where} is derived from itself")
+        if item.derived_from not in items:
+            raise PackCompileError(f"{where} names unknown item '{item.derived_from}'")
+        if items[item.derived_from].derived_from is not None:
+            raise PackCompileError(f"{where} is derived from another derived item")
+        if item.module is not None or item.group_id is not None:
+            raise PackCompileError(f"{where} may not sit in a module or group (it is never asked)")
+        if item.red_flag:
+            raise PackCompileError(f"{where} may not be a red flag (red flags are always asked)")
+    for t in triggers:
+        if derived & set(t.activate_items):
+            raise PackCompileError(f"{pack_id}: trigger '{t.id}' activates a derived item")
+    for before, after in edges:
+        if before in derived or after in derived:
+            raise PackCompileError(f"{pack_id}: precedence names a derived item '{before}'/'{after}'")
 
 
 def _predecessors(
@@ -326,6 +361,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         if c.item_id not in items:
             raise PackCompileError(f"{pid}: clarify template for unknown item '{c.item_id}'")
 
+    _check_derived(pid, items, triggers, edges)
     order = tuple(i.id for i in items_l)
     predecessors = _predecessors(pid, edges, items, order)
 

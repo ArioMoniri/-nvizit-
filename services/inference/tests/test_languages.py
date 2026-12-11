@@ -18,7 +18,7 @@ from onvizit_inference.hashing import clip_key
 from tests.conftest import AUTH, FIXTURES, spoken_double
 from tests.test_voice_stt import PCM, Upstream
 
-TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/DpEiQMnL9WxMsymCsjPY"
+TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG"
 MP3 = b"ID3\x04\x00fake-mpeg-frames"
 REPO = Path(__file__).resolve().parents[3]
 
