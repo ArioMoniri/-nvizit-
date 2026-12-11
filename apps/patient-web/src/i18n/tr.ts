@@ -457,6 +457,8 @@ export const tr = {
     guide: {
       /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
       about: (label: string) => `${label} hakkında birkaç şey daha soracağım.`,
+      /** Lead-in before a question whose item the patient already told (`question.told`, sim r3 M6): a check, not a cold question. */
+      told: (label: string, value: string) => `Anlattıklarınızdan not aldım: ${label}: ${value}. Önemli olduğu için bir kez daha soruyorum.`,
       why: "Haklısınız, ilgisiz görünebilir. Bazı önemli soruları herkese soruyoruz, böylece gözden bir şey kaçmasın. Kısaca cevaplarsanız hemen devam ederiz.",
       explain: (label: string, help: string | null) => `Şunu soruyorum: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `Sizi tam anlayamadım. ${label} hakkında soruyorum; aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.`,

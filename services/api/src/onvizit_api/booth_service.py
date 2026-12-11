@@ -18,7 +18,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
-from onvizit_protocols.decision_model import Choice, decide, match_alerts, settled
+from onvizit_protocols.decision_model import Choice, decide, dedupe_actions, match_alerts, settled
 from onvizit_protocols.edit_reading import read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import told_positive
 from onvizit_protocols.narrative_fill import (
@@ -386,6 +386,53 @@ class BoothService:
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
 
+    async def dedupe(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The department table's draft ``dedupe`` rules (sim review r3: M4, M5, m2), whatever
+        ``ONVIZIT_DECISION_MODEL`` says: an item another answer already covers is waived
+        (``item_covered``), and a confirmed answer that states another item gives a pending implied
+        fact (``facts_extracted`` origin ``implied``, checked at the end, P2). Both are written into
+        the log, so replay never reads a table (P15). Never a red flag or a triage input."""
+        if get(loaded.state, "screen") not in ("question", "confirm"):
+            return
+        entry = self.s.decision.get(department_code(loaded.state))
+        if entry is None:
+            return
+        table, pack = entry
+        if not table.covers and not table.implies:
+            return
+        text = await self.narrative_text(db, loaded) if any(c.cues for c in table.covers) else ""
+        for _ in range(len(table.covers) + len(table.implies)):
+            covers, implied = dedupe_actions(table, pack, loaded.state, text=text)
+            if not covers and not implied:
+                return
+            for item_id, by in covers:
+                payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
+                await self.append(db, loaded, "item_covered", payload)
+            for item_id, value, source in implied:
+                await self.append(
+                    db,
+                    loaded,
+                    "facts_extracted",
+                    {
+                        "origin": "implied",
+                        "text_ref": self._answer_ref(loaded, source),
+                        "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
+                    },
+                )
+
+    @staticmethod
+    def _answer_ref(loaded: Loaded, item_id: str) -> str:
+        """The evidence of an implied fact: ``event:<seq>`` of the answer that recorded ``item_id``,
+        or ``fact:<id>`` of the pending fact that told it."""
+        answer = (to_plain(get(loaded.state, "answers")) or {}).get(item_id) or {}
+        for ev in answer.get("evidence") or []:
+            if isinstance(ev, dict) and ev.get("kind") == "answer" and ev.get("ref"):
+                return str(ev["ref"])
+        for fact in to_plain(get(loaded.state, "pending_confirmations")) or []:
+            if isinstance(fact, dict) and fact.get("item_id") == item_id and fact.get("fact_id"):
+                return f"fact:{fact['fact_id']}"  # told, not yet confirmed
+        return f"item:{item_id}"
+
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
         urgent mentions (which it puts first itself) and before the rank planner, the live ranker and
@@ -562,6 +609,7 @@ class BoothService:
     ) -> dict[str, Any]:
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
+        await self.dedupe(db, loaded)
         await self.advance(db, loaded)
         await self.start_rank_plan(db, loaded)
         await self.medlog_triage(db, loaded, triage_before)
@@ -677,6 +725,7 @@ class BoothService:
             "min": q.get("min"),
             "max": q.get("max"),
             "context": render_context(q.get("context")),
+            "told": render_told(q.get("told")),
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1172,9 +1221,11 @@ class BoothService:
         ref: str,
     ) -> list[dict[str, Any]]:
         """Items that gate a module or a rule (chest pain, smoking, leg numbness, urination change,
-        pain sites) named in the story's own words when extraction produced nothing for them: a
-        pending "yes" for the batched check (P2), in the same event (P15). Never a red flag (asked
-        directly, P6/P9), only the department's pack items; no model run (sim review r2 M4)."""
+        pain sites; headache, fever, where chest pain spreads, a hand that would not hold: sim review
+        r3 M6) named in the story's own words when extraction produced nothing for them: a pending
+        fact for the batched check (P2), in the same event (P15). The one red flag it names
+        (one-sided weakness) stays urgent: asked directly and first, with the told fact shown
+        (P6/P9). Only the department's pack items; no model run (sim review r2 M4)."""
         taken = {f.get("item_id") for f in facts}
         return [
             {
@@ -2625,6 +2676,18 @@ def render_context(raw: Any) -> dict[str, str] | None:
     if not isinstance(raw, dict) or not raw.get("about_item") or not raw.get("about_label"):
         return None
     return {"about_item": str(raw["about_item"]), "about_label": str(raw["about_label"])}
+
+
+def render_told(raw: Any) -> dict[str, str] | None:
+    """What the patient already told for an item that is still asked directly (sim review r3 M6):
+    the item's signed label and the rendered value, never the patient's words."""
+    if not isinstance(raw, dict) or not raw.get("label_tr") or not raw.get("value_tr"):
+        return None
+    return {
+        "label_tr": str(raw["label_tr"]),
+        "value_tr": str(raw["value_tr"]),
+        "origin": str(raw.get("origin") or "narrative"),
+    }
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:

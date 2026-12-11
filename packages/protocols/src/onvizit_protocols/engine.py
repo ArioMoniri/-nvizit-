@@ -113,6 +113,8 @@ class EngineState(BaseModel):
     #: Active items only a pending fact's module opened (sim review r2 m8): asked, never shown as
     #: "not asked" in a summary.
     provisional_items: list[str] = []
+    #: Items another answer covers (``item_covered``): item → the items that cover it.
+    waived: dict[str, list[str]] = {}
 
 
 @dataclass
@@ -177,6 +179,7 @@ class _Acc:
     rejected: list[dict[str, Any]] = field(default_factory=list)
     frontier_stop: bool = False
     final_check: bool = False
+    waived: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _paused(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
@@ -196,6 +199,11 @@ def _active_s(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
 
 def _iso(t: datetime | None) -> str | None:
     return None if t is None else t.isoformat().replace("+00:00", "Z")
+
+
+def _special(v: Any) -> bool:
+    """``unknown`` or ``not_understood`` (never a list or a number)."""
+    return isinstance(v, str) and v in _SPECIAL
 
 
 def _is_number(v: Any) -> bool:
@@ -363,6 +371,7 @@ class SessionEngine:
             | ev.FactDecided
             | ev.QuestionPresented
             | ev.AnswerRecorded
+            | ev.ItemCovered
             | ev.PlanMerged
             | ev.SummaryEdited,
         )
@@ -410,6 +419,9 @@ class SessionEngine:
                     self._maybe_close_narrative(acc, e.at, e.reason)
             case ev.FactsExtracted():
                 assert pack is not None
+                if e.origin == "implied":
+                    self._rule_facts(acc, pack, e)
+                    return
                 if e.origin == "reply":
                     self._reply_facts(acc, pack, e)
                     return
@@ -485,6 +497,9 @@ class SessionEngine:
             case ev.AnswerRecorded():
                 assert pack is not None
                 self._answer(acc, pack, e)
+            case ev.ItemCovered():
+                assert pack is not None
+                self._cover(acc, pack, e)
             case ev.PlanMerged():
                 assert pack is not None
                 already = frozenset(acc.planner_added) | frozenset(acc.answers) | frozenset(acc.skipped)
@@ -588,6 +603,75 @@ class SessionEngine:
                     old.status = "superseded"
                     fact.conflict = fact.conflict or (old.value == "yes" and answer != "yes")
             acc.facts[f"implied:{ref}:{target}"] = fact
+
+    def _known(self, acc: _Acc, item_id: str) -> bool:
+        """The patient answered the item with a definite value, or told it (a pending fact)."""
+        answer = acc.answers.get(item_id)
+        if answer is not None:
+            return not _special(answer["value"])
+        return any(
+            f.item_id == item_id and f.status == "pending" and not _special(f.value)
+            for f in acc.facts.values()
+        )
+
+    def _cover(self, acc: _Acc, pack: CompiledPack, e: ev.ItemCovered) -> None:
+        """A draft decision-table ``covers`` rule: the item is not asked because the ``by`` items
+        already hold the patient's answer in other words (sim review r3: M4, M5, m2). Never a red
+        flag, a derived item or an item a RED/YELLOW rule reads (P6, P10: triage reads nothing a
+        waiver removes); never an item that is answered, skipped, told or being asked."""
+        item = pack.items.get(e.item_id)
+        triage_inputs = {i for r in [*pack.red_rules, *pack.yellow_rules] for i in _predicate_items(r.when)}
+        if item is None or any(b not in pack.items or b == e.item_id for b in e.by):
+            self._reject(acc, e, "unknown_item")
+        elif item.red_flag or item.derived_from is not None or e.item_id in triage_inputs:
+            self._reject(acc, e, "not_waivable")
+        elif (
+            e.item_id in acc.answers
+            or e.item_id in acc.skipped
+            or e.item_id == acc.open_presentation
+            or any(f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values())
+        ):
+            self._reject(acc, e, "item_covered")
+        elif not all(self._known(acc, b) for b in e.by):
+            self._reject(acc, e, "cover_unknown")
+        else:
+            acc.waived[e.item_id] = list(e.by)
+
+    def _rule_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
+        """Facts an answered or told item states through a draft decision-table implication (the API reads
+        the table and writes them, so replay never reads a table: P15): pending, origin "implied",
+        checked at the end like #51's implied facts (P2). A told multi-choice value is joined with the
+        pending fact of the same item ("Göğüs" added to the sites the story named)."""
+        if not acc.extraction_done:
+            self._reject(acc, e, "not_in_questions")
+            return
+        if acc.final_check:
+            self._reject(acc, e, "final_check_started")
+            return
+        ref = e.text_ref or "implied"
+        for f in e.facts:
+            item = pack.items.get(f.item_id)
+            if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
+                self._reject(acc, e, "fact_dropped")
+                continue
+            head = next(
+                (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
+            )
+            if item.derived_from is not None or item.red_flag:
+                self._reject(acc, e, "not_implied")
+            elif f.item_id == acc.open_presentation:
+                self._reject(acc, e, "item_presented")
+            elif f.item_id in acc.answers or f.item_id in acc.skipped or f.item_id in acc.waived:
+                self._reject(acc, e, "item_covered")
+            elif f.fact_id in acc.facts:
+                self._reject(acc, e, "duplicate_fact")
+            elif head is not None and item.kind != "multi_choice":
+                self._reject(acc, e, "item_pending")
+            else:
+                fact = _Fact(f.item_id, f.value, [], ref, False, origin="implied")
+                acc.facts[f.fact_id] = fact
+                if head is not None:
+                    self._fold_fact(pack, head, fact)
 
     def _related_values(
         self,
@@ -738,6 +822,7 @@ class SessionEngine:
                 related=self._related(acc, pack) if acc.extraction_done else frozenset(),
                 urgent=self._urgent(acc, pack) if acc.extraction_done else frozenset(),
                 provisional=self._provisional(acc, pack) if acc.extraction_done else {},
+                waived=frozenset(acc.waived),
             ),
         )
 
@@ -863,6 +948,23 @@ class SessionEngine:
             "clarified": clarified,
             "clip_sha256": loc.clips[text_key].sha256,
             "context": self._context(acc, pack, item_id),
+            "told": self._told(acc, pack, item_id, loc),
+        }
+
+    @staticmethod
+    def _told(acc: _Acc, pack: CompiledPack, item_id: str, loc: LocalizedPack) -> dict[str, Any] | None:
+        """The pending fact the patient already told for an item asked directly (a red flag or a RED
+        input told in the story is still asked, P6/P9): its signed label and rendered value, so the
+        booth puts the question as a check of what was said, not a cold question (sim review r3
+        M6). Never the patient's words: free-text values are left out."""
+        fact = next((f for f in acc.facts.values() if f.item_id == item_id and f.status == "pending"), None)
+        item = pack.items[item_id]
+        if fact is None or item.kind == "free_text" or fact.conflict or _special(fact.value):
+            return None
+        return {
+            "label_tr": loc.labels[item_id],
+            "value_tr": render_value(item, fact.value, loc),
+            "origin": fact.origin,
         }
 
     def _project(self, acc: _Acc, frontier: Frontier | None) -> EngineState:
@@ -964,6 +1066,7 @@ class SessionEngine:
             last_seq=acc.last_seq,
             rejected_events=list(acc.rejected),
             final_check=acc.final_check,
+            waived={k: list(v) for k, v in acc.waived.items()},
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:

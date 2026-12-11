@@ -17,8 +17,16 @@ language note, or a thanks at the start or end of a turn ("merhaba. ben Suriye. 
 A few items that gate a module or a rule are filled from the story's own words when extraction found
 nothing for them ("merdiven çıkarken boğrum sıkışıyı" → chest pain; "40 yıldur sigara içerum" →
 smoking): an item stem (``item_vocab.CUE_STEMS``) in a clause without a negation, never for
-someone else ("babam sigara içiyor"), never a red flag, only items of the department's pack. Always a
+someone else ("babam sigara içiyor"), only items of the department's pack. Always a
 pending "yes" for the patient's check (sim review r2 M4).
+
+Sim review r3 M6 adds the presence items patients were asked again after telling them: headache
+("başım ağrıyor"), fever ("ateşim var"; "ateşi var", "ateşlendi" only for the child in pediatrics),
+where chest pain spreads ("sol kolum da ağırlaşıyor" → arm, "çeneme vuruyor" → jaw) and a hand or arm
+that would not hold ("sağ elim bardağı tutamadı"). That last one is a red flag: the only red flag the
+fill names (``CUE_RED_FLAGS``). Its fact stays urgent, so it is still asked directly and first
+(P6/P9); the question then carries the told fact (``question.told``), so the patient checks what they
+said instead of hearing a cold question.
 """
 
 from __future__ import annotations
@@ -30,7 +38,7 @@ from typing import Any
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import CUE_STEMS
-from .understand import Duration, onset_buckets, parse_duration, tokens, yes_no_reply
+from .understand import _NO_PHRASES, _NO_WORDS, Duration, onset_buckets, parse_duration, tokens, yes_no_reply
 
 __all__ = [
     "COMPLAINT_ITEM",
@@ -138,9 +146,18 @@ def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str
 
 #: Items the cue fill may fill (when the department's pack has them and they are not red flags).
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",)
+#: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
+#: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
+CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
+#: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
+_SYMPTOM_NEGATIVES = ("tutmad", "tutamad", "tutamiy", "tutmuy", "kaldiramad")
+#: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
+_THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
+#: Words that start like an arm ("kol") but are not one.
+_NOT_ARM = ("kolay", "koles", "kolon", "kolej", "kolonya")
 # A clause that denies or plays down: a negation word or verb, or "normal".
 _DENY = re.compile(
-    r"^(?:yok\w*|degil\w*|hayir|olmad\w*|olmuyo\w*|hic|normal|no|not|never|none)$"
+    r"^(?:yok(?:tu\w*|mu\w*|tur)?|degil\w*|hayir|olmad\w*|olmuyo\w*|hic|normal|no|not|never|none)$"
     r"|^\w{2,}m[aeiu](?:d[iu]|yo|z|m[iu]s)\w*$"  # iç-me-dim, ağrı-mı-yor, ol-maz, iç-me-miş
 )
 # Someone else's story: "babam sigara içiyor", "eşim şeker hastası" (pediatri: the child is the patient).
@@ -203,21 +220,51 @@ def _sites(words: list[str]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _denied(words: list[str]) -> bool:
+    """A clause that denies: a negation word or verb (``_DENY``), or a no word or phrase of the reply
+    reader (``understand``: one definition of "mafi", "yoktur", "ma fi" …). "tutamadı" (could not hold)
+    is the symptom itself, never a denial."""
+    if any((_DENY.match(w) or w in _NO_WORDS) and not w.startswith(_SYMPTOM_NEGATIVES) for w in words):
+        return True
+    return any(tuple(words[i : i + len(p)]) == p for p in _NO_PHRASES for i in range(len(words)))
+
+
+_FEVER_ITEMS = frozenset({"fever_present", "child_fever"})
+
+
+def _third_fever_only(words: list[str]) -> bool:
+    fever = [w for w in words if w.startswith("ates")]
+    return bool(fever) and all(_THIRD_FEVER.match(w) for w in fever)
+
+
+def _radiation(words: list[str]) -> str | None:
+    """Where the chest pain spreads: the jaw or neck first (the rarer, more specific answer), then
+    the arm. None when neither is named."""
+    if any(w.startswith(("cene", "boyn")) for w in words):
+        return "jaw"
+    if any(w.startswith("kol") and not w.startswith(_NOT_ARM) for w in words):
+        return "arm"
+    return None
+
+
 def cue_facts_from_narrative(
     text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False
 ) -> list[tuple[str, Any, int, int]]:
     """(item, value, start, end) for each cue item of ``specs`` (the department's pack items) that a
     clause of ``text`` names without a negation: "yes" for a yes/no item, ``current`` (or ``former``,
-    "bıraktım") for smoking, the body sites said with a pain word for ``pain_sites``. Red flags and
-    derived items are never filled; the first clause that names an item gives its span."""
+    "bıraktım") for smoking, ``arm`` or ``jaw`` for where chest pain spreads, the body sites said with
+    a pain word for ``pain_sites``. Red flags other than ``CUE_RED_FLAGS`` and derived items are never
+    filled; the first clause that names an item gives its span."""
     allowed = {
         str(c["item_id"]): c
         for c in specs
-        if c.get("item_id") in CUE_ITEMS and not c.get("red_flag") and not c.get("derived_from")
+        if c.get("item_id") in CUE_ITEMS
+        and (not c.get("red_flag") or c.get("item_id") in CUE_RED_FLAGS)
+        and not c.get("derived_from")
     }
     out: dict[str, tuple[str, Any, int, int]] = {}
     for start, end, words in _clauses(text):
-        if not words or any(_DENY.match(w) for w in words):
+        if not words or _denied(words):
             continue
         if any(_KIN.match(w) for w in words) or (not pediatric and any(_CHILD.match(w) for w in words)):
             continue  # someone else's story
@@ -230,10 +277,15 @@ def cue_facts_from_narrative(
                 sites = [c for c in _sites(words) if c in codes]
                 value = sites or None
             elif any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())):
-                if spec.get("kind") == "yes_no":
+                if item_id in _FEVER_ITEMS and not pediatric and _third_fever_only(words):
+                    value = None  # "ateşi var" in an adult department: someone else's fever
+                elif spec.get("kind") == "yes_no":
                     value = "yes"
                 elif spec.get("kind") == "single_choice" and item_id == "smoking":
                     value = "former" if any(_PAST_SMOKER.match(w) for w in words) else "current"
+                    value = value if value in codes else None
+                elif spec.get("kind") == "single_choice" and item_id == "cp_radiation":
+                    value = _radiation(words)
                     value = value if value in codes else None
             if value is not None:
                 out[item_id] = (item_id, value, start, end)

@@ -44,14 +44,17 @@ __all__ = [
     "STATUS",
     "Alert",
     "Choice",
+    "Cover",
     "DecisionError",
     "DecisionTable",
     "Evidence",
     "Hypothesis",
+    "Implication",
     "ItemModel",
     "Ranked",
     "choose",
     "decide",
+    "dedupe_actions",
     "entropy",
     "evidence_of",
     "expected_information_gain",
@@ -116,6 +119,29 @@ class Alert:
 
 
 @dataclass(frozen=True)
+class Cover:
+    """``item`` is not asked once every ``by`` item is answered or told (sim review r3: M4, M5, m2),
+    and, when ``when_yes`` or ``cues`` is given, any ``when_yes`` item is "yes" (answered or told) or
+    the story says a cue (folded stems, like hypothesis cues). Draft, awaits clinical review."""
+
+    item: str
+    by: tuple[str, ...]
+    when_yes: tuple[str, ...] = ()
+    cues: tuple[tuple[str, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class Implication:
+    """A confirmed answer ``source == equals`` states ``item = value``: a pending implied fact,
+    checked at the end (P2), like #51's implied facts (sim review r3 M5). Draft, awaits clinical review."""
+
+    source: str
+    equals: str
+    item: str
+    value: Any
+
+
+@dataclass(frozen=True)
 class DecisionTable:
     department: str
     version: str
@@ -124,6 +150,14 @@ class DecisionTable:
     hypotheses: tuple[Hypothesis, ...]
     items: Mapping[str, ItemModel]
     alerts: tuple[Alert, ...] = ()
+    #: Question de-duplication (``dedupe``; all optional, drafts awaiting clinical review):
+    #: ``order_last`` items come after every other item of the pick pool (the universal bleeding
+    #: screen after the department red flags); ``covers`` and ``implies`` as in :class:`Cover` and
+    #: :class:`Implication`. The API writes their outcome into the log (``item_covered``, implied
+    #: ``facts_extracted``), so replay never reads a table (P15).
+    order_last: tuple[str, ...] = ()
+    covers: tuple[Cover, ...] = ()
+    implies: tuple[Implication, ...] = ()
     cost_weight: float = 0.05  # bits per minute of question cost
     cue_weight: float = 3.0
     plan_boost: float = 1.5
@@ -321,6 +355,7 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         if not isinstance(a, Mapping) or not a.get("items"):
             raise _err(dept, f"alerts[{n}] needs cues and items")
         alerts.append(Alert(_stems(dept, f"alerts[{n}]", a.get("cues")), tuple(str(i) for i in a["items"])))
+    order_last, covers, implies = _dedupe(dept, data.get("dedupe") or {})
     cfg = data.get("settings") or {}
     stop = cfg.get("stop") or {}
     canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, default=str)
@@ -332,6 +367,9 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         hypotheses=tuple(hyps),
         items=items,
         alerts=tuple(alerts),
+        order_last=order_last,
+        covers=covers,
+        implies=implies,
         cost_weight=_num(dept, cfg, "cost_weight", 0.05),
         cue_weight=_num(dept, cfg, "cue_weight", 3.0) or 1.0,
         plan_boost=_num(dept, cfg, "plan_boost", 1.5) or 1.0,
@@ -340,6 +378,45 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         stop_min_eig=_num(dept, stop, "min_eig", 0.03),
         sha256=hashlib.sha256(canonical.encode()).hexdigest(),
     )
+
+
+def _ids(dept: str, where: str, raw: Any) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not all(isinstance(i, str) and i for i in raw):
+        raise _err(dept, f"{where} must be a list of item ids")
+    return tuple(raw)
+
+
+def _dedupe(dept: str, raw: Any) -> tuple[tuple[str, ...], tuple[Cover, ...], tuple[Implication, ...]]:
+    if not isinstance(raw, Mapping):
+        raise _err(dept, "dedupe must be a mapping")
+    order_last = _ids(dept, "dedupe.order_last", raw.get("order_last") or [])
+    covers = []
+    for n, c in enumerate(raw.get("covers") or []):
+        where = f"dedupe.covers[{n}]"
+        if not isinstance(c, Mapping) or not isinstance(c.get("item"), str) or not c.get("by"):
+            raise _err(dept, f"{where} needs item and by")
+        covers.append(
+            Cover(
+                item=c["item"],
+                by=_ids(dept, f"{where}.by", c["by"]),
+                when_yes=_ids(dept, f"{where}.when_yes", c.get("when_yes") or []),
+                cues=_stems(dept, f"{where}.cues", c.get("cues") or []),
+            )
+        )
+    implies = []
+    for n, i in enumerate(raw.get("implies") or []):
+        where = f"dedupe.implies[{n}]"
+        when = i.get("when") if isinstance(i, Mapping) else None
+        if (
+            not isinstance(when, Mapping)
+            or not isinstance(when.get("item"), str)
+            or not isinstance(when.get("eq"), str)
+            or not isinstance(i.get("item"), str)
+            or i.get("value") is None
+        ):
+            raise _err(dept, f"{where} needs when {{item, eq}}, item and value")
+        implies.append(Implication(when["item"], when["eq"], i["item"], i["value"]))
+    return order_last, tuple(covers), tuple(implies)
 
 
 def load_tables(directory: Path) -> dict[str, DecisionTable]:
@@ -380,7 +457,59 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
             item = pack.items.get(item_id)
             if item is None or item.kind != "yes_no":
                 errors.append(f"alert item {item_id}: must be a yes/no item of {pack.pack_id}")
+    errors += _dedupe_errors(table, pack)
     return errors
+
+
+def _dedupe_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:
+    """``dedupe`` against the pack: known items; a covered or implied item is never a red flag, a
+    derived item or (covered) an item a triage rule reads; implied values are valid answers."""
+    errors: list[str] = []
+    triage = _triage_items(pack)
+    for item_id in table.order_last:
+        if item_id not in pack.items:
+            errors.append(f"order_last {item_id}: not an item of {pack.pack_id}")
+    for c in table.covers:
+        item = pack.items.get(c.item)
+        named = [c.item, *c.by, *c.when_yes]
+        missing = [i for i in named if i not in pack.items]
+        if missing:
+            errors.append(f"covers {c.item}: {missing[0]} is not an item of {pack.pack_id}")
+            continue
+        assert item is not None
+        if item.red_flag or item.derived_from is not None or c.item in triage or c.item in c.by:
+            errors.append(f"covers {c.item}: a red flag, derived or triage item is never covered")
+        if any(pack.items[i].kind != "yes_no" for i in c.when_yes):
+            errors.append(f"covers {c.item}: when_yes items must be yes/no items")
+    for imp in table.implies:
+        source, target = pack.items.get(imp.source), pack.items.get(imp.item)
+        if source is None or target is None:
+            errors.append(f"implies {imp.item}: unknown item in {pack.pack_id}")
+            continue
+        if target.red_flag or target.derived_from is not None:
+            errors.append(f"implies {imp.item}: a red flag or derived item is never implied")
+        if not _valid_value(target, imp.value):
+            errors.append(f"implies {imp.item}: {imp.value!r} is not a valid answer")
+        if not _valid_value(source, imp.equals):
+            errors.append(f"implies {imp.item}: when {imp.source} eq {imp.equals!r} is not a valid answer")
+    return errors
+
+
+def _triage_items(pack: CompiledPack) -> frozenset[str]:
+    from .engine import _predicate_items
+
+    return frozenset(i for r in [*pack.red_rules, *pack.yellow_rules] for i in _predicate_items(r.when))
+
+
+def _valid_value(item: Any, value: Any) -> bool:
+    codes = {o.code for o in item.options}
+    if item.kind == "yes_no":
+        return value in {"yes", "no"}
+    if item.kind == "single_choice":
+        return isinstance(value, str) and value in codes
+    if item.kind == "multi_choice":
+        return isinstance(value, list) and bool(value) and all(v in codes for v in value)
+    return False
 
 
 # --------------------------------------------------------------------------- evidence
@@ -518,12 +647,14 @@ def choose(
     priority: frozenset[str] = frozenset(),
     costs: Mapping[str, float] | None = None,
     fatigue: float = 0.0,
+    last: frozenset[str] = frozenset(),
 ) -> Choice:
     """The candidate of ``slice_ids`` with the largest EIG − cost penalty (ties in slice order).
 
     With any ``priority`` item (red flags, urgent mentions) in the slice only those are considered,
     and one is always returned. Otherwise ``None`` when no candidate is informative, so the caller
-    falls back to the next lane."""
+    falls back to the next lane. ``last`` items (the table's ``order_last``) come after every other
+    item of the pool, whatever their score."""
     post = posterior(table, evidence)
     order = {item_id: n for n, item_id in enumerate(slice_ids)}
     weight = table.cost_weight * (1.0 + max(0.0, fatigue))
@@ -535,8 +666,8 @@ def choose(
     first = [r for r in ranked if r.item_id in priority]
     pool = first or ranked
 
-    def key(r: Ranked) -> tuple[float, int]:
-        return (-r.score, order[r.item_id])
+    def key(r: Ranked) -> tuple[bool, float, int]:
+        return (r.item_id in last, -r.score, order[r.item_id])
 
     pool_sorted = sorted(pool, key=key)
     rest = sorted((r for r in ranked if r not in pool), key=key)
@@ -602,7 +733,13 @@ def decide(
     evidence = evidence_of(state, text, plan_hypotheses)
     costs = {i: pack.cost_s(i) for i in slice_ids}
     return choose(
-        table, slice_ids, evidence, priority=alerted or urgent, costs=costs, fatigue=_fatigue(pack, state)
+        table,
+        slice_ids,
+        evidence,
+        priority=alerted or urgent,
+        costs=costs,
+        fatigue=_fatigue(pack, state),
+        last=frozenset(table.order_last) - alerted,
     )
 
 
@@ -630,3 +767,87 @@ def settled(
         return True
     threshold = table.stop_min_eig * (1.0 + _fatigue(pack, state))
     return max(expected_information_gain(table, post, i) for i in eligible) < threshold
+
+
+# --------------------------------------------------------------------------- de-duplication
+
+
+def _told(state: Any) -> dict[str, Any]:
+    return {
+        str(f.get("item_id")): f.get("value")
+        for f in state.pending_confirmations or []
+        if isinstance(f, Mapping)
+    }
+
+
+def _definite(value: Any) -> bool:
+    return value is not None and not (isinstance(value, str) and value in _NO_UPDATE)
+
+
+def _known(answers: Mapping[str, Any], told: Mapping[str, Any], item_id: str) -> bool:
+    """Answered with a definite value, or told (a pending fact) with one."""
+    if item_id in answers:
+        return _definite(answers[item_id])
+    return item_id in told and _definite(told[item_id])
+
+
+def dedupe_actions(
+    table: DecisionTable, pack: CompiledPack, state: Any, *, text: str = ""
+) -> tuple[list[tuple[str, tuple[str, ...]]], list[tuple[str, Any, str]]]:
+    """What the table's ``dedupe`` rules decide on an engine state, for the API to write into the
+    log: ``covers`` → [(item, by)] for ``item_covered``; ``implies`` → [(item, value, source item)]
+    for implied pending facts (the source answered or told: the implied fact is pending either way
+    and checked at the end, P2). Only active items not yet answered, skipped, told, covered or ever
+    asked; never during the end check or after RED. Pure and deterministic."""
+    if state.red is not None or state.final_check or state.screen not in {"question", "confirm"}:
+        return [], []
+    answers = {k: _value(v) for k, v in (state.answers or {}).items()}
+    told = _told(state)
+    active = set(state.active_items or [])
+    asked = {str(p.get("item_id")) for p in state.presented or [] if isinstance(p, Mapping)}
+    waived = set(state.waived or {})
+    taken = set(answers) | set(state.skipped or []) | waived | asked
+    triage = _triage_items(pack)
+    toks = _tokens(text)
+    covers: list[tuple[str, tuple[str, ...]]] = []
+    for c in table.covers:
+        item = pack.items.get(c.item)
+        if (
+            item is None
+            or item.red_flag
+            or c.item in triage
+            or c.item not in active
+            or c.item in taken
+            or c.item in told
+            or c.item in {i for i, _ in covers}
+        ):
+            continue
+        if not all(b in pack.items and _known(answers, told, b) for b in c.by):
+            continue
+        if c.when_yes or c.cues:
+            said_yes = any(answers.get(i, told.get(i)) == "yes" for i in c.when_yes)
+            if not said_yes and not (c.cues and toks and _said(toks, c.cues)):
+                continue
+        covers.append((c.item, c.by))
+    implied: list[tuple[str, Any, str]] = []
+    for imp in table.implies:
+        target = pack.items.get(imp.item)
+        if (
+            target is None
+            or target.red_flag
+            or answers.get(imp.source, told.get(imp.source)) != imp.equals
+            or imp.item not in active
+            or imp.item in taken
+            or any(i == imp.item for i, _, _ in implied)
+        ):
+            continue
+        value = imp.value
+        if imp.item in told:
+            have = told[imp.item]
+            if target.kind != "multi_choice" or not isinstance(have, list):
+                continue
+            value = [v for v in value if v not in have]
+            if not value:
+                continue
+        implied.append((imp.item, value, imp.source))
+    return covers, implied

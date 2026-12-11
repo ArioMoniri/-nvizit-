@@ -3,6 +3,17 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — repeated questions (live simulation round 3: M4, M5, M6, m1, m2)
+
+**No gold label changed.** No case in `evals/datasets` or `evals/decision` (cases.yaml, scripts.yaml) was
+edited. The decision-model harness (`onvizit_evals/decision.py`) now does what the booth does after every
+step in the "after" run: it applies the draft tables' `dedupe` rules (`item_covered` events and implied
+pending facts, `BoothService.dedupe`). The "before" run (static order) is unchanged. Result on the 12
+scripted patients: mean questions to the stop 21.92 before (unchanged), 18.33 → 18.08 after; top-3
+accuracy on the next-question cases 0.875 (unchanged); triage and RED identical before and after on every
+script. (The stored snapshot `results/2026-12-11-decision.json`, 22.25 → 20.25, predates round 2 and was
+not regenerated.)
+
 ## 2026-12-11 — reply reader polarity safety (live simulation round 3: C1, C3, C4, M7, M8)
 
 The deterministic reader (`onvizit_protocols.understand`) and the keyword reader (`answer_support.interpret_answer`):

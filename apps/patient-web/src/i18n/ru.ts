@@ -403,6 +403,8 @@ export const ru: Dict = {
     guide: {
       /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
       about: (label: string) => `Задам ещё несколько вопросов о следующем: ${label}.`,
+      /** Lead-in before a question whose item the patient already told (`question.told`, sim r3 M6): a check, not a cold question. */
+      told: (label: string, value: string) => `Вы уже сказали: ${label}: ${value}. Это важно, поэтому уточню ещё раз.`,
       why: "Понимаю, вопрос может показаться не к месту. Некоторые важные вопросы мы задаём всем, чтобы ничего не упустить. Достаточно короткого ответа, и мы продолжим.",
       explain: (label: string, help: string | null) => `Я спрашиваю о следующем: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `Я не совсем понял. Я спрашиваю: ${label}; можно выбрать ниже или ответить своими словами.`,
