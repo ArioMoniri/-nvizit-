@@ -62,6 +62,12 @@ export const ru: Dict = {
     deptYes: "Да, я пришёл (пришла) сюда",
     deptOther: "Я пришёл (пришла) в другое отделение",
     deptPick: "Нажмите, пожалуйста, на Ваше отделение ниже.",
+    deptList: "Отделения",
+    deptSearch: "Найдите Ваше отделение",
+    deptNone: "Мы не нашли отделение с таким названием. Попробуйте написать иначе или спросите сотрудника.",
+    deptClear: "Очистить поиск",
+    deptCount: (n: number) => `Найдено отделений: ${n}`,
+    deptBookedTag: "По записи",
     factIntro: "Давайте проверим, правильно ли я понял(а) кое-что из Вашего рассказа.",
     factCheck: (label: string, value: string) => `${label}: ${value}. Я правильно понял(а)?`,
     factYes: "Да, верно",
@@ -71,7 +77,6 @@ export const ru: Dict = {
     factFixConfirm: (text: string) => `Записываю так: «${text}». Верно?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, верно?`,
     confirmChoice: (answer: string) => `Хочу уточнить: Ваш ответ «${answer}», верно?`,
-    confirmYes: "Да, верно",
     confirmNo: "Нет, я исправлю",
     yourWords: (quote: string) => `Ваши слова: «${quote}»`,
     fix: "Исправить",
@@ -351,7 +356,6 @@ export const ru: Dict = {
     saving: "Сохраняем…",
     ready: "Всё готово",
     /** The one check card: a read-back the patient was not sure of (`needs_check`). */
-    checkTitle: "Я правильно понял?",
     /** Narrative facts, checked together in one card (one confirmations call). */
     factsIntro: "Вот что я записал из вашего рассказа. Пожалуйста, проверьте.",
     factsAgain: "Я обновил список. Посмотрите ещё раз?",

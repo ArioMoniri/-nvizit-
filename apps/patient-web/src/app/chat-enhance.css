@@ -235,16 +235,6 @@
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
-/* The read-back inside the tray: the answer, the patient's words, the button pair. */
-.chatx-answers.pw-confirm {
-  max-inline-size: none;
-  border: 0;
-  animation: none;
-}
-.chatx-answers.pw-confirm .pw-confirm__answer {
-  color: var(--c-text);
-}
-
 /* ── Typed trays (P2/P9): yes/no cells, onset strip, the 0–10 row ── */
 .chatx-yn {
   display: grid;
@@ -417,12 +407,6 @@
   outline-offset: 4px;
   border-radius: var(--r-control);
 }
-/* The one check card's title ("Doğru anladım mı?"). */
-.pw-confirm__title {
-  margin: 0;
-  font: 600 18px/1.3 var(--font-sans);
-  color: var(--c-text-2);
-}
 /* Narrative facts: one row per fact (label, value, actions), one primary for all. */
 .chatx-facts__list {
   display: flex;
@@ -503,7 +487,6 @@
   .chatx-facts__label,
   .chatx-facts__quote,
   .chatx-facts__note,
-  .pw-confirm__title,
   .pw-composer__cue,
   .chatx-turn.pw-bubble--question .chatx-line > .pw-bubble__text:not(.chatx-ask, .chatx-mixed) {
     color: var(--c-text);

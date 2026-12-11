@@ -71,6 +71,12 @@ export const tr = {
     deptYes: "Evet, buraya geldim",
     deptOther: "Başka bir bölüme geldim",
     deptPick: "Aşağıdan bölümünüze dokunur musunuz?",
+    deptList: "Bölümler",
+    deptSearch: "Bölümünüzü arayın",
+    deptNone: "Bu adla bir bölüm bulamadık. Başka türlü yazmayı deneyebilir ya da görevliye sorabilirsiniz.",
+    deptClear: "Aramayı temizle",
+    deptCount: (n: number) => `${n} bölüm bulundu`,
+    deptBookedTag: "Randevunuz",
     factIntro: "Anlattıklarınızdan birkaç şeyi doğru anlamış mıyım, bir bakalım.",
     factCheck: (label: string, value: string) => `${label}: ${value}. Doğru anlamış mıyım?`,
     factYes: "Evet, doğru",
@@ -80,7 +86,6 @@ export const tr = {
     factFixConfirm: (text: string) => `Şöyle not alıyorum: “${text}”. Doğru mu?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, doğru mu?`,
     confirmChoice: (answer: string) => `Emin olmak için soruyorum: cevabınız “${answer}”, doğru mu?`,
-    confirmYes: "Evet, doğru",
     confirmNo: "Hayır, düzelteyim",
     yourWords: (quote: string) => `Sizin sözleriniz: “${quote}”`,
     fix: "Düzelt",
@@ -201,6 +206,13 @@ export const tr = {
     handOverNote: "Oturumu başlattıktan sonra ekranı hastaya verin. Hasta onay ekranını kendisi okuyup işaretleyecek.",
     language: "Hastanın dili",
     draft: "taslak çeviri",
+    department: "Randevu bölümü",
+    departmentHint: "İsteğe bağlı. Seçerseniz hasta yalnızca bu bölümü onaylar; boş bırakırsanız hasta kendisi seçer.",
+    departmentSearch: "Bölüm ara",
+    departmentNone: "Bu adla bir bölüm yok. Başka türlü yazmayı deneyin.",
+    departmentClear: "Aramayı temizle",
+    departmentCount: (n: number) => `${n} bölüm bulundu`,
+    departmentUnset: "Seçimi kaldır",
   },
   /** Patient intro before consent: how the talk goes, in three short steps. Greeting by hospital clock, never by name. */
   intro: {
@@ -399,7 +411,6 @@ export const tr = {
     saving: "Kaydediliyor…",
     ready: "Hazırız",
     /** The one check card: a read-back the patient was not sure of (`needs_check`). */
-    checkTitle: "Doğru anladım mı?",
     /** Narrative facts, checked together in one card (one confirmations call). */
     factsIntro: "Anlattıklarınızı şöyle not aldım, lütfen kontrol edin.",
     factsAgain: "Listeyi güncelledim. Bir kez daha bakar mısınız?",

@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import type { BoothContext, LanguageInfo } from "@/lib/schemas";
 import { toLang } from "@/i18n";
 import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
+import { DepartmentPicker, type PickerCopy } from "@/components/DepartmentPicker";
 import { errorText } from "@/booth/errors";
 import { resetBooth } from "@/lib/reset";
 
@@ -23,7 +24,19 @@ export function usableLanguages(list: readonly LanguageInfo[]): LanguageInfo[] {
   return known.some((l) => l.code === "tr") ? known : [...TURKISH_ONLY, ...known];
 }
 
-/** P2 Kimlik — staff enters the patient's identifiers, picks the patient's language and starts one session. */
+/** The department picker on the staff screen: Turkish, like the rest of it. */
+const DEPT_COPY: PickerCopy = {
+  list: tr.identity.department,
+  search: tr.identity.departmentSearch,
+  none: tr.identity.departmentNone,
+  clear: tr.identity.departmentClear,
+  count: tr.identity.departmentCount,
+};
+
+/**
+ * P2 Kimlik — staff enters the patient's identifiers, picks the patient's language and, optionally, the
+ * booked department (the patient then only confirms it), and starts one session.
+ */
 export default function IdentityScreen({ booth, onStarted }: { booth: BoothContext; onStarted: (sessionId: string) => void }) {
   const [form, setForm] = useState({ first_name: "", last_name: "", protocol_no: "" });
   const [touched, setTouched] = useState(false);
@@ -31,6 +44,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
   const [error, setError] = useState<string | null>(null);
   const [languages, setLanguages] = useState<LanguageInfo[]>(TURKISH_ONLY);
   const [language, setLanguage] = useState("tr");
+  const [booked, setBooked] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -59,6 +73,7 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
         last_name: form.last_name.trim(),
         protocol_no: protocol,
         language: toLang(language),
+        booked_department: booked,
       });
       onStarted(res.session_id);
     } catch (err) {
@@ -116,6 +131,31 @@ export default function IdentityScreen({ booth, onStarted }: { booth: BoothConte
             />
           </div>
         </div>
+        {booth.departments.length > 0 ? (
+          <section className="pw-form-card glass-thick pw-deptfield" aria-labelledby="booked-dept-label" aria-describedby="booked-dept-hint">
+            <div className="pw-deptfield__head">
+              <h2 className="ov-field__label pw-deptfield__title" id="booked-dept-label">
+                {tr.identity.department}
+              </h2>
+              {booked ? (
+                <button type="button" className="pw-chip pw-chip--quiet pw-deptfield__unset" onClick={() => setBooked(null)}>
+                  {tr.identity.departmentUnset}
+                </button>
+              ) : null}
+            </div>
+            <p className="pw-deptfield__hint" id="booked-dept-hint">
+              {tr.identity.departmentHint}
+            </p>
+            <DepartmentPicker
+              departments={booth.departments}
+              lang="tr"
+              value={booked}
+              labelledBy="booked-dept-label"
+              copy={DEPT_COPY}
+              onPick={(d) => setBooked(d.code)}
+            />
+          </section>
+        ) : null}
         <p className="pw-notice pw-notice--info">{tr.identity.handOverNote}</p>
         {error ? <InlineError title={error} /> : null}
         <div className="pw-actions pw-actionbar glass-pill">
