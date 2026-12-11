@@ -48,12 +48,14 @@ class InferenceClient:
         *,
         rank_deadline_ms: int = 800,
         lane_timeout_ms: int = 8000,
+        rank_plan_deadline_ms: int = 15000,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
         self._client = client
         self.rank_deadline_ms = rank_deadline_ms
         self.lane_timeout_ms = lane_timeout_ms
+        self.rank_plan_deadline_ms = rank_plan_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
 
@@ -61,8 +63,15 @@ class InferenceClient:
         return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
 
     async def call(
-        self, lane: str, path: str, body: dict[str, Any], deadline_ms: int, input_ref_obj: Any
+        self,
+        lane: str,
+        path: str,
+        body: dict[str, Any],
+        deadline_ms: int,
+        input_ref_obj: Any,
+        metric_lane: str | None = None,
     ) -> LaneResult:
+        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics."""
         run_id = uuid7()
         payload = {**body, "run_id": str(run_id)}
         input_ref = f"sha256:{hash_obj(input_ref_obj)}"
@@ -98,8 +107,8 @@ class InferenceClient:
         except (httpx.HTTPError, ValueError):
             outcome = "error"
         latency_ms = int((time.perf_counter() - started) * 1000)
-        INFERENCE_CALLS.labels(lane=lane, outcome=outcome).inc()
-        INFERENCE_LATENCY.labels(lane=lane).observe(latency_ms / 1000)
+        INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()
+        INFERENCE_LATENCY.labels(lane=metric_lane or lane).observe(latency_ms / 1000)
         rid = run_id
         remote = False
         echoed = (data or error_body or {}).get("run_id") if isinstance(data or error_body, dict) else None
@@ -122,20 +131,56 @@ class InferenceClient:
             remote_run=remote,
         )
 
-    async def rank(self, session_id: uuid.UUID, eligible: list[str], context: dict[str, Any]) -> LaneResult:
-        body = {
+    async def rank(
+        self,
+        session_id: uuid.UUID,
+        eligible: list[str],
+        context: dict[str, Any],
+        candidates: list[dict[str, Any]] | None = None,
+    ) -> LaneResult:
+        """``eligible``: the ids the pick must come from; ``candidates`` (ranker.v2): the same ids with
+        signed labels and follow-up precedence."""
+        body: dict[str, Any] = {
             "session_id": str(session_id),
             "eligible": eligible,
             "context": context,
             "deadline_ms": self.rank_deadline_ms,
             "ai_processing_cross_border": True,
         }
+        if candidates is not None:
+            body["candidates"] = candidates
         return await self.call(
             "ranker",
             "/internal/rank",
             body,
             self.rank_deadline_ms,
-            {"eligible": eligible, "context": context},
+            {"eligible": eligible, "context": context, "candidates": candidates},
+        )
+
+    async def rank_plan(
+        self,
+        session_id: uuid.UUID,
+        eligible: list[str],
+        context: dict[str, Any],
+        candidates: list[dict[str, Any]],
+    ) -> LaneResult:
+        """The background rank plan (same inputs as ``rank``), with its own generous deadline; the
+        HTTP wait allows one extra second for the lane's own 504."""
+        body: dict[str, Any] = {
+            "session_id": str(session_id),
+            "eligible": eligible,
+            "candidates": candidates,
+            "context": context,
+            "deadline_ms": self.rank_plan_deadline_ms,
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "ranker",
+            "/internal/rank/plan",
+            body,
+            self.rank_plan_deadline_ms + 1000,
+            {"eligible": eligible, "context": context, "candidates": candidates, "mode": "plan"},
+            metric_lane="ranker_plan",
         )
 
     async def plan(

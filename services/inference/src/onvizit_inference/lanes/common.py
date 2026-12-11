@@ -77,13 +77,17 @@ def finish(
     timer: Timer,
     status_code: int,
     body: dict[str, Any],
+    metric_lane: str | None = None,
 ) -> LaneOutcome:
-    deps.metrics.lane_latency.labels(lane=lane, outcome=outcome).observe(timer.seconds)
-    deps.metrics.lane_calls.labels(lane=lane, schema_valid=str(schema_valid).lower()).inc()
+    """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics, so a mode
+    of a lane (the rank plan) is measured apart from it."""
+    metric = metric_lane or lane
+    deps.metrics.lane_latency.labels(lane=metric, outcome=outcome).observe(timer.seconds)
+    deps.metrics.lane_calls.labels(lane=metric, schema_valid=str(schema_valid).lower()).inc()
     if outcome == "degraded":
-        deps.metrics.degraded.labels(lane=lane).inc()
+        deps.metrics.degraded.labels(lane=metric).inc()
     if outcome in {"degraded", "timeout", "error", "invalid", "disabled", "no_consent"}:
-        deps.metrics.fallback.labels(lane=lane, reason=outcome).inc()
+        deps.metrics.fallback.labels(lane=metric, reason=outcome).inc()
     record = MedlogRecord(
         run_id=run_id,
         lane=lane,

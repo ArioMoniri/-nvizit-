@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Strict(BaseModel):
@@ -79,6 +79,21 @@ class Progress(BaseModel):
     fraction: float
 
 
+class CoveredItem(BaseModel):
+    item_id: str
+    label_tr: str
+    status: Literal["pending", "confirmed"]
+
+
+class NarrativeState(BaseModel):
+    open: bool
+    turns: int
+    max_turns: int
+    time_left_s: int | None = None
+    closed_reason: Literal["patient_done", "max_turns", "time_cap"] | None = None
+    covered: list[CoveredItem] = []
+
+
 class SessionState(BaseModel):
     session_id: str
     language: str = "tr"
@@ -94,6 +109,10 @@ class SessionState(BaseModel):
     can_finish_early: bool
     consents: list[str] = []
     staff_call: dict[str, Any] | None = None
+    # Multi-turn narrative: turns, limits in force and the items the patient's words cover so far.
+    narrative: NarrativeState | None = None
+    # Items a reply mentioned, waiting for the batched check (not asked again).
+    deferred: list[str] = []
 
 
 class SessionCreated(BaseModel):
@@ -121,9 +140,18 @@ class DepartmentBody(Strict):
 
 
 class NarrativeBody(Strict):
-    text: str = Field(min_length=1, max_length=8000)
-    source: Literal["typed", "voice"]
+    """One narrative turn (``text``) and/or the patient saying they are done (``done``)."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=8000)
+    source: Literal["typed", "voice"] = "typed"
     stt_run_id: str | None = Field(default=None, max_length=64)
+    done: bool = False
+
+    @model_validator(mode="after")
+    def _text_or_done(self) -> NarrativeBody:
+        if self.text is None and not self.done:
+            raise ValueError("text or done is required")
+        return self
 
 
 class Decision(Strict):
@@ -142,6 +170,9 @@ class AnswerBody(Strict):
     mode: Literal["voice", "typed"]
     client_ts: str = Field(min_length=1, max_length=64)
     skipped: bool = False
+    # The patient's own words for this reply (typed or transcribed); other items it mentions are
+    # filled as pending facts. A free-text answer is its own text.
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
 
 
 class CorrectAnswerBody(Strict):

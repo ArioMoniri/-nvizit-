@@ -193,6 +193,8 @@ def test_narrative_facts_need_confirmation(engine: SessionEngine) -> None:
         "value": "yes",
         "spans": [{"start": 0, "end": 12}],
         "source_text_ref": "narrative",
+        "origin": "narrative",
+        "confidence": "needs_check",
     }
     # P1/P2: an unconfirmed RED fact and an LLM "RED" candidate leave triage untouched.
     assert s.triage == {"level": "GREEN", "rules_fired": [], "yellow_review": ["dyspnea"]}
@@ -484,7 +486,7 @@ def test_unknown_items_in_events_are_rejected(engine: SessionEngine) -> None:
         "invalid_value",
         "invalid_value",
     ]
-    assert s.questions_answered == 1
+    assert s.questions_answered == 0  # severity was never presented: fatigue counts asked questions
 
 
 def test_not_understood_is_never_stored_as_a_value(engine: SessionEngine) -> None:

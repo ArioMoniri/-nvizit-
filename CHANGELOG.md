@@ -26,7 +26,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "A− | A+", "Sesli okuma" and "Bu soruyu geçeyim"; the chat header keeps only "Görevli çağır",
   "Yoruldum" and "Sustur" while speaking. The mic stays visible at rest (ink fill); the
   placeholder is text-2 (never text-3).
-### Changed
+- The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
+  2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
+  deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on
+  the new 35-case set: top-1 0.80, informative 0.91, p95 446 ms.
 - Clinical sign-off (SIGNOFF.md revision 5): `Vivax Teknoloji` signed off, on the clinical owner's
   instruction, the warm Turkish wording, the 26-department packs with their numbers, and the English,
   Arabic and Russian translations of the packs and UI phrases. Production can now start with all
@@ -49,6 +52,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - "Önvizit yazıyor" is a 40 px AI orb (`VoiceOrb variant="mini"`, static under reduced motion, an
   outlined circle in forced colours) with a visually hidden status label.
 - "A− | A+" text-size pair in the header; each end is aria-disabled.
+- Background rank planner (`ONVIZIT_RANK_PLANNER=on|off`, default **off**; production turns it on after
+  the live eval): the ranker.v2 hidden differential moves off the 800 ms question path. New inference
+  endpoint `POST /internal/rank/plan` (prompt `rank_plan.v1`, deadline `ONVIZIT_RANK_PLAN_DEADLINE_MS`,
+  default 15 s) returns up to five short hypothesis labels and a score `{item_id, value 0..1,
+  discriminates}` for every eligible item; the model writes a compact index form (one-digit values, no
+  prose, `max_tokens` 100 + 24 per item, measured against the longest valid output with the fake model)
+  after a fixed prompt prefix for vLLM prefix caching. services/api fires it without waiting after each
+  answer, reply facts, the end of the narrative and confirmations, caches it in memory per session event
+  version, and at question time picks the highest-scored item of the frontier slice deterministically
+  (`onvizit_protocols.rank_plan.plan_pick`) when the plan is for the current version or the previous
+  step with all its items still eligible; otherwise ranker v1 as before, then static order. The pick is
+  recorded as `chosen_by: "ranker_plan"` with the plan in `ranker_reasoning` (replay never recomputes
+  it, P15); hypotheses never reach logs, metrics, the summary or the UI (P1). New counter
+  `onvizit_api_rank_plan_total{outcome}`. Evals: planner mode (`run_ranker_plan`; `python -m
+  onvizit_evals.evaluate --ranker-only` reports v1 and `ranker_plan` accuracy, informative rate, plan
+  latency p50/p95 and completion tokens side by side).
 - Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
   spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
   var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit
@@ -62,6 +81,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `not_understood`, `repeat`, `call_staff`, `stop`, `off_topic`) that is never an answer.
 - The booth's own yes/no matcher folds diacritics and treats "ne alakası var", "ne demek", "?" and
   the like as "not understood", never as a yes to a "Yani …, doğru mu?" read-back.
+- Narrative-first interview (backend and protocol): the narrative takes several patient turns
+  (`POST /narrative` with `text` per turn and/or `done`; "Başka yok"-style replies end it), with facts
+  extracted after each turn and `SessionState.narrative.covered` listing the items covered so far. It ends
+  on done, the signed turn limit or the signed time limit (`content/interview/narrative.yaml`, 4 turns /
+  180 s, **pending sign-off** in `content/interview/SIGNOFF.md`; production keeps a single turn until
+  signed). Any question-phase reply (`POST /answers` `text`, or a free-text answer) fills other items it
+  mentions as pending facts (`origin: "reply"`, `confidence: "needs_check"`, `SessionState.deferred`): not
+  asked again, confirmed in one batch at the end, never red flags (still asked directly). Follow-ups after
+  the narrative: red flags and required T0 first, then gaps in the same section or module as what the
+  patient described, then the rest; `Question.context` gives the signed label of the related fact for a
+  templated lead-in. Fatigue counts only questions actually asked. P2/P3/P6/P10/P13/P15 hold (state
+  machine extended with narrative turns and reply facts).
+- Ranker v2 wiring in services/api: the rank request carries `candidates` (`item_id`, signed `label_tr`,
+  `precedence` 0/1/2 from the engine's follow-up groups) and a context of signed labels and coded values
+  (`answers`, `facts`, `asked`; free text never sent). The engine accepts a pick only inside its first
+  group, else static order (also on non-200 or a missed deadline). The ranker's `reasoning` is stored only
+  as `ranker_reasoning` in the `question_presented` event (ignored by replay); never logged, measured,
+  summarised or shown.
+- Question-quality review (proposal, nothing signed or changed in the packs):
+  `docs/review/question-quality-2026-12.md`: item-by-item findings for genel/common, dahiliye,
+  kardiyoloji and ortopedi, the onset merge into one free-duration item, a fatigue cap of 15, and warmer
+  narrative opening and continuation prompts.
 - LLM lane accuracy (offline; live re-run pending): extraction prompt `extraction.v3` (questions,
   conditionals and other people's symptoms are not facts, no unmentioned items, rash ≠ allergy,
   vomiting ≠ nausea, generic `pain`, main complaint in the patient's words, free-text values in proper

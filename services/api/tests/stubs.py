@@ -137,9 +137,16 @@ class InferenceDouble:
     rank_item: str | None = None
     rank_delay_s: float = 0.0
     rank_status: int = 200
+    rank_reasoning: Any = None
     extract_facts: list[dict[str, Any]] = field(default_factory=list)
     extract_status: int = 200
     plan_items: list[str] = field(default_factory=list)
+    # POST /internal/rank/plan: every allowed item scored, later items higher (so a plan pick is the
+    # last item of the slice); ``rank_plan_best`` scores that one item highest instead.
+    rank_plan_status: int = 200
+    rank_plan_delay_s: float = 0.0
+    rank_plan_best: str | None = None
+    rank_plan_hypotheses: list[str] = field(default_factory=lambda: ["gizli hipotez", "ikinci olasılık"])
     plan_status: int = 200
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
     interpret_status: int = 200
@@ -204,8 +211,37 @@ class InferenceDouble:
         if path == "/internal/rank":
             if self.rank_delay_s:
                 await asyncio.sleep(self.rank_delay_s)
-            item = self.rank_item if self.rank_item is not None else (body["eligible"] or [None])[-1]
-            return self._reply("ranker", body, self.rank_status, {"item_id": item})
+            pool = body["eligible"]
+            groups = [c.get("precedence", 0) for c in body.get("candidates") or []]
+            if groups:  # ranker.v2: orders within the first precedence group only
+                pool = [c["item_id"] for c in body["candidates"] if c.get("precedence", 0) == min(groups)]
+            item = self.rank_item if self.rank_item is not None else (pool or [None])[-1]
+            out = {"item_id": item}
+            if self.rank_reasoning is not None:
+                out["reasoning"] = self.rank_reasoning
+            return self._reply("ranker", body, self.rank_status, out)
+        if path == "/internal/rank/plan":
+            if self.rank_plan_delay_s:
+                await asyncio.sleep(self.rank_plan_delay_s)
+            ctx = body.get("context") or {}
+            done = {a["item_id"] for a in ctx.get("answers") or []} | set(ctx.get("answered") or [])
+            done |= set(ctx.get("asked") or [])
+            allowed = [i for i in body["eligible"] if i not in done]
+            n = len(allowed)
+            scores = [
+                {
+                    "item_id": i,
+                    "value": 1.0 if i == self.rank_plan_best else round((k + 1) / (n + 1), 3),
+                    "discriminates": [0],
+                }
+                for k, i in enumerate(allowed)
+            ]
+            out = {
+                "hypotheses": list(self.rank_plan_hypotheses),
+                "scores": scores,
+                "completion_tokens": 9 * n,
+            }
+            return self._reply("ranker", body, self.rank_plan_status, out)
         if path == "/internal/extract":
             known = {c["item_id"] for c in body.get("catalogue", [])}
             kept = [f for f in self.extract_facts if f.get("item_id") in known]

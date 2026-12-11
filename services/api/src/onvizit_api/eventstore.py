@@ -23,6 +23,7 @@ ENGINE_EVENT_TYPES = frozenset(
         "department_set",
         "mode_set",
         "narrative_submitted",
+        "narrative_finished",
         "facts_extracted",
         "fact_decided",
         "question_presented",
