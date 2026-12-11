@@ -192,6 +192,19 @@ export default function ChatScreen({
     else if (!ok) dispatch({ type: "settled" });
   };
 
+  /**
+   * The reader abstained (sim review r4, R4-M1): `not_understood` is posted, never an answer (P2), so the
+   * server asks the same item with its signed clarify text where the pack has one; the reducer never
+   * shows the same wording twice (the choices or typing are offered instead). A fresh client_ts each
+   * time: the per-item one stays for the real answer (idempotency key). The words are not sent.
+   */
+  const notUnderstood = async (q: Question, mode: Mode) => {
+    if (!copy) return;
+    dispatch({ type: "wait" });
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: "not_understood", mode, client_ts: new Date().toISOString(), skipped: false }));
+    if (!ok) dispatch({ type: "clarify", q, copy });
+  };
+
   /** A tapped answer is the patient's own choice: taken at once (a receipt with "Düzelt" follows). */
   const pick = (q: Question, value: unknown, label: string) => {
     if (copy) void submit(q, value, label, "typed");
@@ -246,6 +259,8 @@ export default function ChatScreen({
     }
     let found: Candidate[];
     let redFlag = false;
+    // The server's reader saw the words (no local fallback): an empty reading is its abstention.
+    let read = false;
     if (q.item_id !== state.question?.item_id) {
       // A correction of an earlier answer: interpret serves the current question only (409
       // question_mismatch), so the words are read locally and checked in the card.
@@ -263,6 +278,7 @@ export default function ChatScreen({
           return onIntent(q, intent);
         }
         found = r.candidates.map(candidateOf);
+        read = true;
         // Red flags are always needs_check (#31): loose words are never taken for them.
         redFlag = r.candidates.some((c) => c.confirm_explicitly);
       } catch (e) {
@@ -279,7 +295,8 @@ export default function ChatScreen({
     }
     const multi = q.kind === "multi_choice";
     const answer: Candidate | null = found.length === 0 ? null : multi ? { value: found.map((c) => c.value), label: found.map((c) => c.label).join(", ") } : found.length === 1 ? found[0]! : null;
-    if (found.length === 0 || (answer && redFlag)) dispatch({ type: "clarify", q, copy });
+    if (found.length === 0 && read && q.kind === "yes_no") void notUnderstood(q, mode);
+    else if (found.length === 0 || (answer && redFlag)) dispatch({ type: "clarify", q, copy });
     else if (answer) void submit(q, answer.value, answer.label, mode, false, text);
     else dispatch({ type: "choose", q, candidates: found, copy });
   };

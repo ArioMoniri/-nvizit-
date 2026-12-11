@@ -489,3 +489,30 @@ def test_departments_sorted_by_turkish_name_with_genel_last() -> None:
         "Cerrahi", "Çocuk Sağlığı", "Diş Hekimliği", "Genel Cerrahi", "Göğüs Hastalıkları",
         "Göz Hastalıkları", "İç", "Üroloji", "Genel",
     ]  # fmt: skip
+
+
+# ---------------------------------------------------------------- R4-M1: a not_understood keeps the question
+
+
+def _loaded(*events: tuple[str, dict]) -> object:
+    from datetime import UTC, datetime
+
+    from onvizit_api.booth_service import Loaded
+    from onvizit_api.eventstore import StoredEvent
+
+    sid = uuid.uuid4()
+    at = datetime(2026, 12, 11, tzinfo=UTC)
+    stored = [StoredEvent(sid, n, t, p, at, "", "") for n, (t, p) in enumerate(events, 1)]
+    return Loaded(sid, stored, {"eligible": ["current_medicines", "allergies"]})
+
+
+def test_a_not_understood_answer_keeps_the_presented_question_outstanding():
+    """Sim review r4 (R4-M1): ``not_understood`` is no answer; the item stays presented, so the next
+    state asks it again with its signed clarify text (never a new pick by the ranker)."""
+    shown = ("question_presented", {"item_id": "current_medicines"})
+    nu = ("answer_recorded", {"item_id": "current_medicines", "value": "not_understood"})
+    no = ("answer_recorded", {"item_id": "current_medicines", "value": "no"})
+    assert _loaded(shown).outstanding_question() == "current_medicines"
+    assert _loaded(shown, nu).outstanding_question() == "current_medicines"
+    assert _loaded(shown, nu, nu).outstanding_question() == "current_medicines"
+    assert _loaded(shown, nu, no).outstanding_question() is None

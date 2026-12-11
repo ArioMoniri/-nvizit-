@@ -3,6 +3,25 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-11 — abstention loop and round-4 dialect (live simulation round 4: R4-M1, R4-m13)
+
+### Gold change (normalise_tr.yaml, 1 row)
+
+| Case | Before | After | Reason |
+|---|---|---|---|
+| `nt-80` | "evet kırk senedur içiyorum" | "evet kırk senedir içiyorum" | The Karadeniz "-dur" for "-dir" ("senedur") was still shown raw in round 4 (sim review r4 m13); `normalise_tr` now writes "senedir". The row kept the raw word only because no rule existed. |
+
+### New cases
+
+- `normalise_tr.yaml`: `nt-84` … `nt-88` (the r4 quotes "senedur", "gosterem", "geldum", "çıkıyo", "yemiyo";
+  "gosterem" only gets its letters back, "gösterem": "göstereyim" or "gösteremem" would guess a meaning and
+  could add a negation) and `nk-27`, `nk-28` (infinitive speech, "çok yorgun olmak", "ilaç içmek", is valid
+  written Turkish that names no person or tense: never rewritten).
+- `answers_tr.yaml`: `r4-a01` … `r4-a07`, the regular-use reading of `current_medicines` ("ara sıra … yok"
+  and "düzenli yok, sadece …" a checked no; "her gün", "sürekli", "düzenli", "neredeyse hergun" after
+  "dedim ya", and "her gün … içiyorum, başka yok" a checked yes). `r4-a01` … `r4-a03` abstained before;
+  `r4-a07` was a confident no before (the "başka yok" clause won).
+
 ## 2026-12-11 — answer-turn integrity (live simulation round 3: M1, m3, M5, m5)
 
 **G6.** The lane guards (`lanes/guards.py`) treat a choice option that only says "Bilmiyorum"

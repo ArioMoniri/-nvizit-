@@ -254,6 +254,23 @@ def test_not_understood_shows_clarify_text(engine: SessionEngine, registry: Pack
     assert q is not None and q["item_id"] == "palpitations" and q["clarified"] is False
 
 
+def test_not_understood_keeps_the_question_presented(engine: SessionEngine, registry: PackRegistry) -> None:
+    """Sim review r4 (R4-M1): a ``not_understood`` is no answer. The item stays presented (the booth asks
+    it again with its clarify text, without a new ``question_presented``): it is counted once for
+    fatigue, when it is answered, and nothing may be filled or waived for it meanwhile."""
+    log = Log().start().answer("severe_bleeding", "not_understood")
+    s = engine.replay(log.events)
+    assert s.questions_answered == 0 and s.answers.get("severe_bleeding") is None
+    log.add("answer_recorded", item_id="severe_bleeding", value="not_understood", skipped=False)
+    s = engine.replay(log.events)
+    assert s.question is not None and s.question["clarified"] is True and s.questions_answered == 0
+    assert s.triage == engine.replay(Log().start().events).triage  # P2: nothing reached triage
+    log.add("answer_recorded", item_id="severe_bleeding", value="no", skipped=False)
+    s = engine.replay(log.events)
+    assert s.questions_answered == 1 and s.answers["severe_bleeding"]["value"] == "no"
+    assert engine.replay(log.events) == s  # P15
+
+
 def test_skips(engine: SessionEngine) -> None:
     log = Log().start().answer("severe_bleeding", None, skipped=True).answer("allergies", None, skipped=True)
     s = engine.replay(log.events)

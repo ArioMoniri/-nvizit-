@@ -150,12 +150,17 @@ class Loaded:
     def outstanding_question(self) -> str | None:
         """The last presented item while it is unanswered *and still eligible*. Finish-early, the
         time cap or a red-flag rule can shrink the eligible set under a presented item; it is then no
-        longer outstanding and the next item must be presented."""
+        longer outstanding and the next item must be presented. A ``not_understood`` is no answer: the
+        item stays presented and is asked again, with its signed clarify text (sim review r4, R4-M1)."""
         presented: str | None = None
         for e in self.events:
             if e.type == "question_presented":
                 presented = e.payload.get("item_id")
-            elif e.type == "answer_recorded" and e.payload.get("item_id") == presented:
+            elif (
+                e.type == "answer_recorded"
+                and e.payload.get("item_id") == presented
+                and e.payload.get("value") != "not_understood"
+            ):
                 presented = None
         if presented is not None and presented not in eligible_ids(self.state):
             return None
@@ -596,7 +601,11 @@ class BoothService:
         ]
         context = {
             "department": dept or None,
-            "answered": [e.payload.get("item_id") for e in loaded.events if e.type == "answer_recorded"],
+            "answered": [
+                e.payload.get("item_id")
+                for e in loaded.events
+                if e.type == "answer_recorded" and e.payload.get("value") != "not_understood"
+            ],
             "mode": get(loaded.state, "mode"),
             "triage_level": triage_of(loaded.state)["level"],
             "answers": [
@@ -2041,7 +2050,9 @@ class BoothService:
         answered = {
             e.payload.get("item_id")
             for e in loaded.events
-            if e.type == "answer_recorded" and e.payload.get("item_id") != current
+            if e.type == "answer_recorded"
+            and e.payload.get("item_id") != current
+            and e.payload.get("value") != "not_understood"
         }
         dept = department_code(loaded.state)
         if not answered or not dept:

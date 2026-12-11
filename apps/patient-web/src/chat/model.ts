@@ -201,6 +201,11 @@ function questionBubble(st: ChatState, q: Question): ChatState {
   return { ...say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) }), asked: q };
 }
 
+/** The last question asked is this one, in the same words (the server sent no clarify text). */
+function sameQuestion(asked: Question | null, q: Question): boolean {
+  return !!asked && asked.item_id === q.item_id && asked.text_tr === q.text_tr;
+}
+
 /** The question's signed short label for the guide (Turkish sessions only: the label is Turkish). */
 function subject(q: Question, copy: Copy): string | null {
   const l = q.label_tr?.trim();
@@ -229,10 +234,14 @@ export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): Ch
     case "repeat":
       s = questionBubble(s, q);
       break;
-    case "unclear":
+    case "unclear": {
       // "Biraz daha anlatır mısınız?" only where the patient's own words are the answer.
-      s = questionBubble(say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain), q);
+      s = say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
+      // Sim review r4 (R4-M1): a new wording (the signed clarify text) is asked; the same question word
+      // for word never is: it is still on screen, and the line above offers its choices or typing.
+      if (!sameQuestion(st.asked, q)) s = questionBubble(s, q);
       break;
+    }
   }
   return { ...s, waiting: false, held: null, ask: questionAsk(q) };
 }

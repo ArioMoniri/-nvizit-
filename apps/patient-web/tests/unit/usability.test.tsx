@@ -67,7 +67,9 @@ describe("numbers in the patient's own words (tr-TR, range)", () => {
     await screen.findByText(/1000 miligram arasında bir sayı/, { selector: ".pw-bubble__text" });
     await say("2.5");
     await vi.waitFor(() => expect(texts().some((x) => /tam anlayamadım/.test(x ?? ""))).toBe(true));
-    expect(last()).toMatch(/aspirin/);
+    // The question is still on screen: never asked again word for word (sim r4 R4-M1).
+    expect(last()).toMatch(/tam anlayamadım/);
+    expect(texts().filter((x) => /aspirin/.test(x ?? ""))).toHaveLength(1);
     expect(calls.filter((c) => c.url.endsWith("/answers"))).toHaveLength(0);
   });
 });
