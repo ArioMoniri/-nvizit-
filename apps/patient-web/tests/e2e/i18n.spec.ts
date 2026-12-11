@@ -20,6 +20,7 @@ async function signInAndStart(page: Page, api: FixtureApi, language: string) {
   await page.getByLabel("Soyad").fill("Kaya");
   await page.getByLabel("Protokol numarası").fill("20261210");
   await page.getByRole("radiogroup", { name: "Hastanın dili" }).getByRole("radio", { name: new RegExp(`^${language}`) }).click();
+  await page.getByRole("listbox", { name: "Randevu bölümü" }).getByRole("option", { name: "Kardiyoloji" }).click();
   await page.getByRole("button", { name: "Oturumu başlat" }).click();
   await expect.poll(() => (api.calls.find((c) => c.path === "/api/v1/booth/sessions")?.body as { language?: string } | undefined)?.language).toBeDefined();
 }
@@ -47,6 +48,7 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   await page.getByLabel("Protokol numarası").fill("20261210");
   await langs.getByRole("radio", { name: /العربية/ }).click();
   await expect(langs.getByRole("radio", { checked: true })).toContainText("العربية");
+  await page.getByRole("listbox", { name: "Randevu bölümü" }).getByRole("option", { name: "Kardiyoloji" }).click();
   await expectNoAxeViolations(page, "P2 Kimlik (dil seçimi)");
   await designShot(page, "i18n-identity");
   await page.getByRole("button", { name: "Oturumu başlat" }).click();
@@ -55,6 +57,7 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
     last_name: "Kaya",
     protocol_no: "20261210",
     language: "ar",
+    booked_department: "kardiyoloji",
   });
 
   // Intro (patient): Arabic, mirrored. The big next button sits at the inline end (left in RTL).

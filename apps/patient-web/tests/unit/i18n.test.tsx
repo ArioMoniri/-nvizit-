@@ -139,7 +139,7 @@ describe("language selector on P2 (staff)", () => {
     await fill();
     await userEvent.click(screen.getByRole("button", { name: "Oturumu başlat" }));
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(sid));
-    expect(calls.find((c) => c.url.endsWith("/booth/sessions"))!.body).toEqual({ first_name: "Deniz", last_name: "Kaya", protocol_no: "123", language: "ar" });
+    expect(calls.find((c) => c.url.endsWith("/booth/sessions"))!.body).toEqual({ first_name: "Deniz", last_name: "Kaya", protocol_no: "123", language: "ar", booked_department: null });
   });
 
   it("with only Turkish enabled (or no language list) it is a label, and the session starts in Turkish", async () => {
