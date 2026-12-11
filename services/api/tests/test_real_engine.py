@@ -50,7 +50,7 @@ def safe_value(q: dict[str, Any]) -> Any:
 
 
 async def confirm_all(client, sid: str, state: dict[str, Any]) -> dict[str, Any]:
-    """The batched check: confirm every pending fact (the complaint is filled from the narrative)."""
+    """The batched check at the end: confirm every pending fact."""
     if state["screen"] != "confirm":
         return state
     decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
@@ -59,10 +59,18 @@ async def confirm_all(client, sid: str, state: dict[str, Any]) -> dict[str, Any]
     return r.json()
 
 
-async def drive(client, sid: str, state: dict[str, Any], limit: int = 80) -> dict[str, Any]:
+async def drive(
+    client, sid: str, state: dict[str, Any], limit: int = 80, confirm: bool = True
+) -> dict[str, Any]:
+    """Answer the questions; with ``confirm``, also pass the single batched check at the end."""
     n = 0
-    while state["screen"] == "question" and n < limit:
+    while state["screen"] in ("question", "confirm") and n < limit:
         n += 1
+        if state["screen"] == "confirm":
+            if not confirm:
+                break
+            state = await confirm_all(client, sid, state)
+            continue
         q = state["question"]
         r = await client.post(
             f"/api/v1/sessions/{sid}/answers",
@@ -92,7 +100,6 @@ async def test_full_flow_with_real_engine(real_app, staff_headers, issuer, infer
                 json={"text": "Göğsümde baskı var.", "source": "typed", "done": True},
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         assert state["screen"] == "question"
         assert state["question"]["clip_url"].startswith("/api/v1/clips/")
         state = await drive(client, sid, state)
@@ -136,7 +143,6 @@ async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inferenc
                 json={"text": "Ağrım var.", "source": "typed", "done": True},
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         rank_calls = [b for p, b in inference.calls if p == "/internal/rank"]
         assert rank_calls
         first = [c["item_id"] for c in rank_calls[-1]["candidates"] if c["precedence"] == 0]
@@ -173,7 +179,6 @@ async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, 
                 json={"text": "Midem bulanıyor.", "source": "typed", "done": True},
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         n = 0
         while state["screen"] == "question" and state["question"]["item_id"] != "digestive_symptoms":
             n += 1
@@ -207,7 +212,7 @@ async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, 
 
 async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, inference):
     """Review finding 2: an edited fact reaches the engine as a typed value for the item kind."""
-    fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
+    fact = {"item_id": "palpitations", "value": "yes", "label_tr": "Çarpıntı", "value_tr": "Var"}
     inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
     inference.rank_status = 500
     async with client_for(real_app) as client:
@@ -217,11 +222,13 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         state = (
             await client.post(
                 f"/api/v1/sessions/{sid}/narrative",
-                json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
+                json={"text": "Kalbim çarpıyor", "source": "typed", "done": True},
             )
         ).json()
-        assert state["screen"] == "confirm"
-        fid = state["pending_confirmations"][0]["fact_id"]
+        assert state["screen"] == "question" and "palpitations" in state["deferred"]
+        state = await drive(client, sid, state, confirm=False)
+        assert state["screen"] == "confirm"  # the single check, at the end
+        fid = next(f["fact_id"] for f in state["pending_confirmations"] if f["item_id"] == "palpitations")
         bad = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "belki"}}]}
         assert (await client.post(f"/api/v1/sessions/{sid}/confirmations", json=bad)).status_code == 422
         complaint = [
@@ -232,12 +239,11 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}, *complaint]}
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
         assert r.status_code == 200, r.text
-        assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "question"
-        state = await drive(client, sid, r.json())
+        assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "summary"
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
-        assert items["chest_pain_present"]["status"] == "answered"
-        assert items["chest_pain_present"]["value_tr"] == "Hayır"
+        assert items["palpitations"]["status"] == "answered"
+        assert items["palpitations"]["value_tr"] == "Hayır"
 
 
 async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_app, staff_headers, inference):
@@ -256,7 +262,6 @@ async def test_summary_edit_keeps_typed_values_and_vaults_only_free_text(real_ap
                 f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         assert state["screen"] == "summary"
         r = await client.post(
@@ -314,7 +319,7 @@ async def test_research_codes_come_from_replayed_answers(real_app, staff_headers
     services.settings = services.settings.model_copy(
         update={"research_enabled": True, "ethics_approval_ref": "ETK-1"}
     )
-    fact = {"item_id": "chest_pain_present", "value": "yes", "label_tr": "Göğüs ağrısı", "value_tr": "Var"}
+    fact = {"item_id": "palpitations", "value": "yes", "label_tr": "Çarpıntı", "value_tr": "Var"}
     inference.extract_facts = [{**fact, "spans": [{"start": 0, "end": 5}]}]
     inference.rank_status = 500
     async with client_for(real_app) as client:
@@ -327,7 +332,6 @@ async def test_research_codes_come_from_replayed_answers(real_app, staff_headers
                 json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         assert state["screen"] == "summary", state
         await sign_from_summary(client, sid)
@@ -338,7 +342,7 @@ async def test_research_codes_come_from_replayed_answers(real_app, staff_headers
         assert r.status_code == 200, r.text
     (path,) = (tmp_path / "objects" / "research").rglob("record.json")
     record = json.loads(path.read_text(encoding="utf-8"))
-    assert record["coded_answers"]["chest_pain_present"] == "yes"
+    assert record["coded_answers"]["palpitations"] == "yes"
     assert record["dsl_version"] == 2 and len(record["pack_hash"]) == 64
 
 
@@ -354,7 +358,6 @@ async def test_sign_requires_full_approval(real_app, staff_headers, inference):
                 f"/api/v1/sessions/{sid}/narrative", json={"text": "Ağrı", "source": "typed", "done": True}
             )
         ).json()
-        state = await confirm_all(client, sid, state)
         state = await drive(client, sid, state)
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         assert len(summary["sections"]) > 1

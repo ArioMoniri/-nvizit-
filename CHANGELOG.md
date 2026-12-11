@@ -15,6 +15,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   contract already said) and show vaulted free text as the patient's words.
 
 ### Changed
+- One "doğru mu?" check, at the end. After the narrative the booth goes straight to the questions
+  (`screen = question`); narrative facts wait in `pending_confirmations` with the reply facts (`deferred`,
+  not asked) and are checked once, when the questions are done, before the summary. Once that check has
+  begun it is finished first and no new reply facts are taken, so a rejected fact is asked once more and
+  the flow ends (at most one extra pass; engine `final_check`, reply facts after it are rejected as
+  `final_check_started`). Never deferred, asked directly and first instead: red flags, items a RED rule
+  reads (pediatri's fever and age under 3 months) and items whose trigger opens red-flag questions
+  (`SessionEngine.urgent_items`); a positive red flag is still RED on that answer (P10). YELLOW-only items
+  wait for the end check (documented in `docs/contracts/safety-properties.md`). P2 unchanged; old logs
+  with a check right after the narrative still replay. The property machine checks the new invariants.
 - The booth pins `ranker.v1` (`ONVIZIT_PROMPT_RANKER=1` in `infra/compose/apps.yml`). In the live eval on
   2026-12-10, `ranker.v2` missed the 800 ms deadline on every case (p50 4.3 s, even with a 5 s
   deadline it timed out 83 % of the time), so every question fell back to static order. `ranker.v1` on

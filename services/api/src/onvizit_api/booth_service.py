@@ -832,6 +832,8 @@ class BoothService:
             return  # an engine without reply facts
         if get(loaded.state, "screen") not in {"question", "confirm"} or not text.strip():
             return
+        if get(loaded.state, "final_check"):
+            return  # the end check has begun: no new facts, so the flow ends after one extra pass
         dept = department_code(loaded.state)
         if not dept:
             return

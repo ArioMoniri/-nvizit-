@@ -78,13 +78,7 @@ async def to_questions_in(client, staff_headers, language: str, dept: str = "kar
         f"/api/v1/sessions/{sid}/narrative", json={"text": "It hurts.", "source": "typed", "done": True}
     )
     assert r.status_code == 200, r.text
-    state = r.json()
-    if state["screen"] == "confirm":  # the complaint filled from the narrative
-        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
-        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
-        assert r.status_code == 200, r.text
-        state = r.json()
-    return sid, state
+    return sid, r.json()
 
 
 def safe_value(q: dict[str, Any]) -> Any:
@@ -174,6 +168,14 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
             r = await answer(client, sid, state["question"], safe_value(state["question"]), n)
             assert r.status_code == 200, r.text
             state = r.json()
+        # The single batched check at the end: the complaint in the patient's own words.
+        assert state["screen"] == "confirm"
+        [fact] = state["pending_confirmations"]
+        assert fact["item_id"] == "chief_complaint" and fact["value_tr"] == "It hurts."
+        decisions = [{"fact_id": fact["fact_id"], "decision": "confirm"}]
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+        ).json()
         assert state["screen"] == "summary"
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         assert summary["language"] == "en"
