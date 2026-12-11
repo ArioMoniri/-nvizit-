@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Docs
+- Clinical sign-off proposal after simulation round 3 (proposal only; no pack, decision table, phrase or
+  code changed): `docs/review/clinical-signoff-r3-2026-12-11.md`, in the layout of the wording proposal
+  (#40). 82 items, each with the pack file and item id, the current pack text (or "new item"), the
+  proposed Turkish text with en/ar/ru drafts, the simulation finding and quoted synthetic patient reply, the
+  safety impact, the code that is ready or waiting, and an empty Approve / Edit / Reject line: A. question
+  changes in packs under sign-off (peak severity, `pain_score`, conditional `severe_bleeding` with a P6
+  amendment, onset precision with an amended README rule, episodic chest pain, option synonyms, the
+  `pain_present` label, `child_seizure`); B. department gaps (ortopedi, pediatri, nöroloji, kardiyoloji,
+  dahiliye, GI after RED, family history); C. `why_tr`, the told-red-flag lead-in, the read-back lead-in,
+  a fear acknowledgement and a check after a general "no"; D. the staff-only labels of #49 and #56; E. the
+  draft `dedupe` rules of #55 with their clinical assumptions; F. `red_flag_story_conflict` and the
+  correction intent. Ends with "How to sign" per `content/packs/SIGNOFF.md`. Every decision is left to the
+  clinical owner.
+
 ### Fixed
 - Answer-turn integrity (live simulation round 3, 2026-12-11, M1). A fact taken from the reply to one
   question now fills only an item related to the one asked (the same pack module) or one the reply names by
