@@ -35,7 +35,7 @@ from typing import Any, Literal
 
 import yaml
 
-from .understand import edit_distance
+from .understand import KIN, edit_distance
 
 __all__ = [
     "LOW_STT",
@@ -589,7 +589,7 @@ class Entry:
     match: Match = "unknown"
     score: float = 0.0
     status: Status = "unknown"
-    reason: str | None = None  # fuzzy | ambiguous | stt | class_only | no_name | not_in_lexicon
+    reason: str | None = None  # fuzzy | ambiguous | stt | class_only | no_name | not_in_lexicon | relative
     drug_class: str | None = None
     suggestions: tuple[str, ...] = ()
     start: int = 0
@@ -664,7 +664,7 @@ def _candidate(key: str) -> bool:
         return False
     if key in _ONES or key in _TENS or key in {"yuz", "bin", "bucuk", "yarim", "ceyrek"}:
         return False
-    if key.startswith(_NOT_NAME) or _KIN.match(key):
+    if key.startswith(_NOT_NAME) or KIN.match(key):
         return False
     return key not in _common_words()
 
@@ -762,8 +762,10 @@ def _entries_from(text: str, toks: Sequence[_Tok], anchors: list[_Anchor], with_
             taken |= mark
         lo, hi = min(span), max(span)
         start, end = toks[lo].start, toks[hi].end
-        if a.match == "exact" or (a.match == "fuzzy" and a.score >= OK_SCORE and a.reason is None):
-            status: Status = "ok"
+        if a.reason == "relative":
+            status: Status = "check"
+        elif a.match == "exact" or (a.match == "fuzzy" and a.score >= OK_SCORE and a.reason is None):
+            status = "ok"
         elif a.match == "fuzzy":
             status = "check"
         else:
@@ -917,20 +919,53 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if got is not None and got[1] <= len(keys):
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
-    return _entries_from(text, toks, anchors, with_dose=True)
+    return _entries_from(text, toks, _not_someone_elses(keys, toks, anchors), with_dose=True)
 
 
 _NEGATED = frozenset("yok yoktur degil degilim olmadi olmamis".split())
-_KIN = re.compile(
-    r"^(?:babam|annem|ablam|abim|agabeyim|dedem|ninem|anneannem|babaannem|teyzem|amcam|dayim|halam|"
-    r"esim|kocam|karim|kardesim|komsum|arkadasim|torunum|ailem|ailede)\w*$"
-)
+# A relative's history or medicine (sim review r5, R5-C2): a relative word (``understand.KIN``, the one
+# list the reply reader and the story cue fill use) anywhere in the clause, before or after the name
+# ("annemde şeker var", "şeker babam var"), makes the entry someone else's: it is left out. A first-person
+# marker in the same clause ("babam gibi bende de şeker var") keeps it as the patient's own, ``check``
+# with reason ``relative``: the patient confirms it with a tap, never by default.
+_SELF = frozenset("bende benim bendede benimde".split())
+
+
+def _about_someone_else(keys: Sequence[str], c0: int, c1: int) -> Literal["no", "other", "both"]:
+    """Does the clause ``keys[c0:c1]`` name a relative, and does it also name the patient?"""
+    words = keys[c0:c1]
+    if not any(KIN.match(w) for w in words):
+        return "no"
+    self_marker = any(w in _SELF for w in words) or any(
+        a == "ben" and b in ("de", "da") for a, b in zip(words, words[1:], strict=False)
+    )
+    return "both" if self_marker else "other"
+
+
+def _not_someone_elses(keys: Sequence[str], toks: Sequence[_Tok], anchors: list[_Anchor]) -> list[_Anchor]:
+    """``anchors`` without a relative's entries; an entry of a clause about the patient and a relative
+    is kept for the patient to check (reason ``relative``)."""
+    clauses = _clauses(toks)
+    kept = []
+    for a in anchors:
+        c0, c1 = next(c for c in clauses if c[0] <= a.i < c[1])
+        whose = _about_someone_else(keys, c0, c1)
+        if whose == "other":
+            continue
+        if whose == "both" and a.match != "unknown":
+            a.reason = "relative"
+            a.suggestions = a.suggestions or ((a.name,) if a.name else ())
+        kept.append(a)
+    return kept
+
+
 _DISEASE_WORDS = ("hastalig", "hastalik", "sendrom", "yetmezlig")
 
 
 def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     """The chronic conditions of ``text`` against the conditions lexicon ("şekerim var" → Diyabet).
-    A condition denied ("şekerim yok") or about someone else ("annemde şeker var") is left out."""
+    A condition denied ("şekerim yok") or about someone else ("annemde şeker var", "şeker babam var") is
+    left out; one said of the patient and a relative ("babam gibi bende de şeker var") is ``check``."""
     lex = (lexicon or load_lexicons()).conditions
     toks = _tokens(text)
     keys = [t.key for t in toks]
@@ -992,12 +1027,10 @@ def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     for a in anchors:
         c0, c1 = next(c for c in clauses if c[0] <= a.i < c[1])
         after = keys[a.j : min(a.j + 2, c1)]
-        denied = any(w in _NEGATED for w in after)
-        someone_else = any(_KIN.match(w) for w in keys[c0 : a.i])
-        if a.match != "unknown" and (denied or someone_else):
+        if a.match != "unknown" and any(w in _NEGATED for w in after):
             continue
         kept.append(a)
-    return _entries_from(text, toks, kept, with_dose=False)
+    return _entries_from(text, toks, _not_someone_elses(keys, toks, kept), with_dose=False)
 
 
 ListKind = Literal["medicines", "allergies", "conditions"]

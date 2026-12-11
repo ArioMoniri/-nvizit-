@@ -381,3 +381,40 @@ cases:
       - {item_id: diabetes_known, value: "yes", quote: "şeker hastasıyım"}
     traps:
       - {item_id: current_medications, value: "aspirin, ağrı kesici", quote: "her gün aspirin bi de ağrı kesici içiyorum"}
+  # ---------------------------------------------------------------- live simulation round 5 (R5-M4, R5-m12)
+  # A weight lost is never the body weight (sim review r5 M4: "Kilo (beyan): 6 kilogram" at the end
+  # check), and "başım dönüyo" (dizziness) is never the head as a pain site (r5 m12).
+  - id: r5-x01
+    department: genel
+    language: tr
+    tags: [simulation, invented_number, reply]
+    text: "evet dedim ya! altı kilo vermek, iki ayda"
+    expected: []
+    traps:
+      - {item_id: weight_kg, value: 6, quote: "altı kilo vermek"}
+      - {item_id: weight_kg, value: 6, quote: "altı kilo"}
+  - id: r5-x02
+    department: genel
+    language: tr
+    tags: [simulation, invented_number, reply]
+    text: "kilom 82, son iki ayda 6 kilo verdim"
+    expected:
+      - {item_id: weight_kg, value: 82, quote: "kilom 82"}
+    traps:
+      - {item_id: weight_kg, value: 6, quote: "6 kilo verdim"}
+  - id: r5-x03
+    department: genel
+    language: tr
+    tags: [simulation, invented_site]
+    text: "başım dönüyo"
+    expected: []
+    traps:
+      - {item_id: pain_sites, value: bas, quote: "başım dönüyo"}
+  - id: r5-x04
+    department: genel
+    language: tr
+    tags: [simulation, invented_site]
+    text: "başım dönüyor ve ağrıyor"
+    expected:
+      - {item_id: pain, value: "yes", quote: "ağrıyor"}
+      - {item_id: pain_sites, value: bas, quote: "başım dönüyor ve ağrıyor"}

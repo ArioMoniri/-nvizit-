@@ -23,6 +23,10 @@ later by the scripted questions. Precision first: a dropped fact costs one quest
   medicine's name) never fills the blood group.
 * **Height tail** (round 3, M1). "bir yetmiş beş" is a height (1.75 m): its "yetmiş beş" is never a
   second unit-bearing number (75 kg) unless a unit word follows it.
+* **Weight change** (round 5, R5-M4). "altı kilo vermek", "6 kilo verdim", "zayıfladım 8 kilo", "5 kilo
+  gitti" is an amount lost (or gained), never the body weight (``weight_kg``, whose BMI staff read).
+* **Dizziness** (round 5, R5-m12). "başım dönüyo" is dizziness, never the head as a pain site
+  (``narrative_fill.dizziness_not_head_pain``, one definition with the story cue fill).
 * **Medicines in every clause** (round 3, m3). A medicine list taken from one clause ("aspirin bi de
   ağrı kesici içiyorum") gets every other medicine clause of the text added ("şeker hastasıyım
   metformin kullanıyom"), normalised (``narrative_fill.merge_medicine_text``).
@@ -39,6 +43,7 @@ from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.item_mentions import CLAUSE, UNKNOWN_CODES
 from onvizit_protocols.item_vocab import ITEM_SYNONYMS
+from onvizit_protocols.narrative_fill import HEAD_WORDS, dizziness_not_head_pain
 from onvizit_protocols.normalise_tr import normalise_tr
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
@@ -144,6 +149,85 @@ def height_tail(item: CatalogueItem, value: object, text: str, start: int, end: 
     before = tokens(text[:start])[-1:]
     after = tokens(text[end:])[:1]
     return bool(before) and before[0] in _METRE and not (after and after[0].startswith(_UNIT_AFTER))
+
+
+# A weight change (sim review r5, R5-M4): a verb of losing anywhere in the clause, or "ver-", "git-",
+# "al-" right after the "kilo" of the amount ("altı kilo vermek", "5 kilo gitti", "3 kilo aldım").
+_LOSS = (
+    "zayifla",
+    "kaybet",
+    "kaybed",
+    "kaybim",
+    "eridim",
+    "eridi",
+    "eriyo",
+    "dustu",
+    "dusmus",
+    "dusuyo",
+    "azald",
+)
+_AFTER_KILO = ("ver", "git", "gid", "aldim", "aldi", "almis", "almak", "artti")
+_KILO = ("kilo", "kg")
+_CHANGE_LABEL = ("kayb", "degis", "artis", "azal")
+
+
+def _clause_words(text: str, start: int, end: int) -> list[str]:
+    """Folded words of the clause(s) of ``text`` around ``text[start:end]`` (the quote's own words
+    when folding changes lengths)."""
+    folded = fold(text)
+    if len(folded) != len(text):
+        return tokens(fold(text[start:end]))
+    a, b = 0, len(folded)
+    for m in _CLAUSE.finditer(folded):
+        if m.end() <= start:
+            a = m.end()
+        elif m.start() >= end:
+            b = m.start()
+            break
+    return tokens(folded[a:b])
+
+
+def weight_change(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:
+    """Is the number at ``text[start:end]`` an amount of weight lost or gained, offered as the body
+    weight (a ``kg`` item whose label is not itself a change: "Kaybedilen kilo" keeps it)?"""
+    if item.kind != "number" or item.unit is None or item.unit.code != "kg":
+        return False
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    if any(w in fold(item.label_tr) for w in _CHANGE_LABEL):
+        return False
+    words = _clause_words(text, start, end)
+    if any(w.startswith(_LOSS) for w in words):
+        return True
+    return any(
+        w.startswith(_KILO) and any(n.startswith(_AFTER_KILO) for n in words[i + 1 : i + 3])
+        for i, w in enumerate(words)
+    )
+
+
+_HEAD = "bas"
+
+
+def head_is_dizziness(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:
+    """Is the head (``bas``) of a pain-site value said only as dizziness in the quote's clauses
+    ("başım dönüyo")? Only a pain-site item: a choice item with a ``bas`` option whose label is a pain."""
+    if item.kind not in {"multi_choice", "single_choice"} or "agri" not in fold(item.label_tr):
+        return False
+    codes = value if isinstance(value, list) else [value]
+    if _HEAD not in codes:
+        return False
+    folded = fold(text)
+    if len(folded) != len(text):
+        pieces = [tokens(c) for c in _CLAUSE.split(fold(text[start:end])) if c.strip()]
+    else:
+        pieces, pos = [], 0
+        for sep in [*_CLAUSE.finditer(folded), None]:
+            c_end = sep.start() if sep else len(folded)
+            if pos < end and start < c_end and folded[pos:c_end].strip():
+                pieces.append(tokens(folded[pos:c_end]))
+            pos = sep.end() if sep else c_end
+    named = [w for w in pieces if HEAD_WORDS.intersection(w)]
+    return bool(named) and all(dizziness_not_head_pain(w) for w in named)
 
 
 def is_none_answer(item: CatalogueItem, value: object) -> bool:

@@ -16,7 +16,7 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./
 import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { EntryChips } from "./EntryChips";
-import { applyToText, initialDrafts, listKind, toConfirmed, type EntryDraft } from "./entries";
+import { applyToText, listKind, toConfirmed, type EntryDraft } from "./entries";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
@@ -319,7 +319,6 @@ export default function ChatScreen({
    */
   const freeText = async (q: Question, text: string, mode: Mode, words?: SttWord[]) => {
     let label = text;
-    let entries: ConfirmedEntry[] | undefined;
     if (q.item_id === state.question?.item_id) {
       dispatch({ type: "wait" });
       try {
@@ -330,12 +329,9 @@ export default function ChatScreen({
           return onIntent(q, intent);
         }
         label = r.candidates[0]?.label.trim() || r.display?.trim() || text;
-        // A list answer (medicines, allergies, conditions): an unsure or nameless entry is never stored as
-        // heard; the patient confirms, corrects or types it first (medicine capture).
-        if (r.entries?.length && copy) {
-          if (r.entries.some((e) => e.status !== "ok")) return dispatch({ type: "entries", q, said: text, display: label, entries: r.entries, mode, copy });
-          entries = toConfirmed(initialDrafts(r.entries));
-        }
+        // A list answer (medicines, allergies, conditions): no entry is stored unseen, a matched one
+        // neither; the patient confirms, corrects or types each first (sim review r5 R5-C2).
+        if (r.entries?.length && copy) return dispatch({ type: "entries", q, said: text, display: label, entries: r.entries, mode, copy });
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           dispatch({ type: "settled" });
@@ -343,7 +339,7 @@ export default function ChatScreen({
         }
       }
     }
-    void submit(q, label, label, mode, false, text, entries);
+    void submit(q, label, label, mode, false, text);
   };
 
   /** The list as the patient left it: the text with their corrections, the entries for staff. */

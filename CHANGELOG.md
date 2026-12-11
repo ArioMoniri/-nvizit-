@@ -74,6 +74,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical (sim review r5, R5-C2):** the medicine, allergy and condition list reader looked for a relative
+  only before the name, so "şeker babam var" was the patient's Diyabet with status `ok`, and patient-web
+  confirmed every `ok` entry without showing it, so staff would have read "hasta onayladı". Now
+  `onvizit_protocols.medicines` drops an entry whose clause names a relative anywhere, before or after the
+  name ("şeker babam var", "tansiyon annemde var", "annem coraspin kullanıyor"), unless the clause also
+  says "bende", "benim", "ben de" ("babam gibi bende de şeker var", which was lost before): then the entry
+  is kept as `check` with the new reason `relative`. One relative-word list: `medicines` now uses
+  `understand.KIN`, as `narrative_fill` does (its own `_KIN` is gone). patient-web never confirms a list
+  entry unseen: every entry is shown as a chip, a matched one with "Evet" pre-selected and "Düzelt", and is
+  posted as `confirmed` only after the patient's tap (existing `meds.*` copy only; with every name matched
+  the spoken prompt is the plain "Şunları not aldım" instead of "Bazı isimleri tam duyamadım"). So the
+  `/answers` decision `confirmed` and the staff "hasta onayladı" mean the patient tapped Evet. Entries
+  still never reach triage (P2); the event records the match and decision as before (P15).
+- **Major (sim review r5, R5-M4):** a weight lost was offered as the body weight ("evet dedim ya! altı kilo
+  vermek, iki ayda" gave "Kilo (beyan): 6 kilogram"). The model lane drops a `kg` number whose clause is
+  a weight change ("vermek/verdim", "zayıfladım", "kaybettim", "N kilo gitti/düştü/aldım"); drop reason
+  `weight_change_not_weight`. An item whose label is itself a change ("Kaybedilen kilo") keeps it.
+- **Minor (sim review r5, R5-m12):** "başım dönüyo" (dizziness) gave `pain_sites` "Baş" through the model
+  lane. A head said only as dizziness is never a head pain site (`narrative_fill.dizziness_not_head_pain`,
+  shared by the lane guard and the story cue fill, which read "başım dönüyo karnım ağrıyo" as head and
+  belly); "başım dönüyor ve ağrıyor" keeps the head. Drop reason `dizziness_not_head_pain`; when other
+  sites remain only the head is removed.
 - **Critical (sim review r4, R4-C1):** another person's history or a negated history was recorded as the
   patient's own. On `chronic_conditions`, "bana söylenmedi. babam şeker var, ben bilmiyorum" gave
   diabetes, and "annemde tansiyon var" gave hypertension (on the yes/no item too). "şeker hastalığı yok"

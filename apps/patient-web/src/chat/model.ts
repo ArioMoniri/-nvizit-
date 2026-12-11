@@ -516,9 +516,11 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     case "retry":
       return { ...say(st, e.copy.t.chat.retry), waiting: false, ask: questionAsk(e.q) };
     case "entries": {
-      // Spoken replies with an unsure name: the fixed prompt asks for typing (said by the booth's voice).
+      // Spoken replies with an unsure name: the fixed prompt asks for typing (said by the booth's voice);
+      // every name matched: "please look" (each is still confirmed by a tap).
       const voice = e.mode === "voice";
-      const s = say(st, voice ? e.copy.t.meds.voicePrompt : e.copy.t.meds.checkIntro);
+      const unsure = e.entries.some((x) => x.status !== "ok");
+      const s = say(st, voice && unsure ? e.copy.t.meds.voicePrompt : e.copy.t.meds.checkIntro);
       return { ...s, waiting: false, held: null, ask: { kind: "entries", q: e.q, said: e.said, display: e.display, entries: e.entries, voice, mode: e.mode } };
     }
     case "heardCheck": {

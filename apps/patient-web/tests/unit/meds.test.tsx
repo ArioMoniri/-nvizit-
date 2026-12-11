@@ -85,11 +85,12 @@ describe("list entries (labels and answer text)", () => {
     expect(freqLabel(null, tr, "tr")).toBeNull();
   });
 
-  it("ok entries start confirmed; check and unknown wait for the patient", () => {
+  it("every entry waits for the patient, even a matched one (sim r5 R5-C2: never confirmed unseen)", () => {
     const drafts = initialDrafts([metformin, lantis, nameless]);
-    expect(drafts.map((d) => d.decision)).toEqual(["confirmed", null, null]);
+    expect(drafts.map((d) => d.decision)).toEqual([null, null, null]);
     expect(pending(drafts)).toBe(true);
-    expect(pending(drafts.slice(0, 1))).toBe(false);
+    expect(pending(drafts.slice(0, 1))).toBe(true);
+    expect(pending([{ ...drafts[0]!, decision: "confirmed" }])).toBe(false);
   });
 
   it("a correction replaces the heard words; a typed name goes next to the words it names", () => {
@@ -105,7 +106,7 @@ describe("list entries (labels and answer text)", () => {
 
   it("what is posted: a changed name drops the lexicon's ingredient, a skipped one has no name", () => {
     const [m, l, n] = initialDrafts([metformin, lantis, nameless]);
-    const out = toConfirmed([m!, { ...l!, decision: "corrected", name: "levemir" }, { ...n!, decision: "dont_know", name: null }]);
+    const out = toConfirmed([{ ...m!, decision: "confirmed" }, { ...l!, decision: "corrected", name: "levemir" }, { ...n!, decision: "dont_know", name: null }]);
     expect(out[0]).toMatchObject({ name: "metformin", ingredient: "metformin", dose: 1000, unit: "mg", decision: "confirmed" });
     expect(out[1]).toMatchObject({ name: "levemir", ingredient: null, decision: "corrected", match: "fuzzy" });
     expect(out[2]).toMatchObject({ name: null, decision: "dont_know" });
@@ -119,7 +120,11 @@ describe("entry chips", () => {
     expect(screen.getByText(tr.meds.heard)).toBeInTheDocument();
     const done = screen.getByRole("button", { name: tr.meds.done });
     expect(done).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: tr.meds.yes }));
+    const yes = screen.getAllByRole("button", { name: tr.meds.yes });
+    expect(yes).toHaveLength(2);
+    await userEvent.click(yes[1]!);
+    expect(done).toBeDisabled(); // the matched one too waits for its own tap
+    await userEvent.click(yes[0]!);
     expect(done).toBeEnabled();
     await userEvent.click(done);
     const drafts = onDone.mock.calls[0]![0];
@@ -127,6 +132,31 @@ describe("entry chips", () => {
       ["confirmed", "metformin"],
       ["confirmed", "lantus"],
     ]);
+  });
+
+  it("a matched entry is shown with Evet pre-selected and Düzelt, and is kept only on the patient's tap", async () => {
+    const onDone = chips([metformin]);
+    expect(screen.getByText("Metformin 1000 mg · günde 2")).toBeInTheDocument();
+    const yes = screen.getByRole("button", { name: tr.meds.yes });
+    expect(yes).toHaveClass("pw-chip--primary");
+    expect(screen.getByRole("button", { name: tr.meds.fix })).toBeInTheDocument();
+    expect(screen.queryByText(tr.meds.heard)).toBeNull(); // not an unsure name
+    const done = screen.getByRole("button", { name: tr.meds.done });
+    expect(done).toBeDisabled();
+    await userEvent.click(yes);
+    await userEvent.click(done);
+    expect(onDone.mock.calls[0]![0][0]).toMatchObject({ decision: "confirmed", name: "metformin" });
+  });
+
+  it("Düzelt on a matched entry opens the field", async () => {
+    const onDone = chips([metformin]);
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.fix }));
+    const field = screen.getByRole("textbox", { name: tr.meds.medicineName });
+    expect(field).toHaveValue("metformin");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Glifor{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.done }));
+    expect(onDone.mock.calls[0]![0][0]).toMatchObject({ decision: "corrected", name: "Glifor" });
   });
 
   it("Düzelt opens the field with what was heard and the lexicon's spellings", async () => {
@@ -187,7 +217,7 @@ describe("entry chips", () => {
     const group = screen.getByRole("group", { name: ar.meds.list });
     expect(group).toHaveAttribute("dir", "rtl");
     expect(within(group).getByText(ar.meds.heard)).toBeInTheDocument();
-    expect(within(group).getByRole("button", { name: ar.meds.fix })).toBeInTheDocument();
+    expect(within(group).getAllByRole("button", { name: ar.meds.fix })).toHaveLength(2);
     const label = within(group).getByText(/Metformin/);
     expect(label.tagName).toBe("BDI");
     expect(label).toHaveAttribute("dir", "auto");
@@ -216,6 +246,12 @@ describe("chat reducer (lists and unsure numbers)", () => {
     const st = shown(run([{ type: "entries", q, said: "lantis", display: "lantis", entries: [lantis], mode: "voice", copy }]));
     expect(st.msgs.at(-1)!.text).toBe(tr.meds.voicePrompt);
     expect(st.ask).toMatchObject({ kind: "entries", voice: true, entries: [lantis] });
+  });
+
+  it("spoken entries all matched: a plain 'please look', no 'could not hear'", () => {
+    const st = shown(run([{ type: "entries", q, said: "metformin", display: "metformin", entries: [metformin], mode: "voice", copy }]));
+    expect(st.msgs.at(-1)!.text).toBe(tr.meds.checkIntro);
+    expect(st.ask).toMatchObject({ kind: "entries", voice: true, entries: [metformin] });
   });
 
   it("typed entries: a plain 'please look'", () => {
@@ -277,6 +313,7 @@ describe("conversation page (medicine list)", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), `${said}{Enter}`);
     await screen.findByText(tr.meds.heard);
     expect(posts(calls, "/answers")).toHaveLength(0);
+    await userEvent.click(screen.getAllByRole("button", { name: tr.meds.yes })[0]!); // the matched metformin, tapped
     await userEvent.click(screen.getByRole("button", { name: tr.meds.fix }));
     await userEvent.click(within(screen.getByRole("group", { name: tr.meds.suggestions })).getByRole("button", { name: "lantus" }));
     await userEvent.click(screen.getByRole("button", { name: tr.meds.done }));
@@ -289,7 +326,7 @@ describe("conversation page (medicine list)", () => {
     ]);
   });
 
-  it("entries all matched: posted at once with the entries confirmed", async () => {
+  it("entries all matched: shown to the patient, posted only after their Evet (sim r5 R5-C2)", async () => {
     const q1 = await stateFixture("question_1");
     const q2 = await stateFixture("question_2");
     q1.question = { ...(q1.question as object), item_id: "medicine_list", kind: "free_text", text_tr: "Hangi ilaçları kullanıyorsunuz?", options: [] };
@@ -300,9 +337,14 @@ describe("conversation page (medicine list)", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/Hangi ilaçları/, { selector: ".pw-bubble__text" });
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), `${metformin.said}{Enter}`);
+    await screen.findByText("Metformin 1000 mg · günde 2");
+    expect(screen.getAllByText(tr.meds.checkIntro).length).toBeGreaterThan(0);
+    expect(screen.queryByText(tr.meds.heard)).toBeNull();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.yes }));
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.done }));
     await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
     expect(posts(calls, "/answers")[0]).toMatchObject({ entries: [{ name: "metformin", decision: "confirmed" }] });
-    expect(screen.queryByText(tr.meds.heard)).toBeNull();
   });
 });
 

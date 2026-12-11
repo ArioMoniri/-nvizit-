@@ -345,3 +345,50 @@ cases:
       - {code: kidney_stone}
       - {code: osteoarthritis}
     tags: [condition, multi]
+  # --- a relative's history or medicine (sim review r5, R5-C2): a relative anywhere in the clause, before
+  # or after the name, makes it someone else's; "bende", "benim", "ben de" keep it as the patient's own,
+  # checked (never "ok": the booth never confirms it unseen).
+  - id: med-53
+    list: conditions
+    text: "şeker babam var"
+    expected: []
+    tags: [condition, negative, relative, live]
+  - id: med-54
+    list: conditions
+    text: "annem tansiyon hastası"
+    expected: []
+    tags: [condition, negative, relative]
+  - id: med-55
+    list: conditions
+    text: "tansiyon annemde var"
+    expected: []
+    tags: [condition, negative, relative]
+  - id: med-56
+    list: conditions
+    text: "babam gibi bende de şeker var"
+    expected:
+      - {code: diabetes, status: check}
+    tags: [condition, relative]
+  - id: med-57
+    list: conditions
+    text: "bende de şeker var babam gibi"
+    expected:
+      - {code: diabetes, status: check}
+    tags: [condition, relative]
+  - id: med-58
+    list: conditions
+    text: "babamda şeker var. bende tansiyon var"
+    expected:
+      - {code: hypertension, status: ok}
+    tags: [condition, relative]
+  - id: med-59
+    list: medicines
+    text: "annem coraspin kullanıyor"
+    expected: []
+    tags: [negative, relative]
+  - id: med-60
+    list: medicines
+    text: "annem gibi ben de coraspin içiyorum"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: check}
+    tags: [relative]

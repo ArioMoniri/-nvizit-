@@ -292,7 +292,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_list_entries_total
     type: counter
-    help: Entries of a medicine, allergy or condition list answer read by the draft lexicon, by status (ok, check, unknown) and reason (fuzzy, ambiguous, stt, class_only, no_name, not_in_lexicon, none). Counts only, never a name or a dose.
+    help: Entries of a medicine, allergy or condition list answer read by the draft lexicon, by status (ok, check, unknown) and reason (fuzzy, ambiguous, stt, class_only, no_name, not_in_lexicon, relative, none). Counts only, never a name or a dose.
     labels: [kind, status, reason]
     emitted_by: [api]
   - name: onvizit_api_list_entry_decisions_total
