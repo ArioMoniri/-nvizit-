@@ -101,6 +101,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Simulation review round 6 (deployed f1f3b5f: #64, #66, #67, #68; doc only, no code or content changed):
+  `docs/review/sim-review-r6-2026-12-11.md`. Seven synthetic personas and a review panel. No critical
+  finding: both hidden emergencies (melena on aspirin and a painkiller; a TIA told as an aside) went RED on
+  the first question. R5-C1, R5-C2, R5-M2, R5-M3, R5-M4 and R5-m12 fixed. New majors: the AI cold start
+  blocking the story about 15 minutes and story turns 2-3 never extracted (R6-M1); the no-cue red-flag
+  abstention firing on episodic denials (R6-M2); a medicine said with "dedim ya" abstaining (R6-M3); a
+  neighbour's hearsay kept as a medicine and an occasional painkiller lost (R6-M4); negatives implied from a
+  "none" said with not-knowing (R6-M5). Items that need owner sign-off are listed separately.
 - Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
   changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
   hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
