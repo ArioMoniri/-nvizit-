@@ -1,0 +1,1432 @@
+# Wording proposal, December 2026: machine-readable form of docs/review/wording-proposal-2026-12.md.
+# Status: PROPOSAL, NOT SIGNED. Nothing in content/packs was changed. Apply only after the clinical
+# owner approves: uv run python scripts/apply_wording_proposal.py (dry run), then --apply.
+# One entry per changed text. risk: none | low | review (review = clinical owner must decide).
+# Mark an entry `status: rejected` to leave it out; --skip-review leaves out every risk: review entry.
+proposal: wording-proposal-2026-12
+status: proposed
+entries:
+  - pack: common
+    item: chief_complaint
+    field: text_tr
+    current: "Sizi bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
+    proposed: "Bugün sizi buraya ne getirdi? Kendi sözlerinizle anlatabilirsiniz."
+    risk: none
+    reason: "'Bugün' first is the natural stress. 'Kısaca' dropped: it tells the patient to hold back (see the question-quality review)."
+  - pack: common
+    item: chief_complaint
+    field: help_tr
+    current: "Sizi en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
+    proposed: "En çok neyden rahatsızsanız, oradan başlayın. Acele etmeyin."
+    risk: none
+    reason: "Two ideas, two sentences; the comma gives a spoken pause."
+  - pack: common
+    item: onset
+    field: text_tr
+    current: "Peki, bu şikâyet ne zaman başladı?"
+    proposed: "Bu şikâyetiniz ne zaman başladı?"
+    risk: none
+    reason: "'Peki,' at the start of many questions sounds scripted; the booth acknowledgements already do the transition."
+  - pack: common
+    item: onset
+    field: "option:months"
+    current: "Birkaç ay önce ya da daha da önce"
+    proposed: "Birkaç ay önce ya da daha eskiden"
+    risk: none
+    reason: "'daha da önce' stumbles when spoken; 'daha eskiden' is natural. Same range (months and years)."
+  - pack: common
+    item: severity
+    field: text_tr
+    current: "Şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    proposed: "Şikâyetiniz şu anda ne kadar şiddetli? Sıfır ile on arasında bir sayı söyleyin. Sıfır hiç yok, on ise dayanılmaz demek."
+    risk: none
+    reason: "Adds the subject (the old text had none and sounded detached after the previous question). Numbers as words; one sentence says how to answer."
+  - pack: common
+    item: pregnancy
+    field: help_tr
+    current: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
+    proposed: "Bunu, yapılacak tetkikler sizin için güvenli olsun diye soruyoruz."
+    risk: none
+    reason: "The old text has two 'için' in a row; 'olsun diye' is spoken Turkish."
+  - pack: common
+    item: allergies
+    field: text_tr
+    current: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
+    proposed: "Bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
+    risk: none
+    reason: "'Herhangi bir' is form language; removing it shortens the sentence without changing it."
+  - pack: common
+    item: allergy_list
+    field: text_tr
+    current: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
+    proposed: "Neye alerjiniz var? Aklınıza gelen her şeyi söyleyebilirsiniz."
+    risk: none
+    reason: "'söyleyebilir ya da yazabilirsiniz' repeats on every free-text question; the booth intro (voice_or_type) already says it."
+  - pack: common
+    item: medicine_list
+    field: help_tr
+    current: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
+    proposed: "İlacın kutusu yanınızdaysa, adını üzerinden okuyabilirsiniz."
+    risk: none
+    reason: "Subject ('ilacın kutusu') first; easier to follow when heard."
+  - pack: common
+    item: severe_bleeding
+    field: text_tr
+    current: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+    proposed: "Şu anda vücudunuzda durmayan bir kanama var mı?"
+    risk: none
+    red_flag: true
+    reason: "'vücudunuzun herhangi bir yerinde' is a long noun chain; 'vücudunuzda' means the same. Red flag: stays yes/no."
+  - pack: common
+    item: onset_unit
+    field: text_tr
+    current: "Peki, bunu gün, hafta, ay ya da yıl olarak düşünürsek hangisi?"
+    proposed: "Şikâyetiniz başlayalı günler mi oldu, haftalar mı, aylar mı, yoksa yıllar mı?"
+    risk: low
+    reason: "The old text ('... olarak düşünürsek hangisi?') is abstract. The new one turns the options into a natural question; 'başlayalı' keeps the meaning (time since onset). Structural fix: question-quality merge 1."
+  - pack: common
+    item: onset_amount
+    field: text_tr
+    current: "Yaklaşık ne kadar önce başladı? Sadece sayıyı söylemeniz yeterli."
+    proposed: "Yaklaşık kaç gün, hafta, ay ya da yıl oldu? Sayıyı söylemeniz yeterli."
+    risk: low
+    reason: "'Sadece sayıyı söylemeniz yeterli' made no sense on its own (the staging feedback). Naming the units reminds the patient what to count. Lasting fix: one duration question (question-quality merge 1)."
+  - pack: common
+    item: pain_present
+    field: text_tr
+    current: "Şu anda vücudunuzun herhangi bir yerinde ağrı var mı?"
+    proposed: "Şu anda vücudunuzda ağrıyan bir yer var mı?"
+    risk: none
+    reason: "Shorter and closer to speech; same meaning."
+  - pack: common
+    item: pain_score
+    field: text_tr
+    current: "Ağrınıza 0 ile 10 arasında kaç puan verirsiniz? 0 hiç ağrı yok, 10 ise dayanılmaz demek."
+    proposed: "Ağrınıza sıfır ile on arasında kaç puan verirsiniz? Sıfır hiç ağrı yok, on ise dayanılmaz demek."
+    risk: none
+    reason: "Numbers as words. No time frame added on purpose ('şu anda' would change the meaning)."
+  - pack: common
+    item: pain_sites
+    field: text_tr
+    current: "Ağrınız nerede? Birden fazlasını seçebilirsiniz."
+    proposed: "Neresi ağrıyor? Birden fazla yer seçebilirsiniz."
+    risk: none
+    reason: "Spoken form, question word first. 'en çok' not added on purpose (it would contradict multi-select)."
+  - pack: common
+    item: pain_sites
+    field: "option:tum_vucut"
+    current: "Tüm vücut"
+    proposed: "Her yerim"
+    risk: low
+    reason: "Spoken form. Same clinical meaning; first person differs from the other options on screen, owner to confirm."
+  - pack: common
+    item: pain_sites
+    field: "option:ameliyat_yeri"
+    current: "Ameliyat yeri"
+    proposed: "Ameliyat olduğum yer"
+    risk: none
+    reason: "Makes clear whose operation."
+  - pack: common
+    item: pain_sites
+    field: "option:diger"
+    current: "Diğer"
+    proposed: "Başka bir yer"
+    risk: none
+    reason: "'Diğer' is form language."
+  - pack: common
+    item: pain_qualities
+    field: text_tr
+    current: "Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz."
+    proposed: "Ağrınız nasıl bir ağrı? Size uyanları seçebilirsiniz."
+    risk: none
+    reason: "Open and warm; 'en iyi hangileri anlatıyor' is form language."
+  - pack: common
+    item: pain_qualities
+    field: "option:kunt"
+    current: "Künt"
+    proposed: "Künt, sızlar gibi"
+    risk: low
+    reason: "'Künt' alone is hard; 'sızlar gibi' is the everyday word. The code (clinician label) is unchanged."
+  - pack: common
+    item: pain_qualities
+    field: "option:yanici"
+    current: "Yanıcı"
+    proposed: "Yanar gibi"
+    risk: none
+    reason: "'Yanıcı' means flammable in Turkish; wrong word."
+  - pack: common
+    item: pain_qualities
+    field: "option:batici"
+    current: "Batıcı"
+    proposed: "Batar gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: common
+    item: pain_qualities
+    field: "option:derin"
+    current: "Derin"
+    proposed: "Derinden gelen"
+    risk: none
+    reason: "'Derin' alone is vague."
+  - pack: common
+    item: pain_qualities
+    field: "option:keskin"
+    current: "Keskin"
+    proposed: "Keskin, bıçak gibi"
+    risk: low
+    reason: "The simile makes it concrete; overlap with 'saplanır gibi' to be checked by the clinician."
+  - pack: common
+    item: pain_qualities
+    field: "option:yayilan"
+    current: "Yayılan"
+    proposed: "Başka yere yayılıyor"
+    risk: none
+    reason: "Clearer as a verb."
+  - pack: common
+    item: pain_qualities
+    field: "option:hassasiyet"
+    current: "Hassasiyet"
+    proposed: "Dokununca acıyor"
+    risk: low
+    reason: "'Hassasiyet' is abstract; 'dokununca acıyor' is the clinical meaning (tenderness)."
+  - pack: common
+    item: pain_qualities
+    field: "option:dolgunluk"
+    current: "Dolgunluk"
+    proposed: "Dolgunluk, şişkinlik hissi"
+    risk: low
+    reason: "'Şişkinlik' is the everyday word; close but not identical, owner to confirm."
+  - pack: common
+    item: pain_qualities
+    field: "option:zonklayici"
+    current: "Zonklayıcı"
+    proposed: "Zonklar gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: common
+    item: pain_qualities
+    field: "option:saplanici"
+    current: "Saplanıcı"
+    proposed: "Saplanır gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: common
+    item: pain_qualities
+    field: "option:sikistirici"
+    current: "Sıkıştırıcı"
+    proposed: "Sıkıştırır gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: common
+    item: pain_qualities
+    field: "option:diger"
+    current: "Diğer"
+    proposed: "Başka türlü"
+    risk: none
+    reason: "'Diğer' is form language."
+  - pack: common
+    item: chronic_illness
+    field: text_tr
+    current: "Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı?"
+    proposed: "Uzun zamandır süren bir sağlık sorununuz var mı? Bir doktorun size daha önce söylediği bir sorunu düşünün."
+    risk: low
+    reason: "The long noun chain is split: question first, explanation second. The 'a doctor told you' condition is kept in the second sentence."
+  - pack: common
+    item: chronic_illness_list
+    field: text_tr
+    current: "Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli."
+    proposed: "Bu sağlık sorunları neler? Hatırladığınız kadarı yeterli."
+    risk: none
+    reason: "'adını söyleyebilir misiniz' is indirect; a direct question is more natural."
+  - pack: common
+    item: diabetes
+    field: label_tr
+    current: "Diyabet (şeker hastalığı)"
+    proposed: "Şeker hastalığı"
+    risk: review
+    reason: "The parenthesis and the term ('Diyabet') stumble in the spoken read-back. The label also appears in the clinician summary; owner to decide."
+  - pack: common
+    item: diabetes
+    field: text_tr
+    current: "Size daha önce şeker hastalığı olduğu söylendi mi?"
+    proposed: "Bir doktor size daha önce şeker hastası olduğunuzu söyledi mi?"
+    risk: none
+    reason: "Active instead of passive ('söylendi mi'); more natural when spoken. Same meaning."
+  - pack: common
+    item: hypertension
+    field: text_tr
+    current: "Size daha önce yüksek tansiyonunuz olduğu söylendi mi?"
+    proposed: "Bir doktor size daha önce tansiyonunuzun yüksek olduğunu söyledi mi?"
+    risk: none
+    reason: "Active voice; 'tansiyonum yüksek' is the everyday phrase."
+  - pack: common
+    item: previous_surgery
+    field: text_tr
+    current: "Daha önce ameliyat oldunuz mu?"
+    proposed: "Daha önce hiç ameliyat oldunuz mu?"
+    risk: none
+    reason: "'hiç' softens the question in speech; same meaning."
+  - pack: common
+    item: surgery_list
+    field: text_tr
+    current: "Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli."
+    proposed: "Ne ameliyatları oldunuz? Hatırladığınız kadarı yeterli."
+    risk: none
+    reason: "Slightly shorter and more everyday."
+  - pack: common
+    item: fall_risk
+    field: text_tr
+    current: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
+    proposed: "Günlük hayatta bunlardan size uyan var mı? Birden fazlasını seçebilirsiniz."
+    risk: none
+    reason: "Gives context ('günlük hayatta'); 'geçerli olan' is form language."
+  - pack: common
+    item: fall_risk
+    field: "option:dusme_oykusu"
+    current: "Son bir yıl içinde düştüm"
+    proposed: "Son bir yılda düştüğüm oldu"
+    risk: none
+    reason: "Spoken form; 'içinde' is redundant."
+  - pack: common
+    item: height_cm
+    field: label_tr
+    current: "Boy (beyan)"
+    proposed: "Boy"
+    risk: review
+    reason: "'(beyan)' means nothing to the patient and is read aloud. 'Self-reported' belongs in a clinician-only field."
+  - pack: common
+    item: height_cm
+    field: text_tr
+    current: "Boyunuz yaklaşık kaç santimetre?"
+    proposed: "Boyunuz yaklaşık kaç santim? Örneğin yüz yetmiş."
+    risk: none
+    reason: "'santim' is everyday; the example shows the form of the answer. Unit (santimetre) unchanged."
+  - pack: common
+    item: weight_kg
+    field: label_tr
+    current: "Kilo (beyan)"
+    proposed: "Kilo"
+    risk: review
+    reason: "'(beyan)' means nothing to the patient and is read aloud. 'Self-reported' belongs in a clinician-only field."
+  - pack: common
+    item: weight_kg
+    field: text_tr
+    current: "Kilonuz yaklaşık kaç kilogram?"
+    proposed: "Yaklaşık kaç kilosunuz?"
+    risk: none
+    reason: "Everyday phrase; 'kilonuz kaç kilogram' repeats itself."
+  - pack: common
+    item: lmp_days_ago
+    field: text_tr
+    current: "Son adet kanamanız yaklaşık kaç gün önce başladı?"
+    proposed: "Son adetiniz yaklaşık kaç gün önce başladı?"
+    risk: none
+    reason: "Everyday 'adet' instead of 'adet kanaması'; same meaning."
+  - pack: common
+    item: gravida
+    field: label_tr
+    current: "Gebelik sayısı (gravida)"
+    proposed: "Gebelik sayısı"
+    risk: review
+    reason: "Parenthesised term is read aloud. Changes the clinician label."
+  - pack: common
+    item: gravida
+    field: text_tr
+    current: "Şimdiye kadar toplam kaç kez hamile kaldınız? Şu anki gebelik varsa onu da sayın."
+    proposed: "Şimdiye kadar kaç kez hamile kaldınız? Şu an hamileyseniz onu da sayın."
+    risk: none
+    reason: "'toplam' and 'şu anki gebelik varsa' simplified; same counting rule."
+  - pack: common
+    item: parite
+    field: label_tr
+    current: "Doğum sayısı (parite)"
+    proposed: "Doğum sayısı"
+    risk: review
+    reason: "Parenthesised term is read aloud. Changes the clinician label."
+  - pack: common
+    item: abortus
+    field: label_tr
+    current: "Düşük sayısı (abortus)"
+    proposed: "Düşük sayısı"
+    risk: review
+    reason: "Parenthesised term is read aloud. Changes the clinician label."
+  - pack: common
+    item: dc_count
+    field: label_tr
+    current: "Küretaj sayısı (D&C)"
+    proposed: "Küretaj sayısı"
+    risk: review
+    reason: "'D&C' is spelled out letter by letter by TTS. Changes the clinician label."
+  - pack: common
+    item: living_children
+    field: text_tr
+    current: "Kaç yaşayan çocuğunuz var?"
+    proposed: "Hayatta olan kaç çocuğunuz var?"
+    risk: none
+    reason: "'Kaç yaşayan çocuğunuz' sounds inverted; gentler and more natural order."
+  - pack: common
+    item: current_medicines
+    field: clarify
+    current: "Her gün veya sık sık içtiğiniz bir ilaç var mı?"
+    proposed: "Her gün ya da sık sık kullandığınız bir ilaç var mı? İğne, sprey ya da krem de olabilir."
+    risk: review
+    reason: "The signed clarify says 'içtiğiniz' (that you swallow) and narrows the main question: insulin, inhalers and creams drop out. The proposal restores the meaning of the main question; scope widens, so the clinical owner must confirm."
+  - pack: common_genel
+    item: general_symptoms
+    field: text_tr
+    current: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
+    proposed: "Son zamanlarda bunlardan birini fark ettiniz mi? Birden fazlasını seçebilirsiniz."
+    risk: low
+    reason: "Gives context; 'sizde var' is form language. 'Son zamanlarda' adds a time frame (same as the question-quality proposal)."
+  - pack: common_genel
+    item: general_symptoms
+    field: "option:weight_change"
+    current: "İstemeden kilo değişikliği"
+    proposed: "Kendiliğinden kilo verme ya da alma"
+    risk: none
+    reason: "'İstemeden kilo değişikliği' is a noun chain; same meaning."
+  - pack: common_cocuk
+    item: chief_complaint
+    field: text_tr
+    current: "Çocuğunuzu bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz."
+    proposed: "Bugün çocuğunuzla neden geldiniz? Kendi sözlerinizle anlatabilirsiniz."
+    risk: none
+    reason: "'Çocuğunuzu ne getirdi' sounds translated; this is how a parent is asked. 'Kısaca' dropped."
+  - pack: common_cocuk
+    item: chief_complaint
+    field: help_tr
+    current: "Çocuğunuzu en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin."
+    proposed: "Çocuğunuzu en çok ne rahatsız ediyorsa, oradan başlayın. Acele etmeyin."
+    risk: none
+    reason: "Two ideas, two sentences."
+  - pack: common_cocuk
+    item: onset
+    field: text_tr
+    current: "Peki, çocuğunuzun bu şikâyeti ne zaman başladı?"
+    proposed: "Çocuğunuzun bu şikâyeti ne zaman başladı?"
+    risk: none
+    reason: "'Peki,' repetition removed."
+  - pack: common_cocuk
+    item: onset
+    field: "option:months"
+    current: "Birkaç ay önce ya da daha da önce"
+    proposed: "Birkaç ay önce ya da daha eskiden"
+    risk: none
+    reason: "Same as the adult pack."
+  - pack: common_cocuk
+    item: severity
+    field: text_tr
+    current: "Sizce çocuğunuzun şikâyeti şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    proposed: "Sizce çocuğunuzun şikâyeti şu anda ne kadar şiddetli? Sıfır ile on arasında bir sayı söyleyin. Sıfır hiç yok, on ise dayanılmaz demek."
+    risk: none
+    reason: "Numbers as words; one sentence says how to answer."
+  - pack: common_cocuk
+    item: sex
+    field: text_tr
+    current: "Çocuğunuzun cinsiyeti nedir?"
+    proposed: "Çocuğunuz kız mı, erkek mi?"
+    risk: low
+    reason: "How a parent is naturally asked. 'Belirtmek istemiyorum' stays on screen but is not spoken; owner to confirm."
+  - pack: common_cocuk
+    item: pregnancy
+    field: help_tr
+    current: "Bunu, yapılacak tetkiklerin çocuğunuz için güvenli olması için soruyoruz."
+    proposed: "Bunu, yapılacak tetkikler çocuğunuz için güvenli olsun diye soruyoruz."
+    risk: none
+    reason: "Same fix as the adult pack."
+  - pack: common_cocuk
+    item: allergies
+    field: text_tr
+    current: "Çocuğunuzun herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
+    proposed: "Çocuğunuzun bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
+    risk: none
+    reason: "'herhangi bir' removed."
+  - pack: common_cocuk
+    item: allergy_list
+    field: text_tr
+    current: "Neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
+    proposed: "Neye alerjisi var? Aklınıza gelen her şeyi söyleyebilirsiniz."
+    risk: none
+    reason: "Same as the adult pack."
+  - pack: common_cocuk
+    item: medicine_list
+    field: help_tr
+    current: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
+    proposed: "İlacın kutusu yanınızdaysa, adını üzerinden okuyabilirsiniz."
+    risk: none
+    reason: "Same as the adult pack."
+  - pack: common_cocuk
+    item: severe_bleeding
+    field: text_tr
+    current: "Şu anda çocuğunuzun vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
+    proposed: "Şu anda çocuğunuzda durmayan bir kanama var mı?"
+    risk: none
+    red_flag: true
+    reason: "'çocuğunuzun vücudunun herhangi bir yerinde' is a three-link noun chain. Red flag: stays yes/no."
+  - pack: common_cocuk
+    item: child_dehydration
+    field: text_tr
+    current: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı çok kuru ve ağlarken gözyaşı gelmiyor mu?"
+    proposed: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı kupkuru olup gözyaşı olmadan mı ağlıyor?"
+    risk: review
+    red_flag: true
+    reason: "The signed text ends in a negative question ('gözyaşı gelmiyor mu?'): 'Evet' can be heard as 'no tears' or 'tears come', which is dangerous on a red flag. The proposal is phrased positively and keeps 'dry mouth AND no tears'. Answer behaviour changes, so the owner must confirm."
+  - pack: common_cocuk
+    item: child_seizure
+    field: label_tr
+    current: "Nöbet (kasılma veya titreme)"
+    proposed: "Kasılma ya da titreme nöbeti"
+    risk: low
+    red_flag: true
+    reason: "The parenthesis stumbles in the spoken read-back."
+  - pack: common_cocuk
+    item: child_seizure
+    field: text_tr
+    current: "Bugün çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
+    proposed: "Bugün çocuğunuz kendinden geçip kasılma ya da titreme nöbeti geçirdi mi?"
+    risk: low
+    red_flag: true
+    reason: "'bilinç kaybıyla birlikte' sounds technical; 'kendinden geçip' is everyday. Loss of consciousness AND jerking/shaking kept."
+  - pack: common_cocuk
+    item: s_red_child
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Lütfen çocuğunuzun yanından ayrılmayın."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Lütfen çocuğunuzun yanından ayrılmayın."
+    risk: none
+    reason: "'bir görevli' instead of 'Birisi'; 'Merak etmeyin' adds warmth. Fixed opening kept."
+  - pack: beyin_cerrahisi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: beyin_cerrahisi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: beyin_cerrahisi
+    item: sudden_one_side_weakness
+    field: text_tr
+    current: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
+    proposed: "Vücudunuzun tek tarafında birden güçsüzlük ya da uyuşma oldu mu? Yüzünüzde, kolunuzda ya da bacağınızda olabilir."
+    risk: low
+    red_flag: true
+    reason: "Same as noroloji. Red flag."
+  - pack: beyin_cerrahisi
+    item: bladder_bowel_change
+    field: text_tr
+    current: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    proposed: "Bel ağrınızla birlikte, idrarınızı ya da büyük abdestinizi tutmakta yeni bir zorluk başladı mı?"
+    risk: low
+    red_flag: true
+    reason: "Same as ortopedi. Red flag."
+  - pack: beyin_cerrahisi
+    item: s_red_beyin_cerrahisi
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: dahiliye
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: dahiliye
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: dahiliye
+    item: blood_vomit_stool
+    field: text_tr
+    current: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    proposed: "Kustuğunuzda kan geldi mi, ya da dışkınız kanlı veya simsiyah oldu mu?"
+    risk: low
+    red_flag: true
+    reason: "'Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk' is a long noun chain. All three findings (bloody vomit, bloody stool, black stool) kept. Red flag: stays yes/no."
+  - pack: dahiliye
+    item: abdominal_pain
+    field: text_tr
+    current: "Karnınızda ağrı var mı?"
+    proposed: "Karnınız ağrıyor mu?"
+    risk: none
+    reason: "Everyday form (like 'Başınız ağrıyor mu?'); same meaning."
+  - pack: dahiliye
+    item: abd_sudden_severe
+    field: text_tr
+    current: "Karın ağrınız birden başladı ve çok mu şiddetli?"
+    proposed: "Karın ağrınız birden başlayan, çok şiddetli bir ağrı mı?"
+    risk: low
+    red_flag: true
+    reason: "In the signed text the question particle binds only to 'şiddetli' ('başladı ve çok mu şiddetli'). The proposal binds both conditions (sudden AND very severe) to one question, as in gastroenteroloji. If the owner wants 'or', that is a separate decision (question-quality)."
+  - pack: dahiliye
+    item: digestive_symptoms
+    field: text_tr
+    current: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
+    proposed: "Bunlardan hangileri sizde oluyor? Birden fazlasını seçebilirsiniz."
+    risk: none
+    reason: "'oluyor' is softer and conversational."
+  - pack: dahiliye
+    item: weight_loss
+    field: text_tr
+    current: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
+    proposed: "Son birkaç ayda, kendiliğinden kilo verdiniz mi?"
+    risk: none
+    reason: "'uğraşmadığınız halde' is roundabout; 'kendiliğinden' means the same (unintentional)."
+  - pack: dahiliye
+    item: urination_change
+    field: text_tr
+    current: "Tuvalete çıkarken yanma oluyor mu, ya da çok sık mı tuvalete gidiyorsunuz?"
+    proposed: "İdrar yaparken yanma oluyor mu, ya da çok sık idrara çıkıyor musunuz?"
+    risk: low
+    reason: "'Tuvalete çıkarken' does not say urine or stool; the label is 'İdrarda değişiklik'. The proposal ties the text back to the label."
+  - pack: dahiliye
+    item: chronic_conditions
+    field: text_tr
+    current: "Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
+    proposed: "Bir doktor size daha önce bunlardan birini söyledi mi? Birden fazlasını seçebilirsiniz."
+    risk: none
+    reason: "Active voice; same pattern as kardiyoloji."
+  - pack: dahiliye
+    item: s_red_internal
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: dermatoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: dermatoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: dermatoloji
+    item: rash_with_mouth_eye_sores
+    field: text_tr
+    current: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması var mı?"
+    proposed: "Döküntünüzle birlikte ağzınızda, gözünüzde ya da cinsel bölgenizde yara veya su toplaması var mı?"
+    risk: none
+    red_flag: true
+    reason: "'Derinizdeki' removed; the signed text also assumes the rash. Red flag."
+  - pack: dermatoloji
+    item: s_red_dermatoloji
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: dis_hekimligi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: dis_hekimligi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: dis_hekimligi
+    item: face_neck_swelling_airway
+    field: text_tr
+    current: "Yüzünüzde ya da boynunuzda şişlikle birlikte yutmakta veya nefes almakta zorluk var mı?"
+    proposed: "Yüzünüzde ya da boynunuzda şişlik varken, yutkunmakta ya da nefes almakta zorlanıyor musunuz?"
+    risk: low
+    red_flag: true
+    reason: "Noun chain turned into a verb; 'varken' keeps both conditions (swelling AND difficulty). Red flag."
+  - pack: dis_hekimligi
+    item: s_red_dis_hekimligi
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: endokrinoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: endokrinoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: enfeksiyon_hastaliklari
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: enfeksiyon_hastaliklari
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: enfeksiyon_hastaliklari
+    item: fever_stiff_neck
+    field: text_tr
+    current: "Ateşinizle birlikte ense sertliği, yani başınızı öne eğerken zorlanma var mı?"
+    proposed: "Ateşinizle birlikte enseniz sertleşti mi, yani başınızı öne eğmekte zorlanıyor musunuz?"
+    risk: low
+    red_flag: true
+    reason: "'ense sertliği ... zorlanma var mı' is a noun chain; verbs read more naturally. Same explanation. Red flag."
+  - pack: enfeksiyon_hastaliklari
+    item: s_red_enfeksiyon_hastaliklari
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: fiziksel_tip_rehabilitasyon
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: fiziksel_tip_rehabilitasyon
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: gastroenteroloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: gastroenteroloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: gastroenteroloji
+    item: blood_vomit_stool
+    field: text_tr
+    current: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    proposed: "Kustuğunuzda kan geldi mi, ya da dışkınız kanlı veya simsiyah oldu mu?"
+    risk: low
+    red_flag: true
+    reason: "Same as dahiliye. Red flag."
+  - pack: gastroenteroloji
+    item: s_red_gastroenteroloji
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: genel
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: genel
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: genel_cerrahi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: genel_cerrahi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: genel_cerrahi
+    item: severe_pain_rigid_abdomen
+    field: text_tr
+    current: "Karnınızda çok şiddetli bir ağrı var mı ve karnınız tahta gibi sert mi?"
+    proposed: "Karnınızda çok şiddetli bir ağrıyla birlikte, karnınız tahta gibi sertleşti mi?"
+    risk: low
+    red_flag: true
+    reason: "Two question particles ('var mı ve ... mi') reduced to one predicate; both conditions (severe pain AND rigid abdomen) kept. Red flag."
+  - pack: genel_cerrahi
+    item: s_red_genel_cerrahi
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: gogus_hastaliklari
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: gogus_hastaliklari
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: gogus_hastaliklari
+    item: sputum
+    field: text_tr
+    current: "Öksürünce balgam çıkıyorsa, rengi nasıl?"
+    proposed: "Öksürünce balgam çıkıyor mu, çıkıyorsa ne renk?"
+    risk: none
+    reason: "Condition first, then colour; 'ne renk' is everyday."
+  - pack: gogus_hastaliklari
+    item: smoking
+    field: "option:former"
+    current: "Eskiden içerdim"
+    proposed: "Eskiden içerdim, bıraktım"
+    risk: none
+    reason: "Says plainly that they quit."
+  - pack: gogus_hastaliklari
+    item: weight_loss
+    field: text_tr
+    current: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
+    proposed: "Son birkaç ayda, kendiliğinden kilo verdiniz mi?"
+    risk: none
+    reason: "'uğraşmadığınız halde' is roundabout; 'kendiliğinden' means the same (unintentional)."
+  - pack: gogus_hastaliklari
+    item: exposure
+    field: "option:chemicals"
+    current: "Kimyasal maddeler"
+    proposed: "Tarım ilacı, boya gibi kimyasallar"
+    risk: low
+    reason: "Concrete examples help rural patients recognise it; code and scope unchanged."
+  - pack: gogus_hastaliklari
+    item: s_red_chest
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: goz_hastaliklari
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: goz_hastaliklari
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: goz_hastaliklari
+    item: sudden_vision_loss
+    field: text_tr
+    current: "Bir ya da iki gözünüzde aniden görme kaybı oldu mu?"
+    proposed: "Gözlerinizden birinde ya da ikisinde, aniden görme kaybı oldu mu?"
+    risk: none
+    red_flag: true
+    reason: "'Bir ya da iki gözünüzde' stumbles in speech; the comma gives a pause. Red flag."
+  - pack: goz_hastaliklari
+    item: chemical_eye_injury
+    field: text_tr
+    current: "Gözünüze kimyasal bir madde, örneğin çamaşır suyu ya da kireç çözücü kaçtı mı?"
+    proposed: "Gözünüze çamaşır suyu, kireç çözücü gibi kimyasal bir şey kaçtı mı?"
+    risk: none
+    red_flag: true
+    reason: "Examples first; 'örneğin' worked like a parenthesis. Red flag."
+  - pack: goz_hastaliklari
+    item: s_red_goz_hastaliklari
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: hematoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: hematoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: kadin_dogum
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: kadin_dogum
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: kadin_dogum
+    item: preg_vaginal_bleeding
+    field: text_tr
+    current: "Şu anda vajinanızdan kanama var mı?"
+    proposed: "Şu anda alttan, yani vajinadan kanamanız var mı?"
+    risk: low
+    red_flag: true
+    reason: "'alttan kanama' is how pregnant women say it; the anatomical word stays as the explanation so it is not confused with rectal bleeding. Red flag: stays yes/no."
+  - pack: kadin_dogum
+    item: preg_reduced_movements
+    field: text_tr
+    current: "Bebeğinizin hareketleri her zamankinden belirgin şekilde azaldı mı?"
+    proposed: "Bebeğiniz her zamankinden çok daha az mı hareket ediyor?"
+    risk: low
+    red_flag: true
+    reason: "The baby is the subject; 'çok daha' instead of 'belirgin şekilde'. Red flag."
+  - pack: kadin_dogum
+    item: preg_reduced_movements
+    field: help_tr
+    current: "Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz."
+    proposed: "Bebeğin hareketlerini henüz hissetmiyorsanız, bilmiyorum diyebilirsiniz."
+    risk: none
+    red_flag: true
+    reason: "The comma gives a pause; the answer word is lower case inside the sentence."
+  - pack: kadin_dogum
+    item: preg_fluid_leak
+    field: text_tr
+    current: "Vajinanızdan su gibi bir sıvı geliyor mu?"
+    proposed: "Alttan, yani vajinadan su gibi bir sıvı geliyor mu?"
+    risk: low
+    red_flag: true
+    reason: "Everyday 'alttan' first, the anatomical word as the explanation; same meaning. Red flag: stays yes/no."
+  - pack: kadin_dogum
+    item: s_red_kadin_dogum
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: kalp_damar_cerrahisi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: kalp_damar_cerrahisi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: kalp_damar_cerrahisi
+    item: cold_painful_limb
+    field: text_tr
+    current: "Kolunuzda ya da bacağınızda aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma var mı?"
+    proposed: "Kolunuzda ya da bacağınızda ani bir ağrıyla birlikte soğukluk, solgunluk ya da uyuşma var mı?"
+    risk: none
+    red_flag: true
+    reason: "'aniden başlayan ağrıyla' shortened; 'solgunluk' is everyday. Same findings. Red flag."
+  - pack: kalp_damar_cerrahisi
+    item: s_red_kalp_damar_cerrahisi
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: kardiyoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: kardiyoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: kardiyoloji
+    item: chest_pain_present
+    field: text_tr
+    current: "Göğsünüzde ağrı, baskı ya da sıkışma gibi bir his var mı?"
+    proposed: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu?"
+    risk: review
+    reason: "'var mı' asks only about now: a patient whose pain comes and goes (pain-free at the booth) can say 'hayır' and close the chest-pain module with two red flags. 'oluyor mu' covers both. Scope widens: clinical sign-off required."
+  - pack: kardiyoloji
+    item: cp_rest_20min
+    field: text_tr
+    current: "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?"
+    proposed: "Göğüs ağrınız dinlenirken başlayıp yirmi dakikadan uzun sürdü mü?"
+    risk: none
+    red_flag: true
+    reason: "'-ıp' reads both conditions in one flow; number as words. Both conditions (at rest AND over twenty minutes) kept."
+  - pack: kardiyoloji
+    item: cp_sweat_breath
+    field: text_tr
+    current: "Göğüs ağrınızla birlikte soğuk ter ya da nefes darlığı oldu mu?"
+    proposed: "Bu ağrıyla birlikte soğuk soğuk terlediniz mi, ya da nefesiniz daraldı mı?"
+    risk: low
+    red_flag: true
+    reason: "Nouns turned into verbs ('soğuk soğuk terlemek' is the everyday idiom). Same condition: with the pain, sweating OR breathlessness."
+  - pack: kardiyoloji
+    item: cp_trigger
+    field: text_tr
+    current: "Peki, göğüs ağrınız daha çok ne zaman geliyor?"
+    proposed: "Bu ağrı daha çok ne zaman geliyor?"
+    risk: none
+    reason: "'Peki,' and the repeated 'göğüs ağrınız' removed (the module gives the context)."
+  - pack: kardiyoloji
+    item: cp_character
+    field: text_tr
+    current: "Ağrınızı en iyi hangileri anlatıyor? Birden fazlasını seçebilirsiniz."
+    proposed: "Bu ağrı nasıl bir ağrı? Size uyanları seçebilirsiniz."
+    risk: none
+    reason: "Open and warm; same pattern as the common pain question."
+  - pack: kardiyoloji
+    item: cp_character
+    field: "option:pressure"
+    current: "Baskı veya sıkışma"
+    proposed: "Baskı ya da sıkışma gibi"
+    risk: none
+    reason: "Simile pattern."
+  - pack: kardiyoloji
+    item: cp_character
+    field: "option:stabbing"
+    current: "Batma"
+    proposed: "Batar gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: kardiyoloji
+    item: cp_character
+    field: "option:burning"
+    current: "Yanma"
+    proposed: "Yanar gibi"
+    risk: none
+    reason: "Spoken form."
+  - pack: kardiyoloji
+    item: cp_radiation
+    field: "option:none"
+    current: "Yayılmıyor"
+    proposed: "Hayır, yayılmıyor"
+    risk: none
+    reason: "More natural as a spoken answer."
+  - pack: kardiyoloji
+    item: heart_history
+    field: text_tr
+    current: "Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
+    proposed: "Bir doktor size daha önce bunlardan birini söyledi mi? Birden fazlasını seçebilirsiniz."
+    risk: none
+    reason: "Active voice; 'size bunlardan hangileri söylendi' is form language."
+  - pack: kardiyoloji
+    item: smoking
+    field: "option:former"
+    current: "Eskiden içerdim"
+    proposed: "Eskiden içerdim, bıraktım"
+    risk: none
+    reason: "Says plainly that they quit."
+  - pack: kardiyoloji
+    item: cp_rest_20min
+    field: clarify
+    current: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"
+    proposed: "Hiç hareket etmeden dururken başlayan, yirmi dakikadan uzun süren bir göğüs ağrınız oldu mu?"
+    risk: none
+    red_flag: true
+    reason: "Number as words; comma instead of 've' gives a pause."
+  - pack: kardiyoloji
+    item: syncope
+    field: clarify
+    current: "Son günlerde birden yere düşüp kendinizi kaybettiğiniz oldu mu?"
+    proposed: "Son günlerde bir an için kendinizi kaybettiğiniz oldu mu? Yere düşmemiş olsanız bile."
+    risk: review
+    red_flag: true
+    reason: "The signed clarify says 'yere düşüp' and narrows the main question (fainting while seated drops out). The proposal returns to the main question's meaning. Red flag: sign-off required."
+  - pack: kardiyoloji
+    item: s_red_cardiac
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: kulak_burun_bogaz
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: kulak_burun_bogaz
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: kulak_burun_bogaz
+    item: s_red_kulak_burun_bogaz
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: nefroloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: nefroloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: noroloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: noroloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: noroloji
+    item: sudden_one_side_weakness
+    field: text_tr
+    current: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
+    proposed: "Vücudunuzun tek tarafında birden güçsüzlük ya da uyuşma oldu mu? Yüzünüzde, kolunuzda ya da bacağınızda olabilir."
+    risk: low
+    red_flag: true
+    reason: "The signed text can be heard as 'one side of your arm'. The proposal puts the one-sided condition first and lists the places in a second sentence. Red flag: stays yes/no."
+  - pack: noroloji
+    item: worst_headache
+    field: text_tr
+    current: "Bu baş ağrısı birden başladı ve şimdiye kadar yaşadığınız en şiddetli baş ağrısı mı?"
+    proposed: "Bu baş ağrısı birden başlayan, hayatınızın en şiddetli baş ağrısı mı?"
+    risk: low
+    red_flag: true
+    reason: "One predicate; 'hayatınızın en şiddetli' is the known phrase. Both conditions (sudden AND worst ever) kept. Red flag."
+  - pack: noroloji
+    item: vision_change
+    field: text_tr
+    current: "Gözlerinizde yeni başlayan bulanıklık, çift görme ya da görme kaybı oldu mu?"
+    proposed: "Görmenizde yeni başlayan bir sorun oldu mu? Bulanıklık, çift görme ya da görme kaybı gibi."
+    risk: low
+    reason: "Shorter question, examples in a second sentence. 'gibi' makes the list illustrative, so scope widens slightly."
+  - pack: noroloji
+    item: headache_features
+    field: text_tr
+    current: "Baş ağrınız için hangileri doğru? Birden fazlasını seçebilirsiniz."
+    proposed: "Baş ağrınız olduğunda bunlardan hangileri oluyor? Birden fazlasını seçebilirsiniz."
+    risk: none
+    reason: "'için hangileri doğru' is form language."
+  - pack: noroloji
+    item: memory_change
+    field: text_tr
+    current: "Son zamanlarda eskisinden daha çok şey unuttuğunuzu fark ettiniz mi?"
+    proposed: "Son zamanlarda eskisine göre daha unutkan oldunuz mu?"
+    risk: none
+    reason: "Shorter; 'unutkan' is everyday."
+  - pack: noroloji
+    item: s_red_neuro
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: ortopedi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: ortopedi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: ortopedi
+    item: pain_location
+    field: text_tr
+    current: "Peki, ağrınız ya da şikâyetiniz tam olarak nerede?"
+    proposed: "Ağrınız ya da şikâyetiniz tam olarak nerede?"
+    risk: none
+    reason: "'Peki,' repetition removed."
+  - pack: ortopedi
+    item: limb_cold_numb
+    field: text_tr
+    current: "Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı var mı?"
+    proposed: "Yaralanan kolunuzda ya da bacağınızda soğukluk, solgunluk ya da his kaybı var mı?"
+    risk: none
+    red_flag: true
+    reason: "'solukluk' is rare; 'solgunluk' is everyday. Same three findings. Red flag."
+  - pack: ortopedi
+    item: bladder_bowel_change
+    field: text_tr
+    current: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    proposed: "Bel ağrınızla birlikte, idrarınızı ya da büyük abdestinizi tutmakta yeni bir zorluk başladı mı?"
+    risk: low
+    red_flag: true
+    reason: "'dışkı' is formal; 'büyük abdest' is the polite word known in every age group and in villages. Same condition. Red flag."
+  - pack: ortopedi
+    item: hot_swollen_joint
+    field: text_tr
+    current: "Ağrıyan yer şiş, kızarık ve dokununca sıcak mı?"
+    proposed: "Ağrıyan yerde şişlik, kızarıklık ya da dokununca sıcaklık var mı?"
+    risk: review
+    reason: "The signed 've' requires all three findings; a patient with two says 'hayır'. 'ya da' makes the yellow rule fire more often. The owner must choose the intent (question-quality)."
+  - pack: ortopedi
+    item: morning_stiffness
+    field: text_tr
+    current: "Sabah kalktığınızda eklemleriniz yarım saatten uzun süre tutuk mu kalıyor?"
+    proposed: "Sabah kalktığınızda eklemleriniz yarım saatten uzun süre tutulmuş gibi mi kalıyor?"
+    risk: none
+    reason: "'tutuk' is little known; 'tutulmak' ('boynum tutuldu') is everyday. Same duration."
+  - pack: ortopedi
+    item: s_red_ortho
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: pediatri
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: pediatri
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: plastik_cerrahi
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: plastik_cerrahi
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: psikiyatri
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: psikiyatri
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: romatoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: romatoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: tibbi_onkoloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: tibbi_onkoloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: tibbi_onkoloji
+    item: s_red_tibbi_onkoloji
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+  - pack: uroloji
+    item: GREEN
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Says it is over first; three short sentences, one idea each. Same meaning."
+  - pack: uroloji
+    item: YELLOW
+    field: triage_text
+    current: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
+    proposed: "Sorularımız bu kadar, çok teşekkür ederiz. Lütfen sıranızı bekleyin. Sıranız gelince sizi çağıracağız."
+    risk: none
+    reason: "Must stay identical to GREEN (the patient must not hear the green/yellow difference)."
+  - pack: uroloji
+    item: s_red_uroloji
+    field: red_script
+    current: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    proposed: "Lütfen hemen görevliye haber verin. Merak etmeyin, bir görevli hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    risk: none
+    reason: "'Birisi' is vague; 'bir görevli' says who comes. 'Merak etmeyin' gives the warmth of the bleeding script. Fixed opening kept."
+# Booth phrases (content/phrases/ui_phrases_tr.yaml): proposal only, NOT applied by the script.
+# Changing any Turkish phrase makes the signed en/ar/ru phrase translations stale (source_sha256).
+phrases:
+  - id: how_it_works
+    current: "Bugün neden geldiğinizle ilgili size birkaç soru soracağım."
+    proposed: "Bugün neden geldiğinizi konuşacağız. Önce sizi dinleyeceğim, sonra birkaç soru soracağım."
+    risk: none
+    reason: "Tells the patient the new flow (listen first, then questions). Two short sentences."
+  - id: voice_or_type
+    current: "Cevaplarınızı söyleyebilir ya da yazabilirsiniz. Acele etmeyin."
+    proposed: "Cevabınızı söyleyebilir ya da yazabilirsiniz. Acele etmenize gerek yok."
+    risk: none
+    reason: "'Acele etmeyin' sounds like an order; 'gerek yok' reassures."
+  - id: narrative_prompt
+    current: "Sizi bugün buraya getiren şikâyeti kendi sözlerinizle kısaca anlatır mısınız?"
+    proposed: "Sizi dinliyorum. Bugün sizi buraya ne getirdi? Kendi sözlerinizle, acele etmeden anlatın."
+    risk: none
+    reason: "'kısaca' holds the patient back; 'Sizi dinliyorum' is a warm opener (short form of the question-quality proposal)."
+  - id: ack_short_1
+    current: "Anladım, teşekkürler."
+    proposed: "Anlıyorum."
+    risk: none
+    reason: "'teşekkürler' after every answer sounds robotic; keep thanks in one of the three."
+  - id: ack_short_2
+    current: "Peki, teşekkür ederim."
+    proposed: "Tamam, teşekkür ederim."
+    risk: none
+    reason: "Variety."
+  - id: ack_short_3
+    current: "Tamam, not aldım."
+    proposed: "Peki, not aldım."
+    risk: none
+    reason: "Short and natural; 'Peki' moves here from the question openings."
+  - id: transition_questions
+    current: "Şimdi size birkaç kısa soru soracağım."
+    proposed: "Şimdi anlattıklarınızı tamamlamak için birkaç kısa soru soracağım."
+    risk: none
+    reason: "Says why the questions come; same as the question-quality proposal."
+  - id: summary_intro
+    current: "Şimdi söylediklerinizin kısa bir özetini göreceksiniz. Lütfen doğru olup olmadığına bakın."
+    proposed: "Şimdi anlattıklarınızın kısa bir özetini göstereceğim. Lütfen doğru mu, bir bakın."
+    risk: none
+    reason: "The booth speaks in the first person; spoken form instead of 'doğru olup olmadığına bakın'."
+  - id: welcome
+    current: "Hoş geldiniz. Muayene öncesi birkaç soru soracağız."
+    proposed: "Hoş geldiniz. Muayeneden önce size birkaç soru soracağız."
+    risk: none
+    reason: "'Muayene öncesi' is formal; 'Muayeneden önce' is spoken."
+  - id: push_to_talk
+    current: "Konuşmak için düğmeye basın ve cevabınızı söyleyin."
+    proposed: "Konuşmak için düğmeye basın, sonra cevabınızı söyleyin."
+    risk: none
+    reason: "Two steps split by a comma; a pause in TTS."
+  - id: not_heard
+    current: "Sizi duyamadım. Lütfen tekrar söyler misiniz?"
+    proposed: "Kusura bakmayın, sizi duyamadım. Bir daha söyler misiniz?"
+    risk: none
+    reason: "The apology adds warmth and puts the fault on the booth, not the patient."
+  - id: confirm_transcript
+    current: "Söylediklerinizi ekranda görüyorsunuz. Doğruysa onaylayın."
+    proposed: "Söylediklerinizi ekrana yazdım. Doğruysa onaylayın."
+    risk: none
+    reason: "The booth says what it did; 'ekranda görüyorsunuz' assumes."
+  - id: dont_know
+    current: "Bu soruyu bilmiyorsanız, Bilmiyorum diyebilirsiniz."
+    proposed: "Cevabını bilmiyorsanız, bilmiyorum demeniz yeterli."
+    risk: none
+    reason: "'Bu soruyu bilmiyorsanız' is a wrong collocation (one knows the answer, not the question)."
+  - id: review_intro
+    current: "Şimdi verdiğiniz bilgileri birlikte gözden geçireceğiz."
+    proposed: "Şimdi verdiğiniz bilgilere birlikte bakalım."
+    risk: none
+    reason: "'gözden geçireceğiz' is formal."
+  - id: review_check
+    current: "Lütfen bu bilgilerin doğru olup olmadığını kontrol ediniz."
+    proposed: "Lütfen bu bilgiler doğru mu, bir bakın."
+    risk: none
+    reason: "'kontrol ediniz' is official-letter language."
+  - id: read_aloud
+    current: "Lütfen özeti sesli olarak okuyun."
+    proposed: "Lütfen özeti sesli okuyun."
+    risk: none
+    reason: "'olarak' is redundant."
+  - id: done
+    current: "İşleminiz tamamlandı. Lütfen bekleme alanına geçiniz."
+    proposed: "Hepsi bu kadar, teşekkür ederiz. Lütfen bekleme alanına geçin."
+    risk: none
+    reason: "'İşleminiz tamamlandı' and '-iniz' are office language."
+  - id: few_more
+    current: "Birkaç önemli soru daha kaldı."
+    proposed: "Son birkaç önemli soru kaldı."
+    risk: none
+    reason: "Says the end is near; helps a tired patient."
