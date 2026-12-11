@@ -9,7 +9,9 @@ narrative already told positively is never filled "no"/"unknown" from a later re
 one question ("tansiyon hapı. adını bilmeyrum" to the medicines question; "bir yetmiş beş" to the
 height question) may fill only the item asked, an item related to it (the same module), or an item
 the reply names by one of its terms. An "unknown" (or an option that means it, "Bilmiyorum") needs
-the item named, and a number the current number item reads is never a second item's.
+the item named, and a number the current number item reads is never a second item's. A "no" from a
+denial that names a body site the item does not ("karın ağrı yok" for "Şu anda ağrı") is no general
+"no" (sim review round 6, R6-M5): dropped (``site_denial``).
 """
 
 from __future__ import annotations
@@ -85,6 +87,26 @@ def is_unknown_value(item: ItemTerms, value: object) -> bool:
     return False
 
 
+# Body sites (folded, bare or with a possessive/case ending): "karın", "karnım", "başım", "belimde".
+_SITE = re.compile(
+    r"^(?:bas|kafa|boyun|boyn|ense|sirt|gogus|gogs|bel|karin|karn|mide|bogaz|dis|goz|kulak|diz|omuz|kol|"
+    r"bacak|bacag|ayak|ayag|kalca|bagr|bogr)"
+    r"(?:i|u|im|um|in|un|imiz|umuz|da|de|ta|te|ida|ide|uda|imda|imde|umda|umde|nda|nde|e|a|ime|uma|imin|umun)?$"
+)
+
+
+def _site_denial(item: ItemTerms, text: str) -> bool:
+    """A clause that names the item, a negation and a body site the item's own labels do not name."""
+    own = {w for label in item.labels for w in tokens(label) if _SITE.match(w)}
+    for clause in clauses(text):
+        words = tokens(clause)
+        if term_score(item, words) == 0 or not any(_support._NEGATION.match(w) for w in words):
+            continue
+        if any(_SITE.match(w) and w not in own for w in words):
+            return True
+    return False
+
+
 def _number_in_named_clause(item: ItemTerms, value: object, text: str) -> bool:
     if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
         return False
@@ -106,6 +128,8 @@ def reply_fact_drop(
         return "unknown_not_named"
     if not (named or related):
         return "not_named"
+    if value == "no" and _site_denial(item, text):
+        return "site_denial"
     if (
         current is not None
         and current.kind in {"number", "scale"}

@@ -314,3 +314,25 @@ cases:
      tags: [regression, kin], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r5-12, item_id: chronic_conditions, text: "benim babamda şeker var", layer: rules, tags: [kin],
      expected: {abstain: other_person}}
+  # --- live simulation round 6, 2026-12-11 (sim-review r6: R6-M3, R6-M4, R6-M6): every quoted reply.
+  # R6-M3: to the regular-use question, a medicine named with a use verb is a checked yes, never said_before.
+  - {id: r6-01, item_id: current_medicines, text: "dedim ya tansiyon hapi iciyrum", layer: rules,
+     tags: [regression, said_before, ascii, dialect], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r6-02, item_id: current_medicines, text: "şeker ilacı kullanıyorum dedim ya", layer: rules,
+     tags: [said_before], expected: {values: ["yes"], confidence: needs_check}}
+  # R6-M4: a neighbour's question is not the patient's medicine; "içmiyorum" is no typo of "bilmiyorum".
+  - {id: r6-03, item_id: current_medicines, text: "komşu … o da demir hapı mı içiyon dedi, içmiyorum ki",
+     layer: rules, tags: [regression, kin, hearsay], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r6-04, item_id: current_medicines, text: "ilaç içmiyorum", layer: rules, tags: [regression, negation],
+     expected: {values: ["no"], confidence: confident}}
+  - {id: r6-05, item_id: current_medicines, text: "yok. agrikesici iciyom arada", layer: rules,
+     tags: [ascii, frequency], expected: {values: ["no"], confidence: needs_check}}
+  # R6-M6: "öyle bir şey" is glue, not the yes word "öyle".
+  - {id: r6-06, item_id: allergies, text: "yok bilmeyrum oyle bisey", layer: rules,
+     tags: [regression, ascii, dialect, unknown], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r6-07, item_id: allergies, text: "öyle bir şey yok", layer: rules, tags: [negation],
+     expected: {values: ["no"], confidence: confident}}
+  # R6-M5: the reading stays a checked "Hiçbiri"; the API records it `unsure`, so the engine implies no
+  # "Diyabet: Hayır" from it (packages/protocols/tests/test_r6.py, services/api/tests/test_r6.py).
+  - {id: r6-08, item_id: chronic_conditions, text: "babam seker var. ben bilmiyorum, hic doktor yok. hicbiri yani",
+     layer: rules, tags: [kin, ascii, unknown], expected: {values: [none], confidence: needs_check}}

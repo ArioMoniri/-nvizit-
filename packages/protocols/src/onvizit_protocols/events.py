@@ -139,13 +139,17 @@ class QuestionPresented(_Base):
 class AnswerRecorded(_Base):
     """The patient's confirmed answer. ``related``: values of the item's derived items that the same
     answer's own words state (``"6 gündür"`` on ``onset`` → ``onset_unit`` and ``onset_amount``),
-    read by the API from the text sent with this answer. Older logs have none."""
+    read by the API from the text sent with this answer. Older logs have none. ``unsure``: the words sent
+    with the answer say the patient does not know or never saw a doctor ("ben bilmiyorum, hiç doktor yok.
+    hiçbiri yani"): a "Hiçbiri" so said implies no "no" for the items it would (sim review r6, R6-M5).
+    Older logs have none (False)."""
 
     type: Literal["answer_recorded"]
     item_id: StrictStr
     value: Any = None
     skipped: StrictBool = False
     related: list[RelatedValue] = Field(default_factory=list)
+    unsure: StrictBool = False
 
 
 class ItemCovered(_Base):

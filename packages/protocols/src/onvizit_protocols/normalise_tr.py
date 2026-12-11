@@ -348,6 +348,11 @@ _FIXED = {
     "senedur": "senedir",
     "geldum": "geldim",
     "gosterem": "gösterem",
+    # Round 6 (sim review r6 R6-M6): "hergun" written as one word, "-dur" for "-dır" after "ay".
+    # ("oyle bisey" → "öyle bir şey" and "iniyo" → "iniyor" already come from "bisey" and the "-iyo" rule.)
+    "hergun": "her gün",
+    "hergün": "her gün",
+    "aydur": "aydır",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").

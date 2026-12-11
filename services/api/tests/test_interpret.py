@@ -288,7 +288,9 @@ async def test_answers_without_an_abstention_still_use_the_model(app_and_inferen
     async with client_for(app) as client:
         sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding")
         inference.calls.clear()
-        body = await interpret(client, sid, "severe_bleeding", "pek sayılmaz öyle bir şey")
+        # "öyle" (a yes word) beside "sayılmaz" (a no): no rule reading. Sim review r6 (R6-M6): "öyle bir
+        # şey" is glue now, so "pek sayılmaz öyle bir şey" is read like "pek sayılmaz", a checked no.
+        body = await interpret(client, sid, "severe_bleeding", "pek sayılmaz öyle")
         assert inference.paths().count("/internal/interpret") == 1
         assert body["abstain"] is None and body["source"] == "llm"
 
