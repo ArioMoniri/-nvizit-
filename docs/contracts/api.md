@@ -80,9 +80,35 @@ reaches inference from an API process. Answers the current readiness (below).
   "staff_call": { "at": "ts", "reason": "patient_request" } | null,
   "narrative": NarrativeState,
   "ai": AiStatus,
-  "deferred": ["item_id"]
+  "deferred": ["item_id"],
+  "collected": Collected | null
 }
 ```
+`Collected` (the patient's live "collected information" panel; display only):
+```json
+{ "language": "tr|en|ar|ru",
+  "progress": { "done": 5, "total": 12 },
+  "sections": [ { "section_id": "medications", "title_tr": "İlaçlarınız ve alerjileriniz",
+                  "progress": { "done": 1, "total": 3 },
+                  "items": [ { "item_id": "current_medicines", "label_tr": "Düzenli kullanılan ilaç",
+                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped",
+                               "chips": ["string"] } ] } ] }
+```
+What the booth has written down so far, computed on every state from the engine state with the same section
+and label logic as the patient `/summary`: sections in pack order with their `/summary` ids and titles, signed
+pack labels in the session language (the summary's own fallback to Turkish), never model text. `done`: answered
+or confirmed (also "Bilmiyorum"), `value_tr` exactly as `/summary` renders it; `to_check`: a fact told in the
+story or a reply that waits for the patient's check, `value_tr` as `pending_confirmations` shows it (the end
+check); `asking`: the current question (`value_tr` is a told value or null); `upcoming`: still to be asked
+(`value_tr` null); `skipped`: the patient skipped it (`value_tr` null). Items the engine will not ask (out of
+scope, covered by another answer, past the question budget) are left out, so `/summary`'s "Sorulmadı" items
+never appear. `chips`: a multi-choice value's option texts (empty otherwise). `progress`: done over
+done + to_check + asking + upcoming (skipped counts in neither), per section and overall. Never carries the
+triage level, red-flag logic, scores or staff-only data; never read by triage (P2) and never part of the
+summary or its `document_hash`, which stay byte-identical; a pure function of the log (P15). `null` before a
+department is set, on RED (the panel is hidden), and from an engine without the panel. A future structured
+medicine entry may add `entries` to an item; the booth renders them as chips when present.
+
 `AiStatus` (always present):
 ```json
 { "state": "ready|warming|unavailable", "eta_s": 300 }

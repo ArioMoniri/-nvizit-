@@ -24,6 +24,7 @@ import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
 import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
+import { CollectedPanel, useWide, type FixFor } from "./CollectedPanel";
 
 /** Errors that mean "this api has no interpret endpoint (yet)": read the answer locally instead. */
 const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === "network" || e.status >= 500);
@@ -513,6 +514,32 @@ export default function ChatScreen({
   const lastMsg = chat.msgs.at(-1);
   const attach = chips && lastMsg?.from === "assistant" ? lastMsg.id : null;
 
+  // "Topladığımız bilgiler": shown from the story on (null before a department and on RED).
+  const wide = useWide();
+  const collected = state.collected && PANEL_SCREENS.has(state.screen) ? state.collected : null;
+  /** "Düzelt" from the panel reuses the conversation's own fixes: a receipt's question, or the end-check edit. */
+  const fixFor: FixFor = (item) => {
+    if (!copy || chat.waiting || chat.fixing) return null;
+    if (item.status === "done") {
+      const m = [...chat.msgs].reverse().find((x) => x.from === "patient" && x.card?.q?.item_id === item.item_id);
+      if (!m || m.from !== "patient" || !m.card || m.card.fix) return null;
+      return () => {
+        hush();
+        dispatch({ type: "reopen", id: m.id, copy });
+      };
+    }
+    if (item.status === "to_check" && chat.ask?.kind === "facts" && chat.facts && !chat.facts.decisions) {
+      const fact = chat.facts.list.find((f) => f.item_id === item.item_id);
+      if (!fact) return null;
+      return () => {
+        hush();
+        dispatch({ type: "factsEdit", id: fact.fact_id, copy });
+        composer.current?.focus();
+      };
+    }
+    return null;
+  };
+
   return (
     <Shell
       layout="chat"
@@ -529,9 +556,11 @@ export default function ChatScreen({
         </>
       }
     >
+      <div className="cp-layout" data-panel={collected ? (wide ? "side" : "sheet") : undefined}>
       {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
       <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
         <div className="pw-chat__pane">
+        {collected && !wide ? <CollectedPanel collected={collected} fixFor={fixFor} quiet={speech.speaking != null} /> : null}
         <div className="pw-chat__log" ref={log} onScroll={onScroll}>
           {holding ? <HoldPanel store={store} etaS={state.ai?.eta_s ?? null} queued={chat.msgs.some((m) => m.from === "patient")} /> : null}
           <ol className="pw-chat__msgs" hidden={holding}>
@@ -617,6 +646,8 @@ export default function ChatScreen({
           )}
         />
       </section>
+      {collected && wide ? <CollectedPanel collected={collected} fixFor={fixFor} quiet={speech.speaking != null} /> : null}
+      </div>
       {children}
       <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
         <p className="pw-lead">{t.common.tiredConfirmBody}</p>
@@ -646,6 +677,9 @@ export default function ChatScreen({
 function spokenOf(m: Extract<Msg, { from: "assistant" }>) {
   return m.clip ? { id: m.id, text: m.text, clip: m.clip } : { id: m.id, text: m.sub ? `${m.text} ${m.sub}` : m.text, clip: null };
 }
+
+/** Conversation screens that show the "collected information" panel. */
+const PANEL_SCREENS: ReadonlySet<string> = new Set(["narrative", "confirm", "question"]);
 
 /** Help ids are distinct from bubble ids so "Bu ne demek?" shows as its own speaking state. */
 const HELP_ID = 1_000_000;

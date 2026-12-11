@@ -155,6 +155,25 @@ export const tr = {
       almost: "Az kaldı, birkaç soru daha.",
     },
   },
+  /** The live "Topladığımız bilgiler" panel beside the conversation (display only, never triage). */
+  collected: {
+    title: "Topladığımız bilgiler",
+    progress: (done: number, total: number) => `${done}/${total} tamamlandı`,
+    status: {
+      done: "Tamamlandı",
+      to_check: "Kontrol edilecek",
+      asking: "Şimdi soruluyor",
+      upcoming: "Sırada",
+      skipped: "Atlandı",
+    },
+    fix: "Düzelt",
+    fixLabel: (label: string) => `${label}: düzelt`,
+    readOnly: "Bunu özet ekranında düzeltebilirsiniz.",
+    open: "Topladığımız bilgileri göster",
+    close: "Kapat",
+    empty: "Anlattıklarınız burada görünecek.",
+    announce: (labels: string) => `Tamamlandı: ${labels}`,
+  },
   /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
   chatx: {
     recording: "Ses kaydı",

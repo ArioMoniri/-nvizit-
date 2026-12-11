@@ -1,0 +1,425 @@
+/*
+ * "Topladığımız bilgiler": the live collected-information panel beside the conversation (Apple Health-like
+ * list in liquid glass). Wide kiosk screens: a persistent glass side panel; narrow ones: a glass summary pill
+ * that opens the same list in the bottom sheet (packages/ui Drawer).
+ * Text sits on near-solid fills (AA over every gradient stop); squircle radii from the tokens; logical
+ * properties only (Arabic mirrors by itself). Every animation sits behind prefers-reduced-motion:
+ * no-preference and is off under [data-motion="reduce"]; solid fallbacks for reduced transparency.
+ */
+
+/* ── Layout: the conversation and, on wide screens, the panel at its inline end ── */
+.cp-layout {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  align-items: stretch;
+}
+.cp-layout > .pw-chat {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* ── Side panel ── */
+.cp-panel {
+  flex: none;
+  inline-size: clamp(320px, 28vw, 400px);
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  margin-block: var(--s-4);
+  margin-inline-end: var(--s-4);
+  border-radius: var(--r-squircle-lg);
+  background: color-mix(in srgb, var(--c-surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  border: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  box-shadow: var(--glass-highlight), var(--elev-2);
+  overflow: hidden;
+  corner-shape: squircle;
+}
+.cp-panel > .cp-sections {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--s-4) var(--s-5);
+}
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-5) var(--s-3);
+}
+.cp-head__text {
+  min-inline-size: 0;
+}
+.cp-head__title {
+  margin: 0;
+  font: 800 21px/1.2 var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--c-text);
+}
+.cp-head__count {
+  margin: 2px 0 0;
+  font: 600 16px/1.3 var(--font-sans);
+  color: var(--c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Health-style activity ring. */
+.cp-ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.cp-ring__track {
+  stroke: color-mix(in srgb, var(--c-green) 16%, transparent);
+}
+.cp-ring__fill {
+  stroke: var(--c-green);
+  transition: stroke-dashoffset var(--dur-3) var(--ease-out);
+}
+:dir(rtl) .cp-ring {
+  transform: rotate(-90deg) scaleY(-1);
+}
+
+/* ── Sections: grouped inset lists (Health "Summary" cards) ── */
+.cp-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.cp-section {
+  border-radius: var(--r-squircle-md);
+  background: var(--c-surface);
+  box-shadow: var(--elev-1);
+  corner-shape: squircle;
+}
+.cp-section__head {
+  margin: 0;
+}
+.cp-section__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--c-text);
+  font: 700 18px/1.25 var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+.cp-section__title {
+  flex: 1;
+  min-inline-size: 0;
+}
+.cp-section__count {
+  font: 600 15px/1 var(--font-sans);
+  color: var(--c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cp-section[data-complete] .cp-section__count {
+  color: var(--c-green-fg);
+}
+.cp-section__chev {
+  flex: none;
+  color: var(--c-text-3);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.cp-section__toggle[aria-expanded="false"] .cp-section__chev {
+  transform: rotate(-90deg);
+}
+:dir(rtl) .cp-section__toggle[aria-expanded="false"] .cp-section__chev {
+  transform: rotate(90deg);
+}
+.cp-items {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--s-2);
+}
+.cp-items[hidden] {
+  display: none;
+}
+
+/* ── Rows ── */
+.cp-row + .cp-row {
+  border-block-start: 1px solid var(--c-hairline);
+  margin-inline-start: 52px;
+}
+.cp-row + .cp-row > .cp-row__main {
+  margin-inline-start: -52px;
+}
+.cp-row__main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  text-align: start;
+  font: inherit;
+}
+button.cp-row__main {
+  cursor: pointer;
+  border-radius: var(--r-squircle-sm);
+}
+button.cp-row__main:active {
+  background: color-mix(in srgb, var(--c-text) 5%, transparent);
+}
+.cp-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.cp-row__label {
+  font: 600 15px/1.3 var(--font-sans);
+  color: var(--c-text-2);
+}
+.cp-row__value {
+  font: 700 18px/1.35 var(--font-sans);
+  color: var(--c-text);
+  overflow-wrap: anywhere;
+}
+.cp-row__value[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.cp-row__status {
+  font: 600 14px/1.3 var(--font-sans);
+  color: var(--c-text-3);
+}
+.cp-row[data-status="to_check"] .cp-row__status {
+  color: var(--c-orange-fg, var(--c-text-2));
+}
+.cp-row[data-status="asking"] .cp-row__status {
+  color: var(--accent-fg, var(--c-blue));
+}
+.cp-row[data-status="upcoming"] .cp-row__label {
+  color: var(--c-text-3);
+}
+.cp-row__detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-4) var(--s-3) 52px;
+}
+.cp-row__detail[hidden] {
+  display: none;
+}
+.cp-row__note {
+  font: 500 15px/1.4 var(--font-sans);
+  color: var(--c-text-2);
+}
+.cp-fix {
+  min-block-size: 48px;
+  font-size: 17px;
+}
+
+/* Medicines, allergies and other lists: quiet chips. */
+.cp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 2px;
+}
+.cp-chip {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--c-green) 10%, var(--c-surface));
+  border: 1px solid color-mix(in srgb, var(--c-green) 22%, transparent);
+  font: 700 15px/1.3 var(--font-sans);
+  color: var(--c-text);
+}
+.cp-row[data-status="to_check"] .cp-chip {
+  background: var(--c-surface);
+  border-color: var(--c-hairline-strong);
+}
+
+/* ── Status glyphs (decorative: the row's text says the status) ── */
+.cp-glyph {
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  margin-block-start: 1px;
+  border-radius: 50%;
+}
+.cp-glyph--done .cp-glyph__disc {
+  fill: var(--c-green);
+}
+.cp-glyph--done .cp-glyph__tick {
+  stroke: var(--c-green-on);
+}
+.cp-glyph--to_check {
+  border: 2.5px solid var(--c-orange, var(--c-text-2));
+  background: var(--c-surface);
+}
+.cp-glyph--asking {
+  position: relative;
+  background: none;
+}
+.cp-glyph--asking::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: var(--accent, var(--c-blue));
+}
+.cp-glyph--upcoming {
+  border: 2px solid var(--c-hairline);
+  opacity: 0.8;
+}
+.cp-glyph--skipped {
+  position: relative;
+}
+.cp-glyph--skipped::before {
+  content: "";
+  position: absolute;
+  inset-inline: 6px;
+  inset-block-start: 11px;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--c-text-3);
+}
+
+/* ── Narrow screens: the summary pill and the bottom sheet ── */
+.cp-pill {
+  position: absolute;
+  inset-block-start: var(--s-3);
+  inset-inline-end: var(--s-4);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 52px;
+  padding: 6px var(--s-4) 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
+  box-shadow: var(--glass-highlight), var(--elev-2);
+  color: var(--c-text);
+  font: 700 17px/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cp-sheet .ov-drawer__body {
+  padding-block-end: var(--s-6);
+}
+.cp-sheet .cp-section {
+  background: var(--c-surface-2, var(--c-surface));
+  box-shadow: none;
+}
+.cp-empty {
+  margin: var(--s-4);
+  font: 500 17px/1.45 var(--font-sans);
+  color: var(--c-text-2);
+}
+
+/* ── Motion: a calm "done" — the check draws in, the row settles. Never under reduced motion. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .cp-row--fresh .cp-glyph__disc {
+    transform-origin: center;
+    animation: cp-pop var(--dur-3) var(--ease-emph) both;
+  }
+  .cp-row--fresh .cp-glyph__tick {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: cp-draw var(--dur-3) var(--ease-out) 160ms forwards;
+  }
+  .cp-row--fresh > .cp-row__main {
+    animation: cp-settle 700ms var(--ease-emph) both;
+  }
+  .cp-glyph--asking::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    border: 2px solid var(--accent, var(--c-blue));
+    animation: cp-pulse 1.8s var(--ease-in-out) infinite;
+  }
+}
+[data-motion="reduce"] :is(.cp-row--fresh .cp-glyph__disc, .cp-row--fresh .cp-glyph__tick, .cp-row--fresh > .cp-row__main, .cp-glyph--asking::after) {
+  animation: none !important;
+  stroke-dashoffset: 0;
+}
+@keyframes cp-pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes cp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes cp-settle {
+  0% {
+    background: color-mix(in srgb, var(--c-green) 12%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes cp-pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* ── Reduced transparency, more contrast, forced colours ── */
+@media (prefers-reduced-transparency: reduce) {
+  .cp-panel,
+  .cp-pill {
+    background: var(--c-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+[data-transparency="reduce"] :is(.cp-panel, .cp-pill) {
+  background: var(--c-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-contrast: more) {
+  .cp-panel,
+  .cp-section,
+  .cp-pill {
+    border: 2px solid var(--c-hairline-strong);
+  }
+  .cp-row__label,
+  .cp-row__status {
+    color: var(--c-text);
+  }
+}
+@media (forced-colors: active) {
+  .cp-glyph--done .cp-glyph__disc {
+    fill: CanvasText;
+  }
+  .cp-glyph--done .cp-glyph__tick {
+    stroke: Canvas;
+  }
+  .cp-glyph--to_check,
+  .cp-glyph--upcoming {
+    border-color: CanvasText;
+  }
+  .cp-glyph--asking::before {
+    background: Highlight;
+  }
+}
