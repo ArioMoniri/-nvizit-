@@ -92,6 +92,10 @@ export const Interpretation = z.object({
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
   intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"]).nullable().catch(null).optional(),
   needs_confirmation: z.boolean().default(true),
+  /** The patient's reply in proper spelling ("basim catliyo" → "başım çatlıyor"): the only form shown or spoken. */
+  display: z.string().nullable().catch(null).optional(),
+  /** Set only when the whole reply is a yes/no word ("he", "aynen", "yoo"): the reply to a pending check. */
+  yes_no: z.enum(["yes", "no", "unknown"]).nullable().catch(null).optional(),
   /**
    * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.

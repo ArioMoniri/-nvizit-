@@ -362,6 +362,40 @@ describe("conversation page", () => {
     expect(screen.queryByText(/doğru mu\?/)).toBeNull();
   });
 
+  it("free text goes through interpret: the corrected text is shown and posted as value, the raw words only as text", async () => {
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    q1.question = { ...(q1.question as object), item_id: "main_complaint", kind: "free_text", text_tr: "Sizi bugün buraya ne getirdi?", options: [] };
+    const calls = mockApi(q1, {
+      "/interpret": () =>
+        json({ candidates: [{ code: null, value: "başım çatlıyor", label: "başım çatlıyor", quote: "basim catliyo" }], display: "başım çatlıyor", yes_no: null, needs_confirmation: false }),
+      "/answers": () => json(q2),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/buraya ne getirdi/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "basim catliyo{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/main_complaint/interpret")).toEqual([{ text: "basim catliyo" }]);
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "main_complaint", value: "başım çatlıyor", text: "basim catliyo" });
+    const receipt = await screen.findByText(tr.chat.noted("başım çatlıyor"));
+    expect(receipt.closest(".pw-receipt") ?? receipt).not.toHaveTextContent("basim catliyo");
+    expect(screen.queryByText(/doğru mu\?/)).toBeNull();
+  });
+
+  it("a check pending: the api's yes_no reads 'he' as the reply, never as an answer to the current question", async () => {
+    const c = await stateFixture("confirm");
+    const q2 = await stateFixture("question_2");
+    c.question = q2.question;
+    const calls = mockApi(c, {
+      "/interpret": () => json({ candidates: [{ code: "yes", label: "Evet" }], yes_no: "yes", display: "he", needs_confirmation: true }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("group", { name: tr.booth2.factsList });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "hee{Enter}");
+    await waitFor(() => expect(posts(calls, "/confirmations")).toHaveLength(1));
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
   it("a confident interpretation is taken at once with a receipt", async () => {
     const q2 = await stateFixture("question_2");
     const calls = mockApi(await stateFixture("question_1"), {
@@ -494,6 +528,28 @@ describe("conversation page", () => {
     await userEvent.click(within(card).getByRole("button", { name: tr.booth2.factsAllYes }));
     await waitFor(() => expect(posts(calls, "/confirmations")).toHaveLength(1));
     expect((posts(calls, "/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision)).toEqual(["confirm", "confirm", "confirm"]);
+  });
+
+  it("end check (new flow: narrative → questions → confirm once): narrative and reply facts in one batched card", async () => {
+    const q2 = await stateFixture("question_2");
+    const c = await stateFixture("confirm");
+    const facts = c.pending_confirmations as Record<string, unknown>[];
+    facts.push({ ...facts[0], fact_id: "f-reply-1", item_id: "onset_unit", label_tr: "Ne zamandır", value_tr: "2 gündür", value_normalized_tr: null, spans: [], source_text_ref: "answer", origin: "reply" });
+    const calls = mockApi(q2, { "/answers": () => json(c) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/aspirin/);
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "100{Enter}");
+    const card = await screen.findByRole("group", { name: tr.booth2.factsList });
+    expect(screen.getAllByRole("group", { name: tr.booth2.factsList })).toHaveLength(1);
+    expect(within(card).getByText("2 gündür")).toBeInTheDocument();
+    const rows = within(card).getAllByRole("listitem");
+    expect(rows).toHaveLength(facts.length);
+    for (const row of rows) expect(within(row).getByRole("button", { name: /düzelt$/ })).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: tr.booth2.factsAllYes }));
+    await waitFor(() => expect(posts(calls, "/confirmations")).toHaveLength(1));
+    const ids = (posts(calls, "/confirmations")[0] as { decisions: { fact_id: string; decision: string }[] }).decisions.map((d) => d.fact_id);
+    expect(ids).toContain("f-reply-1");
+    expect(ids).toHaveLength(facts.length);
   });
 
   it("department: the booked one is confirmed with a tap", async () => {

@@ -206,7 +206,7 @@ export default function ChatScreen({
     if (!copy) return;
     const local = intentOf(text, t, lang);
     if (local) return onIntent(q, local);
-    if (q.kind === "free_text") return void submit(q, text, text, mode);
+    if (q.kind === "free_text") return freeText(q, text, mode);
     const sure = confidentLocal(q, text, t, lang);
     if (sure) return void submit(q, sure.value, sure.label, mode, false, text);
     if (q.kind === "number" || isZeroToTen(q)) {
@@ -249,6 +249,48 @@ export default function ChatScreen({
     else dispatch({ type: "choose", q, candidates: found, copy });
   };
 
+  /**
+   * Free text: interpret returns the corrected text (candidate label, else `display`); that is what the
+   * receipt shows and what is posted as `value`, the patient's exact words only as `text`. Without
+   * interpret (offline, older api) the raw words are posted and the receipt says just "Not aldım".
+   */
+  const freeText = async (q: Question, text: string, mode: Mode) => {
+    let label = text;
+    if (q.item_id === state.question?.item_id) {
+      dispatch({ type: "wait" });
+      try {
+        const r = await api.interpret(sessionId, q.item_id, text);
+        const intent = intentOf(text, t, lang, r.intent);
+        if (intent) {
+          dispatch({ type: "settled" });
+          return onIntent(q, intent);
+        }
+        label = r.candidates[0]?.label.trim() || r.display?.trim() || text;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          dispatch({ type: "settled" });
+          return;
+        }
+      }
+    }
+    void submit(q, label, label, mode, false, text);
+  };
+
+  /**
+   * A reply while a check is pending: yes/no read locally, else by the api's `yes_no` (only set when the
+   * whole reply is a yes/no word: "he", "aynen", "yoo"). Never an answer to the current question.
+   */
+  const checkReply = async (text: string): Promise<"yes" | "no" | null> => {
+    const q = state.question;
+    if (!q || text.trim().split(/\s+/).length > 3) return null;
+    try {
+      const r = await api.interpret(sessionId, q.item_id, text);
+      return r.yes_no === "yes" || r.yes_no === "no" ? r.yes_no : null;
+    } catch {
+      return null;
+    }
+  };
+
   const chooseDept = (d: Department) => {
     dispatch({ type: "wait" });
     void act((a) => a.department(sessionId, d.code)).then((ok) => dispatch(ok ? { type: "noted", label: null } : { type: "settled" }));
@@ -272,16 +314,18 @@ export default function ChatScreen({
     void act((a) => a.narrativeDone(sessionId)).then((ok) => !ok && dispatch({ type: "settled" }));
   };
 
-  const onSend = (m: Outgoing) => {
+  const onSend = async (m: Outgoing) => {
     const a = chat.ask;
     if (!copy) return;
     // The patient spoke: the assistant stops talking at once.
     hush();
     // "Ne alakası var?" is a question back, never a yes (it contains "var").
     const intent = intentOf(m.text, t, lang);
-    const yn = intent ? null : replyYesNo(m.text, t, lang);
+    const pending = a?.kind === "confirm" || a?.kind === "facts" || a?.kind === "narrativeMore";
+    const local = intent ? null : replyYesNo(m.text, t, lang);
     // A yes/no to a read-back is a reply; other words are a new answer.
-    dispatch({ type: "patient", text: m.text, via: m.via, reply: (a?.kind === "confirm" || a?.kind === "facts" || a?.kind === "narrativeMore") && yn !== null });
+    dispatch({ type: "patient", text: m.text, via: m.via, reply: pending && local !== null });
+    const yn = local ?? (pending && !intent ? await checkReply(m.text) : null);
     const mode: Mode = m.via === "typed" ? "typed" : "voice";
     if (recordIntake && m.via !== "typed" && (state.screen === "narrative" || state.screen === "question" || state.screen === "confirm"))
       for (const audio of m.audio) void uploadIntake(sessionId, audio);

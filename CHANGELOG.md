@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   are taken at once with the small receipt ("Not aldım" or the normalised value, never the raw
   words) and checked once on the final summary; a red-flag item read from loose words is asked again
   with its options. Regression tests for the staging bugs (one bubble per turn, latest-wins voice).
+- Booth chat: free text goes through `/interpret` too; the corrected text (candidate label, else
+  `display`) is shown in the receipt and posted as `value`, the raw words only as `text`. A reply while
+  a check is pending uses the api's `yes_no` ("he", "aynen", "yoo") and never answers the current question.
+- Booth chat: the one end check (confirm after the questions, before the summary) lists narrative and
+  reply facts (`origin: "reply"`) in the single batched card; nothing assumes a confirm right after the narrative.
 - Booth motion v2 (motion2, designer P8/P10): new tokens `--ease-emph`, `--ease-exit`, `--blur-in`,
   `--rise`, `--stagger`, `--seq-gap`, `--dur-fade` and keyframes `ov-enter`/`ov-swap-in`/`ov-swap-out`/
   `ov-fade-in` in packages/ui (MOTION.md "Entrance, sequence and swap"); `--ease-spring` retired in the

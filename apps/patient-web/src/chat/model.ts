@@ -159,7 +159,8 @@ export function stateKey(s: SessionState): string {
 
 /** Facts worth asking about: only those with evidence in what the patient said. */
 export function factsToConfirm(facts: readonly ExtractedFact[]): ExtractedFact[] {
-  return facts.filter((f) => f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative"));
+  // Narrative facts need evidence; reply facts (#32, origin "reply") come to the one end check too.
+  return facts.filter((f) => f.origin === "reply" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
 }
 
 /** What a fact card row shows: the normalised value when the extraction lane gives one, else its own text. */
