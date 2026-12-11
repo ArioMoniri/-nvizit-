@@ -1044,3 +1044,49 @@ def test_r4_yes_no_with_a_relative_or_not_told_is_checked(item, text, expected):
 )
 def test_r4_m1_no_with_bilmiyorum_is_a_checked_no(text, expected):
     assert read(ITEMS["allergies"], text) == expected
+
+
+# R4-M1 (sim review r4): "current_medicines" asks about *regular* use ("Her gün ya da düzenli kullandığınız
+# bir ilaç var mı?"). A regular-use word ("her gün", "sürekli", "düzenli") not denied in its clause is a
+# checked yes, also after "dedim ya" or beside a "başka yok"; "ara sıra/bazen" or a denied regular word
+# with a no is a checked no (the occasional use is detail, not regular use). Never an abstention.
+MEDICINES = term("dahiliye", "current_medicines")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # the round-4 replies (P3, P5, P2), each an abstention before
+        ("yok. agri kesici iciyom ara sira", [("no", N)]),
+        ("düzenli yok, sadece ateş düşürücü şurup veriyorum", [("no", N)]),
+        ("dedim ya agri kesici iciyorum neredeyse hergun parol majezik", [("yes", N)]),
+        # regular use said in the patient's own words
+        ("her gün içiyorum", [("yes", N)]),
+        ("sürekli kullanıyorum", [("yes", N)]),
+        ("düzenli", [("yes", N)]),
+        ("neredeyse her gün", [("yes", N)]),
+        ("her sabah bir hap", [("yes", N)]),
+        ("her gün tansiyon ilacı içiyorum, başka yok", [("yes", N)]),
+        ("sürekli değil, bazen", [("no", N)]),
+        ("düzenli kullanmıyorum, ara sıra ağrı kesici", [("no", N)]),
+        # plain answers keep their reading and confidence
+        ("evet", [("yes", C)]),
+        ("yok", [("no", C)]),
+        ("duzenli yok", [("no", C)]),
+        ("her gün değil", [("no", C)]),
+        ("bilmiyorum", [("unknown", C)]),
+        # a no, then "sadece" and a medicine taken: never a no
+        ("yok sadece tansiyon ilacı içiyorum", [("yes", N)]),
+    ],
+)
+def test_r4_regular_use_reading_for_current_medicines(text, expected):
+    got = understand(MEDICINES, text)
+    assert [(c.value, c.confidence) for c in got.candidates] == expected
+    assert got.abstain is None
+
+
+def test_r4_regular_use_words_are_read_only_for_current_medicines():
+    # "her gün" on a symptom question stays what it was; "bazen … yok" still abstains there.
+    assert read(PAIN, "her gün") == []
+    assert understand(PAIN, "bazen oluyor ama şimdi yok").abstain == "episodic"
+    assert understand(PAIN, "merdivende oluyo dedim ya").abstain == "said_before"

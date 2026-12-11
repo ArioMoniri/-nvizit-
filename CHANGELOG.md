@@ -92,6 +92,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   abstention codes.
 - "yok … bilmiyorum" is no longer a confident "unknown" (sim review r4, R4-m1). "alerji yok bilmiyorum,
   hiç olmadı" and "yok bilmeyrum alerji" are a checked no.
+
+- The same question is no longer asked again word for word after the reader abstains (sim review r4,
+  R4-M1). patient-web now posts `not_understood` when the server's reader gives no reading for a yes/no
+  question (never the patient's words, a fresh `client_ts` so the real answer is never taken for a retry).
+  The item stays presented (`Loaded.outstanding_question`; in the engine a `not_understood` no longer
+  closes the presentation or counts for fatigue), so the next state asks it with its signed clarify text
+  (`clarify_templates`; today `current_medicines`, `allergies`, `severe_bleeding`). When the next wording
+  would be the same as the question on screen (no clarify text, or a second abstention), the booth says
+  only its fixed "Sizi tam anlayamadım … aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz" and
+  keeps the choices; the "tekrar" guide still repeats on request. Offline, the local guide reply is kept
+  and nothing is sent. `not_understood` is never an answer: triage, answers and the ranker's "answered"
+  list are unchanged (P2), and replay is unchanged for the same log (P15).
+- A regular-use reading for `current_medicines` ("Her gün ya da düzenli kullandığınız bir ilaç var mı?"):
+  a regular-use word ("her gün", "hergün", "sürekli", "düzenli", "her sabah") in a clause with no negation
+  is a checked yes, also after "dedim ya" and beside a "başka yok"; a denied one ("düzenli yok, sadece …")
+  or a no with "ara sıra/bazen" is a checked no. These replies abstained before (R4-M1: P2, P3, P5).
+- Normaliser (sim review r4, R4-m13): "senedur" → "senedir", "geldum" → "geldim", "gosterem" →
+  "gösterem" (letters only). "çıkıyo" and "yemiyo" were already written out; rows added. Infinitive
+  speech ("olmak", "içmek") is never rewritten. Gold change `nt-80` in `evals/datasets/CHANGES.md`.
 - Illness history lost to a draft de-duplication rule (E8). The dahiliye table's m2 cover (`chronic_illness`
   by `chronic_conditions`) meant any answer to the four-option list, "Hiçbiri" included, waived the general
   long-term-illness question, so its open follow-up `chronic_illness_list` was never asked and an illness

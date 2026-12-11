@@ -554,9 +554,10 @@ class SessionEngine:
         if item is None:
             self._reject(acc, e, "unknown_item")
             return
-        if acc.open_presentation == e.item_id:
+        if acc.open_presentation == e.item_id and e.value != "not_understood":
             # Fatigue counts questions actually asked: an answer to the open presentation. Items
-            # filled from the narrative or a reply never count.
+            # filled from the narrative or a reply never count. "not_understood" is no answer: the
+            # item stays presented and is asked again with its clarify text (sim review r4, R4-M1).
             acc.questions_answered += 1
             acc.open_presentation = None
         if e.skipped:

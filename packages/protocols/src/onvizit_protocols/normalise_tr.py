@@ -343,6 +343,11 @@ _FIXED = {
     "dakkalik": "dakikalık",
     "iciyrum": "içiyorum",
     "diyecum": "diyeceğim",
+    # Round 4 (sim review r4 m13): "-dur" for "-dir", "-dum" for "-dim". "gösterem" keeps its form
+    # (letters only): "göstereyim" or "gösteremem" would guess a meaning, and never add a negation.
+    "senedur": "senedir",
+    "geldum": "geldim",
+    "gosterem": "gösterem",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").

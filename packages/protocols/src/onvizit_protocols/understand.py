@@ -1784,6 +1784,10 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     if kin and not toks:
         return [], "other_person"
     read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
+    if item.item_id in _REGULAR_USE_ITEMS and read.value != "unknown":
+        regular = _regular_use(toks, text, item.labels)
+        if regular is not None and regular.value != read.value:
+            read = regular  # R4-M1: a regular-use reading, never an abstention
     if read.value is None:
         return [], read.abstain or ("other_person" if kin else None)
     check = read.check or kin or _told_neg(c.toks)
@@ -1817,6 +1821,35 @@ def _correction(
     other = top[0]
     r = _read_yes_no(toks, text, other.labels, other.item_id, other.past_event, other.red_flag)
     return (other.item_id, r.value) if r.value in {"yes", "no"} else None
+
+
+# Sim review r4 (R4-M1): items that ask about *regular* use ("Her gün ya da düzenli kullandığınız bir ilaç
+# var mı?"). There "ara sıra … yok" is a no with detail and "her gün/sürekli/düzenli" a yes, not an
+# abstention. Folded words; ``_regular_use`` reads them.
+_REGULAR_USE_ITEMS = frozenset({"current_medicines"})
+_REGULAR_WORDS = frozenset("duzenli surekli devamli hergun gunluk sabahlari aksamlari geceleri".split())
+_REGULAR_PHRASES = (("her", "gun"), ("her", "sabah"), ("her", "aksam"), ("her", "gece"))
+
+
+def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesNo | None:
+    """The reading of a reply to a regular-use question: a regular-use word in a clause with no negation
+    is a checked yes ("neredeyse hergun parol majezik", "her gün … içiyorum, başka yok"); a regular-use
+    word denied in its clause, or a no with "ara sıra/bazen", is a checked no ("düzenli yok, sadece …",
+    "yok. agri kesici iciyom ara sira"). None when there is neither, or both."""
+    affirmed = denied = False
+    any_no = bool(_negations(toks, labels))
+    for clause in _clauses(_marked(toks, text)):
+        negated = bool(_negations(clause, labels))
+        regular = any(w in _REGULAR_WORDS for w in clause) or bool(_phrase_spans(clause, _REGULAR_PHRASES))
+        sometimes = any(w in _SOMETIMES_WORDS for w in clause) or bool(
+            _phrase_spans(clause, _SOMETIMES_PHRASES)
+        )
+        affirmed |= regular and not negated
+        denied |= regular and negated
+        denied |= sometimes and any_no
+    if affirmed != denied:
+        return _YesNo("yes" if affirmed else "no", True)
+    return None
 
 
 def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -> Understanding:

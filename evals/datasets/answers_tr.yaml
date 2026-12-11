@@ -237,3 +237,21 @@ cases:
      tags: [regression, hedge, negation], expected: {values: ["no"], confidence: needs_check}}
   - {id: r4-14, item_id: allergies, text: "yok bilmeyrum alerji", layer: rules, tags: [regression, hedge, dialect],
      expected: {values: ["no"], confidence: needs_check}}
+  # --- live simulation round 4 (sim review r4, R4-M1): "current_medicines" asks about regular use. The
+  # replies abstained (episodic, said_before) and the same question came back; now a checked reading.
+  - {id: r4-a01, item_id: current_medicines, layer: rules, text: "yok. agri kesici iciyom ara sira",
+     tags: [regression, regular_use, colloquial, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r4-a02, item_id: current_medicines, layer: rules,
+     text: "düzenli yok, sadece ateş düşürücü şurup veriyorum", tags: [regression, regular_use, contrast],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r4-a03, item_id: current_medicines, layer: rules,
+     text: "dedim ya agri kesici iciyorum neredeyse hergun parol majezik",
+     tags: [regression, regular_use, said_before, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r4-a04, item_id: current_medicines, layer: rules, text: "her gün içiyorum", tags: [regular_use],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r4-a05, item_id: current_medicines, layer: rules, text: "sürekli kullanıyorum", tags: [regular_use],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r4-a06, item_id: current_medicines, layer: rules, text: "düzenli", tags: [regular_use],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r4-a07, item_id: current_medicines, layer: rules, text: "her gün tansiyon ilacı içiyorum, başka yok",
+     tags: [regression, regular_use, clauses], expected: {values: ["yes"], confidence: needs_check}}
