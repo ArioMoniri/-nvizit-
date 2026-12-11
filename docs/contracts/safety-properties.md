@@ -34,7 +34,12 @@ question phase). How each property holds:
   check (`fact_decided`). Items waiting for that check (`deferred`) are neither covered nor answered.
 - **P3/P4**: the engine exposes an ordered `candidates` slice of `eligible` (red flags and required T0 first,
   then gaps related to what the patient described, then the rest); a ranker pick outside the slice, an
-  error or a deadline miss falls back to the head of that order, which is always eligible.
+  error or a deadline miss falls back to the head of that order, which is always eligible. With the
+  background rank planner (`ONVIZIT_RANK_PLANNER=on`) the question-time pick from a cached plan is
+  deterministic and needs no model call (`onvizit_protocols.rank_plan.plan_pick`, always inside the
+  slice); the slow differential runs off the deadline path with its own deadline.
+- **P1**: plan hypotheses (like ranker.v2 reasoning) only order questions; they never reach triage, the
+  summary, the patient, logs or metrics.
 - **P6/P9**: red flags are never deferred: a reply that mentions one is not turned into a fact, and the
   item is still asked directly. The stop rule (and `stop`) waits until no fact is pending.
 - **P8**: fatigue counts questions actually presented and answered; items filled from the narrative or a
@@ -42,4 +47,6 @@ question phase). How each property holds:
 - **P10**: a RED rule satisfied by a confirmed reply or narrative fact fires on the confirming event.
 - **P13**: items waiting for the check count as done for progress; the fraction stays latched.
 - **P15**: the signed narrative limits are written into the first `narrative_submitted` event; the ranker's
-  reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged.
+  reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged. A pick from a
+  rank plan is recorded the same way (`chosen_by: "ranker_plan"`, the plan in `ranker_reasoning`), so
+  replay never recomputes it and an empty plan cache after a restart changes nothing already recorded.
