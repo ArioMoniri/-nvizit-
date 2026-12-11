@@ -1,7 +1,9 @@
 # AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
 # Short replies to one scripted question (items of content/packs/common.yaml, department dahiliye).
-# `expected` is either an answer (`values` with `confidence`) or a meta `intent`
-# (why_asked | not_understood | repeat | call_staff | stop | off_topic). An intent is never an answer.
+# `expected` is an answer (`values` with `confidence`), a meta `intent`
+# (why_asked | not_understood | repeat | call_staff | stop | off_topic), or both: a clear yes/no said with
+# "why are you asking?" ("yok. ne alakası var") keeps the answer (checked) and the intent. An intent
+# phrase alone is never an answer. `department` (default dahiliye) names the pack whose item is asked.
 # `layer: rules` cases must be read by the deterministic reader (onvizit_protocols.understand) with the
 # model cold; `layer: model` cases are left by the rules (they return nothing) for the interpret lane,
 # which may only answer with a candidate or one of the intent codes above — never with text for the patient.
@@ -78,3 +80,52 @@ cases:
   - {id: md-06, item_id: allergies, text: "biri gelip baksın lütfen", layer: model, expected: {intent: call_staff}}
   - {id: md-07, item_id: onset, text: "sesiniz gelmedi bir daha", layer: model, expected: {intent: repeat}}
   - {id: md-08, item_id: severity, text: "daha fazla soru istemiyorum", layer: model, expected: {intent: stop}}
+  # --- live simulation 2026-12-11 (sim-review C4, C6, M3, M5): every quoted reply
+  # C4: the negated verb is the symptom / a described event "şimdi yok", "geçti": never a "no" from the
+  # rules; left to the model lane (or a clarify), whose answer is yes.
+  - {id: sim-01, department: noroloji, item_id: sudden_one_side_weakness, layer: model,
+     text: "Dedim ya, sabah sağ elim tutmadı bardağı. Ama geçti.", tags: [regression, symptom_negation],
+     expected: {values: ["yes"]}}
+  - {id: sim-02, department: kardiyoloji, item_id: chest_pain_present, layer: model,
+     text: "dedim ya merdivende sikisiyi. simdi yok", tags: [regression, temporal, ascii],
+     expected: {values: ["yes"]}}
+  # C6: "kusmadım" is not the repeat phrase "duymadım"; polarity and intent both kept.
+  - {id: sim-03, item_id: blood_vomit_stool, layer: model, tags: [regression, intent_typo],
+     text: "dedim ya kızım, geçen hafta iki kere kapkara oldu kömür gibi. kusmadım ama",
+     expected: {values: ["yes"]}}
+  - {id: sim-04, item_id: severe_bleeding, text: "yok. ne alakasi var", layer: rules, tags: [regression, ascii],
+     expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
+  - {id: sim-05, item_id: severe_bleeding, text: "yok ne alakasi var", layer: rules, tags: [regression, ascii],
+     expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
+  - {id: sim-06, department: pediatri, item_id: severe_bleeding, text: "yok kanama ne alaka", layer: rules,
+     tags: [regression, ascii], expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
+  - {id: sim-07, item_id: severe_bleeding, text: "yok kanama yok. ne alakası var", layer: rules,
+     tags: [regression], expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
+  - {id: sim-08, department: noroloji, item_id: memory_change, layer: rules, tags: [regression, ascii],
+     text: "yok unutkanlik yok, ama bu tumor belirtisi mi neden soruyosunuz",
+     expected: {values: ["no"], confidence: needs_check, intent: why_asked}}
+  - {id: sim-09, item_id: severe_bleeding, text: "yok dedim ya", layer: rules, tags: [said_before],
+     expected: {values: ["no"], confidence: needs_check}}
+  # M3: several numbers on a scale: the peak first, checked.
+  - {id: sim-10, item_id: severity, text: "simdi sifir. merdivende olunca bes alti", layer: rules,
+     tags: [regression, ascii, intermittent], expected: {values: [6, 5, 0], confidence: needs_check}}
+  - {id: sim-11, item_id: severity, text: "su an 3 falan ama atak olunca 8-9 oluyo", layer: rules,
+     tags: [regression, ascii, intermittent], expected: {values: [9, 8, 3], confidence: needs_check}}
+  - {id: sim-12, item_id: severity, text: "ne şiddetli? ağrı yok ki. susamak çok, belki 7", layer: rules,
+     tags: [regression, hedge], expected: {values: [7], confidence: needs_check}}
+  # M5: colloquial frequency, hearsay and multi-choice head nouns: a checked yes / option.
+  - {id: sim-13, department: ortopedi, item_id: night_pain, text: "bazen", layer: rules, tags: [colloquial],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: sim-14, item_id: current_medicines, text: "agri kesici iciyom arada", layer: rules,
+     tags: [colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: sim-15, item_id: current_medicines, layer: rules, tags: [colloquial, ascii, said_before],
+     text: "soyledim ya agri kesici iciyom neredeyse hergun, parol bazen de apranax",
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: sim-16, item_id: hypertension, text: "biraz yuksek diyolar", layer: rules, tags: [colloquial, ascii, hearsay],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: sim-17, department: kardiyoloji, item_id: heart_history, text: "tansiyon dedim ya. baska yok",
+     layer: rules, tags: [colloquial, ascii, head_noun], expected: {values: [hypertension], confidence: needs_check}}
+  - {id: sim-18, item_id: chronic_conditions, text: "tansiyon dedim ya. baska yok", layer: rules,
+     tags: [colloquial, ascii, head_noun], expected: {values: [hypertension], confidence: needs_check}}
+  - {id: sim-19, department: ortopedi, item_id: daily_limits, text: "yuk kaldirmak", layer: rules,
+     tags: [colloquial, ascii, head_noun], expected: {values: [lifting], confidence: needs_check}}

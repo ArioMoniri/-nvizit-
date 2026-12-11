@@ -18,9 +18,16 @@ the same word):
   1–6 days → ``few_days``; 7–27 days → ``weeks``; 28 days or more, any months or years → ``months``.
   Exactly 7 or 28 days, 24 hours or more, and explicit ranges ("1-2 hafta") are ``needs_check``; a
   range that spans two buckets returns both for the patient to choose.
-* Yes/no/unknown, colloquial and ASCII ("evt", "hı hı", "yoq", "bilmiyom", "ağrım yok" → no).
-* Numbers and scales: one number is ``confident``; a range ("8-9 arası") returns both, ``needs_check``.
-* Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``.
+* Yes/no/unknown, colloquial and ASCII ("evt", "hı hı", "yoq", "bilmiyom", "ağrım yok" → no). A negated
+  verb that is the symptom ("elim tutmadı", "nefes alamadım") is never a no; a described event with
+  "şimdi/şu an/artık … yok" or "geçti" is no answer (None); "dedim ya/söyledim" with more content,
+  frequency ("bazen", "arada bir") and hearsay ("diyorlar") are ``needs_check``.
+* Numbers and scales: one number is ``confident``; a range ("8-9 arası") returns both, ``needs_check``;
+  several numbers on a scale ("şimdi 0, merdivende 5-6") return the highest first, ``needs_check``.
+* Choices: the folded option text said in full is ``confident``; said with a typo, ``needs_check``; a
+  multi-choice option named only by a word no other option has ("tansiyon"), ``needs_check``.
+* Intents: one-word phrases need the exact word (+ suffix); a clear yes/no with "why are you asking?"
+  returns the answer (``needs_check``) and the intent together.
 
 Red-flag items are never ``confident``: the patient always confirms them explicitly.
 """
@@ -672,10 +679,45 @@ _WHOLE_REPLY_ONLY = frozenset(
 )
 
 
-def _intent_said(toks: Sequence[str], phrase: str) -> bool:
+# One-word intent phrases that still tolerate one typo ("anlamdim"): long, and with no answer word one
+# edit away. Every other one-word phrase needs the exact word (+ a suffix): "kusmadım" is two edits from
+# "duymadım" and "durmadım" one, and both are answers (sim-review 2026-12-11, C6).
+_ONE_WORD_TYPO_OK = frozenset({"anlamadim", "anlayamadim", "anlamiyorum"})
+
+
+def _intent_span(toks: Sequence[str], phrase: str) -> tuple[int, int] | None:
     if phrase in _WHOLE_REPLY_ONLY and len(toks) > 3:
-        return False
-    return _find_phrase(toks, tuple(tokens(phrase))) is not None
+        return None
+    words = tuple(tokens(phrase))
+    if len(words) == 1 and words[0] not in _ONE_WORD_TYPO_OK:
+        known = words[0]
+        for i, w in enumerate(toks):
+            rest = w[len(known) :] if w.startswith(known) else None
+            if rest is not None and (
+                rest in _TR_SUFFIXES or (not known.isascii() and len(known) >= 5 and len(rest) <= 3)
+            ):
+                return i, i + 1  # the word, a Turkish suffix, or a Russian/Arabic ending ("медсестру")
+        return None
+    if len(words) == 1:
+        for i, w in enumerate(toks):
+            d = _word_is(w, words[0])
+            if d is not None and d <= 1 and w[:2] == words[0][:2]:
+                return i, i + 1
+        return None
+    found = _find_phrase(toks, words)
+    return None if found is None else (found[0], found[1])
+
+
+def _intent_at(toks: Sequence[str], labels: Sequence[str]) -> tuple[str, int, int] | None:
+    folded_labels = " ".join(fold(label) for label in labels)
+    for intent in _INTENT_ORDER:
+        if any(t in folded_labels for t in _INTENT_TOPICS.get(intent, ())):
+            continue
+        for phrase in _INTENT_PHRASES[intent]:
+            span = _intent_span(toks, phrase)
+            if span is not None:
+                return intent, span[0], span[1]
+    return None
 
 
 def detect_intent(text: str, labels: Sequence[str] = ()) -> str | None:
@@ -684,14 +726,8 @@ def detect_intent(text: str, labels: Sequence[str] = ()) -> str | None:
     toks = [t for t in tokens(text) if t != "?"]
     if not toks:
         return "not_understood" if "?" in text else None
-    folded_labels = " ".join(fold(label) for label in labels)
-    for intent in _INTENT_ORDER:
-        if any(t in folded_labels for t in _INTENT_TOPICS.get(intent, ())):
-            continue
-        for phrase in _INTENT_PHRASES[intent]:
-            if _intent_said(toks, phrase):
-                return intent
-    return None
+    found = _intent_at(toks, labels)
+    return None if found is None else found[0]
 
 
 # --------------------------------------------------------------------------- yes / no / unknown
@@ -724,34 +760,147 @@ _YES_SOUNDS = frozenset({"he", "hee", "heee", "heeee", "hii", "hiii"})
 _DOTLESS_HI = re.compile(r"^\s*(?:h[ıI]+\s*)+[.!]*\s*$")
 
 
-def _yes_no(toks: Sequence[str], text: str = "") -> tuple[str, bool] | None:
-    """("yes"|"no"|"unknown", typo) or None when nothing or both polarities are said. A lone "hı"
-    (dotless, as typed or transcribed; ASCII "hi" is a greeting) is a yes."""
+# Negated verbs that ARE the symptom (sim-review 2026-12-11, C4): "elim tutmadı" (my hand did not grip)
+# means the weakness happened, "nefes alamadım" that the breathlessness did. Folded word starts; each is
+# listed under its verb stem. Such a word is never a "no", unless the item itself is that verb's noun
+# ("Baş dönmesi" + "dönmedi": the plain no to the question).
+_SYMPTOM_NEG: dict[str, tuple[str, ...]] = {
+    "tut": ("tutmad", "tutmuyo", "tutamad", "tutamiyo"),
+    "kalk": ("kalkmad", "kalkmiyo", "kalkamad", "kalkamiyo"),
+    "don": ("donmed", "donmuyo"),
+    "gec": ("gecmiyo", "gecmed"),
+    "dur": ("duramad", "duramiyo", "durmuyo", "durmad"),
+    "kesil": ("kesilmiyo", "kesilmed"),
+    "al": ("alamad", "alamiyo"),  # nefes alamadım
+    "gor": ("goremed", "goremiyo"),
+    "konus": ("konusamad", "konusamiyo"),
+    "yut": ("yutamad", "yutamiyo"),
+    "yuru": ("yuruyemed", "yuruyemiyo"),
+    "kaldir": ("kaldiramad", "kaldiramiyo"),
+    "hisset": ("hissedemed", "hissedemiyo"),
+    "uyu": ("uyuyamad", "uyuyamiyo"),
+    "oynat": ("oynatamad", "oynatamiyo"),
+    "kipirdat": ("kipirdatamad", "kipirdatamiyo"),
+}
+_NOUN_ENDINGS = ("me", "ma", "mesi", "masi", "mek", "mak")
+# "şimdi/şu an/artık … yok", "geçti": now, not ever. With a described event it is no answer at all.
+_NOW_WORDS = frozenset({"simdi", "suan", "artik", "gecti", "gecmis", "gecmisti", "iyiyim", "iyi"})
+_NOW_PHRASES = (("su", "an"), ("su", "anda"), ("su", "sira"), ("bu", "ara"))
+# "dedim ya", "söyledim", "yazmıştım": said before; with more content, the reply is checked.
+_SAID_WORDS = frozenset(
+    "dedim demistim dedimya soyledim soylemistim yazdim yazmistim anlattim anlatmistim".split()
+)
+# Frequency ("bazen", "arada bir") and hearsay ("diyorlar"): a yes, checked with the patient.
+_SOMETIMES_WORDS = frozenset("bazen arada arasira nadiren".split())
+_SOMETIMES_PHRASES = (("ara", "sira"), ("ara", "ara"), ("zaman", "zaman"), ("ihtiyac", "olunca"))
+_HEARSAY = re.compile(
+    r"^(di(yor|yo)(lar|lardi)?|dediler|demisler|soyle(diler|yorlar|yolar|mislerdi|misler)|soyluyo(r)?lar)$"
+)
+# Words that carry no content of their own beside an answer.
+_GLUE = frozenset(
+    "ya yani ama ve ki de da sadece zaten iste hic su an anda bu bir abi abla kizim oglum hocam "
+    "efendim valla vallahi hani".split()
+)
+
+
+def _symptom_negation(word: str, labels: Sequence[str]) -> bool:
+    for stem, forms in _SYMPTOM_NEG.items():
+        if word.startswith(forms):
+            nouns = {stem + e for e in _NOUN_ENDINGS}
+            return not any(t in nouns for label in labels for t in tokens(label))
+    return False
+
+
+def _label_word(word: str, labels: Sequence[str]) -> bool:
+    """``word`` names the asked item ("ağrım" for "Karın ağrısı"): not new content."""
+    return len(word) >= 4 and any(
+        len(t) >= 4 and t[:4] == word[:4] for label in labels for t in tokens(label)
+    )
+
+
+def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[int]:
+    out: set[int] = set()
+    for p in phrases:
+        for i in range(len(toks) - len(p) + 1):
+            if tuple(toks[i : i + len(p)]) == tuple(p):
+                out.update(range(i, i + len(p)))
+    return out
+
+
+def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> tuple[str, bool] | None:
+    """("yes"|"no"|"unknown", check) or None when nothing, both polarities or no clear answer is said.
+    ``check`` is True when the patient must confirm the reading (typo, hedge, temporal qualifier, said
+    before with more content). A lone "hı" (dotless, as typed or transcribed; ASCII "hi" is a greeting)
+    is a yes.
+
+    Never a "no" from a negated verb that is the symptom ("elim tutmadı"); a described event with
+    "şimdi yok" / "geçti" is no answer (None: the model lane or a clarify reads it)."""
     if _DOTLESS_HI.match(text):
         return "yes", False
     unknown = [f for f in (_find_phrase(toks, p) for p in _UNKNOWN_PHRASES) if f is not None]
     if unknown:
         return "unknown", all(f[2] for f in unknown)
-    yes = no = False
+    yes = no = symptom = False
     typo = False
+    used: set[int] = set()
+    now = _phrase_spans(toks, _NOW_PHRASES)
+    sometimes = _phrase_spans(toks, _SOMETIMES_PHRASES)
+    hearsay = False
     for k, w in enumerate(toks):
-        if w in _NO or (w.isascii() and _TR_NEG_VERB.match(w) and len(w) >= 6):
+        if w in _NOW_WORDS:
+            now.add(k)
+        elif w in _SOMETIMES_WORDS:
+            sometimes.add(k)
+        elif _HEARSAY.match(w):
+            hearsay = True
+            used.add(k)
+        elif _symptom_negation(w, labels):
+            symptom = True
+            used.add(k)
+        elif w in _NO or (w.isascii() and _TR_NEG_VERB.match(w) and len(w) >= 6):
             no = True
+            used.add(k)
         elif w in _YES or (k == 0 and len(toks) <= 3 and w in _YES_SOUNDS):
             yes = True
+            used.add(k)
         else:
             for known in ("evet", "hayir"):
                 if _close(w, known):
                     yes, no = (True, no) if known == "evet" else (yes, True)
                     typo = True
-    if any(_find_phrase(toks, p) for p in _YES_PHRASES):
-        yes = True
+                    used.add(k)
+    for p in _YES_PHRASES:
+        found = _find_phrase(toks, p)
+        if found:
+            yes = True
+            used.update(range(found[0], found[1]))
+    said = {k for k, w in enumerate(toks) if w in _SAID_WORDS}
+    content = [
+        w
+        for k, w in enumerate(toks)
+        if k not in used | now | sometimes | said
+        and w not in _GLUE
+        and not w.isdigit()
+        and not _label_word(w, labels)
+    ]
+    check = typo or bool(said and content)
+    if symptom:
+        # The symptom happened (or happens): a yes said with it is a checked yes, anything else open.
+        return ("yes", True) if yes and not no else None
+    if sometimes or hearsay:
+        if no:
+            return None  # "bazen oluyor ama şimdi yok": for the model lane or a clarify
+        return "yes", True
     if yes and no:
         return None
+    if now and (no or yes):
+        if content:
+            return None  # "merdivende sıkışıyor, şu an yok": a past event, not an absolute no
+        return ("no" if no else "yes"), True
     if no:
-        return "no", typo
+        return "no", check
     if yes:
-        return "yes", typo
+        return "yes", check
     return None
 
 
@@ -895,6 +1044,9 @@ def _understand_number(c: _Ctx) -> list[Understood]:
         return []
     values = list(dict.fromkeys(n.value for n in nums))
     conf = "confident"
+    if item.kind == "scale" and len(values) > 1 and not _one_range(toks, nums):
+        # "şimdi sıfır, merdivende beş altı": the peak first, all checked (sim-review M3)
+        values = sorted(values, reverse=True)
     if unit == "cm":
         values, conf = _height(toks, nums)
     elif len(values) > 1:
@@ -903,6 +1055,13 @@ def _understand_number(c: _Ctx) -> list[Understood]:
         conf = "needs_check"
     out = [Understood(_num(v), c.text.strip(), conf) for v in values if _in_range(item, v)]
     return out[:3]
+
+
+def _one_range(toks: Sequence[str], nums: list[_Num]) -> bool:
+    """Two numbers said as one range: "8-9", "yedi sekiz", "5 ile 6"."""
+    if len(nums) != 2:
+        return False
+    return all(t in _RANGE_JOIN for t in toks[nums[0].end : nums[1].start])
 
 
 _SLASH_TEN = re.compile(r"(?<![\d.])(\d{1,2})\s*/\s*10(?![\d.])")
@@ -936,15 +1095,66 @@ def _height(toks: Sequence[str], nums: list[_Num]) -> tuple[list[float], Confide
     return list(dict.fromkeys(vals)), "needs_check"
 
 
+# The intents that a clear yes/no in the same reply still answers ("yok. ne alakası var").
+_ANSWER_WITH_INTENT = frozenset({"why_asked"})
+
+
+def _hedged(toks: Sequence[str]) -> bool:
+    """A number said with "belki/galiba/sanırım" or beside a "yok" ("ağrı yok ki … belki 7")."""
+    if any(_find_phrase(toks, p) for p in _UNKNOWN_PHRASES):
+        return True
+    return any(w in _NO_WORDS for w in toks) and any(n.value > 0 for n in _numbers(toks))
+
+
+# Option words that name no option on their own: modifiers and generic heads.
+_GENERIC_OPTION_WORDS = frozenset(
+    "yuksek dusuk hastaligi hastalik sorunu sorun agrisi agri diger baska hicbiri yok var high low "
+    "disease problem pain other none".split()
+)
+_NEGATED_AFTER = frozenset({"yok", "degil", "yoktur", "no", "not"})
+
+
+def _head_noun_match(c: _Ctx) -> list[Understood]:
+    """An option named by a word only it has ("tansiyon" → "Yüksek tansiyon"), not negated right after
+    ("tansiyon yok"); always checked. "başka yok" ends the list and is not "none"."""
+    owners: dict[str, set[str]] = {}
+    for code, texts in c.item.options.items():
+        for t in texts:
+            for w in tokens(t):
+                if len(w) >= 4 and w not in _GENERIC_OPTION_WORDS and w != "?":
+                    owners.setdefault(w, set()).add(code)
+    distinct = {w: next(iter(codes)) for w, codes in owners.items() if len(codes) == 1}
+    hits: list[str] = []
+    for k, w in enumerate(c.toks):
+        nxt = c.toks[k + 1 : k + 3]
+        if nxt[:1] and nxt[0] in _NEGATED_AFTER or nxt[:2] in (["de", "yok"], ["da", "yok"]):
+            continue
+        for known, code in distinct.items():
+            if _word_is(w, known) == 0 and code not in hits:
+                hits.append(code)
+    return [Understood(code, c.text.strip(), "needs_check") for code in hits]
+
+
 def understand(item: ItemTerms, text: str) -> Understanding:
-    """Deterministic reading of a reply to ``item``: an intent, candidates, or nothing."""
+    """Deterministic reading of a reply to ``item``: an intent, candidates, or nothing.
+
+    A yes/no reply that says both a clear polarity and a "why are you asking?" ("yok. ne alakası var")
+    returns the answer (checked) and the intent together; every other intent returns alone."""
     toks = tokens(text)
     if not [t for t in toks if t != "?"] and "?" not in text:
         return Understanding()
+    words = [t for t in toks if t != "?"]
+    said = _intent_at(words, item.labels) if words else None
     intent = detect_intent(text, item.labels)
     if intent is not None:
+        if said is not None and said[0] in _ANSWER_WITH_INTENT and item.kind == "yes_no":
+            rest = words[: said[1]] + words[said[2] :]
+            yn = _yes_no(rest, "", item.labels)
+            if yn is not None and yn[0] in {"yes", "no"}:
+                answer = Understood(yn[0], text.strip(), "needs_check")
+                return Understanding(candidates=(answer,), intent=intent)
         return Understanding(intent=intent)
-    c = _Ctx(item, text, [t for t in toks if t != "?"])
+    c = _Ctx(item, text, words)
     found: list[Understood] = []
     duration: Duration | None = None
     if item.kind in {"single_choice", "multi_choice"}:
@@ -958,12 +1168,14 @@ def understand(item: ItemTerms, text: str) -> Understanding:
             duration = parse_duration(text)
             if duration is not None and duration.unit in _UNIT_CODE:
                 found = [Understood(_UNIT_CODE[duration.unit], text.strip(), _conf(duration.typo))]
+        if not found and item.kind == "multi_choice":
+            found = _head_noun_match(c)
         if not found and item.kind == "single_choice":
             yn = _yes_no(c.toks)  # "bilmiyorum": offered only where the question allows unknown
             if yn and yn[0] == "unknown":
                 found = [Understood("unknown", text.strip(), _conf(yn[1]))]
     elif item.kind == "yes_no":
-        yn = _yes_no(c.toks, text)
+        yn = _yes_no(c.toks, text, item.labels)
         if yn is not None:
             found = [Understood(yn[0], text.strip(), _conf(yn[1]))]
     elif item.kind in {"number", "scale"}:
@@ -972,6 +1184,9 @@ def understand(item: ItemTerms, text: str) -> Understanding:
             found = [Understood("unknown", text.strip(), _conf(yn[1]))]
         else:
             found = _understand_number(c)
+            if _hedged(c.toks):
+                # "ağrı yok ki … belki 7": a number said with a hedge or a negation is checked
+                found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
     if item.red_flag:
         found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
     return Understanding(candidates=tuple(found), duration=duration)

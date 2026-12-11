@@ -284,7 +284,6 @@ INTENT_CASES = [
     ("neden soruyorsunuz", "why_asked"),
     ("niye soruyosun", "why_asked"),
     ("bununla ne ilgisi var", "why_asked"),
-    ("hayır, ne alakası var", "why_asked"),
     ("why are you asking", "why_asked"),
     ("what does that have to do with my headache", "why_asked"),
     ("зачем вы спрашиваете", "why_asked"),
@@ -360,3 +359,192 @@ def test_duration_amounts_and_rule():
     ):
         d = parse_duration(f"{days} gündür")
         assert d is not None and onset_buckets(d)[0] == [code], days
+
+
+# --------------------------------------------------------------------------- live simulation, 2026-12-11
+# Every quoted reply of sim-review-2026-12-11 (C4, C6, M3, M5), read against the real pack item.
+
+
+def term(dept: str, item_id: str) -> ItemTerms:
+    locs = [REG.localized(dept, lang) for lang in ("tr", "en", "ar", "ru")]
+    return item_terms(REG.pack(dept), item_id, locs)
+
+
+WEAKNESS = term("noroloji", "sudden_one_side_weakness")
+CHEST = term("kardiyoloji", "chest_pain_present")
+BLOOD = term("dahiliye", "blood_vomit_stool")
+BLEEDING = term("dahiliye", "severe_bleeding")
+MEMORY = term("noroloji", "memory_change")
+NIGHT = term("ortopedi", "night_pain")
+MEDS = term("dahiliye", "current_medicines")
+HTN = term("dahiliye", "hypertension")
+CHRONIC = term("kardiyoloji", "heart_history")
+SEVERITY = term("dahiliye", "severity")
+
+
+# C4: the negated verb is the symptom ("elim tutmadı" means the weakness happened); a described past
+# event with "şimdi yok" / "geçti" is not an absolute no. Never "no"; the model lane or a clarify reads it.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (WEAKNESS, "Dedim ya, sabah sağ elim tutmadı bardağı. Ama geçti."),
+        (CHEST, "dedim ya merdivende sikisiyi. simdi yok"),
+        (BLOOD, "dedim ya kızım, geçen hafta iki kere kapkara oldu kömür gibi. kusmadım ama"),
+    ],
+)
+def test_a_described_symptom_is_never_read_as_no(item, text):
+    got = understand(item, text)
+    assert got.intent is None
+    assert "no" not in [c.value for c in got.candidates]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["elim tutmadı", "sağ kolum kalkmadı", "nefes alamadım", "konuşamadım", "bir an göremedim",
+     "ayakta duramadım", "ağrı geçmiyor", "kolum eski haline dönmedi", "yutamıyorum"],
+)  # fmt: skip
+def test_symptom_negations_are_not_a_no(text):
+    assert "no" not in [v for v, _ in read(WEAKNESS, text)]
+    assert "no" not in [v for v, _ in read(PAIN, text)]
+
+
+def test_a_symptom_negation_with_a_yes_is_a_checked_yes():
+    assert read(WEAKNESS, "evet elim tutmadı") == [("yes", N)]
+    assert read(PAIN, "evet, geçmiyor") == [("yes", N)]
+
+
+def test_the_items_own_verb_negated_is_still_a_no():
+    dizzy = ItemTerms("dizziness", "yes_no", labels=("Baş dönmesi",))
+    assert read(dizzy, "başım dönmedi") == [("no", C)]
+
+
+@pytest.mark.parametrize(
+    ("item", "text", "expected"),
+    [
+        (CHEST, "şimdi yok", [("no", N)]),  # no event described: a no, but checked
+        (CHEST, "şu an yok", [("no", N)]),
+        (CHEST, "artık yok", [("no", N)]),
+        (PAIN, "şu an ağrım yok", [("no", N)]),
+        (CHEST, "merdivende sıkışıyor, şu an yok", []),
+        (CHEST, "dün oldu geçti", []),
+        (CHEST, "sıkışma oldu ama şu an iyiyim", []),
+        # "dedim ya / söyledim / yazmıştım" with more content: never confident
+        (PAIN, "evet dedim ya basim agriyo", [("yes", N)]),
+        (PAIN, "yok dedim ya ates dusunce oynuyo, uyaninca da normal", [("no", N)]),
+        (PAIN, "söyledim ya karnım ağrımıyor", [("no", N)]),
+        (PAIN, "yazmıştım, ağrım yok midem bulanıyor", [("no", N)]),
+        # the bare repetition stays a plain answer
+        (PAIN, "yok dedim ya", [("no", C)]),
+        (PAIN, "yok dedim", [("no", C)]),
+        (BLEEDING, "yok dedim", [("no", N)]),  # red flag: never confident
+    ],
+)
+def test_temporal_qualifiers_and_said_before(item, text, expected):
+    assert read(item, text) == expected
+
+
+# C6: a short intent word is matched exactly (with a suffix), never by typo: "kusmadım" is not "duymadım".
+def test_short_intent_phrases_are_not_typo_matched():
+    assert detect_intent("kusmadım ama") is None
+    assert detect_intent("kusmadim") is None
+    assert detect_intent("durmadım") is None
+    assert detect_intent("duymadım") == "repeat"
+    assert detect_intent("anlamdim") == "not_understood"  # a long word still tolerates one typo
+    got = understand(BLOOD, "dedim ya kızım, geçen hafta iki kere kapkara oldu kömür gibi. kusmadım ama")
+    assert got.intent != "repeat"
+
+
+# C6: a clear polarity and an intent in one reply: the answer and the intent both.
+@pytest.mark.parametrize(
+    ("item", "text", "intent"),
+    [
+        (BLEEDING, "yok. ne alakasi var", "why_asked"),
+        (BLEEDING, "yok ne alakasi var", "why_asked"),
+        (BLEEDING, "yok kanama ne alaka", "why_asked"),
+        (BLEEDING, "yok kanama yok. ne alakası var", "why_asked"),
+        (MEMORY, "yok unutkanlik yok, ama bu tumor belirtisi mi neden soruyosunuz", "why_asked"),
+        (PAIN, "hayır, ne alakası var", "why_asked"),
+    ],
+)
+def test_an_answer_and_an_intent_are_both_kept(item, text, intent):
+    got = understand(item, text)
+    assert got.intent == intent
+    assert [(c.value, c.confidence) for c in got.candidates] == [("no", N)]
+
+
+@pytest.mark.parametrize("text", ["alakası yok", "ne alakası var", "ilgisi yok", "neden soruyorsunuz"])
+def test_the_intent_phrase_itself_is_not_an_answer(text):
+    got = understand(PAIN, text)
+    assert got.intent == "why_asked" and got.candidates == ()
+
+
+# M3: several numbers on a scale: the highest first, checked; an explicit range keeps its order.
+@pytest.mark.parametrize(
+    ("text", "first"),
+    [
+        ("simdi sifir. merdivende olunca bes alti", 6),
+        ("su an 3 falan ama atak olunca 8-9 oluyo", 9),
+        ("su an 3 falan ama atak olunca 8-9", 9),
+        ("şu an 2, gece olunca 7", 7),
+    ],
+)
+def test_intermittent_severity_offers_the_peak_first(text, first):
+    got = read(SEVERITY, text)
+    assert got[0] == (first, N)
+    assert {conf for _, conf in got} == {N}
+
+
+def test_a_hedged_or_contradicted_scale_number_is_checked():
+    assert read(SEVERITY, "ne şiddetli? ağrı yok ki. susamak çok, belki 7") == [(7, N)]
+    assert read(SEVERITY, "8-9 arasi") == [(8, N), (9, N)]  # unchanged
+    assert read(SEVERITY, "8 gibi") == [(8, C)]
+
+
+# M5: colloquial frequency and hearsay are a checked yes.
+@pytest.mark.parametrize(
+    ("item", "text"),
+    [
+        (NIGHT, "bazen"),
+        (MEDS, "agri kesici iciyom arada"),
+        (MEDS, "ara sıra içiyorum"),
+        (MEDS, "arada bir"),
+        (MEDS, "ihtiyaç olunca içiyorum"),
+        (HTN, "biraz yuksek diyolar"),
+        (HTN, "yüksek diyorlar"),
+        (HTN, "doktor yüksek söylediler"),
+        (MEDS, "soyledim ya agri kesici iciyom neredeyse hergun, parol bazen de apranax"),
+    ],
+)
+def test_colloquial_frequency_and_hearsay_are_a_checked_yes(item, text):
+    assert read(item, text) == [("yes", N)]
+
+
+def test_frequency_with_a_no_is_not_a_confident_answer():
+    assert ("no", C) not in read(PAIN, "bazen oluyor ama şimdi yok")
+    assert ("yes", C) not in read(PAIN, "bazen oluyor ama şimdi yok")
+
+
+# M5: a multi-choice option by its head noun; "başka yok" ends the list, it is not "none".
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("tansiyon dedim ya. baska yok", [("hypertension", N)]),
+        ("tansiyon", [("hypertension", N)]),
+        ("seker var bir de tansiyon", [("diabetes", N), ("hypertension", N)]),
+        ("Yüksek tansiyon", [("hypertension", C)]),  # the option said in full: unchanged
+    ],
+)
+def test_multi_choice_head_noun(text, expected):
+    assert sorted(read(CHRONIC, text)) == sorted(expected)
+
+
+def test_a_negated_head_noun_is_not_an_option():
+    assert ("hypertension", N) not in read(CHRONIC, "tansiyon yok")
+
+
+def test_daily_limits_by_head_noun():
+    limits = term("ortopedi", "daily_limits")
+    assert read(limits, "yuk kaldirmak") == [("lifting", N)]
+    assert read(limits, "merdivende zorlaniyorum") == [("stairs", N)]
+    # "Oturmak / araç kullanmak" is no option yet (pack change, needs sign-off): nothing is invented
+    assert read(limits, "oturmak. direksiyon basinda") == []

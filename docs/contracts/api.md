@@ -363,7 +363,7 @@ questions and drops optional T2 ones. Tables are drafts pending clinical review.
 {
   "sections": [
     { "section_id": "complaint", "title_tr": "Şikâyetiniz", "items": [
-        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped", "evidence": [ { "kind": "answer|narrative_span", "ref": "string" } ] } ],
+        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
   "readback_text_tr": "plain patient-view paragraph to be read aloud, in the session language",
@@ -379,7 +379,9 @@ Explicit "Hayır" answers are read back ("Göğüs ağrısı: Hayır."). Section
 medicines and allergies, then the remaining answers. Composite values read as the patient would say them
 ("3 gün önce", "6 hafta, 2 gün önce", weight with BMI marked "beyan"). There is no separate clinician or Turkish
 copy: a non-Turkish patient reads and signs the read-back in their own language.
-Unasked T2 items render with status `not_asked`, never as negatives. The summary is shown to the patient only;
+Unasked T2 items render with status `not_asked`, never as negatives. `told_unconfirmed` (a fact the patient told
+but has not confirmed, "Hasta anlattı (doğrulanmadı): …") is a staff/clinician-view status only and never
+appears in this patient summary. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
 ### `POST /sessions/{id}/summary/edits`
