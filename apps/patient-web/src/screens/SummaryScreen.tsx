@@ -1,17 +1,17 @@
 "use client";
 import { useCallback, useState } from "react";
-import { Button, Card, InlineError, Skeleton, StatusBadge, TextField } from "@onvizit/ui";
+import { Button, InlineError, Skeleton, StatusBadge, TextField } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import type { PatientSummary, SummaryItem } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
-import { answerText } from "@/components/AnswerChecklist";
+import { answerText, ChecklistMark, NextSteps, rowIndex } from "@/components/AnswerChecklist";
 import { useClip } from "@/hooks/useClip";
 import { useLoad } from "@/hooks/useLoad";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
 
-/** P8 Özetiniz — patient-view summary; approve all at once or fix any item inline. */
+/** P8 Özetiniz — patient-view summary as one checklist card; approve all at once or fix any item inline. */
 export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenProps) {
   const { t } = useI18n();
   const load = useCallback(() => api.summary(sessionId), [sessionId]);
@@ -27,6 +27,7 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
   if (!data) return null;
 
   const clips = data.sections.map((s) => s.clip_url).filter((u): u is string => !!u);
+  let row = 0;
 
   const saveEdit = async (item: SummaryItem) => {
     if (!draft.trim()) return;
@@ -52,20 +53,21 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
           </Button>
         </div>
       ) : null}
-      <div className="pw-sections">
+      {/* One card, one column: section headers, then rows of [mark] [question / answer] [Düzelt]. */}
+      <div className="fin-sumcard">
         {data.sections.map((s) => (
-          <Card key={s.section_id} as="section" padding="md" aria-labelledby={`sec-${s.section_id}`} className="pw-section glass-thick">
-            <div className="pw-section__head">
-              <h2 id={`sec-${s.section_id}`} className="pw-card-title">
+          <section key={s.section_id} aria-labelledby={`sec-${s.section_id}`} className="fin-sumcard__section">
+            <div className="fin-sumcard__head">
+              <h2 id={`sec-${s.section_id}`} className="fin-sumcard__title">
                 {s.title_tr}
               </h2>
               {s.approved ? (
                 <StatusBadge status="ok" label={t.summary.sectionApproved} />
               ) : null}
             </div>
-            <ul className="pw-summary-items">
+            <ul className="fin-checklist">
               {s.items.map((it) => (
-                <li key={it.item_id}>
+                <li key={it.item_id} className="fin-checklist__row fin-checklist__row--edit" data-status={it.status} style={rowIndex(row++)}>
                   {editing === it.item_id ? (
                     <form
                       className="pw-inline-edit"
@@ -76,8 +78,8 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                     >
                       <TextField size="lg" label={t.summary.editLabel(it.label_tr)} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
                       {editError ? <p className="pw-field__error" role="alert">{editError}</p> : null}
-                      <div className="pw-row">
-                        <Button variant="ghost" size="lg" onClick={() => setEditing(null)}>
+                      <div className="ov-btnpair">
+                        <Button variant="quiet" size="lg" onClick={() => setEditing(null)}>
                           {t.common.cancel}
                         </Button>
                         <Button type="submit" variant="primary" size="lg" loading={saving}>
@@ -88,34 +90,32 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                   ) : (
                     <button
                       type="button"
-                      className="pw-summary-item"
+                      className="fin-sumrow"
                       onClick={() => {
                         setEditing(it.item_id);
                         setDraft(it.status === "answered" ? it.value_tr : "");
                         setEditError(null);
                       }}
                     >
-                      <span className="pw-summary-item__label">
-                        {it.label_tr}
-                        {data.unconfirmed.includes(it.item_id) || it.confirmed === false ? (
-                          <span className="pw-summary-item__unconfirmed">· {t.summary.unconfirmed}</span>
-                        ) : null}
+                      <ChecklistMark ok={it.status === "answered"} />
+                      <span className="fin-checklist__text">
+                        <span className="fin-checklist__q">
+                          {it.label_tr}
+                          {data.unconfirmed.includes(it.item_id) || it.confirmed === false ? (
+                            <span className="fin-checklist__unconfirmed"> · {t.summary.unconfirmed}</span>
+                          ) : null}
+                        </span>
+                        <span className="fin-checklist__a">{answerText(it, t)}</span>
                       </span>
-                      {it.status === "answered" ? (
-                        <span className="pw-summary-item__value">{it.value_tr}</span>
-                      ) : (
-                        <span className="pw-summary-item__status">{answerText(it, t)}</span>
-                      )}
-                      <span className="pw-summary-item__edit">
-                        {t.summary.edit}
-                      </span>
+                      <span className="fin-checklist__edit">{t.summary.edit}</span>
                     </button>
                   )}
                 </li>
               ))}
             </ul>
-          </Card>
+          </section>
         ))}
+        <NextSteps title={t.booth2.nextTitle} lines={t.booth2.nextSummary} id="sum-next" />
       </div>
       <div className="pw-actions pw-actionbar glass-pill">
         <Button

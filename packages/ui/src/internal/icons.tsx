@@ -23,7 +23,8 @@ export type IconName =
   | "arrow-up"
   | "stop"
   | "speaker"
-  | "speaker-off";
+  | "speaker-off"
+  | "plus";
 
 const paths: Record<IconName, string> = {
   check: "M5 12.5l4.2 4.2L19 7",
@@ -49,6 +50,7 @@ const paths: Record<IconName, string> = {
   stop: "M7 7h10v10H7z",
   speaker: "M4 10v4h4l5 4V6L8 10H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
   "speaker-off": "M4 10v4h4l5 4V6L8 10H4zM17 9.5l5 5M22 9.5l-5 5",
+  plus: "M12 5v14M5 12h14",
 };
 
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

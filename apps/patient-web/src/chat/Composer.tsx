@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Icon } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { useStt } from "@/hooks/useStt";
@@ -46,6 +46,8 @@ export function Composer({
   onSend,
   onRecording,
   handle,
+  roomy = false,
+  helpers,
 }: {
   sessionId: string;
   /** voice_recording consent: the mic is offered. */
@@ -60,6 +62,13 @@ export function Composer({
   onSend: (m: Outgoing) => void;
   onRecording: (on: boolean) => void;
   handle?: Ref<ComposerHandle>;
+  /** The opening story: a taller field and a gentle "long answers are welcome" line. */
+  roomy?: boolean;
+  /**
+   * Booth helpers behind a "+" at the inline start (text size, read aloud, skip). A function so a
+   * helper can close the panel after acting.
+   */
+  helpers?: (close: () => void) => ReactNode;
 }) {
   const { t } = useI18n();
   const c = t.chat.composer;
@@ -77,6 +86,16 @@ export function Composer({
   /** Focus the text box once it is back (after a cancelled recording). */
   const refocus = useRef(false);
   const live = stt.status === "listening" || stt.status === "connecting";
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpId = useId();
+  const plus = useRef<HTMLButtonElement>(null);
+  const closeHelp = () => setHelpOpen(false);
+  // Closing the helpers returns focus to "+" (not on first render).
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !helpOpen) plus.current?.focus();
+    wasOpen.current = helpOpen;
+  }, [helpOpen]);
   const { stop: sttStop } = stt;
 
   const [seenFinal, setSeenFinal] = useState(stt.finalText);
@@ -253,20 +272,55 @@ export function Composer({
   }
 
   return (
-    <div className="pw-composer glass-chrome" data-review={review || undefined}>
+    <div className="pw-composer glass-chrome" data-review={review || undefined} data-roomy={roomy || undefined}>
+      {roomy && !review ? (
+        <p className="pw-composer__cue" id="pw-composer-cue">
+          {t.booth2.narrativeCue}
+        </p>
+      ) : null}
       {note ? (
         <p className="pw-composer__note" role="status">
           {note}
         </p>
       ) : null}
       {review ? <p className="pw-composer__review">{c.review}</p> : null}
+      {helpers && helpOpen ? (
+        <div
+          id={helpId}
+          className="pw-helpers"
+          role="group"
+          aria-label={t.booth2.helpers}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              closeHelp();
+            }
+          }}
+        >
+          {helpers(closeHelp)}
+        </div>
+      ) : null}
       <div className="pw-composer__row">
+        {helpers ? (
+          <button
+            ref={plus}
+            type="button"
+            className="pw-plus"
+            aria-label={t.booth2.helpers}
+            aria-expanded={helpOpen}
+            aria-controls={helpOpen ? helpId : undefined}
+            onClick={() => setHelpOpen((o) => !o)}
+          >
+            <Icon name={helpOpen ? "close" : "plus"} size={30} />
+          </button>
+        ) : null}
         <textarea
           ref={field}
           className="pw-composer__field"
-          rows={1}
+          rows={roomy ? 3 : 1}
           value={text}
           aria-label={c.label}
+          aria-describedby={roomy && !review ? "pw-composer-cue" : undefined}
           placeholder={voice ? c.placeholder : c.placeholderTyped}
           autoComplete="off"
           onKeyDown={onKey}

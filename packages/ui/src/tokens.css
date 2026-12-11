@@ -183,6 +183,15 @@
   --dur-1: 120ms;
   --dur-2: 220ms;
   --dur-3: 420ms;
+  /* Motion v2 (MOTION.md "Entrance, sequence and swap"): strong ease-out, zero overshoot. */
+  --ease-emph: cubic-bezier(.22, 1, .36, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --blur-in: 6px;
+  --rise: 10px;
+  --stagger: 40ms;
+  --seq-gap: 160ms;
+  /* Not zeroed under reduced motion: opacity-only crossfades stay (≤ 120 ms). */
+  --dur-fade: 120ms;
 
   /* Module accent (overridden by data-module) */
   --accent: var(--c-blue);
@@ -211,12 +220,50 @@
     --dur-1: 0ms;
     --dur-2: 0ms;
     --dur-3: 0ms;
+    --blur-in: 0px;
+    --rise: 0px;
+    --seq-gap: 0ms;
   }
 }
 [data-motion="reduce"] {
   --dur-1: 0ms;
   --dur-2: 0ms;
   --dur-3: 0ms;
+  --blur-in: 0px;
+  --rise: 0px;
+  --seq-gap: 0ms;
+}
+/* Low-end kiosk GPUs: <html data-perf="lite"> drops filter animation, keeps opacity and transform. */
+[data-perf="lite"] {
+  --blur-in: 0px;
+}
+
+/* Entrance and swap keyframes (transform, opacity and filter only; blur ends at none). */
+@keyframes ov-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise)) scale(.98);
+    filter: blur(var(--blur-in));
+  }
+}
+@keyframes ov-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(min(4px, var(--blur-in)));
+  }
+}
+@keyframes ov-swap-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+    filter: blur(min(4px, var(--blur-in)));
+  }
+}
+@keyframes ov-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 html {

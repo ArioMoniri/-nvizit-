@@ -47,7 +47,7 @@ describe("axe: zero violations", () => {
   const cases: Array<[string, () => React.ReactNode]> = [
     ["Card", () => <Card><CardHeader title="Bugünkü görüşmeler" meta="Dahiliye" /><p>İçerik</p></Card>],
     ["Card focal", () => <Card variant="focal">Odak</Card>],
-    ["Button variants", () => (<>{(["primary", "secondary", "ghost", "danger"] as const).map((v) => <Button key={v} variant={v}>{v}</Button>)}<Button loading>Kaydediliyor</Button></>)],
+    ["Button variants", () => (<>{(["primary", "secondary", "quiet", "ghost", "danger"] as const).map((v) => <Button key={v} variant={v}>{v}</Button>)}<Button loading>Kaydediliyor</Button></>)],
     ["StatusBadge", () => (<>{(["ok", "waiting", "alarm", "info", "platform", "archive", "action", "hospital", "neutral"] as const).map((s) => <StatusBadge key={s} status={s} label={s} />)}</>)],
     ["Skeleton", () => (<><Skeleton /><Skeleton variant="kpi" /><Skeleton variant="chart" /></>)],
     ["InlineError", () => <InlineError reason="Sunucuya ulaşılamadı." onRetry={() => undefined} />],
@@ -214,6 +214,17 @@ describe("behaviour", () => {
     const { container } = render(<VoiceOrb state="speaking" level={4} />);
     expect(screen.getByRole("img", { name: "Konuşuyorum" })).toBeTruthy();
     expect((container.querySelector(".ov-orb__stage") as HTMLElement).style.getPropertyValue("--level")).toBe("1.000");
+  });
+
+  it("VoiceOrb mini: decorative layered orb, no text, no role", () => {
+    const { container } = render(<VoiceOrb state="thinking" variant="mini" size={40} />);
+    const orb = container.querySelector(".ov-orb--mini") as HTMLElement;
+    expect(orb.getAttribute("aria-hidden")).toBe("true");
+    expect(orb.textContent).toBe("");
+    expect(container.querySelectorAll(".ov-orb__swirl")).toHaveLength(2);
+    expect(container.querySelector(".ov-orb__glint")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect((container.querySelector(".ov-orb__stage") as HTMLElement).style.width).toBe("40px");
   });
 
   it("AnswerButton reflects selection", () => {

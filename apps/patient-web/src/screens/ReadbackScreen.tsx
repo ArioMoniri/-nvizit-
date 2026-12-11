@@ -1,12 +1,13 @@
 "use client";
-import { useCallback, useState } from "react";
-import { Button, Card, Checkbox, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, type SignatureValue } from "@onvizit/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
-import { AnswerChecklist } from "@/components/AnswerChecklist";
+import { AnswerChecklist, answerText } from "@/components/AnswerChecklist";
+import { useReadProgress } from "@/hooks/useReadProgress";
 import { StaffCall } from "@/components/StaffCall";
 import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
@@ -20,6 +21,9 @@ import type { ScreenProps } from "@/booth/types";
  * "Düzeltmek istiyorum": the summary is already approved, so a staff member corrects it with them),
  * then attestations + finger signature, then the signed receipt.
  */
+/** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */
+export const SIGNED_HOLD_MS = 700;
+
 export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents }: ScreenProps) {
   const { t, lang } = useI18n();
   // Read aloud (and recorded) only in voice mode with voice consent; typed mode reads and confirms.
@@ -30,11 +34,21 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const [upload, setUpload] = useState<{ state: "idle" | "sending" | "done" | "error"; error?: string }>({ state: "idle" });
   const [att, setAtt] = useState({ read_aloud: false, content_correct: false, kvkk_ack: false });
   const [signature, setSignature] = useState<SignatureValue | null>(null);
-  const [signing, setSigning] = useState(false);
+  /** idle → signing → signed ("✓ İmzalandı" held for a beat) → the signed view. */
+  const [phase, setPhase] = useState<"idle" | "signing" | "signed">("idle");
+  const signing = phase === "signing";
+  const reduced = usePrefersReducedMotion();
   const [signError, setSignError] = useState<string | null>(null);
   const [signed, setSigned] = useState<SignatureResponse | null>(null);
   // The patient's answer to "Bu bilgiler doğru mu?"; the pad and attestations open on "yes".
   const [choice, setChoice] = useState<"yes" | "fix" | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const rows = (data?.sections ?? []).flatMap((s) => s.items).map((it) => `${it.label_tr} ${answerText(it, t)}`);
+  const readIndex = useReadProgress(rows, { aloud, recording: rec.status === "recording", uploaded: upload.state === "done", list });
+  useEffect(() => {
+    // After the swap, the signed title takes focus (never during the hold).
+    if (signed) document.getElementById("signed-title")?.focus();
+  }, [signed]);
 
   if (loading && !data) return <Skeleton variant="card" label={t.common.loading} />;
   if (error && !data) return <InlineError title={error} onRetry={() => void reload()} retryLabel={t.common.retry} />;
@@ -60,22 +74,22 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const sign = async () => {
     const png = signaturePng(signature);
     if (!png) return;
-    setSigning(true);
+    setPhase("signing");
     setSignError(null);
     try {
       const attestations = (Object.keys(att) as Attestation[]).filter((k) => att[k]);
-      setSigned(
-        await api.signature(sessionId, {
-          document_hash: data.document_hash,
-          attestations,
-          signature_png_b64: png,
-          signed_at_client: new Date().toISOString(),
-        }),
-      );
+      const done = await api.signature(sessionId, {
+        document_hash: data.document_hash,
+        attestations,
+        signature_png_b64: png,
+        signed_at_client: new Date().toISOString(),
+      });
+      setPhase("signed");
+      // One beat of "✓ İmzalandı" in place, then the signed view (no hold under reduced motion).
+      window.setTimeout(() => setSigned(done), reduced ? 0 : SIGNED_HOLD_MS);
     } catch (e) {
       setSignError(errorText(e, t));
-    } finally {
-      setSigning(false);
+      setPhase("idle");
     }
   };
 
@@ -185,11 +199,15 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         </div>
       ) : null}
 
-      <section className="fin-answers glass-thick" aria-labelledby="fin-answers-title">
-        <h2 id="fin-answers-title" className="pw-card-title">
+      <section className="fin-answers fin-sumcard" aria-labelledby="fin-answers-title">
+        <h2 id="fin-answers-title" className="fin-sumcard__title">
           {t.finish.answersTitle}
         </h2>
-        <AnswerChecklist summary={data} t={t} labelledBy="fin-answers-title" />
+        <AnswerChecklist summary={data} t={t} labelledBy="fin-answers-title" readIndex={readIndex} listRef={list} />
+        {/* One polite message once every row was read; rows are never announced one by one. */}
+        <p className="pw-sr-only" role="status">
+          {readIndex !== undefined && rows.length > 0 && readIndex >= rows.length ? t.finish.allReviewed : ""}
+        </p>
       </section>
 
       <div className="fin-confirm" role="group" aria-labelledby="fin-confirm-q">
@@ -255,9 +273,33 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
       <p className="fin-legal">{t.finish.legal}</p>
       {signError ? <InlineError title={signError} onRetry={() => void sign()} retryLabel={t.common.retry} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
-        <Button variant="primary" size="booth" disabled={!canSign || !allAttested || !signature} loading={signing} onClick={() => void sign()}>
-          {signing ? t.readback.signing : t.readback.sign}
+        <Button
+          variant="primary"
+          size="booth"
+          className="pw-signbtn"
+          data-phase={phase}
+          disabled={phase === "idle" && (!canSign || !allAttested || !signature)}
+          loading={signing}
+          aria-disabled={phase === "signed" || undefined}
+          onClick={() => phase === "idle" && void sign()}
+        >
+          {/* Labels share one grid cell, so the width never changes; only the active one is read. */}
+          <span className="pw-signbtn__labels">
+            <span data-active={phase === "idle"} aria-hidden={phase !== "idle"}>
+              {t.readback.sign}
+            </span>
+            <span data-active={phase === "signing"} aria-hidden={phase !== "signing"}>
+              {t.readback.signing}…
+            </span>
+            <span data-active={phase === "signed"} aria-hidden={phase !== "signed"}>
+              <Icon name="check" size={26} className="pw-signbtn__check" />
+              {t.finish.signedButton}
+            </span>
+          </span>
         </Button>
+        <p className="pw-sr-only" role="status">
+          {phase === "signing" ? `${t.readback.signing}…` : phase === "signed" ? t.finish.signedButton : ""}
+        </p>
       </div>
     </section>
   );

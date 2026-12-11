@@ -281,7 +281,7 @@ textarea,
   margin-inline-start: calc(var(--s-6) * -1);
 }
 .ov-answer[data-suggested] {
-  outline: 3px dashed var(--accent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -348,7 +348,7 @@ textarea,
   text-align: start;
   font: inherit;
   cursor: pointer;
-  transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
+  transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-emph);
 }
 .pw-summary-item:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--c-hairline));
@@ -974,8 +974,8 @@ textarea,
 
 /* P8: lists arrive in a gentle cascade */
 .pw-summary-items > li {
-  animation: pw-fade-up var(--dur-3) var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation: pw-fade-up var(--dur-3) var(--ease-emph) both;
+  animation-delay: calc(min(var(--i, 0), 5) * var(--stagger));
 }
 .pw-summary-items > li:nth-child(2) {
   --i: 1;
@@ -1054,6 +1054,36 @@ textarea,
   border-color: var(--accent);
   color: var(--accent-on);
 }
+/* "A− | A+": one pill, two targets (each at least 48 px), a hairline between them. */
+.pw-textsize-pair {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+.pw-textsize-pair > .pw-textsize {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.pw-textsize-pair > .pw-textsize[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.pw-textsize.pw-textsize--less,
+.pw-top--chat .pw-textsize.pw-textsize--less {
+  min-inline-size: 56px;
+  justify-content: center;
+  padding-inline: var(--s-3);
+  border-inline-end: 1px solid var(--c-hairline-strong) !important;
+}
+/* End of the range: still focusable, visibly inactive (colour, not opacity, so text keeps its contrast). */
+.pw-textsize[aria-disabled="true"] {
+  cursor: default;
+}
+.pw-textsize--less[aria-disabled="true"] {
+  color: var(--c-text-2);
+}
 /* Larger text: the screen content scales (text, controls and spacing together); the header and
    the call bar keep their size so the conversation keeps the room. */
 .pw-shell[data-text="large"] .pw-screen {
@@ -1105,6 +1135,12 @@ textarea,
 }
 .pw-shell .ov-btn--primary:not(:disabled) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 18px rgba(17, 17, 26, 0.18);
+}
+/* The quiet + primary pair: one size everywhere in the booth (64 px, 20 px labels). */
+.pw-shell .ov-btnpair > .ov-btn,
+.pw-dialog .ov-btnpair > .ov-btn {
+  min-height: 64px;
+  font-size: 20px;
 }
 .pw-shell .ov-card.glass-thick,
 .pw-shell .ov-card.glass {
@@ -1296,6 +1332,17 @@ textarea,
   color: var(--c-ink-on);
   font: 800 32px/1.2 var(--font-sans);
   text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+}
+/* Staff were told: a status tray, not a button (green-fg on green-bg ≈ 5.7:1, plus the check). */
+.pw-staffcall__sign[data-tone="ok"] {
+  border-radius: calc(var(--r-card) - 6px);
+  background: var(--c-green-bg);
+  color: var(--c-green-fg);
+  font-size: 28px;
 }
 
 .pw-chat {

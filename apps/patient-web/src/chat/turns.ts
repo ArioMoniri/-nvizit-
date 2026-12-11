@@ -1,12 +1,12 @@
 /**
- * How an assistant turn is laid out: long turns as a few short bubbles (slow readers), and the sentence
+ * How an assistant turn is laid out: a very long message as a few paragraphs (slow readers), and the sentence
  * that actually asks something in bold. Pure text functions; the spoken text is never changed.
  */
 
-/** A turn longer than this (characters) is split into short bubbles. */
-export const SPLIT_AT = 140;
-/** Target length of one short bubble. */
-const CHUNK = 100;
+/** Only a genuinely long message (characters) is split into paragraphs, inside the same card. */
+export const SPLIT_AT = 320;
+/** Target length of one paragraph. */
+const CHUNK = 200;
 
 const QUESTION_END = /[?؟][”"»')\]]*$/u;
 
@@ -28,7 +28,7 @@ export function askParts(text: string): { lead: string; ask: string; tail: strin
   return { lead: s.slice(0, first).join(" "), ask: s.slice(first, end + 1).join(" "), tail: s.slice(end + 1).join(" ") };
 }
 
-/** Short bubbles for a long turn; a run of questions is never split apart. */
+/** Paragraphs for a long message; a run of questions is never split apart. */
 export function splitTurn(text: string): string[] {
   const trimmed = text.trim();
   if (trimmed.length <= SPLIT_AT) return [trimmed];

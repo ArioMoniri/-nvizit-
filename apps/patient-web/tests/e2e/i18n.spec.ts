@@ -90,10 +90,10 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   await expect(said(page, ar.chat.phrases.narrative_prompt)).toBeVisible();
   await page.getByRole("textbox", { name: ar.chat.composer.label }).fill(narrativeText);
   await page.getByRole("button", { name: ar.chat.composer.send }).click();
-  for (let i = 0; i < 3; i++) {
-    await expect(page.getByRole("button", { name: ar.chat.factYes }).first()).toBeVisible();
-    await page.getByRole("button", { name: ar.chat.factYes }).first().click();
-  }
+  // One batched check card, one primary.
+  await expect(page.getByRole("group", { name: ar.booth2.factsList })).toBeVisible();
+  await expectNoAxeViolations(page, "Sohbet: bulgular kartı (ar)");
+  await page.getByRole("button", { name: ar.booth2.factsAllYes }).click();
   await expect.poll(() => api.posts("/confirmations").length).toBe(1);
 
   // Question: Arabic text from the server, Arabic chips, mirrored bubbles, Western digits.
@@ -109,18 +109,19 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   await expect(page.locator(".pw-milestone")).toHaveCount(0, { timeout: 6000 });
   await expectNoAxeViolations(page, "Sohbet: soru (ar)");
   await designShot(page, "chat-ar");
+  // A tap is the patient's own choice: sent at once.
   await page.getByRole("button", { name: ar.chat.no, exact: true }).click();
-  await page.getByRole("button", { name: ar.chat.confirmYes }).click();
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no" });
 
-  // Number question in the patient's own words, read back before it is sent.
+  // A plain number is a direct answer: taken at once with a receipt (no "Yani … doğru mu?").
   await expect(said(page, /الأسبرين/)).toBeVisible();
   await page.getByRole("textbox", { name: ar.chat.composer.label }).fill("100");
   await page.getByRole("textbox", { name: ar.chat.composer.label }).press("Enter");
-  await expect(said(page, `${ar.chat.phrases.confirm_prefix} 100 مليغرام، هل هذا صحيح؟`)).toBeVisible();
-  await expectNoAxeViolations(page, "Sohbet: sayı onayı (ar)");
-  await page.getByRole("button", { name: ar.chat.confirmYes }).click();
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
+  await expect(page.locator(".pw-receipt").last()).toContainText("100");
+  // Scan once the next question (and its tray) has arrived, not while it enters.
+  await expect(said(page, "أيٌّ من هذه يحدث مع الألم؟")).toBeVisible();
+  await expectNoAxeViolations(page, "Sohbet: not aldım (ar)");
 });
 
 test("Arabic RED: the patient's script in Arabic, the Turkish copy and acknowledgement for staff", async ({ page }) => {
@@ -128,7 +129,6 @@ test("Arabic RED: the patient's script in Arabic, the Turkish copy and acknowled
   await api.install(page);
   await page.goto("/");
   await page.getByRole("button", { name: ar.chat.yes, exact: true }).click();
-  await page.getByRole("button", { name: ar.chat.confirmYes }).click();
   const alarm = page.getByRole("alertdialog");
   await expect(alarm.getByRole("heading", { name: ar.red.title })).toBeVisible();
   await expect(alarm.getByText(/^قد تكون حالتك/)).toBeVisible();
@@ -159,19 +159,16 @@ test("English session: started from P2, English patient screens left-to-right", 
   await page.getByRole("button", { name: en.chat.deptYes }).click();
   await page.getByRole("textbox", { name: en.chat.composer.label }).fill("My chest has hurt for two days.");
   await page.getByRole("button", { name: en.chat.composer.send }).click();
-  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: en.chat.factYes }).first().click();
+  await page.getByRole("button", { name: en.booth2.factsAllYes }).click();
   await expect(said(page, "Does the pain spread to your arm, jaw or back?")).toBeVisible();
   await expectNoAxeViolations(page, "Sohbet: soru (en)");
-  // "I don't know" is accepted (read back first on this red-flag item).
+  // "I don't know" is a tap: accepted at once.
   await page.getByRole("button", { name: en.chat.unknown }).click();
-  await page.getByRole("button", { name: en.chat.confirmYes }).click();
   await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "unknown" });
   await expect(said(page, /aspirin/)).toBeVisible();
   // English decimals: "37.5" is a number here (a Turkish booth would ask).
   await page.getByRole("textbox", { name: en.chat.composer.label }).fill("37.5");
   await page.getByRole("textbox", { name: en.chat.composer.label }).press("Enter");
-  await expect(page.locator(".pw-chat__msgs")).toContainText("So 37.5 milligrams, is that right?");
-  await page.getByRole("button", { name: en.chat.confirmYes }).click();
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 37.5 });
   await expect(said(page, "Which of these happen with the pain?")).toBeVisible();
   await page.getByRole("button", { name: "Sweating" }).click();

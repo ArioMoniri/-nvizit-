@@ -55,21 +55,24 @@ export function ChatProgress({ state }: { state: SessionState }) {
   );
 }
 
-/** The assistant's voice on/off; while it speaks, a "Sesi durdur" button stops just this bubble. */
-export function SpeakerToggle({ on, onChange, speaking, onStop }: { on: boolean; onChange: (on: boolean) => void; speaking: boolean; onStop: () => void }) {
+/** The assistant's voice on/off (in the composer's "+" helpers). */
+export function SpeakerToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const { t } = useI18n();
   return (
-    <>
-      {speaking ? (
-        <button type="button" className="pw-textsize glass-pill glass-interactive" onClick={onStop}>
-          <Icon name="stop" size={24} />
-          {t.chat.stopSpeaking}
-        </button>
-      ) : null}
-      <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={on} onClick={() => onChange(!on)}>
-        <Icon name={on ? "speaker" : "speaker-off"} size={24} />
-        {t.chat.speaker}
-      </button>
-    </>
+    <button type="button" className="pw-textsize glass-pill glass-interactive" aria-pressed={on} onClick={() => onChange(!on)}>
+      <Icon name={on ? "speaker" : "speaker-off"} size={24} />
+      {t.chat.speaker}
+    </button>
+  );
+}
+
+/** "Sustur" in the header while the assistant speaks (always one tap away). */
+export function StopSpeaking({ onStop }: { onStop: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button type="button" className="pw-textsize glass-pill glass-interactive" onClick={onStop}>
+      <Icon name="stop" size={24} />
+      {t.chat.stopSpeaking}
+    </button>
   );
 }

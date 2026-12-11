@@ -65,7 +65,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pw-dialog.fin-sheet[open] {
-    animation: fin-sheet-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
+    animation: fin-sheet-in var(--dur-3) var(--ease-emph);
   }
 }
 @keyframes fin-sheet-in {
@@ -75,60 +75,270 @@
   }
 }
 
-/* ── Readback: answer checklist ── */
-.fin-answers {
+/* ── Summary and readback: one checklist card ([mark] [question / answer] [Düzelt]) ── */
+.fin-sumcard {
+  align-self: flex-start;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 760px;
   display: flex;
   flex-direction: column;
+  gap: var(--s-5);
+  padding: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-card);
+}
+.fin-sumcard__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.fin-sumcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--s-3);
-  padding: var(--s-6) var(--s-8);
-  border-radius: var(--pw-r-card, var(--r-card));
+}
+.fin-sumcard__title {
+  margin: 0;
+  font: 700 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
 }
 .fin-checklist {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: var(--s-2) var(--s-6);
+  display: flex;
+  flex-direction: column;
 }
 .fin-checklist__row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas: "q mark" "a mark";
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
-  gap: 2px var(--s-3);
-  padding-block: var(--s-3);
+  gap: var(--s-4);
+  min-block-size: 64px;
+  padding-block: var(--s-2);
   border-block-end: 1px solid var(--c-hairline);
 }
-.fin-checklist__q {
-  grid-area: q;
-  font: 700 var(--pw-fs-min, 18px) / 1.3 var(--font-sans);
-  color: var(--c-text);
+.fin-checklist__row:last-child {
+  border-block-end: 0;
 }
-.fin-checklist__a {
-  grid-area: a;
-  font: 400 20px/1.4 var(--font-sans);
+.fin-checklist__row--edit {
+  display: block;
+  padding-block: 0;
+}
+/* The whole summary row is the button (one large target); "Düzelt" is its visible quiet pill. */
+.fin-sumrow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding-block: var(--s-2);
+  padding-inline: 0;
+  border: 0;
+  border-radius: var(--r-inner);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fin-sumrow:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.fin-checklist__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.fin-checklist__q {
+  font: 500 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
   color: var(--c-text-2);
 }
-.fin-checklist__row[data-status="skipped"] .fin-checklist__a,
-.fin-checklist__row[data-status="not_asked"] .fin-checklist__a,
-.fin-checklist__row[data-status="unknown"] .fin-checklist__a {
+.fin-checklist__a {
+  font: 700 20px/1.4 var(--font-sans);
+  color: var(--c-text);
+  overflow-wrap: anywhere;
+}
+.fin-checklist__row:not([data-status="answered"]) .fin-checklist__a {
+  font-weight: 600;
   font-style: italic;
+  color: var(--c-text-2);
+}
+.fin-checklist__unconfirmed {
+  font-weight: 700;
+  color: var(--c-orange-fg);
 }
 .fin-checklist__mark {
-  grid-area: mark;
   display: grid;
   place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
+  inline-size: 28px;
+  block-size: 28px;
   border-radius: 50%;
   background: var(--c-surface-2);
-  color: var(--c-text-3);
-  font: 700 20px/1 var(--font-sans);
+  color: var(--c-text-2);
+  font: 700 18px/1 var(--font-sans);
 }
 .fin-checklist__mark.is-ok {
   background: var(--c-green-bg);
   color: var(--c-green-fg);
+}
+.fin-checklist__edit {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: var(--s-4);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  font: 700 var(--pw-fs-min, 18px) / 1 var(--font-sans);
+}
+.fin-sumrow:hover .fin-checklist__edit {
+  background: color-mix(in srgb, var(--c-surface-2) 92%, var(--c-text));
+}
+/* "Sırada ne olacak?": muted lines with the key words dark (strong words come from the dictionary). */
+.fin-nextsteps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block-start: var(--s-5);
+  border-block-start: 1px solid var(--c-hairline);
+}
+.fin-nextsteps__title {
+  margin: 0;
+  font: 700 var(--pw-fs-min, 18px) / 1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.fin-nextsteps__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.fin-nextsteps__list li {
+  position: relative;
+  padding-inline-start: calc(28px + var(--s-4));
+  font: 500 19px/1.45 var(--font-sans);
+  color: var(--c-text-2);
+}
+.fin-nextsteps__list li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 10px;
+  inset-block-start: 0.6em;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.fin-nextsteps strong {
+  color: var(--c-text);
+  font-weight: 700;
+}
+@media (prefers-contrast: more) {
+  .fin-sumcard {
+    border: 1px solid var(--c-hairline-strong);
+  }
+  .fin-sumcard__title,
+  .fin-checklist__q,
+  .fin-nextsteps__title,
+  .fin-nextsteps__list li,
+  .fin-checklist__row:not([data-status="answered"]) .fin-checklist__a {
+    color: var(--c-text);
+  }
+  .fin-checklist__edit {
+    outline: 1px solid var(--c-hairline-strong);
+  }
+}
+/* Rows tick in on first render (marks only, ≤ 6 staggered); nothing moves under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .fin-checklist__mark {
+    animation: fin-mark-in var(--dur-2) var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 5) * var(--stagger));
+  }
+}
+@keyframes fin-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+[data-motion="reduce"] .fin-checklist__mark {
+  animation: none !important;
+}
+
+/* ── Consent: the short notice as a checklist (same words as the hashed text) ── */
+.pw-terms__list .fin-checklist__row {
+  align-items: start;
+  min-block-size: 0;
+  padding-block: var(--s-2);
+  border-block-end: 0;
+}
+.pw-terms__list .fin-checklist__mark {
+  margin-block-start: 2px;
+}
+.pw-terms__line {
+  font: 600 19px/1.45 var(--font-sans);
+  color: var(--c-text);
+}
+
+/* ── In-place button states (StateButton): one grid cell, so the width never jumps ── */
+.pw-statebtn {
+  position: relative;
+}
+.pw-statebtn__labels {
+  display: grid;
+}
+.pw-statebtn__labels > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+}
+.pw-statebtn__labels > [data-active="false"] {
+  visibility: hidden;
+}
+/* Busy and done are not "disabled": they keep the primary look. */
+.pw-actionbar .pw-statebtn:disabled:not([data-phase="idle"]),
+.pw-statebtn:disabled:not([data-phase="idle"]) {
+  opacity: 1;
+  background: var(--c-ink);
+  color: var(--c-ink-on);
+  cursor: progress;
+}
+/* Done: one soft green ring, once (no particles). */
+.pw-statebtn[data-phase="done"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--c-green);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-statebtn[data-phase="done"]::after {
+    animation: pw-statering var(--dur-3) var(--ease-out) 1 both;
+  }
+}
+@keyframes pw-statering {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
 }
 
 /* ── Readback: "Bu bilgiler doğru mu?" ── */
@@ -173,7 +383,7 @@
   content: "";
   position: absolute;
   inset: 10px;
-  border: 1px dashed var(--c-hairline-strong);
+  border: 1px solid var(--c-hairline);
   border-radius: calc(var(--r-card) - 8px);
   pointer-events: none;
   opacity: 0.7;
