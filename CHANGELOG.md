@@ -53,6 +53,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `onvizit_api_rank_plan_total{outcome}`. Evals: planner mode (`run_ranker_plan`; `python -m
   onvizit_evals.evaluate --ranker-only` reports v1 and `ranker_plan` accuracy, informative rate, plan
   latency p50/p95 and completion tokens side by side).
+- Deterministic Turkish normalisation of patient free text (`onvizit_protocols.normalise_tr`, no model, no
+  GPU, no new dependency): letters restored and clear spoken forms written out ("basim catliyo" → "başım
+  çatlıyor", "nefes alamiyom" → "nefes alamıyorum", "gelcem" → "geleceğim", "bi" → "bir", "yokmu" → "yok
+  mu"). Our own lexicon approach: the words of the signed Turkish content (`normalise_tr_lexicon.txt`, built
+  by `build_lexicon`) plus curated medical/everyday words and verb roots, stem + suffix chain with vowel
+  harmony and consonant softening; a folded form with two readings ("su"/"şu", "kasim") and anything it is
+  not sure of stays as typed; digits, negations and English sentences never change. A `free_text` answer
+  (`POST /answers`, and its correction) is stored in this form for the summary, read-back and TTS, with the
+  verbatim words vaulted as the answer's quote (`answer_recorded.quote`, what extraction reads). Interpret
+  returns `display` (the reply normalised) and, for `free_text` items, normalised candidate values (a model
+  value in proper spelling is kept; `quote` stays verbatim). Eval set `evals/datasets/normalise_tr.yaml`
+  (90 rows, 22 must-stay-unchanged) with `score_normalise`: word accuracy 1.0 on the set; 0.956 on a
+  30-phrase held-out check, where every miss was a word left as typed.
+- Slang/colloquial yes-no in the deterministic reader: "he", "hee", "hı", "hıhı", "aynen", "tamam", "evt",
+  "eveet", "doğru", "öyle" (and ASCII forms) are yes; "yok", "yoo", "yo", "hayır", "değil" are no. "he" is a
+  yes only at the start of a short reply, never inside a sentence; ASCII "hi" stays a greeting.
+  `understand.yes_no_reply(text)` reads a whole reply that is only yes/no/unknown, and interpret returns it
+  as `yes_no` so a "he" to "Yani …, doğru mu?" is a confirmation, not a free-text answer (regression).
 - Deterministic answer reader before the model (`onvizit_protocols.understand`), so short typed or
   spoken answers work with the GPU cold and without Turkish letters or with small typos ("6 gunderu
   var" → "Birkaç gün önce"). Turkish İ/ı and diacritic folding on input and option texts; typos at edit

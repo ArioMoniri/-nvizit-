@@ -18,8 +18,9 @@ from typing import Any
 from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, fold, interpret_answer
 from onvizit_protocols.narrative_fill import COMPLAINT_ITEM, complaint_from_narrative
+from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import INTENTS, understand
+from onvizit_protocols.understand import INTENTS, understand, yes_no_reply
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1118,25 +1119,29 @@ class BoothService:
         }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        # A free-text answer is stored in its standard written form (display, read-back, summary); the
+        # patient's verbatim words are kept as the quote (evidence).
+        verbatim = value
+        if question.get("kind") == "free_text" and isinstance(value, str) and not skipped:
+            verbatim = text if isinstance(text, str) and text.strip() else value
+            value = self.display_text(loaded, value)
         stored = await self._validate_answer(db, session_id, question, value, skipped)
+        payload: dict[str, Any] = {
+            "item_id": item_id,
+            "value": stored,
+            "skipped": skipped,
+            "mode": mode,
+            "client_ts": client_ts,
+        }
+        if isinstance(verbatim, str) and verbatim != value:
+            payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         try:
-            await self.append(
-                db,
-                loaded,
-                "answer_recorded",
-                {
-                    "item_id": item_id,
-                    "value": stored,
-                    "skipped": skipped,
-                    "mode": mode,
-                    "client_ts": client_ts,
-                },
-            )
+            await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
-        said = text if text is not None else value if question.get("kind") == "free_text" else None
+        said = text if text is not None else verbatim if question.get("kind") == "free_text" else None
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
@@ -1172,11 +1177,12 @@ class BoothService:
         if isinstance(value, dict):
             stored = await self.typed_edit_value(db, session_id, spec, value)
         else:
-            raw = (
-                text_to_value(spec, value)
-                if isinstance(value, str) and spec.get("kind") != "free_text"
-                else value
-            )
+            if not isinstance(value, str):
+                raw = value
+            elif spec.get("kind") == "free_text":
+                raw = self.display_text(loaded, value)
+            else:
+                raw = text_to_value(spec, value)
             stored = await self._validate_answer(db, session_id, spec, raw, False)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         # The engine's answer-replacing event; RED stays latched (engine invariant).
@@ -1320,6 +1326,9 @@ class BoothService:
         out = []
         for c in [] if intent else candidates[:3]:
             value = c.get("value")
+            if spec.get("kind") == "free_text" and isinstance(value, str):
+                # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
+                value = self.display_text(loaded, value)
             shown = render_value(spec, question, value)
             if shown is None:
                 continue
@@ -1343,7 +1352,17 @@ class BoothService:
             "needs_confirmation": True,
             "intent": intent,
             "source": source if out or intent else "none",
+            # The reply in standard written form, to show or read back instead of the raw typing.
+            "display": self.display_text(loaded, text),
+            # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
+            # "Yani …, doğru mu?", never a free-text answer.
+            "yes_no": yes_no_reply(text),
         }
+
+    def display_text(self, loaded: Loaded, text: str) -> str:
+        """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,
+        no model). For display, read-back and summary only; the verbatim text stays the evidence."""
+        return normalise_tr(text) if self.language_of(loaded) == "tr" else text
 
     def related_ok(self, loaded: Loaded, related: dict[str, Any]) -> bool:
         """A related value is offered only for an item of this pack that it renders for."""

@@ -208,7 +208,11 @@ free_text) or `{ "text": "Hayır" }`, which the API maps to the typed value (yes
 Idempotent on `(session_id, item_id, client_ts)`.
 
 Any reply can fill any item: `text` is the patient's own words for this reply (typed, or the STT transcript
-sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. With `ai_processing_cross_border`, the
+sent to `/interpret`; ≤ 2000); a `free_text` answer is its own text. A `free_text` answer is stored in standard
+written Turkish (Turkish sessions; `normalise_tr`, as `display` of `/interpret`), so the summary and the
+read-back show "başım çatlıyor" for "basim catliyo"; the verbatim words (`text` if sent, else `value`) are
+kept vaulted as the answer's quote (`answer_recorded.quote`) and are what extraction reads. A correction
+(`PUT /answers/{item_id}`) of a `free_text` answer is normalised the same way. With `ai_processing_cross_border`, the
 server runs extraction over it against the active items that are not answered, skipped, waiting or presented,
 never red flags; the facts join `pending_confirmations` (`origin: "reply"`, `confidence: "needs_check"`), their
 items go to `deferred` and are not asked. They are confirmed in one batch with the narrative facts once the
@@ -241,7 +245,7 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
-"source": "llm|rules|none" }`
+"source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null" }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -266,6 +270,16 @@ soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"),
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty: an intent is never an
 answer and never confirms a pending "Yani …, doğru mu?". Red-flag items always have `confirm_explicitly: true`
 (an explicit yes/no tap). Only on the current question (`409 question_mismatch`).
+`display`: the whole reply in standard written Turkish (`onvizit_protocols.normalise_tr`, deterministic, no
+model; Turkish sessions only, else the reply as sent): letters restored and clear spoken forms written out
+("basim catliyo" → "başım çatlıyor", "nefes alamiyom" → "nefes alamıyorum", "bi" → "bir"); a word it is not
+sure of stays as typed; digits and negations never change. The booth shows and reads back `display` (or a
+candidate `label`), never the raw typing. For `free_text` items each candidate's `value`/`label` is in that
+form too (a model value already in proper spelling is kept) and `quote` is the verbatim reply.
+`yes_no`: set only when the whole reply is a yes/no/unknown word ("he", "hee", "hı", "hıhı", "aynen",
+"tamam", "evt", "doğru", "öyle"; "yok", "yoo", "hayır", "değil"; "bilmiyorum"), so the booth answers a pending
+"Yani …, doğru mu?" with it instead of taking the reply as a free-text answer; `null` for any reply with other
+content ("dün he dedi ama…").
 
 ### `POST /sessions/{id}/finish-early`
 `{ "reason": "tired|other" }` → `SessionState` (T0/T1 still enforced; server may return more T0/T1 questions before summary).
