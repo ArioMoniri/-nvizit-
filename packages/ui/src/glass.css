@@ -17,6 +17,13 @@
   --ambient-1: color-mix(in srgb, var(--wash-a) 22%, transparent);
   --ambient-2: color-mix(in srgb, var(--wash-b) 18%, transparent);
   --ambient-3: rgba(255, 214, 190, 0.35);
+  /* Layered elevation for floating glass (soft, wide, low alpha); the inner highlight is the glass rim. */
+  --elev-1: 0 1px 2px rgba(17, 17, 26, 0.04), 0 4px 14px rgba(17, 17, 26, 0.05);
+  --elev-2: 0 1px 2px rgba(17, 17, 26, 0.05), 0 10px 30px rgba(17, 17, 26, 0.08);
+  --elev-3: 0 2px 6px rgba(17, 17, 26, 0.06), 0 24px 60px rgba(17, 17, 26, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  --glass-blur-soft: 24px;
+  --glass-saturate-strong: 190%;
 }
 
 [data-theme="dark"] {
@@ -30,6 +37,12 @@
   --ambient-1: color-mix(in srgb, var(--wash-a) 26%, transparent);
   --ambient-2: color-mix(in srgb, var(--wash-b) 20%, transparent);
   --ambient-3: rgba(120, 80, 200, 0.18);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.35);
+  --elev-2: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --elev-3: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 60px rgba(0, 0, 0, 0.6);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --glass-blur-soft: 24px;
+  --glass-saturate-strong: 170%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -44,6 +57,12 @@
     --ambient-1: color-mix(in srgb, var(--wash-a) 26%, transparent);
     --ambient-2: color-mix(in srgb, var(--wash-b) 20%, transparent);
     --ambient-3: rgba(120, 80, 200, 0.18);
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.35);
+    --elev-2: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.5);
+    --elev-3: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 60px rgba(0, 0, 0, 0.6);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --glass-blur-soft: 24px;
+    --glass-saturate-strong: 170%;
   }
 }
 
@@ -73,6 +92,17 @@
 .glass-thick { border-radius: var(--r-card); background: var(--glass-tint), var(--glass-fill-thick); }
 .glass-chrome { background: var(--glass-tint), var(--glass-fill-chrome); }
 .glass-pill { border-radius: var(--r-pill); }
+
+/*
+ * Squircle corners (continuous curvature) as a utility: the large radius everywhere, the superellipse
+ * where `corner-shape` exists. Pure CSS, no mask, so shadows and backdrop blur stay intact.
+ */
+.squircle { border-radius: var(--r-squircle-md); }
+.squircle-lg { border-radius: var(--r-squircle-lg); }
+.squircle-sm { border-radius: var(--r-squircle-sm); }
+@supports (corner-shape: squircle) {
+  .squircle, .squircle-lg, .squircle-sm { corner-shape: var(--squircle-shape); }
+}
 
 /* Interactive glass: lifts and brightens; motion collapses with the duration tokens. */
 .glass-interactive {

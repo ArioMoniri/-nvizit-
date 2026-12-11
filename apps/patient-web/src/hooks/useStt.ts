@@ -49,6 +49,13 @@ function recordStream(stream: MediaStream): { stop: () => Promise<Blob | null> }
   }
 }
 
+/**
+ * Mic level (0..1, `readLevel`) that counts as the patient starting to speak, held for `VOICE_FRAMES`
+ * level reads in a row (~180 ms): the barge-in signal when no transcript has arrived yet.
+ */
+export const VOICE_LEVEL = 0.18;
+const VOICE_FRAMES = 3;
+
 /** After `stop`, how long the socket stays open for the final of the last words (server waits 3 s). */
 export const STT_DRAIN_MS = 3_500;
 /** Audio captured before the socket opens is kept (up to this many bytes, ~2 s) and sent on open. */
@@ -63,8 +70,13 @@ const SttError = z.object({ type: z.literal("error"), code: z.string().optional(
  * `stop` releases the microphone at once and sends `{"type":"end"}`, so the server commits the last
  * words; their final still arrives (and updates `finalText`) while the socket drains.
  */
-export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
+export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: () => void } = {}) {
   const record = !!opts.record;
+  // The patient started speaking (first words recognised, or a sustained level): fired once per start.
+  const onVoice = useRef(opts.onVoice);
+  useEffect(() => {
+    onVoice.current = opts.onVoice;
+  });
   const [status, setStatus] = useState<SttStatus>("idle");
   const [finalText, setFinalText] = useState("");
   const [partial, setPartial] = useState("");
@@ -154,6 +166,12 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
     processor.connect(sink);
     sink.connect(ctx.destination);
 
+    let voiced = false;
+    const voice = () => {
+      if (voiced) return;
+      voiced = true;
+      onVoice.current?.();
+    };
     const ws = new WebSocket(api.sttUrl(sessionId, window.location.origin));
     ws.binaryType = "arraybuffer";
     const preopen: ArrayBuffer[] = [];
@@ -200,6 +218,7 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
       const msg = SttMessage.safeParse(raw);
       if (!msg.success) return;
       runId.current = msg.data.stt_run_id;
+      if (msg.data.text.trim()) voice();
       if (msg.data.type === "final") {
         let base = finals.current;
         const tail = provisional.current;
@@ -216,10 +235,14 @@ export function useStt(sessionId: string, opts: { record?: boolean } = {}) {
     const buf = new Uint8Array(analyser.frequencyBinCount);
     let raf = 0;
     let last = 0;
+    let loud = 0;
     const tick = (t: number) => {
       if (t - last > 60) {
         last = t;
-        setLevel(readLevel(analyser, buf));
+        const l = readLevel(analyser, buf);
+        loud = l > VOICE_LEVEL ? loud + 1 : 0;
+        if (loud >= VOICE_FRAMES) voice();
+        setLevel(l);
       }
       raf = requestAnimationFrame(tick);
     };

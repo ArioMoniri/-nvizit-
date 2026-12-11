@@ -163,6 +163,20 @@ export const tr = {
     somethingElse: "Başka bir şey",
     whyAsk: "Neden soruyoruz?",
     count: (n: number, total: number) => `${n} / ${total}`,
+    /** Scroll the conversation back to its newest message. */
+    latest: "En yeni mesaja git",
+    /** The voice orb's state, announced politely (never the words being said). */
+    orb: { idle: "Hazır", listening: "Sizi dinliyorum", thinking: "Düşünüyorum", speaking: "Konuşuyorum" },
+    orbStop: "Konuşmayı durdur",
+    orbHint: "Durdurmak için dokunun",
+    /** The model is still starting: a calm hold; the patient may already begin the story. */
+    hold: {
+      title: "Sizin için hazırlanıyoruz…",
+      eta: (min: number) => (min <= 1 ? "Yaklaşık 1 dakika" : `Yaklaşık ${min} dakika`),
+      etaSoon: "Birazdan hazırız",
+      body: "Bu arada isterseniz bugün sizi buraya getiren şeyi anlatmaya başlayabilirsiniz. Konuşabilir ya da yazabilirsiniz; söyledikleriniz kaybolmaz.",
+      queued: "Not aldım. Hazır olur olmaz devam edeceğiz.",
+    },
   },
   /** Words that read as yes/no/unknown in the patient's own words (lower case, whole words); only offered for confirmation. */
   voice: {

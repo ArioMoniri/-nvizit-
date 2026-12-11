@@ -30,5 +30,5 @@ export { QuestionStage, type QuestionStageProps } from "./components/QuestionSta
 export { AlarmTakeover, type AlarmTakeoverProps } from "./components/AlarmTakeover";
 export { SuccessMark, type SuccessMarkProps } from "./components/SuccessMark";
 export { Icon, type IconName } from "./internal/icons";
-export { tokens, palette, contrastPairs, colorRoles, roleMeaning, moduleAccent, cssVar, type ColorRole, type ThemeName, type ModuleName, type ContrastPair } from "./tokens";
+export { tokens, palette, contrastPairs, squircle, glass, colorRoles, roleMeaning, moduleAccent, cssVar, type ColorRole, type ThemeName, type ModuleName, type ContrastPair } from "./tokens";
 export { usePrefersReducedMotion, questionVariants, riseVariants, confirmTransition } from "./motion";

@@ -40,7 +40,7 @@ test("slang free text: the receipt shows 'başım çatlıyor' (display); the raw
   await expect(page.locator(".pw-chat__item--patient").filter({ hasText: "basim catliyo" })).toHaveCount(1);
 });
 
-test("a check pending: 'he' is read as yes by the api's yes_no and is never stored as an answer", async ({ page }) => {
+test("a check pending: 'he' is read as yes locally (no interpret round trip) and is never stored as an answer", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "confirm", checkQuestion: true });
   await api.install(page);
   await page.goto("/");
@@ -48,7 +48,8 @@ test("a check pending: 'he' is read as yes by the api's yes_no and is never stor
   await composer(page).fill("he");
   await composer(page).press("Enter");
   await expect.poll(() => api.posts("/confirmations").length).toBe(1);
-  expect(api.posts("/interpret")).toEqual([{ text: "he" }]);
+  // Read by the booth's own yes/no reader: interpret is 409 outside the question screen anyway.
+  expect(api.posts("/interpret")).toHaveLength(0);
   expect((api.posts("/confirmations")[0] as { decisions: { decision: string }[] }).decisions.map((d) => d.decision)).toEqual(["confirm", "confirm", "confirm"]);
   expect(api.posts("/answers")).toHaveLength(0);
   // Not "he" as a reading of anything either: no receipt for it.

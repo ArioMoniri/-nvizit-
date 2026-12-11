@@ -463,66 +463,90 @@
 .ov-answer__mark:empty { border: 2px solid var(--c-hairline-strong); }
 .ov-answer.is-selected .ov-answer__mark { background: var(--accent-on); color: var(--accent); border: 0; animation: ov-pop var(--dur-2) var(--ease-spring) both; }
 
-/* ---------- VoiceOrb ---------- */
-.ov-orb { display: inline-flex; flex-direction: column; align-items: center; gap: var(--s-4); --orb-a: var(--c-blue); --orb-b: var(--c-teal); }
-.ov-orb[data-state="thinking"] { --orb-a: var(--c-indigo); --orb-b: var(--c-blue); }
-.ov-orb[data-state="speaking"] { --orb-a: var(--c-blue); --orb-b: var(--c-indigo); }
-.ov-orb[data-state="idle"] { --orb-a: color-mix(in srgb, var(--c-blue) 70%, var(--c-surface)); --orb-b: color-mix(in srgb, var(--c-teal) 60%, var(--c-surface)); }
-.ov-orb__stage { position: relative; display: grid; place-items: center; }
+/* ---------- VoiceOrb ----------
+   A glass sphere with layered colour turning inside. Each state: its own colours and pace. `--level`
+   (0..1, mic while listening, playback while speaking) swells the body and the aura. Transform, opacity
+   and filter only; every loop sits in a no-preference block; reduced motion shows colour + icon only. */
+.ov-orb { display: inline-flex; flex-direction: column; align-items: center; gap: var(--s-3);
+  --orb-a: color-mix(in srgb, var(--c-blue) 62%, var(--c-surface)); --orb-b: color-mix(in srgb, var(--c-teal) 55%, var(--c-surface)); --orb-c: color-mix(in srgb, var(--c-indigo) 40%, var(--c-surface));
+  --orb-turn: 16s; --orb-breath: 5.2s; }
+.ov-orb[data-state="listening"] { --orb-a: var(--c-teal); --orb-b: var(--c-blue); --orb-c: color-mix(in srgb, var(--c-teal) 55%, white); --orb-turn: 9s; }
+.ov-orb[data-state="thinking"] { --orb-a: var(--c-indigo); --orb-b: var(--c-blue); --orb-c: color-mix(in srgb, var(--c-pink) 45%, var(--c-indigo)); --orb-turn: 3.4s; --orb-breath: 1.9s; }
+.ov-orb[data-state="speaking"] { --orb-a: var(--c-blue); --orb-b: var(--c-indigo); --orb-c: color-mix(in srgb, var(--c-teal) 70%, white); --orb-turn: 6.5s; }
+.ov-orb__stage { --level: 0; position: relative; display: grid; place-items: center; flex: none; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; }
+.ov-orb__stage--button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ov-orb__stage--button:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 4px; }
 .ov-orb__stage > span { position: absolute; border-radius: 50%; }
-.ov-orb__halo {
-  inset: 0;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--orb-a) 34%, transparent), transparent);
-  transform: scale(calc(0.86 + var(--level) * 0.38));
-  transition: transform 90ms linear;
+.ov-orb__aura {
+  inset: -6%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--orb-a) 42%, transparent), color-mix(in srgb, var(--orb-b) 12%, transparent) 70%, transparent);
+  opacity: calc(0.55 + var(--level) * 0.45);
+  transform: scale(calc(0.88 + var(--level) * 0.34));
+  transition: transform 110ms linear, opacity 110ms linear;
 }
-.ov-orb__core {
-  inset: 22%; overflow: hidden;
-  background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, white 40%, var(--orb-b)) 0%, var(--orb-b) 30%, var(--orb-a) 75%);
-  box-shadow: 0 12px 40px color-mix(in srgb, var(--orb-a) 40%, transparent), inset 0 -6px 18px color-mix(in srgb, black 18%, transparent);
-  transform: scale(calc(1 + var(--level) * 0.14));
-  transition: transform 80ms linear, background var(--dur-3) var(--ease-out);
+.ov-orb__body {
+  inset: 16%; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--orb-b) 78%, white), var(--orb-a));
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, white 75%, transparent),
+    inset 0 -10px 24px color-mix(in srgb, var(--orb-a) 55%, black 10%),
+    0 14px 36px color-mix(in srgb, var(--orb-a) 34%, transparent);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  transition: transform 90ms linear, background var(--dur-3) var(--ease-out);
 }
-.ov-orb__sheen { position: absolute; inset: -30%; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 60%, color-mix(in srgb, white 35%, transparent) 75%, transparent 90%); opacity: 0; }
-.ov-orb__ring { inset: 18%; border: 2px solid color-mix(in srgb, var(--orb-a) 45%, transparent); opacity: 0; }
-.ov-orb[data-state="idle"] .ov-orb__core { animation: ov-breathe 4.8s var(--ease-in-out) infinite; }
-.ov-orb[data-state="thinking"] .ov-orb__sheen { opacity: 1; animation: ov-spin 2.4s linear infinite; }
-.ov-orb[data-state="thinking"] .ov-orb__core { animation: ov-breathe 1.8s var(--ease-in-out) infinite; }
-.ov-orb[data-state="speaking"] .ov-orb__ring { animation: ov-ripple 1.8s var(--ease-out) infinite; }
-.ov-orb[data-state="speaking"] .ov-orb__ring--2 { animation-delay: 0.9s; }
+.ov-orb__body > span { position: absolute; border-radius: 50%; }
+.ov-orb__body > .ov-orb__swirl { inset: -22%; background: conic-gradient(var(--orb-a), var(--orb-c), var(--orb-b), color-mix(in srgb, var(--orb-c) 55%, white), var(--orb-a)); filter: blur(calc(var(--orb-size, 160px) * 0.06)); opacity: 0.9; }
+.ov-orb__body > .ov-orb__swirl--2 { inset: 8%; background: conic-gradient(from 160deg, transparent 0 18%, color-mix(in srgb, var(--orb-b) 85%, transparent) 34%, transparent 54%, color-mix(in srgb, var(--orb-c) 80%, transparent) 74%, transparent 90%); filter: blur(calc(var(--orb-size, 160px) * 0.04)); mix-blend-mode: screen; }
+.ov-orb__body > .ov-orb__glint { inset: 0; background: radial-gradient(circle at 34% 26%, color-mix(in srgb, white 78%, transparent) 0, transparent 32%), radial-gradient(circle at 70% 84%, color-mix(in srgb, white 22%, transparent) 0, transparent 30%); }
+/* The state glyph: hidden while the orb lives, the whole cue when nothing may move. */
+.ov-orb__icon { inset: 0; display: grid; place-items: center; color: white; opacity: 0; filter: drop-shadow(0 1px 2px color-mix(in srgb, black 35%, transparent)); }
 .ov-orb__label { font: 700 17px/1.2 var(--font-sans); color: var(--c-text-2); margin: 0; min-height: 1.2em; }
+@media (prefers-reduced-motion: no-preference) {
+  .ov-orb:not(.ov-orb--mini) .ov-orb__swirl { animation: ov-orb-turn var(--orb-turn) linear infinite; }
+  .ov-orb:not(.ov-orb--mini) .ov-orb__swirl--2 { animation-duration: calc(var(--orb-turn) * 1.6); animation-direction: reverse; }
+  .ov-orb[data-state="idle"]:not(.ov-orb--mini) .ov-orb__body,
+  .ov-orb[data-state="thinking"]:not(.ov-orb--mini) .ov-orb__body { animation: ov-orb-breath var(--orb-breath) var(--ease-in-out) infinite; }
+  [data-motion="reduce"] .ov-orb .ov-orb__swirl, [data-motion="reduce"] .ov-orb .ov-orb__body { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-orb__aura, .ov-orb__body { transform: none !important; transition: none; }
+  .ov-orb__aura { opacity: 0.6; }
+  .ov-orb__icon { opacity: 1; }
+}
+[data-motion="reduce"] .ov-orb :is(.ov-orb__aura, .ov-orb__body) { transform: none !important; transition: none; }
+[data-motion="reduce"] .ov-orb .ov-orb__icon { opacity: 1; }
 @keyframes ov-breathe { 0%, 100% { transform: scale(0.97); } 50% { transform: scale(1.03); } }
 @keyframes ov-ripple { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.55); opacity: 0; } }
 
-/* VoiceOrb "mini": thinking orb in a chat bubble. Layered conic colour layers turning (rotate, on the
-   compositor; no repainted gradient angle), a gentle breath, blurred inner layers and a soft highlight. Transform/filter/opacity only (kiosk GPU).
-   Look inspired by 21st.dev "Siri Orb"; written from scratch, no code copied. */
+/* VoiceOrb "mini": a chat avatar or the thinking orb in a bubble. Idle minis stay still (many avatars in
+   a log never animate); thinking and speaking minis turn and breathe. */
 .ov-orb--mini { display: inline-grid; gap: 0; vertical-align: middle; }
 .ov-orb--mini .ov-orb__stage { overflow: hidden; border-radius: 50%; isolation: isolate;
   background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c-indigo) 70%, var(--c-surface)), var(--c-blue));
   box-shadow: 0 4px 14px color-mix(in srgb, var(--c-indigo) 30%, transparent); }
 .ov-orb--mini .ov-orb__stage > span { inset: -20%; }
-.ov-orb__swirl {
+.ov-orb--mini .ov-orb__swirl {
   background: conic-gradient(var(--c-blue), var(--c-teal), var(--c-indigo), color-mix(in srgb, var(--c-teal) 60%, white), var(--c-blue));
   filter: blur(6px); opacity: 0.9;
 }
-.ov-orb__swirl--2 {
+.ov-orb--mini .ov-orb__swirl--2 {
   inset: 10% !important;
   background: conic-gradient(from 180deg, transparent 0 20%, color-mix(in srgb, var(--c-indigo) 85%, transparent) 35%, transparent 55%, color-mix(in srgb, var(--c-teal) 80%, transparent) 75%, transparent 90%);
   filter: blur(4px); mix-blend-mode: screen;
 }
-.ov-orb__glint { inset: 0 !important; background: radial-gradient(circle at 34% 28%, color-mix(in srgb, white 70%, transparent) 0, transparent 34%); }
+.ov-orb--mini .ov-orb__glint { inset: 0 !important; background: radial-gradient(circle at 34% 28%, color-mix(in srgb, white 70%, transparent) 0, transparent 34%); }
 @media (prefers-reduced-motion: no-preference) {
-  .ov-orb--mini .ov-orb__stage { animation: ov-orb-breath 2.6s var(--ease-in-out) infinite; }
-  .ov-orb__swirl { animation: ov-orb-turn 7s linear infinite; }
-  .ov-orb__swirl--2 { animation-duration: 11s; animation-direction: reverse; }
-  [data-motion="reduce"] .ov-orb--mini .ov-orb__stage, [data-motion="reduce"] .ov-orb__swirl { animation: none; }
+  .ov-orb--mini:is([data-state="thinking"], [data-state="speaking"]) .ov-orb__stage { animation: ov-orb-breath 2.6s var(--ease-in-out) infinite; }
+  .ov-orb--mini:is([data-state="thinking"], [data-state="speaking"]) .ov-orb__swirl { animation: ov-orb-turn 7s linear infinite; }
+  .ov-orb--mini:is([data-state="thinking"], [data-state="speaking"]) .ov-orb__swirl--2 { animation-duration: 11s; animation-direction: reverse; }
+  [data-motion="reduce"] .ov-orb--mini .ov-orb__stage, [data-motion="reduce"] .ov-orb--mini .ov-orb__swirl { animation: none; }
 }
 @keyframes ov-orb-turn { to { transform: rotate(360deg); } }
 @keyframes ov-orb-breath { 0%, 100% { transform: scale(0.96); } 50% { transform: scale(1); } }
 @media (forced-colors: active) {
-  .ov-orb--mini .ov-orb__stage { forced-color-adjust: none; background: Canvas; box-shadow: none; border: 2px solid CanvasText; }
-  .ov-orb--mini .ov-orb__stage > span { display: none; }
+  .ov-orb .ov-orb__stage { forced-color-adjust: none; background: Canvas; box-shadow: none; border: 2px solid CanvasText; }
+  .ov-orb .ov-orb__stage > span:not(.ov-orb__icon) { display: none; }
+  .ov-orb .ov-orb__icon { opacity: 1; color: CanvasText; filter: none; }
 }
 
 /* ---------- Typewriter ---------- */
