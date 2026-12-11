@@ -294,7 +294,9 @@ _KIN = re.compile(
 _CHILD = re.compile(r"^(?:oglum|kizim|cocugum|bebegim)\w*$")
 _SPLIT = re.compile(r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
-# Pain words and the body words of ``pain_sites`` (a side is needed for an arm or a leg).
+# Pain words and the body words of ``pain_sites`` (a side is needed for an arm or a leg). The signed
+# options have no foot: "sağ ayak" is never "Sağ bacak" (a code-side guess no clinician reviewed). The
+# foot stays unmatched, kept in the patient's own complaint words, as an end-check edit keeps it.
 _PAIN = ("agri", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy")
 _SITES = {
     "bas": {"bas", "basim", "basimda", "basimin", "kafam", "kafamda", "kafamin"},
@@ -309,10 +311,8 @@ _LIMBS = {
     ("sol", "kol"): "sol_kol",
     ("sag", "bacak"): "sag_bacak",
     ("sol", "bacak"): "sol_bacak",
-    ("sag", "ayak"): "sag_bacak",
-    ("sol", "ayak"): "sol_bacak",
 }
-_LIMB_STEMS = {"kol": ("kol",), "bacak": ("bacak", "bacag"), "ayak": ("ayak", "ayag")}
+_LIMB_STEMS = {"kol": ("kol",), "bacak": ("bacak", "bacag")}
 
 
 def _clauses(text: str) -> Iterable[tuple[int, int, list[str]]]:

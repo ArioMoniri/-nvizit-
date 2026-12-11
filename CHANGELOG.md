@@ -20,6 +20,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- Illness history lost to a draft de-duplication rule (E8). The dahiliye table's m2 cover (`chronic_illness`
+  by `chronic_conditions`) meant any answer to the four-option list, "Hiçbiri" included, waived the general
+  long-term-illness question, so its open follow-up `chronic_illness_list` was never asked and an illness
+  outside the list ("guatr") was never recorded. The cover is removed; only the ordering stays (the list
+  first). Dahiliye table 0.1.2, still a draft that **awaits clinical review**. No other table covers a
+  history item (medicines, allergies, surgeries, illness lists); a test now checks every table for this.
+- A foot named in the story is no longer recorded as a leg. The story fill mapped "sağ ayak"/"sol ayak" to the
+  `pain_sites` options "Sağ bacak"/"Sol bacak", a code-side guess with no clinical review; the signed options
+  have no foot. The foot is now left unmatched and stays in the patient's own complaint words (as an end-check
+  edit keeps "sağ ayak" in `unmatched`), so no false site is recorded (P2).
+- `docs/contracts/api.md` said a story onset also fills `onset_unit`/`onset_amount`; the API fills the `onset`
+  bucket only and never the derived items (as `content/packs/README.md` requires). The doc now says so.
 - Answer-turn integrity (live simulation round 3, 2026-12-11, M1). A fact taken from the reply to one
   question now fills only an item related to the one asked (the same pack module) or one the reply names by
   its own terms (`item_vocab`); an "unknown" (or a "Bilmiyorum" option) needs the item named, and a number the
@@ -70,8 +82,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
     clause and "yokuşta" no longer does.
   - m1: `order_last: [severe_bleeding]` in every table: the universal bleeding screen after the
     department's red flags (still always asked, P6).
-  - m2: dahiliye `chronic_illness` is not asked once `chronic_conditions` is answered (and is ordered after
-    it); a general "no" first still leads to the explicit list.
+  - m2: dahiliye `chronic_illness` is ordered after `chronic_conditions`; a general "no" first still leads
+    to the explicit list. (Its cover was removed again in 0.1.2, see E8 above.)
   - Proposals that need a signed pack change (not made): a signed "en kötü olduğunda" peak-pain item, or
     dropping `pain_score` from `common.yaml` in favour of `severity` for pain complaints; making
     `severe_bleeding` conditional (not asked when `blood_vomit_stool = no` and the complaint is not trauma)
