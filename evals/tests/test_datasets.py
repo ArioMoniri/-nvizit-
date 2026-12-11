@@ -319,3 +319,39 @@ def test_bad_normalise_fixture_is_rejected(tmp_path):
     bad.write_text("cases:\n  - {id: x, text: 1, expected: a}\n", encoding="utf-8")
     with pytest.raises(FixtureError):
         load_normalise(bad)
+
+
+def test_medicine_set_is_read_without_a_model():
+    """Medicine, drug-allergy and condition lists (onvizit_protocols.medicines over the draft
+    lexicons), deterministic: a name the reader is unsure of is never stored as "ok" (wrong_ok)."""
+    from onvizit_evals.data import load_medicines, run_medicines
+    from onvizit_evals.metrics import score_medicines
+
+    cases = load_medicines()
+    assert len({c.id for c in cases}) == len(cases) >= 40
+    tags = {t for c in cases for t in c.tags}
+    assert {
+        "live",
+        "stt",
+        "dose",
+        "freq",
+        "class_only",
+        "no_name",
+        "allergy",
+        "condition",
+        "negative",
+    } <= tags
+    assert any("metformin kullanıyom" in c.text for c in cases)  # the live quote
+    score = score_medicines(run_medicines(cases))
+    assert score["wrong_ok"] == 0 and score["extra"] == 0, score
+    assert score["entry_accuracy"] >= 0.95 and score["name_accuracy"] >= 0.95, score
+    assert score["dose_accuracy"] >= 0.95 and score["frequency_accuracy"] >= 0.9, score
+
+
+def test_bad_medicine_fixture_is_rejected(tmp_path):
+    from onvizit_evals.data import load_medicines
+
+    bad = tmp_path / "m.yaml"
+    bad.write_text("cases:\n  - {id: x, list: medicines, text: a, expected: [{nope: 1}]}\n", encoding="utf-8")
+    with pytest.raises(FixtureError):
+        load_medicines(bad)

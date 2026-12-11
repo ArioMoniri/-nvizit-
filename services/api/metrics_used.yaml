@@ -55,6 +55,21 @@ metrics:
     help: "Confirmed answers corrected mid-interview"
     labels: []
     service: api
+  - name: onvizit_api_list_entries_total
+    type: counter
+    help: "List-answer entries read by the lexicon"
+    labels: [kind, status, reason]
+    service: api
+  - name: onvizit_api_list_entry_decisions_total
+    type: counter
+    help: "List-answer entries as the patient confirmed them"
+    labels: [kind, outcome]
+    service: api
+  - name: onvizit_api_stt_unsure_total
+    type: counter
+    help: "Answers whose number was heard with low STT confidence"
+    labels: [kind]
+    service: api
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
     help: "Reply facts outside the answered question's scope"

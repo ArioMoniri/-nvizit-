@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
-import { SttMessage } from "@/lib/schemas";
+import { SttMessage, type SttWord } from "@/lib/schemas";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 
 export type SttStatus = "idle" | "connecting" | "listening" | "denied" | "error";
@@ -85,6 +85,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
   const analyserRef = useRef<AnalyserNode | null>(null);
   const finals = useRef("");
+  /** The final transcripts' words with their probability (relays that send one): a low one asks for a check. */
+  const heard = useRef<SttWord[]>([]);
   const teardown = useRef<(() => void) | null>(null);
   const recorder = useRef<{ stop: () => Promise<Blob | null> } | null>(null);
   /** Bumped by stop/unmount: a start still waiting for the microphone must not go live after it. */
@@ -114,6 +116,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
 
   const reset = useCallback((text = "") => {
     finals.current = text;
+    heard.current = [];
     provisional.current = "";
     setFinalText(text);
     setPartial("");
@@ -225,6 +228,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         if (tail && base.endsWith(tail)) base = base.slice(0, -tail.length).trim();
         provisional.current = "";
         finals.current = [base, msg.data.text.trim()].filter(Boolean).join(" ");
+        heard.current = [...heard.current, ...msg.data.words.flatMap((w) => (typeof w.p === "number" ? [{ w: w.w, p: w.p }] : []))].slice(-400);
         setFinalText(finals.current);
         setPartial("");
       } else {
@@ -288,5 +292,5 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   }, []);
 
   const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, analyser: analyserRef };
+  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
 }

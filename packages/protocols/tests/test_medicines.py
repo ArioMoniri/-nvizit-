@@ -1,0 +1,389 @@
+"""Medicine and condition capture: the draft lexicons and the deterministic list reader."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from onvizit_protocols.medicines import (
+    OK_SCORE,
+    LexiconError,
+    apply_stt,
+    default_lexicon_dir,
+    entry_line_tr,
+    fold,
+    frequency_tr,
+    list_kind,
+    load_lexicons,
+    low_words,
+    numbers_unsure,
+    parse_conditions,
+    parse_list,
+    parse_medicines,
+    phonetic,
+)
+
+
+def one(text: str):
+    entries = parse_medicines(text)
+    assert len(entries) == 1, [e.as_dict() for e in entries]
+    return entries[0]
+
+
+# --------------------------------------------------------------------------- lexicon schema
+
+
+def test_lexicons_load_and_are_drafts() -> None:
+    lex = load_lexicons()
+    assert lex.medicines.status == "draft" and lex.conditions.status == "draft"
+    assert 150 <= lex.medicines.size <= 250
+    assert lex.conditions.size >= 40
+    assert lex.version.startswith("medicines_tr@") and "+conditions_tr@" in lex.version
+    assert len(lex.medicines.sha256) == 64
+
+
+def test_lexicon_covers_every_required_class() -> None:
+    data = yaml.safe_load((default_lexicon_dir() / "medicines_tr.yaml").read_text("utf-8"))
+    classes = {i["class"] for i in data["ingredients"]}
+    for required in (
+        "antihypertensive",
+        "antidiabetic",
+        "insulin",
+        "anticoagulant",
+        "antiplatelet",
+        "statin",
+        "ppi",
+        "analgesic",
+        "nsaid",
+        "thyroid",
+        "inhaler",
+        "antidepressant",
+        "antiepileptic",
+        "antibiotic",
+        "contraceptive",
+    ):
+        assert required in classes, required
+
+
+def test_lexicon_readme_states_source_and_review() -> None:
+    readme = (default_lexicon_dir() / "README.md").read_text("utf-8")
+    assert "general knowledge" in readme and "pharmacist" in readme
+
+
+def _write(tmp: Path, med: dict, cond: dict | None = None) -> Path:
+    base = yaml.safe_load((default_lexicon_dir() / "conditions_tr.yaml").read_text("utf-8"))
+    (tmp / "medicines_tr.yaml").write_text(yaml.safe_dump(med, allow_unicode=True), "utf-8")
+    (tmp / "conditions_tr.yaml").write_text(yaml.safe_dump(cond or base, allow_unicode=True), "utf-8")
+    return tmp
+
+
+def _med(**over):
+    data = {
+        "schema": "onvizit.lexicon.medicines/1",
+        "lexicon": "medicines_tr",
+        "version": "9",
+        "status": "draft",
+        "language": "tr",
+        "classes": ["antidiabetic"],
+        "ingredients": [{"name": "metformin", "class": "antidiabetic", "brands": ["Glifor"]}],
+    }
+    data.update(over)
+    return data
+
+
+def test_loader_accepts_a_minimal_lexicon(tmp_path: Path) -> None:
+    lex = load_lexicons(_write(tmp_path, _med()))
+    assert [e.ingredient for e in parse_medicines("Glifor", lex)] == ["metformin"]
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"schema": "x"},
+        {"version": ""},
+        {"status": "signed"},
+        {"language": "en"},
+        {"ingredients": [{"name": "metformin", "class": "nope"}]},
+        {"ingredients": []},
+        {
+            "ingredients": [
+                {"name": "metformin", "class": "antidiabetic", "brands": ["Glifor"]},
+                {"name": "gliklazid", "class": "antidiabetic", "brands": ["Glifor"]},
+            ]
+        },
+        {"ingredients": [{"name": "metformin", "class": "antidiabetic"}] * 2},
+    ],
+)
+def test_loader_rejects_bad_lexicons(tmp_path: Path, over: dict) -> None:
+    with pytest.raises(LexiconError):
+        load_lexicons(_write(tmp_path, _med(**over)))
+
+
+# --------------------------------------------------------------------------- folding
+
+
+def test_fold_and_phonetic() -> None:
+    assert fold("Şeker İlacı ÇÖĞÜ") == "seker ilaci cogu"
+    assert phonetic("Coumadin") == phonetic("kumadin")
+    assert phonetic("Cymbalta") == "simbalta"
+    assert phonetic("Xanax") == "ksanaks"
+
+
+# --------------------------------------------------------------------------- names
+
+
+def test_live_quote_keeps_every_medicine() -> None:
+    entries = parse_medicines(
+        "her gün aspirin bi de ağrı kesici içiyorum, şeker hastasıyım metformin kullanıyom"
+    )
+    assert [(e.name, e.match, e.status) for e in entries] == [
+        ("Aspirin", "exact", "ok"),
+        (None, "unknown", "unknown"),
+        ("metformin", "exact", "ok"),
+    ]
+    assert entries[0].ingredient == "asetilsalisilik asit"
+    assert entries[0].frequency and entries[0].frequency["per"] == "day"
+    assert entries[1].drug_class == "analgesic" and entries[1].said == "ağrı kesici"
+
+
+@pytest.mark.parametrize(
+    ("said", "ingredient"),
+    [
+        ("Glifor", "metformin"),
+        ("glifor'u", "metformin"),
+        ("metformini", "metformin"),
+        ("METFORMİN", "metformin"),
+        ("Coraspin", "asetilsalisilik asit"),
+        ("Levotiron", "levotiroksin"),
+        ("Arveles", "deksketoprofen"),
+        ("Majezik", "flurbiprofen"),
+        ("Lantus", "insülin glarjin"),
+        ("insülin glarjin", "insülin glarjin"),
+        ("Co-Diovan", "valsartan + hidroklorotiyazid"),
+        ("asetilsalisilik asit", "asetilsalisilik asit"),
+        ("Pantpas", "pantoprazol"),
+        ("Xarelto", "rivaroksaban"),
+        ("Ventolin", "salbutamol"),
+        ("Lustral", "sertralin"),
+        ("Keppra", "levetirasetam"),
+        ("Augmentin", "amoksisilin + klavulanik asit"),
+        ("Yasmin", "etinilestradiol + drospirenon"),
+        ("warfarin", "varfarin"),
+    ],
+)
+def test_exact_names(said: str, ingredient: str) -> None:
+    e = one(said)
+    assert (e.ingredient, e.match, e.status) == (ingredient, "exact", "ok")
+
+
+@pytest.mark.parametrize(
+    ("heard", "ingredient", "status"),
+    [
+        ("metformil", "metformin", "check"),  # STT: n heard as l
+        ("metformın", "metformin", "ok"),  # dotless ı folds to i: exact
+        ("kumadin", "varfarin", "ok"),  # same sound as Coumadin
+        ("lantis", "insülin glarjin", "check"),
+        ("atorvastatın", "atorvastatin", "ok"),
+        ("atorvastain", "atorvastatin", "check"),
+        ("simbalta", "duloksetin", "ok"),
+        ("levotroksin", "levotiroksin", "check"),
+        ("klopidogrel", "klopidogrel", "ok"),
+        ("parasetemol", "parasetamol", "check"),
+    ],
+)
+def test_misheard_names(heard: str, ingredient: str, status: str) -> None:
+    e = one(f"{heard} kullanıyorum")
+    assert e.ingredient == ingredient
+    assert e.status == status
+    if status == "check":
+        assert e.match == "fuzzy" and e.score < OK_SCORE and e.suggestions
+
+
+def test_ordinary_words_are_not_drugs() -> None:
+    assert parse_medicines("her gün düzenli içiyorum, doktorum yazdı") == []
+    assert parse_medicines("ilaç kullanmıyorum") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "hint"),
+    [
+        ("tansiyon hapı", "antihypertensive"),
+        ("tansiyon ilacı içiyorum", "antihypertensive"),
+        ("kan sulandırıcı", "anticoagulant"),
+        ("şeker ilacı", "antidiabetic"),
+        ("insülin yapıyorum", "insulin"),
+        ("mide ilacı", "ppi"),
+        ("doğum kontrol hapı", "contraceptive"),
+    ],
+)
+def test_class_words_are_unknown_with_hint(text: str, hint: str) -> None:
+    e = one(text)
+    assert (e.name, e.match, e.status, e.drug_class, e.reason) == (
+        None,
+        "unknown",
+        "unknown",
+        hint,
+        "class_only",
+    )
+
+
+def test_dont_know_the_name() -> None:
+    e = one("adını bilmiyorum")
+    assert (e.match, e.status, e.reason, e.said) == ("unknown", "unknown", "no_name", "adını bilmiyorum")
+    # with a class word the hint entry carries it; no second entry
+    e = one("tansiyon hapı içiyorum ama adını hatırlamıyorum")
+    assert e.drug_class == "antihypertensive"
+
+
+def test_unknown_name_with_a_dose_is_kept_as_said() -> None:
+    e = one("Zorbex 20 mg")
+    assert (e.name, e.match, e.dose, e.unit, e.reason) == (None, "unknown", 20, "mg", "not_in_lexicon")
+
+
+def test_same_ingredient_twice_is_one_entry() -> None:
+    e = one("Glifor yani metformin 1000")
+    assert (e.name, e.ingredient, e.dose) == ("Glifor", "metformin", 1000)
+
+
+# --------------------------------------------------------------------------- doses and frequency
+
+
+@pytest.mark.parametrize(
+    ("text", "dose", "unit"),
+    [
+        ("metformin 1000 mg", 1000, "mg"),
+        ("metformin bin miligram", 1000, "mg"),
+        ("metformin 1.000 mg", 1000, "mg"),
+        ("Glifor iki yüz elli", 250, None),
+        ("yarım tablet Levotiron", 0.5, "tablet"),
+        ("Levotiron bir buçuk tablet", 1.5, "tablet"),
+        ("Lantus 20 ünite", 20, "unit"),
+        ("Lantus yirmi ünite", 20, "unit"),
+        ("Euthyrox 50 mcg", 50, "mcg"),
+        ("Ventolin iki puf", 2, "puff"),
+        ("Coraspin 100", 100, None),
+        ("Concor 2,5", 2.5, None),
+        ("Augmentin bir tane", 1, "tablet"),
+    ],
+)
+def test_doses(text: str, dose: float, unit: str | None) -> None:
+    e = one(text)
+    assert (e.dose, e.unit) == (dose, unit)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("metformin günde 2", {"times": 2, "per": "day"}),
+        ("metformin günde iki kez", {"times": 2, "per": "day"}),
+        ("Glifor sabah akşam", {"times": 2, "per": "day", "when": ["morning", "evening"]}),
+        ("Levotiron aç karnına", {"food": "fasting"}),
+        ("Glifor tok karnına", {"food": "with_food"}),
+        ("Lantus gece yatarken", {"when": ["bedtime"]}),
+        ("Ventolin gerektiğinde", {"as_needed": True}),
+        ("Coumadin gün aşırı", {"every_other_day": True}),
+        ("Fosamax haftada bir", {"times": 1, "per": "week"}),
+        ("her gün aspirin", {"per": "day"}),
+        ("2x1 Augmentin", {"times": 2, "per": "day"}),
+    ],
+)
+def test_frequency(text: str, expected: dict) -> None:
+    e = one(text)
+    assert e.frequency is not None
+    for k, v in expected.items():
+        assert e.frequency[k] == v, (k, e.frequency)
+
+
+def test_a_dose_is_never_judged() -> None:
+    e = one("metformin 50000 mg günde 9")
+    assert (e.dose, e.unit, e.status) == (50000, "mg", "ok")
+    assert e.frequency and e.frequency["times"] == 9
+
+
+def test_several_with_doses() -> None:
+    entries = parse_medicines("Concor 5, Coraspin 100 ve Ator 20 akşam")
+    assert [(e.name, e.dose) for e in entries] == [("Concor", 5), ("Coraspin", 100), ("Ator", 20)]
+    assert entries[2].frequency and entries[2].frequency["when"] == ["evening"]
+
+
+# --------------------------------------------------------------------------- conditions
+
+
+@pytest.mark.parametrize(
+    ("text", "codes"),
+    [
+        ("şekerim var bir de guatr", ["diabetes", "goitre"]),
+        ("tansiyon hastasıyım", ["hypertension"]),
+        ("yüksek tansiyon, astım", ["hypertension", "asthma"]),
+        ("KOAH ve kalp yetmezliği", ["copd", "heart_failure"]),
+        ("böbrek taşı", ["kidney_stone"]),
+        ("sarılık geçirdim", ["hepatitis"]),
+        ("sara hastalığım var", ["epilepsy"]),
+        ("şekerim yok ama tansiyonum var", ["hypertension"]),
+        ("annemde şeker var", []),
+    ],
+)
+def test_conditions(text: str, codes: list[str]) -> None:
+    assert [e.code for e in parse_conditions(text)] == codes
+
+
+def test_condition_misheard_and_unknown() -> None:
+    [e] = parse_conditions("hipertansyon")
+    assert (e.code, e.match) == ("hypertension", "fuzzy")
+    [e] = parse_conditions("Wilson hastalığı var")
+    assert (e.name, e.match, e.status, e.reason) == (None, "unknown", "unknown", "not_in_lexicon")
+    [e] = parse_conditions("bir hastalığım var adını bilmiyorum")
+    assert e.reason == "no_name"
+
+
+def test_list_kinds() -> None:
+    assert list_kind("medicine_list") == "medicines"
+    assert list_kind("allergy_list") == "allergies"
+    assert list_kind("chronic_illness_list") == "conditions"
+    assert list_kind("chief_complaint") is None
+    assert [e.ingredient for e in parse_list("allergies", "penisilin ve polen")] == ["penisilin"]
+    assert [e.code for e in parse_list("conditions", "astım")] == ["asthma"]
+
+
+# --------------------------------------------------------------------------- speech confidence
+
+
+def test_low_confidence_word_is_checked() -> None:
+    low = low_words([{"w": "metformin", "p": 0.31}, {"w": "kullanıyorum", "p": 0.97}])
+    assert low == {"metformin"}
+    [e] = apply_stt(parse_medicines("metformin kullanıyorum"), low)
+    assert (e.status, e.reason, e.suggestions) == ("check", "stt", ("metformin",))
+    [e] = apply_stt(parse_medicines("metformin kullanıyorum"), low_words([{"w": "metformin", "p": 0.9}]))
+    assert e.status == "ok"
+    # words without a probability (older relay) never lower a status
+    assert low_words([{"w": "metformin"}]) == frozenset()
+
+
+def test_numbers_unsure() -> None:
+    assert numbers_unsure("yüz yetmiş beş", low_words([{"w": "yetmiş", "p": 0.2}]))
+    assert not numbers_unsure("yüz yetmiş beş", low_words([{"w": "yetmiş", "p": 0.9}]))
+    assert numbers_unsure("175 santim", {"175"})
+    assert not numbers_unsure("boyum uzun", {"boyum"})
+
+
+# --------------------------------------------------------------------------- staff wording
+
+
+def test_staff_lines() -> None:
+    [e] = parse_medicines("Glifor 1000 mg sabah akşam tok karnına")
+    assert (
+        entry_line_tr(e.as_dict()) == "Glifor (metformin) 1000 mg · günde 2 kez · sabah, akşam · tok karnına"
+    )
+    assert frequency_tr({"per": "day"}) == "her gün"
+    assert frequency_tr(None) is None
+    assert entry_line_tr({"said": "tansiyon hapı", "name": None}) == "tansiyon hapı"
+    assert entry_line_tr(
+        {"name": "Levotiron", "ingredient": "levotiroksin", "dose": 0.5, "unit": "tablet"}
+    ) == ("Levotiron (levotiroksin) 0,5 tablet")
+
+
+def test_deterministic() -> None:
+    text = "her gün aspirin bi de ağrı kesici içiyorum, metformil 1000"
+    assert [e.as_dict() for e in parse_medicines(text)] == [e.as_dict() for e in parse_medicines(text)]

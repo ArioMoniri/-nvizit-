@@ -140,7 +140,7 @@ describe("collected panel: wide kiosk side panel", () => {
     c.sections[0]!.items[1] = { item_id: "symptoms", label_tr: "Belirtiler", value_tr: "Öksürük, Ateş", status: "done", chips: ["Öksürük", "Ateş"] };
     panel(c);
     const meds = row("Kullanılan ilaçlar");
-    expect([...meds.querySelectorAll(".cp-chip")].map((e) => e.textContent)).toEqual(["Aspirin · 100 mg", "Metformin · günde 2"]);
+    expect([...meds.querySelectorAll(".cp-chip")].map((e) => e.textContent)).toEqual(["Aspirin 100 mg", "Metformin · günde 2"]);
     expect([...row("Belirtiler").querySelectorAll(".cp-chip")].map((e) => e.textContent)).toEqual(["Öksürük", "Ateş"]);
   });
 
