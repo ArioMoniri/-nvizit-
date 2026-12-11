@@ -41,23 +41,12 @@ class Span(BaseModel):
     end: StrictInt
 
 
-class RelatedValue(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-    item_id: StrictStr
-    value: Any
-
-
 class Fact(BaseModel):
-    """A story fact. ``related``: values of the item's derived items that the same words state
-    ("2 aydır" on ``onset`` → ``onset_unit`` ay, ``onset_amount`` 2), recorded only when the patient
-    confirms this fact. Older logs have none."""
-
     model_config = ConfigDict(extra="ignore", frozen=True)
     fact_id: StrictStr
     item_id: StrictStr
     value: Any
     spans: list[Span] = Field(default_factory=list)
-    related: list[RelatedValue] = Field(default_factory=list)
 
 
 class SessionStarted(_Base):
@@ -111,6 +100,12 @@ class FactsExtracted(_Base):
     origin: Literal["narrative", "reply"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
+
+
+class RelatedValue(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    item_id: StrictStr
+    value: Any
 
 
 class FactDecided(_Base):

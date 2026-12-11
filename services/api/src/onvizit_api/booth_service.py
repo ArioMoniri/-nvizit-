@@ -24,7 +24,7 @@ from onvizit_protocols.narrative_fill import (
     ONSET_ITEM,
     complaint_from_narrative,
     cue_facts_from_narrative,
-    onset_fact_with_related,
+    onset_facts_from_narrative,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
@@ -1064,9 +1064,7 @@ class BoothService:
         """When the story says one unambiguous start ("birkaç aydır", "iki gündür") and no extracted
         fact covers the onset, fill it (and its unit and amount when a whole number was said) from
         the patient's words: pending facts for the batched check (P2), so the booth does not ask
-        again what the patient already said. Where the unit and amount are derived from the onset
-        (pack revision 6) they ride on the onset fact (``related``) and are recorded only when the
-        patient confirms it. No model run."""
+        again what the patient already said. No model run."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
             return []
         earlier = (
@@ -1078,16 +1076,10 @@ class BoothService:
         if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
             return []
         # Items derived from an answer (pack revision 6: onset unit and amount, ``derived_from:
-        # onset``) are never story facts of their own: they ride on the onset fact.
-        dept = department_code(loaded.state) or ""
-        known = self.pack_items(dept, derived=False)
-        derived = self.pack_items(dept) - known
-        found = onset_fact_with_related(text, derived)
-        if found is None:
-            return []
-        (code, start, end), related, own = found
+        # onset``) are filled only from that answer's own words, never as a story fact.
+        known = self.pack_items(department_code(loaded.state) or "", derived=False)
         taken = {f.get("item_id") for f in facts}
-        out = [
+        return [
             {
                 "fact_id": str(uuid7()),
                 "item_id": item_id,
@@ -1097,12 +1089,9 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in [(ONSET_ITEM, code, start, end), *own]
+            for item_id, value, start, end in onset_facts_from_narrative(text)
             if item_id in known and item_id not in taken
         ]
-        if out and out[0]["item_id"] == ONSET_ITEM and related:
-            out[0]["related"] = [{"item_id": i, "value": v} for i, v in related]
-        return out
 
     def _cue_fill(
         self,

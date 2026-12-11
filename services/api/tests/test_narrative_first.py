@@ -77,8 +77,8 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert narrative["open"] and narrative["turns"] == 1 and narrative["max_turns"] == 4
         assert narrative["time_left_s"] is not None and narrative["time_left_s"] <= 180
         # "iki gündür": the onset is filled from the patient's words; its unit and amount are
-        # derived from the onset (pack revision 6) and ride on the onset fact, never facts of their
-        # own. "Göğsüm … ağrıyor" names the pain site (cue fill, sim review r2 M4).
+        # derived from the onset answer itself (pack revision 6), never filled from the story.
+        # "Göğsüm … ağrıyor" names the pain site and chest pain (cue fill, sim review r2 M4).
         assert [c["item_id"] for c in narrative["covered"]] == [
             "chief_complaint",
             "onset",
@@ -114,8 +114,6 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
         assert values["onset"] == "few_days" and values["pain_sites"] == ["gogus"]
         assert "onset_unit" not in values and "onset_amount" not in values  # derived, never told
-        [onset_fact] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
-        assert onset_fact["value_tr"].endswith("(2 gün önce)")  # recorded when confirmed
         # P2: nothing reached triage before the check.
         assert "/internal/plan" in inference.paths()
 

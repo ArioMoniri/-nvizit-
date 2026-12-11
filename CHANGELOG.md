@@ -22,9 +22,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "torunum getirdi", "sağolsun") are left out of the filled complaint; every story turn the model kept no
   complaint for is joined into it, in standard written form; a pending fact's `value` never shows a `txt_`
   vault reference (joined fragments are resolved like `value_tr`).
-- Onset precision (m5): "2 aydır" in the story keeps its amount: the derived `onset_unit`/`onset_amount` ride
-  on the pending onset fact (`facts[].related`), are shown on it ("… (2 ay önce)") and are recorded only when
-  the patient confirms it, with the onset's evidence — never story facts of their own (pack revision 6).
 - Post-confirm questions (m8): a pending story fact (e.g. `pain_present: "yes"`) switches on the module its
   trigger opens for planning only, so the pain questions come before the end check, not after it. It never
   covers an item or reaches triage (P2); urgent items and conflicting facts are excluded.

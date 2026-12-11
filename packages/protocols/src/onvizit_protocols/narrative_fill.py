@@ -9,10 +9,6 @@ check (P2) and the log replays the same (P15). A rejected fact puts the item bac
 The onset item is filled the same way when the story says one unambiguous start ("birkaç aydır"), so
 the booth never asks again what the patient already said. Two different starts in one story ("2
 yıldır şekerim var, ağrı dün başladı") or a boundary reading are never guessed: the item is asked.
-When the start was said with a whole number ("2 aydır") and the pack derives the unit and amount from
-the onset answer (``derived_from: onset``), those values ride on the pending onset fact
-(``related``) and are recorded only when the patient confirms it, with the same evidence, as for an
-answer's own words; they are never facts of their own (sim review r2 m5).
 
 The complaint keeps the patient's story, not the small talk around it: a greeting, an identity or
 language note, or a thanks at the start or end of a turn ("merhaba. ben Suriye. Türkçe az biliyor",
@@ -45,7 +41,6 @@ __all__ = [
     "CUE_ITEMS",
     "complaint_from_narrative",
     "cue_facts_from_narrative",
-    "onset_fact_with_related",
     "onset_facts_from_narrative",
     "onset_from_narrative",
 ]
@@ -287,20 +282,3 @@ def onset_facts_from_narrative(text: str) -> list[tuple[str, Any, int, int]]:
     ):
         out += [(ONSET_UNIT_ITEM, unit, start, end), (ONSET_AMOUNT_ITEM, int(amount), start, end)]
     return out
-
-
-def onset_fact_with_related(
-    text: str, derived: Iterable[str]
-) -> tuple[tuple[str, int, int], list[tuple[str, Any]], list[tuple[str, Any, int, int]]] | None:
-    """The onset said in ``text`` as (code, start, end), the values of its ``derived`` items (pack
-    revision 6: ``onset_unit``/``onset_amount`` derived from ``onset``) that ride on the onset fact,
-    and the unit and amount facts for a pack where they are items of their own; ``None`` when the
-    story says no single start."""
-    rows = onset_facts_from_narrative(text)
-    if not rows:
-        return None
-    derived = set(derived)
-    _, code, start, end = rows[0]
-    related = [(item, value) for item, value, _, _ in rows[1:] if item in derived]
-    own = [row for row in rows[1:] if row[0] not in derived]
-    return (code, start, end), related, own

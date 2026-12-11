@@ -294,7 +294,7 @@ async def test_signed_limits_are_shown_before_the_first_turn(make_app, staff_hea
         assert state["narrative"]["time_left_s"] == 180
 
 
-# ------------------------------------------------------------------ sim review r2: M4, m4, m5
+# ------------------------------------------------------------------ sim review r2: M4, m4
 
 
 async def test_story_cues_fill_gating_items_the_model_missed(make_app, staff_headers, inference):
@@ -341,23 +341,3 @@ async def test_each_story_turn_joins_the_complaint_without_small_talk(make_app, 
         [pending] = [f for f in state["pending_confirmations"] if f["item_id"] == "chief_complaint"]
         assert pending["value_tr"] == "belim ağrıyor, sağ bacağıma vuruyor, oturunca kötü"
         assert "txt_" not in str(pending["value"])
-
-
-async def test_a_confirmed_story_onset_keeps_the_amount_said(make_app, staff_headers, inference):
-    """R2-m5: "2 aydır" in the story: the onset fact carries its amount and unit, recorded when the
-    patient confirms it (pack revision 6 derives them from the onset)."""
-    async with client_for(make_app()) as client:
-        sid, _ = await at_narrative(client, staff_headers)
-        inference.extract_facts = []
-        state = await say(client, sid, text="2 aydir cok su iciyorum", done=True)
-        [onset] = [f for f in state["pending_confirmations"] if f["item_id"] == "onset"]
-        assert onset["value"] == "months"
-        assert onset["value_tr"].endswith("(2 ay önce)")
-        assert not {"onset_unit", "onset_amount"} & {f["item_id"] for f in state["pending_confirmations"]}
-        state = await answer_all(client, sid, state, "a")
-        r = await confirm(client, sid, confirm_all(state))
-        assert r.status_code == 200, r.text
-        await answer_all(client, sid, r.json(), "b")
-        items = await summary_items(client, sid)
-        assert items["onset_unit"]["value_tr"] == "Ay"
-        assert str(items["onset_amount"]["value_tr"]).startswith("2")

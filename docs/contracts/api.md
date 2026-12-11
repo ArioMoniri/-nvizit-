@@ -246,14 +246,17 @@ the extra pass.
 
 The onset said in the story is filled the same way (`filled_by: "narrative_text"`, pending, checked at the
 end): when exactly one clause gives when it started ("iki gündür", "dün akşam", "bu sabah başladı",
-"birkaç aydır"), the item `onset` gets its bucket code. For a whole-number duration ("3 gündür", "2 aydır";
-never on two different starts, a range or a relative phrase) the unit and amount follow the derived-items
-rule: where the pack derives `onset_unit`/`onset_amount` from `onset` (revision 6) they are never facts of
-their own but ride on the onset fact (`facts[].related`, as `answer_recorded.related`); its `value_tr` shows
-them ("Birkaç ay önce ya da daha da önce (2 ay önce)") and confirming the fact records them with the onset's
-evidence (source `narrative`). Rejected, edited or in conflict with another turn, nothing derived is
-recorded from the story. In a pack where they are ordinary items they are pending facts of their own. The
-onset is then not asked again.
+"birkaç aydır"), the item `onset` gets its bucket code, and for a whole-number duration ("3 gündür")
+`onset_unit` and `onset_amount` too (only items the department's pack has; never on two different starts, a
+range or a relative phrase). The onset is then not asked again.
+
+**Needs sign-off.** Onset precision from the story (sim review r2 m5): today a story "2 aydır" keeps only
+the bucket, because pack revision 6 derives `onset_unit`/`onset_amount` from the onset answer and
+`content/packs/README.md` says narrative and reply facts never fill them. Proposal: the pending onset fact
+filled from the story carries the unit and amount its own clause states (`facts[].related`), shows them on
+the end-check card ("Birkaç ay önce ya da daha da önce (2 ay önce)") and records them with the onset's
+evidence only when the patient confirms it (never on reject, edit or a conflicting turn). Not implemented
+until the clinical owner signs off the README/SIGNOFF wording.
 
 **Cue fill (deterministic).** A few items that gate a module or a rule are filled from the story's own
 words when extraction gave no fact for them in that turn: `chest_pain_present` ("boğrum sıkışıyı",
