@@ -158,6 +158,43 @@ export type Screen = z.infer<typeof Screen>;
 export const Mode = z.enum(["voice", "typed"]);
 export type Mode = z.infer<typeof Mode>;
 
+/** One staff handoff line: an item's Turkish label and value (`told_unconfirmed` = told, not confirmed). */
+export const StaffEntry = z.object({
+  item_id: z.string(),
+  label_tr: z.string().nullable().optional().default(null),
+  value_tr: z.string().nullable().optional().default(null),
+  status: z.string().nullable().optional().default(null),
+});
+export type StaffEntry = z.infer<typeof StaffEntry>;
+
+/**
+ * Staff-only handoff on RED (always Turkish, never patient-facing, never signed): the RED rule and its items,
+ * the complaint, medicines, age/sex, every told but unconfirmed fact, the red-flag mention that closed the story
+ * and story/answer conflicts. Absent on an older api; an unreadable block is dropped (the RED screen stays up).
+ */
+export const StaffHandoff = z.object({
+  level: z.string().nullable().optional().default(null),
+  trigger: z.object({ rule_id: z.string().nullable(), items: z.array(StaffEntry).default([]) }).nullable().optional().default(null),
+  complaint: StaffEntry.nullable().optional().default(null),
+  medicines: z.array(StaffEntry).default([]),
+  age: StaffEntry.nullable().optional().default(null),
+  sex: StaffEntry.nullable().optional().default(null),
+  told: z.array(StaffEntry).default([]),
+  narrative_alert: z.array(z.object({ item_id: z.string(), label_tr: z.string().nullable().optional().default(null) })).default([]),
+  conflicts: z
+    .array(
+      z.object({
+        item_id: z.string(),
+        label_tr: z.string().nullable().optional().default(null),
+        said: z.string(),
+        answer_tr: z.string().nullable().optional().default(null),
+        text_tr: z.string(),
+      }),
+    )
+    .default([]),
+});
+export type StaffHandoff = z.infer<typeof StaffHandoff>;
+
 /**
  * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
  * session language (`text`, or `text_tr` like every other patient field) plus a Turkish copy for staff
@@ -171,6 +208,7 @@ export const RedScript = z
     staff_text_tr: z.string().optional(),
     language: z.string().optional(),
     clip_url: z.string().nullable().optional().default(null),
+    staff_handoff: StaffHandoff.nullable().optional().catch(null),
   })
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shortHash } from "@/lib/hash";
 import { matchSpoken, metaIntent, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
-import { Interpretation, PatientSummary, SessionState, type Question } from "@/lib/schemas";
+import { Interpretation, PatientSummary, RedScript, SessionState, type Question } from "@/lib/schemas";
 
 const q = (over: Partial<Question>): Question => ({
   item_id: "x",
@@ -172,6 +172,30 @@ describe("schemas parse the api's real shapes (services/api schemas.py)", () => 
     expect(st.red?.staff_text_tr).toBe("Lütfen oturun.");
     expect(st.question?.language).toBe("en");
     expect(SessionState.parse({ ...st, staff_call: null }).staff_call).toBeNull();
+  });
+
+  it("red.staff_handoff: the api's shape parses; an unreadable block is dropped, the script stays", () => {
+    const entry = { item_id: "medicine_list", label_tr: "İlaçlarınız", value_tr: "Hasta anlattı (doğrulanmadı): aspirin", status: "told_unconfirmed" };
+    const red = RedScript.parse({
+      script_id: "r",
+      text: "Lütfen oturun.",
+      staff_text_tr: "Lütfen oturun.",
+      clip_url: null,
+      staff_handoff: {
+        level: "RED",
+        trigger: { rule_id: "r_blood_vomit_stool", items: [{ item_id: "blood_vomit_stool", label_tr: "Kan", value_tr: "Evet", status: "answered" }] },
+        complaint: null,
+        medicines: [entry],
+        age: null,
+        sex: null,
+        told: [entry],
+        narrative_alert: [{ item_id: "blood_vomit_stool", label_tr: "Kan" }],
+        conflicts: [{ item_id: "x", label_tr: "X", said: "alert", answer_tr: "Hayır", text_tr: "Çelişki" }],
+      },
+    });
+    expect(red.staff_handoff?.medicines[0]?.value_tr).toContain("aspirin");
+    expect(RedScript.parse({ script_id: "r", text: "a", staff_handoff: { medicines: "bozuk" } }).staff_handoff).toBeNull();
+    expect(RedScript.parse({ script_id: "r", text: "a" }).staff_handoff).toBeUndefined();
   });
 
   it("interpret: null code or value is fine; a candidate with neither is dropped, not fatal", () => {

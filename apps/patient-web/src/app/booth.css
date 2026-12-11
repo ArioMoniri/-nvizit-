@@ -458,6 +458,13 @@ textarea,
 .pw-red__staff p {
   margin: 0;
 }
+.pw-red__handoff dl,
+.pw-red__handoff dd {
+  margin: 0;
+}
+.pw-red__handoff dt {
+  margin-top: var(--s-2);
+}
 .pw-red__staff-label {
   font: var(--t-label) !important;
   font-size: 18px !important;

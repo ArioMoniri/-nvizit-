@@ -54,6 +54,45 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(screen.queryByRole("button", { name: "Yoruldum, bitir" })).toBeNull();
   });
 
+  it("RED: the staff handoff (Turkish, staff-only) shows the told facts marked unverified", async () => {
+    const red = await stateFixture("red");
+    const told = "Hasta anlattı (doğrulanmadı): aspirin, ağrı kesici, metformin";
+    const entry = (item_id: string, label_tr: string, value_tr: string, status = "told_unconfirmed") => ({ item_id, label_tr, value_tr, status });
+    mockApi({
+      ...red,
+      red: {
+        ...(red.red as object),
+        staff_handoff: {
+          level: "RED",
+          trigger: { rule_id: "r_blood_vomit_stool", items: [entry("blood_vomit_stool", "Kusmukta veya dışkıda kan", "Evet", "answered")] },
+          complaint: entry("chief_complaint", "Ana şikâyet", "Hasta anlattı (doğrulanmadı): dışkım kömür gibi"),
+          medicines: [entry("medicine_list", "İlaçlarınız", told)],
+          age: entry("age_years", "Yaş", "Hasta anlattı (doğrulanmadı): 74 yıl"),
+          sex: null,
+          told: [entry("medicine_list", "İlaçlarınız", told), entry("diabetes", "Şeker hastalığı", "Hasta anlattı (doğrulanmadı): Evet")],
+          narrative_alert: [{ item_id: "blood_vomit_stool", label_tr: "Kusmukta veya dışkıda kan" }],
+          conflicts: [{ item_id: "sudden_one_side_weakness", label_tr: "Ani tek taraflı güçsüzlük", said: "alert", answer_tr: "Hayır", text_tr: "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" }],
+        },
+      },
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const dlg = await screen.findByRole("alertdialog");
+    const staff = within(dlg).getByRole("region", { name: tr.staff.handoffTitle });
+    expect(staff).toHaveAttribute("lang", "tr");
+    expect(within(staff).getByText(tr.staff.handoffUnverified)).toBeInTheDocument();
+    expect(within(staff).getAllByText(told, { exact: false }).length).toBeGreaterThan(0);
+    expect(within(staff).getByText(/Kusmukta veya dışkıda kan: Evet/)).toBeInTheDocument();
+    expect(within(staff).getByText(/Şeker hastalığı/)).toBeInTheDocument();
+    expect(within(staff).getByText(/Ani tek taraflı güçsüzlük/)).toBeInTheDocument();
+  });
+
+  it("RED without a handoff (older api): no staff handoff block", async () => {
+    mockApi(await stateFixture("red"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    const dlg = await screen.findByRole("alertdialog");
+    expect(within(dlg).queryByRole("region", { name: tr.staff.handoffTitle })).toBeNull();
+  });
+
   it("offers the microphone only with voice consent; typing always works", async () => {
     mockApi(await stateFixture("question_1"));
     const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);

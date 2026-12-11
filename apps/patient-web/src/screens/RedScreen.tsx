@@ -7,6 +7,54 @@ import { tr } from "@/i18n/tr";
 import { redTexts } from "@/lib/localize";
 import { useClip } from "@/hooks/useClip";
 import type { ScreenProps } from "@/booth/types";
+import type { StaffEntry, StaffHandoff } from "@/lib/schemas";
+
+function line(e: StaffEntry): string {
+  return `${e.label_tr ?? e.item_id}: ${e.value_tr ?? "—"}`;
+}
+
+/**
+ * Staff-only handoff (R2-C2): always Turkish, never read to the patient. What the patient told in the story
+ * is shown with the api's "Hasta anlattı (doğrulanmadı)" marking; conflicts are a red flag told in the story
+ * and then answered "Hayır". Facts already listed above are not repeated under "told".
+ */
+function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
+  const s = tr.staff;
+  const shown = new Set<string>([
+    ...(handoff.trigger?.items ?? []).map((e) => e.item_id),
+    ...handoff.medicines.map((e) => e.item_id),
+    ...[handoff.complaint, handoff.age, handoff.sex].filter((e): e is StaffEntry => e !== null).map((e) => e.item_id),
+  ]);
+  const rest = handoff.told.filter((e) => !shown.has(e.item_id));
+  const ageSex = [handoff.age, handoff.sex].filter((e): e is StaffEntry => e !== null);
+  const rows: [string, string[]][] = [
+    [s.handoffTrigger, (handoff.trigger?.items ?? []).map(line)],
+    [s.handoffComplaint, handoff.complaint ? [line(handoff.complaint)] : []],
+    [s.handoffMedicines, handoff.medicines.map(line)],
+    [s.handoffAgeSex, ageSex.map(line)],
+    [s.handoffAlert, handoff.narrative_alert.map((a) => a.label_tr ?? a.item_id)],
+    [s.handoffConflicts, handoff.conflicts.map((c) => `${c.label_tr ?? c.item_id}: ${c.text_tr}`)],
+    [s.handoffTold, rest.map(line)],
+  ];
+  return (
+    <section className="pw-red__staff pw-red__handoff" aria-label={s.handoffTitle} lang="tr" dir="ltr">
+      <p className="pw-red__staff-label">{s.handoffTitle}</p>
+      <p className="pw-red__staff-label">{s.handoffUnverified}</p>
+      <dl>
+        {rows
+          .filter(([, lines]) => lines.length > 0)
+          .map(([title, lines]) => (
+            <div key={title}>
+              <dt className="pw-red__staff-label">{title}</dt>
+              {lines.map((l) => (
+                <dd key={l}>{l}</dd>
+              ))}
+            </div>
+          ))}
+      </dl>
+    </section>
+  );
+}
 
 /**
  * P7 Acil — full-screen calm red takeover with the verbatim RED script in the session language.
@@ -56,6 +104,7 @@ export default function RedScreen({ state }: ScreenProps) {
                 <p>{text?.staff ?? tr.red.body}</p>
               </div>
             ) : null}
+            {red?.staff_handoff ? <StaffHandoffBlock handoff={red.staff_handoff} /> : null}
           </>
         }
         actions={
