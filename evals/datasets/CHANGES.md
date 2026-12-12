@@ -3,6 +3,30 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — story cues, medicine use and told planning (live simulation round 9: M7, M9, M10, m1, m6)
+
+The rules fill reads more of the story: a child pulling at the ear, a cough (never "öksürük şurubu"),
+"N yıldır sigara", minutes a chest pain lasts when it "geçiyor" (a range such as "bir iki dakika" is left
+to ask, never collapsed), "şekerim var"; "neredeyse her gün" painkillers are about 25 days a month. The
+medicine reader tells an as-needed or one-off medicine apart from regular use, keeps the occasional one
+for staff ("Ara sıra: ağrı kesici") and reads "ateş düşürücü verdim" as an antipyretic given in pediatrics;
+an antidiabetic or insulin implies diabetes told yes. Told facts may plan composite modules (planning
+only, P2): a told migraine aura in a woman plans the hormonal-contraception question.
+
+### Gold labels changed
+
+- `packages/protocols/tests/test_narrative_fill_r7.py` (P4, metformin): the medicine reader now also tells
+  `diabetes: "yes"` (an antidiabetic implies the illness, pending for the check).
+- `services/api/tests/test_decision_gate.py`: a story turn after the wait ended with the GPU still warming
+  is read by the rules only (`skipped: ai_warming`), no longer a lane call that fails (`lane_unavailable`).
+
+### New cases
+
+- `evals/decision/scripts.yaml`: s9-51 (migraine with aura in a woman, "neredeyse her gün" painkillers),
+  s9-52 (thirst with daily metformin), s9-53 (child fever, ear pulling, cough, antipyretic given),
+  s9-54 (exertional chest pain easing in 5 minutes, 40 years of smoking). Their `facts` are pinned by
+  `evals/tests/test_decision.py::test_r9_script_facts_are_what_the_rules_tell`; the told details are not
+  asked and s9-51 plans `hormonal_contraception` (`test_r9_told_items_plan_their_modules_and_are_not_asked`).
 ## 2026-12-12 — reply reader safety (live simulation round 9: C1, C2, C3, M2, M3, M4, M6, M8)
 
 The rules read a symptom-negative verb with a typo ("tuttamadı") as the symptom, never a "no"; a no

@@ -12,6 +12,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **No more minutes on the story screen while the AI warms (sim review round 9: C4).** A GPU whose ready
+  estimate is beyond `ONVIZIT_AI_MAX_WAIT_S` never starts a wait (`ai_wait_ended` reason `eta_over_max`,
+  metric outcome `eta_over_max`); the rules read the story at once and the model reads it once the GPU is
+  ready. Every state poll checks the maximum, and turns told after the wait with the GPU still warming
+  are read by the rules without a lane call.
+- **Story and reply facts read more carefully (sim review round 9: M5, M7, M9, M10, m1, m5, m6).** A
+  reply's own number ("6 kilo" for the weight lost) is never the body weight, and an adult weight under
+  25 kg is never taken as told. As-needed and one-off medicines are told apart from regular use; an
+  occasional one is kept for staff ("Ara sıra: ağrı kesici"), "ateş düşürücü verdim" is an antipyretic
+  given, and an antidiabetic or insulin implies diabetes (pending). New story cues: ear pulling, cough,
+  "N yıldır sigara", chest-pain minutes, "şekerim var". Told facts may plan composite modules (planning
+  only, P2). A told vomiting of the last days is "Kusma" among the digestive complaints. The progress
+  counter no longer jumps backwards; the complaint is shown in standard written form; the onset keeps its
+  amount ("3 hafta"); "neredeyse her gün" is about 25 days; "bu tümör mü" is kept as a concern; a red-flag
+  alert told in the story shows as told, not "Sorulmadı".
 - **Reply reader safety (sim review round 9: C1, C2, C3, M2, M3, M4, M6, M8).** A symptom-negative verb
   with a typo ("tuttamadı", "tuamadı") is the symptom, never a "no" on one-sided weakness; a red flag the
   story already told "yes" is read "no" only from an explicit no word ("yok", "hayır", "olmadı"), else the

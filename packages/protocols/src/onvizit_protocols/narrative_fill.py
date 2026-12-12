@@ -69,6 +69,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AGE_ITEM",
+    "ALMOST_EVERY_DAY",
+    "ANTIPYRETIC_ITEM",
+    "DIABETES_ITEM",
+    "OCCASIONAL_NOTE",
+    "STORY_CUE_ITEMS",
+    "WEIGHT_ITEM",
+    "answered_number",
+    "weight_plausible",
     "COMPLAINT_ITEM",
     "MEDICINES_ITEM",
     "age_from_narrative",
@@ -131,6 +139,10 @@ _CLOSING_PHRASES = frozenset({"sag olun", "sag ol", "sag olsun", "cok sagolun", 
 _FEAR = re.compile(r"^(?:kork\w*|endise\w*|kaygi\w*|kaygilan\w*|tedirgin\w*)$")
 _GRAVE = re.compile(r"^(?:tumor\w*|kanser\w*|ur|urmu|felc\w*|inme\w*|enfarkt\w*|olecek\w*|olur)$")
 _QUESTION = re.compile(r"^(?:mi|mu|misin|musun|miyim|muyum|midir|mudur)$")
+#: A grave word with the question particle glued on ("tumormu", "kansermi"; sim review r9 m6).
+_GLUED_QUESTION = re.compile(r"^(?:tumor|kanser|felc|inme|ur)(?:mu|mi|mudur|midir)$")
+#: "olmasın", "olmasin": a wish that it is not (a fear) beside a grave word ("kanser olmasın").
+_WISH_NOT = ("olmasin", "olmasa")
 _IDENTITY_HEAD = frozenset({"ben", "adim", "ismim"})
 _BROUGHT = re.compile(r"^getir(?:di|dim|diler|en)\w*$")
 _LANGUAGE = frozenset({"turkce", "turkcem", "turkcemiz"})
@@ -155,10 +167,16 @@ def _talk_word(word: str) -> bool:
 
 def _fear(words: list[str], text: str = "") -> bool:
     """A clause that states a fear ("korkuyorum", "ben korkmak yani") or asks whether it is a grave
-    illness ("bu tümör mü?")."""
+    illness ("bu tümör mü?"; sim review r9 m6: the question particle glued on, "tumormu", or "olmasın":
+    "kanser olmasın")."""
     if any(_FEAR.match(w) for w in words):
         return True
-    return any(_GRAVE.match(w) for w in words) and ("?" in text or any(_QUESTION.match(w) for w in words))
+    grave = [w for w in words if _GRAVE.match(w)]
+    if not grave:
+        return False
+    if "?" in text or any(_QUESTION.match(w) or w.startswith(_WISH_NOT) for w in words):
+        return True
+    return any(_GLUED_QUESTION.match(w) for w in grave)
 
 
 def _small_talk(words: list[str]) -> bool:
@@ -399,6 +417,37 @@ MEDICINES_ITEM = "current_medicines"
 _MEDICINE_LIST_MAX = 200
 
 
+#: Pediatrics' yes/no item "an antipyretic was given" (sim review r9 M7).
+ANTIPYRETIC_ITEM = "antipyretic_given"
+#: The yes/no item "known diabetes" of ``common.yaml``.
+DIABETES_ITEM = "diabetes"
+#: The staff note for a medicine taken only now and then, kept in the told list (sim review r9 M7).
+OCCASIONAL_NOTE = "Ara sıra"
+#: A medicine given once ("ateş düşürücü verdim", "şurup verdik"): not regular use (sim review r9 M7).
+_ONE_OFF = re.compile(r"^(?:verdi\w*|verdik\w*|verildi\w*|ictirdi\w*|ictirdik\w*)$")
+#: Regular use said in the clause ("her gün", "düzenli"): never occasional or one-off.
+_REGULAR_WORDS = frozenset("duzenli surekli devamli hergun gunluk sabahlari aksamlari geceleri".split())
+_ANTIPYRETIC = (("ates", "dusur"),)
+
+
+def _use_kind(text: str) -> str:
+    """How a medicine clause says it is taken: ``regular`` (the default, and any "her gün"),
+    ``occasional`` (``understand.occasional_use``: "arada", "ara sıra", "ağrıyınca") or ``once``
+    ("verdim", "verdik"; sim review r9 M7)."""
+    from .understand import occasional_use
+
+    words = [w for w in tokens(text) if w != "?"]
+    if any(w in _REGULAR_WORDS for w in words) or any(
+        a == "her" and b.startswith("gun") for a, b in zip(words, words[1:], strict=False)
+    ):
+        return "regular"
+    if occasional_use(text):
+        return "occasional"
+    if any(_ONE_OFF.match(w) for w in words):
+        return "once"
+    return "regular"
+
+
 def medicine_facts_from_narrative(
     text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, lexicon: Lexicons | None = None
 ) -> list[tuple[str, Any, list[tuple[int, int]]]]:
@@ -407,7 +456,18 @@ def medicine_facts_from_narrative(
     (``is_medicine_item``) joined from every own medicine clause (``medicine_clauses``, the model
     lane's merge) that names a drug of the signed ``lexicon`` or says a use verb ("ilaç kullanıyorum");
     never "doktor ilaç verdi". Only items of ``specs`` (the department's pack items), never red flags or
-    derived items. Pending told facts: the patient checks them at the end (P2)."""
+    derived items. Pending told facts: the patient checks them at the end (P2).
+
+    Sim review r9 M7 (the story and the reply reader disagreed): a medicine taken only now and then
+    ("ağrı kesici içiyom arada") is no regular use, as in the reply reader: ``current_medicines`` "no"
+    when no clause says regular use, and the named medicine kept in the told list as a note for staff
+    ("Ara sıra: ağrı kesici"; a painkiller may be an NSAID). A medicine given once ("ateş düşürücü
+    şurup verdim") is no regular use either; in pediatrics an antipyretic given is
+    ``antipyretic_given`` "yes". M10: a told antidiabetic or insulin (``medicines.DIABETES_CLASSES``)
+    tells ``diabetes`` "yes"."""
+    from .medicines import DIABETES_CLASSES, medicine_classes, medicine_note_names
+    from .normalise_tr import normalise_tr
+
     allowed = {str(c["item_id"]): c for c in specs if not c.get("red_flag") and not c.get("derived_from")}
     clauses = [
         (start, end)
@@ -416,16 +476,51 @@ def medicine_facts_from_narrative(
     ]
     if not clauses:
         return []
+    kinds = {span: _use_kind(text[span[0] : span[1]]) for span in clauses}
+    regular = [c for c in clauses if kinds[c] == "regular"]
+    occasional = [c for c in clauses if kinds[c] == "occasional"]
+    once = [c for c in clauses if kinds[c] == "once"]
     out: list[tuple[str, Any, list[tuple[int, int]]]] = []
-    spec = allowed.get(MEDICINES_ITEM)
-    if spec is not None and spec.get("kind") == "yes_no":
-        out.append((MEDICINES_ITEM, "yes", [clauses[0]]))
+
+    def yes_no(item_id: str) -> bool:
+        return (allowed.get(item_id) or {}).get("kind") == "yes_no"
+
+    if pediatric and yes_no(ANTIPYRETIC_ITEM):
+        given = [
+            c for c in [*once, *occasional] if _any([w for w in tokens(text[c[0] : c[1]])], _ANTIPYRETIC)
+        ]
+        if given:
+            out.append((ANTIPYRETIC_ITEM, "yes", [given[0]]))
+    if yes_no(MEDICINES_ITEM):
+        if regular:
+            out.append((MEDICINES_ITEM, "yes", [regular[0]]))
+        elif occasional:
+            out.append((MEDICINES_ITEM, "no", [occasional[0]]))
     for item_id, spec in allowed.items():
         if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
-            value, added = _join_clauses("", text, clauses, [], _MEDICINE_LIST_MAX)
+            value, added = _join_clauses("", text, regular, [], _MEDICINE_LIST_MAX)
+            names = (
+                [n for c in occasional for n in medicine_note_names(text[c[0] : c[1]], lexicon)]
+                if lexicon is not None
+                else []
+            )
+            if names:
+                said = ", ".join(dict.fromkeys(normalise_tr(n) for n in names))
+                note = f"{OCCASIONAL_NOTE}: {said}"
+                joined = f"{value}, {note}" if value else note
+                if len(joined) <= _MEDICINE_LIST_MAX:
+                    value, added = joined, [*added, *occasional]
             if value:
                 out.append((item_id, value, added))
             break
+    if yes_no(DIABETES_ITEM) and lexicon is not None:
+        treated = [
+            c
+            for c in [*regular, *occasional]
+            if medicine_classes(text[c[0] : c[1]], lexicon) & DIABETES_CLASSES
+        ]
+        if treated:
+            out.append((DIABETES_ITEM, "yes", [treated[0]]))
     return out
 
 
@@ -446,7 +541,12 @@ DETAIL_CUE_ITEMS = (
     "analgesic_days_month",
     "child_fever_max",
 )
-CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS
+#: Sim review r9 M10: story items the rules lost and the booth asked again or left "Sorulmadı": a
+#: child's ear pulling and cough, a known diabetes ("şekerim var", "şeker hastasıyım"), the smoking years
+#: ("40 yıldır sigara içiyorum") and how long the chest pain lasts ("5 dakikada geçiyor"); read by
+#: ``_story_cues``, never red flags, only items of the department's pack.
+STORY_CUE_ITEMS = ("ear_pain", "cough", "diabetes", "smoking_years", "cp_duration")
+CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
@@ -678,6 +778,8 @@ def cue_facts_from_narrative(
                 out[item_id] = (item_id, value, start, end)
     for item_id, found in _detail_cues(text, allowed, pediatric, before, reply).items():
         out.setdefault(item_id, found)
+    for item_id, found in _story_cues(text, allowed, pediatric, before).items():
+        out.setdefault(item_id, found)
     return list(out.values())
 
 
@@ -721,6 +823,9 @@ _FAMILY_ILLNESS = {
     "other": ("migren", "tansiyon", "kanser", "astim", "tiroid", "guatr", "felc", "inme", "epilep", "sara"),
 }
 _FEVER_NUMBER_AFTER = frozenset({"a", "e", "ya", "ye", "derece", "dereceye", "dereceydi", "kadar"})
+#: "neredeyse her gün", "nerdeyse", "hemen hemen her gün": about 25 days a month (sim review r9 m6).
+_ALMOST = frozenset({"neredeyse", "nerdeyse", "neredyse"})
+ALMOST_EVERY_DAY = 25
 
 
 def _any(words: list[str], entries: Iterable[tuple[str, ...]]) -> bool:
@@ -734,10 +839,15 @@ def _own_words(words: list[str], pediatric: bool) -> bool:
 
 
 def _minutes(words: list[str]) -> int | None:
-    """Minutes said in a clause: "20 dk", "15 dakika", "yarım saat", "1 saat"; None otherwise."""
+    """Minutes said in a clause: "20 dk", "15 dakika", "yarım saat", "1 saat"; None otherwise. A range
+    ("bir iki dakika", "5-10 dakika") is never collapsed to one end (sim review r9 M10): None, so the
+    question asks it."""
     if any(w == "yarim" for w in words) and any(w.startswith("saat") for w in words):
         return 30
-    for n in _numbers(words):
+    nums = _numbers(words)
+    if any(a.end == b.end - 1 and a.end < len(words) for a, b in zip(nums, nums[1:], strict=False)):
+        return None  # two numbers in a row: a range
+    for n in nums:
         if n.end < len(words) and not n.typo and float(n.value).is_integer():
             unit = words[n.end]
             if unit.startswith(_MINUTE_WORDS):
@@ -846,7 +956,12 @@ def _detail_cues(
                     put("headache_side", "yes", start, end)
             if "analgesic_days_month" in wanted and _any(words, _PAINKILLER):
                 if ("her" in words and any(x.startswith("gun") for x in words)) or "hergun" in words:
-                    put("analgesic_days_month", 30, start, end)
+                    # Sim review r9 m6: "neredeyse her gün" is about 25 days, never all 30 (the
+                    # told fact is checked by the patient like every story fact).
+                    almost = any(x in _ALMOST for x in words) or any(
+                        a == b == "hemen" for a, b in zip(words, words[1:], strict=False)
+                    )
+                    put("analgesic_days_month", ALMOST_EVERY_DAY if almost else 30, start, end)
         if features and span is not None:
             put("headache_features", features, *span)
 
@@ -887,6 +1002,75 @@ def _detail_cues(
     return out
 
 
+# ---------------------------------------------------------------- r9 story cues (M10)
+
+_EAR = (("kulag", "cek"), ("kulag", "tut"), ("kulag", "agri"), ("kulak", "agri"), ("kulag", "sizl"))
+_COUGH = ("oksur",)
+_DIABETES_WORDS = ("seker", "diyabet")
+_DIABETES_KNOWN = re.compile(r"^(?:var|vardi|varmis|hasta\w*)$")
+#: "40 yıldır", "kırk senedur", "20 senedir": a duration in years said with the "-dır" ending.
+_YEARS_FOR = re.compile(r"^(?:yil|sene)\w*d[iu]r$")
+_SMOKING_YEARS_MAX = 90
+_CP_DURATION_MAX = 1440
+
+
+def _story_cues(
+    text: str, allowed: Mapping[str, Mapping[str, Any]], pediatric: bool, before: str
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r9 M10: a child's ear pulling ("kulağını çekiştiriyor", "kulağını tutuyor") and
+    cough, a known diabetes ("şekerim var", "şeker hastasıyım", never "şekerim yükseldi"), the years of
+    smoking ("40 yıldır sigara içiyorum"; a stopped smoker's "5 yıl önce bıraktım" says none) and how
+    long the chest pain lasts ("durunca 5 dakikada geçiyor"; a range is never collapsed: none). Each from
+    the patient's own clause (never denied, someone else's or reported), pending told facts (P2)."""
+    wanted = {i: allowed[i] for i in STORY_CUE_ITEMS if i in allowed}
+    if not wanted:
+        return {}
+    own = [(s, e, w) for s, e, w in _clauses(text) if _own_words(w, pediatric)]
+    out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def kind(item_id: str) -> str | None:
+        return wanted[item_id].get("kind") if item_id in wanted else None
+
+    def put(item_id: str, value: Any, start: int, end: int) -> None:
+        if item_id in wanted and item_id not in out:
+            out[item_id] = (item_id, value, start, end)
+
+    context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
+    chest_told = any(_any(w, _CHEST) for w in context)
+    for start, end, words in own:
+        medicine = any(x.startswith((*_MEDICINE_CUE, "surub")) for x in words)  # "öksürük şurubu"
+        if kind("ear_pain") == "yes_no" and pediatric and _any(words, _EAR):
+            put("ear_pain", "yes", start, end)
+        if kind("cough") == "yes_no" and not medicine and any(x.startswith(_COUGH) for x in words):
+            put("cough", "yes", start, end)
+        if (
+            kind("diabetes") == "yes_no"
+            and any(x.startswith(_DIABETES_WORDS) for x in words)
+            and any(_DIABETES_KNOWN.match(x) for x in words)
+        ):
+            put("diabetes", "yes", start, end)
+        if kind("smoking_years") == "number" and any(x.startswith("sigara") for x in words):
+            years = {
+                n.value
+                for n in _numbers(words)
+                if n.end < len(words) and _YEARS_FOR.match(words[n.end]) and not n.typo
+            }
+            if len(years) == 1 and not any(_PAST_SMOKER.match(x) for x in words):
+                (value,) = years
+                if float(value).is_integer() and 1 <= value <= _SMOKING_YEARS_MAX:
+                    put("smoking_years", int(value), start, end)
+        if (
+            kind("cp_duration") == "number"
+            and chest_told
+            and any(_EASES.match(x) for x in words)
+            and not any(x.startswith(_NOT_CHEST) for x in words)
+        ):
+            minutes = _minutes(words)
+            if minutes is not None and 1 <= minutes <= _CP_DURATION_MAX:
+                put("cp_duration", minutes, start, end)
+    return out
+
+
 #: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").
 _ALERT_DENY = frozenset({"yok", "degil", "degildi", "hayir", "yoktu"})
 
@@ -903,6 +1087,8 @@ def alert_fact_from_narrative(
     for start, end, words in _clauses(text):
         if not words or any(w in _ALERT_DENY for w in words) or any(_KIN.match(w) for w in words):
             continue
+        if _fear(words, text[start:end]) or any(_QUESTION.match(w) for w in words):
+            continue  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
         if reported_speech(words) or (not pediatric and any(_CHILD.match(w) for w in words)):
             continue
         for phrase in phrases:
@@ -1075,3 +1261,37 @@ def reply_facts_from_text(
         for item_id, value, spans in medicine_facts_from_narrative(text, specs, pediatric, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
     return list(out.values())
+
+
+# --------------------------------------------------------------------------- r9 M5 (numbers)
+
+#: The body weight item of ``common.yaml`` (kg).
+WEIGHT_ITEM = "weight_kg"
+#: An adult's told body weight below this is never taken as told (sim review r9 M5: "6 kilo" lost
+#: became the body weight). Needs clinical sign-off; the pack's own bounds still apply.
+ADULT_WEIGHT_MIN_KG = 25
+ADULT_AGE = 18
+
+
+def weight_plausible(value: Any, age: Any = None, pediatric: bool = False) -> bool:
+    """Can ``value`` be a told body weight? An adult (``age`` 18 or more, or no age in an adult
+    department) under :data:`ADULT_WEIGHT_MIN_KG` kg cannot; a child's weight is left to the pack's
+    bounds. Not a number: True (the engine's own validation decides)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return True
+    if isinstance(age, int | float) and not isinstance(age, bool):
+        adult = age >= ADULT_AGE
+    else:
+        adult = not pediatric
+    return not adult or value >= ADULT_WEIGHT_MIN_KG
+
+
+def answered_number(value: Any, answered_value: Any) -> bool:
+    """Sim review r9 M5: is ``value`` (a number another item was offered from a reply) the very number
+    the answered item took ("6 kilo, başta dedim" to the weight lost is never the body weight)?"""
+    numbers = (int, float)
+    if isinstance(value, bool) or isinstance(answered_value, bool):
+        return False
+    if not (isinstance(value, numbers) and isinstance(answered_value, numbers)):
+        return False
+    return float(value) == float(answered_value)

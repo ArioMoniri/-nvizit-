@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -35,8 +35,9 @@ from .summary import (
     composed_value,
     render_value,
     told_from_pending,
+    told_related_from_pending,
 )
-from .triage import TriageResult, evaluate
+from .triage import TriageResult, evaluate, evaluate_predicate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
 
@@ -207,6 +208,9 @@ class _Acc:
     finish_early: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
+    #: The question count's estimated total as shown, moved at most ``_TOTAL_STEP`` per event once the
+    #: questions began (sim review r9 m5: "37 → 27" jumps); None before.
+    total_shown: int | None = None
     approved: set[str] = field(default_factory=set)
     readback_id: str | None = None
     signed_id: str | None = None
@@ -997,23 +1001,59 @@ class SessionEngine:
         from: :meth:`_panel_upcoming`)."""
         planned = acc.extraction_done or preview
         elapsed = _active_s(acc, acc.first_at, acc.last_at)
-        return compute_frontier(
-            pack,
-            FrontierInput(
-                answers={k: v["value"] for k, v in acc.answers.items()},
-                skipped=frozenset(acc.skipped),
-                planner_added=tuple(acc.planner_added),
-                elapsed_s=elapsed,
-                questions_answered=acc.questions_answered,
-                finish_early=acc.finish_early,
-                deferred=self._deferred(acc, pack),
-                related=self._related(acc, pack) if planned else frozenset(),
-                urgent=self._urgent(acc, pack) if planned else frozenset(),
-                provisional=self._provisional(acc, pack) if planned else {},
-                waived=frozenset(acc.waived),
-                told=self._told_values(acc) if planned else {},
-            ),
+        provisional = self._provisional(acc, pack) if planned else {}
+        inp = FrontierInput(
+            answers={k: v["value"] for k, v in acc.answers.items()},
+            skipped=frozenset(acc.skipped),
+            planner_added=tuple(acc.planner_added),
+            elapsed_s=elapsed,
+            questions_answered=acc.questions_answered,
+            finish_early=acc.finish_early,
+            deferred=self._deferred(acc, pack),
+            related=self._related(acc, pack) if planned else frozenset(),
+            urgent=self._urgent(acc, pack) if planned else frozenset(),
+            provisional=provisional,
+            waived=frozenset(acc.waived),
+            told=self._told_values(acc) if planned else {},
         )
+        frontier = compute_frontier(pack, inp)
+        opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
+        if (
+            opened & frozenset(frontier.eligible)
+            and not opened <= inp.urgent
+            and not any(pack.items[i].red_flag or pack.items[i].tier == "T0" for i in frontier.askable)
+        ):
+            # Sim review r9 M9: a module a composite trigger opens on a told fact ("aura" told by a
+            # woman → hormonal contraception) is asked once the red flags and T0 questions are done,
+            # before the optional questions can be settled away. Planning only: never triage (P2).
+            frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
+        return frontier
+
+    def _told_composite(
+        self, acc: _Acc, pack: CompiledPack, provisional: Mapping[str, Any]
+    ) -> frozenset[str]:
+        """Optional (T2, never red-flag) items of a module that a trigger on two or more items opens,
+        when at least one of those items was told (a pending story or reply fact, or an answer
+        confirmed from one) and the trigger holds over the answers and the pending facts (sim review
+        r9 M9). Planning only (P2); a function of the log (P15)."""
+        told = {f.item_id for f in acc.facts.values() if f.status == "pending" and not f.conflict} | {
+            i for i, a in acc.answers.items() if str(a.get("source") or "").startswith("narrative")
+        }
+        values = {**provisional, **{k: v["value"] for k, v in acc.answers.items()}}
+        out: set[str] = set()
+        for trigger in pack.triggers:
+            read = _predicate_items(trigger.when)
+            if len(read) < 2 or not read & told or not evaluate_predicate(trigger.when, values):
+                continue
+            out |= {
+                i
+                for i, item in pack.items.items()
+                if (item.module in trigger.activate_modules or i in trigger.activate_items)
+                and item.tier == "T2"
+                and not item.red_flag
+                and item.derived_from is None
+            }
+        return frozenset(out)
 
     def _panel_upcoming(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> list[str]:
         """The panel's "still to ask" items (``EngineState.panel_upcoming``). While the story is open
@@ -1065,7 +1105,25 @@ class SessionEngine:
         if acc.stop_at is None and (acc.red is not None or questioning_done):
             acc.stop_at = acc.last_at
         acc.progress_max = max(acc.progress_max, self._raw_fraction(acc, frontier))
+        acc.total_shown = self._total(acc, frontier, questioning_done)
         return frontier
+
+    @staticmethod
+    def _total(acc: _Acc, frontier: Frontier, done_asking: bool) -> int | None:
+        """Sim review r9 m5: the question count's estimated total (questions answered or skipped plus
+        those still askable), moved at most ``_TOTAL_STEP`` per event once the questions began, never
+        below the next question; the count itself once nothing is left. Display only (P15: from the
+        log alone)."""
+        done = len(set(acc.answers) | set(acc.skipped))
+        raw = done + len(frontier.askable)
+        if not acc.extraction_done:
+            return None
+        if acc.red is not None or done_asking or not frontier.askable:
+            return done
+        if acc.total_shown is None:
+            return raw
+        moved = min(max(raw, acc.total_shown - _TOTAL_STEP), acc.total_shown + _TOTAL_STEP)
+        return max(moved, done + 1)
 
     @staticmethod
     def _pending(acc: _Acc, origin: str | None = None) -> list[str]:
@@ -1262,10 +1320,18 @@ class SessionEngine:
                         "related": [{"item_id": i, "value": v} for i, v in f.related],
                     }
                 )
+                if f.shown_related and not f.related:
+                    # The duration the first clause stated, for the told display only (r8 F9; r9
+                    # m6: the summary reads "3 hafta önce", never only "Birkaç hafta önce").
+                    pending[-1]["shown_related"] = [{"item_id": i, "value": v} for i, v in f.shown_related]
             elapsed = _active_s(acc, acc.first_at, acc.last_at)
             time_left = max(0, int(pack.budget.time_cap_s.value - elapsed))
-        answered = self._answered_count(acc, pack) if pack is not None else 0
+        # Sim review r9 m5: the question count counts questions; the told facts waiting for the end
+        # check are counted on their own (``told``), so one reply never moves it by two.
+        answered = len(set(acc.answers) | set(acc.skipped)) if pack is not None else 0
+        told = max(0, self._answered_count(acc, pack) - answered) if pack is not None else 0
         askable = len(frontier.askable) if frontier else 0
+        total = acc.total_shown if acc.total_shown is not None else answered + askable
         stop = bool(frontier is not None and (acc.red is not None or self._questioning_done(acc, frontier)))
         return EngineState(
             screen=screen,
@@ -1287,7 +1353,8 @@ class SessionEngine:
             provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
                 "answered": answered,
-                "estimated_total": answered + askable,
+                "told": told,
+                "estimated_total": total,
                 "fraction": acc.progress_max,
             },
             time_left_s=time_left,
@@ -1409,6 +1476,7 @@ class SessionEngine:
             self._localized(pack.department_code, language or state.language),
             told=told_from_pending(state.pending_confirmations),
             told_label=TOLD_PATIENT_TEXT,
+            told_related=told_related_from_pending(state.pending_confirmations),
         )
 
     def staff_summary(self, state: EngineState) -> dict[str, Any]:
@@ -1424,6 +1492,7 @@ class SessionEngine:
             state.triage["level"],
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
+            told_related=told_related_from_pending(state.pending_confirmations),
         )
 
     def collected(self, state: EngineState, language: str | None = None) -> dict[str, Any] | None:
@@ -1517,6 +1586,9 @@ def _predicate_items(p: Predicate) -> set[str]:
         out |= _predicate_items(sub)
     return out
 
+
+#: How far the question count's estimated total moves per event (sim review r9 m5).
+_TOTAL_STEP = 2
 
 #: Review code (pack revision 9, E1): a red flag the story told ("yes" extracted from the narrative) that
 #: the patient then answered "no". A review code only: it never changes the level (P2).

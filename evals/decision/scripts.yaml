@@ -80,3 +80,25 @@ scripts:
     narrative: "oğlumun 3 gündür ateşi var, 39a kadar çıktı, kulağını çekiştiriyor dün akşamdan beri"
     facts: {chief_complaint: "ateş", child_fever: "yes", child_fever_max: 39}
     answers: {child_fever: "yes", child_fever_max: 39, age_years: 4, sex: erkek, severity: 4, allergies: "no", current_medicines: "no"}
+  # Sim review round 9 (2026-12-12): story cues, medicine use and told planning, rules-only. `facts` are
+  # what the rules tell (cue fill and medicine reader; tests/test_decision.py checks they match).
+  - id: s9-51
+    department: noroloji
+    narrative: "başım ağrıyor 2 yıldır, hep bir tarafta. ağrıdan önce gözümde şimşekler çakıyor 20 dk kadar. midem bulanıyor, ışığa bakamıyorum. neredeyse her gün ağrı kesici içiyorum"
+    facts: {chief_complaint: "baş ağrısı", pain_sites: [bas], headache_present: "yes", headache_side: "yes", aura_present: "yes", aura_minutes: 20, analgesic_days_month: 25, headache_features: [nausea, light], current_medicines: "yes"}
+    answers: {headache_present: "yes", headache_side: "yes", aura_present: "yes", aura_minutes: 20, headache_features: [nausea, light], analgesic_days_month: 25, severity: 5, age_years: 31, sex: kadin, allergies: "no", current_medicines: "yes", pain_present: "yes"}
+  - id: s9-52
+    department: dahiliye
+    narrative: "çok susuyorum, sürekli tuvalete gidiyorum. her gün metformin içiyorum"
+    facts: {chief_complaint: "çok susama", current_medicines: "yes", diabetes: "yes"}
+    answers: {current_medicines: "yes", diabetes: "yes", severity: 4, age_years: 55, sex: erkek, allergies: "no", pain_present: "no"}
+  - id: s9-53
+    department: pediatri
+    narrative: "kızımın iki gündür ateşi var, kulağını çekiştiriyor, öksürüyor. gece ateş düşürücü verdim"
+    facts: {chief_complaint: "ateş", child_fever: "yes", ear_pain: "yes", cough: "yes", antipyretic_given: "yes"}
+    answers: {child_fever: "yes", ear_pain: "yes", cough: "yes", antipyretic_given: "yes", age_years: 3, sex: kadin, severity: 4, allergies: "no", current_medicines: "no"}
+  - id: s9-54
+    department: kardiyoloji
+    narrative: "merdiven çıkarken göğsüm sıkışıyor, durunca 5 dakikada geçiyor. 40 yıldır sigara içiyorum"
+    facts: {chief_complaint: "göğsüm sıkışıyor", chest_pain_present: "yes", smoking: current, cp_trigger: exertion, cp_relief_rest: "yes", cp_duration: 5, smoking_years: 40}
+    answers: {chest_pain_present: "yes", smoking: current, cp_trigger: exertion, cp_relief_rest: "yes", cp_duration: 5, smoking_years: 40, severity: 3, age_years: 64, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "no"}

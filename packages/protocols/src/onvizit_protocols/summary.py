@@ -24,6 +24,7 @@ __all__ = [
     "readback_text",
     "render_value",
     "told_from_pending",
+    "told_related_from_pending",
 ]
 
 #: Read-back words per patient language (non-Turkish entries: see content/packs/README.md).
@@ -215,13 +216,39 @@ def told_from_pending(pending: Iterable[Any]) -> dict[str, Any]:
     return out
 
 
+def told_related_from_pending(pending: Iterable[Any]) -> dict[str, dict[str, Any]]:
+    """``{item_id: {derived item: value}}`` of the durations the told facts' own clauses stated (the
+    engine's ``shown_related``; sim review r9 m6), the last fact per item winning. Display only."""
+    out: dict[str, dict[str, Any]] = {}
+    for f in pending:
+        if not isinstance(f, Mapping) or not isinstance(f.get("item_id"), str):
+            continue
+        rows = f.get("shown_related") or f.get("related") or []
+        out[f["item_id"]] = {
+            str(r["item_id"]): r.get("value")
+            for r in rows
+            if isinstance(r, Mapping) and isinstance(r.get("item_id"), str)
+        }
+    return out
+
+
 def _told_text(
-    item: Item, value: Any, localized: LocalizedPack | None, lang: str, labels: Mapping[str, str]
+    item: Item,
+    value: Any,
+    localized: LocalizedPack | None,
+    lang: str,
+    labels: Mapping[str, str],
+    related: Mapping[str, Any] | None = None,
 ) -> str | None:
     try:
         shown = render_value(item, value, localized)
     except (KeyError, TypeError, ValueError):
         return None
+    if related:
+        # Sim review r9 m6: the amount and unit the story said ("3 haftadır") read "3 hafta önce",
+        # never only the bucket "Birkaç hafta önce"; the same rule as a confirmed answer's line.
+        answers = {item.id: {"value": value}, **{i: {"value": v} for i, v in related.items()}}
+        shown = composed_value(item.id, shown, answers, lang if lang in _AGO else "tr")
     return f"{labels.get(lang, labels['tr'])}: {shown}"
 
 
@@ -246,6 +273,7 @@ def build_patient_summary(
     localized: LocalizedPack | None = None,
     told: Mapping[str, Any] | None = None,
     told_label: Mapping[str, str] = TOLD_UNCONFIRMED_TEXT,
+    told_related: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -256,12 +284,15 @@ def build_patient_summary(
     (``told_from_pending``). An item with no confirmed answer then shows ``told_unconfirmed`` with
     "<told_label>: <value>" instead of "Sorulmadı": the staff view's "Hasta anlattı (doğrulanmadı)"
     (default), the patient's own summary :data:`TOLD_PATIENT_TEXT` (sim review r8 F2). Told facts are
-    never part of the read-back and carry no evidence: they are not confirmed answers."""
+    never part of the read-back and carry no evidence: they are not confirmed answers.
+    ``told_related`` (``told_related_from_pending``): the duration a told onset's own clause stated,
+    shown in its line ("3 hafta önce", sim review r9 m6)."""
     lang = localized.language if localized is not None else "tr"
     told_text: dict[str, str] = {}
     for item_id, value in (told or {}).items():
         if item_id in pack.items and item_id not in answers and item_id not in skipped:
-            text = _told_text(pack.items[item_id], value, localized, lang, told_label)
+            stated = (told_related or {}).get(item_id)
+            text = _told_text(pack.items[item_id], value, localized, lang, told_label, stated)
             if text is not None:
                 told_text[item_id] = text
     shown = _shown_items(pack, active, answers, skipped, told_text)

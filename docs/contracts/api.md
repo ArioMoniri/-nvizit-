@@ -421,7 +421,11 @@ model has not read yet), and `done: true` does not close the narrative yet. The 
 (`ai_wait_ended { "reason", "waited_s" }`) when the GPU is `ready` (`reason: "ready"`), turns `unavailable`
 (`"unavailable"`), after `ONVIZIT_AI_MAX_WAIT_S` seconds (default 90; 0 turns the gate off; `"max_wait"`), on
 a red-flag mention (`"red_flag"`) or by staff (`"staff_override"`), and a `done` given meanwhile closes the
-narrative. **Read again (R6-M1):** once the GPU is `ready` (at the end of the wait or on any later request),
+narrative. The maximum is checked on every state request at the narrative. **No wait past the maximum (r9
+C4):** when the GPU's `eta_s` is already beyond `ONVIZIT_AI_MAX_WAIT_S`, no wait starts:
+`ai_wait_ended { "reason": "eta_over_max", "waited_s": 0, "eta_s" }` is written instead (no start, so no time
+is paused; metric outcome `eta_over_max`). After the wait, while the GPU still warms, a story turn is read by
+the deterministic fills only (`skipped: "ai_warming"`) and owed to the model like the turns told in the wait. **Read again (R6-M1):** once the GPU is `ready` (at the end of the wait or on any later request),
 while the screen is `narrative` or `question` and before the end check (`final_check`), every story turn only
 the rules read (`skipped: "ai_warming"` or `"lane_unavailable"`) is read by the model once:
 `facts_extracted { "origin": "late", "text_ref": <the turn's>, "run_id", "facts", "yellow_review" }`, logged
