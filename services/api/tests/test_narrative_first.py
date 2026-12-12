@@ -42,10 +42,10 @@ def fact(item_id: str, value: Any, label: str = "x") -> dict[str, Any]:
     return {"item_id": item_id, "value": value, "spans": [{"start": 0, "end": 5}], "label_tr": label}
 
 
-async def at_narrative(client, staff_headers) -> str:
-    sid = await start(client, staff_headers, booked_department="kardiyoloji")
+async def at_narrative(client, staff_headers, dept: str = "kardiyoloji") -> str:
+    sid = await start(client, staff_headers, booked_department=dept)
     await give_consent(client, sid)
-    r = await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+    r = await client.post(f"/api/v1/sessions/{sid}/department", json={"code": dept})
     assert r.json()["screen"] == "narrative"
     return sid
 
@@ -326,7 +326,9 @@ async def presented_payloads(app, sid: str) -> list[dict[str, Any]]:
 
 
 async def narrated_pain(client, staff_headers, inference) -> tuple[str, dict[str, Any]]:
-    sid = await at_narrative(client, staff_headers)
+    # Noroloji: since pack revision 10 (F1) a told pain is asked first in kardiyoloji (`pain_present` is
+    # read by `r_cp_breathless`), so the ranker's first call would see only that check.
+    sid = await at_narrative(client, staff_headers, "noroloji")
     inference.extract_facts = [fact("pain_present", "yes"), fact("chief_complaint", "Başım ağrıyor")]
     state = (await say(client, sid, text="Başım çok ağrıyor.", done=True)).json()
     assert state["screen"] == "question"  # no check after the narrative
@@ -347,7 +349,12 @@ async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_heade
         context = body["context"]
         assert context["answers"] == []  # P2: pending facts are not answers
         facts = {f["item_id"]: f for f in context["facts"]}
-        assert set(facts) == {"pain_present", "chief_complaint", "pain_sites"}  # "Başım … ağrıyor"
+        assert set(facts) == {
+            "pain_present",
+            "chief_complaint",
+            "pain_sites",
+            "headache_present",
+        }  # "Başım … ağrıyor"
         assert facts["pain_present"]["value"] == "yes"
         assert facts["chief_complaint"]["value"] is None  # free text never goes to the ranker
         assert context["asked"] == []

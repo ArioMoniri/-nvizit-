@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.2"
+version: "0.1.3"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -251,6 +251,8 @@ items:
     section: history
     label_tr: "Geçirilmiş ameliyat"
     text_tr: "Daha önce ameliyat oldunuz mu?"
+    # Revision 10 (round-8 F12): drafted by Vivax Teknoloji (clinician review welcome).
+    why_tr: "Geçirdiğiniz ameliyatlar şikâyetinizi anlamamıza yardımcı olur, bu yüzden soruyoruz."
   - id: surgery_list
     kind: free_text
     tier: T1
@@ -267,6 +269,8 @@ items:
     section: history
     label_tr: "Ailede hastalık"
     text_tr: "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    # Revision 10 (round-8 F12): drafted by Vivax Teknoloji (clinician review welcome).
+    why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz."
     options:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
       - {code: early_heart, text_tr: "Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce)"}
@@ -278,6 +282,8 @@ items:
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
+    # Revision 10 (round-8 F12): drafted by Vivax Teknoloji (clinician review welcome).
+    why_tr: "Hastanede güvenliğiniz için soruyoruz. Gerekirse yürürken size yardımcı olabiliriz."
     options:
       - {code: yurume_guclugu, text_tr: "Yürürken zorlanıyorum"}
       - {code: gorme_guclugu, text_tr: "Görmekte zorlanıyorum"}
@@ -290,6 +296,8 @@ items:
     section: history
     label_tr: "Kan grubu"
     text_tr: "Kan grubunuzu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz."
+    # Revision 10 (round-8 F12): drafted by Vivax Teknoloji (clinician review welcome).
+    why_tr: "Gerekirse işe yarayabileceği için soruyoruz. Bilmiyorsanız sorun değil."
     options:
       - {code: a_rh_pozitif, text_tr: "A Rh pozitif"}
       - {code: a_rh_negatif, text_tr: "A Rh negatif"}

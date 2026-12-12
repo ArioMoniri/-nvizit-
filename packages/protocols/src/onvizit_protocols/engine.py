@@ -26,6 +26,7 @@ from .frontier import (
     follow_up_group,
 )
 from .i18n import LocalizedPack
+from .phrases import told_confirm_text
 from .registry import PackRegistry
 from .summary import build_collected, build_patient_summary, composed_value, render_value, told_from_pending
 from .triage import TriageResult, evaluate
@@ -993,6 +994,7 @@ class SessionEngine:
                 urgent=self._urgent(acc, pack) if planned else frozenset(),
                 provisional=self._provisional(acc, pack) if planned else {},
                 waived=frozenset(acc.waived),
+                told=self._told_values(acc) if planned else {},
             ),
         )
 
@@ -1006,6 +1008,12 @@ class SessionEngine:
         if acc.extraction_done or not self._pending(acc):
             return list(frontier.askable)
         return list(self._frontier(acc, pack, preview=True).askable)
+
+    @staticmethod
+    def _told_values(acc: _Acc) -> dict[str, Any]:
+        """Every pending, agreeing fact's value (urgent ones too): lifts ``unless_told`` precedence
+        rows only (pack revision 10, round-8 F18); never triage (P2)."""
+        return {f.item_id: f.value for f in acc.facts.values() if f.status == "pending" and not f.conflict}
 
     def _provisional(self, acc: _Acc, pack: CompiledPack) -> dict[str, Any]:
         """Pending facts that may plan (never triage) the module their answer would open: the
@@ -1113,6 +1121,7 @@ class SessionEngine:
         clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify
         text_key = f"clarify:{item_id}" if clarified else f"item:{item_id}:text"
         loc = self._localized(pack.department_code, acc.language)
+        told = self._told(acc, pack, item_id, loc)
         # Same keys in every language: ``*_tr`` fields carry the session language's text.
         return {
             "item_id": item.id,
@@ -1135,8 +1144,21 @@ class SessionEngine:
             "clarified": clarified,
             "clip_sha256": loc.clips[text_key].sha256,
             "context": self._context(acc, pack, item_id),
-            "told": self._told(acc, pack, item_id, loc),
+            "told": told,
+            # Pack revision 10 (round-8 F7): the question put as a check of what the story told, from
+            # the signed template, the item's signed label and the told value's signed text. The
+            # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
+            # question is asked as usual. Null when nothing is told.
+            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language),
         }
+
+    def _confirm_text(self, item: Any, told: dict[str, Any] | None, language: str) -> str | None:
+        """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" ("Evet"
+        must mean the told value), or no phrase file with the template."""
+        directory = getattr(self.registry, "phrases_dir", None)
+        if told is None or directory is None or (item.kind == "yes_no" and told["value"] != "yes"):
+            return None
+        return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
 
     @staticmethod
     def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:
@@ -1157,7 +1179,10 @@ class SessionEngine:
         input told in the story is still asked, P6/P9): its signed label and rendered value, so the
         booth puts the question as a check of what was said, not a cold question (sim review r3
         M6). Never the patient's words: free-text values are left out."""
-        fact = next((f for f in acc.facts.values() if f.item_id == item_id and f.status == "pending"), None)
+        fact_id, fact = next(
+            ((k, f) for k, f in acc.facts.items() if f.item_id == item_id and f.status == "pending"),
+            (None, None),
+        )
         item = pack.items[item_id]
         if fact is None or item.kind == "free_text" or fact.conflict or _special(fact.value):
             return None
@@ -1165,6 +1190,9 @@ class SessionEngine:
             "label_tr": loc.labels[item_id],
             "value_tr": render_value(item, fact.value, loc),
             "origin": fact.origin,
+            # Pack revision 10 (F7): "Evet" to the check answers with this value; "Hayır" asks the question.
+            "value": fact.value,
+            "fact_id": fact_id,
         }
 
     def _project(

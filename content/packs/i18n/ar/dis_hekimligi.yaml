@@ -1,11 +1,11 @@
-# Translation (ar) of dis_hekimligi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dis_hekimligi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dis_hekimligi
 language: ar
-source_sha256: f8b8af94815f1c60f7306c44346c5c164b96e7f34f1d2b76a472b8de2acd6824
+source_sha256: 5c7a7edd2bdfd9b147db04af9a02b8c50a9ac2c6aa4315c51175906b523579eb
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب الأسنان وصحة الفم
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

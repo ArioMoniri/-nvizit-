@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: beyin_cerrahisi
-version: "0.1.0"
+version: "0.1.1"
 department: {code: beyin_cerrahisi, name_tr: "Beyin ve Sinir Cerrahisi"}
 includes: [common]
 budget:
@@ -32,10 +32,17 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: sudden_one_side_weakness, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_sudden_one_side_weakness
     when: {item: sudden_one_side_weakness, eq: "yes"}
     script_id: s_red_beyin_cerrahisi
+    # Revision 10 (round-8 F19): staff-only prompt (Turkish, never shown or spoken to the patient).
+    staff_note_tr: "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
   - id: r_bladder_bowel_change
     when: {item: bladder_bowel_change, eq: "yes"}
     script_id: s_red_beyin_cerrahisi

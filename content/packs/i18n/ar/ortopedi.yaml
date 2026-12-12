@@ -1,9 +1,9 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: acab576c3dfc098e94643718987bb18ef8373e5590796c00c2336c82921e79f5
+source_sha256: a53bbe37f23651f01717715e2ed6029e9d86a543a80417de1fd54c862775060f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: جراحة العظام والكسور
@@ -65,6 +65,15 @@ items:
     label: سرطان سابق
     text: هل قيل لكم من قبل إنكم مصابون بالسرطان أو أُصبتم به؟
     help: لن يرى إجابتكم إلا الفريق الصحي الذي سيعتني بكم.
+  back_pain_aggravating:
+    label: ما يزيد ألم أسفل الظهر
+    text: متى يشتد ألم أسفل ظهركم أكثر؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      sitting: عند الجلوس
+      standing: عند الوقوف
+      walking: عند المشي
+      bending: عند الانحناء إلى الأمام
+      none: لا شيء مما سبق
   hot_swollen_joint:
     label: مفصل ساخن ومتورّم
     text: هل مكان الألم متورّم ومحمرّ وساخن عند اللمس؟

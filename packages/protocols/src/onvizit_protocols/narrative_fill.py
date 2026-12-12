@@ -71,6 +71,7 @@ __all__ = [
     "COMPLAINT_ITEM",
     "MEDICINES_ITEM",
     "age_from_narrative",
+    "alert_fact_from_narrative",
     "medicine_facts_from_narrative",
     "concerns_from_narrative",
     "covered_by_items",
@@ -606,6 +607,33 @@ def cue_facts_from_narrative(
             if value is not None:
                 out[item_id] = (item_id, value, start, end)
     return list(out.values())
+
+
+#: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").
+_ALERT_DENY = frozenset({"yok", "degil", "degildi", "hayir", "yoktu"})
+
+
+def alert_fact_from_narrative(
+    text: str, item_id: str, cues: Iterable[tuple[str, ...]], pediatric: bool = False
+) -> tuple[str, str, int, int] | None:
+    """Pack revision 10 (round-8 F18): ``(item_id, "yes", start, end)`` for the first own clause of
+    ``text`` that says one of the decision table's alert ``cues`` for the red flag ``item_id`` (folded
+    word stems, consecutive: "kanama durmuyor", "durmayan kanama"), with no denial word in the clause and
+    not about someone else. A told fact, urgent like every red-flag fact: still asked directly and first
+    (P6/P9), never an answer (P2). None when no clause says one."""
+    phrases = [tuple(c) for c in cues if c]
+    for start, end, words in _clauses(text):
+        if not words or any(w in _ALERT_DENY for w in words) or any(_KIN.match(w) for w in words):
+            continue
+        if reported_speech(words) or (not pediatric and any(_CHILD.match(w) for w in words)):
+            continue
+        for phrase in phrases:
+            n = len(phrase)
+            if any(
+                all(words[i + k].startswith(phrase[k]) for k in range(n)) for i in range(len(words) - n + 1)
+            ):
+                return item_id, "yes", start, end
+    return None
 
 
 def _one_start(text: str) -> tuple[Duration, str, int, int] | None:

@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common]
 budget:
@@ -41,6 +41,11 @@ triggers:
     activate_modules: [testis]
 precedence:
   - {before: sex, after: sudden_testicular_pain}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: sex, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: urinary_retention, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: sudden_testicular_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_urinary_retention
     when: {item: urinary_retention, eq: "yes"}

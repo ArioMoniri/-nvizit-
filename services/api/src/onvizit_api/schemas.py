@@ -505,10 +505,11 @@ class StaffConcern(BaseModel):
 
 
 class StaffPrompt(BaseModel):
-    """A static prompt for staff (round-4 sign-off A14, revision 8; A13, B4, B9, S4, revision 9):
+    """A static prompt for staff (round-4 sign-off A14, revision 8; A13, B4, B9, S4, revision 9; F19 red_note,
+    revision 10):
     Turkish, never patient-facing."""
 
-    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk"]
+    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk", "red_note"]
     text_tr: str
 
 

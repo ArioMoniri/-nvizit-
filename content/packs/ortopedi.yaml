@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.1"
+version: "0.1.2"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common]
 budget:
@@ -125,6 +125,22 @@ items:
     label_tr: "Daha önce kanser"
     text_tr: "Daha önce size kanser olduğu söylendi mi?"
     help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür."
+  # Revision 10 (round-8 F10): what makes the back pain worse; record only, no rule reads it. Label,
+  # wording and options drafted by Vivax Teknoloji (clinician review welcome).
+  - id: back_pain_aggravating
+    kind: multi_choice
+    tier: T2
+    module: back_pain
+    section: details
+    label_tr: "Bel ağrısını artıran durumlar"
+    text_tr: "Bel ağrınız en çok ne zaman artıyor? Birden fazlasını seçebilirsiniz."
+    options:
+    # aliases_tr: reader synonyms only, never shown or spoken.
+      - {code: sitting, text_tr: "Otururken", aliases_tr: ["oturunca", "oturmak"]}
+      - {code: standing, text_tr: "Ayakta dururken", aliases_tr: ["ayakta", "ayakta durunca"]}
+      - {code: walking, text_tr: "Yürürken", aliases_tr: ["yürüyünce", "yürümek"]}
+      - {code: bending, text_tr: "Öne eğilirken", aliases_tr: ["eğilince", "öne eğilince", "eğilmek"]}
+      - {code: none, text_tr: "Hiçbiri"}
   - id: hot_swollen_joint
     kind: yes_no
     tier: T1
@@ -188,6 +204,14 @@ precedence:
   - {before: cancer_history, after: morning_stiffness}
   - {before: bladder_bowel_change, after: hot_swollen_joint}
   - {before: bladder_bowel_change, after: morning_stiffness}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding and no injury; still always asked (P6).
+  - {before: pain_location, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: recent_injury, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: limb_cold_numb, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: weakness_progressive, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
 clarify_templates:
   - item_id: bladder_bowel_change
     text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"

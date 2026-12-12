@@ -1,9 +1,9 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: أمراض القلب
@@ -18,6 +18,7 @@ modules:
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
   smoking_detail: التدخين
+  cp_breathless_detail: ألم الصدر
 items:
   chest_pain_present:
     label: ألم الصدر
@@ -30,9 +31,14 @@ items:
   cp_cold_sweat:
     label: عرق بارد مع ألم الصدر
     text: هل تصبّب منكم عرق بارد مع ألم الصدر؟
+    clarify: هل جاء هذا التعرق مع الألم، عرقًا باردًا لم يتوقف عندما استرحتم؟
   cp_breathless:
     label: ضيق تنفس مع ألم الصدر
     text: هل شعرتم بضيق في التنفس أو كأن نفسكم انقطع مع ألم الصدر؟
+    clarify: أثناء الألم، هل ضاق نفسكم إلى حدّ أنه لم يتحسن حتى عندما استرحتم؟
+  cp_breathless_rest:
+    label: ضيق نفس لا يزول بالراحة
+    text: هل استمر ضيق النفس هذا حتى بعد أن توقفتم واسترحتم؟
   cp_crescendo:
     label: ألم صدر يزداد في الأسابيع الأخيرة
     text: في الأسابيع الأخيرة، هل صار ألم صدركم يأتي أكثر من قبل، أو مع جهد أقل من قبل؟

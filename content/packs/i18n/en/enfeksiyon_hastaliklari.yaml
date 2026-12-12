@@ -1,11 +1,11 @@
-# Translation (en) of enfeksiyon_hastaliklari.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: c7d1a3a3cd7a33f86ed3faaf4a0a46cc30d125ef95be9c740d8ad5064258c716
+source_sha256: 7abfd211620007260d84dbdd3fba5eb53c1f39ace383991d60e19394575887d0
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Infectious Diseases
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

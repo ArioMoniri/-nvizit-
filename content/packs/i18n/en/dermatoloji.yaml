@@ -1,11 +1,11 @@
-# Translation (en) of dermatoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dermatoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: 754ef781b025d7aaf57e203d988221d3f6847ae7fa763fdc3230e4ecda4eee00
+source_sha256: 0430e68472f5e9b29a3a158557f2f73e4ddbeafe9bdad58bfa29aa441879087c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Dermatology (Skin)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

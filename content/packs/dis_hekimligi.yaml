@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: dis_hekimligi
-version: "0.1.0"
+version: "0.1.1"
 department: {code: dis_hekimligi, name_tr: "Diş Hekimliği / Ağız ve Diş Sağlığı"}
 includes: [common]
 budget:
@@ -25,6 +25,10 @@ items:
     section: warning_signs
     label_tr: "Yüz veya boyunda şişlikle yutma ya da nefes güçlüğü"
     text_tr: "Yüzünüzde ya da boynunuzda şişlikle birlikte yutmakta veya nefes almakta zorluk var mı?"
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: face_neck_swelling_airway, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_face_neck_swelling_airway
     when: {item: face_neck_swelling_airway, eq: "yes"}

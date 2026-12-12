@@ -1,9 +1,9 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -149,12 +149,14 @@ items:
   previous_surgery:
     label: عمليات جراحية سابقة
     text: هل أُجريت لكم عملية جراحية من قبل؟
+    why: العمليات التي أجريتموها تساعدنا على فهم شكواكم، لذلك نسأل عنها.
   surgery_list:
     label: العمليات التي أُجريت لكم
     text: ما العمليات التي أُجريت لكم؟ يكفي أن تذكروا ما تتذكرونه منها.
   family_history:
     label: أمراض في العائلة
     text: هل لدى أحد والديكم أو إخوتكم أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد.
+    why: بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن هذا.
     options:
       diabetes: السكري
       early_heart: نوبة قلبية أو دعامة أو عملية مجازة في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال أو الخامسة والستين عند النساء
@@ -163,6 +165,7 @@ items:
   fall_risk:
     label: خطر السقوط
     text: هل ينطبق عليكم أيٌّ مما يلي؟ يمكنكم اختيار أكثر من واحد.
+    why: نسأل من أجل سلامتكم في المستشفى. وإذا لزم الأمر، يمكننا مساعدتكم أثناء المشي.
     options:
       yurume_guclugu: أجد صعوبة في المشي
       gorme_guclugu: أجد صعوبة في الرؤية
@@ -172,6 +175,7 @@ items:
   blood_group:
     label: فصيلة الدم
     text: هل تعرفون فصيلة دمكم؟ إذا كنتم تعرفونها، يمكنكم اختيارها من القائمة.
+    why: نسأل لأن ذلك قد يفيد عند الحاجة. لا بأس إن كنتم لا تعرفونه.
     options:
       a_rh_pozitif: A موجب
       a_rh_negatif: A سالب

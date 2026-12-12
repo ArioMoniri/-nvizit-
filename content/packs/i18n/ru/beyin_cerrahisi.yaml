@@ -1,11 +1,11 @@
-# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: ru
-source_sha256: a516426a1ec74c971e2a48245dc5c30200f32b5f467dd8b09da2071ead51678e
+source_sha256: 0ba5a4b718171d8e8aff270395d4eedf7ff451b6557c0e8c36251b1e304eaffa
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Нейрохирургия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

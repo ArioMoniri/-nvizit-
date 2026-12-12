@@ -252,7 +252,7 @@ def test_revision_8_is_recorded() -> None:
         assert built in row, built
     assert "D2 not adopted (unsafe)" in row
     assert "keep as today" in row
-    assert "**Signed (revision 8).**" in signoff or "**Signed (revision 9).**" in signoff
+    assert re.search(r"\*\*Signed \(revision (8|9|1\d)\)\.\*\*", signoff)
     # Roles only: no person is named for revision 8.
     assert "ArioMoniri" not in row
 

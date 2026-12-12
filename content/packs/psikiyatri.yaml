@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: psikiyatri
-version: "0.1.0"
+version: "0.1.1"
 department: {code: psikiyatri, name_tr: "Psikiyatri"}
 includes: [common, common_genel]
 budget:
@@ -26,6 +26,10 @@ items:
     label_tr: "Başkasına zarar verme düşüncesi"
     text_tr: "Son zamanlarda başka birine zarar vermeyi düşündüğünüz oldu mu?"
     help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür."
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: harm_to_others, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_harm_to_others
     when: {item: harm_to_others, eq: "yes"}

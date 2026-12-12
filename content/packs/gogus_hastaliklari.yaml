@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.0"
+version: "0.1.1"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common]
 budget:
@@ -115,6 +115,10 @@ triggers:
     activate_modules: [cough]
 precedence:
   - {before: cough_weeks, after: sputum}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: breathless_at_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: coughing_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: breathless_at_rest
     text_tr: "Hiç hareket etmeden otururken bile nefes almak size çok zor geliyor mu?"

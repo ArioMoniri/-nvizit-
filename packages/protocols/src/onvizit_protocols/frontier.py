@@ -58,6 +58,9 @@ class FrontierInput:
     #: Items another answer already covers (``item_covered``, a signed decision-table rule): never
     #: active, so neither asked nor "not asked". Red flags and triage inputs are never waived.
     waived: frozenset[str] = frozenset()
+    #: Values of every story or reply fact still waiting for the patient's check (urgent ones too).
+    #: Read only to lift ``unless_told`` precedence rows (pack revision 10); never triage (P2).
+    told: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -166,7 +169,16 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         return t2_allowed and inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
 
     askable = {i for i in active if askable_item(i)}
-    eligible = [i for i in askable if not any(p in askable for p in pack.predecessors.get(i, ()))]
+    # Pack revision 10 (round-8 F18): a precedence row with ``unless_told`` does not hold once one of
+    # its items has a "yes", answered or told (the bleeding screen waits for the department's red
+    # flags only while the story spoke of no bleeding or injury).
+    said_yes = {i for i, v in {**inp.told, **inp.answers}.items() if v == "yes"}
+    waivers = pack.precedence_waivers
+
+    def held(i: str, p: str) -> bool:
+        return p in askable and not said_yes.intersection(waivers.get((p, i), ()))
+
+    eligible = [i for i in askable if not any(held(i, p) for p in pack.predecessors.get(i, ()))]
     required = [i for i in active if items[i].tier != "T2" or items[i].red_flag]
     coverage = {
         "t0": _ratio(*_count(of_kind(lambda i: items[i].tier == "T0"), covered)),

@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common]
 budget:
@@ -32,6 +32,11 @@ items:
     section: warning_signs
     label_tr: "Yüzde, dudakta veya dilde ani şişlik"
     text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: rash_with_mouth_eye_sores, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: sudden_face_swelling, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_rash_with_mouth_eye_sores
     when: {item: rash_with_mouth_eye_sores, eq: "yes"}

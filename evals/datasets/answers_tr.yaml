@@ -429,3 +429,12 @@ cases:
      text: "biraz nefesim daralayi merdivende. ter yok", tags: [dialect, ascii], expected: {abstain: episodic}}
   - {id: r7-36, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
      text: "yok. otururken olmayi, durunca birkac dakkada geciyi", tags: [dialect, ascii], expected: {abstain: episodic}}
+  # Pack revision 10 (round-8 F1, P1 transcript): cp_breathless is no longer a red flag by itself but
+  # guards the red flag cp_breathless_rest, so its answer keeps the careful reading.
+  - {id: r10-01, department: kardiyoloji, item_id: cp_breathless, layer: rules,
+     text: "yok pek. merdivende biraz soluk soluga kaliyrum o kadar", tags: [regression, dialect, ascii],
+     expected: {abstain: episodic}}
+  - {id: r10-02, department: kardiyoloji, item_id: cp_breathless, layer: rules,
+     text: "biraz evet, merdivende", tags: [regression], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-03, department: kardiyoloji, item_id: cp_breathless_rest, layer: rules,
+     text: "evet dinlensem de gecmedi", tags: [regression, ascii], expected: {values: ["yes"], confidence: needs_check}}

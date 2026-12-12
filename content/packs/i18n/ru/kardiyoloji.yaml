@@ -1,9 +1,9 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Кардиология
@@ -18,6 +18,7 @@ modules:
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
   smoking_detail: Курение
+  cp_breathless_detail: Боль в груди
 items:
   chest_pain_present:
     label: Боль в груди
@@ -30,9 +31,14 @@ items:
   cp_cold_sweat:
     label: Холодный пот при боли в груди
     text: Был ли у Вас холодный пот вместе с болью в груди?
+    clarify: Этот пот появлялся вместе с болью, холодный, и не проходил, когда Вы отдыхали?
   cp_breathless:
     label: Одышка при боли в груди
     text: Вместе с болью в груди Вам становилось трудно дышать или не хватало воздуха?
+    clarify: Во время боли Вам становилось так трудно дышать, что это не проходило даже в покое?
+  cp_breathless_rest:
+    label: Одышка, которая не проходит в покое
+    text: Эта одышка продолжалась, даже когда Вы остановились и отдохнули?
   cp_crescendo:
     label: Боль в груди усиливается в последние недели
     text: За последние недели боль в груди стала возникать чаще или при меньшей нагрузке, чем раньше?

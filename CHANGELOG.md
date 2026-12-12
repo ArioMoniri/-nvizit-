@@ -5,6 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Pack revision 10: round-8 review items F1, F7, F10, F12, F18, F19** (content/packs/SIGNOFF.md; signed by
+  `Vivax Teknoloji` on 2026-12-12 on the clinical owner's instruction). F1: `r_cp_breathless` is RED only with
+  rest pain over 20 minutes, pain now or a crescendo pattern; new T0 red flag `cp_breathless_rest` ("Bu nefes
+  darlığı, durup dinlendiğiniz halde devam etti mi?"); exertional breathlessness that clears with rest is the
+  new YELLOW `y_cp_exertional_breathless` with an urgent-cardiology staff note; clarify texts for
+  `cp_breathless` and `cp_cold_sweat`; `cp_crescendo` asked before `cp_breathless`; `cp_breathless` keeps the
+  careful red-flag reading of answers. F7: a told item is asked as "Anlattığınıza göre: {label}: {value}.
+  Doğru mu?" (UI phrase `told_confirm`, en/ar/ru), `question.confirm_tr`, `told.value`, `told.fact_id`;
+  patient-web asks it with yes/no cells ("Evet" answers with the told value, "Hayır" asks the question).
+  F10: ortopedi `back_pain_aggravating`, dahiliye `weight_loss_kg`. F12: `why_tr` for `previous_surgery`,
+  `family_history`, `fall_risk`, `blood_group`. F18: `severe_bleeding` after the department's own red flags
+  unless the story told bleeding (precedence `unless_told`; a bleeding alert in the story is a told fact);
+  still always asked. F19: staff prompt `red_note` "Belirtilerin başlama saati / son normal görülme: hastaya
+  sorun" on the sudden-neuro REDs. Translations of the 21 changed packs signed. Nine new Turkish clip texts
+  (347 characters) await rendering: `verify_manifest.py` reports "no clip for" exactly those until then;
+  template phrases are never pre-rendered.
+
+### Changed
 - Pack translations, revision 9: the 27 English, Arabic and Russian files of the nine packs revision 9 changed are signed off by Vivax Teknoloji (2026-12-12, on the clinical owner's instruction), so staging can offer en/ar/ru again. SIGNOFF.md also records the 64 Turkish clips as rendered.
 
 ### Removed

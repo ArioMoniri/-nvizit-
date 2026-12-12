@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: tibbi_onkoloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: tibbi_onkoloji, name_tr: "Tıbbi Onkoloji"}
 includes: [common]
 budget:
@@ -40,6 +40,10 @@ triggers:
     activate_modules: [after_chemo]
 precedence:
   - {before: recent_chemotherapy, after: fever_after_chemo}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: recent_chemotherapy, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: fever_after_chemo, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_fever_after_chemo
     when: {item: fever_after_chemo, eq: "yes"}
