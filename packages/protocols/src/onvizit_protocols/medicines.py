@@ -1437,8 +1437,13 @@ def list_reply(
     if _guarded(text, names):
         return None
     # A short name alone ("Yaz", "Etol") is too easily an everyday word: at least one name of 4+ letters.
+    # A medicine class said as a phrase ("tansiyon hapı", "şeker ilacı", "kan sulandırıcı", sim review r8
+    # F4) is a medicine too: an entry with no name, to confirm, correct or name.
     if not any(
-        e.icd or e.drug_class == "insulin" or (e.name and len(fold(e.heard).replace(" ", "")) >= 4)
+        e.icd
+        or e.drug_class == "insulin"
+        or (kind == "medicines" and e.reason == "class_only" and e.drug_class)
+        or (e.name and len(fold(e.heard).replace(" ", "")) >= 4)
         for e in entries
     ):
         return None

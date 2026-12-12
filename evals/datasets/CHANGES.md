@@ -3,6 +3,21 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — clear answers the reader rejected, as-needed use, drowsiness cues (live simulation round 8: F4, F5, F6)
+
+The reply reader shortens stretched letters ("evettt", "yokkk"), reads the item said to be fine after a
+denial or alone ("hayır. kafa iyi", "nefes normal") as a checked no, a bare no to a "… var mı?" choice with
+a "Hiçbiri" option as that option (checked), keeps an answer said with "ne alakası var" on a choice item, reads
+a bare medicine class ("tansiyon hapi") to the regular-use question as a checked yes (the class entry is
+offered with it), "bilmiyorum. hiç ölçmek yok" as a checked unknown, and as-needed use ("ateş çıkınca",
+"gerektikçe") as no regular use (F5). A drowsiness "yes" needs a real cue (F6): "uyku mafi. hep yorgun ben" is
+a checked no. No existing gold label changed.
+
+### New cases
+
+- `answers_tr.yaml`: `s8-01` … `s8-13` (each was nothing, an abstention, or an intent only before; `s8-11`,
+  `s8-12` were no reading of regular use; `s8-13` an `episodic` abstention).
+
 ## 2026-12-12 — a name as the yes/no answer, STT spellings, ICD-10 codes (owner report: "metoklioprit")
 
 `medicines_tr.yaml` gains the optional field `reply_to`: the yes/no item the text answers. Such a case is read

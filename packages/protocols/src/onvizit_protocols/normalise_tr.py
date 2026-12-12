@@ -35,7 +35,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ["build_lexicon", "dedupe_fragments", "fragment_key", "normalise_tr"]
+__all__ = ["build_lexicon", "collapse_repeats", "dedupe_fragments", "fragment_key", "normalise_tr"]
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")
 
@@ -46,6 +46,23 @@ _UPPER_TR = str.maketrans({"i": "İ", "ı": "I"})
 _VOWELS = frozenset("aeıioöuüâîû")
 _FRONT = frozenset("eiöüî")
 _WORD = re.compile(r"[^\W\d_]+")
+
+
+# A letter typed three or more times in a row (sim review r8, F4: "evettt", "yokkk", "hayırrr"). Turkish
+# writes no letter three times, so the run is a stretch: at the end of a word one letter is kept ("yokkk"
+# → "yok"), inside a word two ("saaat" → "saat", "dikkkat" → "dikkat", "hiii" → "hii", the yes sound).
+_STRETCH = re.compile(r"([^\W\d_])\1{2,}", re.IGNORECASE)
+
+
+def collapse_repeats(text: str) -> str:
+    """``text`` with every run of three or more identical letters shortened (``_STRETCH``); digits,
+    punctuation and every other word kept as they are."""
+
+    def short(m: re.Match[str]) -> str:
+        end = m.end() >= len(text) or not (text[m.end()].isalpha())
+        return m.group(1) if end and m.group(1).lower() not in _VOWELS else m.group(1) * 2
+
+    return _STRETCH.sub(short, text)
 
 
 def _lower(word: str) -> str:
@@ -630,7 +647,9 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
 
 
 def normalise_tr(text: str) -> str:
-    """The standard written form of a Turkish patient reply; ``text`` unchanged when unsure."""
+    """The standard written form of a Turkish patient reply; ``text`` unchanged when unsure (stretched
+    letters aside: "evettt" is "evet", ``collapse_repeats``)."""
+    text = collapse_repeats(text)
     words = list(_WORD.finditer(text))
     if not words:
         return text

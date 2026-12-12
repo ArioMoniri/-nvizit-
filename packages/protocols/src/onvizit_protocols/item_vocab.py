@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from .answer_support import _content, _has
+from .answer_support import _content, _has, _tokens, fold
 
 __all__ = [
     "CUE_STEMS",
@@ -19,9 +19,11 @@ __all__ = [
     "ITEM_SYNONYMS",
     "LABEL_TIME_WORDS",
     "RED_FLAG_CUES",
+    "YES_CUES",
     "term_lists",
     "term_score",
     "term_word",
+    "yes_cue_missing",
 ]
 
 # Label words too generic to identify an item alone ("ağrı" is every pain, "ani" every sudden thing).
@@ -193,6 +195,73 @@ RED_FLAG_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("kara", "kaka"),
     ),
 }
+
+#: Items whose "yes" needs one of these cues in the clause it was read from (sim review r8, F6): stems
+#: matched as word starts, all in one clause and in this order. "Aşırı uyku hâli ya da kafa
+#: karışıklığı" is drowsiness or confusion, never sleeplessness or fatigue: "uyku mafi. hep yorgun ben"
+#: (P7) closed the story as a red flag. "uyku yok", "uykusuz", "uyuyamıyorum", "yorgun" hold none of
+#: these. A code guard: the decision tables are not changed. Used by the extraction guards
+#: (services/inference ``lanes/guards.py``) and the booth before a story fact is kept or closes the
+#: story on a red flag.
+YES_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "drowsy_confused": (
+        ("uykulu",),
+        ("uyukl",),
+        ("uyandiram",),
+        ("uyandirilam",),
+        ("uyanmi",),  # "uyanmıyor": will not wake
+        ("kafa", "karis"),
+        ("kafam", "karis"),
+        ("kafasi", "karis"),
+        ("bilinc", "bulan"),
+        ("bilinc", "kapan"),
+        ("saskin",),
+        ("ne", "yaptig", "bilm"),
+        ("ne", "dedig", "bilm"),
+        ("sleepy",),
+        ("drowsy",),
+        ("confus",),
+        ("disorient",),
+        ("сонлив",),
+        ("спутан",),
+        ("заторможен",),
+        ("نعس",),
+        ("مشوش",),
+        ("ارتباك",),
+    ),
+}
+
+# Clause breaks for ``yes_cue_missing`` (the same as ``item_mentions.CLAUSE``, which imports this module).
+_CUE_CLAUSE = re.compile(r"[.;!?,\n:]+|\b(?:ama|fakat|ancak|lakin|yalniz|but|however|но|однако)\b|لكن")
+
+
+def _cue_in(stems: Sequence[str], words: Sequence[str]) -> bool:
+    k = 0
+    for w in words:
+        if k < len(stems) and w.startswith(stems[k]):
+            k += 1
+    return k == len(stems)
+
+
+def yes_cue_missing(item_id: str, value: object, text: str, spans: Sequence[tuple[int, int]]) -> bool:
+    """Is ``value`` a "yes" on an item of :data:`YES_CUES` with none of its cues in the clauses of
+    ``text`` that the ``spans`` touch (the whole text when there is no span inside it)? Then the fact
+    is dropped (the item is asked later, a red flag first). Any other value or item: False."""
+    cues = YES_CUES.get(item_id)
+    if cues is None or value != "yes":
+        return False
+    folded = fold(text)
+    pieces: list[str] = []
+    pos = 0
+    for sep in [*_CUE_CLAUSE.finditer(folded), None]:
+        end = sep.start() if sep else len(folded)
+        if any(a < end and pos < b for a, b in spans) and folded[pos:end].strip():
+            pieces.append(folded[pos:end])
+        pos = sep.end() if sep else end
+    if len(folded) != len(text) or not pieces:
+        pieces = [folded]
+    return not any(_cue_in(stems, _tokens(piece)) for piece in pieces for stems in cues)
+
 
 # Turkish verbal-noun and abstract-noun endings: "Kusma" is said "kustum", "Şişlik" "şişti".
 _DERIVATION = re.compile(r"(?:masi|mesi|ma|me|lik|luk)$")
