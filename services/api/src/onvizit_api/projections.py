@@ -23,6 +23,7 @@ SCREEN_ORDER = (
     "narrative",
     "confirm",
     "question",
+    "red_core",
     "red",
     "summary",
     "readback",

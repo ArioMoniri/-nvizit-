@@ -149,6 +149,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}`, SessionState, { method: "PUT", body: JSON.stringify(b) }),
     /** "Görevli çağır": alerts staff (202), or `429 rate_limited` when they were called in the last minute. */
+    /** RED core: the patient stops the questions to wait for staff; the booth goes to the RED screen. */
+    stopRedCore: (id: string) => request(fetcher, `${s(id)}/red/core/stop`, SessionState, post({})),
     staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[]) =>

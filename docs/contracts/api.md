@@ -63,7 +63,7 @@ reaches inference from an API process. Answers the current readiness (below).
 ```json
 {
   "session_id": "uuid",
-  "screen": "consent|department|narrative|confirm|question|red|summary|readback|research|done",
+  "screen": "consent|department|narrative|confirm|question|red_core|red|summary|readback|research|done",
   "department": { "code": "kardiyoloji", "name_tr": "Kardiyoloji" } ,
   "booked_department": { "code": "...", "name_tr": "..." },
   "progress": { "answered": 7, "estimated_total": 18, "fraction": 0.39 },
@@ -74,6 +74,7 @@ reaches inference from an API process. Answers the current readiness (below).
   "red": { "script_id": "string", "language": "tr|en|ar|ru", "text": "patient text (session language)",
            "text_tr": "same as text (key kept)", "staff_text_tr": "Turkish text for staff",
            "clip_url": "string|null", "staff_handoff": StaffHandoff } | null,
+  "red_core": RedCore | null,
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
@@ -167,6 +168,32 @@ force. `queued` counts the turns kept while the booth waits for the AI and not r
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
 `red.staff_text_tr` and `red.staff_handoff`.
 
+`RedCore` (the short RED core interview, owner instruction 2026-12-12; null when the session never entered
+it, absent on older servers):
+```json
+{ "started_at": "ts", "time_cap_s": 120, "time_left_s": 87, "max_questions": 6, "asked": 2,
+  "closed_reason": "patient_stop|staff_arrived|time_limit|null" }
+```
+When triage turns RED the staff alert goes out at once, exactly as before (the rules-triage MEDLOG record that
+feeds the ops safety view and `/internal/ops/red`, `red.staff_handoff`, `onvizit_api_red_triggers_total`), in
+the same request that recorded the deciding answer. The API then appends the engine event
+`red_core_started { slots, max_questions }` (slots: the core list of `onvizit_protocols.red_core`, filtered to
+the session pack's existing signed, non-red-flag items; `max_questions` 6) and the screen becomes `red_core`:
+`question` is the next core item, `red` is already filled (script, staff text, handoff). The core asks, in this
+order and only when not yet answered, skipped or waived: `allergies`, `allergy_list`, `current_medicines`,
+`medicine_list`, `chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `age_years`, `sex`,
+`pregnancy`; list items and `pregnancy` only when their gate is met by confirmed answers. A fact the patient
+already told is asked as a quick check (`question.told`, `confirm_tr`). At most `max_questions` answers; no
+other question and no further red-flag screening. Triage stays RED whatever the answers. The booth shows a
+calm banner ("Görevli geliyor, bu arada birkaç kısa soru") with a stop button. The core ends, and the screen
+becomes `red`, when its items are done or the cap is reached, when the patient stops
+(`POST /red/core/stop`), when staff take over (`POST /red/acknowledge`), or after `ONVIZIT_RED_CORE_TIME_CAP_S`
+(default 120) seconds: the API writes `red_core_ended { reason }` (`patient_stop|staff_arrived|time_limit`;
+the time limit is checked on `GET /state` and on every write, against the API clock; the engine reads no
+clock). Answers, `interpret` and corrections (`PUT /answers`) work on `red_core` as on `question`. Logs
+without `red_core_started` replay unchanged (straight to `red`). Metric
+`onvizit_api_red_core_total{outcome="started|patient_stop|staff_arrived|time_limit"}`.
+
 `StaffHandoff` (staff-only, always Turkish, never part of `PatientSummary` or the signed document; the booth
 shows it in the Turkish staff block of the RED takeover; the same object is `handoff` of
 `GET /sessions/{id}/staff-summary`):
@@ -177,6 +204,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "medicines": [StaffEntry],
   "age": StaffEntry | null, "sex": StaffEntry | null,
   "told": [StaffEntry],
+  "core": [StaffEntry], "core_status": "asking|done|patient_stop|staff_arrived|time_limit|null",
   "narrative_alert": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
   "story_red_flags": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
   "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
@@ -204,6 +232,10 @@ noroloji and beyin_cerrahisi sudden weakness and speech rules).
 list of the latest answer of each list item (names read from the vault). An answer posted without `entries`
 shows the server's own reading as `unconfirmed`; a later correction (`PUT /answers`) drops the list until it
 is answered with entries again. Staff only, never in the patient summary or the signed document.
+`core` (absent on older servers): one row per RED core item of the session pack whose gate is met, in core
+order: the answer as shown, or `value_tr` "Sorulmadı, lütfen hastaya sorun" with `status: "not_asked"`.
+`core_status`: `asking` while the core runs, `done` when it finished, else the `red_core_ended` reason; null
+when the session never entered the core.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
@@ -596,12 +628,17 @@ evidence (staff see "Hastanın sözleri: …"). The value is unchanged. Older lo
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
 The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
-`question`, `red`). `value` as for `POST /answers`, or `{ "value": … }` / `{ "text": … }` as for confirmation
+`question`, `red_core`, `red`). `value` as for `POST /answers`, or `{ "value": … }` / `{ "text": … }` as for confirmation
 edits. Replaces the answer (engine event `summary_edited`, `via: "correction"`) and re-runs the deterministic
 engine, so eligibility and triage re-evaluate. A correction can raise RED; it never clears it: once RED, the
-session stays on `red` until staff acknowledge (`POST /red/acknowledge`). `409 not_answered` for an item without
+session stays on `red_core`/`red` until staff acknowledge (`POST /red/acknowledge`). `409 not_answered` for an item without
 an answer, `409 invalid_screen` elsewhere, `422 invalid_answer` for a bad value. Idempotent on
 `(session_id, item_id, client_ts)`. Metric `onvizit_api_answer_corrections_total`.
+
+### `POST /sessions/{id}/red/core/stop`
+`{}` → `SessionState`. Booth cookie required. The patient stops the RED core questions to wait for staff:
+on `red_core` appends `red_core_ended { reason: "patient_stop" }` and the screen becomes `red`; on `red` a
+no-op (idempotent); `409 invalid_screen` elsewhere. Triage stays RED.
 
 ### `POST /sessions/{id}/staff-call`
 `{ "reason": "patient_request" }` → `202 { "status": "accepted", "called_at": "ts" }`
@@ -804,7 +841,8 @@ it is not sent to a doctor, the hospital (HIS) or anywhere else.
 ### `POST /sessions/{id}/red/acknowledge`
 Staff confirms they have taken over a RED session. Staff JWT in `X-Staff-Authorization` (realm `staff`, role
 `booth_staff`); the booth cookie is not required, so the BFF may call it from the staff sign-in callback.
-Only on `screen = red` (`409 invalid_screen` otherwise). Appends `red_acknowledged { staff_sub, script_id }`
+Only on `screen = red` or `red_core` (`409 invalid_screen` otherwise); on `red_core` it first appends
+`red_core_ended { reason: "staff_arrived" }`. Appends `red_acknowledged { staff_sub, script_id }`
 (an API-only event, not replayed by the protocol engine) and an `admin_audit.v1` record. Idempotent. → `SessionState`
 The booth BFF calls it from the staff sign-in callback of a RED takeover (`/bff/auth/login?intent=red_ack`) with
 the new staff token, and allows it through its session proxy only while a staff sign-in is held.

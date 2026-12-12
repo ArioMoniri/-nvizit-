@@ -70,7 +70,7 @@ async def melena_to_red(client, staff_headers, inference, medicine_list: str) ->
     state = await say(client, sid, text=MELENA)
     assert state["question"]["item_id"] == "blood_vomit_stool"
     state = await answer(client, sid, "blood_vomit_stool", "yes", "r1")
-    assert state["screen"] == "red"
+    assert state["screen"] == "red_core"
     return sid, state
 
 
@@ -86,7 +86,7 @@ async def tia_to_red(client, staff_headers, inference) -> tuple[str, dict[str, A
     q = state["question"]["item_id"]
     assert q in {"sudden_one_side_weakness", "sudden_speech_difficulty"}
     state = await answer(client, sid, q, "yes", "t1")
-    assert state["screen"] == "red"
+    assert state["screen"] == "red_core"
     return sid, state
 
 

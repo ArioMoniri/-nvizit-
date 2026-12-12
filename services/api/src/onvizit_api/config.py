@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     idle_minutes: int = 10
     # Minimum seconds between two staff calls from one booth session (429 rate_limited inside it).
     staff_call_interval_s: int = 60
+    # RED core (owner instruction 2026-12-12): after a RED the patient answers a few core questions
+    # while staff come; after this many seconds the API ends the core (``red_core_ended`` time_limit).
+    red_core_time_cap_s: int = 120
     four_eyes_minutes: int = 15
     research_enabled: bool = False
     ethics_approval_ref: str | None = None

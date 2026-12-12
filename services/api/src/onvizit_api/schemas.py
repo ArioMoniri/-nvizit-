@@ -340,6 +340,9 @@ class SessionState(BaseModel):
     ai: AiStatus | None = None
     # The patient's live "collected information" panel (display only); null on RED.
     collected: Collected | None = None
+    # The RED core (screen ``red_core``, owner instruction 2026-12-12): when it started, the seconds
+    # left before the API ends it, the question budget and why it ended early; null without a core.
+    red_core: dict[str, Any] | None = None
 
 
 class EditResult(BaseModel):
@@ -533,6 +536,11 @@ class StaffHandoff(BaseModel):
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []
     prompts: list[StaffPrompt] = []
+    #: The RED core (owner instruction 2026-12-12): each core item the pack asks, its answer or "Sorulmadı,
+    #: lütfen hastaya sorun"; ``core_status``: ``asking`` (the patient is still answering), ``done``, or why
+    #: it ended early. Empty and null without a core.
+    core: list[StaffEntry] = []
+    core_status: Literal["asking", "done", "patient_stop", "staff_arrived", "time_limit"] | None = None
 
 
 class StaffSummary(BaseModel):
