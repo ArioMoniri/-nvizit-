@@ -173,7 +173,8 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # asked again ("çok yorgun olmak", "kilo vermek, 6 kilo", "tansiyonum var, tansiyon hapı içerim").
     # Weight loss and blood pressure need the second word: "kilo aldım", "tansiyonum düştü" say neither.
     "fatigue": (("yorgun",), ("halsiz",)),
-    "weight_loss": (("kilo", "ver"),),
+    # Sim review r8 F10: "kilo gitmek, altı kilo", "kilo kaybettim" (never "kilo aldım").
+    "weight_loss": (("kilo", "ver"), ("kilo", "git"), ("kilo", "kayb")),
     "hypertension": (("tansiyon", "var"), ("tansiyon", "hap")),
 }
 

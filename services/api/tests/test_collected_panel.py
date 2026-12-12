@@ -22,9 +22,11 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # served it before the panel existed (5015604): the response bytes and the document hash. Regenerate
 # only for a deliberate change to the signed summary or to content/packs/kardiyoloji, never for the panel.
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
-GOLDEN_SUMMARY_SHA256 = "fad0e4199b3d071f069b65a22d0a62e521a08bb8591b25a37022144e21269b98"
-# Regenerated for pack revision 9 (kardiyoloji and common wording, new pack hash).
-GOLDEN_DOCUMENT_HASH = "7c3295ded392b9ba83baa67175eb45b9c4c6d813c77365851ba9923a4d28fe68"
+GOLDEN_SUMMARY_SHA256 = "24766595176bd2e99dcf88a955b0c7dd40278500d924b15636787439daceb09a"
+# Regenerated for pack revision 9 (kardiyoloji and common wording, new pack hash). Regenerated for sim
+# review r8 F13: "Uzun süreli hastalık: Hayır" now implies the diabetes and blood-pressure "Hayır"
+# (confirmed at the end), so their evidence is that answer; every value is unchanged.
+GOLDEN_DOCUMENT_HASH = "ce19e3053bcec5b66a2e5ca37a009031d0d74b5c2f8dc007f80854004571d52e"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

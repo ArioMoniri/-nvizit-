@@ -161,6 +161,10 @@ class _Fact:
     #: Derived values the same story clause states (pack revision 7, A4a): ``(item_id, value)``,
     #: recorded with the fact's evidence only when the patient confirms it.
     related: list[tuple[str, Any]] = field(default_factory=list)
+    #: The duration the first story clause stated, kept for the told display only once a later turn
+    #: disagreed (sim review r8 F9): "Birkaç hafta önce (2 hafta önce)" with the conflict flag; never
+    #: recorded on confirm (A4a: ``related`` is then empty).
+    shown_related: list[tuple[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -419,7 +423,9 @@ class SessionEngine:
             head.related = list(new.related)
         elif value not in (old, "unknown") or (new.related and new.related != head.related):
             # Another turn gave a different start (or a different duration): the stated duration is
-            # no longer one the patient can confirm with this fact (pack revision 7, A4a).
+            # no longer one the patient can confirm with this fact (pack revision 7, A4a). The told
+            # display keeps the amount the first clause said (sim review r8 F9).
+            head.shown_related = head.shown_related or list(head.related)
             head.related = []
         head.value = merged
         head.parts.append(new)
@@ -1143,10 +1149,11 @@ class SessionEngine:
         """The fact as the end check shows it; with the duration its own clause stated (pack
         revision 7, A4a): "Birkaç ay önce ya da daha da önce (2 ay önce)"."""
         shown = render_value(pack.items[fact.item_id], fact.value, loc)
-        answers = {i: {"value": v} for i, v in fact.related}
+        related = fact.related or fact.shown_related
+        answers = {i: {"value": v} for i, v in related}
         stated = [
             composed_value(i, render_value(pack.items[i], v, loc), answers, loc.language)
-            for i, v in fact.related
+            for i, v in related
             if pack.items[i].kind in ("number", "scale")
         ]
         return f"{shown} ({', '.join(stated)})" if stated else shown
