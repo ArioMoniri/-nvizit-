@@ -25,7 +25,7 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 GOLDEN_SUMMARY_SHA256 = "fad0e4199b3d071f069b65a22d0a62e521a08bb8591b25a37022144e21269b98"
 # Regenerated for pack revision 9 (kardiyoloji and common wording, new pack hash).
 GOLDEN_DOCUMENT_HASH = "7c3295ded392b9ba83baa67175eb45b9c4c6d813c77365851ba9923a4d28fe68"
-STATUSES = {"done", "to_check", "asking", "upcoming", "skipped"}
+STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
 

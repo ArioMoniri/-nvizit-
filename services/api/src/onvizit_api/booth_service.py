@@ -788,6 +788,7 @@ class BoothService:
             "language": q.get("language") or language,
             "kind": q.get("kind"),
             "text_tr": q.get("text_tr"),
+            "label_tr": q.get("label_tr"),
             "help_tr": q.get("help_tr"),
             # Why the item is asked (signed pack text, pack revision 7, C1); null: the booth's line.
             "why_tr": q.get("why_tr"),
@@ -2427,6 +2428,11 @@ class BoothService:
             )
         # List items: what the words name, each to confirm, correct or type (never stored here).
         entries = None if intent else self.list_entries(language, item_id, spec, text, words)
+        # A list-opening yes/no answered by its entries ("metoklioprit"): yes plus those, to confirm.
+        reply = None
+        if not intent and not abstain and not correction and spec.get("kind") == "yes_no":
+            if all(c.get("code") == "yes" for c in out):
+                reply = await self.list_reply(db, loaded, item_id, language, text, words, not out)
         return {
             "item_id": item_id,
             "language": language,
@@ -2448,7 +2454,49 @@ class BoothService:
             if entries is not None and self.lexicons is not None
             else None,
             "stt_unsure": stt_unsure,
+            # Yes plus the entries the reply named (``list_capture.list_reply``); None for any other reply.
+            "list_reply": reply,
         }
+
+    async def list_reply(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        language: str,
+        text: str,
+        words: list[dict[str, Any]],
+        unread: bool,
+    ) -> dict[str, Any] | None:
+        """The reply to a list-opening yes/no item read as "yes plus these entries": the rules first
+        (lexicon, fuzzy and near-start names, ICD-10 codes); with nothing read (``unread``) and the GPU
+        warm, the list-name lane may name the unmatched words from the lexicon's nearest names, else
+        they are shown as the patient's own words, unverified. Never recorded here (P2)."""
+        found = list_capture.list_reply(self.lexicons, item_id, language, text, words)
+        if found is not None or not unread or self.lexicons is None:
+            return found
+        unknown = list_capture.model_words(self.lexicons, item_id, language, text)
+        if unknown is None:
+            return None
+        phrase, kind, names = unknown
+        if (await self.s.ai.current()).state != READY:
+            return None
+        if not await self.ai_allowed(db, loaded.session_id, "extraction"):
+            return None
+        idents = await self.known_identifiers(db, loaded)
+        res = await self.s.inference.list_name(
+            loaded.session_id, anonymise(phrase, idents), kind, names, language, idents
+        )
+        body = res.body or {}
+        if not res.ok or body.get("degraded"):
+            if not res.ok:
+                await self.medlog_lane(db, loaded, res, False, None)
+            return None
+        await self.medlog_lane(db, loaded, res, True, f"item:{item_id}")
+        name = body.get("name") if isinstance(body.get("name"), str) else None
+        if name is None and body.get("looks_like_name") is not True:
+            return None
+        return list_capture.model_reply(self.lexicons, item_id, phrase, name)
 
     def list_entries(
         self, language: str, item_id: str, spec: dict[str, Any], text: str, words: list[dict[str, Any]]

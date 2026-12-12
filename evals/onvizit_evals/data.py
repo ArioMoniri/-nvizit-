@@ -220,9 +220,14 @@ class MedicineCase:
     expected: tuple[dict[str, Any], ...]
     stt_low: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
+    #: The yes/no item the text answers ("current_medicines", "chronic_illness", "diabetes"): the reply
+    #: is read by ``medicines.list_reply`` (yes plus these entries; ``expected: []`` = not that path).
+    reply_to: str | None = None
 
 
-_MED_FIELDS = frozenset("ingredient code status match dose unit times per when food as_needed class".split())
+_MED_FIELDS = frozenset(
+    "ingredient code status match dose unit times per when food as_needed class icd reason".split()
+)
 
 
 def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[MedicineCase]:
@@ -245,6 +250,7 @@ def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[Medicine
                 tuple(expected),
                 tuple(r.get("stt_low") or ()),
                 tuple(r.get("tags") or ()),
+                r.get("reply_to"),
             )
         )
     return cases
@@ -252,11 +258,16 @@ def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[Medicine
 
 def run_medicines(cases: list[MedicineCase] | None = None) -> list[tuple[MedicineCase, list[dict[str, Any]]]]:
     """Deterministic (no model): each case with the entries the reader produced."""
-    from onvizit_protocols.medicines import apply_stt, parse_list
+    from onvizit_protocols.medicines import apply_stt, list_reply, parse_list
 
     out = []
     for c in cases or load_medicines():
-        entries = apply_stt(parse_list(c.list, c.text), {w.lower() for w in c.stt_low})  # type: ignore[arg-type]
+        if c.reply_to:
+            reply = list_reply(c.reply_to, c.text)
+            read = list(reply.entries) if reply is not None else []
+        else:
+            read = parse_list(c.list, c.text)  # type: ignore[arg-type]
+        entries = apply_stt(read, {w.lower() for w in c.stt_low})
         out.append((c, [e.as_dict() for e in entries]))
     return out
 

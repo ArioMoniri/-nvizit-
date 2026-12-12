@@ -6,6 +6,12 @@ import type { Widen } from "./widen";
  * Scripted clinical questions and RED scripts are NOT here: they come verbatim from the server.
  * Staff-only groups (STAFF_KEYS) stay Turkish in every session; the rest is translated in en/ar/ru.
  */
+/** Turkish question particle by the name's last vowel ("Parol mu?", "Astım mı?", "Aspirin mi?"). */
+function particleTr(name: string): string {
+  const last = name.toLocaleLowerCase("tr").match(/[aeıioöuü]/g)?.at(-1);
+  return last === "a" || last === "ı" ? "mı" : last === "o" || last === "u" ? "mu" : last === "ö" || last === "ü" ? "mü" : "mi";
+}
+
 export const tr = {
   platform: "Önvizit",
   common: {
@@ -29,7 +35,6 @@ export const tr = {
     callStaffBack: "Tamam, devam edelim",
     callStaffSent: "Görevliye haber verdik, birazdan yanınızda olacak.",
     callStaffAlready: "Görevliye zaten haber verdik, birazdan yanınızda olacak.",
-    callStaffCalled: "Görevli çağrıldı",
   },
   language: {
     label: "Dil",
@@ -85,7 +90,6 @@ export const tr = {
     factFixPrompt: "Tabii. Doğrusunu yazabilir ya da söyleyebilirsiniz.",
     factFixConfirm: (text: string) => `Şöyle not alıyorum: “${text}”. Doğru mu?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, doğru mu?`,
-    confirmChoice: (answer: string) => `Emin olmak için soruyorum: cevabınız “${answer}”, doğru mu?`,
     confirmNo: "Hayır, düzelteyim",
     yourWords: (quote: string) => `Sizin sözleriniz: “${quote}”`,
     fix: "Düzelt",
@@ -176,6 +180,18 @@ export const tr = {
     close: "Kapat",
     empty: "Anlattıklarınız burada görünecek.",
     announce: (labels: string) => `Tamamlandı: ${labels}`,
+  },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "Gerek kalmadı",
+    coveredBy: (label: string) => `“${label}” yanıtınız bunu kapsıyor`,
+    addedBecause: "Söyledikleriniz nedeniyle eklendi",
+    previous: "Önceki yanıt",
+    more: (n: number) => `+${n} daha`,
+    fewer: "Daha az göster",
+    announceAdded: (labels: string) => `Listeye eklendi: ${labels}`,
+    announceNotNeeded: (labels: string) => `Gerek kalmadı: ${labels}`,
   },
   /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
   chatx: {
@@ -486,7 +502,7 @@ export const tr = {
       unclear: (label: string) => `Sizi tam anlayamadım. ${label} hakkında soruyorum; aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.`,
       unclearPlain: "Sizi tam anlayamadım. Aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.",
       onsetContext: "Şikâyetinizin başlangıcı hakkında:",
-      acks: ["Anladım.", "Teşekkürler.", "Not aldım."],
+      acks: ["Anladım.", "Teşekkürler."],
       intents: {
         why: ["neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "ne alakası var", "ne alaka", "bunun ne ilgisi var"],
         notUnderstood: ["ne demek", "ne demek bu", "ne demek istiyorsunuz", "anlamadım", "nasıl yani"],
@@ -501,6 +517,19 @@ export const tr = {
    * one asks "Bunu doğru mu duydum?", a nameless one asks the patient to type it. Fixed copy only.
    * Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
    */
+  /**
+   * A name given as the yes/no answer ("metoklioprit" → "Metoklopramid mi?"). Not yet signed: needs
+   * native-speaker review (CHANGELOG).
+   */
+  listReply: {
+    one: (name: string) => `${name} ${particleTr(name)}?`,
+    many: "Bunları mı demek istediniz?",
+    yes: "Evet, bu",
+    yesMany: "Evet, bunlar",
+    fix: "Hayır, düzelteyim",
+    ownWords: "Yazdığınız gibi",
+    carried: (done: string) => `Bunu not aldım. Başka eklemek istediğiniz varsa yazabilirsiniz; yoksa “${done}” deyin.`,
+  },
   meds: {
     checkIntro: "Şunları not aldım. Lütfen bir bakın.",
     voicePrompt: "Bazı isimleri tam duyamadım. Yazabilir misiniz?",

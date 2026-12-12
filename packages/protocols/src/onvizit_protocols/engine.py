@@ -118,6 +118,26 @@ class EngineState(BaseModel):
     #: Items still to be asked (the frontier's askable set, follow-up order); empty once questioning
     #: is done or on RED. Display only (the patient's "collected information" panel).
     askable: list[str] = []
+    #: The patient panel's "still to ask" items. Equal to ``askable`` except while the opening story
+    #: is still open with pending facts: then a preview frontier planned from those facts (``related``,
+    #: ``urgent``, ``provisional``, as if the story were closed), so a headache story brings the
+    #: headache questions into the panel at once. Display only: never asked from, never read by the
+    #: question order, triage (P2), the summary or the staff view; a function of the log (P15).
+    #: None on a state built without it (the panel then shows ``askable``).
+    panel_upcoming: list[str] | None = None
+    #: The patient panel as it stood just before the latest patient input (``PANEL_TURN_EVENTS``): the
+    #: items then planned (still to ask or to check, ``planned``), the items then answered or told
+    #: (``told``) and the old values of the answers that input changed (``changed``, item → value).
+    #: Lets the panel mark what the turn added, made unneeded or corrected for one state, from the log
+    #: alone (P15). Display only: never read by triage (P2), the question order or the summary.
+    panel_before: dict[str, Any] | None = None
+
+
+#: The events a patient's turn begins with (one booth request may append more after it: the next
+#: question, a covered item, a plan merge); the panel's "before" is the state just before the latest.
+PANEL_TURN_EVENTS = frozenset(
+    {"narrative_submitted", "narrative_finished", "answer_recorded", "fact_decided", "summary_edited"}
+)
 
 
 @dataclass
@@ -299,13 +319,38 @@ class SessionEngine:
         parsed = sorted((ev.parse_event(e) for e in events), key=lambda e: e.seq)
         acc = _Acc()
         frontier: Frontier | None = None
-        for e in parsed:
+        turn = max((i for i, e in enumerate(parsed) if e.type in PANEL_TURN_EVENTS), default=None)
+        before: dict[str, Any] | None = None
+        for i, e in enumerate(parsed):
+            if i == turn:
+                before = self._panel_snapshot(acc, frontier)
             acc.first_at = acc.first_at or e.at
             acc.last_at = e.at
             acc.last_seq = e.seq
             self._apply(acc, e)
             frontier = self._derive(acc)
-        return self._project(acc, frontier)
+        if before is not None:
+            old = before.pop("answers")
+            before["changed"] = {
+                k: v for k, v in old.items() if k in acc.answers and acc.answers[k]["value"] != v
+            }
+        return self._project(acc, frontier, before)
+
+    def _panel_snapshot(self, acc: _Acc, frontier: Frontier | None) -> dict[str, Any] | None:
+        """The panel's plan just before a patient turn (``EngineState.panel_before``); None before a
+        department or on RED (no panel)."""
+        if acc.department is None or frontier is None or acc.red is not None:
+            return None
+        pack = self.registry.pack(acc.department)
+        told = set(acc.answers) | set(acc.skipped) | {acc.facts[f].item_id for f in self._pending(acc)}
+        planned = set(self._panel_upcoming(acc, pack, frontier)) | {
+            acc.facts[f].item_id for f in self._pending(acc)
+        }
+        return {
+            "planned": [i for i in pack.item_order if i in planned],
+            "told": [i for i in pack.item_order if i in told],
+            "answers": {k: v["value"] for k, v in acc.answers.items()},
+        }
 
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
         acc.rejected.append({"seq": e.seq, "reason": reason})
@@ -928,7 +973,11 @@ class SessionEngine:
         loc = self._localized(pack.department_code, acc.language)
         return {"about_item": match.item_id, "about_label": loc.labels[match.item_id]}
 
-    def _frontier(self, acc: _Acc, pack: CompiledPack) -> Frontier:
+    def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
+        """The frontier. Pending facts plan it (``related``, ``urgent``, ``provisional``) only once the
+        story is closed; ``preview`` plans from them already (the patient panel only, never asked
+        from: :meth:`_panel_upcoming`)."""
+        planned = acc.extraction_done or preview
         elapsed = _active_s(acc, acc.first_at, acc.last_at)
         return compute_frontier(
             pack,
@@ -940,12 +989,23 @@ class SessionEngine:
                 questions_answered=acc.questions_answered,
                 finish_early=acc.finish_early,
                 deferred=self._deferred(acc, pack),
-                related=self._related(acc, pack) if acc.extraction_done else frozenset(),
-                urgent=self._urgent(acc, pack) if acc.extraction_done else frozenset(),
-                provisional=self._provisional(acc, pack) if acc.extraction_done else {},
+                related=self._related(acc, pack) if planned else frozenset(),
+                urgent=self._urgent(acc, pack) if planned else frozenset(),
+                provisional=self._provisional(acc, pack) if planned else {},
                 waived=frozenset(acc.waived),
             ),
         )
+
+    def _panel_upcoming(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> list[str]:
+        """The panel's "still to ask" items (``EngineState.panel_upcoming``). While the story is open
+        and has pending facts, the askable set of a preview frontier those facts plan, so the panel
+        follows the story turn by turn; otherwise the frontier's own askable set. The preview frontier
+        is computed beside the real one and never replaces it (nothing is asked from it)."""
+        if pack is None or frontier is None or acc.red is not None:
+            return []
+        if acc.extraction_done or not self._pending(acc):
+            return list(frontier.askable)
+        return list(self._frontier(acc, pack, preview=True).askable)
 
     def _provisional(self, acc: _Acc, pack: CompiledPack) -> dict[str, Any]:
         """Pending facts that may plan (never triage) the module their answer would open: the
@@ -1059,6 +1119,8 @@ class SessionEngine:
             "kind": item.kind,
             "language": loc.language,
             "text_tr": loc.clips[text_key].text,
+            # The item's signed short label: the booth names the question in its guide lines.
+            "label_tr": loc.labels[item.id],
             "help_tr": loc.help.get(item.id),
             # Why a universal red flag is asked (pack revision 7, C1); null: the booth's generic line.
             "why_tr": loc.why.get(item.id),
@@ -1105,7 +1167,9 @@ class SessionEngine:
             "origin": fact.origin,
         }
 
-    def _project(self, acc: _Acc, frontier: Frontier | None) -> EngineState:
+    def _project(
+        self, acc: _Acc, frontier: Frontier | None, before: dict[str, Any] | None = None
+    ) -> EngineState:
         pack = self.registry.pack(acc.department) if acc.department else None
         screen = self._screen(acc, frontier, pack)
         booked = None
@@ -1207,6 +1271,8 @@ class SessionEngine:
             final_check=acc.final_check,
             waived={k: list(v) for k, v in acc.waived.items()},
             askable=list(frontier.askable) if frontier and acc.red is None else [],
+            panel_upcoming=self._panel_upcoming(acc, pack, frontier),
+            panel_before=before if acc.red is None else None,
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
@@ -1316,15 +1382,62 @@ class SessionEngine:
             return None
         pack = self._pack(state)
         question = state.question or {}
+        asking = question.get("item_id") if state.screen == "question" else None
+        upcoming = state.askable if state.panel_upcoming is None else state.panel_upcoming
+        not_needed, added = self._panel_marks(state, pack, asking, upcoming)
         return build_collected(
             pack,
             state.answers,
             state.skipped,
-            asking=question.get("item_id") if state.screen == "question" else None,
-            upcoming=state.askable,
+            asking=asking,
+            upcoming=upcoming,
             pending=state.pending_confirmations,
             localized=self._localized(pack.department_code, language or state.language),
+            not_needed=not_needed,
+            added=added,
+            previous=(state.panel_before or {}).get("changed") or {},
         )
+
+    @staticmethod
+    def _panel_marks(
+        state: EngineState, pack: CompiledPack, asking: str | None, upcoming: Sequence[str]
+    ) -> tuple[dict[str, tuple[str, str | None]], dict[str, str]]:
+        """What the latest patient turn changed in the panel's plan (``state.panel_before``), for one
+        state. ``not_needed``: a row the previous panel planned that is now covered by another answer
+        (``item_covered``, the covering item) or out of the plan's scope (no longer active); never a red
+        flag, and never a row the question budget dropped (it just leaves the list). ``added``: a row
+        newly planned whose opening trigger reads an item the patient answered, corrected or told in
+        this turn (that item). Display only (P2), a function of the state (P15)."""
+        before = state.panel_before
+        if not before:
+            return {}, {}
+        pending = {f.get("item_id") for f in state.pending_confirmations}
+        shown = set(state.answers) | set(state.skipped) | pending | set(upcoming) | {asking}
+        active = set(state.active_items)
+        not_needed: dict[str, tuple[str, str | None]] = {}
+        for item_id in before.get("planned", []):
+            if item_id in shown or item_id not in pack.items or pack.items[item_id].red_flag:
+                continue
+            if item_id in state.waived:
+                by = next((b for b in state.waived[item_id] if b in pack.items), None)
+                not_needed[item_id] = ("covered_by", by)
+            elif item_id not in active:
+                not_needed[item_id] = ("out_of_scope", None)
+        fresh = (set(state.answers) | pending) - set(before.get("told", [])) | set(before.get("changed", {}))
+        planned = set(before.get("planned", []))
+        added: dict[str, str] = {}
+        for item_id in upcoming:
+            if item_id in planned or item_id not in pack.items:
+                continue
+            module = pack.items[item_id].module
+            for trigger in pack.triggers:
+                if item_id not in trigger.activate_items and module not in trigger.activate_modules:
+                    continue
+                openers = [i for i in pack.item_order if i in _predicate_items(trigger.when) & fresh]
+                if openers:
+                    added[item_id] = openers[0]
+                    break
+        return not_needed, added
 
     def red_trigger(self, state: EngineState) -> dict[str, Any] | None:
         """The RED rule that ended the session, its script and the items its condition reads (pack

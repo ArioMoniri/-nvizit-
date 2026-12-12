@@ -348,6 +348,12 @@ def test_medicine_set_is_read_without_a_model():
         "negative",
     } <= tags
     assert any("metformin kullanıyom" in c.text for c in cases)  # the live quote
+    # A name as the yes/no reply (owner report: "metoklioprit"): every such case read exactly, every
+    # denial among them read as nothing (never yes plus entries).
+    replies = [c for c in cases if c.reply_to]
+    assert len(replies) >= 20 and any(c.text == "metoklioprit" for c in replies)
+    assert any(not c.expected for c in replies) and any("icd" in c.tags for c in replies)
+    assert score_medicines(run_medicines(replies))["wrong"] == []
     score = score_medicines(run_medicines(cases))
     assert score["wrong_ok"] == 0 and score["extra"] == 0, score
     assert score["entry_accuracy"] >= 0.95 and score["name_accuracy"] >= 0.95, score

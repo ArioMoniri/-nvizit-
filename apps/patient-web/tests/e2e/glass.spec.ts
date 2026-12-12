@@ -70,8 +70,8 @@ test("barge-in: the voice stops at once on a tap in the chat, on typing, on the 
 
   // The question is read aloud: the orb speaks and is a "stop" button; its state is announced politely.
   await speaking();
-  await expect(dock.locator(".pw-orbdock__label")).toHaveAttribute("aria-live", "polite");
-  await expect(dock.locator(".pw-orbdock__state")).toHaveText("Konuşuyorum");
+  await expect(dock.locator(".pw-orbdock__pill .pw-orbdock__state")).toHaveText("Konuşuyorum");
+  await expect(dock.locator('.pw-sr-only[aria-live="polite"]')).toHaveText("Konuşuyorum");
   await expectNoAxeViolations(page, "Ses küresi: konuşuyor");
 
   // 1. A tap anywhere in the conversation (here: the empty log).
@@ -217,31 +217,8 @@ test("liquid glass: frosted tray, tinted patient bubble, floating capsule, segme
   await latest.click();
   await expect(latest).toHaveCount(0);
 
-  // The orb's four states, rendered by the real stylesheet (a review strip, not part of the app).
-  await page.evaluate(() => {
-    const src = document.querySelector(".pw-orbdock .ov-orb");
-    if (!src) return;
-    const strip = document.createElement("div");
-    strip.className = "pw-orbstates";
-    strip.setAttribute("aria-hidden", "true");
-    Object.assign(strip.style, { position: "fixed", top: "0", left: "0", padding: "56px 72px", zIndex: "50", display: "flex", gap: "56px", alignItems: "center", justifyContent: "center", background: "linear-gradient(180deg, #EAF0FB, #F2EFF8 55%, #FAF1EB)" });
-    const names: Record<string, string> = { idle: "Hazır", listening: "Sizi dinliyorum", thinking: "Düşünüyorum", speaking: "Konuşuyorum" };
-    for (const [state, level] of [["idle", 0], ["listening", 0.55], ["thinking", 0], ["speaking", 0.35]] as const) {
-      const cell = document.createElement("div");
-      Object.assign(cell.style, { display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", font: "700 18px/1.2 var(--font-sans)", color: "#48484A" });
-      const orb = src.cloneNode(true) as HTMLElement;
-      orb.setAttribute("data-state", state);
-      const stage = orb.querySelector<HTMLElement>(".ov-orb__stage")!;
-      Object.assign(stage.style, { width: "150px", height: "150px" });
-      stage.style.setProperty("--orb-size", "150px");
-      stage.style.setProperty("--level", String(level));
-      cell.append(orb, Object.assign(document.createElement("span"), { textContent: names[state] }));
-      strip.append(cell);
-    }
-    document.body.append(strip);
-  });
-  await page.waitForTimeout(400);
-  await page.locator(".pw-orbstates").screenshot({ path: "tests/screenshots/orb-states.png" });
+  // At rest no voice pill is shown (one living orb at most; "Hazır" is gone once the talk started).
+  await expect(page.locator(".pw-orbdock__pill")).toHaveCount(0);
 });
 
 test("liquid glass in Arabic: right-to-left glass layout (orb row, tinted reply on the left, capsule mirrored); axe clean", async ({ page }) => {
@@ -256,9 +233,9 @@ test("liquid glass in Arabic: right-to-left glass layout (orb row, tinted reply 
   await expect.poll(() => api.posts("/answers").length).toBe(1);
   await expect(page.locator(".chatx-answers").first()).toBeVisible();
   const log = (await page.locator(".pw-chat__msgs").boundingBox())!;
-  // The booth's name row starts at the right; the orb sits right of the name.
+  // The booth's name row starts at the right; the mark sits right of the name.
   const who = page.locator(".chatx-who").last();
-  const [orb, name] = [(await who.locator(".ov-orb").boundingBox())!, (await who.locator(".chatx-who__name").boundingBox())!];
+  const [orb, name] = [(await who.locator(".chatx-who__mark").boundingBox())!, (await who.locator(".chatx-who__name").boundingBox())!];
   expect(orb.x).toBeGreaterThan(name.x);
   expect(Math.abs(log.x + log.width - (orb.x + orb.width))).toBeLessThan(48);
   // The patient's tinted glass sits at the left (end); its tail corner is the bottom-left one.

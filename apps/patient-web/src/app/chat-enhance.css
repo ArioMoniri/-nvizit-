@@ -493,10 +493,7 @@
   }
 }
 
-/* ── Assistant bubbles: short parts, the asked sentence bold ── */
-.pw-chat__item--assistant > .chatx-part + .chatx-part {
-  margin-block-start: var(--s-2);
-}
+/* ── Assistant bubbles: the asked sentence bold ── */
 .pw-bubble--question .chatx-mixed {
   font-weight: 500;
 }

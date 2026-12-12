@@ -455,3 +455,167 @@ cases:
     text: "babam aspirin iciyo, ben ilaç kullanmıyorum"
     expected: []
     tags: [negative, relative]
+  # --- a name as the reply to its yes/no question (owner report 2026-12-12: "metoklioprit" to "Her gün ya da
+  # düzenli kullandığınız bir ilaç var mı?" was "Sizi tam anlayamadım"). `reply_to`: the yes/no item; the
+  # reply is read by `medicines.list_reply` (yes plus these entries); `expected: []`: not that path, the
+  # reply keeps its yes/no reading. Synthetic text; voice cases are written as speech-to-text writes them.
+  - id: lr-01
+    list: medicines
+    reply_to: current_medicines
+    text: "metoklioprit"
+    expected:
+      - {ingredient: metoklopramid, status: check, match: fuzzy}
+    tags: [live, reply, typo]
+  - id: lr-02
+    list: medicines
+    reply_to: current_medicines
+    text: "parol 500 günde 2"
+    expected:
+      - {ingredient: parasetamol, status: ok, dose: 500, times: 2, per: day}
+    tags: [reply, brand, dose, freq]
+  - id: lr-03
+    list: medicines
+    reply_to: current_medicines
+    text: "aspirin ve metformin kullanıyorum"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok}
+      - {ingredient: metformin, status: ok}
+    tags: [reply, multi]
+  - id: lr-04
+    list: medicines
+    reply_to: current_medicines
+    text: "ilaç yok"
+    expected: []
+    tags: [reply, negative]
+  - id: lr-05
+    list: medicines
+    reply_to: current_medicines
+    text: "hiç kullanmıyorum"
+    expected: []
+    tags: [reply, negative]
+  - id: lr-06
+    list: medicines
+    reply_to: current_medicines
+    text: "ara sıra ağrı kesici"
+    expected: []
+    tags: [reply, negative, freq]
+  - id: lr-07
+    list: medicines
+    reply_to: current_medicines
+    text: "metformin kullanmıyorum"
+    expected: []
+    tags: [reply, negative]
+  - id: lr-08
+    list: medicines
+    reply_to: current_medicines
+    text: "annem metformin kullanıyor"
+    expected: []
+    tags: [reply, negative, relative]
+  - id: lr-09
+    list: medicines
+    reply_to: current_medicines
+    text: "metoklopramit"
+    expected:
+      - {ingredient: metoklopramid, status: ok}
+    tags: [reply, stt]
+  - id: lr-10
+    list: medicines
+    reply_to: current_medicines
+    text: "glukofaj bin"
+    expected:
+      - {ingredient: metformin, status: check, dose: 1000}
+    tags: [reply, stt, brand, dose]
+  - id: lr-11
+    list: medicines
+    reply_to: current_medicines
+    text: "şey hani kumadin beş miligram"
+    expected:
+      - {ingredient: varfarin, status: ok, dose: 5, unit: mg}
+    tags: [reply, stt, brand, dose]
+  - id: lr-12
+    list: medicines
+    reply_to: current_medicines
+    text: "ensülin yirmi beş ünite"
+    expected:
+      - {status: unknown, class: insulin, dose: 25, unit: unit}
+    tags: [reply, stt, class_only, dose]
+  - id: lr-13
+    list: allergies
+    reply_to: allergies
+    text: "penisilin"
+    expected:
+      - {ingredient: penisilin, status: ok}
+    tags: [reply, allergy]
+  - id: lr-14
+    list: conditions
+    reply_to: chronic_illness
+    text: "şekerim var"
+    expected:
+      - {code: diabetes, status: ok}
+    tags: [reply, condition]
+  - id: lr-15
+    list: conditions
+    reply_to: chronic_illness
+    text: "E11"
+    expected:
+      - {code: diabetes, icd: E11, status: check, reason: icd}
+    tags: [reply, condition, icd]
+  - id: lr-16
+    list: conditions
+    reply_to: chronic_illness
+    text: "ı on"
+    expected:
+      - {code: hypertension, icd: I10, status: check}
+    tags: [reply, condition, icd, stt]
+  - id: lr-17
+    list: conditions
+    reply_to: chronic_illness
+    text: "je kırk beş"
+    expected:
+      - {code: asthma, icd: J45, status: check}
+    tags: [reply, condition, icd, stt]
+  - id: lr-18
+    list: conditions
+    reply_to: chronic_illness
+    text: "K58"
+    expected:
+      - {icd: K58, status: check, reason: icd_unmapped}
+    tags: [reply, condition, icd]
+  - id: lr-19
+    list: conditions
+    reply_to: chronic_illness
+    text: "şekerim yok"
+    expected: []
+    tags: [reply, condition, negative]
+  - id: lr-20
+    list: conditions
+    reply_to: chronic_illness
+    text: "annemde şeker var"
+    expected: []
+    tags: [reply, condition, negative, relative]
+  - id: lr-21
+    list: conditions
+    reply_to: diabetes
+    text: "e on bir"
+    expected:
+      - {code: diabetes, icd: E11, status: check}
+    tags: [reply, condition, icd, stt]
+  - id: lr-22
+    list: conditions
+    reply_to: hypertension
+    text: "E11"
+    expected: []
+    tags: [reply, condition, icd, negative]
+  - id: lr-23
+    list: conditions
+    text: "KOAH ve J45"
+    expected:
+      - {code: copd, status: ok}
+      - {code: asthma, icd: J45, status: check}
+    tags: [condition, icd, multi]
+  - id: lr-24
+    list: medicines
+    text: "metoklioprit günde 3"
+    expected:
+      - {ingredient: metoklopramid, status: check, times: 3, per: day}
+    tags: [typo, freq]

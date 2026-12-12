@@ -91,8 +91,11 @@ reaches inference from an API process. Answers the current readiness (below).
   "sections": [ { "section_id": "medications", "title_tr": "İlaçlarınız ve alerjileriniz",
                   "progress": { "done": 1, "total": 3 },
                   "items": [ { "item_id": "current_medicines", "label_tr": "Düzenli kullanılan ilaç",
-                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped",
-                               "chips": ["string"], "entries": [CollectedEntry] | null } ] } ] }
+                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped|not_needed",
+                               "chips": ["string"], "entries": [CollectedEntry] | null,
+                               "rank": 0, "added": true, "added_by_label": "Ateş",
+                               "reason": "covered_by|out_of_scope", "by_label": "string",
+                               "previous_value_tr": "string" } ] } ] }
 ```
 What the booth has written down so far, computed on every state from the engine state with the same section
 and label logic as the patient `/summary`: sections in pack order with their `/summary` ids and titles, signed
@@ -107,6 +110,14 @@ done + to_check + asking + upcoming (skipped counts in neither), per section and
 triage level, red-flag logic, scores or staff-only data; never read by triage (P2) and never part of the
 summary or its `document_hash`, which stay byte-identical; a pure function of the log (P15). `null` before a
 department is set, on RED (the panel is hidden), and from an engine without the panel.
+While the opening story is still open, `upcoming` follows a preview plan the story's pending facts make (as if
+the story were closed; display only, nothing is asked from it). What the latest patient turn changed is marked
+for one state, from the log alone (the engine state's `panel_before`): `not_needed` rows (planned before the
+turn, now covered by another answer, `reason` `covered_by` with the covering item's signed `by_label`, or out
+of the plan's scope, `out_of_scope`; never a red flag, never the question budget, outside `progress`);
+`added: true` with `added_by_label` (the signed label of the patient-told item whose answer or story fact
+opened the row); `previous_value_tr` on a corrected answer. `rank` (upcoming rows): the place in the asking
+order. These keys are absent when not set.
 `entries` (medicine capture; `medicine_list`, `allergy_list`, `chronic_illness_list` when `done`): the names
 the patient confirmed, corrected or typed with the latest answer (`POST /answers` `entries`), read from the
 vault, never logged: `{ "name": "string", "dose": number|null, "unit": "mg|…|null", "frequency":
@@ -578,7 +589,8 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
-"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool }`
+"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
+"list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -666,6 +678,14 @@ content ("dün he dedi ama…").
 the relay, below). Words under 0.6 are "unsure". `stt_unsure`: a number, scale or duration item whose number
 words were unsure; the candidates are then all `needs_check` and the booth reads the number back ("Bunu
 doğru mu duydum: 47?") with "Evet" / "Düzelt" (type it). Metric `onvizit_api_stt_unsure_total{kind}`.
+
+`list_reply` (yes/no items that open a list: allergies, current_medicines, chronic_illness, and the single
+diagnoses diabetes/hypertension): a reply that is only a medicine, allergy or condition name (fuzzy, STT
+fillers, spoken or typed ICD-10 codes via `onvizit_protocols.icd10`) reads as "yes plus these entries" for the
+booth to show as suggestion chips; nothing is recorded until the patient confirms (P2). Denials, occasional
+use (R7-m5), stopped use and questions give `null`. With the GPU warm and AI consent, unmatched words may go to
+`POST /internal/list-name` (inference, MEDLOG lane `extraction`), which may only pick a lexicon name; otherwise
+the entry is `unverified` and shows the patient's own words. Metric `onvizit_api_list_replies_total{kind,source}`.
 
 `entries` (medicine capture; null for other items and when an intent is found): the list answer read by the
 deterministic lexicon parser (`onvizit_protocols.medicines`, pharmacist-signed lexicons `content/lexicon/`, no model):

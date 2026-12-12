@@ -55,26 +55,29 @@ textarea,
   gap: var(--s-4);
   padding: var(--s-4) var(--s-6);
 }
-/* Floating glass capsule for the platform mark (not a control). */
+/* The platform mark: a squircle logo and the wordmark, quiet and unboxed (not a control). */
 .pw-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: 12px;
   min-height: 56px;
-  padding: 0 var(--s-5) 0 var(--s-3);
-  font: var(--t-card);
-  font-size: 20px;
-  letter-spacing: -0.01em;
-  color: var(--c-indigo-fg);
+  padding-inline-end: var(--s-2);
+  font: 700 22px/1.3 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--c-text);
 }
 .pw-brand__mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background:
-    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.55) 0%, transparent 42%),
-    linear-gradient(135deg, var(--c-indigo), var(--accent) 60%, var(--c-teal));
-  box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.16), 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+  flex: none;
+  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+.pw-brand__name {
+  background: linear-gradient(120deg, var(--c-indigo-fg) 0%, var(--c-text) 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@media (forced-colors: active) {
+  .pw-brand__name { color: CanvasText; background: none; }
 }
 .pw-top__right {
   display: flex;
@@ -309,86 +312,6 @@ textarea,
   gap: var(--s-3);
 }
 
-/* P8 summary */
-.pw-sections {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: var(--s-5);
-}
-.pw-section__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s-3);
-  margin-bottom: var(--s-3);
-}
-.pw-summary-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-.pw-summary-item {
-  width: 100%;
-  min-height: 64px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas: "label edit" "value edit";
-  align-items: center;
-  gap: 2px var(--s-3);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-5) var(--s-4);
-  border: 1px solid var(--c-hairline);
-  border-radius: 18px;
-  corner-shape: squircle;
-  background: var(--c-surface);
-  color: var(--c-text);
-  text-align: start;
-  font: inherit;
-  cursor: pointer;
-  transition: border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-emph);
-}
-.pw-summary-item:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--c-hairline));
-}
-.pw-summary-item:active {
-  transform: scale(0.99);
-}
-.pw-summary-item__label {
-  grid-area: label;
-  font: var(--t-meta);
-  font-size: var(--pw-fs-min);
-  color: var(--c-text-3);
-}
-.pw-summary-item__value,
-.pw-summary-item__status {
-  grid-area: value;
-  font: var(--t-booth);
-  font-size: 19px;
-}
-.pw-summary-item__status {
-  color: var(--c-text-2);
-  font-style: italic;
-}
-/* A fact still awaiting the patient's confirmation (`summary.unconfirmed`). */
-.pw-summary-item__unconfirmed {
-  margin-inline-start: var(--s-2);
-  font-weight: 700;
-  color: var(--accent-fg);
-}
-.pw-summary-item__edit {
-  grid-area: edit;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--s-4);
-  border-radius: var(--r-pill);
-  background: var(--accent-bg);
-  font: var(--t-card);
-  color: var(--accent-fg);
-}
 .pw-readback-text {
   margin: 0;
   font: var(--t-booth);
@@ -933,11 +856,6 @@ textarea,
 .pw-live__w.is-partial {
   color: var(--c-text-2);
 }
-.pw-live__w.is-last {
-  color: var(--accent-fg);
-  transform: scale(1.06);
-  margin-inline-end: 0.12em;
-}
 .pw-live__caret {
   display: inline-block;
   width: 3px;
@@ -979,21 +897,6 @@ textarea,
   }
 }
 
-/* P8: lists arrive in a gentle cascade */
-.pw-summary-items > li {
-  animation: pw-fade-up var(--dur-3) var(--ease-emph) both;
-  animation-delay: calc(min(var(--i, 0), 5) * var(--stagger));
-}
-.pw-summary-items > li:nth-child(2) {
-  --i: 1;
-}
-.pw-summary-items > li:nth-child(3) {
-  --i: 2;
-}
-.pw-summary-items > li:nth-child(n + 4) {
-  --i: 3;
-}
-
 /* Cards in the reference language: white squircle, hairline, soft shadow. */
 .pw-section {
   corner-shape: squircle;
@@ -1007,17 +910,13 @@ textarea,
   .pw-check__tick,
   .pw-success-hero::before,
   .pw-live__w,
-  .pw-live__caret,
-  .pw-summary-items > li {
+  .pw-live__caret {
     animation: none !important;
     transition: none !important;
   }
   .pw-check__ring,
   .pw-check__tick {
     stroke-dashoffset: 0;
-  }
-  .pw-live__w.is-last {
-    transform: none;
   }
 }
 
@@ -1202,9 +1101,6 @@ textarea,
 .pw-section.glass-thick {
   padding: var(--s-6);
 }
-.pw-section__head .pw-card-title {
-  font-size: 22px;
-}
 
 /* P1: hero type on the colour field, glass chips for the steps. */
 .pw-welcome .ov-btn--booth {
@@ -1219,12 +1115,8 @@ textarea,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pw-legend__fill,
-  .pw-summary-item {
+  .pw-legend__fill {
     transition: none !important;
-  }
-  .pw-summary-item:active {
-    transform: none;
   }
 }
 
@@ -1325,11 +1217,6 @@ textarea,
 }
 .pw-staffcall {
   font-weight: 800;
-}
-/* Staff were called: the button says so (and still opens the sign). */
-.pw-staffcall--called {
-  background: var(--accent-bg);
-  color: var(--accent-fg);
 }
 .pw-staffcall__sign {
   margin: var(--s-4) 0;
@@ -1488,11 +1375,6 @@ textarea,
   box-shadow: var(--shadow-card);
   animation: pw-fade-up var(--dur-3) var(--ease-out) both;
 }
-.pw-factcard__label {
-  grid-column: 1;
-  font: 600 17px/1.35 var(--font-sans);
-  color: var(--c-text-2);
-}
 .pw-factcard__value {
   grid-column: 1;
   display: inline-flex;
@@ -1548,27 +1430,6 @@ textarea,
 }
 
 /* Example chips: optional answers under a question; at least 56 px tall. */
-.pw-chips-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-.pw-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  animation: pw-fade-up var(--dur-3) var(--ease-out) both;
-}
-.pw-chips__lead,
-.pw-chips__hint {
-  margin: 0;
-  font: 600 var(--pw-fs-min)/1.3 var(--font-sans);
-  color: var(--c-text-2);
-}
-.pw-chips__lead {
-  width: 100%;
-}
 .pw-chip {
   display: inline-flex;
   align-items: center;
@@ -1732,8 +1593,7 @@ textarea,
   color: var(--c-text-2);
 }
 .pw-composer__note,
-.pw-composer__review,
-.pw-composer .pw-composer__status {
+.pw-composer__review {
   display: flex;
   margin: 0 auto;
   font: 600 var(--pw-fs-min)/1.35 var(--font-sans);
@@ -1829,7 +1689,6 @@ textarea,
 
 @media (prefers-reduced-motion: reduce) {
   .pw-factcard,
-  .pw-chips,
   .pw-chip,
   .pw-mic__level {
     animation: none;
@@ -1845,7 +1704,6 @@ textarea,
   }
   .pw-chip--quiet,
   .pw-bubble__sub,
-  .pw-factcard__label,
   .pw-factcard__quote {
     color: var(--c-text);
   }

@@ -50,18 +50,13 @@ export const Question = z.object({
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),
-  /** Red-flag item (newer api); older ones mark red flags as tier T0. See `isRedFlag`. */
+  /** Red-flag item (newer api); older ones mark red flags as tier T0. */
   red_flag: z.boolean().optional(),
   examples: z.array(QuestionExample).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
 });
 export type Question = z.infer<typeof Question>;
-
-/** Red-flag items always get an explicit confirmation step, whatever the input. */
-export function isRedFlag(q: Pick<Question, "tier" | "red_flag">): boolean {
-  return q.red_flag ?? q.tier === "T0";
-}
 
 /** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
 export const InterpretCandidate = z
@@ -113,8 +108,32 @@ export const ListEntry = z.object({
   reason: z.string().nullable().optional().default(null),
   drug_class: z.string().nullable().optional().default(null),
   suggestions: z.array(z.string()).catch([]).optional().default([]),
+  /** An ICD-10 code the patient typed or said ("E11"); conditions only. */
+  icd: z.string().nullable().catch(null).optional().default(null),
 });
 export type ListEntry = z.infer<typeof ListEntry>;
+/**
+ * A yes/no reply that is only list entries ("metoklioprit" to "Düzenli kullandığınız bir ilaç var mı?",
+ * "E11" to the long-term illness question): offered as "Metoklopramid mi?". Nothing counts until the
+ * patient taps "Evet, bu"; the yes is posted then and the entries wait for the list step
+ * (`list_item_id`; null for a single-diagnosis item, whose yes is all there is).
+ */
+export const ListReply = z.object({
+  list_item_id: z.string().nullable().catch(null).default(null),
+  kind: z.enum(["medicines", "allergies", "conditions"]).catch("medicines"),
+  entries: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) =>
+      list.flatMap((e) => {
+        const r = ListEntry.safeParse(e);
+        return r.success ? [r.data] : [];
+      }),
+    ),
+  lexicon_version: z.string().nullable().catch(null).optional(),
+  source: z.enum(["rules", "llm"]).catch("rules").optional(),
+});
+export type ListReply = z.infer<typeof ListReply>;
 /** A list entry as the patient left it, sent with `POST /answers`. */
 export interface ConfirmedEntry {
   said: string | null;
@@ -126,6 +145,7 @@ export interface ConfirmedEntry {
   frequency: EntryFrequency | null;
   match: ListEntry["match"];
   score: number;
+  icd?: string | null;
   decision: "confirmed" | "corrected" | "typed" | "dont_know";
 }
 /** A heard word and its speech-to-text probability (0..1; absent from older relays). */
@@ -196,6 +216,8 @@ export const Interpretation = z.object({
   lexicon_version: z.string().nullable().catch(null).optional(),
   /** A number heard with low speech-to-text confidence: ask "Bunu doğru mu duydum?" and offer typing. */
   stt_unsure: z.boolean().catch(false).optional(),
+  /** Yes/no items: the reply named list entries (yes plus these, to confirm); null or missing otherwise. */
+  list_reply: ListReply.nullable().catch(null).optional(),
 });
 export type Interpretation = z.infer<typeof Interpretation>;
 
@@ -385,7 +407,7 @@ export const CollectedEntry = z.object({
 });
 export type CollectedEntry = z.infer<typeof CollectedEntry>;
 
-export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped"] as const;
+export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped", "not_needed"] as const;
 export const CollectedStatus = z.enum(COLLECTED_STATUSES);
 export type CollectedStatus = z.infer<typeof CollectedStatus>;
 
@@ -407,6 +429,17 @@ export const CollectedItem = z.object({
     }))
     .optional()
     .catch(undefined),
+  /** What the latest turn changed, for one state (absent otherwise): why a row is `not_needed`… */
+  reason: z.enum(["covered_by", "out_of_scope"]).optional().catch(undefined),
+  /** …and the signed label of the answer that covers it. */
+  by_label: z.string().optional().catch(undefined),
+  /** An upcoming row the turn's answer or story fact opened, with that told item's signed label. */
+  added: z.boolean().optional().catch(undefined),
+  added_by_label: z.string().optional().catch(undefined),
+  /** A corrected answer's old value (shown struck through beside the new one). */
+  previous_value_tr: z.string().optional().catch(undefined),
+  /** An upcoming row's place in the asking order (0 first). */
+  rank: z.number().int().nonnegative().optional().catch(undefined),
 });
 export type CollectedItem = z.infer<typeof CollectedItem>;
 

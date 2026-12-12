@@ -597,6 +597,26 @@ _INTENT_PHRASES: dict[str, tuple[str, ...]] = {
         "ne ilgisi",
         "neden soruyorsunuz",
         "neden soruyorsun",
+        # "başım ağrıyor diyorum, karın ağrımı soruyorsun" (live booth, 2026-12-12): the patient
+        # objects that the question does not fit what they said; spoken forms included.
+        "soruyorsun",
+        "soruyorsunuz",
+        "soruyosun",
+        "soruyosunuz",
+        "soruyon",
+        "niye soruyon",
+        # Declining or objecting ("kadına yaşı sorulmaz", "söylemem", "sizi ilgilendirmez"): the
+        # booth says why it asks and offers the question again (never an answer).
+        "sorulmaz",
+        "soylemem",
+        "soylemiyorum",
+        "soylemek istemiyorum",
+        "soylemek istemem",
+        "seni ilgilendirmez",
+        "sizi ilgilendirmez",
+        "seni ne ilgilendirir",
+        "sana ne",
+        "size ne",
         "niye soruyorsunuz",
         "niye soruyorsun",
         "neden sordunuz",

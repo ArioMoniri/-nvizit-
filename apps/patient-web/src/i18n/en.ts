@@ -27,7 +27,6 @@ export const en: Dict = {
     callStaffBack: "All right, let us continue",
     callStaffSent: "We have let a staff member know; they will be with you shortly.",
     callStaffAlready: "A staff member has already been told; they will be with you shortly.",
-    callStaffCalled: "Staff called",
   },
   language: {
     label: "Language",
@@ -76,7 +75,6 @@ export const en: Dict = {
     factFixPrompt: "Of course. You can type or say what is right.",
     factFixConfirm: (text: string) => `I am noting it like this: “${text}”. Is that right?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, is that right?`,
-    confirmChoice: (answer: string) => `Just to be sure: your answer is “${answer}”, is that right?`,
     confirmNo: "No, let me correct it",
     yourWords: (quote: string) => `Your words: “${quote}”`,
     fix: "Correct",
@@ -164,6 +162,18 @@ export const en: Dict = {
     close: "Close",
     empty: "What you tell us will appear here.",
     announce: (labels: string) => `Complete: ${labels}`,
+  },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "No longer needed",
+    coveredBy: (label: string) => `Your answer to “${label}” covers this`,
+    addedBecause: "Added because of what you told us",
+    previous: "Previous answer",
+    more: (n: number) => `+${n} more`,
+    fewer: "Show fewer",
+    announceAdded: (labels: string) => `Added to the list: ${labels}`,
+    announceNotNeeded: (labels: string) => `No longer needed: ${labels}`,
   },
   chatx: {
     recording: "Voice recording",
@@ -424,7 +434,7 @@ export const en: Dict = {
       unclear: (label: string) => `I didn't quite understand. I am asking about ${label}; you can choose below or answer in your own words.`,
       unclearPlain: "I didn't quite understand. You can choose below or answer in your own words.",
       onsetContext: "About when your complaint started:",
-      acks: ["I see.", "Thank you.", "Noted."],
+      acks: ["I see.", "Thank you."],
       intents: {
         why: ["why do you ask", "why are you asking", "why ask that", "what does that have to do with it", "why is that relevant", "why"],
         notUnderstood: ["what does that mean", "what do you mean", "i don't understand", "i dont understand", "pardon"],
@@ -435,6 +445,16 @@ export const en: Dict = {
     },
   },
   // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
+  /** A name given as the yes/no answer; not yet signed, needs native-speaker review. */
+  listReply: {
+    one: (name: string) => `Did you mean ${name}?`,
+    many: "Did you mean these?",
+    yes: "Yes, that's it",
+    yesMany: "Yes, these",
+    fix: "No, let me fix it",
+    ownWords: "As you wrote it",
+    carried: (done: string) => `I've noted this. If there is anything else, you can type it; otherwise tap “${done}”.`,
+  },
   meds: {
     checkIntro: "This is what I noted. Please have a look.",
     voicePrompt: "I could not hear some names clearly. Could you type them?",

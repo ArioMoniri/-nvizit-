@@ -20,15 +20,18 @@ export function EntryChips({
   kind,
   voice,
   onDone,
+  settled = [],
 }: {
   entries: readonly ListEntry[];
   kind: ListKind;
   voice: boolean;
   onDone: (drafts: EntryDraft[]) => void;
+  /** Entries already confirmed on the yes/no question's card: shown settled, not asked again. */
+  settled?: readonly EntryDraft[];
 }) {
   const { t, lang } = useI18n();
   const m = t.meds;
-  const [drafts, setDrafts] = useState(() => initialDrafts(entries));
+  const [drafts, setDrafts] = useState(() => initialDrafts(entries, settled));
   const firstOpen = drafts.findIndex((d) => d.decision === null && d.entry.status === "check");
   const [editing, setEditing] = useState<number | null>(voice && firstOpen >= 0 ? firstOpen : null);
   const [text, setText] = useState(() => (voice && firstOpen >= 0 ? heardOf(drafts[firstOpen]!) : ""));

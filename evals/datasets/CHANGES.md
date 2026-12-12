@@ -3,6 +3,37 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — a name as the yes/no answer, STT spellings, ICD-10 codes (owner report: "metoklioprit")
+
+`medicines_tr.yaml` gains the optional field `reply_to`: the yes/no item the text answers. Such a case is read
+by `onvizit_protocols.medicines.list_reply` (yes plus these entries); `expected: []` means the reply is not
+that path and keeps its yes/no reading. Optional entry fields `icd` and `reason` are checked when given. No
+existing gold label changed.
+
+### New cases
+
+- `lr-01` … `lr-13` (medicines, allergies): the owner's "metoklioprit" (nothing read before, now
+  metoklopramid as a check), "parol 500 günde 2", two names with a use verb, the denials "ilaç yok", "hiç
+  kullanmıyorum", "ara sıra ağrı kesici" (R7-m5), "metformin kullanmıyorum" and a relative's medicine (each
+  nothing), speech-to-text spellings "metoklopramit", "glukofaj bin", "şey hani kumadin beş miligram",
+  "ensülin yirmi beş ünite", and "penisilin" to the allergy question.
+- `lr-14` … `lr-22` (conditions): "şekerim var", typed and spoken ICD-10 codes ("E11", "ı on", "je kırk beş"),
+  an unmapped code kept as said ("K58"), the denials "şekerim yok" and "annemde şeker var", and the
+  single-diagnosis items (`diabetes` "e on bir" is yes; `hypertension` "E11" names another condition: not
+  that path).
+- `lr-23`, `lr-24` (list items): "KOAH ve J45" and "metoklioprit günde 3".
+## 2026-12-12 — live panel: the clipped progressive "-iy" (booth report on 5da31ce)
+
+The patient typed "başım çatlıyor", then "basim catliy"; the normaliser left "catliy" as typed, so the panel
+showed both. The clipped progressive "-iy/-ıy/-uy" on a known verb root ending in a consonant now reads as
+"-iyor"; words of their own ("duy", "giy", "koy") stay.
+
+### New cases
+
+- `normalise_tr.yaml`: `pl-n01` "basim catliy" → "başım çatlıyor" and `pl-n02` "midem bulaniy" → "midem
+  bulanıyor" (each left partly as typed before); `pl-n03` "bunu giy" and `pl-n04` "sesimi duy" (unchanged,
+  pinned).
+
 ## 2026-12-12 — fear questions, not knowing, dialect (live simulation round 7: R7-C1, R7-M1, R7-M3, R7-M4, R7-m5)
 
 The reply reader no longer reads a red-flag cue inside a question or a fear ("bu felç mi?", "felç olur

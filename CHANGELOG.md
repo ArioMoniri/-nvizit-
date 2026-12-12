@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Removed
+- **Repository hygiene (dead code, no behaviour change).** Python: `Prometheus.scalar` (metrics),
+  `consent.has_scope`, `ids.new_id` and `config.INTERNAL_ROLES` (api), none called anywhere. patient-web:
+  `isRedFlag` (unused since the one-check-at-the-end chat, #38), i18n keys `common.callStaffCalled` and
+  `chat.confirmChoice` in tr/en/ar/ru (never rendered), and CSS rules for markup that no longer exists
+  (`pw-sections`, `pw-section__head`, `pw-summary-item*`, `pw-chips*`, `pw-staffcall--called`,
+  `pw-factcard__label`, `pw-composer__status`, `pw-live__w.is-last`, `chatx-part`). ops-web: `forecastPoints`,
+  `ops-grid--wide-side`; unused dependencies `zod` and `@testing-library/user-event`. `@onvizit/ui`: unused
+  dependencies `@visx/group` and `@testing-library/user-event`; selectors for the retired orb parts
+  (`ov-orb__core/halo/ring/sheen`), `ov-tray` and `ov-chart__line--dash`.
+
+### Chore
+- patient-web e2e `designShot` copies review screenshots only when `I18N_DESIGN_DIR` is set; the hard-coded
+  default (a leftover per-session scratch path) is gone.
+
 ### Changed
 - **Pack revision 9: owner-approved round-4 defaults** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji`
   on 2026-12-12 on the clinical owner's instruction, "Approve all" of
@@ -95,6 +110,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   longer say "AI draft translation") and the Turkish staff RED handoff strings (no longer "pending clinical review").
 
 ### Added
+- **A medicine, allergy or condition named as the yes/no answer** (owner report from the live booth: "metoklioprit"
+  to "Her gün ya da düzenli kullandığınız bir ilaç var mı?" got "Sizi tam anlayamadım"). A bare or near-bare
+  name (optionally with a dose, a frequency, a use verb or fillers such as "şey", "hani") given to a
+  list-opening yes/no item (`current_medicines` → `medicine_list`, `allergies` → `allergy_list`,
+  `chronic_illness` → `chronic_illness_list`) or to a single-diagnosis item (`diabetes`, `hypertension`) is
+  read as **yes plus those entries**: `POST /interpret` returns `list_reply` (entries, list item, lexicon
+  version, `source` rules | llm) and records nothing. The booth shows "Metoklopramid mi?" over the same entry
+  chips with "Evet, bu" / "Hayır, düzelteyim"; only "Evet, bu" posts the yes (as a tapped "Evet", with the
+  patient's words), and the list step then shows the confirmed entry instead of asking again ("Tamam, devam"
+  posts it as `confirmed`, exactly like a typed list answer). P2: nothing counts until the patient taps.
+  - Deterministic first (`onvizit_protocols.medicines.list_reply`): a reply with a negation, a stopped
+    medicine, occasional use (R7-m5: "ara sıra ağrı kesici" stays a checked no), not knowing, a hedge, a
+    relative, reported speech or a question never takes this path; every word must belong to an entry or be a
+    filler. Property tests check that no denial is ever turned into yes (medicines and conditions).
+  - Fuzzy matching: a second, suggestion-only lane for long misspellings past the edit limit (both 8+
+    letters, the same first 5 sounds, at most 40% different; score 0.75, always `check`), which reads
+    "metoklioprit" as metoklopramid; Turkish final devoicing in the phonetic key ("metoklopramit",
+    "glukofaj"); a long one-word class name heard differently ("ensülin"); an everyday-word stop list
+    ("demirci", "kayseri", "fıstık", "merhem", "bahçede", …) tested against a synthetic list of everyday words.
+    A name never matches a negated verb ("kumadin" no longer reads as "-madı").
+  - ICD-10 codes, typed or said ("E11", "e11.9", "e on bir", "ı on", "je kırk beş"), in condition lists:
+    a fixed category table (`onvizit_protocols.icd10`, categories checked against ICD-10-CM FY2027) maps
+    them to lexicon conditions (`check`, reason `icd`); a typed code the table does not map is kept as the
+    patient's words with the code (`icd_unmapped`), never guessed into a condition; a spoken unmapped code
+    is not read. The code rides with the confirmed entry (`icd`) and staff see "… (ICD-10 K58)".
+  - Model lane when warm: a new inference lane `POST /internal/list-name` (prompt `list_name.v1`, MEDLOG lane
+    extraction) may pick one of the lexicon's 20 nearest names for unmatched words (JSON-schema enum); the
+    api accepts it only when it is a lexicon name close to the words (`medicines.model_entry`), else the
+    patient's own words are shown, unverified ("Yazdığınız gibi"). Asked only when the rules read nothing,
+    the GPU is ready and the patient consented; cold, everything is rules-only. The model writes no text.
+  - New UI strings (group `listReply`, tr/en/ar/ru: "{ad} mi/mı/mu/mü?", "Bunları mı demek istediniz?",
+    "Evet, bu", "Evet, bunlar", "Hayır, düzelteyim", "Yazdığınız gibi", "Bunu not aldım. Başka eklemek
+    istediğiniz varsa yazabilirsiniz; yoksa “Tamam, devam” deyin."). **Not signed: they need native-speaker
+    review** (Turkish wording and the en/ar/ru translations) before a sign-off revision lists them.
+  - Metric `onvizit_api_list_replies_total{kind,source}`. Eval cases `lr-01` … `lr-24` in
+    `evals/datasets/medicines_tr.yaml` (new optional field `reply_to`).
+  - No signed pack, decision table or lexicon entry changed.
+
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
   brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist
   review. `onvizit_protocols.medicines` reads a list answer deterministically (no model): names exact or
@@ -192,6 +245,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **The patient panel follows the interview live** (booth report on 5da31ce: after a headache story the side
+  list still showed the department's generic plan and "başım çatlıyor, başım catliy"). Display only: triage
+  (P2), the question order, the summary and the staff view are unchanged, proven field for field by a new
+  P2 property invariant and unit tests; the panel stays a function of the log (P15).
+  - While the opening story is open, the panel's "still to ask" list comes from a preview plan the pending
+    story facts make (`related`, `urgent`, `provisional`, as if the story were closed): a fever told in the
+    story brings "En yüksek ateş" and "Ateşin süresi" in at once. New engine state field `panel_upcoming`
+    (nothing is asked from it). Once the story closes the behaviour is unchanged.
+  - What the patient's latest turn changed is marked for one state (new engine state field `panel_before`,
+    the panel just before the latest patient input event): a row another answer covers or that left the
+    plan's scope is `not_needed` (`reason` `covered_by` with the covering item's signed `by_label`, or
+    `out_of_scope`; never a red flag, never the question budget, outside the progress count); a row the
+    patient's answer or story fact opened is `added` with `added_by_label`; a corrected answer carries
+    `previous_value_tr`. Upcoming rows carry `rank` (asking order). api schema and `docs/contracts/api.md`.
+  - patient-web: struck rows (strike, hold ~2 s, collapse), added rows (tint, slide-in, "Söyledikleriniz
+    nedeniyle eklendi"), the old value struck beside a correction, other new rows fade in and rows the plan
+    drops fade out; each open section shows the next 3 upcoming rows in the asking order plus "+N daha".
+    Static under reduced motion, never moves focus, announced in the existing polite live region. The new
+    strings (`collectedLive`, tr/en/ar/ru) are drafts and need native review and a sign-off before the pilot.
+  - Story fragments of one item that repeat each other (case, Turkish letters, spoken forms) are shown once in
+    the joined value (`normalise_tr.dedupe_fragments`, applied where the api resolves joined vault
+    references); every fragment stays verbatim in the vault and the event log. The normaliser maps the
+    clipped progressive "-iy" on a known verb root ("catliy" → "çatlıyor").
+- **Live booth feedback (owner, 2026-12-12): a calmer, less repetitive conversation.**
+  - The lead-in "<konu> hakkında birkaç şey daha soracağım." is said once per topic, not before every
+    follow-up about the same item (`chat/model.ts` `leadIns`).
+  - "Not aldım" no longer repeats on every turn: the receipt under the patient's reply is a check mark
+    (the words stay for screen readers) and shows only the value when the booth read the reply as
+    something else; "Not aldım." left the rotating acknowledgements (all four languages).
+  - The "Hazır" voice orb is gone: the voice state shows as a small pill only while the booth speaks or
+    listens (thinking is the typing bubble), so at most one living orb is on screen.
+  - A new Önvizit mark (a squircle with a speech bubble and check) replaces the sphere in the header
+    and beside each booth message; the header wordmark is unboxed.
+  - Objections and refusals ("başım ağrıyor diyorum, karın ağrımı soruyorsun", "kadına yaşı
+    sorulmaz", "söylemem", "sizi ilgilendirmez") read as `why_asked` (the booth says why it asks and
+    asks again), not "Sizi tam anlayamadım" (`understand._INTENT_PHRASES`).
+  - Each question now carries its signed label (`question.label_tr`), so "not understood" names what
+    is being asked instead of the bare "Sizi tam anlayamadım …".
 - **Critical, safety (sim review r7, R7-C1):** a frightened question that named a red flag's disease was
   read as the flag affirmed. "hayir yok. bu felc mi yoksa?? korkutmayin beni" to the sudden one-sided
   weakness question gave a checked yes and a false RED. In the reply reader (`understand._cue_reading`) a

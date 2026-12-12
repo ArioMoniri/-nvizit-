@@ -137,6 +137,22 @@ describe("the guide (reducer)", () => {
     expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.about("Karın ağrısı"), f.question!.text_tr]);
   });
 
+  it("the about lead-in is said once per topic, not before every follow-up on the same item", async () => {
+    const q3 = SessionState.parse(await stateFixture("question_3"));
+    const a = await onsetUnit({ item_id: "fever", kind: "yes_no", options: [], context: { about_label: "Ana şikâyet" } });
+    const b = await onsetUnit({ item_id: "abdominal_pain", kind: "yes_no", options: [], context: { about_label: "Ana şikâyet" } });
+    const c = await onsetUnit({ item_id: "pain_site", context: { about_label: "Ağrı" } });
+    const st = shown(run([
+      { type: "server", state: q3, copy }, { type: "wait" },
+      { type: "server", state: a, copy }, { type: "wait" },
+      { type: "server", state: b, copy }, { type: "wait" },
+      { type: "server", state: c, copy },
+    ]));
+    const all = texts(st);
+    expect(all.filter((x) => x === tr.booth2.guide.about("Ana şikâyet"))).toHaveLength(1);
+    expect(all.filter((x) => x === tr.booth2.guide.about("Ağrı"))).toHaveLength(1);
+  });
+
   it("sim r3 M6: a question whose item the patient already told is put as a check (question.told)", async () => {
     const q3 = SessionState.parse(await stateFixture("question_3"));
     const told = { label_tr: "Tek tarafta ani güçsüzlük veya uyuşma", value_tr: "Evet" };

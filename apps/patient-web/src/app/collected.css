@@ -423,3 +423,125 @@ button.cp-row__main:active {
     background: Highlight;
   }
 }
+
+/* ── Motion: the list follows the interview — a row the plan gains fades in, one it drops fades out. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .cp-row--enter > .cp-row__main {
+    animation: cp-enter var(--dur-3) var(--ease-out) both;
+  }
+  .cp-row--leave {
+    overflow: hidden;
+    pointer-events: none;
+    animation: cp-leave 600ms var(--ease-in-out) both;
+  }
+}
+.cp-row--leave {
+  pointer-events: none;
+}
+[data-motion="reduce"] :is(.cp-row--enter > .cp-row__main, .cp-row--leave) {
+  animation: none !important;
+}
+[data-motion="reduce"] .cp-row--leave {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-row--leave {
+    display: none;
+  }
+}
+@keyframes cp-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes cp-leave {
+  from {
+    opacity: 1;
+    max-block-size: 80px;
+  }
+  to {
+    opacity: 0;
+    max-block-size: 0;
+    padding-block: 0;
+    margin-block: 0;
+  }
+}
+
+/* ── What the latest turn changed (one state): struck, added, corrected; and "+N daha". ── */
+.cp-row--struck .cp-row__label {
+  color: var(--c-text-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+.cp-glyph--not_needed {
+  opacity: 0.5;
+}
+.cp-row__note-line {
+  color: var(--c-text-2);
+}
+.cp-row__old {
+  display: block;
+  color: var(--c-text-2);
+  font-size: 0.92em;
+}
+.cp-row__old s {
+  text-decoration-thickness: 1.5px;
+}
+.cp-more {
+  list-style: none;
+  padding-block: var(--s-1, 4px);
+}
+.cp-more__toggle {
+  min-block-size: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The strike draws across, holds ~2 s, then the row collapses. */
+  .cp-row--struck .cp-row__label {
+    text-decoration: none;
+    background: linear-gradient(currentColor, currentColor) 0 55% / 0% 1.5px no-repeat;
+    animation: cp-strike 420ms var(--ease-out) forwards;
+  }
+  .cp-row--struck {
+    overflow: hidden;
+    animation: cp-collapse 420ms var(--ease-in-out) 2400ms forwards;
+  }
+  /* A tint and a slide-in, settling in ~2 s. */
+  .cp-row--added > .cp-row__main {
+    animation:
+      cp-enter var(--dur-3) var(--ease-out) both,
+      cp-tint 2000ms var(--ease-out) both;
+  }
+}
+[data-motion="reduce"] :is(.cp-row--struck, .cp-row--struck .cp-row__label, .cp-row--added > .cp-row__main) {
+  animation: none !important;
+}
+[data-motion="reduce"] .cp-row--struck .cp-row__label {
+  background: none;
+  text-decoration: line-through;
+}
+@keyframes cp-strike {
+  to {
+    background-size: 100% 1.5px;
+  }
+}
+@keyframes cp-collapse {
+  from {
+    max-block-size: 120px;
+    opacity: 1;
+  }
+  to {
+    max-block-size: 0;
+    opacity: 0;
+    padding-block: 0;
+    margin-block: 0;
+  }
+}
+@keyframes cp-tint {
+  0% {
+    background: color-mix(in srgb, var(--accent, var(--c-blue)) 14%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}

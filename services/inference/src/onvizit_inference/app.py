@@ -27,6 +27,7 @@ from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
+from onvizit_inference.lanes.list_name import ListNameRequest, list_name
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
@@ -279,6 +280,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/interpret", dependencies=internal)
     async def interpret_ep(req: InterpretRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await interpret(svc.deps, req), background)
+
+    @app.post("/internal/list-name", dependencies=internal)
+    async def list_name_ep(req: ListNameRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await list_name(svc.deps, req), background)
 
     @app.post("/internal/extract", dependencies=internal)
     async def extract_ep(req: ExtractRequest, background: BackgroundTasks) -> JSONResponse:

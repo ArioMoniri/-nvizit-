@@ -148,3 +148,8 @@ cases:
   - {id: r7-n07, text: "artik yok", expected: "artık yok", tags: [deascii]}
   - {id: r7-n08, text: "içmeyi bıraktım", expected: "içmeyi bıraktım", tags: [keep, ambiguous]}
   - {id: r7-n09, text: "olayı anlattım", expected: "olayı anlattım", tags: [keep, ambiguous]}
+  # Live booth (panel fix): the clipped progressive "-iy" on a verb root; words of their own stay.
+  - {id: pl-n01, text: "basim catliy", expected: "başım çatlıyor", tags: [deascii, colloquial]}
+  - {id: pl-n02, text: "midem bulaniy", expected: "midem bulanıyor", tags: [deascii, colloquial]}
+  - {id: pl-n03, text: "bunu giy", expected: "bunu giy", tags: [keep, ambiguous]}
+  - {id: pl-n04, text: "sesimi duy", expected: "sesimi duy", tags: [keep, ambiguous]}
