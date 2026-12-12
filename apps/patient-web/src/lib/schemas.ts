@@ -69,6 +69,12 @@ export const Question = z.object({
   /** Red-flag item (newer api); older ones mark red flags as tier T0. */
   red_flag: z.boolean().optional(),
   examples: z.array(QuestionExample).optional(),
+  /**
+   * The allergy list in dermatology, chest diseases and ENT: exposures people often forget (signed text, session
+   * language). A tap only adds the words to the patient's own answer, which they still send or edit.
+   */
+  recall_tr: z.array(z.string()).nullable().catch(null).optional(),
+  recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
 });
@@ -126,6 +132,10 @@ export const ListEntry = z.object({
   suggestions: z.array(z.string()).catch([]).optional().default([]),
   /** An ICD-10 code the patient typed or said ("E11"); conditions only. */
   icd: z.string().nullable().catch(null).optional().default(null),
+  /** Allergy list: food | environment | contact | drug_class | other (staff only; never shown as a word). */
+  category: z.string().nullable().catch(null).optional().default(null),
+  /** Allergy list: the lexicon name with the patient's own word ("Domates (pamador)"), what the chip shows. */
+  display: z.string().nullable().catch(null).optional().default(null),
 });
 export type ListEntry = z.infer<typeof ListEntry>;
 /**

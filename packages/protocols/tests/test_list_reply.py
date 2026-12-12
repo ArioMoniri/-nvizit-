@@ -136,6 +136,10 @@ def test_openers_are_the_packs_list_triggers() -> None:
         ("current_medicines", "her gün parol içerim", ["Parol"]),
         ("allergies", "penisilin", ["penisilin"]),
         ("allergies", "penisilin alerjim var", ["penisilin"]),
+        # the allergen lexicon (2026-12-12): an allergen named alone is yes plus that allergen
+        ("allergies", "polen", ["Polen"]),
+        ("allergies", "pamador", ["Domates"]),
+        ("allergies", "kedi tüyü alerjim var", ["Kedi tüyü"]),
         ("chronic_illness", "şekerim var", ["Diyabet"]),
         ("chronic_illness", "guatr", ["Guatr"]),
     ],
@@ -170,7 +174,7 @@ def test_a_bare_name_is_yes_plus_the_entries(item_id: str, text: str, names: lis
         ("current_medicines", "yaz"),  # a 3-letter brand alone is an everyday word
         ("current_medicines", "metformin kullanıyorum çünkü şekerim var dedi doktor bana geçen sene"),
         ("current_medicines", "dün akşam metformin aldım ama iyi gelmedi"),
-        ("allergies", "polen"),
+        ("allergies", "domatese alerjim yok"),
         ("chronic_illness", "annemde şeker var"),
         ("chronic_illness", "şeker yok"),
         ("pain_present", "metformin"),

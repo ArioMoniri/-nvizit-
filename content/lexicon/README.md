@@ -1,4 +1,4 @@
-# Medicine and condition lexicons
+# Medicine, condition and allergen lexicons
 
 **Status: signed (version 1.0.0).** The pharmacist signed off both files; the sign-off was recorded by
 `Vivax Teknoloji` on the clinical owner's instruction on 2026-12-11 (`content/packs/SIGNOFF.md`,
@@ -7,10 +7,16 @@ revision}`. These files are data for the booth's medicine and condition capture.
 Nothing under `content/packs/**` changes with them, and they put no new question in front of the
 patient. The sign-off changes no matching: the same text reads the same entries as before.
 
+The allergen lexicon (`allergens_tr.yaml`, version 1.0.0) was added on 2026-12-12 and signed the same way
+("Sign as before"): the pharmacist's sign-off recorded by `Vivax Teknoloji` on the clinical owner's
+instruction on 2026-12-12 (`content/packs/SIGNOFF.md`, "Allergen lexicon and allergy recall"), `signoff:
+{role, recorded_by, on_instruction_of, at}` (no `revision`: no pack revision goes with it).
+
 | File | What it holds | Version |
 |---|---|---|
 | `medicines_tr.yaml` | about 220 active ingredients common in Turkish primary and secondary care (Turkish spelling, a few international spellings as aliases), their class, the very common Turkish brand names that map to them, and the lay class words patients say instead of a name ("tansiyon hapı", "ağrı kesici") | `version` in the file |
 | `conditions_tr.yaml` | about 50 common chronic conditions with lay Turkish words ("şeker" → diyabet, "tansiyon" → hipertansiyon, "sara" → epilepsi) | `version` in the file |
+| `allergens_tr.yaml` | about 85 allergens common in Türkiye in five categories (`food`, `environment`, `contact` for contact and household products, `drug_class`, `other`), each with regional and colloquial aliases ("pamador", "pomidor", "frenk" → Domates; "fistik" → Yer fıstığı; "toz" → Ev tozu); a drug class the medicine lexicon already reads names its ingredient (`medicine:`) and is never matched here | `version` in the file |
 
 ## Source
 
@@ -29,10 +35,16 @@ the `signoff` record until the pharmacist signs the new version; record that sig
 
 ## What they are for
 
-- `onvizit_protocols.medicines.parse_medicines` and `parse_conditions` read the patient's list
-  answer (`medicine_list`, `allergy_list`, `chronic_illness_list`) into entries: what was said, the
+- `onvizit_protocols.medicines.parse_medicines`, `parse_allergies` and `parse_conditions` read the
+  patient's list answer (`medicine_list`, `allergy_list`, `chronic_illness_list`) into entries: what was said, the
   lexicon name and ingredient, the dose, unit and frequency the patient stated, and how the name
   matched (`exact`, `fuzzy`, `unknown`) with a score.
+- The allergy list reads the allergen lexicon first (an allergen said exactly, with Turkish endings and
+  final-consonant softening: "fıstığa", "köpeğe"), then the medicine lexicon as before (drug allergies:
+  "penisilin", "Augmentin", "ağrı kesici"); a word heard a little differently goes to the lexicon whose name is
+  closer, with the medicines' safeguards. An allergen entry carries its `code`, `category` and `display`, the
+  name with the patient's own word when it is another word ("Domates (pamador)"). A word neither lexicon
+  knows gives no entry: the answer keeps the patient's text.
 - The booth shows each entry as a chip. A fuzzy or unknown name is never stored silently: the
   patient confirms it, corrects it (typing, with lexicon spellings to tap) or says they do not know.
 
@@ -77,5 +89,19 @@ conditions:
   - {code: diabetes, name: Diyabet, synonyms: [diyabet, şeker, şeker hastalığı]}
 ```
 
-The loader (`onvizit_protocols.medicines.load_lexicons`) validates both files; the schema test is
-`packages/protocols/tests/test_medicines.py`.
+```yaml
+schema: onvizit.lexicon.allergens/1
+lexicon: allergens_tr
+version: "1.0.0"
+status: signed
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
+language: tr
+categories: [food, environment, contact, drug_class, other]
+allergens:
+  - {code: tomato, name: Domates, category: food, aliases: [domates, pamador, pomidor, frenk]}
+  - {code: penicillin, name: Penisilin, category: drug_class, medicine: penisilin}  # read by medicines_tr
+```
+
+The loader (`onvizit_protocols.medicines.load_lexicons`) validates the files (the allergen file only when it
+is there; it refuses an allergen alias the medicine lexicon already reads); the schema test is
+`packages/protocols/tests/test_medicines.py` and `packages/protocols/tests/test_allergens.py`.

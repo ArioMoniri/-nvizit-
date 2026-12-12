@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
@@ -45,6 +46,7 @@ from onvizit_protocols.narrative_fill import (
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
+    allergy_facts_from_narrative,
     answered_number,
     complaint_from_narrative,
     covered_by_items,
@@ -911,7 +913,7 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language) if question else None,
+            "question": self.render_question(question, language, dept) if question else None,
             "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
@@ -962,8 +964,13 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
-    def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
+    def render_question(
+        self, q: dict[str, Any], language: str = "tr", department: str | None = None
+    ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
+        # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
+        # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
+        recall = recall_for(q.get("item_id"), department, language)
         return {
             "item_id": q.get("item_id"),
             "language": q.get("language") or language,
@@ -989,6 +996,8 @@ class BoothService:
             # signed template (null: ask ``text_tr``). "Evet" answers with ``told.value``; "Hayır"
             # asks ``text_tr`` as usual (the answer supersedes the told fact).
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
+            "recall_tr": recall["words"] if recall else None,
+            "recall_hint_tr": recall["hint"] if recall else None,
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1770,12 +1779,10 @@ class BoothService:
         end check (P2), in the same event (P15); the list is vaulted like the complaint (no PHI in
         the log). No model run."""
         taken = self._rules_taken(loaded, facts)
+        free = [c for c in specs if c["item_id"] not in taken]
         found = medicine_facts_from_narrative(
-            text,
-            [c for c in specs if c["item_id"] not in taken],
-            bool(_PEDIATRIC.search(fold(dept))),
-            self.lexicons,
-        )
+            text, free, bool(_PEDIATRIC.search(fold(dept))), self.lexicons
+        ) + allergy_facts_from_narrative(text, free, self.lexicons)
         kinds = {c["item_id"]: c.get("kind") for c in specs}
         out = []
         for item_id, value, spans in found:

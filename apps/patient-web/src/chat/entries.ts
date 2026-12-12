@@ -69,7 +69,8 @@ export function freqLabel(f: EntryFrequency | null | undefined, t: Dict, lang: L
 /** The chip's text: "Metformin 1000 mg · günde 2"; a nameless entry shows the patient's own words. */
 export function entryLabel(d: EntryDraft, t: Dict, lang: Lang): string {
   const e = d.entry;
-  const name = d.name ? displayName(d.name, lang) : e.heard || e.said;
+  // An allergen keeps the patient's own word beside the lexicon name ("Domates (pamador)").
+  const name = d.name ? (d.name === e.name && e.display ? e.display : displayName(d.name, lang)) : e.heard || e.said;
   const dose = e.dose != null ? `${fmtNumber(e.dose, lang)}${e.unit ? ` ${t.meds.units[e.unit]}` : ""}` : "";
   const freq = freqLabel(e.frequency, t, lang);
   // An ICD-10 code the patient gave goes with the condition ("Diyabet · E11"), never instead of it.
@@ -128,18 +129,22 @@ function foldSameLength(text: string): string {
 
 /**
  * The answer's text with the patient's corrections: a corrected name replaces what was heard
- * ("metformil" → "metformin"), a typed name goes next to the words it names ("tansiyon hapı (Beloc)").
+ * ("metformil" → "metformin"), a typed name goes next to the words it names ("tansiyon hapı (Beloc)"), a
+ * confirmed allergen heard as another word gets the lexicon name with that word ("pamador" → "Domates (pamador)").
  * A name not found in the text is added at the end.
  */
 export function applyToText(display: string, drafts: readonly EntryDraft[]): string {
   let text = display;
   const extra: string[] = [];
   for (const d of drafts) {
-    if ((d.decision !== "corrected" && d.decision !== "typed") || !d.name) continue;
+    // A confirmed allergen heard as another word ("pamador") is kept as the lexicon name with that word.
+    const named = d.decision === "confirmed" && d.name && d.name === d.entry.name && d.entry.display && d.entry.display !== d.entry.name;
+    if ((d.decision !== "corrected" && d.decision !== "typed" && !named) || !d.name) continue;
     const heard = d.entry.heard || d.entry.said;
     const at = heard ? foldSameLength(text).indexOf(foldSameLength(heard)) : -1;
     const words = at >= 0 ? text.slice(at, at + heard.length) : "";
-    const put = d.decision === "corrected" ? d.name : `${words} (${d.name})`;
+    if (named && at < 0) continue;
+    const put = named ? `${d.name} (${words})` : d.decision === "corrected" ? d.name : `${words} (${d.name})`;
     if (at >= 0) text = text.slice(0, at) + put + text.slice(at + heard.length);
     else extra.push(d.name);
   }
