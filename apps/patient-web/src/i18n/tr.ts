@@ -29,7 +29,6 @@ export const tr = {
     callStaffBack: "Tamam, devam edelim",
     callStaffSent: "Görevliye haber verdik, birazdan yanınızda olacak.",
     callStaffAlready: "Görevliye zaten haber verdik, birazdan yanınızda olacak.",
-    callStaffCalled: "Görevli çağrıldı",
   },
   language: {
     label: "Dil",
@@ -85,7 +84,6 @@ export const tr = {
     factFixPrompt: "Tabii. Doğrusunu yazabilir ya da söyleyebilirsiniz.",
     factFixConfirm: (text: string) => `Şöyle not alıyorum: “${text}”. Doğru mu?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, doğru mu?`,
-    confirmChoice: (answer: string) => `Emin olmak için soruyorum: cevabınız “${answer}”, doğru mu?`,
     confirmNo: "Hayır, düzelteyim",
     yourWords: (quote: string) => `Sizin sözleriniz: “${quote}”`,
     fix: "Düzelt",

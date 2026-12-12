@@ -27,7 +27,6 @@ export const en: Dict = {
     callStaffBack: "All right, let us continue",
     callStaffSent: "We have let a staff member know; they will be with you shortly.",
     callStaffAlready: "A staff member has already been told; they will be with you shortly.",
-    callStaffCalled: "Staff called",
   },
   language: {
     label: "Language",
@@ -76,7 +75,6 @@ export const en: Dict = {
     factFixPrompt: "Of course. You can type or say what is right.",
     factFixConfirm: (text: string) => `I am noting it like this: “${text}”. Is that right?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, is that right?`,
-    confirmChoice: (answer: string) => `Just to be sure: your answer is “${answer}”, is that right?`,
     confirmNo: "No, let me correct it",
     yourWords: (quote: string) => `Your words: “${quote}”`,
     fix: "Correct",
