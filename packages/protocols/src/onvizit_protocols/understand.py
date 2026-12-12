@@ -83,6 +83,7 @@ __all__ = [
     "Duration",
     "Understanding",
     "Understood",
+    "bounded_number",
     "detect_intent",
     "edit_distance",
     "onset_buckets",
@@ -1850,6 +1851,36 @@ def _height(toks: Sequence[str], nums: list[_Num]) -> tuple[list[float], Confide
 ANSWER_WITH_INTENT = frozenset({"why_asked"})
 
 
+# Sim review r8 F17: words that make a number a bound ("20 günden fazla", "en az 20", "20 günü aşkın",
+# "20'nin üzerinde"); folded word starts. An estimate ("on beş dakika kadar", signed revision 8 B2) is not
+# a bound and stays as it is read.
+_BOUND_STARTS = ("fazla", "askin", "more", "least")
+# Exact words: "10 üzerinden 7" (7 out of 10) is a score, never a bound.
+_BOUND_WORDS = frozenset({"asan", "uzeri", "uzerinde", "uzerine", "ustu", "ustunde", "ustune", "over"})
+_BOUND_RU_AR = ("больше", "более", "أكثر")
+# "az" / "çok" bound a number only after an ablative ("20den az", "20 günden çok") or "en" ("en az 20").
+_ABLATIVE = ("den", "dan", "ten", "tan")
+
+
+def _bounded(toks: Sequence[str]) -> bool:
+    if not _numbers(toks):
+        return False
+    starts = _BOUND_STARTS + tuple(_f(w) for w in _BOUND_RU_AR)
+    for n, w in enumerate(toks):
+        if w.startswith(starts) or w in _BOUND_WORDS:
+            return True
+        before = toks[n - 1] if n else ""
+        if w in {"az", "cok", "fazla"} and (before == "en" or before.endswith(_ABLATIVE)):
+            return True
+    return False
+
+
+def bounded_number(text: str) -> bool:
+    """The reply states a number as a bound or an estimate ("20 günden fazla, neredeyse her gün"): the
+    number read from it is checked with the patient and their words are kept (sim review r8 F17)."""
+    return _bounded(tokens(text))
+
+
 def _hedged(toks: Sequence[str]) -> bool:
     """A number said with "belki/galiba/sanırım" or beside a "yok" ("ağrı yok ki … belki 7")."""
     if any(_find_phrase(toks, p) for p in (*_UNKNOWN_PHRASES, *_HEDGE_PHRASES)):
@@ -2361,8 +2392,9 @@ def understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -
             found = [Understood("unknown", text.strip(), _conf(yn[1]))]
         else:
             found = _understand_number(c)
-            if _hedged(c.toks):
-                # "ağrı yok ki … belki 7": a number said with a hedge or a negation is checked
+            if _hedged(c.toks) or _bounded(c.toks):
+                # "ağrı yok ki … belki 7": a number said with a hedge or a negation is checked; so is
+                # a bound ("20 günden fazla", sim review r8 F17)
                 found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
     if item.red_flag:
         found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]

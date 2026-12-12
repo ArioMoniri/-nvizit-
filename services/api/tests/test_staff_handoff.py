@@ -4,6 +4,7 @@ marked unverified, on the RED screen and through the staff summary; the patient'
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -148,7 +149,12 @@ async def test_the_patient_summary_does_not_change(make_app, staff_headers, infe
         assert r.status_code == 200
         after = (await client.get(f"/api/v1/sessions/{sid}/summary")).content
         assert after == before
-        assert "doğrulanmadı" not in before.decode() and "told_unconfirmed" not in before.decode()
+        # Sim review r8 F2: told facts now show on the patient's summary as "told_unconfirmed" with the
+        # patient wording; the staff marker never reaches it.
+        assert TOLD not in before.decode()
+        items = {i["item_id"]: i for s in json.loads(before)["sections"] for i in s["items"]}
+        assert items["medicine_list"]["status"] == "told_unconfirmed"
+        assert items["medicine_list"]["value_tr"].startswith("Anlattınız, kontrol edilmedi: ")
 
 
 async def test_alert_said_then_answered_no_is_a_conflict_for_staff(make_app, staff_headers, inference):

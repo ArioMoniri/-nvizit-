@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Simulation round 8: summary and staff handoff** (sim review r8). F2: a fact the patient told but never
+  confirmed is no longer "Sorulmadı" on the patient summary; it is `told_unconfirmed` with "Anlattınız, kontrol
+  edilmedi: <value>" (never in the read-back, no evidence, not an answer). On a RED (no end check) the second red
+  flag and the told history now show. The staff handoff adds `story_red_flags`, every story red-flag "yes" as its
+  own row (the RED screen lists them under "Hikâyede söylenen acil belirti"). F3: on a RED the bleeding-risk
+  staff line also reads the told medicine text (aspirin, anticoagulants, NSAIDs, the class word "ağrı kesici"),
+  still marked "doğrulanmadı". F11: a free-text medicine list is interpreted as one joined value plus its
+  entries, never as alternatives. F15: the read-back no longer repeats the onset unit/amount next to "3 gün
+  önce" and folds `pain_location` into the `pain_sites` line (display only; red-flag lines untouched). F16: an
+  end-check edit result reads as the summary does ("3 gün önce", `applied`). F17: a number said as a bound
+  ("20 günden fazla") is `needs_check` and its words are kept with the answer as a note (`answer_recorded.note`).
+  F19 (code part): neurological red-flag handoff rows carry the patient's sentences with their time words
+  (`said_tr`). Sessions without told facts keep their summary and document hash.
+
 ### Changed
 - Pack translations, revision 9: the 27 English, Arabic and Russian files of the nine packs revision 9 changed are signed off by Vivax Teknoloji (2026-12-12, on the clinical owner's instruction), so staging can offer en/ar/ru again. SIGNOFF.md also records the 64 Turkish clips as rendered.
 

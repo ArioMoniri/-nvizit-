@@ -177,7 +177,8 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "medicines": [StaffEntry],
   "age": StaffEntry | null, "sex": StaffEntry | null,
   "told": [StaffEntry],
-  "narrative_alert": [ { "item_id": "string", "label_tr": "string" } ],
+  "narrative_alert": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
+  "story_red_flags": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
   "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
                    "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
   "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ],
@@ -209,6 +210,14 @@ condition reads (null unless RED). `complaint` is the normalised `chief_complain
 confirmed, with `value_tr` "Hasta anlattı (doğrulanmadı): <value>" (an item with a confirmed answer shows the
 answer instead). `narrative_alert`: the red-flag items whose mention closed the story (`closed_reason:
 "red_flag"`): a decision-table alert in the closing turn's words or a red-flag "yes" extracted from the story.
+`story_red_flags` (sim review r8 F2; absent on older servers): every red-flag item extracted from the story as
+"yes" and not answered "no", one row each (`narrative_alert` holds only the mention that closed the story).
+Rows of `narrative_alert` and `story_red_flags` for a neurological red flag (`sudden_one_side_weakness`,
+`sudden_speech_difficulty`, `sudden_vision_loss`, `worst_headache`) may carry `said_tr` (r8 F19): the
+patient's own story sentences behind it plus every sentence of that turn with a time word ("bu sabah …, 15
+dakika sürdü"), in standard written form, at most 300 characters, never model text; absent when none. On a
+RED, `bleeding_risk` also reads the told, unconfirmed medicine text (r8 F3): antiplatelet, anticoagulant and
+NSAID names of the signed lexicon and the class word "ağrı kesici" (an NSAID is possible).
 `conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
 `"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
 they are for staff to check. `concerns` (sim review round 3, m4): a fear the patient stated in the story
@@ -436,7 +445,8 @@ after the session closed.
 the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
 An item whose decision kept the patient's extra words (evidence `note`) has `note_tr` with them, appended to
 `value_tr` as "(Hastanın sözleri: …)". No `readback_text_tr`, no `document_hash`: this view is never signed. `GET /sessions/{id}/summary` (what the
-patient reads and signs, and its `document_hash`) is unchanged by it.
+patient reads and signs, and its `document_hash`) is unchanged by it; it shows the same told items with the
+patient wording instead (see `PatientSummary`).
 
 ### `POST /sessions/{id}/confirmations`
 `{ "decisions": [ { "fact_id": "uuid", "decision": "confirm|reject|edit", "value": {} } ] }` → `SessionState` plus `edit_results`
@@ -471,11 +481,13 @@ An onset edit fills its derived `onset_unit`/`onset_amount` when its words state
 (`fact_decided.related`). Readable decisions are recorded; an edit whose words cannot be read holds **only
 its own fact** (it stays in `pending_confirmations`, the screen stays `confirm`) and the rest of the batch
 is recorded. The response lists every edit:
-`edit_results: [ { "fact_id", "item_id", "status": "applied|needs_clarification", "value", "value_tr",
+`edit_results: [ { "fact_id", "item_id", "status": "applied|noted|needs_clarification", "value", "value_tr",
 "unmatched": ["sag ayak"], "noted": bool } ]`, so the booth can say "Şöyle anladım: Göğüs, Bel, Sağ bacak —
 'sag ayak' seçeneklerde yok" and ask again about an unclear fact. A typed `{ "value": … }` that does not fit
 the item still fails the whole call with `422 edit_not_understood` naming the fact (`error.fact_id`,
-`error.item_id`); nothing of the batch is recorded.
+`error.item_id`); nothing of the batch is recorded. `value_tr` reads as the summary will (sim review r8 F16):
+an edit whose words also state derived values ("3 gün önce" on a told "Birkaç gün önce") is `applied` and
+reads "3 gün önce"; `noted` is only a value and derived values that did not change.
 
 Pending facts carry `origin`: `narrative`, `reply` or `implied`. An `implied` fact comes from a confirmed
 history answer (R2-M7, engine table): `heart_history`/`chronic_conditions` naming hypertension or diabetes
@@ -560,6 +572,9 @@ Unsure "none" (sim review r6, R6-M5): a multi-choice answer with a "none" code (
 `text` says the patient does not know or never saw a doctor ("ben bilmiyorum, hiç doktor yok. hiçbiri
 yani") is recorded with `answer_recorded.unsure: true`. The engine then implies no "no" for the yes/no
 items that "none" would (diabetes, hypertension): those are asked. Older logs have no `unsure` (false).
+A `number` or `scale` answer whose `text` states a bound ("20 günden fazla, neredeyse her gün", sim review r8
+F17) is recorded with `answer_recorded.note`: the vault ref of those words, kept with the answer as `note`
+evidence (staff see "Hastanın sözleri: …"). The value is unchanged. Older logs have no `note`.
 
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
@@ -591,7 +606,10 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "correction": { "item_id": "string", "value": "yes|no" } | null,
 "entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
 "list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
-Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
+Maps a free spoken or typed answer to candidate values of the current question; records nothing. A free-text
+medicine list (`medicine_list`, `current_medications`) gets at most one candidate (sim review r8 F11): every
+reading joined in order with the reply's other medicine clauses, `needs_check` when anything was joined; the
+names are in `entries`, never offered as alternative values. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
    diacritic folding (Turkish İ/ı; "gunderu", "hayir", "birkac gun once" match), typos at edit distance ≤1
@@ -619,6 +637,8 @@ sends the value it uses through `POST /answers`, so only answered codes reach tr
    bazen" → `no`); a "bazen/şimdi" clause about the item itself still abstains. Hedges ("herhalde",
    "galiba", "belki", "sanırım") make a stated yes/no `needs_check`; alone they are `unknown`; "sanmıyorum",
    "sanmam", "zannetmem" are a checked `no`.
+   A number said as a bound ("20 günden fazla", "en az 20", "20 günü aşkın", "more than 20"; sim review r8 F17)
+   is always `needs_check`; an estimate ("on beş dakika kadar") is read as before.
    The reader may also **abstain** on purpose (`abstain`, below): then steps 2 and 3 are skipped.
 2. Only if that finds nothing (no answer, no intent, no abstention), the model lane (`/internal/interpret`),
    which returns candidates or one intent code (an enum; never text shown or spoken to the patient). Unknown
@@ -744,9 +764,19 @@ Explicit "Hayır" answers are read back ("Göğüs ağrısı: Hayır."). Section
 medicines and allergies, then the remaining answers. Composite values read as the patient would say them
 ("3 gün önce", "6 hafta, 2 gün önce", weight with BMI marked "beyan"). There is no separate clinician or Turkish
 copy: a non-Turkish patient reads and signs the read-back in their own language.
-Unasked T2 items render with status `not_asked`, never as negatives. `told_unconfirmed` (a fact the patient told
-but has not confirmed, "Hasta anlattı (doğrulanmadı): …") is a staff/clinician-view status only and never
-appears in this patient summary. The summary is shown to the patient only;
+Unasked T2 items render with status `not_asked`, never as negatives. `told_unconfirmed` (sim review r8 F2): a
+fact the patient told (story or reply) and has not confirmed, never `not_asked`; `value_tr` is "Anlattınız,
+kontrol edilmedi: <value>" in the session language (Turkish approved by the clinical owner 2026-12-12, its
+SIGNOFF.md record pending; en/ar/ru drafts),
+`evidence` is empty, it carries no `source`/`confirmed` and it is never in `readback_text_tr`. Told facts are
+pending, so they appear only before the end check is done (on a RED, where there is no end check, they stay):
+the summary screen, approval and signature never show one, and a session with no told facts has the same
+summary and `document_hash` as before. The read-back leaves out lines another line already says (r8 F15,
+display only, every item stays in its section): `onset_unit`/`onset_amount` once the onset line reads "3 gün
+önce", `onset_unit` once the amount line does, and `pain_location` folded into the `pain_sites` line; a red
+flag's line is never folded. A number answer sent with words that state a bound ("20 günden fazla, neredeyse her
+gün", r8 F17) keeps those words as `note` evidence (staff see "Hastanın sözleri: …"); the value is the one the
+patient confirmed, and the interpret candidates for such words are always `needs_check`. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
 ### `POST /sessions/{id}/summary/edits`
