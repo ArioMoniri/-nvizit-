@@ -1763,9 +1763,10 @@ textarea,
   gap: var(--s-3);
   margin-block-start: var(--s-4);
 }
-.pw-listen .pw-btn,
-.pw-listen button {
+.pw-listen .pw-listen__btn {
   gap: var(--s-2);
+  min-inline-size: 9.5rem;
+  flex: none;
 }
 .pw-listen__hint {
   margin: 0;
