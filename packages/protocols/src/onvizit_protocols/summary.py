@@ -39,10 +39,9 @@ SKIPPED_TEXT = {"tr": "Boş bırakıldı", "en": "Left blank", "ar": "تُرك �
 #: Staff read Turkish; the English entry is for tests and logs. Other languages fall back to Turkish.
 TOLD_UNCONFIRMED_TEXT = {"tr": "Hasta anlattı (doğrulanmadı)", "en": "Told by the patient (not confirmed)"}
 #: Patient-facing prefix of a fact the patient told (story or reply) but has not confirmed, on the
-#: patient's own summary (sim review r8 F2: such an item is never "Sorulmadı"). Turkish wording approved by
-#: the clinical owner on 2026-12-12 (relayed for this change; its record in content/packs/SIGNOFF.md is
-#: still to be written by the owner); the English, Arabic and Russian entries are drafts awaiting native
-#: review. Never in the read-back, never a confirmed answer.
+#: patient's own summary (sim review r8 F2: such an item is never "Sorulmadı"). Signed in all four languages
+#: by Vivax Teknoloji on 2026-12-12 on the clinical owner's instruction (content/packs/SIGNOFF.md). Never in
+#: the read-back, never a confirmed answer.
 TOLD_PATIENT_TEXT = {
     "tr": "Anlattınız, kontrol edilmedi",
     "en": "You told us; not checked",

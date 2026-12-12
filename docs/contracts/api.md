@@ -766,8 +766,8 @@ medicines and allergies, then the remaining answers. Composite values read as th
 copy: a non-Turkish patient reads and signs the read-back in their own language.
 Unasked T2 items render with status `not_asked`, never as negatives. `told_unconfirmed` (sim review r8 F2): a
 fact the patient told (story or reply) and has not confirmed, never `not_asked`; `value_tr` is "Anlattınız,
-kontrol edilmedi: <value>" in the session language (Turkish approved by the clinical owner 2026-12-12, its
-SIGNOFF.md record pending; en/ar/ru drafts),
+kontrol edilmedi: <value>" in the session language (signed with its en/ar/ru translations by Vivax
+Teknoloji on 2026-12-12 on the clinical owner's instruction, SIGNOFF.md),
 `evidence` is empty, it carries no `source`/`confirmed` and it is never in `readback_text_tr`. Told facts are
 pending, so they appear only before the end check is done (on a RED, where there is no end check, they stay):
 the summary screen, approval and signature never show one, and a session with no told facts has the same
