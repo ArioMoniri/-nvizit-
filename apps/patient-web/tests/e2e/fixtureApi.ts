@@ -15,7 +15,7 @@ const dir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const load = <T = unknown>(name: string): T => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as T;
 
 type Json = Record<string, unknown>;
-type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red" | "summary" | "readback" | "research" | "done";
+type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red_core" | "red" | "summary" | "readback" | "research" | "done";
 
 export interface Recorded {
   method: string;
@@ -24,7 +24,10 @@ export interface Recorded {
 }
 
 export interface Scenario {
-  /** Answering "yes" to the first question triggers the RED rule. */
+  /**
+   * Answering "yes" to the first question triggers the RED rule: staff are alerted and, like services/api, the
+   * RED core comes first (one core question here), then the RED screen once it is answered or stopped.
+   */
   redOnFirstYes?: boolean;
   /** Start already signed in with a running session at this state (resume). */
   resumeAt?: StateName;
@@ -63,7 +66,7 @@ export interface Scenario {
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
 /** Screens on which `PUT /answers/{item_id}` is allowed (services/api). */
-const CORRECTABLE = new Set(["narrative", "confirm", "question", "red"]);
+const CORRECTABLE = new Set(["narrative", "confirm", "question", "red_core", "red"]);
 
 const DICTS = { tr, en, ar, ru } as const;
 
@@ -298,7 +301,7 @@ export class FixtureApi {
       const screen = String(load<Json>(`states/${this.current}.json`).screen);
       if (!CORRECTABLE.has(screen)) return this.json(route, { error: { code: "invalid_screen", message_tr: "Bu adım şu an yapılamaz.", retryable: false } }, 409);
       if (!this.answered.has(item)) return this.json(route, { error: { code: "not_answered", message_tr: "Bu soru henüz yanıtlanmadı.", retryable: false } }, 409);
-      if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red";
+      if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red_core";
       return this.json(route, this.state());
     }
     if (method === "POST" && sub === "staff-call") {
@@ -307,6 +310,12 @@ export class FixtureApi {
         return this.json(route, { error: { code: "rate_limited", message_tr: "Lütfen biraz bekleyip yeniden deneyin.", retryable: true } }, 429);
       this.staffCall = { at: new Date().toISOString(), reason: String(b.reason ?? "patient_request") };
       return this.json(route, { status: "accepted", called_at: this.staffCall.at }, 202);
+    }
+    if (method === "POST" && sub === "red/core/stop") {
+      // Like services/api: the core ends at once (idempotent on the RED screen).
+      if (this.current === "red_core") this.current = "red";
+      if (this.current !== "red") return this.json(route, { error: { code: "invalid_screen", message_tr: "Bu adım şu an yapılamaz.", retryable: false } }, 409);
+      return this.json(route, this.state());
     }
     switch (`${method} ${sub}`) {
       case "GET state":
@@ -339,7 +348,8 @@ export class FixtureApi {
         return this.json(route, this.state());
       case "POST answers":
         if (typeof b.item_id === "string" && !b.skipped) this.answered.add(b.item_id);
-        if (this.current === "question_1") this.current = this.scenario.redOnFirstYes && b.value === "yes" ? "red" : "question_2";
+        if (this.current === "red_core") this.current = "red";
+        else if (this.current === "question_1") this.current = this.scenario.redOnFirstYes && b.value === "yes" ? "red_core" : "question_2";
         else if (this.current === "question_2") this.current = "question_3";
         else if (this.current === "question_3") this.current = "summary";
         return this.json(route, this.state());

@@ -297,10 +297,12 @@ CORRECTION_PHRASES = ("correction_ack", "correction_noted", "correction_skip", "
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_the_correction_reply_is_fixed_text_awaiting_review_in_every_language(lang):
+def test_the_correction_reply_is_fixed_text_signed_in_every_language(lang):
     found = {p.id: p for p in load_phrases(CONTENT / "phrases", lang).phrases}
     for key in CORRECTION_PHRASES:
-        assert found[key].pending_review, key  # drafted, not yet clinically signed
+        # Signed off 2026-12-12 (content/phrases/SIGNOFF.md); in Turkish the clip phrases keep the clip
+        # gate's review marker until rendered (read for every language), like the other signed UI phrases.
+        assert found[key].pending_review is (key != "correction_noted"), key
         assert found[key].template is (key == "correction_noted"), key
     assert "{said}" in found["correction_noted"].text
     tr = {p.id: p.text for p in load_phrases(CONTENT / "phrases", "tr").phrases}

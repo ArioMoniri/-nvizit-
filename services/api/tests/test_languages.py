@@ -230,7 +230,7 @@ async def test_red_in_arabic_keeps_turkish_staff_text(ml_app, staff_headers):
             q = state["question"]
             value = "yes" if q["kind"] == "yes_no" and q["tier"] == "T0" else safe_value(q)
             state = (await answer(client, sid, q, value, n)).json()
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         red = state["red"]
         assert red["language"] == "ar"
         assert red["text"].startswith("يُرجى إبلاغ أحد الموظفين فورًا")

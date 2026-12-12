@@ -20,6 +20,7 @@ from .dsl import Predicate
 from .frontier import (
     Frontier,
     FrontierInput,
+    active_modules,
     apply_plan,
     apply_rank,
     compute_frontier,
@@ -47,6 +48,7 @@ Screen = Literal[
     "narrative",
     "confirm",
     "question",
+    "red_core",
     "red",
     "summary",
     "readback",
@@ -140,6 +142,12 @@ class EngineState(BaseModel):
     #: Lets the panel mark what the turn added, made unneeded or corrected for one state, from the log
     #: alone (P15). Display only: never read by triage (P2), the question order or the summary.
     panel_before: dict[str, Any] | None = None
+    #: The RED core (owner instruction 2026-12-12; ``red_core_started``): ``slots`` and
+    #: ``max_questions`` as recorded, ``red_at``/``red_seq`` the event that decided RED, ``started_at``
+    #: the core's start, ``asked`` the core items answered since, ``closed_reason`` why it ended early
+    #: (None while open or once done) and ``item_id`` the core question on screen (None: done). None
+    #: without a core (no RED, or an old log: the RED screen follows the decision at once).
+    red_core: dict[str, Any] | None = None
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -227,6 +235,13 @@ class _Acc:
     frontier_stop: bool = False
     final_check: bool = False
     waived: dict[str, list[str]] = field(default_factory=dict)
+    red_at: datetime | None = None
+    red_seq: int | None = None
+    core_slots: list[list[str]] | None = None
+    core_max: int = 0
+    core_started_at: datetime | None = None
+    core_asked: list[str] = field(default_factory=list)
+    core_closed: str | None = None
     #: Items passed over as not applicable (``AnswerRecorded.not_applicable``) → the denied premise item
     #: (None: the pack has none). A "yes" recorded for that premise puts the item back in the questions.
     premise_skips: dict[str, str | None] = field(default_factory=dict)
@@ -498,7 +513,8 @@ class SessionEngine:
             | ev.AnswerRecorded
             | ev.ItemCovered
             | ev.PlanMerged
-            | ev.SummaryEdited,
+            | ev.SummaryEdited
+            | ev.RedCoreStarted,
         )
         if needs_pack and pack is None:
             self._reject(acc, e, "no_department")
@@ -673,6 +689,33 @@ class SessionEngine:
                     acc.waits.append((acc.wait_started_at, e.at))
                     acc.wait_started_at = None
                     self._maybe_close_narrative(acc, e.at, "patient_done")
+            case ev.RedCoreStarted():
+                assert pack is not None
+                if acc.red is None or acc.closed:
+                    self._reject(acc, e, "not_red")
+                elif acc.core_slots is not None:
+                    self._reject(acc, e, "red_core_started")
+                else:
+                    # Only the pack's own items, never a red flag (no further red-flag screening) nor
+                    # a derived item (filled only from an answer's words).
+                    items = pack.items
+                    slots = [
+                        [
+                            i
+                            for i in dict.fromkeys(slot)
+                            if i in items and not items[i].red_flag and items[i].derived_from is None
+                        ]
+                        for slot in e.slots
+                    ]
+                    acc.core_slots = [slot for slot in slots if slot]
+                    acc.core_max = e.max_questions
+                    acc.core_started_at = e.at
+            case ev.RedCoreEnded():
+                if acc.core_slots is None:
+                    self._reject(acc, e, "red_core_not_started")
+                elif acc.core_closed is None and self._core_item(acc) is not None:
+                    acc.core_closed = e.reason
+                # Once ended or done, a later end (a staff takeover after "stop") is a recorded no-op.
 
     def _answer(self, acc: _Acc, pack: CompiledPack, e: ev.AnswerRecorded) -> None:
         item = pack.items.get(e.item_id)
@@ -685,6 +728,8 @@ class SessionEngine:
             # item stays presented and is asked again with its clarify text (sim review r4, R4-M1).
             acc.questions_answered += 1
             acc.open_presentation = None
+        # The RED core question on screen, answered or skipped, counts against the core budget.
+        core = e.value != "not_understood" and e.item_id == self._core_item(acc)
         if e.skipped and e.not_applicable:
             answers = {k: v["value"] for k, v in acc.answers.items()}
             if e.item_id in acc.answers or not premise_skip_allowed(
@@ -694,12 +739,16 @@ class SessionEngine:
             elif e.item_id not in acc.skipped:
                 acc.skipped.append(e.item_id)
                 acc.premise_skips[e.item_id] = e.premise_item
+                if core:
+                    acc.core_asked.append(e.item_id)
         elif e.not_applicable:
             self._reject(acc, e, "invalid_value")
         elif e.skipped:
             if item.allow_skip and not item.red_flag:
                 if e.item_id not in acc.answers and e.item_id not in acc.skipped:
                     acc.skipped.append(e.item_id)
+                if core:
+                    acc.core_asked.append(e.item_id)
             else:
                 self._reject(acc, e, "skip_not_allowed")
         elif e.value == "not_understood":
@@ -709,6 +758,8 @@ class SessionEngine:
             if e.note is not None and e.value != "unknown":
                 evidence.append({"kind": "note", "ref": e.note})
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if core:
+                acc.core_asked.append(e.item_id)
             self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}", negatives=not e.unsure)
             if e.value != "unknown":
                 self._related_values(acc, pack, e.item_id, e, evidence, "answer")
@@ -1153,6 +1204,7 @@ class SessionEngine:
         result = self._triage(acc, pack)
         if acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
+            acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
         frontier = self._frontier(acc, pack)
         acc.frontier_stop = frontier.stop
         questioning_done = self._questioning_done(acc, frontier)
@@ -1208,7 +1260,7 @@ class SessionEngine:
         if acc.closed:
             return "done"
         if acc.red is not None:
-            return "red"
+            return "red_core" if self._core_item(acc) is not None else "red"
         if not acc.consent:
             return "consent"
         if pack is None or frontier is None:
@@ -1242,9 +1294,47 @@ class SessionEngine:
         sections: list[dict[str, Any]] = summary["sections"]
         return sections
 
-    def _question(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> dict[str, Any]:
-        current = acc.presented[-1]["item_id"] if acc.presented else None
-        item_id = current if current in frontier.eligible else apply_rank(frontier.eligible, None)[0]
+    def _core_item(self, acc: _Acc) -> str | None:
+        """The RED core question to ask now, or None: no RED, no core started, ended early, the question
+        budget used, or nothing left (each slot answered, skipped, covered or not open). A list item is
+        asked only once its module is open and pregnancy only when its signed trigger selects the
+        patient, both over confirmed answers (P2)."""
+        if acc.red is None or acc.core_slots is None or acc.core_closed is not None or acc.closed:
+            return None
+        if len(acc.core_asked) >= acc.core_max or acc.department is None:
+            return None
+        pack = self.registry.pack(acc.department)
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        modules, opened = active_modules(pack, answers)
+        for slot in acc.core_slots:
+            if any(i in acc.answers or i in acc.skipped or i in acc.waived for i in slot):
+                continue
+            for i in slot:
+                module = pack.items[i].module
+                if module is None or module in modules or i in opened:
+                    return i
+        return None
+
+    def _red_core(self, acc: _Acc) -> dict[str, Any] | None:
+        if acc.core_slots is None:
+            return None
+        return {
+            "slots": [list(s) for s in acc.core_slots],
+            "max_questions": acc.core_max,
+            "red_at": _iso(acc.red_at),
+            "red_seq": acc.red_seq,
+            "started_at": _iso(acc.core_started_at),
+            "asked": list(acc.core_asked),
+            "closed_reason": acc.core_closed,
+            "item_id": self._core_item(acc),
+        }
+
+    def _question(
+        self, acc: _Acc, pack: CompiledPack, frontier: Frontier, item_id: str | None = None
+    ) -> dict[str, Any]:
+        if item_id is None:
+            current = acc.presented[-1]["item_id"] if acc.presented else None
+            item_id = current if current in frontier.eligible else apply_rank(frontier.eligible, None)[0]
         assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
         clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify
@@ -1397,6 +1487,8 @@ class SessionEngine:
             pack_hash=pack.hash if pack else None,
             question=self._question(acc, pack, frontier)
             if screen == "question" and pack and frontier
+            else self._question(acc, pack, frontier, self._core_item(acc))
+            if screen == "red_core" and pack and frontier
             else None,
             eligible=list(frontier.eligible) if frontier and acc.red is None else [],
             candidates=list(frontier.candidates) if frontier and acc.red is None else [],
@@ -1440,6 +1532,7 @@ class SessionEngine:
             askable=list(frontier.askable) if frontier and acc.red is None else [],
             panel_upcoming=self._panel_upcoming(acc, pack, frontier),
             panel_before=before if acc.red is None else None,
+            red_core=self._red_core(acc),
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:

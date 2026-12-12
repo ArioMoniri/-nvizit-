@@ -1,7 +1,6 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
-# 2026-12-12, pack revision 10) on the instruction of the clinical owner. source_sha256 is the hash of the
-# Turkish phrases it translates. The correction_* phrases (2026-12-12) are AI-drafted and NOT signed off yet:
-# they await clinical review like their Turkish source (review: pending there and here).
+# 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md) on the instruction of the
+# clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ru
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
@@ -66,16 +65,12 @@ phrases:
   # Pack revision 10 (round-8 F7): a template; {label} and {value} are signed pack texts.
   - id: told_confirm
     text: "По Вашим словам: {label}: {value}. Это верно?"
-  # Live booth correction (2026-12-12): draft, awaiting clinical review. {said}: signed item labels.
+  # Live booth correction (2026-12-12), signed with its Turkish source. {said}: signed item labels.
   - id: correction_ack
-    review: pending
     text: "Вы правы, извините."
   - id: correction_noted
-    review: pending
     text: "Записано: {said}."
   - id: correction_skip
-    review: pending
     text: "Пропускаю этот вопрос."
   - id: correction_still_ask
-    review: pending
     text: "И всё же ради Вашей безопасности прошу ответить на этот вопрос."

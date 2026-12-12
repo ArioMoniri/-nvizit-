@@ -110,16 +110,17 @@ phrases:
     template: true
     text_tr: "Anlattığınıza göre: {label}: {value}. Doğru mu?"
   # Live booth correction (2026-12-12): the patient says the question's premise is wrong ("basim agriyo
-  # dedim belim degil" to "Bel ağrınızla birlikte …"). Drafted by the engineering team, not yet clinically
-  # reviewed (review: pending; no pre-rendered clip). correction_noted is a template: {said} is filled only
-  # with the signed labels of the items noted from the patient's words, never with the words themselves.
+  # dedim belim degil" to "Bel ağrınızla birlikte …"). Signed off on 2026-12-12 (Vivax Teknoloji, on the
+  # clinical owner's instruction; content/phrases/SIGNOFF.md). Like the other signed UI phrases, the three
+  # spoken as clips keep review: pending until their clips are rendered (the clip gate waits for them);
+  # correction_noted is a template: {said} is filled only with the signed labels of the items noted from the
+  # patient's words, never with the words themselves; never pre-rendered.
   - id: correction_ack
     kind: acknowledgement
     review: pending
     text_tr: "Haklısınız, kusura bakmayın."
   - id: correction_noted
     kind: acknowledgement
-    review: pending
     template: true
     text_tr: "{said} olarak not aldım."
   - id: correction_skip

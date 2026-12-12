@@ -518,3 +518,13 @@ recorded on anyone's behalf. Nothing here changes a pack, a rule or a number.
   confirmed (status `told_unconfirmed`): tr "Anlattınız, kontrol edilmedi", en "You told us; not checked",
   ar "ذكرتم ذلك، ولم يُتحقق منه", ru "Вы рассказали, не проверено". The staff text "Hasta anlattı
   (doğrulanmadı)" is unchanged and never shown to the patient.
+
+## Flow change: RED core interview (2026-12-12)
+
+On the owner's explicit instruction (owner role, 2026-12-12), a RED session now asks a short core set
+(allergies, regular medicines, chronic conditions, age, sex, pregnancy where applicable; at most 6 answers,
+about 2 minutes, stoppable by the patient) after staff are alerted and before the full RED screen. This is a
+flow change only: no pack item, wording, triage rule, decision table or pack hash changed, and the signed
+values above stay as signed. The core list is kept in code (`onvizit_protocols.red_core`) and selects existing
+signed items only, so no signed pack had to be edited. The new booth banner strings (tr/en/ar/ru) and Turkish
+staff labels are UI strings and await review. See `docs/contracts/safety-properties.md`, "RED core interview".

@@ -349,6 +349,13 @@ export const tr = {
     body: "Bir sağlık çalışanının hemen sizinle ilgilenmesi gerekiyor. Lütfen yerinizden ayrılmayın.",
     replay: "Tekrar dinle",
   },
+  // RED core (owner instruction 2026-12-12; new UI wording, needs review): staff are already on the way,
+  // the patient answers a few short questions meanwhile and can stop at any time.
+  redCore: {
+    banner: "Görevli geliyor, bu arada birkaç kısa soru",
+    bannerSub: "Görevliyi beklemek isterseniz soruları durdurabilirsiniz.",
+    stop: "Durdur, görevliyi bekle",
+  },
   summary: {
     meta: "Özetiniz",
     title: "Ön görüşme özetiniz",
@@ -593,6 +600,16 @@ export const tr = {
     // Structured medicine / allergy / condition lists, as the patient confirmed, corrected or typed them.
     // Signed: content/packs/SIGNOFF.md, revision 7.
     handoffLists: "İlaç, alerji ve hastalık listesi",
+    // RED core (owner instruction 2026-12-12; new staff wording, needs review): the core answers the patient
+    // gave while staff were on the way, and how that ended.
+    handoffCore: "Görevli beklenirken alınan temel bilgiler",
+    handoffCoreAsking: "Hasta şu anda temel soruları yanıtlıyor.",
+    handoffCoreEnded: {
+      done: "Temel sorular tamamlandı.",
+      patient_stop: "Hasta soruları durdurdu.",
+      staff_arrived: "Görevli devraldı.",
+      time_limit: "Süre doldu.",
+    },
     helpWanted: "Hasta yardım istiyor",
   },
 } as const;

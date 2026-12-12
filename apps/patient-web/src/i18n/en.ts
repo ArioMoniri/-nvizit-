@@ -287,6 +287,11 @@ export const en: Dict = {
     body: "A health worker needs to see you now. Please stay where you are.",
     replay: "Listen again",
   },
+  redCore: {
+    banner: "A staff member is coming; meanwhile, a few short questions",
+    bannerSub: "If you would rather wait for the staff member, you can stop the questions.",
+    stop: "Stop and wait for staff",
+  },
   summary: {
     meta: "Your summary",
     title: "Your pre-visit summary",

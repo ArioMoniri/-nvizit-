@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **RED core questions while staff come (owner instruction, 2026-12-12).** When triage turns RED, staff
+  are alerted at once, exactly as before (same request, before anything else). The patient then answers a
+  short core set (allergies and list, regular medicines and list, chronic conditions and list, age, sex,
+  pregnancy where applicable; at most 6 answers, already answered items skipped, told facts confirmed
+  quickly) under a calm banner "Görevli geliyor, bu arada birkaç kısa soru" with a stop button. The booth
+  goes to the RED screen when the core is done, the patient stops, staff take over, or 2 minutes pass.
+  Triage stays RED. New screen `red_core`, engine events `red_core_started`/`red_core_ended`,
+  `POST /sessions/{id}/red/core/stop`, `ONVIZIT_RED_CORE_TIME_CAP_S`, staff handoff `core`/`core_status`,
+  metric `onvizit_api_red_core_total`. No pack or decision table changed. New UI strings in tr/en/ar/ru and
+  Turkish staff labels need review.
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If
@@ -22,7 +32,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (P9). A red flag is passed over only when the denied symptom is what opens it (P6); otherwise it is
   asked again with "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum." A real answer
   ("evet belim ağrıyor ve idrarımı tutamıyorum", "yok dedim ya") is read as before. There are four new
-  booth phrases (`correction_*`) in tr/en/ar/ru: drafts (`review: pending`) awaiting clinical review.
+  booth phrases (`correction_*`) in tr/en/ar/ru: signed off on 2026-12-12 by Vivax Teknoloji on the clinical owner's instruction (`content/phrases/SIGNOFF.md`); the three spoken as clips keep the Turkish clip marker until the next render batch.
   `POST /answers` takes `premise: true`, and interpret returns `premise`.
 - **No more minutes on the story screen while the AI warms (sim review round 9: C4).** A GPU whose ready
   estimate is beyond `ONVIZIT_AI_MAX_WAIT_S` never starts a wait (`ai_wait_ended` reason `eta_over_max`,

@@ -85,6 +85,24 @@ describe("a correction of the question's premise", () => {
     expect(screen.queryByText(/tam anlayamadım/i)).toBeNull();
   });
 
+  it("on the RED core screen: the same apology and the question again; no cheer, no second banner, never 'Sizi tam anlayamadım'", async () => {
+    const core = structuredClone((await import("../fixtures/states/red_core.json")).default) as Record<string, unknown>;
+    const calls = mockApi([core, core], {
+      "/interpret": () => json({ candidates: [], intent: "premise_denied", source: "rules", premise: { skip: false, noted: [] } }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/alerjiniz var mı/);
+    const banners = () => screen.queryAllByText(/Görevli geliyor, bu arada birkaç kısa soru/, { selector: ".pw-bubble__text" }).length;
+    const shown = banners();
+    await userEvent.type(composer(), "alerji değil başım ağrıyor dedim{Enter}");
+    expect(await bubble(/Haklısınız, kusura bakmayın\. Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum\./)).toBeInTheDocument();
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "allergies", premise: true })]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Evet" })).toBeInTheDocument());
+    expect(banners()).toBe(shown);
+    expect(screen.queryByText(/tam anlayamadım/i)).toBeNull();
+    for (const c of Object.values(tr.chat.cheer)) expect(screen.queryByText(c)).toBeNull();
+  });
+
   it("the phrases exist in all four languages and carry the {said} slot only where noted", () => {
     for (const d of [tr, en, ar, ru]) {
       const p = d.chat.phrases;

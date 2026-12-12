@@ -102,7 +102,7 @@ async def test_f19_neuro_red_handoff_carries_the_onset_prompt(make_app, staff_he
             state = await answer(client, sid, q["item_id"], value, f"r{q['item_id']}")
         assert state["question"]["item_id"] == "sudden_one_side_weakness"
         state = await answer(client, sid, "sudden_one_side_weakness", "yes", "rw")
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         prompts = state["red"]["staff_handoff"]["prompts"]
         assert {"code": "red_note", "text_tr": ONSET_PROMPT} in prompts
         assert ONSET_PROMPT not in state["red"]["text_tr"]
@@ -120,7 +120,7 @@ async def test_f7_told_red_flag_is_asked_as_the_signed_check(make_app, staff_hea
         assert q["confirm_tr"] == f"Anlattığınıza göre: {told['label_tr']}: {told['value_tr']}. Doğru mu?"
         # "Evet" answers with the told value: RED, with the onset prompt for staff.
         state = await answer(client, sid, q["item_id"], told["value"], "c1")
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
 
 
 async def test_f18_bleeding_told_in_the_story_is_asked_first(make_app, staff_headers, inference):  # noqa: F811
