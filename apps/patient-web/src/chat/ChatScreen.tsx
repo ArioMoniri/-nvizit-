@@ -595,6 +595,7 @@ export default function ChatScreen({
             voice={a.voice}
             onDone={(drafts) => submitEntries(a, drafts)}
             clarify={(entry, mode, history) => api.clarify(sessionId, a.q.item_id, { entry, mode, history })}
+            lean={!!booth.features.lean_confirm}
           />
         );
       case "listReply":
@@ -656,6 +657,8 @@ export default function ChatScreen({
   // The answers sit inside the card that asks (one target); a separate row only if the last word was the patient's.
   const lastMsg = chat.msgs.at(-1);
   const attach = chips && lastMsg?.from === "assistant" ? lastMsg.id : null;
+  // Only the latest answer shows "Düzelt" at rest; older ones show it on hover or focus, and any is tapped to fix.
+  const latestCard = [...chat.msgs].reverse().find((m) => m.from === "patient" && m.card)?.id ?? null;
 
   // "Topladığımız bilgiler": shown from the story on (null before a department and on RED).
   const wide = useWide();
@@ -720,14 +723,14 @@ export default function ChatScreen({
                   />
                 </li>
               ) : (
-                <li key={g.m.id} className="pw-chat__item pw-chat__item--patient">
-                  <PatientBubble
-                    m={g.m}
-                    onFix={copy && g.m.card && !g.m.card.fix ? () => dispatch({ type: "reopen", id: g.m.id, copy }) : undefined}
-                    fixBlocked={chat.waiting || !!chat.fixing}
-                    fixing={chat.fixing?.id === g.m.id}
-                  />
-                </li>
+                <PatientItem
+                  key={g.m.id}
+                  m={g.m}
+                  onFix={copy && g.m.card && !g.m.card.fix ? () => dispatch({ type: "reopen", id: g.m.id, copy }) : undefined}
+                  fixBlocked={chat.waiting || !!chat.fixing}
+                  fixing={chat.fixing?.id === g.m.id}
+                  quietFix={g.m.id !== latestCard && chat.fixing?.id !== g.m.id}
+                />
               ),
             )}
             {typing ? (
@@ -930,10 +933,29 @@ function AssistantTurn({
 }
 
 /**
- * The patient's words, and once an answer is taken a small receipt under them ("✓ Not aldım: …") with a
- * quiet "Düzelt" that reopens the question (`PUT /answers/{item_id}`).
+ * A patient turn in the log. An answer with a receipt is fixed by tapping it (its bubble or receipt), as well as
+ * by its "Düzelt" button, which stays a real, focusable button on every receipt (keyboard, screen readers).
  */
-function PatientBubble({ m, onFix, fixBlocked, fixing }: { m: Patient; onFix?: () => void; fixBlocked?: boolean; fixing?: boolean }) {
+function PatientItem({ m, onFix, fixBlocked, fixing, quietFix }: { m: Patient; onFix?: () => void; fixBlocked?: boolean; fixing?: boolean; quietFix?: boolean }) {
+  const fix = onFix && !fixBlocked ? onFix : undefined;
+  return (
+    <li
+      className="pw-chat__item pw-chat__item--patient"
+      data-fixable={fix ? "" : undefined}
+      // The button handles its own click; a tap anywhere else on the answer opens it for fixing.
+      onClick={fix ? (e) => !(e.target as HTMLElement).closest("button") && fix() : undefined}
+    >
+      <PatientBubble m={m} onFix={onFix} fixBlocked={fixBlocked} fixing={fixing} quietFix={quietFix} />
+    </li>
+  );
+}
+
+/**
+ * The patient's words, and once an answer is taken a small receipt under them ("✓ Not aldım: …") with a
+ * quiet "Düzelt" that reopens the question (`PUT /answers/{item_id}`). `quietFix`: an older answer, its
+ * "Düzelt" shown only on hover or keyboard focus (the latest answer's is always shown).
+ */
+function PatientBubble({ m, onFix, fixBlocked, fixing, quietFix }: { m: Patient; onFix?: () => void; fixBlocked?: boolean; fixing?: boolean; quietFix?: boolean }) {
   const { t } = useI18n();
   const c = m.card;
   return (
@@ -952,7 +974,7 @@ function PatientBubble({ m, onFix, fixBlocked, fixing }: { m: Patient; onFix?: (
         ) : null}
       </ChatBubble>
       {c ? (
-        <div className={fixing ? "pw-factcard pw-receipt pw-factcard--fixing" : "pw-factcard pw-receipt"} aria-label={c.label}>
+        <div className={fixing ? "pw-factcard pw-receipt pw-factcard--fixing" : "pw-factcard pw-receipt"} aria-label={c.label} data-quiet-fix={quietFix && onFix && !c.fix ? "" : undefined}>
           <CheckDraw size={22} tone="accent" />
           <span className="pw-receipt__text">
             {c.corrected ? (
@@ -1006,7 +1028,11 @@ function FactsCard({
     const value = factValue(f);
     return (
       <li key={f.fact_id} className="chatx-facts__row" data-state={removed ? "removed" : edited !== undefined ? "edited" : editing === f.fact_id ? "editing" : "pending"}>
-        <span className="chatx-facts__label">{f.label_tr}</span>
+        <span className="chatx-facts__label">
+          {/* Pre-ticked: every row counts as right unless the patient fixes or removes it ("Evet, hepsi doğru"). */}
+          {!removed ? <Icon name="check" size={20} className="chatx-facts__tick" aria-hidden="true" /> : null}
+          {f.label_tr}
+        </span>
         <span className="chatx-facts__value">{edited ?? value}</span>
         {edited !== undefined ? <span className="chatx-facts__note">{t.chat.fixed}</span> : removed ? <span className="chatx-facts__note">{b.factsRemoved}</span> : value !== f.value_tr ? <span className="chatx-facts__quote">{t.chat.yourWords(f.value_tr)}</span> : null}
         <span className="chatx-facts__acts">

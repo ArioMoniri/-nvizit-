@@ -200,7 +200,12 @@ async def post_consent(session_id: uuid.UUID, body: ConsentBody, request: Reques
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).give_consent(
-            db, session_id, body.terms_version, list(body.scopes), body.text_sha256
+            db,
+            session_id,
+            body.terms_version,
+            list(body.scopes),
+            body.text_sha256,
+            research_interest=body.research_interest,
         )
 
 
@@ -341,7 +346,13 @@ async def get_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]
 async def post_summary_edit(session_id: uuid.UUID, body: SummaryEditBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
     async with tx(request) as db:
-        return await booth(request).edit_summary(db, session_id, body.item_id, body.value)
+        return await booth(request).edit_summary(
+            db,
+            session_id,
+            body.item_id,
+            body.value,
+            [e.model_dump() for e in body.entries] if body.entries is not None else None,
+        )
 
 
 @router.post("/sessions/{session_id}/summary/approve", response_model=SessionState)

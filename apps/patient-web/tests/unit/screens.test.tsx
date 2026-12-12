@@ -166,6 +166,26 @@ describe("SessionRunner renders by SessionState.screen", () => {
     });
   });
 
+  it("consent: the research tick reaches the api as a wish (research_interest), never as a scope", async () => {
+    // Live bug: the tick was dropped, so the engine never routed to the research screen after signing.
+    markIntroSeen(sid);
+    const calls = mockApi(await stateFixture("consent"));
+    const on = { ...booth, features: { research_enabled: true } };
+    render(<SessionRunner booth={on} sessionId={sid} />);
+    const go = await screen.findByRole("button", { name: "Devam et" });
+    const tick = screen.getByRole("checkbox", { name: /bilimsel araştırmada/ });
+    expect(tick).not.toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Sağlık bilgilerimin/ }));
+    await userEvent.click(tick);
+    await userEvent.click(go);
+    expect(calls.find((c) => c.url.endsWith("/consent"))?.body).toEqual({
+      terms_version: "kvkk-aydinlatma-v1",
+      scopes: ["health_data_processing"],
+      text_sha256: { health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      research_interest: true,
+    });
+  });
+
   it("shows a retryable error when the state cannot be loaded", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
