@@ -98,6 +98,8 @@ export interface FactsCheck {
 export interface ChatState {
   /** Pending fact ids already announced (narrative or "Cevabınızdan not aldım"). */
   seenFacts: string[];
+  /** Topics whose "X hakkında birkaç şey daha soracağım." lead-in was already said (once per session). */
+  aboutSaid?: string[];
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -341,8 +343,10 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   if (toldConfirm(q)) return s;
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
-  // Once per topic: a run of follow-ups about the same item gets the lead-in on its first question only.
-  else if (about && about !== prevQ?.context?.about_label?.trim()) s = say(s, gd.about(about));
+  // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time
+  // the topic comes up, never again when its follow-ups resume after other questions.
+  else if (about && about !== prevQ?.context?.about_label?.trim() && !(s.aboutSaid ?? []).includes(about))
+    s = { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
   else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
   return s;
 }

@@ -1496,6 +1496,19 @@ textarea,
   color: var(--c-text-2);
   text-align: center;
 }
+/* The end words sit on one line and lean inward from their key ("Hiç yok" from 0, "Dayanılmaz" from 10),
+   so they neither wrap under a narrow key nor run past the card's edge (in RTL too: logical start/end). */
+.pw-scale__word {
+  white-space: nowrap;
+}
+.pw-scale__cell:first-child .pw-scale__word {
+  align-self: flex-start;
+  text-align: start;
+}
+.pw-scale__cell:last-child .pw-scale__word {
+  align-self: flex-end;
+  text-align: end;
+}
 @media (max-width: 760px) {
   .pw-scale {
     grid-template-columns: repeat(6, minmax(0, 1fr));

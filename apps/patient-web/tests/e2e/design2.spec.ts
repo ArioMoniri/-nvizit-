@@ -171,5 +171,18 @@ test("P9: severity 0–10 in the tray with anchor words of 18 px or more; axe cl
   await expect(key).toBeVisible();
   const word = page.locator(".chatx-answers .pw-scale__word").first();
   expect(await word.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
+  // The end words are one line each and stay inside the scale's keys ("Dayanılmaz" ran past the card's edge).
+  const keys = page.locator(".chatx-answers .pw-scale__key");
+  const first = (await keys.first().boundingBox())!;
+  const last = (await keys.last().boundingBox())!;
+  const scale = { x: first.x, width: last.x + last.width - first.x };
+  const words = page.locator(".chatx-answers .pw-scale__word");
+  for (const i of [0, 2]) {
+    const box = (await words.nth(i).boundingBox())!;
+    const lh = await words.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(box.height).toBeLessThanOrEqual(lh + 1);
+    expect(box.x).toBeGreaterThanOrEqual(scale.x - 2);
+    expect(box.x + box.width).toBeLessThanOrEqual(scale.x + scale.width + 2);
+  }
   await expectNoAxeViolations(page, "Şiddet ölçeği");
 });
