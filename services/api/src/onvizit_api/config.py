@@ -65,7 +65,8 @@ class Settings(BaseSettings):
     # Medicine clarification (ONVIZIT_MED_CLARIFY=on|off): a medicine name the lexicon does not hit
     # exactly is offered as lexicon names to pick and checked against what the patient says it is for,
     # with a few narrowing questions (content/lexicon/medicine_checks_tr.yaml, patient-web medClarify).
-    med_clarify: bool = False
+    # Signed 2026-12-12 (content/packs/SIGNOFF.md, "Medicine clarification — revision 11"): on by default.
+    med_clarify: bool = True
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
     # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then goes on with the deterministic
     # fallback; the story turns are read by the model once the GPU is ready. 90 s: a patient never

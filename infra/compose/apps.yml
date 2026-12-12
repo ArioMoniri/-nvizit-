@@ -59,6 +59,7 @@ services:
       # GPU readiness gate: the booth waits at the narrative at most this long while the GPU warms
       # (R6-M1: never minutes; the story is read by the model once the GPU is ready).
       ONVIZIT_AI_MAX_WAIT_S: ${ONVIZIT_AI_MAX_WAIT_S:-90}
+      ONVIZIT_MED_CLARIFY: ${ONVIZIT_MED_CLARIFY:-on}
       # Patient languages (tr always); unreviewed AI-draft translations are refused in production.
       ONVIZIT_BOOTH_LANGUAGES: ${ONVIZIT_BOOTH_LANGUAGES:-tr}
       ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS: ${ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS:-false}

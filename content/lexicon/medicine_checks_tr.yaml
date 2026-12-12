@@ -14,7 +14,8 @@
 schema: onvizit.lexicon.medicine_checks/1
 lexicon: medicine_checks_tr
 version: "1.0.0"
-status: draft
+status: signed
+signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
 language: tr
 # Option codes are fixed (the booth words them in each language); each lists lexicon classes.
 indications:
