@@ -59,7 +59,9 @@ async def test_happy_path_to_signature_and_verification(client, staff_headers, i
         headers=ops_headers(issuer, "ops-1", ["auditor"]),
     )
     assert r.status_code == 200 and r.json()["valid"] is True
-    assert "/internal/rank" in inference.paths() and "/internal/summarise" in inference.paths()
+    assert "/internal/rank" in inference.paths()
+    # The signed read-back is never model-written (owner rule): the summary lane is never called.
+    assert "/internal/summarise" not in inference.paths()
     r = await client.get(f"/api/v1/sessions/{sid}/done")
     assert r.status_code == 200 and r.json() == {"visit_time": None, "location_tr": None}
     assert "max-age=0" in r.headers["set-cookie"].lower()
@@ -160,3 +162,20 @@ async def test_unknown_session_is_404_for_staff_resume(client, staff_headers):
     sid = await start(client, staff_headers)
     r = await client.post(f"/api/v1/booth/sessions/{sid}/resume", headers=staff_headers)
     assert r.status_code == 200 and r.json()["screen"] == "consent"
+
+
+async def test_no_model_text_reaches_the_readback(client, staff_headers, inference):
+    """Owner rule: the LLM never writes patient-facing text. Even with the summary lane answering (and an
+    engine whose own read-back is empty), the read-back is the deterministic text of the answered rows."""
+    from onvizit_api.booth_service import deterministic_readback
+    from onvizit_api.inference import InferenceClient
+
+    assert not hasattr(InferenceClient, "summarise")
+    inference.summary_text = "MODEL-WRITTEN TEXT"
+    sid, _ = await to_signed(client, staff_headers)
+    summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+    assert summary["readback_text_tr"] and "MODEL-WRITTEN" not in summary["readback_text_tr"]
+    assert summary["readback_text_tr"] == deterministic_readback(summary)
+    assert "/internal/summarise" not in inference.paths()
+    r = await client.get("/internal/ops/medlog?lane=summary", headers=INTERNAL)
+    assert r.json()["data"] == []

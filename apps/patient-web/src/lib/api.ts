@@ -11,6 +11,7 @@ import {
   PatientSummary,
   PhraseList,
   ReadbackResponse,
+  ResearchPassageResponse,
   ResearchResponse,
   SessionState,
   SignatureResponse,
@@ -136,7 +137,13 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
     consent: (
       id: string,
-      b: { terms_version: string; scopes: ConsentScope[]; text_sha256: Record<string, string> },
+      b: {
+        terms_version: string;
+        scopes: ConsentScope[];
+        text_sha256: Record<string, string>;
+        /** "Ask me about research": a wish, never a consent; the research screen follows signing. */
+        research_interest?: boolean;
+      },
     ) =>
       request(fetcher, `${s(id)}/consent`, SessionState, post(b)),
     department: (id: string, code: string) =>
@@ -196,8 +203,24 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
         // The API takes audio/webm or audio/ogg; drop codec parameters.
         headers: { "Content-Type": audio.type.startsWith("audio/ogg") ? "audio/ogg" : "audio/webm" },
       }),
-    research: (id: string, b: { consent: boolean; terms_version?: string; text_sha256?: string }) =>
-      request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
+    research: (
+      id: string,
+      b: { consent: boolean; terms_version?: string; text_sha256?: string; passage_consent?: boolean; passage_text_sha256?: string },
+    ) => request(fetcher, `${s(id)}/research`, ResearchResponse, post(b)),
+    /** The read-aloud passage after the research answer; the withdrawal code just shown proves the record. */
+    researchPassage: (
+      id: string,
+      audio: Blob,
+      b: { withdrawal_code: string; passage_id: string; passage_version: string; duration_ms: number },
+    ) => {
+      const fd = new FormData();
+      fd.append("audio", audio, "passage.webm");
+      fd.append("withdrawal_code", b.withdrawal_code);
+      fd.append("passage_id", b.passage_id);
+      fd.append("passage_version", b.passage_version);
+      fd.append("duration_ms", String(Math.round(b.duration_ms)));
+      return request(fetcher, `${s(id)}/research/passage`, ResearchPassageResponse, { method: "POST", body: fd });
+    },
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>

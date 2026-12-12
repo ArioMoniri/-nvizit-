@@ -154,7 +154,7 @@ describe("lean read-back: one 'Onaylıyorum ve imzalıyorum' under the full text
     mockApi(await readbackState());
     render(<SessionRunner booth={leanBooth} sessionId={leanBooth.session_id ?? ""} />);
     await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
-    expect(screen.getByText(summary.readback_text_tr)).toBeInTheDocument();
+    expect(document.querySelector(".pw-readback-text")).toHaveTextContent(summary.readback_text_tr);
     expect(screen.queryByRole("button", { name: tr.finish.confirmYes })).toBeNull();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     const statements = screen.getByRole("list", { name: tr.readback.leanAttestIntro });

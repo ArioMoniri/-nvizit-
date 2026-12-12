@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from onvizit_schemas import NOT_ASKED, PatientSummary
@@ -10,6 +10,7 @@ from onvizit_schemas import NOT_ASKED, PatientSummary
 from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
+from .story import story_text
 
 __all__ = [
     "COLLECTED_STATUSES",
@@ -232,14 +233,14 @@ def told_related_from_pending(pending: Iterable[Any]) -> dict[str, dict[str, Any
     return out
 
 
-def _told_text(
+def _told_shown(
     item: Item,
     value: Any,
     localized: LocalizedPack | None,
     lang: str,
-    labels: Mapping[str, str],
     related: Mapping[str, Any] | None = None,
 ) -> str | None:
+    """A told fact's value as shown (no marker), or None when it cannot be rendered."""
     try:
         shown = render_value(item, value, localized)
     except (KeyError, TypeError, ValueError):
@@ -249,7 +250,7 @@ def _told_text(
         # never only the bucket "Birkaç hafta önce"; the same rule as a confirmed answer's line.
         answers = {item.id: {"value": value}, **{i: {"value": v} for i, v in related.items()}}
         shown = composed_value(item.id, shown, answers, lang if lang in _AGO else "tr")
-    return f"{labels.get(lang, labels['tr'])}: {shown}"
+    return shown
 
 
 def _shown_items(
@@ -274,6 +275,8 @@ def build_patient_summary(
     told: Mapping[str, Any] | None = None,
     told_label: Mapping[str, str] = TOLD_UNCONFIRMED_TEXT,
     told_related: Mapping[str, Mapping[str, Any]] | None = None,
+    voice: str = "patient",
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -284,17 +287,24 @@ def build_patient_summary(
     (``told_from_pending``). An item with no confirmed answer then shows ``told_unconfirmed`` with
     "<told_label>: <value>" instead of "Sorulmadı": the staff view's "Hasta anlattı (doğrulanmadı)"
     (default), the patient's own summary :data:`TOLD_PATIENT_TEXT` (sim review r8 F2). Told facts are
-    never part of the read-back and carry no evidence: they are not confirmed answers.
+    never part of the patient's read-back and carry no evidence: they are not confirmed answers.
     ``told_related`` (``told_related_from_pending``): the duration a told onset's own clause stated,
-    shown in its line ("3 hafta önce", sim review r9 m6)."""
+    shown in its line ("3 hafta önce", sim review r9 m6).
+
+    ``readback_text_tr`` is the story brief (:func:`~onvizit_protocols.story.story_text`) in ``voice``:
+    ``patient`` (second person, what the patient reads and signs; told facts never in it) or ``staff``
+    (third person; told facts read last in one sentence marked unconfirmed). ``lists``: the entries recorded
+    with list answers (``{item_id: entries}``), read by the story brief only."""
     lang = localized.language if localized is not None else "tr"
+    told_shown: dict[str, str] = {}
     told_text: dict[str, str] = {}
     for item_id, value in (told or {}).items():
         if item_id in pack.items and item_id not in answers and item_id not in skipped:
             stated = (told_related or {}).get(item_id)
-            text = _told_text(pack.items[item_id], value, localized, lang, told_label, stated)
-            if text is not None:
-                told_text[item_id] = text
+            shown_value = _told_shown(pack.items[item_id], value, localized, lang, stated)
+            if shown_value is not None:
+                told_shown[item_id] = shown_value
+                told_text[item_id] = f"{told_label.get(lang, told_label['tr'])}: {shown_value}"
     shown = _shown_items(pack, active, answers, skipped, told_text)
     sections: list[dict[str, Any]] = []
     for section in pack.sections:
@@ -333,7 +343,16 @@ def build_patient_summary(
     model = PatientSummary.model_validate(
         {
             "sections": sections,
-            "readback_text_tr": readback_text(i for sec in sections for i in sec["items"]),
+            "readback_text_tr": story_text(
+                pack,
+                (i for sec in sections for i in sec["items"]),
+                answers,
+                lang,
+                voice=voice,
+                localized=localized,
+                told=told_shown,
+                lists=lists,
+            ),
             "triage": {
                 "level": level,
                 "patient_text_tr": localized.triage_texts[level]

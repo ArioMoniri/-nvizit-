@@ -45,6 +45,7 @@ from onvizit_api.schemas import (
     Phrases,
     ReadbackResult,
     ResearchBody,
+    ResearchPassageResult,
     ResearchResult,
     ResearchWithdrawBody,
     SessionCreated,
@@ -201,7 +202,12 @@ async def post_consent(session_id: uuid.UUID, body: ConsentBody, request: Reques
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).give_consent(
-            db, session_id, body.terms_version, list(body.scopes), body.text_sha256
+            db,
+            session_id,
+            body.terms_version,
+            list(body.scopes),
+            body.text_sha256,
+            research_interest=body.research_interest,
         )
 
 
@@ -430,10 +436,52 @@ async def post_research(
     await booth_guard(request, session_id)
     svc = booth(request)
     async with tx(request) as db:
-        result, job = await svc.research(db, session_id, body.consent, body.terms_version, body.text_sha256)
+        result, job = await svc.research(
+            db,
+            session_id,
+            body.consent,
+            body.terms_version,
+            body.text_sha256,
+            body.passage_consent,
+            body.passage_text_sha256,
+        )
     # anonymisation, voice conversion and raw-audio deletion run after the answer is committed
     background.add_task(research.process, svc, job)
     return result
+
+
+@router.post(
+    "/sessions/{session_id}/research/passage",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ResearchPassageResult,
+)
+async def post_research_passage(
+    session_id: uuid.UUID,
+    request: Request,
+    background: BackgroundTasks,
+    audio: Annotated[UploadFile, File()],
+    withdrawal_code: Annotated[str, Form(min_length=4, max_length=32)],
+    passage_id: Annotated[str, Form(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")],
+    passage_version: Annotated[str, Form(pattern=r"^[A-Za-z0-9][A-Za-z0-9.-]{0,15}$")],
+    duration_ms: Annotated[int | None, Form(ge=0, le=600_000)] = None,
+) -> dict[str, Any]:
+    await booth_guard(request, session_id)
+    svc = booth(request)
+    data = await audio.read(svc.s.settings.max_audio_bytes + 1)
+    async with tx(request) as db:
+        job = await svc.research_passage(
+            db,
+            session_id,
+            withdrawal_code,
+            passage_id,
+            passage_version,
+            duration_ms,
+            data,
+            audio.content_type or "",
+        )
+    # voice conversion and storage under the research id run after the upload is answered
+    background.add_task(research.process_passage, svc, job)
+    return {"accepted": True}
 
 
 @router.post("/research/withdraw")
@@ -445,6 +493,8 @@ async def research_withdraw(body: ResearchWithdrawBody, request: Request) -> dic
         if consent.RESEARCH not in await consent.current_scopes(db, sid):
             raise conflict("already_withdrawn")
         await consent.record(db, sid, consent.RESEARCH, "withdrawn", actor="patient_code")
+        if consent.RESEARCH_PASSAGE in await consent.current_scopes(db, sid):
+            await consent.record(db, sid, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient_code")
         await research.withdraw_record(db, services(request).storage, body.withdrawal_code)
     return {"withdrawn": True}
 

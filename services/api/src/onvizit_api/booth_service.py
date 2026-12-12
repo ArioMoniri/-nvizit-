@@ -62,6 +62,7 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
+from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import site_covers, told_derivations
 from onvizit_protocols.understand import (
@@ -134,7 +135,7 @@ from onvizit_api.metrics import (
     SIGNATURES,
     STAFF_CALLS,
 )
-from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
+from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.schemas import ConfirmedEntry
@@ -174,6 +175,8 @@ class PremisePlan:
 
 
 ENGINE_CARE_ALIAS = "care"
+#: Engine-only scope: route to the research screen after signing (no ledger entry).
+ENGINE_RESEARCH_ASK = "research"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
 YES_NO = frozenset({"yes", "no", "unknown", "not_understood"})
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -1323,6 +1326,7 @@ class BoothService:
         terms_version: str,
         scopes: list[str],
         text_sha256: dict[str, str],
+        research_interest: bool = False,
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "consent")
@@ -1351,13 +1355,16 @@ class BoothService:
                 terms_version=terms_version,
                 text_sha256=text_sha256[scope],
             )
+        # The engine asks the research question after signing only for this marker. It is routing
+        # only: the research consent itself is recorded at POST /research with its own text hash.
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and self.s.settings.research_available else []
         await self.append(
             db,
             loaded,
             "consent_given",
             {
                 "terms_version": terms_version,
-                "scopes": [*wanted, ENGINE_CARE_ALIAS],
+                "scopes": [*wanted, ENGINE_CARE_ALIAS, *ask],
                 "text_sha256": {s: text_sha256[s] for s in wanted},
             },
         )
@@ -1373,6 +1380,9 @@ class BoothService:
                 raise invalid("unknown_scope")
             if scope in current:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        if consent.RESEARCH in scopes and consent.RESEARCH_PASSAGE in current:
+            # the passage line hangs on the research consent
+            await consent.record(db, session_id, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient")
         if consent.VOICE in scopes or consent.HEALTH_DATA in scopes:
             await research.delete_session_intake(db, self.s.storage, session_id)
         if consent.HEALTH_DATA in scopes:
@@ -3568,24 +3578,29 @@ class BoothService:
             staff_view.apply_premise_notes(base, staff_view.premise_notes(loaded))
         await self._provenance(db, loaded, base)
         if not base.get("readback_text_tr"):
-            # The summary lane writes Turkish only; other languages read the deterministic text.
-            base["readback_text_tr"] = (
-                await self._readback_text(db, loaded, base)
-                if language == "tr"
-                else deterministic_readback(base)
-            )
+            # The read-back is patient-facing and signed: never model-written (owner rule, 2026-12-12). An
+            # engine without the story brief reads the deterministic text from the answered rows.
+            base["readback_text_tr"] = deterministic_readback(base)
         base["language"] = language
         base["document_hash"] = document_hash(base)
         return base
 
     async def _summary_view(self, db: AsyncSession, loaded: Loaded, language: str) -> dict[str, Any]:
+        lists = await staff_view.list_entries_by_item(self, db, loaded)
         try:
-            raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
-        except TypeError:  # an engine without languages renders Turkish
-            raw = self.s.engine.patient_summary(loaded.state)
+            # The medicine entries recorded with the list answer, for the story brief's medicine clauses.
+            raw = self.s.engine.patient_summary(loaded.state, language, lists=lists)  # type: ignore[call-arg]
+        except TypeError:
+            try:
+                raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
+            except TypeError:  # an engine without languages renders Turkish
+                raw = self.s.engine.patient_summary(loaded.state)
         raw = to_plain(raw) or {}
         raw.pop("document_hash", None)
         base = self.tidy_complaint(loaded, await self.s.vault.resolve_refs(db, raw))
+        if isinstance(base.get("readback_text_tr"), str):
+            # The story brief with the patient's own words put in: no doubled full stop (display only).
+            base["readback_text_tr"] = tidy_story_text(base["readback_text_tr"])
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
@@ -3603,47 +3618,6 @@ class BoothService:
                 item["confirmed"] = True  # the engine records an answer only after confirmation
         pending = to_plain(get(loaded.state, "pending_confirmations")) or []
         summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
-
-    async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
-        key = document_hash(base)
-        cached = (
-            await db.execute(
-                select(ReadbackText).where(
-                    ReadbackText.session_id == loaded.session_id, ReadbackText.summary_hash == key
-                )
-            )
-        ).scalar_one_or_none()
-        if cached is not None:
-            return str(await self.s.vault.get(db, cached.text_ref))
-        text = deterministic_readback(base)
-        run_id = None
-        if await self.ai_allowed(db, loaded.session_id, "summary"):
-            idents = await self.known_identifiers(db, loaded)
-            facts = [
-                {
-                    "item_id": str(i.get("item_id")),
-                    "label_tr": str(i.get("label_tr") or "")[:200],
-                    "value_tr": str(i.get("value_tr") or "")[:400],
-                }
-                for sec in base.get("sections") or []
-                for i in sec.get("items") or []
-                if i.get("status") == "answered"
-            ]
-            res = await self.s.inference.summarise(
-                loaded.session_id, anonymise_obj(facts, idents), department_code(loaded.state)
-            )
-            generated = (res.body or {}).get("readback_text_tr")
-            valid = isinstance(generated, str) and bool(generated.strip())
-            await self.medlog_lane(
-                db, loaded, res, valid, f"sha256:{sha256_hex(generated.encode())}" if valid else None
-            )
-            if valid:
-                text = generated
-                run_id = res.run_id
-        ref = await self.s.vault.put(db, loaded.session_id, "readback_text", text)
-        db.add(ReadbackText(session_id=loaded.session_id, summary_hash=key, text_ref=ref, run_id=run_id))
-        await db.flush()
-        return text
 
     async def edit_summary(
         self,
@@ -3899,8 +3873,13 @@ class BoothService:
         agree: bool,
         terms_version: str | None,
         text_sha256: str | None,
+        passage_consent: bool = False,
+        passage_text_sha256: str | None = None,
     ) -> tuple[dict[str, Any], research.ResearchJob]:
-        """Records the answer; the caller runs the returned job after commit (research.process)."""
+        """Records the answer; the caller runs the returned job after commit (research.process).
+
+        ``passage_consent`` is the screen's own line for the read-aloud passage recording: a separate
+        ledger scope with its own text hash, only together with the research consent."""
         if not self.s.settings.research_available:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
@@ -3908,10 +3887,14 @@ class BoothService:
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")
+        if passage_consent and not agree:
+            raise invalid("passage_needs_research_consent")
         code: str | None = None
         job = research.ResearchJob(session_id=session_id, agree=False)
         if agree:
             if not text_sha256 or not _HEX64.match(text_sha256):
+                raise invalid("consent_text_hash_required")
+            if passage_consent and (not passage_text_sha256 or not _HEX64.match(passage_text_sha256)):
                 raise invalid("consent_text_hash_required")
             self.require_terms_language(loaded, terms_version)
             code = consent.new_withdrawal_code()
@@ -3925,13 +3908,25 @@ class BoothService:
                 text_sha256=text_sha256,
                 withdrawal_code=code,
             )
+            if passage_consent:
+                await consent.record(
+                    db,
+                    session_id,
+                    consent.RESEARCH_PASSAGE,
+                    "granted",
+                    actor="patient",
+                    terms_version=terms_version,
+                    text_sha256=passage_text_sha256,
+                )
+            research_id, record_hash = uuid.uuid4(), research.record_code_hash(code)
             job = research.ResearchJob(
                 session_id=session_id,
                 agree=True,
-                research_id=uuid.uuid4(),
-                code_hash=research.record_code_hash(code),
+                research_id=research_id,
+                code_hash=record_hash,
                 terms_version=terms_version,
             )
+            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded)))
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
@@ -3941,6 +3936,53 @@ class BoothService:
         )
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}, job
+
+    async def research_passage(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        withdrawal_code: str,
+        passage_id: str,
+        passage_version: str,
+        duration_ms: int | None,
+        audio: bytes,
+        content_type: str,
+    ) -> research.PassageJob:
+        """The read-aloud passage, after the research answer. The booth proves the record with the
+        withdrawal code it was just shown (the session never stores the research id). The caller runs
+        the returned job after commit (research.process_passage); raw audio is never stored."""
+        if not self.s.settings.research_available:
+            raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        if await consent.session_for_withdrawal_code(db, withdrawal_code) != session_id:
+            raise SafeError("withdrawal_code_unknown", "Kod bulunamadı.", status_code=404)
+        scopes = await self.scopes(db, session_id)
+        for scope in (consent.RESEARCH, consent.RESEARCH_PASSAGE):
+            if scope not in scopes:
+                raise consent_required(scope)
+        if len(audio) == 0 or len(audio) > self.s.settings.max_audio_bytes:
+            raise invalid("invalid_audio")
+        media = content_type.split(";")[0].strip().lower()
+        if media not in research.AUDIO_TYPES:
+            raise SafeError("unsupported_media_type", "Ses kaydı biçimi desteklenmiyor.", status_code=415)
+        try:
+            research_id = await research.reserve_passage(db, withdrawal_code)
+        except research.PassageTaken:
+            raise conflict("passage_already_recorded") from None
+        if research_id is None:
+            raise conflict("research_record_unavailable")
+        grant = await consent.latest(db, session_id, consent.RESEARCH_PASSAGE)
+        return research.PassageJob(
+            session_id=session_id,
+            research_id=research_id,
+            passage_id=passage_id,
+            passage_version=passage_version,
+            language=self.language_of(loaded),
+            terms_version=grant.terms_version if grant is not None else None,
+            duration_ms=duration_ms,
+            audio=audio,
+            content_type=media,
+        )
 
     async def staff_summary(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff/clinician view (R2-C2): the summary with every told but unconfirmed fact marked
@@ -3972,6 +4014,9 @@ class BoothService:
                 "yellow_review": list(triage.get("yellow_review") or []),
             },
             "handoff": handoff,
+            # The same story brief as the patient's, in the third person, told facts last and marked
+            # unconfirmed (story.py). Staff only; never signed or hashed.
+            "story_text_tr": tidy_story_text(str(summary.get("readback_text_tr") or "")),
         }
 
     async def acknowledge_red(

@@ -130,7 +130,14 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
     engine without one gives its patient summary."""
     engine = svc.s.engine
     fn = getattr(engine, "staff_summary", None)
-    raw = fn(loaded.state) if callable(fn) else engine.patient_summary(loaded.state)
+    if callable(fn):
+        lists = await list_entries_by_item(svc, db, loaded)
+        try:
+            raw = fn(loaded.state, lists=lists)
+        except TypeError:  # an engine without list entries in its story brief
+            raw = fn(loaded.state)
+    else:
+        raw = engine.patient_summary(loaded.state)
     raw = to_plain(raw) or {}
     raw.pop("document_hash", None)
     out = await svc.s.vault.resolve_refs(db, raw)
@@ -212,6 +219,13 @@ def _entry(item: Mapping[str, Any]) -> dict[str, Any]:
 #: Answer-changing events: the latest one decides whether a list answer's entries still hold.
 _ANSWER_EVENTS = frozenset({"answer_recorded", "summary_edited", "fact_decided"})
 _LISTS = ("medicine_list", "allergy_list", "chronic_illness_list")
+
+
+async def list_entries_by_item(
+    svc: BoothService, db: AsyncSession, loaded: Loaded
+) -> dict[str, list[Mapping[str, Any]]]:
+    """``{item_id: entries}`` of the list answers that still hold their entries, for the story brief."""
+    return {item: entries for item, (_, entries) in (await stored_list_entries(svc, db, loaded)).items()}
 
 
 async def stored_list_entries(

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
@@ -14,6 +14,8 @@ import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
+import { sentenceAt, sentenceBounds, splitSentences } from "@/lib/readAlong";
+import { ReadAlongText } from "@/components/ReadAlongText";
 import { LeanAttest } from "@/components/LeanAttest";
 import type { ScreenProps } from "@/booth/types";
 
@@ -47,6 +49,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const [signed, setSigned] = useState<SignatureResponse | null>(null);
   // The patient's answer to "Bu bilgiler doğru mu?"; the pad and attestations open on "yes".
   const [choice, setChoice] = useState<"yes" | "fix" | null>(null);
+  /** The sentence "Dinle" is reading now (null when not reading). */
+  const [spoken, setSpoken] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const rows = (data?.sections ?? []).flatMap((s) => s.items).map((it) => `${it.label_tr} ${answerText(it, t)}`);
   const readIndex = useReadProgress(rows, { aloud, recording: rec.status === "recording", uploaded: upload.state === "done", list });
@@ -151,11 +155,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         id="rb-title"
       />
       <Card variant="focal" padding="lg" className="glass-thick">
-        <p className="pw-readback-text" lang={lang}>
-          {data.readback_text_tr}
-        </p>
+        <ReadAlongText text={data.readback_text_tr} current={spoken} lang={lang} />
         {/* The booth reads the summary to every patient before signing (typed or voice); nothing is recorded. */}
-        <ListenButton text={data.readback_text_tr} disabled={rec.status === "recording"} />
+        <ListenButton text={data.readback_text_tr} disabled={rec.status === "recording"} onSentence={setSpoken} />
       </Card>
 
       {aloud ? (
@@ -314,22 +316,33 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   );
 }
 
+export { ReadAlongText } from "@/components/ReadAlongText";
+
 /**
  * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
  * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".
  */
-export function ListenButton({ text, disabled }: { text: string; disabled?: boolean }) {
+export function ListenButton({ text, disabled, onSentence }: { text: string; disabled?: boolean; onSentence?: (index: number | null) => void }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
   const audio = useRef<HTMLAudioElement | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // Read-along: the sentence at the playback time, estimated from the clip's duration (no timings from /tts).
+  const sentences = useMemo(() => splitSentences(text), [text]);
+  const bounds = useMemo(() => sentenceBounds(sentences), [sentences]);
+  const follow = useRef(onSentence);
+  useEffect(() => {
+    follow.current = onSentence;
+  }, [onSentence]);
+  const mark = useCallback((i: number | null) => follow.current?.(i), []);
   // Stops the sound; the state follows from the audio's own pause/abort events (never set inside an effect).
   const halt = useCallback(() => {
     abort.current?.abort();
     abort.current = null;
     audio.current?.pause();
     audio.current = null;
-  }, []);
+    mark(null);
+  }, [mark]);
   useEffect(() => halt, [halt]);
   useEffect(() => {
     if (disabled) halt();
@@ -347,10 +360,27 @@ export function ListenButton({ text, disabled }: { text: string; disabled?: bool
       a.onended = () => {
         audio.current = null;
         setState("idle");
+        mark(null);
       };
-      a.onpause = () => setState("idle");
+      a.onpause = () => {
+        setState("idle");
+        mark(null);
+      };
+      a.ontimeupdate = () => {
+        if (audio.current === a) mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
+      };
       await a.play();
-      if (audio.current === a) setState("playing");
+      if (audio.current === a) {
+        setState("playing");
+        // Follow the clip every frame while it plays: `timeupdate` fires only about every 250 ms, which can
+        // skip a short sentence entirely (it stays as the fallback where frames are throttled).
+        const tick = () => {
+          if (audio.current !== a || a.paused || a.ended) return;
+          mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
+          requestAnimationFrame(tick);
+        };
+        tick();
+      }
     } catch {
       setState(ctl.signal.aborted ? "idle" : "failed");
     }

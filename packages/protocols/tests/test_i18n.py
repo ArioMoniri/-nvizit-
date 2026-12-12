@@ -163,8 +163,10 @@ def test_question_red_and_summary_are_in_the_session_language(packs: Path) -> No
     summary = engine.patient_summary(s)
     record = engine.patient_summary(s, language="tr")
     assert summary["triage"]["patient_text_tr"].startswith("EN ")
-    assert "EN Göğüs ağrısı: Yes." in summary["readback_text_tr"]
-    assert "Göğüs ağrısı: Evet." in record["readback_text_tr"]
+    # The story brief (story.py): yes answers read together in the session language.
+    assert summary["readback_text_tr"].startswith("You mentioned: EN Göğüs ağrısı and ")
+    assert record["readback_text_tr"].startswith("Göğüs ağrısı ve ")
+    assert record["readback_text_tr"].endswith(" olduğunu belirttiniz.")
     assert [i["status"] for sec in summary["sections"] for i in sec["items"]] == [
         i["status"] for sec in record["sections"] for i in sec["items"]
     ]

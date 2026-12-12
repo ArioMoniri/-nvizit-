@@ -455,6 +455,37 @@ export const tr = {
     decline: "Katılmak istemiyorum",
     withdrawalTitle: "Katılımınız için teşekkür ederiz",
     withdrawalBody: "Dilediğiniz zaman bu kodla katılımınızı geri çekebilirsiniz. Kodu not alın:",
+    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
+    // patient text: the owner signs it together with the research consent wording once the ethics approval
+    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    passageConsent: "Kısa bir metni sesli okumamı ve bu kaydın da araştırma için saklanmasını kabul ediyorum.",
+    passageConsentHint:
+      "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Sesiniz yapay bir sese dönüştürülür, kayıt kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",
+    passage: {
+      title: "Bu kısa metni sesli okur musunuz?",
+      body: "Başla'ya dokunun ve metni kendi hızınızda okuyun. Bitince Durdur'a dokunun. İstemezseniz Atla'ya dokunun; bakımınız etkilenmez.",
+      textLabel: "Okunacak metin",
+      start: "Başla",
+      stop: "Durdur",
+      redo: "Yeniden kaydet",
+      send: "Kaydı gönder",
+      skip: "Atla",
+      recording: "Kaydediliyor…",
+      recorded: "Kayıt hazır.",
+      uploading: "Gönderiliyor…",
+      micDenied: "Mikrofon açılamadı. Bu adımı atlayabilirsiniz.",
+      /** The fixed passage (src/lib/researchPassage.ts PASSAGE_ID), one sentence per line. Original text. */
+      lines: [
+        "Pazar sabahı erkenden kalktım ve pencereyi açtım.",
+        "Dışarıda ılık bir rüzgâr esiyor, kuşlar ağaçlarda ötüşüyordu.",
+        "Mutfakta çay demledim, fırından yeni çıkmış ekmeği peynir ve zeytinle masaya koydum.",
+        "Kahvaltıdan sonra bej ceketimi giydim ve garajdan bisikleti çıkardım.",
+        "Parkın yanındaki pazardan kırmızı domates, yeşil biber ve bir kilo üzüm aldım.",
+        "Dönüşte yağmur başladı; şemsiyem yanımda olmadığı için biraz ıslandım.",
+        "Evde sıcak bir duş aldım ve biraz müzik dinledim.",
+        "Sakin ve güzel bir gündü.",
+      ],
+    },
   },
   done: {
     title: "Teşekkür ederiz",

@@ -387,6 +387,36 @@ export const en: Dict = {
     decline: "I do not want to take part",
     withdrawalTitle: "Thank you for taking part",
     withdrawalBody: "You can withdraw at any time with this code. Please write down the code:",
+    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
+    // patient text: the owner signs it together with the research consent wording once the ethics approval
+    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    passageConsent: "I also agree to read a short text aloud and that this recording is kept for research.",
+    passageConsentHint:
+      "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+    passage: {
+      title: "Would you read this short text aloud?",
+      body: "Tap Start and read the text at your own pace. When you finish, tap Stop. If you do not want to, tap Skip; your care is not affected.",
+      textLabel: "Text to read",
+      start: "Start",
+      stop: "Stop",
+      redo: "Record again",
+      send: "Send recording",
+      skip: "Skip",
+      recording: "Recording…",
+      recorded: "Recording ready.",
+      uploading: "Sending…",
+      micDenied: "The microphone could not be opened. You can skip this step.",
+      lines: [
+        "Early one quiet morning I opened the window.",
+        "A warm breeze was blowing and the birds were singing.",
+        "In the kitchen I made tea and set out fresh bread, cheese and olives.",
+        "After breakfast I put on my beige jacket and took my bicycle from the garage.",
+        "At the market I bought red tomatoes, green peppers and grapes.",
+        "On the way back it began to rain, and I got a bit wet.",
+        "At home I took a hot shower and listened to soft music.",
+        "I thought it was a calm and pleasant day.",
+      ],
+    },
   },
   done: {
     title: "Thank you",

@@ -22,17 +22,20 @@ async def start(client: httpx.AsyncClient, staff_headers: dict[str, str], **extr
 
 
 async def give_consent(
-    client: httpx.AsyncClient, sid: str, scopes: list[str] | None = None
+    client: httpx.AsyncClient,
+    sid: str,
+    scopes: list[str] | None = None,
+    research_interest: bool | None = None,
 ) -> dict[str, Any]:
     scopes = scopes or [HEALTH_DATA, AI_CROSS_BORDER, VOICE]
-    r = await client.post(
-        f"/api/v1/sessions/{sid}/consent",
-        json={
-            "terms_version": "kvkk-2026-01",
-            "scopes": scopes,
-            "text_sha256": {s: TEXT_HASH for s in scopes},
-        },
-    )
+    body: dict[str, Any] = {
+        "terms_version": "kvkk-2026-01",
+        "scopes": scopes,
+        "text_sha256": {s: TEXT_HASH for s in scopes},
+    }
+    if research_interest is not None:
+        body["research_interest"] = research_interest
+    r = await client.post(f"/api/v1/sessions/{sid}/consent", json=body)
     assert r.status_code == 200, r.text
     return r.json()
 

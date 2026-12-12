@@ -412,6 +412,11 @@ metrics:
     help: "Anonymised research records: stored (with voice-converted audio), omitted_audio (no audio kept), failed."
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_research_passages_total
+    type: counter
+    help: "Read-aloud passage recordings for research: stored (voice-converted), omitted_audio (no audio kept), withdrawn (record gone before it was stored), failed."
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_auth_failures_total
     type: counter
     help: Rejected credentials.

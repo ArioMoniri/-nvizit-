@@ -515,6 +515,9 @@ class ConsentBody(Strict):
         min_length=1, max_length=3
     )
     text_sha256: dict[str, str] = Field(default_factory=dict, max_length=3)
+    #: The patient ticked "ask me about research". A wish, not a consent: nothing enters the ledger;
+    #: the research question (with its own text and consent) follows the signature.
+    research_interest: bool = False
 
 
 class WithdrawBody(Strict):
@@ -714,6 +717,9 @@ class StaffSummary(BaseModel):
     sections: list[dict[str, Any]]
     triage: dict[str, Any]
     handoff: StaffHandoff
+    #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
+    #: "doğrulanmadı". Never part of the patient's summary or signed document.
+    story_text_tr: str = ""
 
 
 class SiteAskBody(Strict):
@@ -766,6 +772,9 @@ class ResearchBody(Strict):
     consent: bool
     terms_version: str | None = Field(default=None, max_length=64)
     text_sha256: str | None = Field(default=None, max_length=64)
+    #: The research screen's own, unticked line for the read-aloud passage recording (needs ``consent``).
+    passage_consent: bool = False
+    passage_text_sha256: str | None = Field(default=None, max_length=64)
 
 
 class IntakeRecordingResult(BaseModel):
@@ -774,6 +783,10 @@ class IntakeRecordingResult(BaseModel):
 
 class ResearchResult(BaseModel):
     withdrawal_code: str | None
+
+
+class ResearchPassageResult(BaseModel):
+    accepted: bool
 
 
 class ResearchWithdrawBody(Strict):

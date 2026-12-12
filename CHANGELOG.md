@@ -25,6 +25,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   olduğunu not almıştım." New `siteAsk` strings in tr/en/ar/ru (draft). Pack changes the panel proposed
   are written up in `docs/proposals/localisation-pack-changes.md` for after pack revision 11.
 - Eval set `localise_tr.yaml` (`loc-01`–`loc-16`).
+- **Research: "read this short passage aloud" (owner decision "Yes, add it").** On the research screen a second,
+  unticked line (only with the research consent; its own text hash, ledger scope `research_passage`, migration
+  0005) adds an optional step before the withdrawal code: a fixed, original, everyday passage of about 30 s
+  (one per language, id `everyday-1`, version `1-draft`) in large type, highlighted line by line as a pace
+  guide (the existing `ReadAlongText`, now in `src/components`), with Start, Stop, Re-record, Send and Skip
+  (always allowed; changes nothing in care). `POST /sessions/{id}/research/passage` (multipart, the withdrawal
+  code just shown finds the record; refused while research is unavailable, without both consents, or twice)
+  voice-converts the take in the background like the intake audio and stores
+  `research/{research_id}/passage/audio.mp3` with `passage.json` (`kind: "passage"`, passage id and version,
+  language, date only); raw audio is never stored, the session is never linked, and the withdrawal code
+  deletes it. The research row is now written with the answer and filled by the job (a failed build removes
+  it). Metric `onvizit_api_research_passages_total`. DRAFT, not signed: the passage texts and the new consent
+  line in tr/en/ar/ru await the owner's sign-off with the research consent wording. Research stays off
+  (compose, k8s and Unleash unchanged).
+- **Read-along on the readback's "Dinle" (live request).** While the booth reads the brief aloud, the sentence
+  being read is highlighted (`aria-current="true"`, `.pw-readalong--current`, Mark/MarkText under forced
+  colours) and kept in view (`scrollIntoView` `block: nearest`; a jump instead of a glide under reduced
+  motion). `POST /tts` returns no timings, so each sentence gets a share of the clip's duration by its spoken
+  length (digits count extra, a pause per full stop), followed on `timeupdate`. The highlight ends on
+  "Durdur", at the end of the clip and when recording starts. The text itself is unchanged.
 - **RED handoff detail and staff priority (sim review r10 M4, m9, M3).** Each story red-flag row of the
   staff handoff (`red.staff_handoff`, `GET /staff-summary`) now carries the patient's own clause behind it
   (`quote_tr`, "Hastanın kendi sözleri"), the episode's time, duration and course from that sentence and the
@@ -52,6 +72,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   three checkboxes for one "Onaylıyorum ve imzalıyorum" under the full text and the three statements it makes
   (all three attestations sent, as before; "Düzeltmek istiyorum" kept). New draft strings, not signed:
   `readback.leanAttestIntro`, `readback.leanSign`, `readback.leanBody` in tr/en/ar/ru.
+- **Story brief: the read-back reads like a doctor's history note (owner request, 2026-12-12).** The brief
+  the patient reads, hears through "Dinle" and signs is now an anamnez in the second person ("3 gün önce
+  başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. … Durmayan kanama ve kendine zarar
+  verme düşüncesi olmadığını belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz: …") instead of
+  "<label>: <value>." lines. Fixed sentence templates (`onvizit_protocols.story`) filled only with confirmed
+  answers, signed pack text and the patient's own words; no model writes it, and the same answers give the
+  same text and document hash. Order: complaint (onset, severity, site, character), accompanying symptoms,
+  pertinent negatives grouped in one sentence (only questions asked and answered "Hayır", P9), "bilmiyorum"
+  answers, past history, medicines, allergies, family, social, other; every answered item appears
+  (a test walks every item of every pack in all four languages). Child packs say "çocuğunuz". The staff
+  summary gets the same story in the third person (`story_text_tr`, "Hasta … tarif ediyor"), with told facts
+  last, marked "doğrulanmadı"; the patient's brief never carries one. Templates in tr/en/ar/ru signed
+  (clinician; recorded by Vivax Teknoloji on the clinical owner's instruction, `content/phrases/SIGNOFF.md`).
+  The spoken form still spells every number (P12). Eval set `story_brief.yaml` (noroloji, kardiyoloji,
+  dahiliye; before/after). Medicines read from the structured list entries, never the display text:
+  the name the patient confirmed, corrected, typed or picked (otherwise their own words), then in brackets
+  what the medicine clarification recorded and the patient's own words ("Metpamid (mide için)", "Beloc
+  (sabah bir tane)", "Glifor (şeker için; günde 2; endokrinoloji yazdı)"). Sex, smoking (with years and
+  cigarettes a day), chest-pain trigger and character, highest fever and its duration, painkiller days and
+  the obstetric numbers read as story sentences instead of "<label>: <value>.".
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
@@ -96,6 +136,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **The research question never appeared after signing (live bug).** The real engine routes to
+  `screen = research` only for a consent that carries the research wish, but the booth dropped the consent
+  screen's research tick and the api accepted no such field, so every session went from the signature
+  straight to done (the engine test double always showed research, hiding it). `POST /consent` now takes
+  `research_interest` (optional, default false): a wish, not a consent, so nothing enters the ledger; while
+  research is available it makes the research screen follow the signature, where the research consent is
+  asked with its own text and withdrawal code as before. Research stays off unless a deployment sets
+  `ONVIZIT_RESEARCH_ENABLED=true` and `ONVIZIT_ETHICS_APPROVAL_REF` (unchanged: off until ethics approval).
 - **Penicillin allergy plus Largopen gave no staff flag (sim review r10 C3).** A told medicine, allergy or
   condition list confirmed or edited at the end check, a summary edit and a correction are now read with the
   same lexicon as an answer (`entries_ref` on `fact_decided` and `summary_edited`; an edit may carry
@@ -206,6 +254,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `facts_extracted` (P15), so the story closes on a red flag only from facts that survived (P6 kept).
 
 ### Changed
+- **No model-written text in the signed brief (owner rule: the LLM never writes patient-facing text).** The
+  API no longer asks the inference service for a summary (`/internal/summarise`, `booth_service._readback_text`
+  and `InferenceClient.summarise` removed): the read-back is always the deterministic story brief, or, from an
+  engine without one, the deterministic read-back of the answered rows. A test holds that no model text can
+  reach the read-back.
 - **Pack revision 10: round-8 review items F1, F7, F10, F12, F18, F19** (content/packs/SIGNOFF.md; signed by
   `Vivax Teknoloji` on 2026-12-12 on the clinical owner's instruction). F1: `r_cp_breathless` is RED only with
   rest pain over 20 minutes, pain now or a crescendo pattern; new T0 red flag `cp_breathless_rest` ("Bu nefes
