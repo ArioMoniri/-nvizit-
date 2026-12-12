@@ -216,6 +216,10 @@ class AiStatus(BaseModel):
 
     state: Literal["ready", "warming", "unavailable"]
     eta_s: int | None = None
+    # Sim review r7 C2: the session's wait ended while the GPU still warms, and a story turn only the
+    # rules read can still be read by the model once it is ready. Absent otherwise. The booth does not
+    # hold the patient again for it (patient-web treats it like ``unavailable``).
+    late_read: Literal["pending"] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class CollectedProgress(BaseModel):

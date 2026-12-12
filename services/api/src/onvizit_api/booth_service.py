@@ -30,12 +30,15 @@ from onvizit_protocols.decision_model import (
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
 from onvizit_protocols.narrative_fill import (
+    AGE_ITEM,
     COMPLAINT_ITEM,
     ONSET_ITEM,
+    age_from_narrative,
     complaint_from_narrative,
     covered_by_items,
     cue_facts_from_narrative,
     is_medicine_item,
+    medicine_facts_from_narrative,
     merge_medicine_text,
     onset_facts_from_narrative,
 )
@@ -1083,12 +1086,16 @@ class BoothService:
 
     async def ai_view(self, db: AsyncSession, loaded: Loaded, scopes: set[str]) -> dict[str, Any]:
         """The ``ai`` block of the session state: ``warming`` means the booth waits (at the opening
-        narrative). A session without AI consent, or whose wait already ended without the AI, is
-        ``unavailable`` until the GPU is ready."""
+        narrative). A session without AI consent is ``unavailable``. Once the session's wait ended
+        with the GPU still warming (sim review r7 C2), ``warming`` with ``late_read: "pending"`` while
+        a story turn only the rules read can still be read by the model (:meth:`reextract_story`), so
+        staff and the harness can tell a late read is coming; ``unavailable`` when none can."""
         found = await self.s.ai.current()
         if consent.HEALTH_DATA in scopes and consent.AI_CROSS_BORDER not in scopes:
             return {"state": UNAVAILABLE, "eta_s": None}
         if found.state == WARMING and wait_ended(loaded):
+            if consent.AI_CROSS_BORDER in scopes and late_read_possible(loaded):
+                return {**found.as_dict(), "late_read": "pending"}
             return {"state": UNAVAILABLE, "eta_s": None}
         return found.as_dict()
 
@@ -1328,6 +1335,8 @@ class BoothService:
         before = await self._story_before(db, loaded, ref)
         facts += self._cue_fill(loaded, dept, text, specs, facts, ref, before)
         facts += self._child_sex_fill(loaded, text, specs, facts, ref)
+        facts += await self._medicine_fill(db, loaded, dept, text, specs, facts, ref)
+        facts += self._age_fill(loaded, dept, text, specs, facts, ref)
         await self.append(
             db,
             loaded,
@@ -1480,6 +1489,104 @@ class BoothService:
                 text, specs, bool(_PEDIATRIC.search(fold(dept))), before
             )
             if item_id not in taken
+        ]
+
+    def _rules_taken(self, loaded: Loaded, facts: list[dict[str, Any]]) -> set[str]:
+        """Items a rules fill leaves alone (sim review r7 M2): a fact of this turn (the model's or an
+        earlier fill's), a model fact of an earlier story turn, or an item answered or skipped. A
+        rules fact never overrides what the model read or the patient decided."""
+        state = loaded.state
+        earlier = {
+            f.get("item_id")
+            for e in loaded.events
+            if e.type == "facts_extracted"
+            for f in e.payload.get("facts") or []
+            if f.get("run_id")
+        }
+        return (
+            {f.get("item_id") for f in facts}
+            | earlier
+            | set(to_plain(get(state, "answers")) or {})
+            | set(to_plain(get(state, "skipped")) or [])
+        )
+
+    async def _medicine_fill(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Sim review r7 M2: the patient's own medicines in the story ("her gün aspirin içiyom …
+        metformin kullanıyom"), read by the rules when the model read nothing for them (the GPU
+        warming, the lane down): a told "yes" for regular medicines and the told list, joined from the
+        own medicine clauses by the model lane's merge (``merge_medicine_text``). Pending facts for the
+        end check (P2), in the same event (P15); the list is vaulted like the complaint (no PHI in
+        the log). No model run."""
+        taken = self._rules_taken(loaded, facts)
+        found = medicine_facts_from_narrative(
+            text,
+            [c for c in specs if c["item_id"] not in taken],
+            bool(_PEDIATRIC.search(fold(dept))),
+            self.lexicons,
+        )
+        out = []
+        for item_id, value, spans in found:
+            if isinstance(value, str) and item_id != "current_medicines":
+                value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": item_id,
+                    "value": value,
+                    "spans": [{"start": a, "end": b} for a, b in spans],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "narrative_text",
+                }
+            )
+        return out
+
+    def _age_fill(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Sim review r7 M2 (P5 "4 yaşında"): the age a story says, within the age item's own bounds
+        (adults and children), as a pending fact for the end check (P2), never over a model fact or
+        an answer. No model run."""
+        if AGE_ITEM in self._rules_taken(loaded, facts):
+            return []
+        if not any(c["item_id"] == AGE_ITEM and c.get("kind") == "number" for c in specs):
+            return []
+        try:
+            item = self.s.registry.pack(dept).items[AGE_ITEM]  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            return []
+        low, high = getattr(item, "min", None), getattr(item, "max", None)
+        if low is None or high is None:
+            return []
+        found = age_from_narrative(text, low, high, bool(_PEDIATRIC.search(fold(dept))))
+        if found is None:
+            return []
+        value, start, end = found
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": AGE_ITEM,
+                "value": value,
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
         ]
 
     async def _story_before(self, db: AsyncSession, loaded: Loaded, ref: str) -> str:
@@ -1746,7 +1853,9 @@ class BoothService:
             ):
                 # Sim review round 3, m3: the drugs of every medicine clause of the turn, never only
                 # the clause the model quoted ("aspirin, ağrı kesici" without the metformin).
-                merged, added = merge_medicine_text(value, text, [(s["start"], s["end"]) for s in spans])
+                merged, added = merge_medicine_text(
+                    value, text, [(s["start"], s["end"]) for s in spans], lexicon=self.lexicons
+                )
                 if added:
                     value = value_tr = merged
                     spans += [{"start": a, "end": b} for a, b in added]
@@ -3090,6 +3199,14 @@ def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:
         and e.payload.get("text_ref")
         and e.payload.get("text_ref") not in read
     ]
+
+
+def late_read_possible(loaded: Loaded) -> bool:
+    """Can a story turn only the rules read still be read by the model once the GPU is ready (the
+    guards of ``BoothService.reextract_story``, sim review r7 C2)?"""
+    if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
+        return False
+    return not get(loaded.state, "final_check") and not ai_waiting(loaded) and bool(owed_turns(loaded))
 
 
 def queued_turns(loaded: Loaded) -> int:

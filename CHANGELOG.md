@@ -125,6 +125,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Proposed defaults for the 59 open round-4 sign-off rows plus 4 round-7 items (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-defaults-2026-12-12.md`, one concrete choice per row (7 RED, 6 YELLOW, 47 no rule, 3 keep as today; A1, B3, B5, B9, B18 need the clinician's numbers).
 - Simulation review round 7 (deployed 6a19a3a: #70, #71, #72; doc only, no code or content changed):
   `docs/review/sim-review-r7-2026-12-12.md`. No red flag missed; melena and the TIA went RED on the first
   question. New critical: a frightened question with a red-flag cue ("hayır yok. bu felç mi yoksa??") read
@@ -208,6 +209,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Minor (sim review r7, R7-m6):** a list item's free text kept the said-words ("ağrı kesici dedim. adını
   bilmem"). The stored value, the end-check edit and the interpret `display` of a list item drop "dedim",
   "söyledim", "dedim ya" (`understand.strip_said_words`); the verbatim quote is unchanged.
+- **Live simulation round 7 (R7-M2, C2 code part): the rules story fill keeps medicines, history and
+  age; a warming GPU after the wait is no longer masked** (`docs/review/sim-review-r7-2026-12-12.md`).
+  - R7-M2: the GPU never became ready, so every story ran rules-only and lost what the patient said. The
+    rules fill now tells, as pending facts checked at the end (P2), in the turn's own `facts_extracted`
+    (`filled_by: "narrative_text"`, no new event field, P15): the patient's own medicines
+    (`narrative_fill.medicine_facts_from_narrative`: told `current_medicines` "yes" and the medicine list,
+    joined by the model lane's merge from every own medicine clause that names a drug of the signed
+    lexicon or says "kullan…"; never a relative's, reported, denied, stopped, an allergy, or a child's in
+    an adult department; the list vaulted like the complaint); fatigue, weight loss and hypertension
+    (`item_vocab.CUE_STEMS`: "yorgun"/"halsiz", "kilo … ver…", "tansiyon … var"/"tansiyon hap…"; the
+    items of `dahiliye`, `gogus_hastaliklari` and `common`); and the age ("4 yaşında", "kırk beş
+    yaşındayım"; `narrative_fill.age_from_narrative`, within `age_years`' own bounds, one age only).
+    Rules facts never replace a model fact (this turn's or an earlier one's), an answer or a skip. The
+    staff handoff shows the told medicines as "Hasta anlattı (doğrulanmadı)" (P4's aspirin, painkiller and
+    metformin on the GI-bleed RED). The model lane's medicine merge reads the same clauses (with the
+    lexicon, "her gün aspirin içiyom" is a medicine clause too) and now leaves out allergy clauses and
+    medicines given up.
+  - C2 (code part): once a session's AI wait ended with the GPU still warming, `ai` reads
+    `{"state": "warming", "eta_s", "late_read": "pending"}` while a rules-only story turn can still be
+    read by the model (it read `unavailable` before); `unavailable` when no late read can come.
+    patient-web treats `late_read` like `unavailable` (no second hold; no new strings). The GPU cold
+    start itself is infrastructure and stays open.
 - **Major (sim review r6, R6-M1):** a GPU cold start left the patient at a stalled story for 15 minutes
   (`ai: warming`, then `unavailable`), and the story turns told meanwhile were never read by the model, so
   the booth asked again everything the patient had already told. Now:

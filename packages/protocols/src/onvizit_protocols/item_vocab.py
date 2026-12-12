@@ -158,6 +158,12 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
         (limb, verb) for limb in ("elim", "kolum") for verb in ("tutmad", "tutamad", "kaldiramad", "gucsuz")
     )
     + (("bardag", "tutmad"), ("bardag", "tutamad")),
+    # Sim review r7 M2: history items (T1/T2, never red flags) a rules-only story lost and the booth
+    # asked again ("çok yorgun olmak", "kilo vermek, 6 kilo", "tansiyonum var, tansiyon hapı içerim").
+    # Weight loss and blood pressure need the second word: "kilo aldım", "tansiyonum düştü" say neither.
+    "fatigue": (("yorgun",), ("halsiz",)),
+    "weight_loss": (("kilo", "ver"),),
+    "hypertension": (("tansiyon", "var"), ("tansiyon", "hap")),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside

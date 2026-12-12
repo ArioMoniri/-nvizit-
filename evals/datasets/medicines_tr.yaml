@@ -434,3 +434,24 @@ cases:
     expected:
       - {ingredient: parasetamol, status: ok, per: day}
     tags: [live, freq]
+  # --- live simulation round 7 (R7-M2): the story sentences the rules story fill now reads with this
+  # reader (only exact names and class phrases make a told medicine there; a word said with a number does not)
+  - id: r7-f01
+    list: medicines
+    text: "her gün aspirin içiyom bi de diz için ağrı kesici… metformin kullanıyom"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok, per: day}
+      - {status: unknown, class: analgesic}
+      - {ingredient: metformin, status: ok}
+    tags: [live, multi, class_only, typo, freq]
+  - id: r7-f02
+    list: medicines
+    text: "tansiyonum var, tansiyon hapi icerum"
+    expected:
+      - {status: unknown, class: antihypertensive}
+    tags: [live, class_only, typo]
+  - id: r7-f03
+    list: medicines
+    text: "babam aspirin iciyo, ben ilaç kullanmıyorum"
+    expected: []
+    tags: [negative, relative]

@@ -45,6 +45,27 @@ did not change.
   kesici iciyom arada" (`r6-05`) and "… ara sira" (`r4-a01`) were already a checked no, so the reply
   without "yok" now reads the same (R7-m5: one occasional-use word list, read consistently).
 
+## 2026-12-12 — the rules story fill (live simulation round 7: R7-M2)
+
+The GPU never became ready in round 7, so every story ran rules-only and lost medicines, history and age.
+The rules story fill (`narrative_fill.medicine_facts_from_narrative`, `age_from_narrative` and three new
+`item_vocab.CUE_STEMS` entries) has no eval set of its own (no extraction case runs it); it is covered by
+`packages/protocols/tests/test_narrative_fill_r7.py` and `services/api/tests/test_r7_rules_fill.py`. Its medicine
+gate is the list reader: only exact names and class phrases make a told medicine.
+
+### New cases
+
+- `medicines_tr.yaml`: `r7-f01` … `r7-f03`, pinned (already read this way): P4's story sentence (aspirin
+  every day, the painkiller class, metformin), P1's "tansiyonum var, tansiyon hapi icerum" (the
+  antihypertensive class), and a relative's medicine beside the patient's denial (`[]`).
+
+`extraction_hard.yaml` and `answers_tr.yaml` gained nothing: their readers (the model lane's guards, the
+reply reader) did not change.
+
+### Gold changes
+
+None.
+
 ## 2026-12-11 — pack revision 8 (clinical sign-off r4)
 
 The rows of `docs/review/clinical-signoff-r4-2026-12-11.md` built in revision 8: B2, the kardiyoloji item
