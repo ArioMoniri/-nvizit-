@@ -137,3 +137,14 @@ cases:
   - {id: r6-n02, text: "2 aydur", expected: "2 aydır", tags: [colloquial, dialect]}
   - {id: r6-n03, text: "yok bilmeyrum oyle bisey", expected: "yok bilmiyorum öyle bir şey", tags: [deascii, colloquial, dialect]}
   - {id: r6-n04, text: "sag bacaga iniyo ayaga kadar", expected: "sağ bacağa iniyor ayağa kadar", tags: [deascii, colloquial]}
+  # Round 7 (sim review r7 R7-M3): Karadeniz "-ayi" (a/e stem), the negative "-mayi" at a clause end,
+  # "-erum"; "aydir", "tırda", "yokuşta", "artık". The accusative before its verb stays.
+  - {id: r7-n01, text: "biraz nefesim daralayi merdivende. ter yok", expected: "biraz nefesim daralıyor merdivende. ter yok", tags: [dialect, deascii]}
+  - {id: r7-n02, text: "otururken olmayi, durunca birkac dakkada geciyi", expected: "otururken olmuyor, durunca birkaç dakikada geçiyor", tags: [dialect, deascii]}
+  - {id: r7-n03, text: "tansiyonum var, tansiyon hapi icerum", expected: "tansiyonum var, tansiyon hapı içiyorum", tags: [dialect, deascii]}
+  - {id: r7-n04, text: "iki aydir", expected: "iki aydır", tags: [deascii]}
+  - {id: r7-n05, text: "tirda", expected: "tırda", tags: [deascii]}
+  - {id: r7-n06, text: "yokusta", expected: "yokuşta", tags: [deascii]}
+  - {id: r7-n07, text: "artik yok", expected: "artık yok", tags: [deascii]}
+  - {id: r7-n08, text: "içmeyi bıraktım", expected: "içmeyi bıraktım", tags: [keep, ambiguous]}
+  - {id: r7-n09, text: "olayı anlattım", expected: "olayı anlattım", tags: [keep, ambiguous]}

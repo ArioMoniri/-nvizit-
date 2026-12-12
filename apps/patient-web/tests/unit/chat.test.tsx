@@ -219,6 +219,21 @@ describe("chat reducer", () => {
     expect(st2.facts?.decisions).toBeNull();
   });
 
+  it("sim review r7 (R7-M6): an edit `noted` (value unchanged, words kept) is read back like an applied one", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    let st = shown(run([{ type: "server", state: c, copy }]));
+    const [, b] = st.facts!.list;
+    st = run([{ type: "factsEdit", id: b!.fact_id, copy }, { type: "factsEditText", text: "gogus, zaten dedim", copy }, { type: "factsConfirm" }], st);
+    const after = SessionState.parse({
+      ...c,
+      pending_confirmations: [],
+      edit_results: [{ fact_id: b!.fact_id, item_id: b!.item_id, status: "noted", value: ["gogus"], value_tr: "Göğüs", unmatched: [], noted: true }],
+    });
+    expect(after.edit_results).toHaveLength(1);
+    st = shown(chatReducer(st, { type: "server", state: after, copy }));
+    expect(texts(st)).toContain(tr.booth2.editRead(b!.label_tr, "Göğüs", [], true));
+  });
+
   it("checks facts an answer implied (no story span) at the end too", async () => {
     const c = SessionState.parse(await stateFixture("confirm"));
     const implied = { ...c.pending_confirmations[0]!, fact_id: "imp", spans: [], origin: "implied" };

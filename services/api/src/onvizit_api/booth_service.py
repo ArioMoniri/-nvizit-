@@ -41,7 +41,14 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.understand import ANSWER_WITH_INTENT, INTENTS, says_not_known, understand, yes_no_reply
+from onvizit_protocols.understand import (
+    ANSWER_WITH_INTENT,
+    INTENTS,
+    says_not_known,
+    strip_said_words,
+    understand,
+    yes_no_reply,
+)
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1899,8 +1906,11 @@ class BoothService:
         value = await self._validate_answer(db, loaded.session_id, spec, reading.value, False)
         related = self.derived_values(loaded, str(item_id), {}, value, text)
         note = text if reading.noted else None
+        # Sim review r7 (R7-M6): words that read as the value the fact already held change nothing; the
+        # words are kept (``noted``), the status says so.
+        unchanged = reading.value == fact.get("value")
         result |= {
-            "status": "applied",
+            "status": "noted" if unchanged else "applied",
             "value": reading.value,
             "value_tr": self.shown(spec, reading.value),
             "noted": note is not None,
@@ -1925,7 +1935,8 @@ class BoothService:
         note (sim review round 3, M3)."""
         kind = spec.get("kind")
         if kind == "free_text":
-            return EditReading(self.display_text(loaded, text) if text.strip() else None)
+            shown = self.list_text(str(spec.get("item_id")), self.display_text(loaded, text))
+            return EditReading(shown if text.strip() else None)
         exact = text_to_value(spec, text)
         terms = self.reader_terms(loaded, spec)
         if kind == "multi_choice":
@@ -1990,11 +2001,14 @@ class BoothService:
         skipped: bool,
         text: str | None = None,
         entries: list[dict[str, Any]] | None = None,
+        earlier_text: str | None = None,
     ) -> dict[str, Any]:
         """Record the answer to the presented question. ``text`` (the patient's own words, typed or
         transcribed; a free-text answer is its own text) may also fill other items it mentions.
         ``entries`` (list items): the medicines, allergies or conditions as the patient confirmed
-        them, kept for staff (vault) with the lexicon version and match results (event)."""
+        them, kept for staff (vault) with the lexicon version and match results (event).
+        ``earlier_text``: the words of earlier replies to this question the reader could not read, read
+        only for not knowing (``unsure``, sim review r7 R7-M1); never stored."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         for e in loaded.events:
@@ -2017,7 +2031,7 @@ class BoothService:
         verbatim = value
         if question.get("kind") == "free_text" and isinstance(value, str) and not skipped:
             verbatim = text if isinstance(text, str) and text.strip() else value
-            value = self.display_text(loaded, value)
+            value = self.list_text(item_id, self.display_text(loaded, value))
         stored = await self._validate_answer(db, session_id, question, value, skipped)
         payload: dict[str, Any] = {
             "item_id": item_id,
@@ -2034,7 +2048,7 @@ class BoothService:
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if related:
             payload["related"] = related
-        if self._unsure_none(stored, text):
+        if self._unsure_none(stored, text) or self._unsure_none(stored, earlier_text):
             payload["unsure"] = True
         try:
             await self.append(db, loaded, "answer_recorded", payload)
@@ -2050,7 +2064,8 @@ class BoothService:
     def _unsure_none(value: Any, text: str | None) -> bool:
         """A "Hiçbiri" whose words say the patient does not know or never saw a doctor ("ben bilmiyorum,
         hiç doktor yok. hiçbiri yani"): the engine then implies no "no" from it (sim review r6, R6-M5).
-        Deterministic over the patient's words, recorded in the event (P15)."""
+        Also when an earlier, unread reply to the same question said so ("ben bilmemek", then "hiçbiri",
+        sim review r7 R7-M1). Deterministic over the patient's words, recorded in the event (P15)."""
         none = isinstance(value, list) and any(c in _NONE_CODES for c in value)
         return none and isinstance(text, str) and says_not_known(text)
 
@@ -2315,7 +2330,7 @@ class BoothService:
             # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
             "correction": correction,
             # The reply in standard written form, to show or read back instead of the raw typing.
-            "display": self.display_text(loaded, text),
+            "display": self.list_text(item_id, self.display_text(loaded, text)),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
             # "Yani …, doğru mu?", never a free-text answer.
             "yes_no": yes_no_reply(text),
@@ -2351,6 +2366,12 @@ class BoothService:
             for spec in catalogue(self.s.registry, dept, [])
             if spec["item_id"] in answered and spec.get("kind") == "yes_no"
         ]
+
+    @staticmethod
+    def list_text(item_id: str, text: str) -> str:
+        """A list item's free text without the patient's said-words ("ağrı kesici dedim. adını bilmem"
+        → "ağrı kesici. adını bilmem", sim review r7 R7-m6); any other text as it is."""
+        return strip_said_words(text) if list_capture.list_kind(item_id) is not None else text
 
     def display_text(self, loaded: Loaded, text: str) -> str:
         """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,

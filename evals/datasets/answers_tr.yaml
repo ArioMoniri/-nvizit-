@@ -119,8 +119,9 @@ cases:
   # M5: colloquial frequency, hearsay and multi-choice head nouns: a checked yes / option.
   - {id: sim-13, department: ortopedi, item_id: night_pain, text: "bazen", layer: rules, tags: [colloquial],
      expected: {values: ["yes"], confidence: needs_check}}
+  # sim-14: occasional use is a checked no to the regular-use question (gold changed in r7, R7-m5).
   - {id: sim-14, item_id: current_medicines, text: "agri kesici iciyom arada", layer: rules,
-     tags: [colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
+     tags: [colloquial, ascii], expected: {values: ["no"], confidence: needs_check}}
   - {id: sim-15, item_id: current_medicines, layer: rules, tags: [colloquial, ascii, said_before],
      text: "soyledim ya agri kesici iciyom neredeyse hergun, parol bazen de apranax",
      expected: {values: ["yes"], confidence: needs_check}}
@@ -336,3 +337,47 @@ cases:
   # "Diyabet: Hayır" from it (packages/protocols/tests/test_r6.py, services/api/tests/test_r6.py).
   - {id: r6-08, item_id: chronic_conditions, text: "babam seker var. ben bilmiyorum, hic doktor yok. hicbiri yani",
      layer: rules, tags: [kin, ascii, unknown], expected: {values: [none], confidence: needs_check}}
+  # --- live simulation round 7, 2026-12-12 (sim-review r7: R7-C1, R7-M1, R7-M4, R7-m5): every quoted reply.
+  # R7-C1: a red-flag cue asked about or feared is no affirmation; beside a denial a checked no, alone an
+  # abstention, never a yes. An affirmed cue beside the fear stays a checked yes.
+  - {id: r7-21, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "hayir yok. bu felc mi yoksa?? korkutmayin beni", tags: [regression, red_flag, fear, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-22, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "hayir yok. bu felc mi yoksa??", tags: [regression, red_flag, fear, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-23, department: noroloji, item_id: sudden_one_side_weakness, layer: rules, text: "yok. bu felc mi",
+     tags: [regression, red_flag, fear, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-24, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "yok ama felç olur muyum diye korkuyorum", tags: [regression, red_flag, fear],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-25, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "hayir yok. korkutmayin beni", tags: [red_flag, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-26, department: noroloji, item_id: sudden_one_side_weakness, layer: rules, text: "felç mi bu?",
+     tags: [red_flag, fear], expected: {abstain: question}}
+  - {id: r7-27, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "sağ elim tutmadı, felç mi bu?", tags: [red_flag, fear, symptom_negation],
+     expected: {values: ["yes"], confidence: needs_check}}
+  # R7-M1: limited-Turkish not knowing and "never tested" are a checked unknown, never a confident no.
+  - {id: r7-28, item_id: diabetes, text: "bilmemek", layer: rules, tags: [regression, unknown, learner],
+     expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r7-29, item_id: diabetes, text: "ben bilmemek", layer: rules, tags: [regression, unknown, learner],
+     expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r7-30, item_id: diabetes, text: "hiç test olmamak", layer: rules, tags: [regression, unknown, learner],
+     expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r7-31, item_id: diabetes, text: "bilmemek, hiç test olmamak. babam şeker hastası", layer: rules,
+     tags: [regression, unknown, learner, kin], expected: {values: ["unknown"], confidence: needs_check}}
+  # R7-M4: "şimdi söyledim" (I just said) is no time cue; "aynı soru" is glue.
+  - {id: r7-32, item_id: chronic_illness, text: "yok, şimdi söyledim. aynı soru", layer: rules,
+     tags: [regression, said_before], expected: {values: ["no"], confidence: needs_check}}
+  # R7-m5: to the regular-use question occasional use is a checked no, with or without a "yok".
+  - {id: r7-33, item_id: current_medicines, text: "agri kesici iciyom ara sira", layer: rules,
+     tags: [regression, frequency, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r7-34, item_id: current_medicines, text: "lazım olunca ağrı kesici içiyorum", layer: rules,
+     tags: [frequency], expected: {values: ["no"], confidence: needs_check}}
+  # Pinned, open pending sign-off (r4 A1, A2): the Karadeniz forms are now normalised for display, but these
+  # replies still abstain on the mixed or recurrent content, not on the dialect.
+  - {id: r7-35, department: kardiyoloji, item_id: cp_sweat_breath, layer: rules,
+     text: "biraz nefesim daralayi merdivende. ter yok", tags: [dialect, ascii], expected: {abstain: episodic}}
+  - {id: r7-36, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok. otururken olmayi, durunca birkac dakkada geciyi", tags: [dialect, ascii], expected: {abstain: episodic}}

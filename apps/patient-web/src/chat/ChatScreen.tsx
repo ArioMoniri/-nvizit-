@@ -159,6 +159,12 @@ export default function ChatScreen({
 
   // One client_ts per item, so a retried answer stays idempotent (a Map that lives as long as the page).
   const [timestamps] = useState(() => new Map<string, string>());
+  /**
+   * The words of replies the reader could not read, per question (sim review r7, R7-M1): sent once with
+   * that question's answer as `earlier_text`, which the server reads only for not knowing ("ben
+   * bilmemek", then "hiçbiri" implies no "no"); never stored.
+   */
+  const [unread] = useState(() => new Map<string, string>());
   const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[]) => {
     if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
       await correct(q, value, label, mode, said);
@@ -169,7 +175,9 @@ export default function ChatScreen({
     dispatch({ type: "wait" });
     // The patient's own words go along (never a chip label), so the reply can fill other items (#32).
     const text = !skipped && said?.trim() ? said.trim().slice(0, 2000) : undefined;
-    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}) }));
+    const earlier = !skipped ? unread.get(q.item_id) : undefined;
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(earlier ? { earlier_text: earlier } : {}) }));
+    if (ok) unread.delete(q.item_id);
     dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
   };
 
@@ -305,6 +313,7 @@ export default function ChatScreen({
     }
     const multi = q.kind === "multi_choice";
     const answer: Candidate | null = found.length === 0 ? null : multi ? { value: found.map((c) => c.value), label: found.map((c) => c.label).join(", ") } : found.length === 1 ? found[0]! : null;
+    if (found.length === 0 && read) unread.set(q.item_id, [unread.get(q.item_id), text.trim()].filter(Boolean).join(" ").slice(-2000));
     if (found.length === 0 && read && q.kind === "yes_no") void notUnderstood(q, mode);
     else if (found.length === 0 || (answer && redFlag)) dispatch({ type: "clarify", q, copy });
     else if (answer && heardUnsure && !multi) dispatch({ type: "heardCheck", q, candidate: answer, copy });
