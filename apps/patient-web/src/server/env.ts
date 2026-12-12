@@ -31,6 +31,9 @@ export const env = {
   internalToken: () => process.env.INTERNAL_TOKEN ?? "",
   // Same rule as the api's research_available: switched on AND an ethics approval reference set.
   researchEnabled: () => process.env.RESEARCH_ENABLED === "true" && (process.env.ETHICS_APPROVAL_REF ?? "").trim() !== "",
+  // Fewer confirmation taps (ONVIZIT_LEAN_CONFIRM, default on; signed 2026-12-12, content/packs/SIGNOFF.md
+  // "Fewer confirmation taps"). Set to off/false/0 to turn it off.
+  leanConfirm: () => !["off", "false", "0"].includes((process.env.ONVIZIT_LEAN_CONFIRM || "on").trim().toLowerCase()),
   termsVersion: () => process.env.TERMS_VERSION ?? "kvkk-aydinlatma-v1",
   departments: (): Department[] => {
     const raw = process.env.BOOTH_DEPARTMENTS;

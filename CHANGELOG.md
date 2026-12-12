@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Fewer approval taps (owner: "too many steps and clicking for approving").** Typical sessions, approval
+  taps (inline told checks, list confirm chips, end check, summary, read-back "Evet, doğru", attestation
+  checkboxes, sign button): kardiyoloji 8 → 4, ortopedi 7 → 3, dermatoloji 8 → 3 (all taps 44 → 40,
+  42 → 38, 25 → 20). Told facts were already checked once, together, at the end, except where they feed a red
+  flag (inline, kept); a new real-engine test holds that. Every build: only the latest answer shows "Düzelt"
+  at rest, older ones on hover or keyboard focus, and a tap on any answer reopens it; end-check rows are
+  shown pre-ticked. Behind `ONVIZIT_LEAN_CONFIRM` (patient-web, default off): exact, sure lexicon hits of a
+  medicine or an allergy are shown already accepted in the list step (still with "Düzelt", kept with the one
+  "Tamam, devam"; never conditions, dialect words or uncertain matches); an exact medicine goes straight to
+  "Ne için kullanıyorsunuz?" without an "Evet" first; the read-back drops the separate "Evet, doğru" and the
+  three checkboxes for one "Onaylıyorum ve imzalıyorum" under the full text and the three statements it makes
+  (all three attestations sent, as before; "Düzeltmek istiyorum" kept). New draft strings, not signed:
+  `readback.leanAttestIntro`, `readback.leanSign`, `readback.leanBody` in tr/en/ar/ru.
 - **Story brief: the read-back reads like a doctor's history note (owner request, 2026-12-12).** The brief
   the patient reads, hears through "Dinle" and signs is now an anamnez in the second person ("3 gün önce
   başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. … Durmayan kanama ve kendine zarar
@@ -19,7 +32,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   last, marked "doğrulanmadı"; the patient's brief never carries one. Templates in tr/en/ar/ru signed
   (clinician; recorded by Vivax Teknoloji on the clinical owner's instruction, `content/phrases/SIGNOFF.md`).
   The spoken form still spells every number (P12). Eval set `story_brief.yaml` (noroloji, kardiyoloji,
-  dahiliye; before/after).
+  dahiliye; before/after). Medicines read from the structured list entries, never the display text:
+  the name the patient confirmed, corrected, typed or picked (otherwise their own words), then in brackets
+  what the medicine clarification recorded and the patient's own words ("Metpamid (mide için)", "Beloc
+  (sabah bir tane)", "Glifor (şeker için; günde 2; endokrinoloji yazdı)"). Sex, smoking (with years and
+  cigarettes a day), chest-pain trigger and character, highest fever and its duration, painkiller days and
+  the obstetric numbers read as story sentences instead of "<label>: <value>.".
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
@@ -167,6 +185,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `facts_extracted` (P15), so the story closes on a red flag only from facts that survived (P6 kept).
 
 ### Changed
+- **No model-written text in the signed brief (owner rule: the LLM never writes patient-facing text).** The
+  API no longer asks the inference service for a summary (`/internal/summarise`, `booth_service._readback_text`
+  and `InferenceClient.summarise` removed): the read-back is always the deterministic story brief, or, from an
+  engine without one, the deterministic read-back of the answered rows. A test holds that no model text can
+  reach the read-back.
 - **Pack revision 10: round-8 review items F1, F7, F10, F12, F18, F19** (content/packs/SIGNOFF.md; signed by
   `Vivax Teknoloji` on 2026-12-12 on the clinical owner's instruction). F1: `r_cp_breathless` is RED only with
   rest pain over 20 minutes, pain now or a crescendo pattern; new T0 red flag `cp_breathless_rest` ("Bu nefes
