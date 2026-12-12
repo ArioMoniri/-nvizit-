@@ -35,7 +35,7 @@ const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading }
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
 const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
 const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
-const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question">, ComponentType<ScreenProps>> = {
+const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
@@ -256,7 +256,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     // An open microphone alone is not activity (voice mode listens continuously); speech is.
     return busyRef.current || p.state === "speaking" || p.state === "thinking" || (p.state === "listening" && p.level > SPEECH_LEVEL);
   }, [presence]);
-  const idle = useIdle(!!state && screen !== "red" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
+  // A RED session (the core questions included) never resets on idle: staff are on the way.
+  const idle = useIdle(!!state && screen !== "red" && screen !== "red_core" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
 
   if (loadError && !state) {
     return (

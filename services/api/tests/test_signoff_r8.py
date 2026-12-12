@@ -59,7 +59,7 @@ async def _melena_red(client, staff_headers, inference, dept: str) -> tuple[str,
     state = await say(client, sid, "dışkım kömür gibi kapkaraydı")
     assert state["question"]["item_id"] == "blood_vomit_stool"
     state = await answer(client, sid, "blood_vomit_stool", "yes", "r1")
-    assert state["screen"] == "red"
+    assert state["screen"] == "red_core"
     return sid, state
 
 

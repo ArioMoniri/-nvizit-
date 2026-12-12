@@ -19,6 +19,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import ddx
+from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
@@ -32,14 +33,21 @@ from onvizit_protocols.decision_model import (
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
+from onvizit_protocols.medicines import medicine_classes
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     COMPLAINT_ITEM,
+    DIABETES_ITEM,
+    MEDICINES_ITEM,
+    OCCASIONAL_NOTE,
     ONSET_ITEM,
     SEVERITY_ITEM,
     SEVERITY_PEAK_ITEM,
+    WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
+    allergy_facts_from_narrative,
+    answered_number,
     complaint_from_narrative,
     covered_by_items,
     cue_facts_from_narrative,
@@ -49,9 +57,11 @@ from onvizit_protocols.narrative_fill import (
     onset_facts_from_narrative,
     peak_from_reply,
     reply_facts_from_text,
+    weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
+from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
@@ -99,6 +109,7 @@ from onvizit_api.metrics import (
     INTAKE_RECORDINGS,
     RANK_PLAN,
     RANKER_FALLBACK,
+    RED_CORE,
     RED_TRIGGERS,
     REPLY_FACTS_DROPPED,
     SESSION_DURATION,
@@ -372,7 +383,65 @@ class BoothService:
 
     # ------------------------------------------------------------------ question selection
 
+    async def red_core(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The RED core (owner instruction 2026-12-12). Right after the event that decided RED (and after
+        the staff alert), ``red_core_started`` records the pack's core plan, so replay never reads the
+        list (P15); once the signed time limit has passed since that start, ``red_core_ended``
+        (``time_limit``) sends the booth to the RED screen. Only the API's clock decides the limit; the
+        engine reads the event. An engine without a core (test doubles) is left alone."""
+        state = loaded.state
+        if loaded.closed or get(state, "red") is None or not hasattr(state, "red_core"):
+            return
+        core = to_plain(get(state, "red_core"))
+        if core is None:
+            if any(e.type == "red_acknowledged" for e in loaded.events):
+                return  # staff already took over (an old session resumed): straight to the RED screen
+            pack = self.s.registry.pack(department_code(state))
+            await self.append(
+                db,
+                loaded,
+                "red_core_started",
+                {"slots": red_core_plan(pack), "max_questions": RED_CORE_MAX_QUESTIONS},
+            )
+            if get(loaded.state, "screen") == "red_core":
+                RED_CORE.labels(outcome="started").inc()
+            return
+        await self.end_red_core_if_due(db, loaded)
+
+    async def end_red_core_if_due(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """``red_core_ended`` (``time_limit``) once ``red_core_time_cap_s`` passed since the core began."""
+        core = to_plain(get(loaded.state, "red_core")) or {}
+        if get(loaded.state, "screen") != "red_core" or not core.get("started_at"):
+            return False
+        started = datetime.fromisoformat(str(core["started_at"]).replace("Z", "+00:00"))
+        if (utcnow() - started).total_seconds() < self.s.settings.red_core_time_cap_s:
+            return False
+        await self.append(db, loaded, "red_core_ended", {"reason": "time_limit"})
+        RED_CORE.labels(outcome="time_limit").inc()
+        return True
+
+    async def stop_red_core(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
+        """The patient taps "stop and wait for staff" on the RED core: the booth goes to the RED screen.
+        Idempotent: on the RED screen already, the state is returned unchanged."""
+        loaded = await self.load_open(db, session_id)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        if get(loaded.state, "screen") == "red_core":
+            await self.append(db, loaded, "red_core_ended", {"reason": "patient_stop"})
+            RED_CORE.labels(outcome="patient_stop").inc()
+        elif get(loaded.state, "screen") != "red":
+            raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
+        return await self.finish(db, loaded, *before)
+
     async def advance(self, db: AsyncSession, loaded: Loaded) -> None:
+        if get(loaded.state, "screen") == "red_core":
+            # The core question on screen is recorded as presented (audit); never ranked (fixed order).
+            item = (to_plain(get(loaded.state, "question")) or {}).get("item_id")
+            last = next((e for e in reversed(loaded.events) if e.type == "question_presented"), None)
+            fresh = last is None or last.payload.get("item_id") != item or _answered_since(loaded, last)
+            if item and fresh:
+                payload = {"item_id": item, "chosen_by": "red_core"}
+                await self.append(db, loaded, "question_presented", payload)
+            return
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
         eligible = eligible_ids(loaded.state)
@@ -493,8 +562,9 @@ class BoothService:
             return
         if not isinstance(getattr(pack, "items", None), Mapping):
             return  # a registry without compiled packs
+        classes = await self._medicine_classes(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
-            implied = told_derivations(pack, loaded.state)
+            implied = told_derivations(pack, loaded.state, classes)
             if not implied:
                 return
             for item_id, value, source in implied:
@@ -510,6 +580,32 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _medicine_classes(self, db: AsyncSession, loaded: Loaded) -> dict[str, frozenset[str]]:
+        """Sim review r9 M10: ``{medicine item: drug classes}`` of the medicines the patient answered
+        (the list entries recorded with the answer, never re-matched) or told and not yet confirmed
+        (the told list read with the signed lexicon), for the told derivation antidiabetic or insulin
+        ⇒ diabetes. Empty once diabetes is answered, told or asked (nothing left to derive)."""
+        state = loaded.state
+        told = {str(f.get("item_id")): f for f in to_plain(get(state, "pending_confirmations")) or []}
+        asked = {e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"}
+        if DIABETES_ITEM in (to_plain(get(state, "answers")) or {}) or DIABETES_ITEM in set(told) | asked:
+            return {}
+        out: dict[str, frozenset[str]] = {}
+        for item_id, (_, entries) in (await staff_view.stored_list_entries(self, db, loaded)).items():
+            if is_medicine_item(item_id):
+                found = frozenset(str(x["drug_class"]) for x in entries if x.get("drug_class"))
+                if found:
+                    out[item_id] = found
+        for item_id, fact in told.items():
+            if item_id in out or not is_medicine_item(item_id):
+                continue
+            text = await self.s.vault.resolve_refs(db, fact.get("value"))
+            if isinstance(text, str) and self.lexicons is not None:
+                found = medicine_classes(text, self.lexicons)
+                if found:
+                    out[item_id] = found
+        return out
 
     @staticmethod
     def _answer_ref(loaded: Loaded, item_id: str) -> str:
@@ -725,11 +821,15 @@ class BoothService:
             await self._after_narrative(db, loaded)
         await self.reextract_story(db, loaded)
         await self.dedupe(db, loaded)
+        # The staff alert (rules-triage MEDLOG record read by the ops safety view, the RED metric, the
+        # projection's ``red``) is written in the request that decided RED, before anything else is
+        # asked: the RED core below never delays it (owner instruction 2026-12-12).
+        await self.medlog_triage(db, loaded, triage_before)
+        if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
+            RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
+        await self.red_core(db, loaded)
         await self.advance(db, loaded)
         await self.start_rank_plan(db, loaded)
-        await self.medlog_triage(db, loaded, triage_before)
-        if get(loaded.state, "screen") == "red" and screen_before != "red":
-            RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
@@ -792,6 +892,21 @@ class BoothService:
         if red is not None:
             # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
             red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
+        core = to_plain(get(state, "red_core"))
+        red_core = None
+        if core is not None:
+            started = datetime.fromisoformat(str(core["started_at"]).replace("Z", "+00:00"))
+            cap = self.s.settings.red_core_time_cap_s
+            red_core = {
+                "started_at": core["started_at"],
+                "time_cap_s": cap,
+                "time_left_s": max(0, int(cap - (utcnow() - started).total_seconds()))
+                if screen == "red_core"
+                else 0,
+                "max_questions": core.get("max_questions"),
+                "asked": len(core.get("asked") or []),
+                "closed_reason": core.get("closed_reason"),
+            }
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -805,7 +920,7 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language) if question else None,
+            "question": self.render_question(question, language, dept) if question else None,
             "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
@@ -821,6 +936,8 @@ class BoothService:
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
             # The patient's live "collected information" panel (display only); None on RED.
             "collected": await self.render_collected(db, loaded, pending),
+            # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
+            "red_core": red_core,
         }
 
     async def render_collected(
@@ -854,8 +971,13 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
-    def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
+    def render_question(
+        self, q: dict[str, Any], language: str = "tr", department: str | None = None
+    ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
+        # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
+        # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
+        recall = recall_for(q.get("item_id"), department, language)
         return {
             "item_id": q.get("item_id"),
             "language": q.get("language") or language,
@@ -881,6 +1003,8 @@ class BoothService:
             # signed template (null: ask ``text_tr``). "Evet" answers with ``told.value``; "Hayır"
             # asks ``text_tr`` as usual (the answer supersedes the told fact).
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
+            "recall_tr": recall["words"] if recall else None,
+            "recall_hint_tr": recall["hint"] if recall else None,
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1006,6 +1130,9 @@ class BoothService:
         if not loaded.closed and get(loaded.state, "screen") == "narrative":
             # Polled while the booth waits for the AI: start or end the wait here.
             return await self.finish(db, loaded, triage_of(loaded.state), "narrative")
+        if not loaded.closed and get(loaded.state, "screen") == "red_core":
+            # Read again by the booth when the core's time is up: the API's clock ends it here.
+            return await self.finish(db, loaded, triage_of(loaded.state), "red_core")
         return await self.render_state(db, loaded)
 
     async def give_consent(
@@ -1130,12 +1257,26 @@ class BoothService:
                     await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
         elif text is not None:
             ref = await self._submit_turn(db, loaded, text, source, stt_run_id, first)
-            await self._extract_turn(db, loaded, text, ref, source)
+            # Sim review r9 C4: no wait (the GPU is minutes away) or the wait is over and the GPU
+            # still warms: the rules read the turn at once and the model reads it once the GPU is
+            # ready (reextract_story), instead of a lane call that cannot answer yet.
+            model = not await self._warming_after_wait(db, loaded)
+            await self._extract_turn(db, loaded, text, ref, source, model=model)
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
         await self._after_narrative(db, loaded)
         return await self.finish(db, loaded, *before)
+
+    async def _warming_after_wait(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """The session's AI wait is over (ended, or never started because the GPU's estimate was
+        beyond the maximum) while the GPU still warms, with AI consent: a story turn is then read by
+        the rules only and owed to the model (sim review r9 C4)."""
+        if ai_waiting(loaded) or not wait_ended(loaded):
+            return False
+        if consent.AI_CROSS_BORDER not in await self.scopes(db, loaded.session_id):
+            return False
+        return (await self.s.ai.current()).state == WARMING
 
     async def _after_narrative(self, db: AsyncSession, loaded: Loaded) -> None:
         """Once the narrative closed with extracted turns, the planner runs (once)."""
@@ -1180,11 +1321,18 @@ class BoothService:
     async def sync_ai_wait(self, db: AsyncSession, loaded: Loaded) -> bool:
         """Start or end the session's AI wait at the opening narrative. One wait per session, only
         with AI consent: it starts while the GPU is warming and ends when it is ready, unavailable,
-        or after ``ONVIZIT_AI_MAX_WAIT_S``. True when this call ended it (the queue was drained)."""
+        or after ``ONVIZIT_AI_MAX_WAIT_S``. True when this call ended it (the queue was drained).
+
+        Sim review r9 C4 (patients held 5–10 minutes on the story screen after "done"): a GPU whose
+        ``eta_s`` is beyond the maximum wait never starts one. The booth then goes on with the rules
+        at once (``ai_wait_ended`` reason ``eta_over_max``, no start: the engine ignores it, so no
+        time is paused), and the model still reads the story later once the GPU is ready
+        (:meth:`reextract_story`). Every poll of the state at the story checks the maximum."""
         if loaded.closed or get(loaded.state, "screen") != "narrative":
             return False
         waiting = ai_waiting(loaded)
-        if not waiting and (wait_ended(loaded) or self.s.settings.ai_max_wait_s <= 0):
+        max_wait = self.s.settings.ai_max_wait_s
+        if not waiting and (wait_ended(loaded) or max_wait <= 0):
             return False
         ai_ok = consent.AI_CROSS_BORDER in await self.scopes(db, loaded.session_id)
         if not waiting and not ai_ok:
@@ -1193,6 +1341,15 @@ class BoothService:
         if not waiting:
             if found.state != WARMING:
                 return False
+            if wait_too_long(found.eta_s, max_wait):
+                await self.append(
+                    db,
+                    loaded,
+                    "ai_wait_ended",
+                    {"reason": "eta_over_max", "waited_s": 0, "eta_s": found.eta_s},
+                )
+                AI_WAIT.labels(outcome="eta_over_max").inc()
+                return False
             await self.append(db, loaded, "ai_wait_started", {"reason": "warming", "eta_s": found.eta_s})
             AI_WAIT.labels(outcome="started").inc()
             return False
@@ -1200,7 +1357,7 @@ class BoothService:
             reason = "ready"
         elif found.state == UNAVAILABLE or not ai_ok:
             reason = "unavailable"
-        elif waited_s(loaded) >= self.s.settings.ai_max_wait_s:
+        elif waited_s(loaded) >= max_wait:
             reason = "max_wait"
         else:
             return False
@@ -1318,7 +1475,7 @@ class BoothService:
                     continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
                 seen.add(item_id)
                 kept.append(f)
-            facts = kept
+            facts = self._plausible(loaded, dept, kept)
             yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
         await self.append(
             db,
@@ -1421,6 +1578,7 @@ class BoothService:
         # ``item_vocab.YES_CUES``) is dropped, whoever offered it, before the turn's event (P15): the
         # story closes on a red flag only from facts that survived the guards.
         facts = [f for f in facts if not _cue_missing(f, text)]
+        facts = self._plausible(loaded, dept, facts)
         await self.append(
             db,
             loaded,
@@ -1564,13 +1722,20 @@ class BoothService:
         # Pack revision 10 (round-8 F18): the universal bleeding red flag said in the words of the
         # department table's alert ("kanama durmuyor") is a told fact, so its question is asked first
         # (its precedence rows hold only while the story told no bleeding).
+        # Sim review r9 M10: every red flag the story says in the words of the table's alerts ("dilim
+        # dolaştı" while the weakness closed the story) is a told "yes" too: asked directly and first
+        # (P6/P9), shown "told, not confirmed" on the summary, never "Sorulmadı"; never triage (P2).
         entry = self.s.decision.get(dept)
-        if entry is not None and any(c.get("item_id") == BLEEDING_ITEM for c in specs):
-            told = alert_fact_from_narrative(
-                text, BLEEDING_ITEM, alert_cues(entry[0], BLEEDING_ITEM), pediatric
-            )
-            if told is not None:
-                found = [*found, told]
+        if entry is not None:
+            named = {f[0] for f in found}
+            for c in specs:
+                item_id = c.get("item_id")
+                if not c.get("red_flag") or item_id in named or c.get("kind") != "yes_no":
+                    continue
+                cues = alert_cues(entry[0], item_id)
+                told = alert_fact_from_narrative(text, item_id, cues, pediatric) if cues else None
+                if told is not None:
+                    found = [*found, told]
         return [
             {
                 "fact_id": str(uuid7()),
@@ -1621,15 +1786,15 @@ class BoothService:
         end check (P2), in the same event (P15); the list is vaulted like the complaint (no PHI in
         the log). No model run."""
         taken = self._rules_taken(loaded, facts)
+        free = [c for c in specs if c["item_id"] not in taken]
         found = medicine_facts_from_narrative(
-            text,
-            [c for c in specs if c["item_id"] not in taken],
-            bool(_PEDIATRIC.search(fold(dept))),
-            self.lexicons,
-        )
+            text, free, bool(_PEDIATRIC.search(fold(dept))), self.lexicons
+        ) + allergy_facts_from_narrative(text, free, self.lexicons)
+        kinds = {c["item_id"]: c.get("kind") for c in specs}
         out = []
         for item_id, value, spans in found:
-            if isinstance(value, str) and item_id != "current_medicines":
+            # Only the free-text list is vaulted; a coded told "yes" (diabetes, antipyretic) is not.
+            if isinstance(value, str) and kinds.get(item_id) == "free_text":
                 value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
             out.append(
                 {
@@ -1847,6 +2012,19 @@ class BoothService:
         if skipped_reason is not None:
             facts, yellow, run_id = [], [], None  # the model read nothing: the rules still do
         facts += await self._reply_rules(db, loaded, dept, answered, text, specs, facts, ref)
+        # Sim review r9 M5: the number the answered item took is never another item's ("6 kilo,
+        # başta dedim" to the weight lost is not the body weight), and an adult's body weight is
+        # never a few kilos.
+        took = (answers.get(answered) or {}).get("value") if isinstance(answers.get(answered), dict) else None
+        facts = [
+            f
+            for f in facts
+            if not (
+                (by_id.get(f["item_id"]) or {}).get("kind") in {"number", "scale"}
+                and answered_number(f["value"], took)
+            )
+        ]
+        facts = self._plausible(loaded, dept, facts)
         if any(not_positive(f["value"]) for f in facts):
             # Round 2, R2-M2: an item the story already told positively ("tuvalet çok gitmek") is
             # never filled "no"/"unknown"/"none" from a later reply; it is asked or checked instead.
@@ -1894,14 +2072,20 @@ class BoothService:
         validate = getattr(self.s.engine, "validate_answer", None)
         taken = {f.get("item_id") for f in facts}
         story = await self.narrative_text(db, loaded)
+        pediatric = bool(_PEDIATRIC.search(fold(dept)))
         found = reply_facts_from_text(
             text,
             [c for c in specs if c["item_id"] not in taken],
-            bool(_PEDIATRIC.search(fold(dept))),
+            pediatric,
             story,
             self.lexicons,
             answered,
         )
+        found += self._occasional_note(loaded, dept, answered, text, taken, pediatric)
+        specs = [
+            *specs,
+            *(c for c in catalogue(self.s.registry, dept, []) if c["item_id"] in {i for i, _, _ in found}),
+        ]
         out = []
         for item_id, value, spans in found:
             if callable(validate) and not validate(loaded.state, item_id, value):
@@ -1921,6 +2105,59 @@ class BoothService:
                 }
             )
         return out
+
+    def _occasional_note(
+        self, loaded: Loaded, dept: str, answered: str, text: str, taken: set[Any], pediatric: bool
+    ) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+        """Sim review r9 M7: a "no" to the regular-medicine question because the medicine is taken only
+        now and then ("ağrı kesici içiyom arada") keeps the medicine for staff, as the told list's note
+        "Ara sıra: ağrı kesici" (a painkiller may be an NSAID). Pending, checked at the end (P2); the
+        list item is not asked (the regular-use answer is no)."""
+        if answered != MEDICINES_ITEM:
+            return []
+        answer = (to_plain(get(loaded.state, "answers")) or {}).get(MEDICINES_ITEM) or {}
+        if not isinstance(answer, dict) or answer.get("value") != "no":
+            return []
+        state = loaded.state
+        waiting = {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+        done = set(to_plain(get(state, "answers")) or {}) | set(to_plain(get(state, "skipped")) or [])
+        lists = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c.get("kind") == "free_text"
+            and is_medicine_item(c["item_id"], [str(c.get("label_tr") or "")])
+            and c["item_id"] not in taken | waiting | done
+        ]
+        if not lists:
+            return []
+        found = medicine_facts_from_narrative(text, lists, pediatric, self.lexicons)
+        return [
+            (i, v, spans)
+            for i, v, spans in found
+            if isinstance(v, str) and v.startswith(f"{OCCASIONAL_NOTE}:")
+        ]
+
+    def _plausible(self, loaded: Loaded, dept: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Sim review r9 M5: a told body weight an adult cannot have (under 25 kg; the age answered or
+        told, else the department) is left out, whoever offered it. Deterministic, before the event
+        is written (P15)."""
+        if not any(f.get("item_id") == WEIGHT_ITEM for f in facts):
+            return facts
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        age = (answers.get(AGE_ITEM) or {}).get("value") if isinstance(answers.get(AGE_ITEM), dict) else None
+        if age is None:
+            told = [
+                f.get("value")
+                for f in [*(to_plain(get(loaded.state, "pending_confirmations")) or []), *facts]
+                if isinstance(f, dict) and f.get("item_id") == AGE_ITEM
+            ]
+            age = told[0] if told else None
+        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        return [
+            f
+            for f in facts
+            if f.get("item_id") != WEIGHT_ITEM or weight_plausible(f.get("value"), age, pediatric)
+        ]
 
     def _in_answer_scope(
         self,
@@ -2294,7 +2531,7 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") != "question" or item_id not in {
+        if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
         }:
@@ -2399,7 +2636,7 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red"}:
+        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red_core", "red"}:
             raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
         answers = to_plain(get(loaded.state, "answers")) or {}
         if item_id not in answers:
@@ -2504,7 +2741,7 @@ class BoothService:
         confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
-        if get(loaded.state, "screen") != "question" or item_id not in {
+        if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
         }:
@@ -2740,6 +2977,19 @@ class BoothService:
         → "ağrı kesici. adını bilmem", sim review r7 R7-m6); any other text as it is."""
         return strip_said_words(text) if list_capture.list_kind(item_id) is not None else text
 
+    def tidy_complaint(self, loaded: Loaded, obj: Any) -> Any:
+        """Sim review r9 m6: the complaint row of a summary in standard written form as a whole
+        (``display_text`` over the joined story fragments, the punctuation of the joins tidied:
+        "bakmak., bir de" → "bakmak. bir de"). Display only; the verbatim turns stay the evidence."""
+        if isinstance(obj, list):
+            return [self.tidy_complaint(loaded, x) for x in obj]
+        if not isinstance(obj, dict):
+            return obj
+        out = {k: self.tidy_complaint(loaded, v) for k, v in obj.items()}
+        if out.get("item_id") == COMPLAINT_ITEM and isinstance(out.get("value_tr"), str):
+            out["value_tr"] = tidy_joins(self.display_text(loaded, out["value_tr"]))
+        return out
+
     def display_text(self, loaded: Loaded, text: str) -> str:
         """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,
         no model). For display, read-back and summary only; the verbatim text stays the evidence."""
@@ -2822,7 +3072,7 @@ class BoothService:
             raw = self.s.engine.patient_summary(loaded.state)
         raw = to_plain(raw) or {}
         raw.pop("document_hash", None)
-        base = await self.s.vault.resolve_refs(db, raw)
+        base = self.tidy_complaint(loaded, await self.s.vault.resolve_refs(db, raw))
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
@@ -3171,8 +3421,8 @@ class BoothService:
         Never signed or hashed; reading it is audited as ``session.staff_summary_viewed``."""
         loaded = await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
-        summary = await staff_view.staff_summary(self, db, loaded)
-        handoff = await staff_view.handoff(self, db, loaded, summary)
+        summary = self.tidy_complaint(loaded, await staff_view.staff_summary(self, db, loaded))
+        handoff = self.tidy_complaint(loaded, await staff_view.handoff(self, db, loaded, summary))
         await audit.write(
             db,
             audit.DATA_ACCESS,
@@ -3199,7 +3449,11 @@ class BoothService:
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
-        self.require_screen(loaded, "red")
+        self.require_screen(loaded, "red", "red_core")
+        if get(loaded.state, "screen") == "red_core":
+            # A staff member took over during the RED core: it ends at once (owner instruction 2026-12-12).
+            await self.append(db, loaded, "red_core_ended", {"reason": "staff_arrived"})
+            RED_CORE.labels(outcome="staff_arrived").inc()
         if not any(e.type == "red_acknowledged" for e in loaded.events):
             red = self.render_red(to_plain(get(loaded.state, "red"))) or {}
             event = await eventstore.append(
@@ -3446,6 +3700,25 @@ def wait_ended(loaded: Loaded) -> bool:
     return any(e.type == "ai_wait_ended" for e in loaded.events)
 
 
+_JOIN_DOT_COMMA = re.compile(r"([.!?])\s*,+")
+_JOIN_COMMAS = re.compile(r",\s*,+")
+_JOIN_SPACE = re.compile(r"\s+([,.;:!?])")
+
+
+def tidy_joins(text: str) -> str:
+    """The punctuation of joined story fragments tidied (sim review r9 m6): ".," → ".", ",," → ",",
+    no space before a mark. Words are never changed."""
+    text = _JOIN_DOT_COMMA.sub(r"\1", text)
+    text = _JOIN_COMMAS.sub(",", text)
+    return _JOIN_SPACE.sub(r"\1", text)
+
+
+def wait_too_long(eta_s: int | None, max_wait_s: int) -> bool:
+    """Sim review r9 C4: a GPU that says it needs longer than the maximum wait is not waited for (an
+    unknown ``eta_s`` is, up to the maximum)."""
+    return eta_s is not None and eta_s > max_wait_s
+
+
 def waited_s(loaded: Loaded) -> float:
     """Seconds since the open wait started (0 without one)."""
     started = next((e.at for e in reversed(loaded.events) if e.type == "ai_wait_started"), None)
@@ -3618,6 +3891,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         question=str(question.get("text_tr") or ""),
         # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
         past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
+        # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
+        told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
     )
 
 
@@ -3666,6 +3941,24 @@ def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> 
 
 def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
+
+
+#: The RED screens: the RED core (core questions while staff come) and the RED takeover.
+RED_SCREENS = frozenset({"red_core", "red"})
+#: Screens with a question the patient answers through ``POST /answers``.
+ASKING_SCREENS = frozenset({"question", "red_core"})
+
+
+def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:
+    """The presented item was answered after ``presented`` (a "not_understood" is no answer)."""
+    item = presented.payload.get("item_id")
+    return any(
+        e.type == "answer_recorded"
+        and e.seq > presented.seq
+        and e.payload.get("item_id") == item
+        and e.payload.get("value") != "not_understood"
+        for e in loaded.events
+    )
 
 
 def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:

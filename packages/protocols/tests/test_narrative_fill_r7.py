@@ -97,7 +97,8 @@ def test_a_child_medicine_is_the_patient_in_pediatrics_only() -> None:
 def test_medicine_fill_skips_red_flags_derived_and_missing_items() -> None:
     specs = [s for s in _specs("dahiliye") if s["item_id"] != "medicine_list"]
     found = {i: v for i, v, _ in medicine_facts_from_narrative(P4, specs, False, LEX)}
-    assert found == {"current_medicines": "yes"}
+    # Sim review r9 M10: the told metformin (an antidiabetic) tells diabetes too, pending.
+    assert found == {"current_medicines": "yes", "diabetes": "yes"}
     red = [{**s, "red_flag": True} if s["item_id"] == "current_medicines" else s for s in _specs("dahiliye")]
     assert "current_medicines" not in {i for i, _, _ in medicine_facts_from_narrative(P4, red, False, LEX)}
 

@@ -88,7 +88,7 @@ async def melena_to_red(client, staff_headers, inference) -> tuple[str, dict[str
     assert state["narrative"]["closed_reason"] == "red_flag"
     assert state["question"]["item_id"] == "blood_vomit_stool"
     state = await answer(client, sid, "blood_vomit_stool", "yes", "r1")
-    assert state["screen"] == "red"
+    assert state["screen"] == "red_core"
     return sid, state
 
 

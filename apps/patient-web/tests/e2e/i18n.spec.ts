@@ -132,6 +132,9 @@ test("Arabic RED: the patient's script in Arabic, the Turkish copy and acknowled
   await api.install(page);
   await page.goto("/");
   await page.getByRole("button", { name: ar.chat.yes, exact: true }).click();
+  // The RED core banner in Arabic (staff already alerted); the patient stops the questions to wait.
+  await expect(page.getByTestId("red-core-banner").getByText(ar.redCore.banner)).toBeVisible();
+  await page.getByRole("button", { name: ar.redCore.stop }).click();
   const alarm = page.getByRole("alertdialog");
   await expect(alarm.getByRole("heading", { name: ar.red.title })).toBeVisible();
   await expect(alarm.getByText(/^قد تكون حالتك/)).toBeVisible();

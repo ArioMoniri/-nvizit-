@@ -36,17 +36,22 @@ function storyAlerts(handoff: StaffHandoff): string[] {
  */
 function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
   const s = tr.staff;
+  // RED core (owner instruction 2026-12-12): the core answers have their own row; not repeated below.
+  const core = new Set(handoff.core.map((e) => e.item_id));
   const shown = new Set<string>([
+    ...core,
     ...(handoff.trigger?.items ?? []).map((e) => e.item_id),
     ...handoff.medicines.map((e) => e.item_id),
     ...[handoff.complaint, handoff.age, handoff.sex].filter((e): e is StaffEntry => e !== null).map((e) => e.item_id),
   ]);
   const rest = handoff.told.filter((e) => !shown.has(e.item_id));
-  const ageSex = [handoff.age, handoff.sex].filter((e): e is StaffEntry => e !== null);
+  const ageSex = [handoff.age, handoff.sex].filter((e): e is StaffEntry => e !== null && !core.has(e.item_id));
+  const status = handoff.core_status === "asking" ? s.handoffCoreAsking : handoff.core_status ? s.handoffCoreEnded[handoff.core_status] : null;
   const rows: [string, string[]][] = [
     [s.handoffTrigger, (handoff.trigger?.items ?? []).map(line)],
+    [s.handoffCore, handoff.core.length ? [...(status ? [status] : []), ...handoff.core.map(line)] : []],
     [s.handoffComplaint, handoff.complaint ? [line(handoff.complaint)] : []],
-    [s.handoffMedicines, handoff.medicines.map(line)],
+    [s.handoffMedicines, handoff.medicines.filter((e) => !core.has(e.item_id)).map(line)],
     [s.handoffAgeSex, ageSex.map(line)],
     [s.handoffAlert, storyAlerts(handoff)],
     [s.handoffConflicts, handoff.conflicts.map((c) => `${c.label_tr ?? c.item_id}: ${c.text_tr}`)],

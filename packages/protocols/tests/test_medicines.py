@@ -42,7 +42,7 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
     assert lex.medicines.version == "1.0.1"  # revision 9, P5: "ateş düşürücü"
     assert lex.conditions.version == "1.0.0"
-    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0"
+    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.0.0"
     for signoff, at, revision in (
         (lex.medicines.signoff, "2026-12-12", 9),  # revision 9 (P5)
         (lex.conditions.signoff, "2026-12-11", 7),
@@ -391,7 +391,11 @@ def test_list_kinds() -> None:
     assert list_kind("allergy_list") == "allergies"
     assert list_kind("chronic_illness_list") == "conditions"
     assert list_kind("chief_complaint") is None
-    assert [e.ingredient for e in parse_list("allergies", "penisilin ve polen")] == ["penisilin"]
+    # drug allergies against the medicine lexicon, the rest against the allergen lexicon (2026-12-12)
+    assert [(e.ingredient, e.code) for e in parse_list("allergies", "penisilin ve polen")] == [
+        ("penisilin", None),
+        (None, "pollen"),
+    ]
     assert [e.code for e in parse_list("conditions", "astım")] == ["asthma"]
 
 

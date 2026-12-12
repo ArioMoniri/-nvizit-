@@ -1,0 +1,61 @@
+"""RED core: the few core questions a RED patient answers while staff are on the way.
+
+Owner instruction (2026-12-12): even when the session is RED, gather the main core information before
+the full "call staff" screen. Staff are alerted at the moment RED is decided (nothing here delays that);
+the patient then answers at most :data:`RED_CORE_MAX_QUESTIONS` of the items below, in this order,
+skipping what is already answered (a told fact is put as a check, ``question.told``).
+
+The list is flow policy, not clinical wording: every item is an existing signed pack item, asked with
+its signed text. It lives here rather than in the packs so that no signed pack or decision table is
+edited; the API copies the plan into the ``red_core_started`` event, so replay never reads this file
+(P15) and a later change of the list never changes an old log.
+
+There is no anticoagulant/antiplatelet item in any pack yet: such medicines are named in the medicine
+list (and flagged for staff by the S4 bleeding-risk line). Add its id to the medicines slots once a
+signed item exists.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+__all__ = [
+    "RED_CORE_END_REASONS",
+    "RED_CORE_MAX_QUESTIONS",
+    "RED_CORE_SLOTS",
+    "red_core_plan",
+]
+
+#: Ordered slots; a slot holds alternatives (the first one the pack has is asked, and the slot is done
+#: once any of them is answered or skipped). A list item is asked only once its module is open (the
+#: yes/no before it answered "yes"); pregnancy only for the women its signed trigger selects.
+RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
+    ("allergies",),
+    ("allergy_list",),
+    ("current_medicines",),
+    ("medicine_list",),
+    ("chronic_illness", "chronic_conditions"),
+    ("chronic_illness_list",),
+    ("age_years",),
+    ("sex",),
+    ("pregnancy",),
+)
+#: At most this many core questions are answered (told facts confirmed count too).
+RED_CORE_MAX_QUESTIONS = 6
+#: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over
+#: (``/red/acknowledge``), or the API's time limit passed (an event the API writes; never wall clock here).
+RED_CORE_END_REASONS = ("patient_stop", "staff_arrived", "time_limit")
+
+
+def red_core_plan(pack: Any) -> list[list[str]]:
+    """The core slots this pack can ask: its own items only, never a red flag or a derived item."""
+    out: list[list[str]] = []
+    for slot in RED_CORE_SLOTS:
+        kept = [
+            i
+            for i in slot
+            if i in pack.items and not pack.items[i].red_flag and pack.items[i].derived_from is None
+        ]
+        if kept:
+            out.append(kept)
+    return out

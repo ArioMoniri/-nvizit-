@@ -39,6 +39,8 @@ ENGINE_EVENT_TYPES = frozenset(
         "session_closed",
         "ai_wait_started",
         "ai_wait_ended",
+        "red_core_started",
+        "red_core_ended",
     }
 )
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.

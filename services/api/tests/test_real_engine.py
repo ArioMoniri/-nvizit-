@@ -160,7 +160,7 @@ async def test_ranker_and_red_with_real_engine(real_app, staff_headers, inferenc
                     json={"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"x{n}"},
                 )
             ).json()
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         assert state["red"]["text_tr"]
         replayed = real_app.state.services.engine.replay
         del replayed

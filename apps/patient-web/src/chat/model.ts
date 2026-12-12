@@ -165,7 +165,9 @@ export type ChatEvent =
   | { type: "confirmNo"; q: Question };
 
 /** Screens shown as the conversation. */
-export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question"]);
+export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "red_core"]);
+/** Screens that ask one question answered through `POST /answers`: the interview and the RED core. */
+export const ASKING_SCREENS: ReadonlySet<Screen> = new Set(["question", "red_core"]);
 
 /** Same key, same turn: a repeated state (e.g. after POST /mode) adds nothing. */
 export function stateKey(s: SessionState): string {
@@ -397,7 +399,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     // The server kept us on the same turn (answer not taken): ask again, kindly.
     if (!st.waiting) return st;
     const q = state.question;
-    if (state.screen === "question" && q) return guideReply(st, q, "unclear", copy);
+    if (ASKING_SCREENS.has(state.screen) && q) return guideReply(st, q, "unclear", copy);
     if (state.screen === "narrative") return narrativeMore(st, state, copy);
     return { ...st, waiting: false, held: null, ask: lastAsk(st, state, copy) };
   }
@@ -422,14 +424,19 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       if (list.length === 0) return { ...s, waiting: true };
       return { ...say(s, t.booth2.factsIntro), ask: { kind: "facts" } };
     }
-    case "question": {
+    case "question":
+    case "red_core": {
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
       const before = s.msgs.length + s.queue.length;
-      s = prev === "question" ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
+      const red = state.screen === "red_core";
+      s = prev === state.screen ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
       const noted = s.msgs.length + s.queue.length > before;
-      if (prev && prev !== "question") {
+      if (red) {
+        // RED core: staff are already on the way (the banner stays up); said once, never any cheering.
+        if (prev !== "red_core") s = say(s, t.redCore.banner);
+      } else if (prev && prev !== "question") {
         s = say(s, p.transition_questions);
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
@@ -456,7 +463,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
 function lastAsk(st: ChatState, state: SessionState, copy: Copy): Ask | null {
   if (state.screen === "department") return { kind: "department", choosing: !(state.booked_department ?? state.department) || copy.departments.length === 0 };
   if (state.screen === "narrative") return { kind: "narrative" };
-  if (state.screen === "question" && state.question) return questionAsk(state.question);
+  if (ASKING_SCREENS.has(state.screen) && state.question) return questionAsk(state.question);
   return st.facts && st.facts.list.length ? { kind: "facts" } : null;
 }
 

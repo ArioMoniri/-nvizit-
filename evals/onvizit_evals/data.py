@@ -226,7 +226,10 @@ class MedicineCase:
 
 
 _MED_FIELDS = frozenset(
-    "ingredient code status match dose unit times per when food as_needed class icd reason".split()
+    (
+        "ingredient code status match dose unit times per when food as_needed class icd reason"
+        " category display"
+    ).split()
 )
 
 

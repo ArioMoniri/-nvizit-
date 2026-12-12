@@ -20,6 +20,7 @@ const POST_PATHS = new Set([
   "signature",
   "research",
   "red/acknowledge",
+  "red/core/stop",
   "staff-call",
 ]);
 /** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */

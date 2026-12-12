@@ -221,8 +221,9 @@ async def test_allergy_list_reads_drug_names(make_app, staff_headers, inference)
     async with client_for(app) as client:
         sid, _ = await to_question(client, staff_headers, inference, "allergy_list")
         body = await interpret(client, sid, "allergy_list", "penisilin ve polen, bir de parasetemol")
-        got = [(e["ingredient"], e["status"]) for e in body["entries"]]
-        assert got == [("penisilin", "ok"), ("parasetamol", "check")]
+        got = [(e["ingredient"], e["code"], e["status"]) for e in body["entries"]]
+        # polen is read by the allergen lexicon since 2026-12-12 (tests/test_allergen_capture.py)
+        assert got == [("penisilin", None, "ok"), (None, "pollen", "ok"), ("parasetamol", None, "check")]
 
 
 async def test_other_items_have_no_entries(make_app, staff_headers, inference):

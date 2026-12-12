@@ -221,6 +221,10 @@ class ItemTerms:
     #: abstain (``decision_model.deny_cues``); empty when the caller has no table.
     deny_cues: tuple[tuple[str, ...], ...] = ()
     deny_findings: tuple[tuple[str, ...], ...] = ()
+    #: The story already told "yes" for this item, still pending (the question is put as a check of
+    #: what was told). On a red flag the reply reader then takes a "no" only from an explicit no word,
+    #: never from a negated verb alone (sim review r9, C1).
+    told_yes: bool = False
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")

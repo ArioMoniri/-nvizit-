@@ -56,7 +56,7 @@ async def funnel(db: AsyncSession, range_: str) -> dict[str, Any]:
     for screen, count in rows:
         idx = SCREEN_ORDER.index(screen) if screen in SCREEN_ORDER else -1
         for s in SCREEN_ORDER[: idx + 1]:
-            if s == "red" and screen != "red":
+            if s in {"red_core", "red"} and screen != s:
                 continue
             reached[s] += count
     statuses = dict(

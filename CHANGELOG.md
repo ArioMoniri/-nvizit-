@@ -19,6 +19,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   bladder/bowel red flag in beyin cerrahisi and ortopedi is asked only with back or leg pain. The core is
   shorter (pain frequency/qualities and other generic items optional); translations en/ar/ru signed by
   Vivax Teknoloji. New patient texts need voice clips (see SIGNOFF.md revision 11).
+
+- **Allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" was stored as typed).** New signed
+  `content/lexicon/allergens_tr.yaml` (87 allergens: foods, environment, contact and household products, drug
+  classes, other; regional and colloquial aliases such as "pamador"/"pomidor"/"frenk" → Domates), signed by the
+  pharmacist as the other lexicons ("Sign as before", `content/packs/SIGNOFF.md`). The allergy list reads it
+  with the medicine lexicon: "pamador" is Domates and staff, the panel and the chip show "Domates (pamador)";
+  the staff view gives each allergy its category ("besin", "çevresel", "temas / ev ürünü", "ilaç"); drug
+  allergies keep the medicine path; an unknown word stays as typed. The lexicon version in answer events now
+  ends in `+allergens_tr@1.0.0`.
+- **Allergy recall chips.** In dermatology, chest diseases and ENT the allergy list question offers
+  tap-to-add chips of exposures people often forget (detergent, softener, perfume, cosmetics, hair dye,
+  nickel, latex, plaster, house dust, pollen, peanuts, penicillin, painkillers); a tap only adds the words to
+  the patient's answer. Signed text in tr/en/ar/ru.
+- **Told allergies.** An exposure linked to a reaction in the story or any reply ("yeni deterjan kullanınca
+  kaşınıyorum", "nikel küpe takınca kızarıyor") is a told allergy (pending, checked by the patient; P2), and
+  such a clause is no longer read as a medicine taken.
+- **RED core questions while staff come (owner instruction, 2026-12-12).** When triage turns RED, staff
+  are alerted at once, exactly as before (same request, before anything else). The patient then answers a
+  short core set (allergies and list, regular medicines and list, chronic conditions and list, age, sex,
+  pregnancy where applicable; at most 6 answers, already answered items skipped, told facts confirmed
+  quickly) under a calm banner "Görevli geliyor, bu arada birkaç kısa soru" with a stop button. The booth
+  goes to the RED screen when the core is done, the patient stops, staff take over, or 2 minutes pass.
+  Triage stays RED. New screen `red_core`, engine events `red_core_started`/`red_core_ended`,
+  `POST /sessions/{id}/red/core/stop`, `ONVIZIT_RED_CORE_TIME_CAP_S`, staff handoff `core`/`core_status`,
+  metric `onvizit_api_red_core_total`. No pack or decision table changed. New UI strings in tr/en/ar/ru and
+  Turkish staff labels need review.
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If
@@ -26,6 +52,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **No more minutes on the story screen while the AI warms (sim review round 9: C4).** A GPU whose ready
+  estimate is beyond `ONVIZIT_AI_MAX_WAIT_S` never starts a wait (`ai_wait_ended` reason `eta_over_max`,
+  metric outcome `eta_over_max`); the rules read the story at once and the model reads it once the GPU is
+  ready. Every state poll checks the maximum, and turns told after the wait with the GPU still warming
+  are read by the rules without a lane call.
+- **Story and reply facts read more carefully (sim review round 9: M5, M7, M9, M10, m1, m5, m6).** A
+  reply's own number ("6 kilo" for the weight lost) is never the body weight, and an adult weight under
+  25 kg is never taken as told. As-needed and one-off medicines are told apart from regular use; an
+  occasional one is kept for staff ("Ara sıra: ağrı kesici"), "ateş düşürücü verdim" is an antipyretic
+  given, and an antidiabetic or insulin implies diabetes (pending). New story cues: ear pulling, cough,
+  "N yıldır sigara", chest-pain minutes, "şekerim var". Told facts may plan composite modules (planning
+  only, P2). A told vomiting of the last days is "Kusma" among the digestive complaints. The progress
+  counter no longer jumps backwards; the complaint is shown in standard written form; the onset keeps its
+  amount ("3 hafta"); "neredeyse her gün" is about 25 days; "bu tümör mü" is kept as a concern; a red-flag
+  alert told in the story shows as told, not "Sorulmadı".
+- **Reply reader safety (sim review round 9: C1, C2, C3, M2, M3, M4, M6, M8).** A symptom-negative verb
+  with a typo ("tuttamadı", "tuamadı") is the symptom, never a "no" on one-sided weakness; a red flag the
+  story already told "yes" is read "no" only from an explicit no word ("yok", "hayır", "olmadı"), else the
+  reader abstains and the clarify text is shown. A no followed by reassurance ("yok ama uyanıyor", "yok
+  sadece normal görüyorum") is a checked no, never a yes (the false RED of round 9), and a red-flag reply
+  that starts with a no is never a yes from the item named after "ama/sadece" without one of the flag's
+  cues. A no followed by "ama" about plainly another complaint ("hayır. ama ağız çok kurumak") is a checked
+  no; "olmayi/olmayu/olmuyi" are negations; relief with rest ("durunca geçiyor", "bir iki dakkada geciyi")
+  is a no to `cp_breathless_rest` and `cp_rest_20min`. A dialect reply that gives nothing as typed is read
+  again in standard spelling ("daralayi"), and a hedge on a guessed cause ("sigaradandır herhalde") no
+  longer turns the symptom into "Bilmiyorum". The severity said for now comes first: "bir şey" is not 1,
+  "şimdi … yok" is 0, "tuttuğu zaman" is a peak and "now" stops at "ama". An exact option blocks a fuzzy
+  one ("otururken" is never also "yürürken"), "olmuyor" negates an option, an option the patient says was
+  asked ("kusma sordun ya") is no answer, and "Hiçbiri" with another option is never offered and is
+  invalid in the engine. "adını bilmiyorum" beside a medicine is a yes, not "Bilmiyorum"; "içiyordum
+  eskiden ama bıraktım" is no current medicine (round-8 open bug). An end-check edit never adds an option
+  from a kin word ("annemde migren var" is no early heart disease; it needs clarification), and a
+  relative's illness no option names is "Başka bir hastalık".
 - **The voice no longer reads out "Not aldım: …" receipts.** After a story turn ("Not aldım: Ana
   şikâyet.") or a reply that also answered other items ("Cevabınızdan not aldım: …"), the receipt is still
   shown in the chat but is not spoken, live or on replay; the voice goes straight to the next question.

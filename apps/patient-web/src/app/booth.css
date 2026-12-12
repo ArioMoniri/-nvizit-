@@ -355,6 +355,39 @@ textarea,
   color: var(--c-text-2);
 }
 
+/* RED core (owner instruction 2026-12-12): calm, persistent, no motion; staff are already on the way. */
+.pw-redcore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: var(--s-2) var(--s-3) 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: 20px;
+  background: var(--c-red-bg);
+  border: 1px solid var(--c-red-fg);
+  color: var(--c-text);
+}
+.pw-redcore__text p {
+  margin: 0;
+}
+.pw-redcore__title {
+  font: var(--t-booth);
+  font-size: 24px;
+  font-weight: 600;
+}
+.pw-redcore__sub {
+  font: var(--t-booth);
+  font-size: 18px;
+  color: var(--c-text-2);
+}
+.pw-redcore__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
 /* P7 RED: calm, no motion */
 .pw-red {
   min-height: 100dvh;

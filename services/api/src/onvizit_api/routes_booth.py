@@ -103,6 +103,15 @@ async def acknowledge_red(session_id: uuid.UUID, request: Request) -> dict[str, 
         return await booth(request).acknowledge_red(db, session_id, staff.sub)
 
 
+@router.post("/sessions/{session_id}/red/core/stop", response_model=SessionState)
+async def stop_red_core(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """The patient stops the RED core questions to wait for staff (owner instruction 2026-12-12): the
+    booth goes to the RED screen. Staff were alerted when RED was decided; this changes no alert."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).stop_red_core(db, session_id)
+
+
 @router.get("/sessions/{session_id}/staff-summary", response_model=StaffSummary)
 async def staff_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
     """Staff view (R2-C2): what the patient told, confirmed or not (unconfirmed facts are marked

@@ -20,7 +20,7 @@ export function ChatProgress({ state }: { state: SessionState }) {
     setPeak(Object.fromEntries(SECTIONS.map((s) => [s, Math.max(now[s], peak[s])])) as Record<Section, number>);
   }
   const { answered, estimated_total: total } = state.progress;
-  const asking = state.screen === "question" && total > 0;
+  const asking = state.screen === "question" && total > 0; // never a count on the RED core
   const shown = Math.min(answered + 1, total);
   const few = asking && total - answered <= FEW_LEFT;
   // Eyebrow: the section now, and "n / N" only while the server counts questions (never invented).

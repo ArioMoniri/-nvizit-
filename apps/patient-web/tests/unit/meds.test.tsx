@@ -529,3 +529,67 @@ describe("conversation page (a medicine named as the yes/no answer)", () => {
     expect(posts(calls, "/answers")[0]).toMatchObject({ value: "no" });
   });
 });
+
+describe("allergen lexicon (live bug: \"pamador\" stored as typed)", () => {
+  const pamador = entry({
+    said: "pamador",
+    heard: "pamador",
+    name: "Domates",
+    code: "tomato",
+    category: "food",
+    display: "Domates (pamador)",
+    match: "exact",
+    score: 1,
+    status: "ok",
+  });
+
+  it("the chip shows the lexicon name with the patient's word", () => {
+    const [d] = initialDrafts([pamador]);
+    expect(entryLabel(d!, tr, "tr")).toBe("Domates (pamador)");
+    // a corrected name drops the patient's word
+    expect(entryLabel({ ...d!, name: "Çilek", decision: "corrected" }, tr, "tr")).toBe("Çilek");
+  });
+
+  it("a confirmed allergen is kept in the answer as the name with the patient's word; the code goes along", () => {
+    const [d] = initialDrafts([pamador]);
+    const done = { ...d!, decision: "confirmed" as const };
+    expect(applyToText("pamador ve çilek", [done])).toBe("Domates (pamador) ve çilek");
+    const domates = entry({ said: "domates", heard: "domates", name: "Domates", code: "tomato", category: "food", display: "Domates", match: "exact", score: 1, status: "ok" });
+    expect(applyToText("domates", [{ entry: domates, decision: "confirmed", name: "Domates" }])).toBe("domates");
+    expect(toConfirmed([done])[0]).toMatchObject({ name: "Domates", code: "tomato", said: "pamador", decision: "confirmed" });
+  });
+
+  it("recall chips add their words to the answer and never send it", async () => {
+    const q1 = await stateFixture("question_1");
+    q1.question = {
+      ...(q1.question as object),
+      item_id: "allergy_list",
+      kind: "free_text",
+      text_tr: "Neye alerjiniz var?",
+      options: [],
+      recall_tr: ["Çamaşır deterjanı", "Yumuşatıcı"],
+      recall_hint_tr: "Çoğu kişinin aklına gelmeyenler. Dokunursanız cevabınıza eklenir.",
+    };
+    SessionState.parse(q1);
+    const calls = mockApi(q1, {});
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/Neye alerjiniz/, { selector: ".pw-bubble__text" });
+    expect(screen.getByText(/Çoğu kişinin aklına gelmeyenler/)).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: "Mesajınız" }) as HTMLTextAreaElement;
+    await userEvent.type(box, "polen");
+    await userEvent.click(screen.getByRole("button", { name: "Yumuşatıcı" }));
+    await userEvent.click(screen.getByRole("button", { name: "Çamaşır deterjanı" }));
+    expect(box.value).toBe("polen, Yumuşatıcı, Çamaşır deterjanı");
+    expect(posts(calls, "/interpret")).toHaveLength(0);
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
+  it("no recall chips on other questions", async () => {
+    const q1 = await stateFixture("question_1");
+    q1.question = { ...(q1.question as object), item_id: "allergy_list", kind: "free_text", text_tr: "Neye alerjiniz var?", options: [] };
+    mockApi(q1, {});
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/Neye alerjiniz/, { selector: ".pw-bubble__text" });
+    expect(screen.queryByRole("button", { name: "Yumuşatıcı" })).toBeNull();
+  });
+});

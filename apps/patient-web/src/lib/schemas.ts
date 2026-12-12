@@ -69,6 +69,12 @@ export const Question = z.object({
   /** Red-flag item (newer api); older ones mark red flags as tier T0. */
   red_flag: z.boolean().optional(),
   examples: z.array(QuestionExample).optional(),
+  /**
+   * The allergy list in dermatology, chest diseases and ENT: exposures people often forget (signed text, session
+   * language). A tap only adds the words to the patient's own answer, which they still send or edit.
+   */
+  recall_tr: z.array(z.string()).nullable().catch(null).optional(),
+  recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
 });
@@ -126,6 +132,10 @@ export const ListEntry = z.object({
   suggestions: z.array(z.string()).catch([]).optional().default([]),
   /** An ICD-10 code the patient typed or said ("E11"); conditions only. */
   icd: z.string().nullable().catch(null).optional().default(null),
+  /** Allergy list: food | environment | contact | drug_class | other (staff only; never shown as a word). */
+  category: z.string().nullable().catch(null).optional().default(null),
+  /** Allergy list: the lexicon name with the patient's own word ("Domates (pamador)"), what the chip shows. */
+  display: z.string().nullable().catch(null).optional().default(null),
 });
 export type ListEntry = z.infer<typeof ListEntry>;
 /**
@@ -281,6 +291,8 @@ export const Screen = z.enum([
   "narrative",
   "confirm",
   "question",
+  // RED core (owner instruction 2026-12-12): staff are already alerted; a few core questions before "red".
+  "red_core",
   "red",
   "summary",
   "readback",
@@ -350,6 +362,9 @@ export const StaffHandoff = z.object({
     .catch([])
     .optional()
     .default([]),
+  /** RED core (owner instruction 2026-12-12): each core item, its answer or "Sorulmadı, lütfen hastaya sorun". */
+  core: z.array(StaffEntry).catch([]).default([]),
+  core_status: z.enum(["asking", "done", "patient_stop", "staff_arrived", "time_limit"]).nullable().optional().catch(null).default(null),
   /** Structured medicine / allergy / condition lists ("Glifor (metformin) 1000 mg · günde 2 kez", "hasta yazdı"). */
   lists: z
     .array(
@@ -364,6 +379,20 @@ export const StaffHandoff = z.object({
     .default([]),
 });
 export type StaffHandoff = z.infer<typeof StaffHandoff>;
+
+/**
+ * The RED core (screen `red_core`, newer api): when it began, the seconds left before the api ends it (the
+ * booth reads the state again then), the question budget and why it ended early. Absent on an older api.
+ */
+export const RedCore = z.object({
+  started_at: z.string(),
+  time_cap_s: z.number().nonnegative(),
+  time_left_s: z.number().nonnegative(),
+  max_questions: z.number().nullable().optional().default(null),
+  asked: z.number().default(0),
+  closed_reason: z.string().nullable().optional().default(null),
+});
+export type RedCore = z.infer<typeof RedCore>;
 
 /**
  * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
@@ -518,6 +547,7 @@ export const SessionState = z.object({
   deferred: z.array(z.string()).catch([]).default([]),
   ai: AiState.optional().catch(undefined),
   collected: Collected.nullable().optional().catch(null),
+  red_core: RedCore.nullable().optional().catch(null),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });

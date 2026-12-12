@@ -45,7 +45,7 @@ def test_empty_log_is_consent(engine: SessionEngine) -> None:
     s = engine.replay([])
     assert s.screen == "consent"
     assert s.department is None and s.question is None and s.red is None
-    assert s.progress == {"answered": 0, "estimated_total": 0, "fraction": 0.0}
+    assert s.progress == {"answered": 0, "told": 0, "estimated_total": 0, "fraction": 0.0}
     assert s.time_left_s is None
     assert engine.static_next(s) is None
     assert engine.choose_next(s, "severity") is None

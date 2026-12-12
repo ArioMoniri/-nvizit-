@@ -1,0 +1,48 @@
+{
+  "session_id": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "screen": "red_core",
+  "department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "booked_department": {
+    "code": "kardiyoloji",
+    "name_tr": "Kardiyoloji"
+  },
+  "progress": {
+    "answered": 4,
+    "estimated_total": 4,
+    "fraction": 1.0
+  },
+  "time_left_s": 360,
+  "mode": "typed",
+  "question": {
+    "item_id": "allergies",
+    "kind": "yes_no",
+    "text_tr": "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?",
+    "label_tr": "Alerji",
+    "help_tr": null,
+    "options": [],
+    "unit": null,
+    "allow_skip": false,
+    "allow_unknown": true,
+    "tier": "T0",
+    "clip_url": null,
+    "group_id": null
+  },
+  "red": {
+    "script_id": "kardiyoloji.red.chest_pain_radiating",
+    "text_tr": "Anlattığınız durum hemen ilgilenilmesi gereken bir durum olabilir. Lütfen yerinizden kalkmayın. Bir sağlık çalışanı birazdan yanınızda olacak.",
+    "clip_url": null
+  },
+  "pending_confirmations": [],
+  "can_finish_early": false,
+  "red_core": {
+    "started_at": "2026-12-12T09:00:00Z",
+    "time_cap_s": 120,
+    "time_left_s": 118,
+    "max_questions": 6,
+    "asked": 0,
+    "closed_reason": null
+  }
+}
