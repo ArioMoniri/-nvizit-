@@ -234,7 +234,10 @@ async def test_red_in_arabic_keeps_turkish_staff_text(ml_app, staff_headers):
         red = state["red"]
         assert red["language"] == "ar"
         assert red["text"].startswith("يُرجى إبلاغ أحد الموظفين فورًا")
-        assert red["staff_text_tr"].startswith("Lütfen hemen görevliye haber verin")
+        # Sim review r10 m9: staff read the fired rule's items in Turkish, never the patient's script.
+        trigger = red["staff_handoff"]["trigger"]["items"][0]
+        assert red["staff_text_tr"].startswith(f"{trigger['label_tr']}: Evet")
+        assert not any("\u0600" <= ch <= "\u06ff" for ch in red["staff_text_tr"])
 
 
 async def test_patient_errors_carry_the_session_language(ml_app, staff_headers):

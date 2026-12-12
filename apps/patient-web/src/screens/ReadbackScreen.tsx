@@ -14,6 +14,7 @@ import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
+import { LeanAttest } from "@/components/LeanAttest";
 import type { ScreenProps } from "@/booth/types";
 
 /**
@@ -25,10 +26,13 @@ import type { ScreenProps } from "@/booth/types";
 /** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */
 export const SIGNED_HOLD_MS = 700;
 
-export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents }: ScreenProps) {
+export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents, booth }: ScreenProps) {
   const { t, lang } = useI18n();
   // Read aloud (and recorded) only in voice mode with voice consent; typed mode reads and confirms.
   const aloud = voiceAllowed && mode === "voice";
+  // ONVIZIT_LEAN_CONFIRM: no separate "Evet, doğru" and checkboxes; the statements are shown and made by one
+  // "Onaylıyorum ve imzalıyorum" under the full text (still only after reading it, still with "Düzeltmek istiyorum").
+  const lean = !!booth.features.lean_confirm;
   const load = useCallback(() => api.summary(sessionId), [sessionId]);
   const { data, error, loading, reload } = useLoad<PatientSummary>(load);
   const rec = useRecorder();
@@ -69,8 +73,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const stopAndSend = async () => sendRecording(await rec.stop());
 
   const readDone = !aloud || upload.state === "done";
-  const allAttested = att.read_aloud && att.content_correct && att.kvkk_ack;
-  const canSign = readDone && choice === "yes";
+  const allAttested = lean || (att.read_aloud && att.content_correct && att.kvkk_ack);
+  const canSign = readDone && (lean ? choice !== "fix" : choice === "yes");
 
   const sign = async () => {
     const png = signaturePng(signature);
@@ -78,7 +82,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
     setPhase("signing");
     setSignError(null);
     try {
-      const attestations = (Object.keys(att) as Attestation[]).filter((k) => att[k]);
+      const attestations = (Object.keys(att) as Attestation[]).filter((k) => lean || att[k]);
       const done = await api.signature(sessionId, {
         document_hash: data.document_hash,
         attestations,
@@ -143,7 +147,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
       <ScreenHead
         meta={aloud ? t.readback.meta : t.readback.metaTyped}
         title={aloud ? t.readback.title : t.readback.titleTyped}
-        body={aloud ? t.readback.body : t.readback.noVoiceBody}
+        body={aloud ? t.readback.body : lean ? t.readback.leanBody : t.readback.noVoiceBody}
         id="rb-title"
       />
       <Card variant="focal" padding="lg" className="glass-thick">
@@ -214,13 +218,14 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
       </section>
 
       <div className="fin-confirm" role="group" aria-labelledby="fin-confirm-q">
-        <p id="fin-confirm-q" className="fin-confirm__q">
+        <p id="fin-confirm-q" className="fin-confirm__q" hidden={lean}>
           {t.finish.confirmQuestion}
         </p>
         <div className="fin-confirm__choices">
           <Button
             variant="accent"
             size="booth"
+            hidden={lean}
             aria-pressed={choice === "yes"}
             disabled={!readDone}
             onClick={() => {
@@ -251,7 +256,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         ) : null}
       </div>
 
-      <fieldset className="pw-fieldset" disabled={!canSign}>
+      {lean ? <LeanAttest aloud={aloud} disabled={!canSign} /> : null}
+      <fieldset className="pw-fieldset" disabled={!canSign} hidden={lean}>
         <legend className="pw-card-title">{t.readback.attestTitle}</legend>
         <div className="pw-stack">
           <Checkbox className="pw-choice glass" checked={att.read_aloud} onChange={(e) => setAtt({ ...att, read_aloud: e.target.checked })} label={aloud ? t.readback.attestReadAloud : t.readback.attestReadTyped} />
@@ -289,7 +295,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           {/* Labels share one grid cell, so the width never changes; only the active one is read. */}
           <span className="pw-signbtn__labels">
             <span data-active={phase === "idle"} aria-hidden={phase !== "idle"}>
-              {t.readback.sign}
+              {lean ? t.readback.leanSign : t.readback.sign}
             </span>
             <span data-active={phase === "signing"} aria-hidden={phase !== "signing"}>
               {t.readback.signing}…
@@ -356,8 +362,15 @@ export function ListenButton({ text, disabled }: { text: string; disabled?: bool
   const busy = state === "loading" || state === "playing";
   return (
     <div className="pw-listen">
-      <Button variant="secondary" size="booth" disabled={disabled} aria-pressed={busy} onClick={() => (busy ? stop() : void play())}>
-        <Icon name="speaker" size={22} aria-hidden="true" />
+      <Button
+        variant="secondary"
+        size="booth"
+        className="pw-listen__btn"
+        disabled={disabled}
+        aria-pressed={busy}
+        icon={<Icon name={busy ? "stop" : "speaker"} size={22} aria-hidden="true" />}
+        onClick={() => (busy ? stop() : void play())}
+      >
         {busy ? t.readback.listenStop : t.readback.listen}
       </Button>
       <p className="pw-listen__hint" aria-live="polite">

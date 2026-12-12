@@ -4,7 +4,7 @@ import { Icon } from "@onvizit/ui";
 import { dirOf } from "@/i18n";
 import { useI18n } from "@/i18n/context";
 import type { ListEntry } from "@/lib/schemas";
-import { entryLabel, initialDrafts, pending, type EntryDraft, type ListKind } from "./entries";
+import { entryLabel, initialDrafts, pending, recognised, type EntryDraft, type ListKind } from "./entries";
 import { MedicineClarify, type ClarifyFetch, type ClarifyOutcome } from "./MedicineClarify";
 
 /**
@@ -21,6 +21,10 @@ import { MedicineClarify, type ClarifyFetch, type ClarifyOutcome } from "./Medic
  * questions; "Adını yazayım" goes back to typing); an exact hit ("verify") asks "Ne için kullanıyorsunuz?"
  * after "Evet". A pick that fits is kept as the lexicon name; anything else as the patient's words with
  * what they told ("Bilmiyorum"), never a confirmed medicine.
+ *
+ * `lean` (ONVIZIT_LEAN_CONFIRM): a recognised entry (`recognised`: an exact, sure hit) is shown already accepted
+ * with a quiet "Düzelt", and kept with the one "Tamam, devam"; an exact medicine the clarification verifies goes
+ * straight to "Ne için kullanıyorsunuz?" (answering it is the patient's check), with "Düzelt" beside it.
  */
 export function EntryChips({
   entries,
@@ -29,6 +33,7 @@ export function EntryChips({
   onDone,
   settled = [],
   clarify,
+  lean = false,
 }: {
   entries: readonly ListEntry[];
   kind: ListKind;
@@ -38,14 +43,28 @@ export function EntryChips({
   settled?: readonly EntryDraft[];
   /** The api's clarification steps (medicines only); without it the chips work as before. */
   clarify?: ClarifyFetch;
+  /** Fewer confirmation taps (ONVIZIT_LEAN_CONFIRM). */
+  lean?: boolean;
 }) {
   const { t, lang } = useI18n();
   const m = t.meds;
-  const [drafts, setDrafts] = useState(() => initialDrafts(entries, settled));
-  // Chips clarifying now (index → mode); "Adını yazayım" (typing) closes a dig for good.
   const canClarify = Boolean(clarify) && kind === "medicines";
+  // Lean: recognised entries start accepted; the indexes are kept so they keep a "Düzelt" until changed.
+  const [auto, setAuto] = useState<ReadonlySet<number>>(() => {
+    const first = settled.length;
+    return new Set(lean ? entries.flatMap((e, k) => (recognised(e, kind) ? [first + k] : [])) : []);
+  });
+  const [drafts, setDrafts] = useState(() => initialDrafts(entries, settled).map((d, i) => (auto.has(i) ? { ...d, decision: "confirmed" as const } : d)));
+  // Chips clarifying now (index → mode); "Adını yazayım" (typing) closes a dig for good. Lean: an exact medicine
+  // the api verifies is asked "Ne için kullanıyorsunuz?" at once, without an "Evet" first.
   const [clarifying, setClarifying] = useState<Record<number, "dig" | "verify">>(() =>
-    canClarify ? Object.fromEntries(drafts.flatMap((d, i) => (d.decision === null && d.entry.clarify === "dig" ? [[i, "dig" as const]] : []))) : {},
+    canClarify
+      ? Object.fromEntries(
+          drafts.flatMap((d, i): [number, "dig" | "verify"][] =>
+            d.decision !== null ? [] : d.entry.clarify === "dig" ? [[i, "dig"]] : lean && d.entry.clarify === "verify" ? [[i, "verify"]] : [],
+          ),
+        )
+      : {},
   );
   const firstOpen = drafts.findIndex((d, i) => d.decision === null && d.entry.status === "check" && !(i in clarifying));
   const [editing, setEditing] = useState<number | null>(voice && firstOpen >= 0 ? firstOpen : null);
@@ -53,6 +72,7 @@ export function EntryChips({
   const nameLabel = kind === "conditions" ? m.conditionName : m.medicineName;
 
   const settle = (i: number, decision: EntryDraft["decision"], name: string | null, outcome?: ClarifyOutcome) => {
+    setAuto((a) => (a.has(i) ? new Set([...a].filter((k) => k !== i)) : a));
     setDrafts((all) => all.map((d, k) => (k === i ? { ...d, decision, name, ...(outcome ? { clarify: outcome } : {}) } : d)));
     setEditing(null);
     setText("");
@@ -71,6 +91,13 @@ export function EntryChips({
   const edit = (i: number) => {
     setEditing(i);
     setText(heardOf(drafts[i]!));
+  };
+  /** "Düzelt" on an entry the booth accepted (lean) or is verifying: open again for the patient's own words. */
+  const reopen = (i: number) => {
+    stopClarify(i);
+    setAuto((a) => new Set([...a].filter((k) => k !== i)));
+    setDrafts((all) => all.map((d, k) => (k === i ? { ...d, decision: null, name: d.entry.name } : d)));
+    edit(i);
   };
   const save = (i: number, wasUnknown: boolean) => {
     const name = text.trim();
@@ -101,6 +128,13 @@ export function EntryChips({
                 {d.decision !== null && d.decision !== "dont_know" ? <Icon name="check" size={20} /> : null}
                 <bdi dir="auto">{d.decision === "dont_know" ? `${entryLabel(d, t, lang)} · ${m.nameUnknown}` : entryLabel(d, t, lang)}</bdi>
               </p>
+              {(auto.has(i) && d.decision === "confirmed") || (lean && asking === "verify") ? (
+                <div className="chatx-entry__acts">
+                  <button type="button" className="pw-chip pw-chip--quiet" onClick={() => reopen(i)}>
+                    {m.fix}
+                  </button>
+                </div>
+              ) : null}
               {(check || matched) && !open ? (
                 <>
                   {check ? <p className="chatx-entry__ask">{m.heard}</p> : null}

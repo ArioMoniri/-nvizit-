@@ -353,6 +353,10 @@ export const en: Dict = {
     noVoiceBody: "Read the text carefully, then tick the boxes below.",
     attestContent: "The information in the summary is correct.",
     attestKvkk: "I have read and understood the information notice.",
+    // Signed 2026-12-12 (ONVIZIT_LEAN_CONFIRM, default on; content/packs/SIGNOFF.md): the one-tap read-back confirmation and signature.
+    leanAttestIntro: "By signing, I confirm that:",
+    leanSign: "I confirm and sign",
+    leanBody: "Read the text carefully, then sign below.",
     signLabel: "Your signature",
     signHint: "Sign inside the box with your finger.",
     typedSignatureHint: "Type your first name and last name.",
