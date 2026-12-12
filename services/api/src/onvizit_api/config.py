@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     # with a few narrowing questions (content/lexicon/medicine_checks_tr.yaml, patient-web medClarify).
     # Signed 2026-12-12 (content/packs/SIGNOFF.md, "Medicine clarification — revision 11"): on by default.
     med_clarify: bool = True
+    # Sim review r10 M2, DRAFT wording for clinical sign-off: a red flag asked again after the patient
+    # denied its premise ("Bel ağrınızla birlikte …" → "belim ağrımıyor") shows its answer as "Hayır
+    # (hasta bel ağrısı olmadığını belirtti)" on the Turkish summary and the staff summary. Off until
+    # signed (staff_view.PREMISE_NOTE_TR).
+    premise_note: bool = False
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
     # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then goes on with the deterministic
     # fallback; the story turns are read by the model once the GPU is ready. 90 s: a patient never
