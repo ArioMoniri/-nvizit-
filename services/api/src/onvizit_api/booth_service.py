@@ -62,6 +62,7 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
+from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
@@ -3299,6 +3300,9 @@ class BoothService:
         raw = to_plain(raw) or {}
         raw.pop("document_hash", None)
         base = self.tidy_complaint(loaded, await self.s.vault.resolve_refs(db, raw))
+        if isinstance(base.get("readback_text_tr"), str):
+            # The story brief with the patient's own words put in: no doubled full stop (display only).
+            base["readback_text_tr"] = tidy_story_text(base["readback_text_tr"])
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
@@ -3669,6 +3673,9 @@ class BoothService:
                 "yellow_review": list(triage.get("yellow_review") or []),
             },
             "handoff": handoff,
+            # The same story brief as the patient's, in the third person, told facts last and marked
+            # unconfirmed (story.py). Staff only; never signed or hashed.
+            "story_text_tr": tidy_story_text(str(summary.get("readback_text_tr") or "")),
         }
 
     async def acknowledge_red(

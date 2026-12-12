@@ -139,3 +139,17 @@ premise opens it and the premise is answered or told "no", and refuses any item 
 answered "yes"; otherwise the item is asked again (`not_understood`). **P15**: the decision and its premise
 item are in the event; replay reads no words. Tested in `packages/protocols/tests/test_premise_denial.py`
 and `services/api/tests/test_premise_denial.py`.
+
+## Story brief (2026-12-12)
+
+The read-back (`readback_text_tr`: read, heard through "Dinle" and signed) is the story brief of
+`onvizit_protocols.story`: fixed signed sentence templates (content/phrases/SIGNOFF.md) filled with the
+patient's confirmed answers, signed pack text and the patient's own words. **P2**: only rows with a confirmed
+answer (or "Bilmiyorum") are read; told facts never reach the patient's brief and appear only at the end of the
+staff voice, marked "doğrulanmadı". **P9**: a negative is stated only for an item asked and answered "Hayır" (or
+"Hiçbiri"), grouped in one sentence; a skipped or unasked item is never stated. **P12**: the read-aloud is the
+same text; TTS normalises it with `to_spoken` and refuses a digit, and `tests/test_story.py` checks the spoken
+brief has none in every language. **P15** and the document hash: the brief is a function of the pack and the
+answers alone (no model, no clock), so replay gives the same text and hash. Every answered item of every pack
+appears (`test_every_answered_item_of_every_pack_appears`). No template names a diagnosis or a differential.
+

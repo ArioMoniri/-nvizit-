@@ -5,6 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Story brief: the read-back reads like a doctor's history note (owner request, 2026-12-12).** The brief
+  the patient reads, hears through "Dinle" and signs is now an anamnez in the second person ("3 gün önce
+  başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. … Durmayan kanama ve kendine zarar
+  verme düşüncesi olmadığını belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz: …") instead of
+  "<label>: <value>." lines. Fixed sentence templates (`onvizit_protocols.story`) filled only with confirmed
+  answers, signed pack text and the patient's own words; no model writes it, and the same answers give the
+  same text and document hash. Order: complaint (onset, severity, site, character), accompanying symptoms,
+  pertinent negatives grouped in one sentence (only questions asked and answered "Hayır", P9), "bilmiyorum"
+  answers, past history, medicines, allergies, family, social, other; every answered item appears
+  (a test walks every item of every pack in all four languages). Child packs say "çocuğunuz". The staff
+  summary gets the same story in the third person (`story_text_tr`, "Hasta … tarif ediyor"), with told facts
+  last, marked "doğrulanmadı"; the patient's brief never carries one. Templates in tr/en/ar/ru signed
+  (clinician; recorded by Vivax Teknoloji on the clinical owner's instruction, `content/phrases/SIGNOFF.md`).
+  The spoken form still spells every number (P12). Eval set `story_brief.yaml` (noroloji, kardiyoloji,
+  dahiliye; before/after).
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short

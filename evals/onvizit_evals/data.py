@@ -415,6 +415,69 @@ def run_medicine_clarify(cases: list[ClarifyCase] | None = None) -> list[tuple[C
     return out
 
 
+@dataclass(frozen=True)
+class StoryCase:
+    id: str
+    department: str
+    answers: dict[str, Any]
+    #: The list read-back the story brief replaced (record only, never compared).
+    before_tr: str
+    #: Language → the patient's story brief.
+    expected: dict[str, str]
+    expected_staff_tr: str
+
+
+def load_story(path: Path = DATASETS / "story_brief.yaml") -> list[StoryCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        expected = r.get("expected")
+        if not isinstance(r.get("answers"), dict) or not isinstance(expected, dict) or "tr" not in expected:
+            raise FixtureError(f"{r.get('id')}: answers and expected (with tr) are required")
+        cases.append(
+            StoryCase(
+                r["id"],
+                r["department"],
+                dict(r["answers"]),
+                str(r.get("before_tr") or ""),
+                {str(k): str(v) for k, v in expected.items()},
+                str(r.get("expected_staff_tr") or ""),
+            )
+        )
+    return cases
+
+
+def _story_brief(registry: Any, case: StoryCase, lang: str, voice: str = "patient") -> str:
+    from onvizit_protocols.summary import build_patient_summary
+
+    pack = registry.pack(case.department)
+    answers = {
+        k: {"value": v, "evidence": [{"kind": "answer", "ref": "event:1"}]} for k, v in case.answers.items()
+    }
+    localized = registry.localized(case.department, lang) if lang != "tr" else None
+    summary = build_patient_summary(pack, list(answers), answers, [], set(), "GREEN", localized, voice=voice)
+    return str(summary["readback_text_tr"])
+
+
+def run_story(cases: list[StoryCase] | None = None) -> list[tuple[StoryCase, list[str]]]:
+    """Deterministic (no model): each case with the briefs that differ from the pinned text."""
+    from onvizit_protocols import PackRegistry
+
+    registry = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
+    out = []
+    for c in cases or load_story():
+        pack = registry.pack(c.department)
+        wrong = [f"not an item of {c.department}: {k}" for k in c.answers if k not in pack.items]
+        for lang, text in c.expected.items():
+            got = _story_brief(registry, c, lang)
+            if got != text:
+                wrong.append(f"{lang}: {got!r}")
+        staff = _story_brief(registry, c, "tr", "staff")
+        if c.expected_staff_tr and staff != c.expected_staff_tr:
+            wrong.append(f"staff: {staff!r}")
+        out.append((c, wrong))
+    return out
+
+
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:
     """Deterministic train/validation split by hashed id."""
     train, val = set(), set()

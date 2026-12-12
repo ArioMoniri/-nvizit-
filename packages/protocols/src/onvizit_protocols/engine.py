@@ -1628,7 +1628,8 @@ class SessionEngine:
 
     def staff_summary(self, state: EngineState) -> dict[str, Any]:
         """Staff/clinician view (Turkish, never signed by the patient): the patient summary plus every
-        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)"."""
+        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)". Its
+        ``readback_text_tr`` is the third-person story brief ("Hasta … tarif ediyor"), told facts last."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -1640,6 +1641,7 @@ class SessionEngine:
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
             told_related=told_related_from_pending(state.pending_confirmations),
+            voice="staff",
         )
 
     def collected(self, state: EngineState, language: str | None = None) -> dict[str, Any] | None:
