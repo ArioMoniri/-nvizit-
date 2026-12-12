@@ -29,6 +29,7 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
+from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     COMPLAINT_ITEM,
@@ -1239,6 +1240,8 @@ class BoothService:
                     continue
                 if callable(validate) and not validate(state, item_id, f.get("value")):
                     continue
+                if _cue_missing(f, text):
+                    continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
                 seen.add(item_id)
                 kept.append(f)
             facts = kept
@@ -1340,6 +1343,10 @@ class BoothService:
         facts += self._child_sex_fill(loaded, text, specs, facts, ref)
         facts += await self._medicine_fill(db, loaded, dept, text, specs, facts, ref)
         facts += self._age_fill(loaded, dept, text, specs, facts, ref)
+        # Sim review r8, F6: a "yes" whose item needs a real cue ("uyku mafi" is no drowsiness,
+        # ``item_vocab.YES_CUES``) is dropped, whoever offered it, before the turn's event (P15): the
+        # story closes on a red flag only from facts that survived the guards.
+        facts = [f for f in facts if not _cue_missing(f, text)]
         await self.append(
             db,
             loaded,
@@ -3207,6 +3214,17 @@ def child_sex_from_story(text: str) -> tuple[str, int, int] | None:
         return None
     m = (sons or daughters)[0]
     return ("erkek" if sons else "kadin"), m.start(), m.end()
+
+
+def _cue_missing(fact: dict[str, Any], text: str) -> bool:
+    """A story fact whose "yes" needs a real cue its clause lacks (sim review r8, F6:
+    ``item_vocab.yes_cue_missing``): "uyku mafi" read as ``drowsy_confused``."""
+    spans = [
+        (int(s["start"]), int(s["end"]))
+        for s in fact.get("spans") or []
+        if isinstance(s, dict) and isinstance(s.get("start"), int) and isinstance(s.get("end"), int)
+    ]
+    return yes_cue_missing(str(fact.get("item_id") or ""), fact.get("value"), text, spans)
 
 
 def not_positive(value: Any) -> bool:
