@@ -36,8 +36,9 @@ export interface EntryDraft {
  * "Düzelt", and is "confirmed" only on the patient's tap. Staff read "hasta onayladı" as exactly that
  * (sim review r5 R5-C2: "şeker babam var" was a Diyabet confirmed without being shown).
  */
-export function initialDrafts(entries: readonly ListEntry[]): EntryDraft[] {
-  return entries.map((entry) => ({ entry, decision: null, name: entry.name }));
+export function initialDrafts(entries: readonly ListEntry[], settled: readonly EntryDraft[] = []): EntryDraft[] {
+  // Entries the patient already confirmed on the yes/no question's card come first, settled (shown, not asked again).
+  return [...settled, ...entries.map((entry) => ({ entry, decision: null, name: entry.name }))];
 }
 
 export function pending(drafts: readonly EntryDraft[]): boolean {
@@ -71,7 +72,30 @@ export function entryLabel(d: EntryDraft, t: Dict, lang: Lang): string {
   const name = d.name ? displayName(d.name, lang) : e.heard || e.said;
   const dose = e.dose != null ? `${fmtNumber(e.dose, lang)}${e.unit ? ` ${t.meds.units[e.unit]}` : ""}` : "";
   const freq = freqLabel(e.frequency, t, lang);
-  return [[name, dose].filter(Boolean).join(" "), freq].filter(Boolean).join(" · ");
+  // An ICD-10 code the patient gave goes with the condition ("Diyabet · E11"), never instead of it.
+  const icd = e.icd && name.toLocaleUpperCase("tr") !== e.icd ? e.icd : null;
+  return [[name, dose].filter(Boolean).join(" "), freq, icd].filter(Boolean).join(" · ");
+}
+
+/** The name a reply card asks about: the lexicon's (or, unverified, the patient's own words). */
+export function replyName(e: ListEntry, lang: Lang): string {
+  return e.name ? displayName(e.name, lang) : e.heard || e.said;
+}
+
+/**
+ * "Evet, bu" on a reply card: every entry as the patient confirmed it. A lexicon name is "confirmed"; the
+ * patient's own words (unverified, or an ICD-10 code the table does not map) are "typed", their words as
+ * the name. Never called without the patient's tap (P2).
+ */
+export function confirmedReply(entries: readonly ListEntry[]): EntryDraft[] {
+  return entries.map((entry) =>
+    entry.name ? { entry, decision: "confirmed", name: entry.name } : { entry, decision: "typed", name: (entry.heard || entry.said).slice(0, 120) },
+  );
+}
+
+/** "Hayır, düzelteyim": the entries opened for correcting (a lexicon name gets "Düzelt", the rest a field). */
+export function forFixing(entries: readonly ListEntry[]): ListEntry[] {
+  return entries.map((e) => (e.name ? { ...e, status: "check" as const, suggestions: e.suggestions.length ? e.suggestions : [e.name] } : { ...e, status: "unknown" as const }));
 }
 
 /** What `POST /answers` carries as `entries`. */
@@ -87,6 +111,7 @@ export function toConfirmed(drafts: readonly EntryDraft[]): ConfirmedEntry[] {
     frequency: d.entry.frequency,
     match: d.entry.match,
     score: d.entry.score,
+    ...(d.entry.icd ? { icd: d.entry.icd } : {}),
     decision: d.decision ?? "dont_know",
   }));
 }

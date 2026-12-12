@@ -18,6 +18,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from onvizit_protocols import medicines as med
+from onvizit_protocols.icd10 import normalise_code, valid_code
 from onvizit_protocols.medicines import (
     UNITS,
     Entry,
@@ -33,7 +35,7 @@ from onvizit_protocols.medicines import (
     parse_list,
 )
 
-from onvizit_api.metrics import LIST_ENTRIES, LIST_ENTRY_DECISIONS, STT_UNSURE
+from onvizit_api.metrics import LIST_ENTRIES, LIST_ENTRY_DECISIONS, LIST_REPLIES, STT_UNSURE
 
 __all__ = [
     "DECISION_TR",
@@ -42,6 +44,9 @@ __all__ = [
     "event_meta",
     "interpret_entries",
     "lexicons_for",
+    "list_reply",
+    "model_reply",
+    "model_words",
     "staff_lines",
     "unconfirmed_entries",
     "unsure_numbers",
@@ -96,6 +101,54 @@ def interpret_entries(
     return [_wire(e) for e in entries]
 
 
+def _reply_wire(r: med.ListReply, lex: Lexicons, source: str) -> dict[str, Any]:
+    LIST_REPLIES.labels(kind=r.kind, source=source).inc()
+    return {
+        "list_item_id": r.list_item_id,
+        "kind": r.kind,
+        "entries": [_wire(e) for e in r.entries][:MAX_ENTRIES],
+        "lexicon_version": lex.version,
+        "source": source,
+    }
+
+
+def list_reply(
+    lex: Lexicons | None, item_id: str, language: str, text: str, stt_words: Sequence[Mapping[str, Any]]
+) -> dict[str, Any] | None:
+    """A list-opening (or single-diagnosis) yes/no reply that is only entries ("metoklioprit",
+    "parol 500", "E11"): the list item it opens and the entries (a name heard with low speech-to-text
+    confidence is ``check``), or None. Offered as "yes plus these"; nothing is recorded here."""
+    if lex is None:
+        return None
+    found = med.list_reply(item_id, text, lex, language)
+    if found is None:
+        return None
+    entries = tuple(apply_stt(found.entries, low_words(stt_words)))
+    return _reply_wire(med.ListReply(found.item_id, found.list_item_id, found.kind, entries), lex, "rules")
+
+
+def model_words(lex: Lexicons, item_id: str, language: str, text: str) -> tuple[str, str, list[str]] | None:
+    """What the list-name lane may be asked: the reply's unmatched words, the list kind and the
+    lexicon's nearest names; None when the reply is not a bare unknown name."""
+    opener = med.list_opener(item_id)
+    words = med.unknown_words(item_id, text, lex, language)
+    if opener is None or not words:
+        return None
+    phrase = " ".join(words)
+    kind = opener[1]
+    return phrase, kind, med.nearest_names(phrase, lex, 20, kind)
+
+
+def model_reply(lex: Lexicons, item_id: str, phrase: str, name: str | None) -> dict[str, Any] | None:
+    """The list-name lane's pick as a one-entry reply: the lexicon name when it passes
+    ``medicines.model_entry``'s guard, else the patient's words, unverified."""
+    opener = med.list_opener(item_id)
+    if opener is None:
+        return None
+    entry = med.model_entry(phrase, name, lex, opener[1])
+    return _reply_wire(med.ListReply(item_id, opener[0], opener[1], (entry,)), lex, "llm")
+
+
 def unsure_numbers(kind: str | None, text: str, stt_words: Sequence[Mapping[str, Any]]) -> bool:
     """A number item whose number was heard with low speech-to-text confidence (only when the relay
     sent word probabilities)."""
@@ -147,6 +200,8 @@ def confirmed_entries(
         freq = e.get("frequency") if isinstance(e.get("frequency"), Mapping) else None
         match = e.get("match") if e.get("match") in ("exact", "fuzzy", "unknown") else "unknown"
         score = _number(e.get("score"))
+        icd = e.get("icd") if kind == "conditions" else None
+        icd = normalise_code(icd) if isinstance(icd, str) and valid_code(icd) else None
         out.append(
             {
                 "said": (said or "").strip()[:200],
@@ -158,6 +213,7 @@ def confirmed_entries(
                 "frequency": dict(freq) if freq else None,
                 "match": match,
                 "score": round(float(score), 3) if score is not None else 0.0,
+                "icd": icd,
                 "decision": decision,
             }
         )
@@ -173,7 +229,18 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
         {
             **{
                 k: e.get(k)
-                for k in ("said", "name", "ingredient", "code", "dose", "unit", "frequency", "match", "score")
+                for k in (
+                    "said",
+                    "name",
+                    "ingredient",
+                    "code",
+                    "dose",
+                    "unit",
+                    "frequency",
+                    "match",
+                    "score",
+                    "icd",
+                )
             },
             "decision": "unconfirmed",
         }
@@ -203,6 +270,7 @@ def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "dose": e.get("dose"),
                 "unit": e.get("unit"),
                 "frequency_tr": frequency_tr(e.get("frequency")),
+                "icd": e.get("icd"),
                 "decision": decision,
                 "decision_tr": DECISION_TR.get(decision, DECISION_TR["unconfirmed"]),
             }

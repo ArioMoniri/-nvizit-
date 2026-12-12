@@ -436,6 +436,16 @@ export const ar: Dict = {
     },
   },
   // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
+  /** A name given as the yes/no answer; not yet signed, needs native-speaker review. */
+  listReply: {
+    one: (name: string) => `هل تقصد ${name}؟`,
+    many: "هل تقصد هذه؟",
+    yes: "نعم، هذا",
+    yesMany: "نعم، هذه",
+    fix: "لا، سأصححه",
+    ownWords: "كما كتبته",
+    carried: (done: string) => `سجّلت هذا. إذا كان هناك شيء آخر يمكنك كتابته، وإلا فاضغط «${done}».`,
+  },
   meds: {
     checkIntro: "هذا ما سجّلته. يرجى إلقاء نظرة.",
     voicePrompt: "لم أسمع بعض الأسماء بوضوح. هل يمكنك كتابتها؟",

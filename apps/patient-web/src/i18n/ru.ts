@@ -440,6 +440,16 @@ export const ru: Dict = {
     },
   },
   // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
+  /** A name given as the yes/no answer; not yet signed, needs native-speaker review. */
+  listReply: {
+    one: (name: string) => `Вы имели в виду ${name}?`,
+    many: "Вы имели в виду это?",
+    yes: "Да, это",
+    yesMany: "Да, это они",
+    fix: "Нет, исправлю",
+    ownWords: "Как вы написали",
+    carried: (done: string) => `Я это записал. Если есть что-то ещё, можете написать; если нет, нажмите «${done}».`,
+  },
   meds: {
     checkIntro: "Вот что я записал. Пожалуйста, проверьте.",
     voicePrompt: "Некоторые названия я расслышал не полностью. Можете их написать?",

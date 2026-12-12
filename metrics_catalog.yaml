@@ -300,6 +300,11 @@ metrics:
     help: List-answer entries as the patient confirmed them (confirmed, corrected, typed, dont_know). Counts only.
     labels: [kind, outcome]
     emitted_by: [api]
+  - name: onvizit_api_list_replies_total
+    type: counter
+    help: Yes/no replies read as yes plus list entries and offered to the patient (source rules or llm). Counts only.
+    labels: [kind, source]
+    emitted_by: [api]
   - name: onvizit_api_stt_unsure_total
     type: counter
     help: Number answers whose number was heard with low speech-to-text confidence and checked with the patient. Counts only.

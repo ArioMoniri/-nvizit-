@@ -16,7 +16,8 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./
 import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { EntryChips } from "./EntryChips";
-import { applyToText, listKind, toConfirmed, type EntryDraft } from "./entries";
+import { ListReplyCard } from "./ListReplyCard";
+import { applyToText, displayName, forFixing, listKind, toConfirmed, type EntryDraft } from "./entries";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
@@ -298,6 +299,12 @@ export default function ChatScreen({
         }
         found = r.candidates.map(candidateOf);
         read = true;
+        // "metoklioprit" to the medicine question: yes plus that name, checked on a card first (never taken
+        // unseen; a "no" reading is never turned into this).
+        const named = r.list_reply;
+        if (q.kind === "yes_no" && named?.entries.length && found.every((c) => c.value === "yes")) {
+          return dispatch({ type: "listReply", q, said: text, reply: named, mode, copy });
+        }
         // Red flags are always needs_check (#31): loose words are never taken for them.
         redFlag = r.candidates.some((c) => c.confirm_explicitly);
       } catch (e) {
@@ -352,11 +359,28 @@ export default function ChatScreen({
     void submit(q, label, label, mode, false, text);
   };
 
+  /**
+   * "Evet, bu" on a reply card: the yes is posted exactly as a tapped "Evet" (with the patient's words), and the
+   * confirmed entries wait for the list step, which shows them instead of asking again.
+   */
+  const listYes = (a: Extract<NonNullable<typeof chat.ask>, { kind: "listReply" }>, drafts: EntryDraft[]) => {
+    composer.current?.cancelRecording();
+    hush();
+    // Nothing left after "Hayır, düzelteyim" (every name "Bilmiyorum"): no yes is taken; the question again.
+    if (!drafts.length) return dispatch({ type: "clarify", q: a.q, copy: copy! });
+    const target = a.reply.list_item_id;
+    if (target && drafts.length) dispatch({ type: "carry", itemId: target, said: applyToText(a.said, drafts), drafts });
+    const names = drafts.map((d) => (d.name ? displayName(d.name, lang) : d.entry.heard || d.entry.said)).join(", ");
+    void submit(a.q, "yes", names ? `${t.chat.yes} · ${names}` : t.chat.yes, a.mode, false, a.said);
+  };
+
   /** The list as the patient left it: the text with their corrections, the entries for staff. */
   const submitEntries = (a: Extract<NonNullable<typeof chat.ask>, { kind: "entries" }>, drafts: EntryDraft[]) => {
     composer.current?.cancelRecording();
     hush();
     const value = applyToText(a.display, drafts);
+    // The list step held only what the yes/no card carried: the patient's tap gets its own bubble (and receipt).
+    if (a.settled?.length && !a.entries.length) dispatch({ type: "patient", text: value, via: "chip" });
     void submit(a.q, value, value, a.mode, false, a.said, toConfirmed(drafts));
   };
 
@@ -452,6 +476,7 @@ export default function ChatScreen({
         return;
       }
       case "entries":
+      case "listReply":
         // New words while the list is being checked: read as the answer again.
         void interpret(a.q, m.text, mode, m.words);
         return;
@@ -532,7 +557,13 @@ export default function ChatScreen({
           />
         ) : null;
       case "entries":
-        return <EntryChips key={`${a.q.item_id}:${a.said}`} entries={a.entries} kind={listKind(a.q.item_id) ?? "medicines"} voice={a.voice} onDone={(drafts) => submitEntries(a, drafts)} />;
+        return <EntryChips key={`${a.q.item_id}:${a.said}`} entries={a.entries} settled={a.settled} kind={listKind(a.q.item_id) ?? "medicines"} voice={a.voice} onDone={(drafts) => submitEntries(a, drafts)} />;
+      case "listReply":
+        return a.fixing ? (
+          <EntryChips key={`fix:${a.q.item_id}:${a.said}`} entries={forFixing(a.reply.entries)} kind={a.reply.kind} voice={false} onDone={(drafts) => listYes(a, drafts.filter((d) => d.decision !== "dont_know"))} />
+        ) : (
+          <ListReplyCard entries={a.reply.entries} onYes={(drafts) => listYes(a, drafts)} onFix={() => dispatch({ type: "listFix" })} />
+        );
       case "choose":
         if (a.check && a.heard) {
           // A number heard with low confidence: "Evet" takes it, "Düzelt" asks for it typed.

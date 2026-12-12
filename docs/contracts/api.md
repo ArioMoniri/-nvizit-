@@ -571,7 +571,8 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
-"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool }`
+"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
+"list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. The booth
 sends the value it uses through `POST /answers`, so only answered codes reach triage. Order:
 1. The deterministic reader (`onvizit_protocols.understand`, no model, works with the GPU cold): case and
@@ -659,6 +660,14 @@ content ("dün he dedi ama…").
 the relay, below). Words under 0.6 are "unsure". `stt_unsure`: a number, scale or duration item whose number
 words were unsure; the candidates are then all `needs_check` and the booth reads the number back ("Bunu
 doğru mu duydum: 47?") with "Evet" / "Düzelt" (type it). Metric `onvizit_api_stt_unsure_total{kind}`.
+
+`list_reply` (yes/no items that open a list: allergies, current_medicines, chronic_illness, and the single
+diagnoses diabetes/hypertension): a reply that is only a medicine, allergy or condition name (fuzzy, STT
+fillers, spoken or typed ICD-10 codes via `onvizit_protocols.icd10`) reads as "yes plus these entries" for the
+booth to show as suggestion chips; nothing is recorded until the patient confirms (P2). Denials, occasional
+use (R7-m5), stopped use and questions give `null`. With the GPU warm and AI consent, unmatched words may go to
+`POST /internal/list-name` (inference, MEDLOG lane `extraction`), which may only pick a lexicon name; otherwise
+the entry is `unverified` and shows the patient's own words. Metric `onvizit_api_list_replies_total{kind,source}`.
 
 `entries` (medicine capture; null for other items and when an intent is found): the list answer read by the
 deterministic lexicon parser (`onvizit_protocols.medicines`, pharmacist-signed lexicons `content/lexicon/`, no model):

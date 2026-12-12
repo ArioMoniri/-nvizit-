@@ -65,6 +65,11 @@ metrics:
     help: "List-answer entries as the patient confirmed them"
     labels: [kind, outcome]
     service: api
+  - name: onvizit_api_list_replies_total
+    type: counter
+    help: "Yes/no replies read as a bare list answer (yes plus entries)"
+    labels: [kind, source]
+    service: api
   - name: onvizit_api_stt_unsure_total
     type: counter
     help: "Answers whose number was heard with low STT confidence"

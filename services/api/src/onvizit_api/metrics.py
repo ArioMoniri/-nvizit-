@@ -39,6 +39,11 @@ LIST_ENTRY_DECISIONS = Counter(
     "List-answer entries as the patient confirmed them",
     ["kind", "outcome"],
 )
+LIST_REPLIES = Counter(
+    "onvizit_api_list_replies",
+    "Yes/no replies read as yes plus list entries (offered to the patient), by reader",
+    ["kind", "source"],
+)
 STT_UNSURE = Counter(
     "onvizit_api_stt_unsure", "Answers whose number was heard with low STT confidence", ["kind"]
 )
