@@ -1090,6 +1090,8 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
+    The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
+    is the deterministic story brief only.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
     "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and
