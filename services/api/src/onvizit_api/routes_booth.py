@@ -258,6 +258,7 @@ async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request)
             body.text,
             [e.model_dump() for e in body.entries] if body.entries is not None else None,
             body.earlier_text,
+            body.premise,
         )
 
 

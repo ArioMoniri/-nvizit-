@@ -33,6 +33,11 @@ UI_KEYS = {
     "summary_intro",
     "fatigue_ok",
     "staff_coming",
+    # Live booth correction (2026-12-12): "Haklısınız, kusura bakmayın. …".
+    "correction_ack",
+    "correction_noted",
+    "correction_skip",
+    "correction_still_ask",
 }
 INFORMAL_RU = re.compile(r"(?<![А-Яа-яЁё])(ты|тебя|тебе|твой|твоя)(?![А-Яа-яЁё])", re.I)
 
@@ -58,7 +63,9 @@ def test_turkish_assistant_lines_are_awaiting_review():
     phrases = {p.id: p for p in load_phrases(PHRASES, "tr").phrases}
     assert phrases["ack_short_1"].text == "Anladım, teşekkürler."
     assert phrases["confirm_prefix"].text == "Yani"
-    assert all(phrases[k].pending_review for k in UI_KEYS)
+    # A template is never pre-rendered: signed (content/phrases/SIGNOFF.md), it carries no marker.
+    assert all(phrases[k].pending_review for k in UI_KEYS if k != "correction_noted")
+    assert not phrases["correction_noted"].pending_review
     assert not phrases["welcome"].pending_review  # wording that already has a clip
 
 

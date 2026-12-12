@@ -1,10 +1,10 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
-# 2026-12-12, pack revision 10) on the instruction of the clinical owner. source_sha256 is the hash of the
-# Turkish phrases it translates.
+# 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md) on the instruction of the
+# clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: en
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
-source_sha256: "3f81d3b6345f0473b6921ec83d4565d5fefe6f13989f56e01e2dfced019f1863"
+source_sha256: "e6768de062f3d5f439e0a569ceece3b6191a7662bd3c5042181fa81b645f0352"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -65,3 +65,12 @@ phrases:
   # Pack revision 10 (round-8 F7): a template; {label} and {value} are signed pack texts.
   - id: told_confirm
     text: "From what you told me: {label}: {value}. Is that right?"
+  # Live booth correction (2026-12-12), signed with its Turkish source. {said}: signed item labels.
+  - id: correction_ack
+    text: "You are right, I am sorry."
+  - id: correction_noted
+    text: "I have noted {said}."
+  - id: correction_skip
+    text: "I will skip this question."
+  - id: correction_still_ask
+    text: "Still, for your safety, please answer this question."

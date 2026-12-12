@@ -64,6 +64,11 @@ export const tr = {
       summary_intro: "Konuştuklarımızı sizin için özetledim. Bir bakın, yanlış bir şey varsa birlikte düzeltelim.",
       fatigue_ok: "Tabii, hemen bitiriyoruz. Sadece birkaç önemli soru kaldı.",
       staff_coming: "Bir görevli birazdan size yardım edecek.",
+      /** Live booth correction (2026-12-12): the patient says the question's premise is wrong. `{said}`: signed labels only. */
+      correction_ack: "Haklısınız, kusura bakmayın.",
+      correction_noted: "{said} olarak not aldım.",
+      correction_skip: "Bu soruyu geçiyorum.",
+      correction_still_ask: "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum.",
     },
     /** Instead of `voice_or_type` when the patient did not agree to voice. */
     typeOnly: "Cevaplarınızı aşağıdaki kutuya yazabilirsiniz. Kısa cümleler yeterli.",

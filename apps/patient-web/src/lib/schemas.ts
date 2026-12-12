@@ -228,7 +228,18 @@ export const Interpretation = z.object({
     })),
   source: z.string().optional(),
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
-  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"]).nullable().catch(null).optional(),
+  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"]).nullable().catch(null).optional(),
+  /**
+   * With `intent: "premise_denied"` (live booth 2026-12-12): the patient corrects the question's premise
+   * ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"). `skip`: posting the words with
+   * `premise: true` passes the question over (else it is asked again); `noted`: signed labels of what the
+   * words tell. Missing on older servers.
+   */
+  premise: z
+    .object({ skip: z.boolean(), noted: z.array(z.string()).catch([]) })
+    .nullable()
+    .catch(null)
+    .optional(),
   needs_confirmation: z.boolean().default(true),
   /** The patient's reply in proper spelling ("basim catliyo" → "başım çatlıyor"): the only form shown or spoken. */
   display: z.string().nullable().catch(null).optional(),

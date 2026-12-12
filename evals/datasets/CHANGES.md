@@ -54,6 +54,30 @@ no entry (the answer keeps the text). The fixture loader accepts the entry field
   household allergens), s9a-13 (a relative's allergy left out), s9a-14 ("pamador" as the reply to the allergy
   yes/no question), s9a-15 (an allergen drug class and a brand).
 
+## 2026-12-12 — correction of the question's premise (live booth)
+
+Owner screenshot: beyin_cerrahisi, story "basim catliyo", question "Bel ağrınızla birlikte idrarınızı ya
+da dışkınızı tutmakta yeni bir sorun başladı mı?", reply "basim agriyo dedim belim degil". The reader read
+a checked "no" (a red flag: asked again as "Sizi tam anlayamadım"). A reply that denies what the question
+presupposes ("<part> ağrınızla birlikte …", "Ağrıyan yer …") or restates another complaint said before
+is now the rules-only intent `premise_denied` (never an answer); a real answer with "dedim ya" is read
+as before. New intent in `ANSWER_INTENTS`.
+
+### Gold labels changed
+
+None (no existing case changes reading).
+
+### New cases (`answers_tr.yaml`)
+
+- s9c-01 (the screenshot), s9c-02 ("belim ağrımıyor ki"), s9c-03 ("bel ağrım yok, başım ağrıyor") to
+  beyin_cerrahisi `bladder_bowel_change`; s9c-04 ("göğsüm değil midem ağrıyor") to kardiyoloji
+  `cp_cold_sweat`; s9c-08 ("ağrım yok ki") to ortopedi `hot_swollen_joint` ("Ağrıyan yer …"):
+  `premise_denied`.
+- s9c-05 ("evet belim ağrıyor ve idrarımı tutamıyorum"): still a checked yes (the premise affirmed, the
+  red flag's own content said).
+- s9c-06 ("yok dedim ya" to `cp_cold_sweat`), s9c-07 ("evet dedim ya" to ortopedi `fever`): "dedim ya"
+  with a plain yes/no is read as that answer, never a correction.
+
 ## 2026-12-12 — story cues, medicine use and told planning (live simulation round 9: M7, M9, M10, m1, m6)
 
 The rules fill reads more of the story: a child pulling at the ear, a cough (never "öksürük şurubu"),

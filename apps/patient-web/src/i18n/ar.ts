@@ -52,6 +52,11 @@ export const ar: Dict = {
       summary_intro: "لخّصت لك ما تحدثنا عنه. يُرجى النظر فيه، وإذا كان هناك خطأ فسنصحّحه معًا.",
       fatigue_ok: "بالطبع، سننهي الآن. بقيت بعض الأسئلة المهمة فقط.",
       staff_coming: "سيساعدك أحد الموظفين بعد قليل.",
+      /** Live booth correction (2026-12-12): the patient says the question's premise is wrong. `{said}`: signed labels only. */
+      correction_ack: "معك حق، أعتذر.",
+      correction_noted: "سجّلت: {said}.",
+      correction_skip: "سأتجاوز هذا السؤال.",
+      correction_still_ask: "ومع ذلك، أرجو أن تجيب عن هذا السؤال حفاظًا على سلامتك.",
     },
     typeOnly: "يمكنك كتابة إجاباتك في المربع أدناه. تكفي جمل قصيرة.",
     resume: "لنتابع من حيث توقفنا.",

@@ -26,8 +26,16 @@ class P03Machine(SessionMachine):
 
     @invariant()
     def question_is_eligible(self) -> None:
-        if self.state.question is not None:
-            assert self.state.question["item_id"] in self.state.eligible
+        q = self.state.question
+        if q is None:
+            return
+        if self.state.screen == "red_core":
+            # RED core: the ranker is not consulted; the question is the next open core slot
+            # (the eligible list is empty once RED is latched).
+            assert self.state.red_core is not None
+            assert q["item_id"] == self.state.red_core["item_id"]
+            return
+        assert q["item_id"] in self.state.eligible
 
 
 TestP03Machine = P03Machine.TestCase

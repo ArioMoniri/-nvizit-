@@ -122,6 +122,8 @@ export interface ChatState {
   next: number;
   /** List item id → entries confirmed on its yes/no question's card (e.g. medicine_list ← current_medicines). */
   carry?: Record<string, Carry>;
+  /** A correction of the question's premise was apologised for and posted; the server's answer is awaited. */
+  premise?: { item: string } | null;
 }
 
 export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
@@ -162,7 +164,9 @@ export type ChatEvent =
   | { type: "factsHint"; copy: Copy }
   | { type: "factsConfirm" }
   /** "Hayır" to a told-confirm question (pack revision 10, F7): the question itself is asked. */
-  | { type: "confirmNo"; q: Question };
+  | { type: "confirmNo"; q: Question }
+  /** The patient corrected the question's premise (api `premise_denied`): the apology, then the server decides. */
+  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy };
 
 /** Screens shown as the conversation. */
 export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "red_core"]);
@@ -399,13 +403,20 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     // The server kept us on the same turn (answer not taken): ask again, kindly.
     if (!st.waiting) return st;
     const q = state.question;
+    if (st.premise && ASKING_SCREENS.has(state.screen) && q?.item_id === st.premise.item) {
+      // After a correction the apology already said why the question stays: no "Sizi tam anlayamadım";
+      // a new (clarify) wording is asked, the same wording is not (it is still on screen).
+      const s = sameQuestion(st.asked, q) ? st : questionBubble(st, q);
+      return { ...s, premise: null, waiting: false, held: null, ask: questionAsk(q) };
+    }
     if (ASKING_SCREENS.has(state.screen) && q) return guideReply(st, q, "unclear", copy);
     if (state.screen === "narrative") return narrativeMore(st, state, copy);
     return { ...st, waiting: false, held: null, ask: lastAsk(st, state, copy) };
   }
   const prev = st.screen;
   const prevQ = st.asked;
-  let s: ChatState = { ...st, key, screen: state.screen, waiting: false, ask: null, held: null, fixing: null };
+  const corrected = !!st.premise;
+  let s: ChatState = { ...st, key, screen: state.screen, waiting: false, ask: null, held: null, fixing: null, premise: null };
   if (st.key === null) {
     if (state.screen === "department" || state.screen === "narrative") s = say(s, p.greeting, p.how_it_works, copy.voice ? p.voice_or_type : t.chat.typeOnly);
     else if (CHAT_SCREENS.has(state.screen)) s = say(s, t.chat.resume);
@@ -431,11 +442,14 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const level = encouragement(state.progress.answered, state.progress.fraction);
       const before = s.msgs.length + s.queue.length;
       const red = state.screen === "red_core";
-      s = prev === state.screen ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
+      // After a correction the apology said what was noted: its told facts are not announced again.
+      s = prev === state.screen && !corrected ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
       const noted = s.msgs.length + s.queue.length > before;
       if (red) {
         // RED core: staff are already on the way (the banner stays up); said once, never any cheering.
         if (prev !== "red_core") s = say(s, t.redCore.banner);
+      } else if (corrected) {
+        // No cheer or acknowledgement right after the apology.
       } else if (prev && prev !== "question") {
         s = say(s, p.transition_questions);
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
@@ -504,6 +518,7 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // A request failed: the turn comes back as it was (the error toast says what happened).
       return {
         ...st,
+        premise: null,
         waiting: false,
         ask: st.ask ?? st.held,
         held: null,
@@ -559,6 +574,15 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return e.text ? { ...say(st, e.text), waiting: false, held: null, ask: questionAsk(e.q) } : guideReply(st, e.q, "unclear", e.copy);
     case "guide":
       return guideReply(st, e.q, e.guide, e.copy);
+    case "premise": {
+      // "basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …": fixed phrases only (the noted
+      // items' signed labels fill {said}), never the patient's words; the server's answer decides what's next.
+      const { p } = e.copy;
+      const noted = e.noted.map((l) => l.trim()).filter(Boolean);
+      const lines = [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
+      const s = say(st, lines.join(" "));
+      return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id } };
+    }
     case "confirmNo":
       // The told value is not confirmed: the question as itself, answered like any other (F7).
       return { ...questionBubble(st, e.q, true), waiting: false, held: null, ask: questionAsk(e.q, true) };

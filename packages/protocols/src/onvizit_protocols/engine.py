@@ -242,6 +242,41 @@ class _Acc:
     core_started_at: datetime | None = None
     core_asked: list[str] = field(default_factory=list)
     core_closed: str | None = None
+    #: Items passed over as not applicable (``AnswerRecorded.not_applicable``) → the denied premise item
+    #: (None: the pack has none). A "yes" recorded for that premise puts the item back in the questions.
+    premise_skips: dict[str, str | None] = field(default_factory=dict)
+
+
+def premise_skip_allowed(
+    pack: CompiledPack,
+    item_id: str,
+    premise_item: str | None,
+    answers: Mapping[str, Any],
+    told: Mapping[str, Any],
+) -> bool:
+    """May ``item_id`` be passed over as not applicable because the patient denied its premise
+    (``AnswerRecorded.not_applicable``)? Never once ``premise_item`` was answered "yes" (the patient's
+    confirmed answer stands; the question is asked). A red flag, or an item a RED rule reads, only when
+    a trigger that reads ``premise_item`` is what opens it and the premise is answered or told "no"
+    (P6: a red flag whose opening condition is that symptom); any other item always. Pure, so the API
+    tells the booth the same as the engine decides (P15)."""
+    item = pack.items.get(item_id)
+    if item is None or item.derived_from is not None:
+        return False
+    if premise_item is not None and (premise_item not in pack.items or premise_item == item_id):
+        return False
+    if premise_item is not None and answers.get(premise_item) == "yes":
+        return False
+    strict = item.red_flag or any(item_id in _predicate_items(r.when) for r in pack.red_rules)
+    if not strict:
+        return True
+    if premise_item is None or "no" not in (answers.get(premise_item), told.get(premise_item)):
+        return False
+    return any(
+        premise_item in _predicate_items(t.when)
+        and ((item.module is not None and item.module in t.activate_modules) or item_id in t.activate_items)
+        for t in pack.triggers
+    )
 
 
 def _paused(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
@@ -402,6 +437,14 @@ class SessionEngine:
                 fact.status = "superseded"
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
+        acc.premise_skips.pop(item_id, None)
+        if value == "yes":
+            # The premise is confirmed after all: what was passed over as not applicable is asked.
+            for skipped, premise in list(acc.premise_skips.items()):
+                if premise == item_id:
+                    del acc.premise_skips[skipped]
+                    if skipped in acc.skipped:
+                        acc.skipped.remove(skipped)
         acc.not_understood.pop(item_id, None)
 
     def _span_evidence(self, fact: _Fact) -> list[dict[str, str]]:
@@ -687,7 +730,20 @@ class SessionEngine:
             acc.open_presentation = None
         # The RED core question on screen, answered or skipped, counts against the core budget.
         core = e.value != "not_understood" and e.item_id == self._core_item(acc)
-        if e.skipped:
+        if e.skipped and e.not_applicable:
+            answers = {k: v["value"] for k, v in acc.answers.items()}
+            if e.item_id in acc.answers or not premise_skip_allowed(
+                pack, e.item_id, e.premise_item, answers, self._told_values(acc)
+            ):
+                self._reject(acc, e, "skip_not_allowed")
+            elif e.item_id not in acc.skipped:
+                acc.skipped.append(e.item_id)
+                acc.premise_skips[e.item_id] = e.premise_item
+                if core:
+                    acc.core_asked.append(e.item_id)
+        elif e.not_applicable:
+            self._reject(acc, e, "invalid_value")
+        elif e.skipped:
             if item.allow_skip and not item.red_flag:
                 if e.item_id not in acc.answers and e.item_id not in acc.skipped:
                     acc.skipped.append(e.item_id)

@@ -51,6 +51,11 @@ export const ru: Dict = {
       summary_intro: "Я подготовил(а) для Вас сводку нашей беседы. Посмотрите, пожалуйста. Если что-то неверно, исправим вместе.",
       fatigue_ok: "Конечно, сейчас закончим. Осталось лишь несколько важных вопросов.",
       staff_coming: "Сотрудник скоро Вам поможет.",
+      /** Live booth correction (2026-12-12): the patient says the question's premise is wrong. `{said}`: signed labels only. */
+      correction_ack: "Вы правы, извините.",
+      correction_noted: "Записано: {said}.",
+      correction_skip: "Пропускаю этот вопрос.",
+      correction_still_ask: "И всё же ради Вашей безопасности прошу ответить на этот вопрос.",
     },
     typeOnly: "Вы можете писать ответы в поле ниже. Достаточно коротких предложений.",
     resume: "Продолжим с того места, где остановились.",

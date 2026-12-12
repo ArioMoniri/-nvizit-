@@ -49,6 +49,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **The booth takes a correction instead of insisting (live booth).** "Bel ağrınızla birlikte idrarınızı ya
+  da dışkınızı tutmakta yeni bir sorun başladı mı?" answered "basim agriyo dedim belim degil" no longer gets
+  "Sizi tam anlayamadım" and the same question. The rules read a denial of what the question presupposes
+  (the body part in "<part> ağrınızla birlikte …", or pain itself in "Ağrıyan yer …") or a restated
+  complaint as the new intent `premise_denied`. The booth apologises ("Haklısınız, kusura bakmayın.") and
+  says what it noted. The denied symptom and the restated complaint become told facts checked at the end
+  (P2). The question is passed over as not applicable (`answer_recorded.not_applicable`), never as a "no"
+  (P9). A red flag is passed over only when the denied symptom is what opens it (P6); otherwise it is
+  asked again with "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum." A real answer
+  ("evet belim ağrıyor ve idrarımı tutamıyorum", "yok dedim ya") is read as before. There are four new
+  booth phrases (`correction_*`) in tr/en/ar/ru: signed off on 2026-12-12 by Vivax Teknoloji on the clinical owner's instruction (`content/phrases/SIGNOFF.md`); the three spoken as clips keep the Turkish clip marker until the next render batch.
+  `POST /answers` takes `premise: true`, and interpret returns `premise`.
 - **No more minutes on the story screen while the AI warms (sim review round 9: C4).** A GPU whose ready
   estimate is beyond `ONVIZIT_AI_MAX_WAIT_S` never starts a wait (`ai_wait_ended` reason `eta_over_max`,
   metric outcome `eta_over_max`); the rules read the story at once and the model reads it once the GPU is
