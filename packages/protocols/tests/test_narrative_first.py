@@ -500,15 +500,13 @@ def test_old_log_with_a_check_right_after_the_narrative_replays(engine: SessionE
         ("Dün akşam başladı, midem bulanıyor", "few_days"),
         ("bu sabah başladı", "today"),
         ("iki haftadır öksürüyorum", "weeks"),
-        ("2 yıldır şeker hastasıyım. Bu ağrı bugün başladı", "months"),
+        # Sim review r8 F9: the old illness is history, so the complaint's own start is the onset
+        # (before r8 the two starts were never guessed).
+        ("2 yıldır şeker hastasıyım. Bu ağrı bugün başladı", "today"),
     ],
 )
 def test_onset_from_narrative_reads_one_unambiguous_start(text: str, code: str) -> None:
     filled = onset_from_narrative(text)
-    if text.startswith("2 yıldır"):
-        # Two different starts in one story (an old illness, a new complaint): never guessed.
-        assert filled is None
-        return
     assert filled is not None
     value, start, end = filled
     assert value == code
@@ -650,7 +648,9 @@ def test_cue_fill_never_fills_red_flags_derived_items_or_items_outside_the_pack(
     assert cue_facts_from_narrative("cok tuvalete gitmek", specs) == []
     assert set(CUE_ITEMS) >= {"chest_pain_present", "smoking", "leg_weakness", "urination_change"}
     text = "merdiven cikarken bogrum sikisiyi"
-    ((item, value, start, end),) = cue_facts_from_narrative(text, specs)
+    found = {i: (s, e) for i, _, s, e in cue_facts_from_narrative(text, specs)}
+    assert set(found) == {"chest_pain_present", "cp_trigger"}  # r8 F1: the exertion is told too
+    start, end = found["chest_pain_present"]
     assert text[start:end] == text  # the clause is the evidence
 
 

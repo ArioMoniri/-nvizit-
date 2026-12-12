@@ -333,7 +333,9 @@ def test_a4a_a_different_start_in_another_turn_drops_the_duration(engine: Sessio
     state = engine.replay(log.events)
     pending = {p["item_id"]: p for p in state.pending_confirmations}
     assert pending["onset"]["related"] == []
-    assert "(" not in pending["onset"]["value_tr"]
+    # Sim review r8 F9: the told display keeps the amount the first clause said (with the conflict
+    # flag); A4a's rule is about recording, and nothing of it is recorded on confirm.
+    assert pending["onset"]["conflict"] is True and "(2 ay önce)" in pending["onset"]["value_tr"]
     log.add("fact_decided", fact_id="o1", decision="confirm")
     state = engine.replay(log.events)
     assert not {"onset_unit", "onset_amount"} & set(state.answers)

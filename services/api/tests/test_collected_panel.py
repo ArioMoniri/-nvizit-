@@ -21,12 +21,11 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # ``/summary`` of the flow in ``test_patient_summary_is_byte_identical_with_the_panel`` as origin/main
 # served it before the panel existed (5015604): the response bytes and the document hash. Regenerate
 # only for a deliberate change to the signed summary or to content/packs/kardiyoloji, never for the panel.
-# Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash)
-# and for revision 10 (new pack hashes).
-GOLDEN_SUMMARY_SHA256 = "123c59d3647680c1eb8f8668593033d540877971e90b3d974d3518441a95fccd"
-# Regenerated for pack revision 9 (kardiyoloji and common wording, new pack hash), and for revision 10
-# (every pack hash changed with the F18 precedence rows and the F12 why-texts).
-GOLDEN_DOCUMENT_HASH = "21378af59da6406ffc391156486488a19951fdfd128219bdc8a63860a55ed33d"
+# Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
+# Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
+# the diabetes and blood-pressure "Hayır", confirmed at the end).
+GOLDEN_SUMMARY_SHA256 = "2a10f994b0d6b1a2793ef3a768c07ec6930f88781db2100cc189cf98db969561"
+GOLDEN_DOCUMENT_HASH = "22c7881f288a0b6affde62f29ce56602fc4c58170a35b1fbf9606a08aca6b3cf"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

@@ -5,6 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Rules-only story path misses (sim review round 8: F1 code part, F7 code part, F8, F9, F10, F13 code
+  part, F14).** The GPU warmed all round, so stories were read by the rules alone. `narrative_fill` now
+  tells exertional chest pain eased by rest (`cp_trigger` exertion, `cp_relief_rest` yes; "durunca
+  geciyi"), the headache details (`aura_present` and `aura_minutes`, `headache_features` nausea/light/
+  throbbing, `headache_frequency`, `headache_side`, `analgesic_days_month` 30 for "her gün ağrı kesici"), a
+  parent's or sibling's illness (`family_history` diabetes/other) and a child's highest fever, only with
+  the packs' own option codes. The onset is the complaint clause's ("3 gündür ateşi var … kulağını
+  çekiştiriyor dün akşamdan beri" → 3 days); a history clause ("40 yıldır sigara") or a sub-event ("bu
+  sabah kolum uyuştu") says no start, and a later turn that disagrees keeps the first amount in the told
+  display (never recorded, A4a). A question-phase reply is read by the same rules and the medicine reader
+  whether or not the model read it ("ama baba şeker hasta" → family history, "kilo gitmek" → weight loss),
+  and "şu an 3 ama ağrı tutunca 8 9" records the worst severity 9 with the severity answer (the signed
+  derived-items path). New code-side derivations (`told_derivations`, written by the API as pending
+  implied facts): a headache implies pain now, "Bel" (neck, a foot) in the pain sites the pain location
+  (implied, not waived, so the back-pain module still opens), a measured fever of 38 °C or more a child's
+  fever, "no long-term illness" no diabetes and no high blood pressure (never beside a told "yes"), a told
+  high blood pressure a long-term illness and its signed label in the illness list. The complaint keeps
+  only the first complaint clause(s): history, smoking, medicines, a relative's illness and fears are left
+  out; a later turn of history alone adds nothing; fears go to the staff concerns line. Every fill is a
+  pending told fact (needs_check) checked at the end (P2), in the log (P15); free text is vaulted.
 - **Simulation round 8: summary and staff handoff** (sim review r8). F2: a fact the patient told but never
   confirmed is no longer "Sorulmadı" on the patient summary; it is `told_unconfirmed` with "Anlattınız, kontrol
   edilmedi: <value>" (never in the read-back, no evidence, not an answer). On a RED (no end check) the second red

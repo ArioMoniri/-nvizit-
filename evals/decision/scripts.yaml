@@ -63,3 +63,20 @@ scripts:
     narrative: "Yıllardır reflüm var, ağzıma acı su geliyor"
     facts: {chief_complaint: "reflü"}
     answers: {severity: 4, age_years: 45, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 4, pain_frequency: aralikli, pain_sites: [gogus], pain_qualities: [yanici]}
+  # Sim review round 8 (2026-12-12): rules-only stories (the GPU warmed all round). `facts` are what the
+  # rules fill tells (narrative_fill; tests/test_decision.py checks they match), anonymised phrasing.
+  - id: r8_p1_exertional_angina
+    department: kardiyoloji
+    narrative: "merdiven çıkarken boğrum sıkışıyı, durunca geciyi birkac dakkada. simdi agri yok. 40 yıldur sigara içerum, tansiyonum var"
+    facts: {chief_complaint: "merdiven çıkarken göğsüm sıkışıyor", chest_pain_present: "yes", cp_trigger: exertion, cp_relief_rest: "yes", smoking: current, hypertension: "yes"}
+    answers: {chest_pain_present: "yes", severity: 0, age_years: 68, sex: erkek, cp_trigger: exertion, cp_relief_rest: "yes", smoking: current, hypertension: "yes", allergies: "no", current_medicines: "yes", pain_present: "no"}
+  - id: r8_p2_migraine_aura
+    department: noroloji
+    narrative: "başım ağrıyor 2 yıldır, hep bir tarafta. ağrıdan önce gözümde şimşekler çakıyor 20 dk kadar. midem bulanıyor, ışığa bakamıyorum. haftada 2 oluyor. annemde de migren var. her gün ağrı kesici içiyorum"
+    facts: {chief_complaint: "baş ağrısı", headache_present: "yes", headache_side: "yes", aura_present: "yes", aura_minutes: 20, headache_features: [nausea, light], headache_frequency: weekly, family_history: [other], analgesic_days_month: 30}
+    answers: {headache_present: "yes", headache_side: "yes", aura_present: "yes", aura_minutes: 20, headache_features: [nausea, light], headache_frequency: weekly, family_history: [other], analgesic_days_month: 30, severity: 3, age_years: 29, sex: kadin, allergies: "no", current_medicines: "yes", pain_present: "yes"}
+  - id: r8_p5_child_fever_ear
+    department: pediatri
+    narrative: "oğlumun 3 gündür ateşi var, 39a kadar çıktı, kulağını çekiştiriyor dün akşamdan beri"
+    facts: {chief_complaint: "ateş", child_fever: "yes", child_fever_max: 39}
+    answers: {child_fever: "yes", child_fever_max: 39, age_years: 4, sex: erkek, severity: 4, allergies: "no", current_medicines: "no"}

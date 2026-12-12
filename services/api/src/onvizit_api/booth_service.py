@@ -35,6 +35,8 @@ from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     COMPLAINT_ITEM,
     ONSET_ITEM,
+    SEVERITY_ITEM,
+    SEVERITY_PEAK_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
     complaint_from_narrative,
@@ -44,10 +46,13 @@ from onvizit_protocols.narrative_fill import (
     medicine_facts_from_narrative,
     merge_medicine_text,
     onset_facts_from_narrative,
+    peak_from_reply,
+    reply_facts_from_text,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.summary import composed_value, readback_text
+from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
@@ -436,6 +441,7 @@ class BoothService:
         the log, so replay never reads a table (P15). Never a red flag or a triage input."""
         if get(loaded.state, "screen") not in ("question", "confirm"):
             return
+        await self._told_derivations(db, loaded)
         entry = self.s.decision.get(department_code(loaded.state))
         if entry is None:
             return
@@ -451,6 +457,38 @@ class BoothService:
                 payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
                 await self.append(db, loaded, "item_covered", payload)
             for item_id, value, source in implied:
+                await self.append(
+                    db,
+                    loaded,
+                    "facts_extracted",
+                    {
+                        "origin": "implied",
+                        "text_ref": self._answer_ref(loaded, source),
+                        "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
+                    },
+                )
+
+    async def _told_derivations(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Sim review r8 F7/F13: items a told or answered item already states ("Bel" in the pain
+        sites → the back; a headache → pain now; a child's highest fever → fever; no long-term
+        illness → no diabetes, no high blood pressure; a told high blood pressure → a long-term
+        illness and its name in the list), as pending implied facts the patient checks at the end
+        (P2), written into the log so replay never reads code tables (P15). Never a red flag or a
+        derived item; a free-text value (the signed label) is vaulted like any free text."""
+        dept = department_code(loaded.state)
+        try:
+            pack = self.s.registry.pack(dept)  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            return
+        if not isinstance(getattr(pack, "items", None), Mapping):
+            return  # a registry without compiled packs
+        for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
+            implied = told_derivations(pack, loaded.state)
+            if not implied:
+                return
+            for item_id, value, source in implied:
+                if isinstance(value, str) and pack.items[item_id].kind == "free_text":
+                    value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
                 await self.append(
                     db,
                     loaded,
@@ -1660,7 +1698,8 @@ class BoothService:
             return []
         if any(f.get("item_id") == COMPLAINT_ITEM for f in facts):
             return []
-        words = complaint_from_narrative(text)
+        # Sim review r8 F14: a later turn of history alone adds nothing to the complaint.
+        words = complaint_from_narrative(text, history_alone=not self._complaint_told(loaded))
         if words is None:
             return []
         value, start, end = words
@@ -1680,19 +1719,23 @@ class BoothService:
         ]
 
     @staticmethod
+    def _complaint_told(loaded: Loaded) -> bool:
+        """An earlier story turn already gave the complaint."""
+        return any(
+            f.get("item_id") == COMPLAINT_ITEM
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
+            for f in e.payload.get("facts") or []
+        )
+
+    @staticmethod
     def _said_elsewhere(
         loaded: Loaded, words: str, specs: list[dict[str, Any]], facts: list[dict[str, Any]]
     ) -> bool:
         """Sim review round 3, m4: a later story turn whose every content word names an item the same
         turn already filled ("tansiyonum var" → hypertension) adds nothing to the complaint an earlier
         turn gave. The first complaint is never left out."""
-        earlier = any(
-            f.get("item_id") == COMPLAINT_ITEM
-            for e in loaded.events
-            if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
-            for f in e.payload.get("facts") or []
-        )
-        if not earlier:
+        if not BoothService._complaint_told(loaded):
             return False
         by_id = {c["item_id"]: c for c in specs}
         others = [
@@ -1771,6 +1814,9 @@ class BoothService:
         by_id = {c["item_id"]: c for c in specs}
         facts = self._in_answer_scope(loaded, dept, answered, text, facts, by_id)
         yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        if skipped_reason is not None:
+            facts, yellow, run_id = [], [], None  # the model read nothing: the rules still do
+        facts += await self._reply_rules(db, loaded, dept, answered, text, specs, facts, ref)
         if any(not_positive(f["value"]) for f in facts):
             # Round 2, R2-M2: an item the story already told positively ("tuvalet çok gitmek") is
             # never filled "no"/"unknown"/"none" from a later reply; it is asked or checked instead.
@@ -1780,7 +1826,7 @@ class BoothService:
                 for f in facts
                 if not (not_positive(f["value"]) and told_positive(item_terms_of(by_id[f["item_id"]]), story))
             ]
-        if skipped_reason is not None or not (facts or yellow):
+        if not (facts or yellow):
             return
         await self.append(
             db,
@@ -1797,6 +1843,54 @@ class BoothService:
                 "source": "voice" if mode == "voice" else "typed",
             },
         )
+
+    async def _reply_rules(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Sim review r8 F10: what a reply volunteers for other items, read by the story's own rules
+        (cue fill and medicine reader, ``reply_facts_from_text``) whether or not the model read the
+        reply: "ama baba şeker hasta" → family history, "kilo gitmek" → weight loss. Only items of
+        ``specs`` (active, not answered, skipped, told, asked or a red flag), never over a model fact;
+        pending told facts for the end check (P2), in the reply's own event (P15). Free text is
+        vaulted (no PHI in the log). No model run."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        taken = {f.get("item_id") for f in facts}
+        story = await self.narrative_text(db, loaded)
+        found = reply_facts_from_text(
+            text,
+            [c for c in specs if c["item_id"] not in taken],
+            bool(_PEDIATRIC.search(fold(dept))),
+            story,
+            self.lexicons,
+            answered,
+        )
+        out = []
+        for item_id, value, spans in found:
+            if callable(validate) and not validate(loaded.state, item_id, value):
+                continue
+            if isinstance(value, str) and (by := {c["item_id"]: c for c in specs}.get(item_id)):
+                if by.get("kind") == "free_text":
+                    value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": item_id,
+                    "value": value,
+                    "spans": [{"start": a, "end": b} for a, b in spans],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                }
+            )
+        return out
 
     def _in_answer_scope(
         self,
@@ -2638,6 +2732,11 @@ class BoothService:
         if not derived:
             return []
         spec = self.item_spec(loaded, item_id)
+        if item_id == SEVERITY_ITEM and SEVERITY_PEAK_ITEM in derived:
+            # Sim review r8 F10: "şu an 3 ama ağrı tutunca 8 9" → severity 3, worst moment 9.
+            peak = peak_from_reply(text, value, spec.get("min") or 0, spec.get("max") or 10)
+            related = {"item_id": SEVERITY_PEAK_ITEM, "value": peak}
+            return [related] if peak is not None and self.related_ok(loaded, related) else []
         read = understand(item_terms_of(spec, question), text).candidates
         if len(read) != 1 or read[0].value != value:
             return []

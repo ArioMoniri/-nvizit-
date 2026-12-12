@@ -3,6 +3,25 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — rules-only stories (live simulation round 8: F1, F7, F8, F9, F10, F13, F14)
+
+The GPU warmed all round, so every story was read by the rules alone. The rules fill now tells exertional
+chest pain eased by rest (`cp_trigger` exertion, `cp_relief_rest` yes, Karadeniz "geciyi" included), the
+headache details (aura and its minutes, nausea and light, "haftada N", one side, a parent's migraine,
+daily painkillers), a child's highest fever, and the complaint's own onset (never a sub-event's "dün
+akşamdan beri" or "bu sabah"; a history clause says no start). The decision harness mirrors the booth's
+new code-side derivations (`told_derivations`: a headache implies pain now, "Bel" the back location, a
+measured fever of 38 °C or more a fever, no long-term illness no diabetes or high blood pressure, a told
+high blood pressure the illness and its list). No existing gold label changed.
+
+### New cases
+
+- `evals/decision/scripts.yaml`: `r8_p1_exertional_angina`, `r8_p2_migraine_aura`, `r8_p5_child_fever_ear`
+  (the round-8 stories, anonymised). Their `facts` are the rules fill's own reading, pinned by
+  `evals/tests/test_decision.py::test_r8_script_facts_are_what_the_rules_fill_tells`; the told details are
+  not asked again (`test_r8_told_details_are_not_asked_again`). The replies of F10 ("ben yok. ama baba şeker
+  hasta", "nefes normal. ama ben kilo gitmek", "su an 3 ama agri tutunca 8 9") and the complaint trim of
+  F14 are covered by `packages/protocols/tests/test_r8_story.py` and `services/api/tests/test_r8_story.py`.
 ## 2026-12-12 — pack revision 10 (round-8 F1: chest-pain breathlessness)
 
 `cp_breathless` is no longer a red flag by itself; it opens the red flag `cp_breathless_rest` and keeps the

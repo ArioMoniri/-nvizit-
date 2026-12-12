@@ -89,6 +89,11 @@ __all__ = [
     "HEAD_WORDS",
     "onset_facts_from_narrative",
     "onset_from_narrative",
+    "DETAIL_CUE_ITEMS",
+    "SEVERITY_ITEM",
+    "SEVERITY_PEAK_ITEM",
+    "peak_from_reply",
+    "reply_facts_from_text",
 ]
 
 #: The free-text complaint item of ``common.yaml`` and ``common_cocuk.yaml`` (same id in both).
@@ -172,10 +177,36 @@ def _small_talk(words: list[str]) -> bool:
     return False
 
 
-def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str, int, int] | None:
+#: History words of a story clause (sim review r8 F9/F14): a condition said as known ("şekerim var",
+#: "tansiyon hastasıyım", "astımım var"), smoking, a medicine taken, an allergy, an operation, the age.
+_CONDITION = ("seker", "diyabet", "tansiyon", "astim", "kolesterol", "tiroid", "guatr", "koah")
+_KNOWN = re.compile(r"^(?:var|vardi|varmis|hasta\w*|hap\w*|ilac\w*|kullan\w*|insulin\w*)$")
+_HISTORY_WORDS = ("sigara", "alerj", "ameliyat", "kullan", "ilac", "insulin", "tablet", "surup")
+_PILL = re.compile(r"^hap(?:i|im|imi|imin|ini|lar\w*|larim\w*)?$")  # never "hapşırık"
+_PATIENT_OF = re.compile(r"^hastas(?:i|iyim|iyiz|im|isin|idir)$")  # "şeker hastasıyım", "kalp hastası"
+
+
+def _history_piece(words: list[str]) -> bool:
+    """A clause of the patient's history, not the complaint: a relative's story, smoking, a medicine,
+    an allergy or operation, the age, or a known condition ("şekerim var", "kalp hastasıyım"). "Şekerim
+    yükseldi" or "tansiyonum çıktı" are complaints: a condition word needs "var", "hasta…", a pill."""
+    if not words:
+        return False
+    if any(_KIN.match(w) or _AGE_WORD.match(w) or _PATIENT_OF.match(w) for w in words):
+        return True
+    if any(w.startswith(_HISTORY_WORDS) or _PILL.match(w) for w in words):
+        return True
+    return any(w.startswith(_CONDITION) for w in words) and any(_KNOWN.match(w) for w in words)
+
+
+def complaint_from_narrative(
+    text: str, limit: int = FREE_TEXT_MAX, history_alone: bool = True
+) -> tuple[str, int, int] | None:
     """The patient's words of a narrative turn, trimmed to ``limit``, with their span in ``text``
     (``start``, ``end``); small talk at the start or the end of the turn left out. ``None`` for a
-    blank turn, one that is only small talk, or one that only answers yes/no or closes the story."""
+    blank turn, one that is only small talk, or one that only answers yes/no or closes the story.
+    ``history_alone=False`` (a later turn, the complaint already told): ``None`` for a turn of
+    history only ("40 yıldır sigara içerim, tansiyonum var"), which adds nothing to the complaint."""
     pieces = [m for m in _PIECE.finditer(text) if m.group().strip()]
 
     def aside(piece: re.Match[str]) -> bool:
@@ -188,6 +219,18 @@ def complaint_from_narrative(text: str, limit: int = FREE_TEXT_MAX) -> tuple[str
         pieces.pop()
     if not pieces:
         return None
+    # Sim review r8 F14: the complaint is the first complaint clause(s), not the history, smoking,
+    # medicines, a relative's illness or a fear the patient adds after it ("…, bu tümör mü??
+    # tansiyonum var, 40 yıldır sigara içerim"). A turn of history alone keeps its words as before.
+    off = [aside(p) or _history_piece([w for w in tokens(p.group()) if w != "?"]) for p in pieces]
+    if all(off) and not history_alone:
+        return None
+    if not all(off):
+        first = off.index(False)
+        last = first
+        while last + 1 < len(pieces) and not off[last + 1]:
+            last += 1
+        pieces = pieces[first : last + 1]
     start = pieces[0].start() + len(pieces[0].group()) - len(pieces[0].group().lstrip())
     end = pieces[-1].end()
     # A greeting word before the story or a thanks after it in the same clause ("karnım ağrıyor
@@ -388,12 +431,26 @@ def medicine_facts_from_narrative(
 # --------------------------------------------------------------------------- cue fill
 
 #: Items the cue fill may fill (when the department's pack has them and they are not red flags).
-CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",)
+#: Sim review r8 (F1, F8): story details of the chest-pain and headache modules, family history, the
+#: painkiller days and a child's highest fever, read by ``_detail_cues`` (never red flags).
+DETAIL_CUE_ITEMS = (
+    "cp_trigger",
+    "cp_relief_rest",
+    "aura_present",
+    "aura_minutes",
+    "headache_features",
+    "headache_frequency",
+    "headache_side",
+    "family_history",
+    "analgesic_days_month",
+    "child_fever_max",
+)
+CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
-_SYMPTOM_NEGATIVES = ("tutmad", "tutamad", "tutamiy", "tutmuy", "kaldiramad")
+_SYMPTOM_NEGATIVES = ("tutmad", "tutamad", "tutamiy", "tutmuy", "kaldiramad", "bakam", "dayanam", "katlanam")
 #: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
 _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
 #: Words that start like an arm ("kol") but are not one.
@@ -545,7 +602,11 @@ def _radiation(words: list[str]) -> str | None:
 
 
 def cue_facts_from_narrative(
-    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, before: str = ""
+    text: str,
+    specs: Iterable[Mapping[str, Any]],
+    pediatric: bool = False,
+    before: str = "",
+    reply: bool = False,
 ) -> list[tuple[str, Any, int, int]]:
     """(item, value, start, end) for each cue item of ``specs`` (the department's pack items) that a
     clause of ``text`` names without a negation: "yes" for a yes/no item, ``current`` (or ``former``,
@@ -555,7 +616,12 @@ def cue_facts_from_narrative(
 
     ``pain_sites`` gathers the sites of every clause (its span runs from the first to the last), and a
     radiation verb ("iniyor", "vuruyor", "yayılıyor") names a site once an earlier clause of the story,
-    of ``text`` or of ``before`` (the story's earlier turns), named pain (sim review r6, R6-M7)."""
+    of ``text`` or of ``before`` (the story's earlier turns), named pain (sim review r6, R6-M7).
+
+    Sim review r8 (F1, F8, F10): the chest-pain and headache details, a relative's illness, the
+    painkiller days and a child's highest fever (``DETAIL_CUE_ITEMS``, ``_detail_cues``). ``reply``:
+    ``text`` is a reply to another question (``before`` the story): a detail that needs its context
+    must then name it in its own clause ("merdivende" alone answers about breath, not chest pain)."""
     allowed = {
         str(c["item_id"]): c
         for c in specs
@@ -606,7 +672,215 @@ def cue_facts_from_narrative(
                     value = value if value in codes else None
             if value is not None:
                 out[item_id] = (item_id, value, start, end)
+    for item_id, found in _detail_cues(text, allowed, pediatric, before, reply).items():
+        out.setdefault(item_id, found)
     return list(out.values())
+
+
+# ---------------------------------------------------------------- r8 detail cues (F1, F8, F10)
+
+_CHEST = CUE_STEMS["chest_pain_present"]
+_HEADACHE = (*CUE_STEMS["headache_present"], ("kafa", "agri"), ("bas", "agri"))
+# Chest pain said as pain, tightness, pressure or weight ("sıkışıyı", "baskı", "ağırlık").
+_CHEST_FEEL = (*_PAIN, "sikis", "bask", "agirl", "yanma", "darlik")
+# Exertion (F1): "merdiven çıkarken", "yürürken", "yokuşta", "koşunca", "spor yapınca".
+_EXERTION = ("merdiven", "yokus", "yuru", "kosar", "kosun", "kosunca", "efor", "egzersiz", "spor", "tasir")
+# Rest: a pain that comes at rest ("dururken de", "yatarken") makes the trigger not only exertion.
+_AT_REST = ("dinlenirken", "dururken", "otururken", "yatarken", "istirahat", "uyurken", "uykuda")
+# The clause is about breath or another symptom, not the chest pain ("merdivende nefesim daralıyor").
+_NOT_CHEST = ("nefes", "solu", "yorul", "bayil", "terl", "carp", "basim", "kafam")
+# Relief at rest (F1): "durunca geçiyor", "dinlenince geciyi" (Karadeniz), "oturunca düzeliyor".
+_RESTING = ("durunca", "durdug", "durup", "dinlen", "oturunca", "oturdug", "bekleyince", "mola")
+_EASES = re.compile(r"^(?:gec(?:iy|er|ti|ey|ip|iv|ici|ecek)\w*|duzel\w*|rahatl\w*|hafifl\w*|azal\w*)$")
+# Aura (F8): "şimşek", "zikzak", "ışıklar çakıyor/görüyorum"; never "ışığa bakamıyorum" (photophobia).
+_AURA_WORDS = ("simsek", "zigzag", "zikzak", "parilt", "parlama", "yildiz")
+_LIGHTS = frozenset({"isik", "isiklar", "isiklari", "isiklarin"})
+_LIGHT_VERBS = ("cak", "gor", "yan", "parl", "olus", "belir", "uc")
+_MINUTE_WORDS = ("dk", "dak", "dakk")
+# Headache features (F8): signed option codes only, by the patient's words.
+_FEATURES = {
+    "nausea": (("mide", "bulan"), ("bulanti",), ("kusacak",), ("kusma", "gibi")),
+    "light": (("isiga", "bak"), ("isik", "rahatsiz"), ("isiktan",), ("isiga", "dayan"), ("isik", "bak")),
+    "throbbing": (("zonk",),),
+}
+_OTHER_SYMPTOM = ("uyus", "karincal", "gucsuz", "felc", "tutm", "tutam", "kaldiram", "konusam")
+_PAINKILLER = (("agri", "kesici"), ("agrikesici",), ("kesici",))
+# A clause about another symptom: its frequency is not the headache's ("haftada 2 kusuyorum").
+_NOT_HEADACHE = ("kus", "ishal", "ates", "oksur", "nefes", "bayil", "carp", "uyus")
+# Family history (F8, F10): a parent or sibling ("annemde", "baba", "kardeşim"), never a spouse or
+# grandparent; and the illness named.
+_BLOOD_KIN = re.compile(
+    r"^(?:anne(?!anne)\w*|baba(?!anne)\w*|kardes\w*|abla\w*|abi(?:m|si|sin|mde|me)?\w*|agabey\w*)$"
+)
+_FAMILY_ILLNESS = {
+    "diabetes": ("seker", "diyabet"),
+    "other": ("migren", "tansiyon", "kanser", "astim", "tiroid", "guatr", "felc", "inme", "epilep", "sara"),
+}
+_FEVER_NUMBER_AFTER = frozenset({"a", "e", "ya", "ye", "derece", "dereceye", "dereceydi", "kadar"})
+
+
+def _any(words: list[str], entries: Iterable[tuple[str, ...]]) -> bool:
+    return any(_has(words, stems) for stems in entries)
+
+
+def _own_words(words: list[str], pediatric: bool) -> bool:
+    if not words or _denied(words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+        return False
+    return pediatric or not any(_CHILD.match(w) for w in words)
+
+
+def _minutes(words: list[str]) -> int | None:
+    """Minutes said in a clause: "20 dk", "15 dakika", "yarım saat", "1 saat"; None otherwise."""
+    if any(w == "yarim" for w in words) and any(w.startswith("saat") for w in words):
+        return 30
+    for n in _numbers(words):
+        if n.end < len(words) and not n.typo and float(n.value).is_integer():
+            unit = words[n.end]
+            if unit.startswith(_MINUTE_WORDS):
+                return int(n.value)
+            if unit.startswith("saat"):
+                return int(n.value) * 60
+    return None
+
+
+def _detail_cues(
+    text: str, allowed: Mapping[str, Mapping[str, Any]], pediatric: bool, before: str, reply: bool
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r8 F1/F8/F10: details the rules read when the model cannot (the GPU warming). Each
+    from the patient's own clause (never denied, someone else's or reported), mapped only to the
+    pack's own option codes; pending told facts for the end check (P2)."""
+    wanted = {i: allowed[i] for i in DETAIL_CUE_ITEMS if i in allowed}
+    if not wanted:
+        return {}
+    own = [(s, e, w) for s, e, w in _clauses(text) if _own_words(w, pediatric)]
+    context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
+    chest_told = any(_any(w, _CHEST) for w in context)
+    headache_told = any(_any(w, _HEADACHE) for w in context)
+    out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def codes(item_id: str) -> set[str]:
+        return {str(o.get("code")) for o in wanted[item_id].get("options") or []}
+
+    def put(item_id: str, value: Any, start: int, end: int) -> None:
+        if item_id in wanted and item_id not in out:
+            out[item_id] = (item_id, value, start, end)
+
+    # F1: chest pain on exertion, eased by rest.
+    at_rest = any(
+        any(x.startswith(_AT_REST) for x in w) and not any(_EASES.match(x) for x in w) for w in context
+    )
+    for start, end, words in own:
+        chest = _any(words, _CHEST)
+        feel = any(x.startswith(_CHEST_FEEL) for x in words)
+        exertion = any(x.startswith(_EXERTION) for x in words)
+        about_other = any(x.startswith(_NOT_CHEST) for x in words)
+        if "cp_trigger" in wanted and exertion and not at_rest and "exertion" in codes("cp_trigger"):
+            # The chest named in the clause, or a story that told chest pain and a clause about no
+            # other symptom: a pain word ("ağrıyor", "sıkışıyor"), or in the story the bare
+            # "merdiven çıkarken oluyor" (a reply must say its own pain word).
+            if chest or (chest_told and not about_other and (feel or not reply)):
+                put("cp_trigger", "exertion", start, end)
+        if (
+            "cp_relief_rest" in wanted
+            and wanted["cp_relief_rest"].get("kind") == "yes_no"
+            and chest_told
+            and any(x.startswith(_RESTING) for x in words)
+            and any(_EASES.match(x) for x in words)
+            and not about_other
+        ):
+            put("cp_relief_rest", "yes", start, end)
+
+    # F8: headache details, only in a story that tells a headache.
+    if headache_told:
+        features: list[str] = []
+        span: tuple[int, int] | None = None
+        for i, (start, end, words) in enumerate(own):
+            head_here = _any(words, _HEADACHE) or any(x.startswith(_PAIN) for x in words)
+            if "aura_present" in wanted and wanted["aura_present"].get("kind") == "yes_no":
+                aura = any(x.startswith(_AURA_WORDS) for x in words) or (
+                    any(x in _LIGHTS for x in words) and any(x.startswith(_LIGHT_VERBS) for x in words)
+                )
+                if aura:
+                    put("aura_present", "yes", start, end)
+                    nxt = own[i + 1] if i + 1 < len(own) else None
+                    minutes = _minutes(words)
+                    if minutes is None and nxt is not None and any(x.startswith("sur") for x in nxt[2]):
+                        minutes = _minutes(nxt[2])
+                    if minutes is not None and 1 <= minutes <= 240:
+                        put("aura_minutes", minutes, start, end)
+            if "headache_features" in wanted:
+                found = [
+                    c
+                    for c, entries in _FEATURES.items()
+                    if c in codes("headache_features") and _any(words, entries)
+                ]
+                if found:
+                    features += [c for c in found if c not in features]
+                    span = (span[0], end) if span else (start, end)
+            medicine = _any(words, _PAINKILLER) or any(x.startswith(_MEDICINE_CUE) for x in words)
+            elsewhere = any(x.startswith(_NOT_HEADACHE) for x in words)
+            if "headache_frequency" in wanted and not medicine and not elsewhere and (head_here or not reply):
+                freq = None
+                nums = _numbers(words)
+                if "haftada" in words and (nums or "birkac" in words):
+                    freq = "weekly"
+                elif "ayda" in words and (nums or "birkac" in words):
+                    freq = "monthly"
+                elif head_here and (
+                    ("her" in words and any(x.startswith("gun") for x in words)) or "hergun" in words
+                ):
+                    freq = "daily"
+                if freq in codes("headache_frequency"):
+                    put("headache_frequency", freq, start, end)
+            if "headache_side" in wanted and wanted["headache_side"].get("kind") == "yes_no":
+                side = any(x.startswith("taraf") for x in words) and any(
+                    x in {"bir", "tek", "sag", "sol", "hep"} for x in words
+                )
+                both = any(x in {"iki", "her", "butun", "tum", "ikisi"} for x in words)
+                short = len(words) <= 4 and not reply and not any(x.startswith(_OTHER_SYMPTOM) for x in words)
+                if side and not both and (head_here or short):
+                    put("headache_side", "yes", start, end)
+            if "analgesic_days_month" in wanted and _any(words, _PAINKILLER):
+                if ("her" in words and any(x.startswith("gun") for x in words)) or "hergun" in words:
+                    put("analgesic_days_month", 30, start, end)
+        if features and span is not None:
+            put("headache_features", features, *span)
+
+    # F8/F10: a parent's or sibling's illness ("annemde migren var", "baba şeker hasta").
+    if "family_history" in wanted:
+        named: list[str] = []
+        span = None
+        for start, end, words in _clauses(text):
+            if not any(_BLOOD_KIN.match(w) for w in words) or _denied(words) or reported_speech(words):
+                continue
+            for code, stems in _FAMILY_ILLNESS.items():
+                if code in codes("family_history") and any(w.startswith(stems) for w in words):
+                    named += [code] if code not in named else []
+                    span = (span[0], end) if span else (start, end)
+        if named and span is not None:
+            put("family_history", [c for c in ("diabetes", "early_heart", "other") if c in named], *span)
+
+    # A child's highest fever ("ateşi 39a kadar çıktı"), pediatrics only.
+    if "child_fever_max" in wanted and pediatric:
+        fever_told = any(any(x.startswith("ates") for x in w) for w in context)
+        for start, end, words in own:
+            fever_here = any(x.startswith("ates") or x.startswith("derece") for x in words)
+            if not (fever_here or (fever_told and any(x.startswith("cik") for x in words))):
+                continue
+            temps = [
+                n.value
+                for n in _numbers(words)
+                if 35 <= n.value <= 43 and n.end < len(words) and words[n.end] in _FEVER_NUMBER_AFTER
+            ]
+            if len(set(temps)) == 1:
+                put(
+                    "child_fever_max",
+                    temps[0] if not float(temps[0]).is_integer() else int(temps[0]),
+                    start,
+                    end,
+                )
+                break
+    return out
 
 
 #: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").
@@ -637,18 +911,40 @@ def alert_fact_from_narrative(
 
 
 def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
-    """The single start said in ``text`` (duration, onset code, clause span), or None."""
-    found: list[tuple[Duration, str, int, int]] = []
+    """The single start said in ``text`` (duration, onset code, clause span), or None.
+
+    Sim review r8 F9: the start of the complaint, not of something else the story tells. A clause of
+    the history ("2 yıldır şekerim var", "40 yıldır sigara içerim") says no start. When the complaint
+    clause (the first clause that is not small talk, a fear or history, with the bare duration clauses
+    right after it: "…, birkaç aydır, …") says a start, that one is taken and a start said for another
+    symptom or event ("kulağını çekiştiriyor dün akşamdan beri", "bu sabah kolum uyuştu") is left out.
+    Otherwise exactly one clause may say a start. A boundary or two readings are never guessed."""
+    found: list[tuple[Duration, str | None, int, int, bool]] = []
+    phase = "before"  # the complaint clause not reached yet, then "in" it, then "after" it
     for clause in _CLAUSE.finditer(text):
-        duration = parse_duration(clause.group())
+        words = [w for w in tokens(clause.group()) if w != "?"]
+        if not words:
+            continue
+        other = _history_piece(words) or _small_talk(words) or _fear(words, clause.group())
+        duration = None if other else parse_duration(clause.group())
+        if phase == "before" and not other:
+            phase = "in"
+        elif phase == "in" and not (duration is not None and len(words) <= 3):
+            phase = "after"  # a bare duration right after the complaint clause still belongs to it
         if duration is None:
             continue
         codes, boundary = onset_buckets(duration)
-        if boundary or len(codes) != 1:
-            return None
+        code = codes[0] if len(codes) == 1 and not boundary else None
         start = clause.start() + len(clause.group()) - len(clause.group().lstrip())
-        found.append((duration, codes[0], start, clause.start() + len(clause.group().rstrip())))
-    return found[0] if len(found) == 1 else None
+        end = clause.start() + len(clause.group().rstrip())
+        found.append((duration, code, start, end, phase == "in"))
+    own = [f for f in found if f[4]]
+    chosen = own if own else found
+    if len(chosen) != 1 or chosen[0][1] is None:
+        return None
+    duration, code, start, end, _ = chosen[0]
+    assert code is not None
+    return duration, code, start, end
 
 
 def onset_from_narrative(text: str) -> tuple[str, int, int] | None:
@@ -711,3 +1007,67 @@ def age_from_narrative(
     if len({v for v, _, _ in found}) != 1:
         return None
     return found[0]
+
+
+# --------------------------------------------------------------------------- replies (r8 F10)
+
+#: The scale item derived from the complaint's severity: its worst moment (C1, revision 9).
+SEVERITY_ITEM = "severity"
+SEVERITY_PEAK_ITEM = "severity_peak"
+
+
+def peak_from_reply(text: str, answered: Any, low: float = 0, high: float = 10) -> int | float | None:
+    """Sim review r8 F10: a severity reply that also says the worst moment ("şu an 3 ama ağrı tutunca 8
+    9", "şimdi 2, atakta 7"): the number said in a clause about a peak ("tutunca", "olunca", "en kötü",
+    "atakta", "-ince"), when another number of the same reply is the one ``answered`` (the severity
+    recorded) and the peak is not. Two close numbers ("8 9", "8-9") are one estimate: its upper end,
+    the worst. None for one number, no peak clause, or peak numbers far apart. The value is the derived
+    ``severity_peak`` the answer's own words state, recorded with that answer (``answer_recorded
+    .related``, the signed "Derived items" rule; reply facts never fill a derived item)."""
+    from .understand import _TIME_CLAUSE, _time_cue
+
+    if isinstance(answered, bool) or not isinstance(answered, int | float):
+        return None
+    peak: list[float] = []
+    other: list[float] = []
+    cue: str | None = None
+    for clause in _TIME_CLAUSE.split(fold(text)):
+        if not clause or not clause.strip():
+            continue
+        toks = [t for t in tokens(clause) if t != "?"]
+        cue = _time_cue(toks) or cue  # a clause without a time word takes the last one named
+        nums = [n.value for n in _numbers(toks) if not n.typo and low <= n.value <= high]
+        (peak if cue == "peak" else other).extend(nums)
+    said = sorted(set(peak))
+    if not said or float(answered) not in other or float(answered) in said:
+        return None
+    if len(said) > 2 or said[-1] - said[0] > 2:
+        return None
+    best = said[-1]
+    return int(best) if float(best).is_integer() else best
+
+
+def reply_facts_from_text(
+    text: str,
+    specs: Iterable[Mapping[str, Any]],
+    pediatric: bool = False,
+    story: str = "",
+    lexicon: Lexicons | None = None,
+    answered: str = "",
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r8 F10: what a question-phase reply volunteers for other items ("nefes normal. ama
+    ben kilo gitmek, altı kilo"; "ben yok. ama baba şeker hasta"), read by the story's own rules:
+    the cue fill (with the story as context, every detail needing its own words) and the medicine
+    reader (not on a reply to the medicine question itself: its list is asked next, with the
+    lexicon). ``specs``: the items the reply may fill (the API leaves out the answered item, red
+    flags, derived items and items already answered, skipped or told). ``(item, value, spans)``;
+    pending told facts for the end check (P2)."""
+    specs = list(specs)
+    out: dict[str, tuple[str, Any, list[tuple[int, int]]]] = {}
+    for item_id, value, start, end in cue_facts_from_narrative(text, specs, pediatric, story, reply=True):
+        if item_id not in CUE_RED_FLAGS:
+            out[item_id] = (item_id, value, [(start, end)])
+    if answered != MEDICINES_ITEM and not is_medicine_item(answered):
+        for item_id, value, spans in medicine_facts_from_narrative(text, specs, pediatric, lexicon):
+            out.setdefault(item_id, (item_id, value, spans))
+    return list(out.values())

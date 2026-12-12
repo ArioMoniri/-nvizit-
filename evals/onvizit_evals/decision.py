@@ -27,6 +27,7 @@ import yaml
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.decision_model import DecisionTable, decide, dedupe_actions, load_tables, settled
 from onvizit_protocols.narrative_fill import ONSET_ITEM, onset_from_narrative
+from onvizit_protocols.told_derivations import told_derivations
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parents[1] / "decision"
@@ -227,7 +228,14 @@ class Harness:
 
     @staticmethod
     def _dedupe(table: DecisionTable, pack: Any, state: Any, text: str, log: _Log) -> bool:
-        """What the booth writes for the table's ``dedupe`` rules (``BoothService.dedupe``)."""
+        """What the booth writes for the table's ``dedupe`` rules and the code-side derivations of
+        told items (sim review r8 F7/F13, ``told_derivations``), as ``BoothService.dedupe`` does."""
+        derived = told_derivations(pack, state)
+        if derived:
+            for item_id, value, source in derived:
+                fact = {"fact_id": f"d{len(log.events)}", "item_id": item_id, "value": value, "spans": []}
+                log.add("facts_extracted", origin="implied", text_ref=f"answer:{source}", facts=[fact])
+            return True
         covers, implied = dedupe_actions(table, pack, state, text=text)
         for item_id, by in covers:
             log.add("item_covered", item_id=item_id, by=list(by), rule=table.ref)

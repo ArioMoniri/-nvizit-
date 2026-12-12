@@ -238,10 +238,12 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         [res] = r.json()["edit_results"]
         assert res["fact_id"] == fid and res["status"] == "needs_clarification"
         assert fid in [f["fact_id"] for f in r.json()["pending_confirmations"]]
+        # The complaint, and since sim review r8 F13 the "no" diabetes and blood pressure implied by
+        # "no long-term illness", are confirmed as they are.
         complaint = [
             {"fact_id": f["fact_id"], "decision": "confirm"}
             for f in state["pending_confirmations"]
-            if f["item_id"] == "chief_complaint"
+            if f["item_id"] != "palpitations"
         ]
         edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}, *complaint]}
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
