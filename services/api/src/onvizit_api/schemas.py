@@ -707,6 +707,9 @@ class StaffSummary(BaseModel):
     sections: list[dict[str, Any]]
     triage: dict[str, Any]
     handoff: StaffHandoff
+    #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
+    #: "doğrulanmadı". Never part of the patient's summary or signed document.
+    story_text_tr: str = ""
 
 
 class FinishEarlyBody(Strict):

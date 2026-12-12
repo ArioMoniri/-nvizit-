@@ -380,7 +380,8 @@ def test_summary_projection_and_approval_flow(engine: SessionEngine) -> None:
     assert items["severity"]["value_tr"] == "4 / 10"
     assert "pregnancy" not in items
     assert summary["triage"] == {"level": "GREEN", "patient_text_tr": "Bilgileriniz doktorunuza iletilecek."}
-    assert "Durmayan kanama: Hayır." in summary["readback_text_tr"]
+    # The story brief groups the asked-and-denied symptoms in one sentence (P9: only answered "no").
+    assert "Durmayan kanama, göğüs ağrısı ve çarpıntı olmadığını belirttiniz." in summary["readback_text_tr"]
     assert "Sorulmadı" not in summary["readback_text_tr"]
     section_ids = [sec["section_id"] for sec in summary["sections"]]
     assert section_ids == ["complaint", "history", "medications", "details"]

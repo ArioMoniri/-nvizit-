@@ -63,6 +63,7 @@ from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
+from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
@@ -125,7 +126,7 @@ from onvizit_api.metrics import (
     SIGNATURES,
     STAFF_CALLS,
 )
-from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
+from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.schemas import ConfirmedEntry
@@ -3386,24 +3387,29 @@ class BoothService:
             staff_view.apply_premise_notes(base, staff_view.premise_notes(loaded))
         await self._provenance(db, loaded, base)
         if not base.get("readback_text_tr"):
-            # The summary lane writes Turkish only; other languages read the deterministic text.
-            base["readback_text_tr"] = (
-                await self._readback_text(db, loaded, base)
-                if language == "tr"
-                else deterministic_readback(base)
-            )
+            # The read-back is patient-facing and signed: never model-written (owner rule, 2026-12-12). An
+            # engine without the story brief reads the deterministic text from the answered rows.
+            base["readback_text_tr"] = deterministic_readback(base)
         base["language"] = language
         base["document_hash"] = document_hash(base)
         return base
 
     async def _summary_view(self, db: AsyncSession, loaded: Loaded, language: str) -> dict[str, Any]:
+        lists = await staff_view.list_entries_by_item(self, db, loaded)
         try:
-            raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
-        except TypeError:  # an engine without languages renders Turkish
-            raw = self.s.engine.patient_summary(loaded.state)
+            # The medicine entries recorded with the list answer, for the story brief's medicine clauses.
+            raw = self.s.engine.patient_summary(loaded.state, language, lists=lists)  # type: ignore[call-arg]
+        except TypeError:
+            try:
+                raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
+            except TypeError:  # an engine without languages renders Turkish
+                raw = self.s.engine.patient_summary(loaded.state)
         raw = to_plain(raw) or {}
         raw.pop("document_hash", None)
         base = self.tidy_complaint(loaded, await self.s.vault.resolve_refs(db, raw))
+        if isinstance(base.get("readback_text_tr"), str):
+            # The story brief with the patient's own words put in: no doubled full stop (display only).
+            base["readback_text_tr"] = tidy_story_text(base["readback_text_tr"])
         base.setdefault("sections", [])
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
@@ -3422,47 +3428,6 @@ class BoothService:
                 item["confirmed"] = True  # the engine records an answer only after confirmation
         pending = to_plain(get(loaded.state, "pending_confirmations")) or []
         summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
-
-    async def _readback_text(self, db: AsyncSession, loaded: Loaded, base: dict[str, Any]) -> str:
-        key = document_hash(base)
-        cached = (
-            await db.execute(
-                select(ReadbackText).where(
-                    ReadbackText.session_id == loaded.session_id, ReadbackText.summary_hash == key
-                )
-            )
-        ).scalar_one_or_none()
-        if cached is not None:
-            return str(await self.s.vault.get(db, cached.text_ref))
-        text = deterministic_readback(base)
-        run_id = None
-        if await self.ai_allowed(db, loaded.session_id, "summary"):
-            idents = await self.known_identifiers(db, loaded)
-            facts = [
-                {
-                    "item_id": str(i.get("item_id")),
-                    "label_tr": str(i.get("label_tr") or "")[:200],
-                    "value_tr": str(i.get("value_tr") or "")[:400],
-                }
-                for sec in base.get("sections") or []
-                for i in sec.get("items") or []
-                if i.get("status") == "answered"
-            ]
-            res = await self.s.inference.summarise(
-                loaded.session_id, anonymise_obj(facts, idents), department_code(loaded.state)
-            )
-            generated = (res.body or {}).get("readback_text_tr")
-            valid = isinstance(generated, str) and bool(generated.strip())
-            await self.medlog_lane(
-                db, loaded, res, valid, f"sha256:{sha256_hex(generated.encode())}" if valid else None
-            )
-            if valid:
-                text = generated
-                run_id = res.run_id
-        ref = await self.s.vault.put(db, loaded.session_id, "readback_text", text)
-        db.add(ReadbackText(session_id=loaded.session_id, summary_hash=key, text_ref=ref, run_id=run_id))
-        await db.flush()
-        return text
 
     async def edit_summary(
         self,
@@ -3791,6 +3756,9 @@ class BoothService:
                 "yellow_review": list(triage.get("yellow_review") or []),
             },
             "handoff": handoff,
+            # The same story brief as the patient's, in the third person, told facts last and marked
+            # unconfirmed (story.py). Staff only; never signed or hashed.
+            "story_text_tr": tidy_story_text(str(summary.get("readback_text_tr") or "")),
         }
 
     async def acknowledge_red(
