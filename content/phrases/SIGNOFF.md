@@ -16,7 +16,7 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | Date | Phrases | Change | Approved by |
 | --- | --- | --- | --- |
 | 2026-12-12 | `correction_ack`, `correction_noted` (template), `correction_skip`, `correction_still_ask` | Sign-off of the correction-of-premise phrases (live booth, intent `premise_denied`) in Turkish, English, Arabic and Russian, as worded below; `review: pending` removed from the translations and from the template. In Turkish the three phrases spoken as clips keep `review: pending` (as every other signed UI phrase does) until their clips are rendered, so the clip gate (`verify_manifest.py`) waits for them. `correction_noted` is a template (`{said}` takes only signed item labels), spoken by on-demand TTS and never pre-rendered | `Vivax Teknoloji` (clinical sign-off, organisation), 2026-12-12, on the clinical owner's instruction |
-| 2026-12-12 | Story brief templates (`onvizit_protocols.story`: `TEMPLATES`, `CHILD_TEMPLATES`) | Sign-off of the story-brief sentence templates (the read-back written as an anamnez) in Turkish, English, Arabic and Russian (patient voice, child-pack overrides) and of the Turkish staff voice, as worded in "Story brief templates" below. The owner answered "Sign as before" for these templates | Clinician (clinical sign-off); recorded by `Vivax Teknoloji` (organisation), 2026-12-12, on the clinical owner's instruction |
+| 2026-12-12 | Story brief templates (`onvizit_protocols.story`: `TEMPLATES`, `CHILD_TEMPLATES`, `MED_CLAUSES`, `MED_LABELS`) | Sign-off of the story-brief sentence templates (the read-back written as an anamnez) in Turkish, English, Arabic and Russian (patient voice, child-pack overrides) and of the Turkish staff voice, as worded in "Story brief templates" below, including the story sentences for sex, smoking (with years and cigarettes a day), chest-pain trigger and character, highest fever and its duration, painkiller days and the obstetric numbers, and the medicine clauses (what a medicine is for, how often, who prescribed it) read from the medicine clarification's answers. The owner answered "Sign as before" for these templates | Clinician (clinical sign-off); recorded by `Vivax Teknoloji` (organisation), 2026-12-12, on the clinical owner's instruction |
 
 ### 2026-12-12 wording
 
@@ -40,7 +40,11 @@ welcome. No pack, pack hash, triage rule, red flag or number changed.
 What is signed: the read-back (`readback_text_tr`, what the patient reads, hears through "Dinle" and signs) is
 built only from these sentences, filled with the patient's confirmed answers in signed pack (or pack
 translation) text and the patient's own words (`{value}`: an answer; `{label}`: the signed item label; `{max}`:
-the scale's signed maximum). No model writes any of it, and the same answers give the same text and document
+the scale's signed maximum; `{years}` and `{per_day}`: the smoking numbers). A medicine is read as its name (as
+the patient confirmed, corrected, typed or picked it, otherwise the patient's own words) followed in brackets by
+the medicine clauses filled with the clarification answers the patient tapped (`MED_LABELS`, the signed
+`medClarify` labels) and the patient's own words about it ("Metpamid (mide için)", "Beloc (sabah bir tane)");
+nothing is parsed from display text, and an answer that is missing leaves the patient's words as they are. No model writes any of it, and the same answers give the same text and document
 hash. Rules kept: only confirmed answers are stated (P2); a negative is stated only for a question asked and
 answered "no", grouped in one sentence (P9); a skipped or unasked item is never stated; told facts never reach
 the patient's brief and are read only in the staff voice, last, marked "doğrulanmadı"; no template names a
@@ -78,6 +82,26 @@ family history, social history, other. Any item no template covers reads `fact` 
 | `no` | {value} olmadığını belirttiniz. | You said you do not have: {value}. | ذكرتم عدم وجود: {value}. | Вы указали, что отсутствуют: {value}. |
 | `unknown` | Şu konularda bilmediğinizi söylediniz: {value}. | You said you did not know about: {value}. | ذكرتم أنكم لا تعرفون: {value}. | Вы сказали, что не знаете: {value}. |
 | `fact` | {label}: {value}. | {label}: {value}. | {label}: {value}. | {label}: {value}. |
+| `sex` | Cinsiyet olarak {value} belirttiniz. | You gave your sex as {value}. | ذكرتم أن جنسكم: {value}. | Вы указали пол: {value}. |
+| `sex_declined` | Cinsiyetinizi belirtmek istemediğinizi söylediniz. | You said you prefer not to state your sex. | قلتم إنكم تفضّلون عدم ذكر الجنس. | Вы сказали, что предпочитаете не указывать пол. |
+| `smoking_current` | Sigara içtiğinizi belirttiniz. | You said you smoke. | ذكرتم أنكم تدخّنون. | Вы сказали, что курите. |
+| `smoking_former` | Eskiden sigara içtiğinizi belirttiniz. | You said you used to smoke. | ذكرتم أنكم كنتم تدخّنون سابقًا. | Вы сказали, что раньше курили. |
+| `smoking_never` | Hiç sigara içmediğinizi belirttiniz. | You said you have never smoked. | ذكرتم أنكم لم تدخّنوا أبدًا. | Вы сказали, что никогда не курили. |
+| `smoking_amount` | Toplam {years} yıl, günde yaklaşık {per_day} sigara içtiğinizi söylediniz. | You said you smoked for {years} years in total, about {per_day} cigarettes a day. | قلتم إنكم دخّنتم {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم. | Вы сказали, что курили всего лет: {years}, сигарет в день: около {per_day}. |
+| `smoking_years` | Toplam {value} yıl sigara içtiğinizi söylediniz. | You said you smoked for {value} years in total. | قلتم إنكم دخّنتم {value} سنة في المجموع. | Вы сказали, сколько лет курили всего: {value}. |
+| `smoking_per_day` | Günde yaklaşık {value} sigara içtiğinizi söylediniz. | You gave about {value} cigarettes a day. | قلتم نحو {value} سيجارة في اليوم. | Вы сказали, сколько сигарет в день: около {value}. |
+| `cp_trigger` | Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: {value}. | You said your chest pain mostly comes: {value}. | ذكرتم متى يأتي ألم الصدر غالبًا: {value}. | Вы сказали, когда чаще всего возникает боль в груди: {value}. |
+| `cp_character` | Göğüs ağrınızı şöyle tarif ettiniz: {value}. | You described your chest pain as: {value}. | وصفتم ألم الصدر هكذا: {value}. | Вы описали боль в груди так: {value}. |
+| `fever_max` | Ateşinizin en yüksek {value} derece olduğunu söylediniz. | You said your highest temperature was {value} degrees. | قلتم إن أعلى حرارة كانت {value} درجة. | Вы указали самую высокую температуру (в градусах): {value}. |
+| `fever_days` | Ateşinizin {value} gündür sürdüğünü söylediniz. | You said your fever has lasted {value} days. | قلتم إن الحمّى مستمرة منذ {value} يوم. | Вы указали, сколько дней держится температура: {value}. |
+| `analgesic_days` | Ayda {value} gün ağrı kesici aldığınızı söylediniz. | You said you take painkillers on {value} days a month. | قلتم إنكم تتناولون مسكّنًا للألم {value} يومًا في الشهر. | Вы указали, сколько дней в месяц принимаете обезболивающие: {value}. |
+| `obstetric` | Gebelik öykünüzü şöyle verdiniz: {value}. | Your pregnancy history: {value}. | تاريخ الحمل لديكم: {value}. | Беременности и роды: {value}. |
+| `ob_gravida` | gebelik {value} | pregnancies {value} | الحمل {value} | беременностей {value} |
+| `ob_parite` | doğum {value} | births {value} | الولادات {value} | родов {value} |
+| `ob_abortus` | düşük {value} | miscarriages {value} | الإجهاض {value} | выкидышей {value} |
+| `ob_dc` | küretaj {value} | D&C {value} | الكحت {value} | выскабливаний {value} |
+| `ob_ectopic` | dış gebelik {value} | ectopic pregnancies {value} | الحمل خارج الرحم {value} | внематочных беременностей {value} |
+| `ob_living` | yaşayan çocuk {value} | living children {value} | الأطفال الأحياء {value} | живых детей {value} |
 
 #### Child packs (`common_cocuk`): the patient-voice keys that name the patient
 
@@ -95,6 +119,9 @@ family history, social history, other. Any item no template covers reads `fact` 
 | `chronic_list` | Çocuğunuzun uzun süreli hastalıkları olarak şunları belirttiniz: {value}. | You listed these long-term conditions of your child: {value}. | ذكرتم هذه الحالات المزمنة لدى طفلكم: {value}. | Вы назвали эти хронические заболевания ребёнка: {value}. |
 | `surgery_list` | Çocuğunuzun daha önce şu ameliyatları geçirdiğini belirttiniz: {value}. | You said your child has had these operations: {value}. | ذكرتم أن طفلكم أجرى هذه العمليات: {value}. | Вы сказали, что ребёнок перенёс эти операции: {value}. |
 | `age` | Çocuğunuz {value} yaşında. | Your child is {value} years old. | عمر طفلكم {value} سنة. | Возраст ребёнка: {value}. |
+| `sex` | Çocuğunuzun cinsiyeti olarak {value} belirttiniz. | You gave your child's sex as {value}. | ذكرتم أن جنس طفلكم: {value}. | Вы указали пол ребёнка: {value}. |
+| `sex_declined` | Çocuğunuzun cinsiyetini belirtmek istemediğinizi söylediniz. | You said you prefer not to state your child's sex. | قلتم إنكم تفضّلون عدم ذكر جنس طفلكم. | Вы сказали, что предпочитаете не указывать пол ребёнка. |
+| `fever_max` | Çocuğunuzun ateşinin en yüksek {value} derece olduğunu söylediniz. | You said your child's highest temperature was {value} degrees. | قلتم إن أعلى حرارة لطفلكم كانت {value} درجة. | Вы указали самую высокую температуру ребёнка (в градусах): {value}. |
 
 #### Staff voice (third person; staff view only, never signed by the patient)
 
@@ -127,8 +154,64 @@ family history, social history, other. Any item no template covers reads `fact` 
 | `unknown` | Şu konularda bilmediğini söylüyor: {value}. | The patient does not know: {value}. |
 | `fact` | {label}: {value}. | {label}: {value}. |
 | `told` | Hasta ayrıca şunları anlattı (doğrulanmadı): {value}. | The patient also told (not confirmed): {value}. |
+| `sex` | Cinsiyet olarak {value} belirtiyor. | The patient gives their sex as {value}. |
+| `sex_declined` | Cinsiyetini belirtmek istemediğini söylüyor. | The patient prefers not to state their sex. |
+| `smoking_current` | Sigara içtiğini belirtiyor. | The patient says they smoke. |
+| `smoking_former` | Eskiden sigara içtiğini belirtiyor. | The patient says they used to smoke. |
+| `smoking_never` | Hiç sigara içmediğini belirtiyor. | The patient says they have never smoked. |
+| `smoking_amount` | Toplam {years} yıl, günde yaklaşık {per_day} sigara içtiğini söylüyor. | The patient smoked {years} years in total, about {per_day} cigarettes a day. |
+| `smoking_years` | Toplam {value} yıl sigara içtiğini söylüyor. | The patient says they smoked for {value} years in total. |
+| `smoking_per_day` | Günde yaklaşık {value} sigara içtiğini söylüyor. | The patient gives about {value} cigarettes a day. |
+| `cp_trigger` | Göğüs ağrısının daha çok ne zaman geldiğini şöyle belirtiyor: {value}. | The patient says the chest pain mostly comes: {value}. |
+| `cp_character` | Göğüs ağrısını şöyle tarif ediyor: {value}. | The patient describes the chest pain as: {value}. |
+| `fever_max` | Ateşinin en yüksek {value} derece olduğunu söylüyor. | The patient says the highest temperature was {value} degrees. |
+| `fever_days` | Ateşinin {value} gündür sürdüğünü söylüyor. | The patient says the fever has lasted {value} days. |
+| `analgesic_days` | Ayda {value} gün ağrı kesici aldığını söylüyor. | The patient says they take painkillers on {value} days a month. |
+| `obstetric` | Gebelik öyküsü: {value}. | Pregnancy history: {value}. |
+| `ob_gravida` | gebelik {value} | pregnancies {value} |
+| `ob_parite` | doğum {value} | births {value} |
+| `ob_abortus` | düşük {value} | miscarriages {value} |
+| `ob_dc` | küretaj {value} | D&C {value} |
+| `ob_ectopic` | dış gebelik {value} | ectopic pregnancies {value} |
+| `ob_living` | yaşayan çocuk {value} | living children {value} |
 | `complaint` (child packs) | Şikâyet şöyle anlatılıyor: {value}. | The complaint as told: {value}. |
+| `sex` (child packs) | Çocuğun cinsiyeti olarak {value} belirtiliyor. | The child's sex is given as {value}. |
+| `sex_declined` (child packs) | Çocuğun cinsiyetinin belirtilmesi istenmiyor. | The parent prefers not to state the child's sex. |
+| `fever_max` (child packs) | Çocuğun ateşinin en yüksek {value} derece olduğu söyleniyor. | The child's highest temperature is given as {value} degrees. |
 
+#### Medicine clauses (`MED_CLAUSES`, both voices): read in brackets after a medicine's name
+
+| key | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `purpose` | {value} için | for {value} | من أجل {value} | назначение: {value} |
+| `prescriber` | {value} yazdı | prescribed by {value} | وصفه: {value} | назначил(а): {value} |
+
+#### Medicine clarification answers (`MED_LABELS`, both voices): the signed `medClarify` labels the patient tapped, first letter lower case
+
+| field | code | tr | en | ar | ru |
+| --- | --- | --- | --- | --- | --- |
+| `indication` | `blood_pressure` | tansiyon | blood pressure | ضغط الدم | давление |
+| `indication` | `diabetes` | şeker | diabetes | السكري | диабет |
+| `indication` | `heart` | kalp | heart | القلب | сердце |
+| `indication` | `cholesterol` | kolesterol | cholesterol | الكوليسترول | холестерин |
+| `indication` | `stomach` | mide | stomach | المعدة | желудок |
+| `indication` | `pain` | ağrı | pain | الألم | боль |
+| `indication` | `thyroid` | tiroit | thyroid | الغدة الدرقية | щитовидная железа |
+| `indication` | `blood_thinner` | kan sulandırıcı | blood thinner | مميّع للدم | разжижение крови |
+| `indication` | `breathing` | nefes, astım | breathing, asthma | التنفس، الربو | дыхание, астма |
+| `indication` | `mood_sleep` | sinir, uyku | nerves, sleep | الأعصاب، النوم | нервы, сон |
+| `prescriber` | `family` | aile hekimi | family doctor | طبيب الأسرة | семейный врач |
+| `prescriber` | `internal` | dahiliye | internal medicine | الأمراض الباطنية | терапия |
+| `prescriber` | `cardiology` | kardiyoloji | cardiology | أمراض القلب | кардиология |
+| `prescriber` | `endocrinology` | endokrinoloji | endocrinology | الغدد الصماء | эндокринология |
+| `prescriber` | `psychiatry` | psikiyatri | psychiatry | الطب النفسي | психиатрия |
+| `prescriber` | `neurology` | nöroloji | neurology | الأعصاب | неврология |
+| `prescriber` | `chest` | göğüs hastalıkları | chest diseases | الأمراض الصدرية | пульмонология |
+| `times` | `1` | günde 1 | once a day | مرة في اليوم | 1 раз в день |
+| `times` | `2` | günde 2 | twice a day | مرتان في اليوم | 2 раза в день |
+| `times` | `3` | günde 3 | 3 times a day | 3 مرات في اليوم | 3 раза в день |
+| `times` | `4` | günde 4 ya da daha fazla | 4 or more times a day | 4 مرات أو أكثر في اليوم | 4 раза в день или чаще |
+| `times` | `as_needed` | sadece gerektiğinde | only when needed | عند الحاجة فقط | только при необходимости |
 
 Changing any sentence above needs a new sign-off recorded here (`packages/protocols/tests/test_story.py`
 checks that every template in code is written here verbatim).

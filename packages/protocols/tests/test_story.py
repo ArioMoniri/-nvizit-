@@ -12,7 +12,18 @@ from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry, to_spoken, to_spoken_tr
 from onvizit_protocols.compiler import CompiledPack
-from onvizit_protocols.story import CHILD_TEMPLATES, NONE_CODES, STEPS, TEMPLATES, story_text, tidy_story_text
+from onvizit_protocols.story import (
+    CHILD_COMMON,
+    CHILD_TEMPLATES,
+    MED_CLAUSES,
+    MED_LABELS,
+    NONE_CODES,
+    STEPS,
+    TEMPLATES,
+    medicine_entry_text,
+    story_text,
+    tidy_story_text,
+)
 from onvizit_protocols.summary import build_patient_summary
 
 LANGS = ("tr", "en", "ar", "ru")
@@ -143,7 +154,7 @@ def test_order_follows_the_anamnez() -> None:
         "şu ilaçları kullanıyorsunuz: Beloc",
         "Alerji olmadığını",
         "Ailenizde şunlar olduğunu belirttiniz: şeker hastalığı",
-        "Sigara: Evet, içiyorum.",
+        "Sigara içtiğinizi belirttiniz.",
         "40 yaşındasınız.",
     ]
     positions = [text.index(m) for m in marks]
@@ -175,7 +186,7 @@ def test_templates_are_complete_and_fill_only_known_fields() -> None:
             assert set(table) == expected, (voice, lang)
             for key, text in table.items():
                 fields = {f for _, f, _, _ in string.Formatter().parse(text) if f}
-                assert fields <= {"value", "label", "max"}, (voice, lang, key)
+                assert fields <= {"value", "label", "max", "years", "per_day"}, (voice, lang, key)
                 assert fields == {
                     f
                     for _, f, _, _ in string.Formatter().parse(TEMPLATES["patient"]["tr"].get(key, text))
@@ -275,6 +286,9 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
         summary = build_patient_summary(pack, list(answers), answers, [], set(), "GREEN", localized)
         text = _fold(summary["readback_text_tr"], lang)
         rows = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
+        own = dict(TEMPLATES["patient"][lang])
+        if CHILD_COMMON in pack.source_pack_ids:
+            own.update(CHILD_TEMPLATES["patient"][lang])
         options = (
             dict(localized.options)
             if localized
@@ -284,6 +298,10 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
             item, value = pack.items[item_id], answers[item_id]["value"]
             if row["status"] == "unknown":
                 marks = [row["label_tr"]]
+            elif item_id == "smoking":
+                marks = [own[f"smoking_{value}"]]  # its own sentence per answer
+            elif item_id == "sex" and value == "belirtmek_istemiyorum":
+                marks = [own["sex_declined"]]
             elif item_id == "onset_unit":
                 marks = [_number(answers["onset_amount"]["value"], lang)]
             elif (
@@ -312,7 +330,6 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
                 marks = [row["value_tr"].rstrip(".")]
             for mark in marks:
                 assert _fold(mark, lang) in text, (info.code, lang, mode, item_id, mark)
-        own = TEMPLATES["patient"][lang if lang in TEMPLATES["patient"] else "tr"]
         if mode == "yes" and "pain_present" in rows:
             assert _fold(own["pain_now"], lang) in text
 
@@ -327,6 +344,13 @@ def test_every_template_is_signed_verbatim() -> None:
             for table in langs.values():
                 for text in table.values():
                     assert f" {text} |" in section, text
+    for lang, clauses in MED_CLAUSES.items():
+        for text in clauses.values():
+            assert f" {text} |" in section, (lang, text)
+    for lang, fields in MED_LABELS.items():
+        for labels in fields.values():
+            for text in labels.values():
+                assert f" {text} |" in section, (lang, text)
 
 
 @pytest.mark.parametrize(
@@ -342,3 +366,157 @@ def test_pain_sites_and_location_read_in_one_sentence(
 ) -> None:
     answers = {"pain_location": a(location), **({"pain_sites": a(sites)} if sites else {})}
     assert brief("ortopedi", answers) == said
+
+
+# --------------------------------------------------------------------------- medicines as story clauses
+
+BELOC = {"said": "Beloc sabah bir tane", "heard": "Beloc", "name": "Beloc", "decision": "confirmed"}
+METPAMID = {
+    "said": "metpamit",
+    "heard": "metpamit",
+    "name": "Metpamid",
+    "decision": "picked",
+    "clarify": {"mode": "dig", "outcome": "picked", "details": {"indication": "stomach"}},
+}
+
+
+@pytest.mark.parametrize(
+    ("entry", "lang", "said"),
+    [
+        (BELOC, "tr", "Beloc (sabah bir tane)"),
+        (METPAMID, "tr", "Metpamid (mide için)"),
+        (METPAMID, "en", "Metpamid (for stomach)"),
+        (
+            {
+                "said": "glifor",
+                "heard": "glifor",
+                "name": "Glifor",
+                "decision": "corrected",
+                "clarify": {
+                    "details": {"indication": "diabetes", "times": "2", "prescriber": "endocrinology"}
+                },
+            },
+            "tr",
+            "Glifor (şeker için; günde 2; endokrinoloji yazdı)",
+        ),
+        (
+            # Nameless: the patient's own words stand as the name; the answers the patient tapped follow.
+            {
+                "said": "beyaz küçük hap",
+                "heard": "beyaz küçük hap",
+                "name": None,
+                "decision": "dont_know",
+                "clarify": {"details": {"indication": "blood_pressure", "prescriber": "other"}},
+            },
+            "tr",
+            "beyaz küçük hap (tansiyon için)",
+        ),
+        # An unconfirmed reading is not a name: the patient's words are kept as said.
+        ({"said": "belok", "heard": "belok", "name": "Beloc", "decision": "unconfirmed"}, "tr", "belok"),
+        # "Other" answers are not read; the patient's own words about the medicine win over "how often".
+        (
+            {**BELOC, "clarify": {"details": {"indication": "other", "times": "1"}}},
+            "tr",
+            "Beloc (sabah bir tane)",
+        ),
+        ({"said": "", "heard": "Coraspin", "name": "Coraspin", "decision": "typed"}, "tr", "Coraspin"),
+        ({**BELOC, "said": "Beloc ilacı"}, "tr", "Beloc"),
+    ],
+)
+def test_a_medicine_reads_with_its_purpose_and_the_patients_words(
+    entry: dict[str, Any], lang: str, said: str
+) -> None:
+    assert medicine_entry_text(entry, lang) == said
+
+
+def test_the_medicine_list_reads_from_its_entries_not_the_display_text() -> None:
+    """The structured entries recorded with the list answer, never the client's annotation string."""
+    lists = {"medicine_list": [METPAMID, BELOC]}
+    text = brief("noroloji", HEADACHE, lists=lists)
+    assert "kullanıyorsunuz: Metpamid (mide için) ve Beloc (sabah bir tane)." in text
+    assert "Ne için" not in text
+    staff = brief("noroloji", HEADACHE, voice="staff", lists=lists)
+    assert "şu ilaçları kullanıyor: Metpamid (mide için) ve Beloc (sabah bir tane)." in staff
+    # Without entries (an engine reading only the answer), the reply's text is read as before.
+    assert "Metpamid (metoclop; Ne için: Mide)" in brief("noroloji", HEADACHE)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_medicine_labels_are_the_signed_booth_labels(lang: str) -> None:
+    """``MED_LABELS`` mirrors the booth's clarification labels (patient-web ``medClarify``), first letter
+    lower case: the brief says what the patient tapped, in the words they read."""
+    ts = (REPO_PACKS.parents[1] / "apps" / "patient-web" / "src" / "i18n" / f"{lang}.ts").read_text("utf-8")
+    block = ts[ts.index("medClarify: {") :]
+    for field_name, labels in MED_LABELS[lang].items():
+        body = block[block.index(f"\n    {field_name}: {{") :]
+        body = body[: body.index("}")]
+        found = dict(re.findall(r'"?(\w+)"?: "([^"]+)"', body))
+        for code, label in labels.items():
+            shown = found[code]
+            expected = shown if lang in {"ar"} else shown[0].lower() + shown[1:]
+            if lang == "tr" and shown[0] in "Iİ":
+                expected = ("ı" if shown[0] == "I" else "i") + shown[1:]
+            assert label == expected, (lang, field_name, code)
+
+
+# --------------------------------------------------------------------------- answers told as story sentences
+
+
+@pytest.mark.parametrize(
+    ("dept", "answers", "said"),
+    [
+        ("kardiyoloji", {"sex": a("kadin")}, "Cinsiyet olarak kadın belirttiniz."),
+        (
+            "kardiyoloji",
+            {"sex": a("belirtmek_istemiyorum")},
+            "Cinsiyetinizi belirtmek istemediğinizi söylediniz.",
+        ),
+        ("pediatri", {"sex": a("kadin")}, "Çocuğunuzun cinsiyeti olarak kız belirttiniz."),
+        ("kardiyoloji", {"smoking": a("former")}, "Eskiden sigara içtiğinizi belirttiniz."),
+        (
+            "kardiyoloji",
+            {"smoking": a("current"), "smoking_years": a(20), "smoking_per_day": a(10)},
+            "Sigara içtiğinizi belirttiniz. Toplam 20 yıl, günde yaklaşık 10 sigara içtiğinizi söylediniz.",
+        ),
+        ("kardiyoloji", {"smoking_years": a(5)}, "Toplam 5 yıl sigara içtiğinizi söylediniz."),
+        ("kardiyoloji", {"smoking_per_day": a(5)}, "Günde yaklaşık 5 sigara içtiğinizi söylediniz."),
+        (
+            "kardiyoloji",
+            {"cp_trigger": a("exertion")},
+            "Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: "
+            "yürürken ya da merdiven çıkarken.",
+        ),
+        (
+            "kardiyoloji",
+            {"cp_character": a(["pressure", "burning"])},
+            "Göğüs ağrınızı şöyle tarif ettiniz: baskı veya sıkışma ve yanma.",
+        ),
+        (
+            "dahiliye",
+            {"fever_max": a(38.5), "fever_days": a(3)},
+            "Ateşinizin en yüksek 38,5 derece olduğunu söylediniz. Ateşinizin 3 gündür sürdüğünü söylediniz.",
+        ),
+        (
+            "pediatri",
+            {"child_fever_max": a(39)},
+            "Çocuğunuzun ateşinin en yüksek 39 derece olduğunu söylediniz.",
+        ),
+        ("noroloji", {"analgesic_days_month": a(12)}, "Ayda 12 gün ağrı kesici aldığınızı söylediniz."),
+        (
+            "kadin_dogum",
+            {"gravida": a(3), "parite": a(2), "abortus": a(1), "living_children": a(2)},
+            "Gebelik öykünüzü şöyle verdiniz: gebelik 3, doğum 2, düşük 1 ve yaşayan çocuk 2.",
+        ),
+    ],
+)
+def test_common_answers_read_as_story_sentences(dept: str, answers: dict[str, Any], said: str) -> None:
+    assert brief(dept, answers) == said
+
+
+def test_new_story_sentences_in_the_staff_voice() -> None:
+    answers = {"sex": a("erkek"), "smoking": a("never"), "fever_max": a(39), "gravida": a(1)}
+    staff = brief("dahiliye", answers, voice="staff")
+    assert "Cinsiyet olarak erkek belirtiyor." in staff
+    assert "Ateşinin en yüksek 39 derece olduğunu söylüyor." in staff
+    assert "Gebelik öyküsü: gebelik 1." in staff
+    assert "belirttiniz" not in staff and "söylediniz" not in staff

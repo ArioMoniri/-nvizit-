@@ -34,7 +34,7 @@ for tests and logs, and any other language falls back to Turkish.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,11 +45,14 @@ __all__ = [
     "CATEGORY",
     "CHILD_COMMON",
     "CHILD_TEMPLATES",
+    "MED_CLAUSES",
+    "MED_LABELS",
     "NONE_CODES",
     "NOUN_LISTS",
     "STEPS",
     "TEMPLATES",
     "VOICES",
+    "medicine_entry_text",
     "story_text",
     "tidy_story_text",
 ]
@@ -155,6 +158,24 @@ _YES_NO_OWN = {
 }
 #: Scales with their own sentence ("10 üzerinden 6").
 _SCALES = {"severity": "severity", "severity_peak": "severity_peak", "pain_score": "pain_score"}
+#: Numbers read in their own sentence: ``{item_id: template key}``.
+_NUMBERS = {
+    "fever_max": "fever_max",
+    "child_fever_max": "fever_max",
+    "fever_days": "fever_days",
+    "analgesic_days_month": "analgesic_days",
+}
+#: Obstetric numbers, read together in one sentence in this order: ``{item_id: template key}``.
+_OBSTETRIC = {
+    "gravida": "ob_gravida",
+    "parite": "ob_parite",
+    "abortus": "ob_abortus",
+    "dc_count": "ob_dc",
+    "ectopic_count": "ob_ectopic",
+    "living_children": "ob_living",
+}
+_SMOKING = frozenset({"current", "former", "never"})
+_SEX_DECLINED = "belirtmek_istemiyorum"
 
 _PATIENT_TR = {
     "complaint": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: {value}.",
@@ -183,6 +204,26 @@ _PATIENT_TR = {
     "no": "{value} olmadığını belirttiniz.",
     "unknown": "Şu konularda bilmediğinizi söylediniz: {value}.",
     "fact": "{label}: {value}.",
+    "sex": "Cinsiyet olarak {value} belirttiniz.",
+    "sex_declined": "Cinsiyetinizi belirtmek istemediğinizi söylediniz.",
+    "smoking_current": "Sigara içtiğinizi belirttiniz.",
+    "smoking_former": "Eskiden sigara içtiğinizi belirttiniz.",
+    "smoking_never": "Hiç sigara içmediğinizi belirttiniz.",
+    "smoking_amount": "Toplam {years} yıl, günde yaklaşık {per_day} sigara içtiğinizi söylediniz.",
+    "smoking_years": "Toplam {value} yıl sigara içtiğinizi söylediniz.",
+    "smoking_per_day": "Günde yaklaşık {value} sigara içtiğinizi söylediniz.",
+    "cp_trigger": "Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: {value}.",
+    "cp_character": "Göğüs ağrınızı şöyle tarif ettiniz: {value}.",
+    "fever_max": "Ateşinizin en yüksek {value} derece olduğunu söylediniz.",
+    "fever_days": "Ateşinizin {value} gündür sürdüğünü söylediniz.",
+    "analgesic_days": "Ayda {value} gün ağrı kesici aldığınızı söylediniz.",
+    "obstetric": "Gebelik öykünüzü şöyle verdiniz: {value}.",
+    "ob_gravida": "gebelik {value}",
+    "ob_parite": "doğum {value}",
+    "ob_abortus": "düşük {value}",
+    "ob_dc": "küretaj {value}",
+    "ob_ectopic": "dış gebelik {value}",
+    "ob_living": "yaşayan çocuk {value}",
 }
 _PATIENT_EN = {
     "complaint": "In your own words, you described your complaint like this: {value}.",
@@ -211,6 +252,26 @@ _PATIENT_EN = {
     "no": "You said you do not have: {value}.",
     "unknown": "You said you did not know about: {value}.",
     "fact": "{label}: {value}.",
+    "sex": "You gave your sex as {value}.",
+    "sex_declined": "You said you prefer not to state your sex.",
+    "smoking_current": "You said you smoke.",
+    "smoking_former": "You said you used to smoke.",
+    "smoking_never": "You said you have never smoked.",
+    "smoking_amount": "You said you smoked for {years} years in total, about {per_day} cigarettes a day.",
+    "smoking_years": "You said you smoked for {value} years in total.",
+    "smoking_per_day": "You gave about {value} cigarettes a day.",
+    "cp_trigger": "You said your chest pain mostly comes: {value}.",
+    "cp_character": "You described your chest pain as: {value}.",
+    "fever_max": "You said your highest temperature was {value} degrees.",
+    "fever_days": "You said your fever has lasted {value} days.",
+    "analgesic_days": "You said you take painkillers on {value} days a month.",
+    "obstetric": "Your pregnancy history: {value}.",
+    "ob_gravida": "pregnancies {value}",
+    "ob_parite": "births {value}",
+    "ob_abortus": "miscarriages {value}",
+    "ob_dc": "D&C {value}",
+    "ob_ectopic": "ectopic pregnancies {value}",
+    "ob_living": "living children {value}",
 }
 _PATIENT_AR = {
     "complaint": "وصفتم شكواكم بكلماتكم هكذا: {value}.",
@@ -239,6 +300,26 @@ _PATIENT_AR = {
     "no": "ذكرتم عدم وجود: {value}.",
     "unknown": "ذكرتم أنكم لا تعرفون: {value}.",
     "fact": "{label}: {value}.",
+    "sex": "ذكرتم أن جنسكم: {value}.",
+    "sex_declined": "قلتم إنكم تفضّلون عدم ذكر الجنس.",
+    "smoking_current": "ذكرتم أنكم تدخّنون.",
+    "smoking_former": "ذكرتم أنكم كنتم تدخّنون سابقًا.",
+    "smoking_never": "ذكرتم أنكم لم تدخّنوا أبدًا.",
+    "smoking_amount": "قلتم إنكم دخّنتم {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم.",
+    "smoking_years": "قلتم إنكم دخّنتم {value} سنة في المجموع.",
+    "smoking_per_day": "قلتم نحو {value} سيجارة في اليوم.",
+    "cp_trigger": "ذكرتم متى يأتي ألم الصدر غالبًا: {value}.",
+    "cp_character": "وصفتم ألم الصدر هكذا: {value}.",
+    "fever_max": "قلتم إن أعلى حرارة كانت {value} درجة.",
+    "fever_days": "قلتم إن الحمّى مستمرة منذ {value} يوم.",
+    "analgesic_days": "قلتم إنكم تتناولون مسكّنًا للألم {value} يومًا في الشهر.",
+    "obstetric": "تاريخ الحمل لديكم: {value}.",
+    "ob_gravida": "الحمل {value}",
+    "ob_parite": "الولادات {value}",
+    "ob_abortus": "الإجهاض {value}",
+    "ob_dc": "الكحت {value}",
+    "ob_ectopic": "الحمل خارج الرحم {value}",
+    "ob_living": "الأطفال الأحياء {value}",
 }
 _PATIENT_RU = {
     "complaint": "Своими словами Вы описали жалобу так: {value}.",
@@ -267,6 +348,26 @@ _PATIENT_RU = {
     "no": "Вы указали, что отсутствуют: {value}.",
     "unknown": "Вы сказали, что не знаете: {value}.",
     "fact": "{label}: {value}.",
+    "sex": "Вы указали пол: {value}.",
+    "sex_declined": "Вы сказали, что предпочитаете не указывать пол.",
+    "smoking_current": "Вы сказали, что курите.",
+    "smoking_former": "Вы сказали, что раньше курили.",
+    "smoking_never": "Вы сказали, что никогда не курили.",
+    "smoking_amount": "Вы сказали, что курили всего лет: {years}, сигарет в день: около {per_day}.",
+    "smoking_years": "Вы сказали, сколько лет курили всего: {value}.",
+    "smoking_per_day": "Вы сказали, сколько сигарет в день: около {value}.",
+    "cp_trigger": "Вы сказали, когда чаще всего возникает боль в груди: {value}.",
+    "cp_character": "Вы описали боль в груди так: {value}.",
+    "fever_max": "Вы указали самую высокую температуру (в градусах): {value}.",
+    "fever_days": "Вы указали, сколько дней держится температура: {value}.",
+    "analgesic_days": "Вы указали, сколько дней в месяц принимаете обезболивающие: {value}.",
+    "obstetric": "Беременности и роды: {value}.",
+    "ob_gravida": "беременностей {value}",
+    "ob_parite": "родов {value}",
+    "ob_abortus": "выкидышей {value}",
+    "ob_dc": "выскабливаний {value}",
+    "ob_ectopic": "внематочных беременностей {value}",
+    "ob_living": "живых детей {value}",
 }
 _STAFF_TR = {
     "complaint": "Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: {value}.",
@@ -296,6 +397,26 @@ _STAFF_TR = {
     "unknown": "Şu konularda bilmediğini söylüyor: {value}.",
     "fact": "{label}: {value}.",
     "told": "Hasta ayrıca şunları anlattı (doğrulanmadı): {value}.",
+    "sex": "Cinsiyet olarak {value} belirtiyor.",
+    "sex_declined": "Cinsiyetini belirtmek istemediğini söylüyor.",
+    "smoking_current": "Sigara içtiğini belirtiyor.",
+    "smoking_former": "Eskiden sigara içtiğini belirtiyor.",
+    "smoking_never": "Hiç sigara içmediğini belirtiyor.",
+    "smoking_amount": "Toplam {years} yıl, günde yaklaşık {per_day} sigara içtiğini söylüyor.",
+    "smoking_years": "Toplam {value} yıl sigara içtiğini söylüyor.",
+    "smoking_per_day": "Günde yaklaşık {value} sigara içtiğini söylüyor.",
+    "cp_trigger": "Göğüs ağrısının daha çok ne zaman geldiğini şöyle belirtiyor: {value}.",
+    "cp_character": "Göğüs ağrısını şöyle tarif ediyor: {value}.",
+    "fever_max": "Ateşinin en yüksek {value} derece olduğunu söylüyor.",
+    "fever_days": "Ateşinin {value} gündür sürdüğünü söylüyor.",
+    "analgesic_days": "Ayda {value} gün ağrı kesici aldığını söylüyor.",
+    "obstetric": "Gebelik öyküsü: {value}.",
+    "ob_gravida": "gebelik {value}",
+    "ob_parite": "doğum {value}",
+    "ob_abortus": "düşük {value}",
+    "ob_dc": "küretaj {value}",
+    "ob_ectopic": "dış gebelik {value}",
+    "ob_living": "yaşayan çocuk {value}",
 }
 _STAFF_EN = {
     "complaint": "In the patient's own words: {value}.",
@@ -325,6 +446,26 @@ _STAFF_EN = {
     "unknown": "The patient does not know: {value}.",
     "fact": "{label}: {value}.",
     "told": "The patient also told (not confirmed): {value}.",
+    "sex": "The patient gives their sex as {value}.",
+    "sex_declined": "The patient prefers not to state their sex.",
+    "smoking_current": "The patient says they smoke.",
+    "smoking_former": "The patient says they used to smoke.",
+    "smoking_never": "The patient says they have never smoked.",
+    "smoking_amount": "The patient smoked {years} years in total, about {per_day} cigarettes a day.",
+    "smoking_years": "The patient says they smoked for {value} years in total.",
+    "smoking_per_day": "The patient gives about {value} cigarettes a day.",
+    "cp_trigger": "The patient says the chest pain mostly comes: {value}.",
+    "cp_character": "The patient describes the chest pain as: {value}.",
+    "fever_max": "The patient says the highest temperature was {value} degrees.",
+    "fever_days": "The patient says the fever has lasted {value} days.",
+    "analgesic_days": "The patient says they take painkillers on {value} days a month.",
+    "obstetric": "Pregnancy history: {value}.",
+    "ob_gravida": "pregnancies {value}",
+    "ob_parite": "births {value}",
+    "ob_abortus": "miscarriages {value}",
+    "ob_dc": "D&C {value}",
+    "ob_ectopic": "ectopic pregnancies {value}",
+    "ob_living": "living children {value}",
 }
 #: Child packs (built on ``common_cocuk``): a parent or carer answers, so the sentences about the patient
 #: speak of "your child" (staff: the complaint as told, not "in the patient's own words"). Only the keys
@@ -342,6 +483,9 @@ _CHILD_PATIENT_TR = {
     "chronic_list": "Çocuğunuzun uzun süreli hastalıkları olarak şunları belirttiniz: {value}.",
     "surgery_list": "Çocuğunuzun daha önce şu ameliyatları geçirdiğini belirttiniz: {value}.",
     "age": "Çocuğunuz {value} yaşında.",
+    "sex": "Çocuğunuzun cinsiyeti olarak {value} belirttiniz.",
+    "sex_declined": "Çocuğunuzun cinsiyetini belirtmek istemediğinizi söylediniz.",
+    "fever_max": "Çocuğunuzun ateşinin en yüksek {value} derece olduğunu söylediniz.",
 }
 _CHILD_PATIENT_EN = {
     "complaint": "You described your child's complaint like this: {value}.",
@@ -356,6 +500,9 @@ _CHILD_PATIENT_EN = {
     "chronic_list": "You listed these long-term conditions of your child: {value}.",
     "surgery_list": "You said your child has had these operations: {value}.",
     "age": "Your child is {value} years old.",
+    "sex": "You gave your child's sex as {value}.",
+    "sex_declined": "You said you prefer not to state your child's sex.",
+    "fever_max": "You said your child's highest temperature was {value} degrees.",
 }
 _CHILD_PATIENT_AR = {
     "complaint": "وصفتم شكوى طفلكم هكذا: {value}.",
@@ -370,6 +517,9 @@ _CHILD_PATIENT_AR = {
     "chronic_list": "ذكرتم هذه الحالات المزمنة لدى طفلكم: {value}.",
     "surgery_list": "ذكرتم أن طفلكم أجرى هذه العمليات: {value}.",
     "age": "عمر طفلكم {value} سنة.",
+    "sex": "ذكرتم أن جنس طفلكم: {value}.",
+    "sex_declined": "قلتم إنكم تفضّلون عدم ذكر جنس طفلكم.",
+    "fever_max": "قلتم إن أعلى حرارة لطفلكم كانت {value} درجة.",
 }
 _CHILD_PATIENT_RU = {
     "complaint": "Вы описали жалобу ребёнка так: {value}.",
@@ -384,6 +534,9 @@ _CHILD_PATIENT_RU = {
     "chronic_list": "Вы назвали эти хронические заболевания ребёнка: {value}.",
     "surgery_list": "Вы сказали, что ребёнок перенёс эти операции: {value}.",
     "age": "Возраст ребёнка: {value}.",
+    "sex": "Вы указали пол ребёнка: {value}.",
+    "sex_declined": "Вы сказали, что предпочитаете не указывать пол ребёнка.",
+    "fever_max": "Вы указали самую высокую температуру ребёнка (в градусах): {value}.",
 }
 #: ``CHILD_TEMPLATES[voice][language][key]``: the child-pack overrides of :data:`TEMPLATES`.
 CHILD_TEMPLATES: Mapping[str, Mapping[str, Mapping[str, str]]] = {
@@ -394,12 +547,209 @@ CHILD_TEMPLATES: Mapping[str, Mapping[str, Mapping[str, str]]] = {
         "ru": _CHILD_PATIENT_RU,
     },
     "staff": {
-        "tr": {"complaint": "Şikâyet şöyle anlatılıyor: {value}."},
-        "en": {"complaint": "The complaint as told: {value}."},
+        "tr": {
+            "complaint": "Şikâyet şöyle anlatılıyor: {value}.",
+            "sex": "Çocuğun cinsiyeti olarak {value} belirtiliyor.",
+            "sex_declined": "Çocuğun cinsiyetinin belirtilmesi istenmiyor.",
+            "fever_max": "Çocuğun ateşinin en yüksek {value} derece olduğu söyleniyor.",
+        },
+        "en": {
+            "complaint": "The complaint as told: {value}.",
+            "sex": "The child's sex is given as {value}.",
+            "sex_declined": "The parent prefers not to state the child's sex.",
+            "fever_max": "The child's highest temperature is given as {value} degrees.",
+        },
     },
 }
 #: The common pack a child department pack is built on.
 CHILD_COMMON = "common_cocuk"
+
+#: A medicine's clauses, read in brackets after its name: "Metpamid (mide için)", "Beloc (sabah bir tane)".
+MED_CLAUSES: Mapping[str, Mapping[str, str]] = {
+    "tr": {"purpose": "{value} için", "prescriber": "{value} yazdı"},
+    "en": {"purpose": "for {value}", "prescriber": "prescribed by {value}"},
+    "ar": {"purpose": "من أجل {value}", "prescriber": "وصفه: {value}"},
+    "ru": {"purpose": "назначение: {value}", "prescriber": "назначил(а): {value}"},
+}
+#: The answers the medicine clarification records (``clarify.details``), in the words the patient tapped:
+#: the signed labels of the booth's clarification screens (patient-web ``medClarify``), first letter lower
+#: case. "Other" answers are not read: the patient's own words stand.
+MED_LABELS: Mapping[str, Mapping[str, Mapping[str, str]]] = {
+    "tr": {
+        "indication": {
+            "blood_pressure": "tansiyon",
+            "diabetes": "şeker",
+            "heart": "kalp",
+            "cholesterol": "kolesterol",
+            "stomach": "mide",
+            "pain": "ağrı",
+            "thyroid": "tiroit",
+            "blood_thinner": "kan sulandırıcı",
+            "breathing": "nefes, astım",
+            "mood_sleep": "sinir, uyku",
+        },
+        "prescriber": {
+            "family": "aile hekimi",
+            "internal": "dahiliye",
+            "cardiology": "kardiyoloji",
+            "endocrinology": "endokrinoloji",
+            "psychiatry": "psikiyatri",
+            "neurology": "nöroloji",
+            "chest": "göğüs hastalıkları",
+        },
+        "times": {
+            "1": "günde 1",
+            "2": "günde 2",
+            "3": "günde 3",
+            "4": "günde 4 ya da daha fazla",
+            "as_needed": "sadece gerektiğinde",
+        },
+    },
+    "en": {
+        "indication": {
+            "blood_pressure": "blood pressure",
+            "diabetes": "diabetes",
+            "heart": "heart",
+            "cholesterol": "cholesterol",
+            "stomach": "stomach",
+            "pain": "pain",
+            "thyroid": "thyroid",
+            "blood_thinner": "blood thinner",
+            "breathing": "breathing, asthma",
+            "mood_sleep": "nerves, sleep",
+        },
+        "prescriber": {
+            "family": "family doctor",
+            "internal": "internal medicine",
+            "cardiology": "cardiology",
+            "endocrinology": "endocrinology",
+            "psychiatry": "psychiatry",
+            "neurology": "neurology",
+            "chest": "chest diseases",
+        },
+        "times": {
+            "1": "once a day",
+            "2": "twice a day",
+            "3": "3 times a day",
+            "4": "4 or more times a day",
+            "as_needed": "only when needed",
+        },
+    },
+    "ar": {
+        "indication": {
+            "blood_pressure": "ضغط الدم",
+            "diabetes": "السكري",
+            "heart": "القلب",
+            "cholesterol": "الكوليسترول",
+            "stomach": "المعدة",
+            "pain": "الألم",
+            "thyroid": "الغدة الدرقية",
+            "blood_thinner": "مميّع للدم",
+            "breathing": "التنفس، الربو",
+            "mood_sleep": "الأعصاب، النوم",
+        },
+        "prescriber": {
+            "family": "طبيب الأسرة",
+            "internal": "الأمراض الباطنية",
+            "cardiology": "أمراض القلب",
+            "endocrinology": "الغدد الصماء",
+            "psychiatry": "الطب النفسي",
+            "neurology": "الأعصاب",
+            "chest": "الأمراض الصدرية",
+        },
+        "times": {
+            "1": "مرة في اليوم",
+            "2": "مرتان في اليوم",
+            "3": "3 مرات في اليوم",
+            "4": "4 مرات أو أكثر في اليوم",
+            "as_needed": "عند الحاجة فقط",
+        },
+    },
+    "ru": {
+        "indication": {
+            "blood_pressure": "давление",
+            "diabetes": "диабет",
+            "heart": "сердце",
+            "cholesterol": "холестерин",
+            "stomach": "желудок",
+            "pain": "боль",
+            "thyroid": "щитовидная железа",
+            "blood_thinner": "разжижение крови",
+            "breathing": "дыхание, астма",
+            "mood_sleep": "нервы, сон",
+        },
+        "prescriber": {
+            "family": "семейный врач",
+            "internal": "терапия",
+            "cardiology": "кардиология",
+            "endocrinology": "эндокринология",
+            "psychiatry": "психиатрия",
+            "neurology": "неврология",
+            "chest": "пульмонология",
+        },
+        "times": {
+            "1": "1 раз в день",
+            "2": "2 раза в день",
+            "3": "3 раза в день",
+            "4": "4 раза в день или чаще",
+            "as_needed": "только при необходимости",
+        },
+    },
+}
+#: The list decisions that name a medicine the patient confirmed, corrected, typed or picked.
+_NAMED = frozenset({"confirmed", "corrected", "typed", "picked"})
+#: Words the patient said around a name that only say it is a medicine ("Beloc ilacı").
+_FILLER = frozenset({"ilaç", "ilacı", "ilacım", "hap", "hapı", "tablet", "medicine", "pill"})
+_CLAUSE_STRIP = " ,;:.-–—()"
+
+
+def _rest_of(said: str, heard: str) -> str:
+    """The patient's words about a medicine besides its name: "Beloc sabah bir tane" → "sabah bir tane"."""
+    said, heard = said.strip(), heard.strip()
+    if not heard:
+        return ""
+    at = said.casefold().find(heard.casefold())
+    if at < 0:
+        return ""
+    rest = f"{said[:at]} {said[at + len(heard) :]}".strip(_CLAUSE_STRIP)
+    rest = " ".join(rest.split())
+    return "" if rest.casefold() in _FILLER else rest
+
+
+def medicine_entry_text(entry: Mapping[str, Any], language: str = "tr") -> str:
+    """One medicine as the brief reads it: its name (as the patient confirmed, corrected, typed or picked
+    it; otherwise the patient's own words), then in brackets what the medicine clarification recorded
+    (what it is for, how often, who prescribed it) and the patient's own words about it ("Metpamid (mide
+    için)", "Beloc (sabah bir tane)"). Only structured fields are read; a field that is missing leaves the
+    patient's words as they are."""
+    lang = language if language in MED_LABELS else "tr"
+    labels, clauses = MED_LABELS[lang], MED_CLAUSES[lang]
+    said = str(entry.get("said") or "").strip()
+    heard = str(entry.get("heard") or "").strip() or said
+    name = str(entry.get("name") or "").strip()
+    named = entry.get("decision") in _NAMED and bool(name)
+    head = name if named else heard or said
+    rest = _rest_of(said, heard) if said else ""
+    if not named and not rest and said and said.casefold() != head.casefold():
+        head = said
+    clarify = entry.get("clarify") if isinstance(entry.get("clarify"), Mapping) else {}
+    d = clarify.get("details") if isinstance(clarify.get("details"), Mapping) else {}
+    parts: list[str] = []
+    purpose = labels["indication"].get(str(d.get("indication")))
+    if purpose:
+        parts.append(clauses["purpose"].format(value=purpose))
+    if rest:
+        parts.append(rest)
+    else:
+        times = labels["times"].get(str(d.get("times")))
+        if times:
+            parts.append(times)
+    prescriber = labels["prescriber"].get(str(d.get("prescriber")))
+    if prescriber:
+        parts.append(clauses["prescriber"].format(value=prescriber))
+    sep = "؛ " if lang == "ar" else "; "
+    return f"{head} ({sep.join(parts)})" if parts and head else head or sep.join(parts)
+
 
 #: ``TEMPLATES[voice][language][key]``: the only sentences the brief is made of.
 TEMPLATES: Mapping[str, Mapping[str, Mapping[str, str]]] = {
@@ -481,13 +831,16 @@ def story_text(
     voice: str = "patient",
     localized: LocalizedPack | None = None,
     told: Mapping[str, str] | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> str:
     """The story brief from the summary rows (``item_id``, ``label_tr``, ``value_tr``, ``status``, in the
     summary's language) and the confirmed answers (their codes and numbers).
 
     Only rows with status ``answered`` or ``unknown`` are read (P2, P9): a skipped or unasked item is never
     stated, least of all as a negative. ``told`` (staff voice only): ``{item_id: shown value}`` of facts
-    told but not confirmed, read last in one sentence marked as unconfirmed."""
+    told but not confirmed, read last in one sentence marked as unconfirmed. ``lists``: ``{item_id:
+    entries}`` recorded with a list answer (the API reads them from the vault); an answered medicine list
+    is then read entry by entry (:func:`medicine_entry_text`) instead of as the reply's text."""
     if voice not in TEMPLATES:
         raise ValueError(f"unknown voice {voice!r}")
     by_lang = TEMPLATES[voice]
@@ -548,6 +901,20 @@ def story_text(
     )
     site_words = site_only + location_words
 
+    def number_of(item_id: str) -> int | float | None:
+        v = value_of(item_id)
+        ok = item_id in answered and isinstance(v, int | float) and not isinstance(v, bool)
+        return v if ok else None
+
+    # Obstetric numbers: one sentence, said at the first of them.
+    obstetric = [
+        t[key].format(value=_number(number_of(i), lang))
+        for i, key in _OBSTETRIC.items()
+        if number_of(i) is not None
+    ]
+    # Smoking: the years and the cigarettes a day in one sentence when both are answered.
+    smoked = (number_of("smoking_years"), number_of("smoking_per_day"))
+
     for r in shown:
         item_id = str(r["item_id"])
         if item_id in skip:
@@ -565,6 +932,28 @@ def story_text(
         rendered = _clause(str(r["value_tr"]))
         if item_id == "onset" or (item_id == "onset_amount" and "onset" not in answered):
             step.sentences.append(say("onset", value=_lower_first(_clause(onset_text or rendered), lang)))
+        elif item_id in _OBSTETRIC and number_of(item_id) is not None:
+            if obstetric:
+                step.sentences.append(say("obstetric", value=_join(obstetric, lang)))
+                obstetric = []
+        elif item_id in ("smoking_years", "smoking_per_day") and number_of(item_id) is not None:
+            if None not in smoked:  # said once, at the first of the two
+                step.sentences.append(
+                    say("smoking_amount", years=_number(smoked[0], lang), per_day=_number(smoked[1], lang))
+                )
+                skip.update(("smoking_years", "smoking_per_day"))
+            else:
+                step.sentences.append(say(item_id, value=_number(number_of(item_id), lang)))
+        elif item_id in _NUMBERS and number_of(item_id) is not None:
+            step.sentences.append(say(_NUMBERS[item_id], value=_number(value, lang)))
+        elif item_id == "sex" and value == _SEX_DECLINED:
+            step.sentences.append(say("sex_declined"))
+        elif item_id == "sex" and words(item_id, [value]):
+            step.sentences.append(say("sex", value=words(item_id, [value])[0]))
+        elif item_id == "smoking" and value in _SMOKING:
+            step.sentences.append(say(f"smoking_{value}"))
+        elif item_id == "cp_trigger" and words(item_id, [value]):
+            step.sentences.append(say("cp_trigger", value=words(item_id, [value])[0]))
         elif item_id in _SCALES and item.max is not None and isinstance(value, int | float):
             step.sentences.append(
                 say(_SCALES[item_id], value=_number(value, lang), max=_number(item.max, lang))
@@ -594,12 +983,17 @@ def story_text(
                 no_step.no.append(_lower_first(label, lang))
             elif item_id in NOUN_LISTS and picked:
                 step.yes += picked
+            elif item_id == "cp_character" and picked:
+                step.sentences.append(say("cp_character", value=_join(picked, lang)))
             elif item_id == "family_history" and picked:
                 step.sentences.append(say("family", value=_join(picked, lang)))
             else:
                 step.sentences.append(say("fact", label=label, value=rendered))
         elif item_id in _OWN and rendered:
             shown_value = _lower_first(rendered, lang) if item.kind != "free_text" else rendered
+            entries = (lists or {}).get(item_id) if _OWN[item_id] == "medicines" else None
+            if entries:
+                shown_value = _join((medicine_entry_text(e, lang) for e in entries), lang) or shown_value
             # Outside the complaint (read in its own order), a list's sentence leads its step.
             (step.sentences if step_name == "complaint" else step.first).append(
                 say(_OWN[item_id], value=shown_value)

@@ -3290,10 +3290,15 @@ class BoothService:
         return base
 
     async def _summary_view(self, db: AsyncSession, loaded: Loaded, language: str) -> dict[str, Any]:
+        lists = await staff_view.list_entries_by_item(self, db, loaded)
         try:
-            raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
-        except TypeError:  # an engine without languages renders Turkish
-            raw = self.s.engine.patient_summary(loaded.state)
+            # The medicine entries recorded with the list answer, for the story brief's medicine clauses.
+            raw = self.s.engine.patient_summary(loaded.state, language, lists=lists)  # type: ignore[call-arg]
+        except TypeError:
+            try:
+                raw = self.s.engine.patient_summary(loaded.state, language)  # type: ignore[call-arg]
+            except TypeError:  # an engine without languages renders Turkish
+                raw = self.s.engine.patient_summary(loaded.state)
         raw = to_plain(raw) or {}
         raw.pop("document_hash", None)
         base = self.tidy_complaint(loaded, await self.s.vault.resolve_refs(db, raw))

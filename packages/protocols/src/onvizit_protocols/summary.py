@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from onvizit_schemas import NOT_ASKED, PatientSummary
@@ -276,6 +276,7 @@ def build_patient_summary(
     told_label: Mapping[str, str] = TOLD_UNCONFIRMED_TEXT,
     told_related: Mapping[str, Mapping[str, Any]] | None = None,
     voice: str = "patient",
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -292,7 +293,8 @@ def build_patient_summary(
 
     ``readback_text_tr`` is the story brief (:func:`~onvizit_protocols.story.story_text`) in ``voice``:
     ``patient`` (second person, what the patient reads and signs; told facts never in it) or ``staff``
-    (third person; told facts read last in one sentence marked unconfirmed)."""
+    (third person; told facts read last in one sentence marked unconfirmed). ``lists``: the entries recorded
+    with list answers (``{item_id: entries}``), read by the story brief only."""
     lang = localized.language if localized is not None else "tr"
     told_shown: dict[str, str] = {}
     told_text: dict[str, str] = {}
@@ -349,6 +351,7 @@ def build_patient_summary(
                 voice=voice,
                 localized=localized,
                 told=told_shown,
+                lists=lists,
             ),
             "triage": {
                 "level": level,
