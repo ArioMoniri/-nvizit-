@@ -175,6 +175,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Live simulation round 7 (R7-M2, C2 code part): the rules story fill keeps medicines, history and
+  age; a warming GPU after the wait is no longer masked** (`docs/review/sim-review-r7-2026-12-12.md`).
+  - R7-M2: the GPU never became ready, so every story ran rules-only and lost what the patient said. The
+    rules fill now tells, as pending facts checked at the end (P2), in the turn's own `facts_extracted`
+    (`filled_by: "narrative_text"`, no new event field, P15): the patient's own medicines
+    (`narrative_fill.medicine_facts_from_narrative`: told `current_medicines` "yes" and the medicine list,
+    joined by the model lane's merge from every own medicine clause that names a drug of the signed
+    lexicon or says "kullan…"; never a relative's, reported, denied, stopped, an allergy, or a child's in
+    an adult department; the list vaulted like the complaint); fatigue, weight loss and hypertension
+    (`item_vocab.CUE_STEMS`: "yorgun"/"halsiz", "kilo … ver…", "tansiyon … var"/"tansiyon hap…"; the
+    items of `dahiliye`, `gogus_hastaliklari` and `common`); and the age ("4 yaşında", "kırk beş
+    yaşındayım"; `narrative_fill.age_from_narrative`, within `age_years`' own bounds, one age only).
+    Rules facts never replace a model fact (this turn's or an earlier one's), an answer or a skip. The
+    staff handoff shows the told medicines as "Hasta anlattı (doğrulanmadı)" (P4's aspirin, painkiller and
+    metformin on the GI-bleed RED). The model lane's medicine merge reads the same clauses (with the
+    lexicon, "her gün aspirin içiyom" is a medicine clause too) and now leaves out allergy clauses and
+    medicines given up.
+  - C2 (code part): once a session's AI wait ended with the GPU still warming, `ai` reads
+    `{"state": "warming", "eta_s", "late_read": "pending"}` while a rules-only story turn can still be
+    read by the model (it read `unavailable` before); `unavailable` when no late read can come.
+    patient-web treats `late_read` like `unavailable` (no second hold; no new strings). The GPU cold
+    start itself is infrastructure and stays open.
 - **Major (sim review r6, R6-M1):** a GPU cold start left the patient at a stalled story for 15 minutes
   (`ai: warming`, then `unavailable`), and the story turns told meanwhile were never read by the model, so
   the booth asked again everything the patient had already told. Now:

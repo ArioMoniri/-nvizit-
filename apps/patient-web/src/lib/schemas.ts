@@ -346,6 +346,9 @@ export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
 export const AiState = z.object({
   state: z.enum(["ready", "warming", "unavailable"]),
   eta_s: z.number().nonnegative().nullable().optional().default(null),
+  // The session's wait already ended while the GPU still warms; the server may still read the story
+  // later (sim review r7 C2). Not a hold: the booth goes on as with `unavailable`.
+  late_read: z.enum(["pending"]).nullable().optional(),
 });
 export type AiState = z.infer<typeof AiState>;
 
