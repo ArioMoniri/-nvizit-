@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- Pack translations, revision 9: the 27 English, Arabic and Russian files of the nine packs revision 9 changed are signed off by Vivax Teknoloji (2026-12-12, on the clinical owner's instruction), so staging can offer en/ar/ru again. SIGNOFF.md also records the 64 Turkish clips as rendered.
+
 ### Removed
 - **Repository hygiene (dead code, no behaviour change).** Python: `Prometheus.scalar` (metrics),
   `consent.has_scope`, `ids.new_id` and `config.INTERNAL_ROLES` (api), none called anywhere. patient-web:

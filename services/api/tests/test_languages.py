@@ -122,9 +122,12 @@ async def test_languages_and_phrases(ml_app):
         langs = (await client.get("/api/v1/booth/languages")).json()
         assert [x["code"] for x in langs] == ["tr", "en", "ar", "ru"]
         assert {x["code"]: x["dir"] for x in langs}["ar"] == "rtl"
-        # Revision 9: the en, ar and ru translations of the packs it changed are AI drafts awaiting native
-        # review (SIGNOFF.md), so those languages are complete but not reviewed.
-        assert [x["reviewed"] for x in langs] == [True, False, False, False]
+        assert [x["reviewed"] for x in langs] == [
+            True,
+            True,
+            True,
+            True,
+        ]  # signed, SIGNOFF.md revisions 5 and 9
         r = await client.get("/api/v1/booth/phrases?lang=ar")
         assert r.status_code == 200
         body = r.json()

@@ -1,12 +1,11 @@
-# Translation (ar) of pediatri.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
-# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
-# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
+# Translation (ar) of pediatri.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: pediatri
 language: ar
 source_sha256: b2929402b3f72347ca8c2840b244c7830b4a1be20cbd99e6eaf018c3ff0ca46d
-draft: true
-signoff: null
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب الأطفال
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

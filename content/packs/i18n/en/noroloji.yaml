@@ -1,12 +1,11 @@
-# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
-# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
-# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
+# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: en
 source_sha256: 278bdd8d382040c25931ddc97ab7629816ac9a543dc744f9bc577237faa4fbed
-draft: true
-signoff: null
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Neurology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
