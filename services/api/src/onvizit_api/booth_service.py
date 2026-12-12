@@ -76,6 +76,7 @@ from onvizit_protocols.understand import (
     understand,
     yes_no_reply,
 )
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -126,9 +127,12 @@ from onvizit_api.metrics import (
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
+from onvizit_api.schemas import ConfirmedEntry
 from onvizit_api.vault import parse_text_ref, text_ref
 
 logger = logging.getLogger("onvizit.booth")
+#: Sim review r10 C3: the entries an end-check edit may carry, checked like ``AnswerBody.entries``.
+_ENTRIES = TypeAdapter(list[ConfirmedEntry])
 _BACKGROUND: set[asyncio.Task[Any]] = set()
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
@@ -894,6 +898,9 @@ class BoothService:
         if red is not None:
             # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
             red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
+            # Sim review r10 m9: staff read the rule's items, the patient's own clause and the staff
+            # note, never a copy of the patient's script.
+            red["staff_text_tr"] = staff_view.staff_red_text(red["staff_handoff"]) or red["staff_text_tr"]
         core = to_plain(get(state, "red_core"))
         red_core = None
         if core is not None:
@@ -2338,6 +2345,8 @@ class BoothService:
                     payload["related"] = edit.related
                 if edit.note is not None:
                     payload["note"] = await self.s.vault.put_text(db, session_id, "edit_note", edit.note)
+            if d["decision"] in ("confirm", "edit"):
+                payload |= await self._decided_list(db, loaded, pending[d["fact_id"]], d)
             payloads.append((d, payload))
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
@@ -2354,6 +2363,31 @@ class BoothService:
                 )
         state = await self.finish(db, loaded, *before)
         return {**state, "edit_results": results}
+
+    async def _decided_list(
+        self, db: AsyncSession, loaded: Loaded, fact: dict[str, Any], decision: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Sim review r10 C3: a told medicine, allergy or condition list the patient confirmed or edited
+        at the end check is read with the same lexicon as an answer (``_list_payload``), so staff get its
+        entries and the "Doktor dikkatine" checks. An edit's own entries (``value.entries``, as on
+        ``POST /answers``) are taken like an answer's; else the server's reading, "unconfirmed"."""
+        item_id = str(fact.get("item_id"))
+        if list_capture.list_kind(item_id) is None:
+            return {}
+        body = decision.get("value") if isinstance(decision.get("value"), dict) else {}
+        if decision["decision"] == "edit":
+            words = self._edit_words(body)
+        else:
+            told = await self.s.vault.resolve_refs(db, fact.get("value"))
+            words = told if isinstance(told, str) else ""
+        raw = body.get("entries") if decision["decision"] == "edit" else None
+        entries = None
+        if raw is not None:
+            try:
+                entries = [e.model_dump() for e in _ENTRIES.validate_python(raw)]
+            except ValidationError:
+                raise invalid("invalid_answer") from None
+        return await self._list_payload(db, loaded, item_id, words, entries)
 
     def item_spec(self, loaded: Loaded, item_id: Any) -> dict[str, Any]:
         dept = department_code(loaded.state)
@@ -2617,6 +2651,10 @@ class BoothService:
                 payload["premise_item"] = plan.premise_item
         else:
             payload |= {"value": "not_understood", "skipped": False}
+            if understood.premise.denied is not None:
+                # Sim review r10 M2: the premise the patient denied, kept with the re-ask (P15) so the
+                # later answer can be labelled for sign-off (``ONVIZIT_PREMISE_NOTE``).
+                payload["premise_denied"] = understood.premise.denied
         try:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
@@ -2697,12 +2735,16 @@ class BoothService:
             stored = await self._validate_answer(db, session_id, spec, raw, False)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         # The engine's answer-replacing event; RED stays latched (engine invariant).
-        await self.append(
-            db,
-            loaded,
-            "summary_edited",
-            {"item_id": item_id, "value": stored, "via": "correction", "mode": mode, "client_ts": client_ts},
-        )
+        payload = {
+            "item_id": item_id,
+            "value": stored,
+            "via": "correction",
+            "mode": mode,
+            "client_ts": client_ts,
+        }
+        # Sim review r10 C3: a corrected list is read with the same lexicon as an answer.
+        payload |= await self._list_payload(db, loaded, item_id, self._edit_words(value), None)
+        await self.append(db, loaded, "summary_edited", payload)
         ANSWER_CORRECTIONS.inc()
         return await self.finish(db, loaded, *before)
 
@@ -3279,6 +3321,8 @@ class BoothService:
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         language = self.language_of(loaded)
         base = await self._summary_view(db, loaded, language)
+        if self.s.settings.premise_note and language == "tr":
+            staff_view.apply_premise_notes(base, staff_view.premise_notes(loaded))
         await self._provenance(db, loaded, base)
         if not base.get("readback_text_tr"):
             # The summary lane writes Turkish only; other languages read the deterministic text.
@@ -3359,7 +3403,12 @@ class BoothService:
         return text
 
     async def edit_summary(
-        self, db: AsyncSession, session_id: uuid.UUID, item_id: str, value: Any
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        value: Any,
+        entries: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
@@ -3372,9 +3421,18 @@ class BoothService:
             raw = text_to_value(spec, value) if isinstance(value, str) else value
             stored = await self._validate_answer(db, session_id, spec, raw, False)
         before = triage_of(loaded.state), get(loaded.state, "screen")
-        await self.append(db, loaded, "summary_edited", {"item_id": item_id, "value": stored})
+        payload = {"item_id": item_id, "value": stored}
+        payload |= await self._list_payload(db, loaded, item_id, self._edit_words(value), entries)
+        await self.append(db, loaded, "summary_edited", payload)
         await self.finish(db, loaded, *before)
         return await self.summary(db, session_id, loaded)
+
+    @staticmethod
+    def _edit_words(value: Any) -> str:
+        """The words of an edit or correction (a typed string, or ``{"text": …}``/``{"value": …}``)."""
+        if isinstance(value, dict):
+            value = value.get("text") if isinstance(value.get("text"), str) else value.get("value")
+        return value if isinstance(value, str) else ""
 
     async def approve(
         self, db: AsyncSession, session_id: uuid.UUID, section_ids: list[str] | str, document_hash: str
@@ -3648,6 +3706,8 @@ class BoothService:
         loaded = await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         summary = self.tidy_complaint(loaded, await staff_view.staff_summary(self, db, loaded))
+        if self.s.settings.premise_note:
+            staff_view.apply_premise_notes(summary, staff_view.premise_notes(loaded))
         handoff = self.tidy_complaint(loaded, await staff_view.handoff(self, db, loaded, summary))
         await audit.write(
             db,

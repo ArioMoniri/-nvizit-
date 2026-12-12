@@ -119,8 +119,11 @@ async def test_red_payload_carries_the_staff_handoff(make_app, staff_headers, in
         assert handoff["complaint"] is not None and "aspirin" in handoff["complaint"]["value_tr"]
         assert [a["item_id"] for a in handoff["narrative_alert"]] == ["blood_vomit_stool"]
         assert handoff["conflicts"] == []
-        # The patient's script is unchanged.
-        assert state["red"]["staff_text_tr"] == state["red"]["text_tr"]
+        # Sim review r10 m9: staff read the rule's item, the patient's own clause and the staff note;
+        # the patient's script is unchanged and never copied into the staff text.
+        assert state["red"]["staff_text_tr"] != state["red"]["text_tr"]
+        assert state["red"]["staff_text_tr"].startswith(f"{trigger['label_tr']}: Evet")
+        assert state["red"]["text_tr"] not in state["red"]["staff_text_tr"]
 
 
 async def test_staff_summary_needs_a_staff_token_and_shows_told_facts(
