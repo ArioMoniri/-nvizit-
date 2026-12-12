@@ -152,4 +152,8 @@ same text; TTS normalises it with `to_spoken` and refuses a digit, and `tests/te
 brief has none in every language. **P15** and the document hash: the brief is a function of the pack and the
 answers alone (no model, no clock), so replay gives the same text and hash. Every answered item of every pack
 appears (`test_every_answered_item_of_every_pack_appears`). No template names a diagnosis or a differential.
+No model text can reach it: the API never asks the inference service for a summary
+(`test_no_model_text_reaches_the_readback`). Medicines read from the structured list entries the API keeps in
+the vault (name as confirmed, corrected, typed or picked; the medicine clarification's answers; the patient's
+own words), never parsed from display text, and the brief stays a function of what was recorded (P15).
 

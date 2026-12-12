@@ -28,8 +28,11 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of
 # "<label>: <value>." lines); sections, statuses, values and evidence are byte-identical,
 # and the new hashes repeat run to run.
-GOLDEN_SUMMARY_SHA256 = "63f3a4162722111200adb9f8c41b688ce84064e75e2927ab1d69debe825e9c66"
-GOLDEN_DOCUMENT_HASH = "b5fa4b2c5ac88516dc4cf76afe0cc73a9aa2e164912ab621d2895d4c8a49d7f2"
+# Regenerated for the story-brief follow-up (2026-12-12, same sign-off): the read-back's sex sentence
+# reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
+# switched back the old hashes come out exactly, so nothing else in the document changed.
+GOLDEN_SUMMARY_SHA256 = "6084a99e1f7f89e62c546735df031e961ed4687217fde8756e2600bf1ec41f20"
+GOLDEN_DOCUMENT_HASH = "7c3af4b651dd8ceb821c0448ffcec04fd99b3d4d966acdff9fe0951de1a766e6"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

@@ -493,6 +493,9 @@ after the session closed.
 ```
 `story_text_tr` (2026-12-12): the patient's story brief in the third person (`onvizit_protocols.story`, staff voice),
 the facts told but not confirmed read last in one sentence marked "doğrulanmadı". Staff only, never signed.
+In both briefs an answered medicine list reads from the entries recorded with it (read from the vault): each
+medicine's name, then in brackets the medicine clarification's answers and the patient's own words ("Metpamid
+(mide için)", "Beloc (sabah bir tane)").
 `sections` are the patient summary's sections in Turkish, except that an item with no confirmed answer that
 the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
 An item whose decision kept the patient's extra words (evidence `note`) has `note_tr` with them, appended to

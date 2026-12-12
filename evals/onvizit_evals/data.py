@@ -425,6 +425,8 @@ class StoryCase:
     #: Language → the patient's story brief.
     expected: dict[str, str]
     expected_staff_tr: str
+    #: ``{item_id: entries}`` recorded with a list answer (the structured medicine entries), if any.
+    lists: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 def load_story(path: Path = DATASETS / "story_brief.yaml") -> list[StoryCase]:
@@ -441,6 +443,7 @@ def load_story(path: Path = DATASETS / "story_brief.yaml") -> list[StoryCase]:
                 str(r.get("before_tr") or ""),
                 {str(k): str(v) for k, v in expected.items()},
                 str(r.get("expected_staff_tr") or ""),
+                {str(k): list(v) for k, v in (r.get("lists") or {}).items()},
             )
         )
     return cases
@@ -454,7 +457,9 @@ def _story_brief(registry: Any, case: StoryCase, lang: str, voice: str = "patien
         k: {"value": v, "evidence": [{"kind": "answer", "ref": "event:1"}]} for k, v in case.answers.items()
     }
     localized = registry.localized(case.department, lang) if lang != "tr" else None
-    summary = build_patient_summary(pack, list(answers), answers, [], set(), "GREEN", localized, voice=voice)
+    summary = build_patient_summary(
+        pack, list(answers), answers, [], set(), "GREEN", localized, voice=voice, lists=case.lists or None
+    )
     return str(summary["readback_text_tr"])
 
 

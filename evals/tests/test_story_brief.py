@@ -20,9 +20,15 @@ def test_story_briefs_hold():
 
 
 def test_story_brief_reads_every_free_text_answer_in_the_patients_words():
+    """A list answer recorded with entries reads from the entries (their names and the patient's words),
+    never from the reply's display text; one without entries reads the reply as it was given."""
     for c in load_story():
         for item_id, value in c.answers.items():
-            if item_id in {"chief_complaint", "medicine_list", "allergy_list", "chronic_illness_list"}:
+            if item_id in c.lists:
+                for entry in c.lists[item_id]:
+                    assert entry["name"] in c.expected["tr"] and entry["name"] in c.expected_staff_tr
+                assert "Ne için" not in c.expected["tr"], c.id
+            elif item_id in {"chief_complaint", "medicine_list", "allergy_list", "chronic_illness_list"}:
                 assert value in c.expected["tr"] and value in c.expected_staff_tr, (c.id, item_id)
 
 
