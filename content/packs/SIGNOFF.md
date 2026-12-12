@@ -568,3 +568,12 @@ revisions 5, 7, 8, 9 and 10; review by a native speaker is welcome.
 own words: pending, checked by the patient like every told fact; it reaches triage only once confirmed (P2).
 
 Changing anything above needs a new sign-off recorded here.
+## Flow change: RED core interview (2026-12-12)
+
+On the owner's explicit instruction (owner role, 2026-12-12), a RED session now asks a short core set
+(allergies, regular medicines, chronic conditions, age, sex, pregnancy where applicable; at most 6 answers,
+about 2 minutes, stoppable by the patient) after staff are alerted and before the full RED screen. This is a
+flow change only: no pack item, wording, triage rule, decision table or pack hash changed, and the signed
+values above stay as signed. The core list is kept in code (`onvizit_protocols.red_core`) and selects existing
+signed items only, so no signed pack had to be edited. The new booth banner strings (tr/en/ar/ru) and Turkish
+staff labels are UI strings and await review. See `docs/contracts/safety-properties.md`, "RED core interview".

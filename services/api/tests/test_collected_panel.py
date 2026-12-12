@@ -172,7 +172,7 @@ async def test_red_session_has_no_panel(real_app, staff_headers, inference):
                     json={"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"r{n}"},
                 )
             ).json()
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         assert state["collected"] is None
         assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["collected"] is None
 

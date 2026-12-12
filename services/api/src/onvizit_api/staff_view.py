@@ -501,6 +501,22 @@ async def handoff(
             row["said_tr"] = svc.display_text(loaded, said)
         return row
 
+    # The RED core (owner instruction 2026-12-12): the core answers collected while staff were on the way.
+    core = to_plain(get(state, "red_core"))
+    core_rows: list[dict[str, Any]] = []
+    for slot in (core or {}).get("slots") or []:
+        done = next((i for i in slot if i in shown), None)
+        todo = next((i for i in slot if i in items), None)
+        if done is not None:
+            core_rows.append(_entry(shown[done]))
+        elif todo is not None:
+            core_rows.append(
+                {"item_id": todo, "label_tr": label(todo), "value_tr": NOT_ASKED_TR, "status": "not_asked"}
+            )
+    core_status = None
+    if core is not None:
+        core_status = "asking" if core.get("item_id") else (core.get("closed_reason") or "done")
+
     story_red_flags = [
         alert_row(i)
         for i in dict.fromkeys(i for _, i in said_yes)
@@ -521,4 +537,6 @@ async def handoff(
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
         "prompts": staff_prompts(dept, level) + notes,
+        "core": core_rows,
+        "core_status": core_status,
     }

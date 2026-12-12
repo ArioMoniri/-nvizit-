@@ -142,7 +142,7 @@ async def test_p6_told_weakness_is_asked_as_a_check(make_app, staff_headers, inf
         assert state["screen"] != "red"  # told only (P2)
         body = {"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "w1"}
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
-        assert r.status_code == 200 and r.json()["screen"] == "red"
+        assert r.status_code == 200 and r.json()["screen"] == "red_core"
 
 
 async def test_p5_child_fever_told_in_the_story_is_a_check(make_app, staff_headers, inference):  # noqa: F811
