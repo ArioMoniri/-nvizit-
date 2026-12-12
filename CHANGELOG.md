@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
+  unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
+  to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
+  tappable questions (what it is for, who prescribed it, times a day, time and food, dose, look,
+  how long), at most 5 taps, skipping what the patient already said. A pick is stored as the lexicon
+  name with the patient's word ("Glifor (glif)"); a pick that does not fit the answers (use,
+  department, times, form; `content/lexicon/medicine_checks_tr.yaml`) is never confirmed and reaches
+  staff as unconfirmed with a "doğrulayınız" note; an unidentified medicine keeps every detail for staff
+  ("Tanımlanamayan ilaç: “beyaz küçük hap” — tansiyon için, ..."). Unconfirmed entries never reach
+  triage (P2); the server recomputes every step from the taps (P15). Staff-only "Doktor dikkatine"
+  lines flag a medicine against a told drug-allergy group or chronic condition. New `medClarify` UI
+  strings in tr/en/ar/ru; eval set `medicine_clarify_tr.yaml` (`mc-01`–`mc-15`).
 - **Allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" was stored as typed).** New signed
   `content/lexicon/allergens_tr.yaml` (87 allergens: foods, environment, contact and household products, drug
   classes, other; regional and colloquial aliases such as "pamador"/"pomidor"/"frenk" → Domates), signed by the

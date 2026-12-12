@@ -275,6 +275,142 @@ def run_medicines(cases: list[MedicineCase] | None = None) -> list[tuple[Medicin
     return out
 
 
+@dataclass(frozen=True)
+class ClarifyCase:
+    """A medicine the booth clarifies (``onvizit_protocols.medicine_clarify``): the list answer, the patient's
+    taps in order and what must come of them; or (``kind: staff_check``) told or confirmed medicines,
+    allergies and conditions and the staff-only lines they must give."""
+
+    id: str
+    kind: str  # clarify | staff_check
+    text: str
+    taps: tuple[dict[str, Any], ...]
+    expect: dict[str, Any]
+    mode: str | None = None
+    checks: dict[str, Any] | None = None
+    tags: tuple[str, ...] = ()
+
+
+_CLARIFY_EXPECT = frozenset(
+    "first_options first_kind outcome name never_asked asked max_turns conflicts line note lines".split()
+)
+_TAP_KEYS = frozenset("pick none unknown indication prescriber times timing dose appearance duration".split())
+
+
+def load_medicine_clarify(path: Path = DATASETS / "medicine_clarify_tr.yaml") -> list[ClarifyCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        kind = r.get("kind", "clarify")
+        expect = r.get("expect")
+        known = isinstance(expect, dict) and not set(expect) - _CLARIFY_EXPECT
+        if kind not in ("clarify", "staff_check") or not known:
+            raise FixtureError(f"{r.get('id')}: kind and expect (known fields) are required")
+        taps = r.get("taps") or []
+        if any(not isinstance(t, dict) or len(t) != 1 or set(t) - _TAP_KEYS for t in taps):
+            raise FixtureError(f"{r.get('id')}: each tap is one of {sorted(_TAP_KEYS)}")
+        if kind == "clarify" and not isinstance(r.get("text"), str):
+            raise FixtureError(f"{r.get('id')}: text is required")
+        cases.append(
+            ClarifyCase(
+                r["id"],
+                kind,
+                str(r.get("text") or ""),
+                tuple(taps),
+                dict(expect),
+                r.get("mode"),
+                r.get("checks"),
+                tuple(r.get("tags") or ()),
+            )
+        )
+    return cases
+
+
+def run_medicine_clarify(cases: list[ClarifyCase] | None = None) -> list[tuple[ClarifyCase, list[str]]]:
+    """Deterministic (no model): each case with what went wrong (empty when it holds)."""
+    from onvizit_protocols import medicine_clarify as mc
+    from onvizit_protocols.medicines import load_lexicons, parse_medicines
+
+    lex = load_lexicons()
+    checks = mc.load_checks(lex)
+    out = []
+    for c in cases or load_medicine_clarify():
+        wrong: list[str] = []
+        if c.kind == "staff_check":
+            spec = c.checks or {}
+
+            def named(rows: list[Any]) -> list[Any]:
+                return [mc.Named(str(r[0]), str(r[1]), bool(r[2]) if len(r) > 2 else True) for r in rows]
+
+            lines = mc.staff_checks(
+                named(spec.get("medicines", [])),
+                named(spec.get("allergies", [])),
+                named(spec.get("conditions", [])),
+                lex,
+                checks,
+            )
+            if lines != list(c.expect.get("lines", [])):
+                wrong.append(f"lines {lines!r}")
+            out.append((c, wrong))
+            continue
+        found = [e.as_dict() for e in parse_medicines(c.text, lex)]
+        entry = found[0] if found else mc.described_entry(c.text)
+        if entry is None:
+            out.append((c, ["no entry to clarify"]))
+            continue
+        mode = c.mode or mc.eligible(entry) or "dig"
+        history: list[dict[str, Any]] = []
+        asked: list[str] = []
+        taps = list(c.taps)
+        step = mc.next_step(entry, history, lex, checks, mode)
+        first = step
+        while step.kind != "done" and taps:
+            tap = taps.pop(0)
+            ((key, value),) = tap.items()
+            if step.kind == "options":
+                offered = [o.ingredient for o in step.options]
+                answer = {"pick": value, "none": "none", "unknown": "unknown"}.get(key)
+                if answer is None or (key == "pick" and value not in offered):
+                    wrong.append(f"tap {tap!r} met options {offered!r}")
+                    break
+                history.append({"step": "options", "offered": offered, "answer": answer})
+            else:
+                asked.append(str(step.question))
+                if key == "unknown":
+                    value = "unknown"
+                elif key != step.question:
+                    wrong.append(f"tap {tap!r} met question {step.question}")
+                    break
+                history.append({"step": "question", "id": step.question, "answer": value})
+            step = mc.next_step(entry, history, lex, checks, mode)
+        if step.kind == "question":
+            asked.append(str(step.question))
+        res = mc.result(entry, history, lex, checks, mode)
+        e = c.expect
+        if "first_kind" in e and first.kind != e["first_kind"]:
+            wrong.append(f"first step {first.kind}")
+        first_names = [o.name for o in first.options]
+        if "first_options" in e and first_names[: len(e["first_options"])] != e["first_options"]:
+            wrong.append(f"first options {first_names!r}")
+        if "outcome" in e and (step.outcome if step.kind == "done" else None) != e["outcome"]:
+            wrong.append(f"outcome {step.kind}/{step.outcome}")
+        if "name" in e and res["name"] != e["name"]:
+            wrong.append(f"name {res['name']!r}")
+        if any(q in asked for q in e.get("never_asked", [])):
+            wrong.append(f"asked {asked!r}")
+        if "asked" in e and asked[: len(e["asked"])] != e["asked"]:
+            wrong.append(f"asked {asked!r}")
+        if "max_turns" in e and len(history) > e["max_turns"]:
+            wrong.append(f"{len(history)} turns")
+        if "conflicts" in e and [k for x in res["conflicts"] for k in x["kinds"]] != e["conflicts"]:
+            wrong.append(f"conflicts {res['conflicts']!r}")
+        if "line" in e and mc.unidentified_line_tr(entry["said"], res["details"]) != e["line"]:
+            wrong.append(f"line {mc.unidentified_line_tr(entry['said'], res['details'])!r}")
+        if "note" in e and [mc.mismatch_note_tr(x, res["details"]) for x in res["conflicts"]] != [e["note"]]:
+            wrong.append("note")
+        out.append((c, wrong))
+    return out
+
+
 def split(ids: list[str], val_fraction: float = 0.4) -> tuple[set[str], set[str]]:
     """Deterministic train/validation split by hashed id."""
     train, val = set(), set()

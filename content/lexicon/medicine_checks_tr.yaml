@@ -1,0 +1,81 @@
+# Medicine checks for the booth's medicine clarification (data, not a pack). Read with the medicine and
+# condition lexicons beside it; never changes them. See README.md, "medicine_checks_tr.yaml".
+#
+# - What the patient may say a medicine is for (``indications``) and who prescribed it (``prescribers``),
+#   each narrowing to lexicon drug classes: used to re-rank the lexicon names offered as chips and to check
+#   a picked name against what the patient said. A mismatch is never confirmed: the booth keeps asking, and
+#   an unresolved one goes to staff as unconfirmed with a "doğrulayınız" note.
+# - The usual forms of a class (``forms``, ingredient overrides in ``ingredient_forms``) and the most
+#   times a day a class is usually taken (``max_times_per_day``, only where it is clear): the same check.
+# - Staff-only "doktor dikkatine" lines (``allergy_groups``, ``condition_checks``): a told or confirmed
+#   medicine against a told or confirmed drug allergy or chronic condition. Never shown to the patient,
+#   never used in triage, never advice. Not an interaction or contraindication engine: only the obvious
+#   allergy-group and condition-class cases below.
+schema: onvizit.lexicon.medicine_checks/1
+lexicon: medicine_checks_tr
+version: "1.0.0"
+status: signed
+signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
+language: tr
+# Option codes are fixed (the booth words them in each language); each lists lexicon classes.
+indications:
+  blood_pressure: [antihypertensive, diuretic]
+  diabetes: [antidiabetic, insulin]
+  heart: [cardiac, antiplatelet, anticoagulant, antihypertensive, statin]
+  cholesterol: [statin, lipid]
+  stomach: [ppi, gastro]
+  pain: [analgesic, nsaid]
+  thyroid: [thyroid]
+  blood_thinner: [anticoagulant, antiplatelet]
+  breathing: [inhaler, antihistamine, steroid]
+  mood_sleep: [antidepressant, psychiatric]
+  other: []
+prescribers:
+  family: []
+  internal: []
+  cardiology: [antihypertensive, cardiac, antiplatelet, anticoagulant, statin, lipid, diuretic]
+  endocrinology: [antidiabetic, insulin, thyroid, hormone, bone]
+  psychiatry: [antidepressant, psychiatric]
+  neurology: [antiepileptic, neurology, antidepressant]
+  chest: [inhaler, antihistamine, steroid, antibiotic]
+  other: []
+# Forms: oral (tablet or capsule; the booth cannot tell them apart from the lexicon), liquid, injection,
+# inhaler. A class not listed is oral or liquid.
+forms:
+  insulin: [injection]
+  inhaler: [inhaler]
+  anticoagulant: [oral, injection]
+  antibiotic: [oral, liquid, injection]
+  steroid: [oral, injection, inhaler]
+  bone: [oral, injection]
+  immunology: [oral, injection]
+  supplement: [oral, liquid, injection]
+ingredient_forms:
+  enoksaparin: [injection]
+# Only where one dose a day is the usual schedule; any other class is not checked for frequency.
+max_times_per_day:
+  statin: 1
+# Drug allergens are the allergen lexicon's (allergens_tr.yaml, a drug class with `medicine:`), named
+# here by their code; `ingredients` and `classes` only add the further medicines of the same group.
+allergy_groups:
+  - id: penicillin
+    label_tr: "penisilin grubu"
+    allergens: [penicillin, amoxicillin]
+    ingredients: [amoksisilin + klavulanik asit, ampisilin]
+  - id: nsaid
+    label_tr: "NSAİİ (romatizma / ağrı kesici grubu)"
+    allergens: [aspirin, ibuprofen, diclofenac]
+    classes: [nsaid]
+condition_checks:
+  - id: nsaid_gastritis
+    classes: [nsaid]
+    conditions: [gastritis]
+    text_tr: "NSAİİ grubu ilaç ve mide (gastrit, ülser, reflü) öyküsü"
+  - id: nsaid_kidney
+    classes: [nsaid]
+    conditions: [kidney]
+    text_tr: "NSAİİ grubu ilaç ve böbrek hastalığı"
+  - id: nsaid_heart_failure
+    classes: [nsaid]
+    conditions: [heart_failure]
+    text_tr: "NSAİİ grubu ilaç ve kalp yetmezliği"

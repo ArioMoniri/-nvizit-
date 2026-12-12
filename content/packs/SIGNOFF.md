@@ -577,3 +577,24 @@ flow change only: no pack item, wording, triage rule, decision table or pack has
 values above stay as signed. The core list is kept in code (`onvizit_protocols.red_core`) and selects existing
 signed items only, so no signed pack had to be edited. The new booth banner strings (tr/en/ar/ru) and Turkish
 staff labels are UI strings and await review. See `docs/contracts/safety-properties.md`, "RED core interview".
+
+## Medicine clarification — revision 11 (2026-12-12)
+
+Pharmacist and clinician sign-off recorded by Vivax Teknoloji on the clinical owner's explicit instruction
+(roles only, 2026-12-12). Signed:
+
+- `content/lexicon/medicine_checks_tr.yaml` v1.0.0: indication and prescriber narrowing, usual forms and
+  times a day, the staff-only `allergy_groups` (penicillin group, NSAID group, resolved through the allergen
+  lexicon's `medicine:` field) and `condition_checks` (NSAID with stomach history, kidney disease, heart
+  failure).
+- The patient-facing `medClarify` copy in patient-web (tr, with en/ar/ru drafted by an AI and signed on the
+  owner's instruction; native review welcome): the option prompts ("Bunu mu kastettiniz?", "Bunlardan biri
+  mi?", "Hiçbiri", "Bilmiyorum", "Adını yazayım"), the narrowing questions (indication, prescriber, times a
+  day, timing and food, dose, appearance, duration) and their option labels.
+- The staff-only Turkish text in `onvizit_protocols.medicine_clarify` ("Tanımlanamayan ilaç: …", "…
+  uyuşmuyor — doğrulayınız", "Doktor dikkatine: …", "hasta seçeneklerden seçti").
+
+Rules kept: an unconfirmed medicine never reaches triage or carries a drug class (P2); the "Doktor dikkatine"
+lines are staff-only, never shown to the patient, never used in triage and never advice; every step is
+recomputed by the server from the taps and replays deterministically (P15). The feature is on by default
+(`ONVIZIT_MED_CLARIFY`). Changing anything above needs a new sign-off recorded here.

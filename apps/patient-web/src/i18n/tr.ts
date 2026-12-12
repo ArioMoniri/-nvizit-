@@ -572,6 +572,60 @@ export const tr = {
     asNeeded: "gerektiğinde",
     everyOtherDay: "gün aşırı",
   },
+  /**
+   * Medicine clarification (ONVIZIT_MED_CLARIFY): a name the lexicon does not hit exactly is offered as lexicon
+   * names to pick ("Bunu mu kastettiniz?") and checked with "Ne için kullanıyorsunuz?"; a few short questions
+   * follow when it is still unknown. Fixed copy only; the names are the lexicon's. See content/packs/SIGNOFF.md,
+   * "Medicine clarification — revision 11".
+   */
+  medClarify: {
+    confirmOne: "Bunu mu kastettiniz?",
+    pickOne: "Bunlardan biri mi?",
+    noneOfThese: "Hiçbiri",
+    dontKnow: "Bilmiyorum",
+    typeInstead: "Adını yazayım",
+    next: "Tamam",
+    dosePlaceholder: "Örneğin 50 mg",
+    usedFor: "Ne için",
+    prescribedBy: "Yazan",
+    questions: {
+      indication: "Bu ilacı ne için kullanıyorsunuz?",
+      prescriber: "Bu ilacı hangi doktor ya da bölüm yazdı?",
+      times: "Günde kaç kez alıyorsunuz?",
+      timing: "Ne zaman alıyorsunuz? Yemekten önce mi, sonra mı?",
+      dose: "Kutunun üstünde miligram gibi bir doz yazıyorsa yazabilirsiniz.",
+      appearance: "İlaç neye benziyor? Şeklini ve rengini seçebilirsiniz.",
+      duration: "Bu ilacı ne zamandır kullanıyorsunuz?",
+    },
+    rows: { when: "Ne zaman", food: "Yemekle", shape: "Şekli", colour: "Rengi" },
+    indication: {
+      blood_pressure: "Tansiyon",
+      diabetes: "Şeker",
+      heart: "Kalp",
+      cholesterol: "Kolesterol",
+      stomach: "Mide",
+      pain: "Ağrı",
+      thyroid: "Tiroit",
+      blood_thinner: "Kan sulandırıcı",
+      breathing: "Nefes, astım",
+      mood_sleep: "Sinir, uyku",
+      other: "Başka bir şey",
+    },
+    prescriber: {
+      family: "Aile hekimi",
+      internal: "Dahiliye",
+      cardiology: "Kardiyoloji",
+      endocrinology: "Endokrinoloji",
+      psychiatry: "Psikiyatri",
+      neurology: "Nöroloji",
+      chest: "Göğüs hastalıkları",
+      other: "Başka bir bölüm",
+    },
+    times: { "1": "Günde 1", "2": "Günde 2", "3": "Günde 3", "4": "Günde 4 ya da daha fazla", as_needed: "Sadece gerektiğinde" },
+    shape: { round: "Yuvarlak tablet", oval: "Oval tablet", capsule: "Kapsül", liquid: "Şurup", injection: "İğne", inhaler: "Sprey, fıs fıs", other: "Başka" },
+    colour: { white: "Beyaz", yellow: "Sarı", pink: "Pembe", red: "Kırmızı", blue: "Mavi", other: "Başka renk" },
+    duration: { under_month: "1 aydan az", months: "Birkaç aydır", years: "1–5 yıldır", many_years: "5 yıldan fazla" },
+  },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {
     idleTitle: "Görevli ekranı kilitlenecek",

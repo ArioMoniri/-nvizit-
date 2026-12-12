@@ -25,6 +25,8 @@ const POST_PATHS = new Set([
 ]);
 /** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */
 const INTERPRET = /^answers\/[A-Za-z0-9_.-]+\/interpret$/;
+/** The next step of clarifying one medicine of a list answer: `answers/{item_id}/clarify`. */
+const CLARIFY = /^answers\/[A-Za-z0-9_.-]+\/clarify$/;
 /** A correction of one confirmed answer: `PUT answers/{item_id}`. */
 const CORRECTION = /^answers\/[A-Za-z0-9_.-]+$/;
 /** Calls that also need the signed-in staff member's JWT (`X-Staff-Authorization`). */
@@ -57,7 +59,7 @@ export function GET(req: Request, ctx: Ctx) {
 }
 
 export function POST(req: Request, ctx: Ctx) {
-  return handle(req, ctx, (sub) => POST_PATHS.has(sub) || INTERPRET.test(sub));
+  return handle(req, ctx, (sub) => POST_PATHS.has(sub) || INTERPRET.test(sub) || CLARIFY.test(sub));
 }
 
 export function PUT(req: Request, ctx: Ctx) {

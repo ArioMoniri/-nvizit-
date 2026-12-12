@@ -5,6 +5,7 @@ import { dirOf } from "@/i18n";
 import { useI18n } from "@/i18n/context";
 import type { ListEntry } from "@/lib/schemas";
 import { entryLabel, initialDrafts, pending, type EntryDraft, type ListKind } from "./entries";
+import { MedicineClarify, type ClarifyFetch, type ClarifyOutcome } from "./MedicineClarify";
 
 /**
  * The medicines (allergies, conditions) the booth read from a list answer, as glass squircle chips:
@@ -14,6 +15,12 @@ import { entryLabel, initialDrafts, pending, type EntryDraft, type ListKind } fr
  * asks for the name ("Kutunun üstünde yazar") and can be skipped with "Bilmiyorum". With `voice` the first
  * unsure name opens for typing at once (the fixed prompt is said by the conversation, never by a model).
  * "Tamam, devam" sends the list once every chip is settled.
+ *
+ * Medicine clarification (`clarify`, newer api): a medicine the lexicon did not hit exactly (`entry.clarify`
+ * "dig") opens `MedicineClarify` instead (lexicon names to pick, "Ne için kullanıyorsunuz?", a few short
+ * questions; "Adını yazayım" goes back to typing); an exact hit ("verify") asks "Ne için kullanıyorsunuz?"
+ * after "Evet". A pick that fits is kept as the lexicon name; anything else as the patient's words with
+ * what they told ("Bilmiyorum"), never a confirmed medicine.
  */
 export function EntryChips({
   entries,
@@ -21,6 +28,7 @@ export function EntryChips({
   voice,
   onDone,
   settled = [],
+  clarify,
 }: {
   entries: readonly ListEntry[];
   kind: ListKind;
@@ -28,19 +36,37 @@ export function EntryChips({
   onDone: (drafts: EntryDraft[]) => void;
   /** Entries already confirmed on the yes/no question's card: shown settled, not asked again. */
   settled?: readonly EntryDraft[];
+  /** The api's clarification steps (medicines only); without it the chips work as before. */
+  clarify?: ClarifyFetch;
 }) {
   const { t, lang } = useI18n();
   const m = t.meds;
   const [drafts, setDrafts] = useState(() => initialDrafts(entries, settled));
-  const firstOpen = drafts.findIndex((d) => d.decision === null && d.entry.status === "check");
+  // Chips clarifying now (index → mode); "Adını yazayım" (typing) closes a dig for good.
+  const canClarify = Boolean(clarify) && kind === "medicines";
+  const [clarifying, setClarifying] = useState<Record<number, "dig" | "verify">>(() =>
+    canClarify ? Object.fromEntries(drafts.flatMap((d, i) => (d.decision === null && d.entry.clarify === "dig" ? [[i, "dig" as const]] : []))) : {},
+  );
+  const firstOpen = drafts.findIndex((d, i) => d.decision === null && d.entry.status === "check" && !(i in clarifying));
   const [editing, setEditing] = useState<number | null>(voice && firstOpen >= 0 ? firstOpen : null);
   const [text, setText] = useState(() => (voice && firstOpen >= 0 ? heardOf(drafts[firstOpen]!) : ""));
   const nameLabel = kind === "conditions" ? m.conditionName : m.medicineName;
 
-  const settle = (i: number, decision: EntryDraft["decision"], name: string | null) => {
-    setDrafts((all) => all.map((d, k) => (k === i ? { ...d, decision, name } : d)));
+  const settle = (i: number, decision: EntryDraft["decision"], name: string | null, outcome?: ClarifyOutcome) => {
+    setDrafts((all) => all.map((d, k) => (k === i ? { ...d, decision, name, ...(outcome ? { clarify: outcome } : {}) } : d)));
     setEditing(null);
     setText("");
+  };
+  const stopClarify = (i: number) => setClarifying((c) => Object.fromEntries(Object.entries(c).filter(([k]) => Number(k) !== i)));
+  const clarified = (i: number, o: ClarifyOutcome) => {
+    stopClarify(i);
+    const fits = o.outcome === "picked" && o.name;
+    settle(i, fits ? (o.mode === "verify" ? "confirmed" : "picked") : "dont_know", fits ? o.name : null, o);
+  };
+  /** "Evet" on a chip: an exact hit is kept at once, or first checked with "Ne için kullanıyorsunuz?". */
+  const yes = (i: number, d: EntryDraft) => {
+    if (canClarify && d.entry.clarify === "verify") setClarifying((c) => ({ ...c, [i]: "verify" }));
+    else settle(i, "confirmed", d.entry.name);
   };
   const edit = (i: number) => {
     setEditing(i);
@@ -62,10 +88,11 @@ export function EntryChips({
     <div className="chatx-answers chatx-entries" role="group" aria-label={m.list} dir={dirOf(lang)}>
       <ul className="chatx-entries__list">
         {drafts.map((d, i) => {
-          const unknown = d.entry.status === "unknown" && d.decision === null;
-          const check = d.entry.status === "check" && d.decision === null;
+          const asking = d.decision === null ? clarifying[i] : undefined;
+          const unknown = d.entry.status === "unknown" && d.decision === null && !asking;
+          const check = d.entry.status === "check" && d.decision === null && !asking;
           // A matched name is shown too and kept only on the patient's tap ("Evet" pre-selected).
-          const matched = d.entry.status === "ok" && d.decision === null;
+          const matched = d.entry.status === "ok" && d.decision === null && !asking;
           const open = editing === i || unknown;
           const state = d.decision === null ? d.entry.status : d.decision === "dont_know" ? "skipped" : "settled";
           return (
@@ -78,7 +105,7 @@ export function EntryChips({
                 <>
                   {check ? <p className="chatx-entry__ask">{m.heard}</p> : null}
                   <div className="chatx-entry__acts">
-                    <button type="button" className={matched ? "pw-chip pw-chip--primary" : "pw-chip"} onClick={() => settle(i, "confirmed", d.entry.name)}>
+                    <button type="button" className={matched ? "pw-chip pw-chip--primary" : "pw-chip"} onClick={() => yes(i, d)}>
                       {m.yes}
                     </button>
                     <button type="button" className="pw-chip pw-chip--quiet" onClick={() => edit(i)}>
@@ -87,7 +114,20 @@ export function EntryChips({
                   </div>
                 </>
               ) : null}
-              {open ? (
+              {asking && clarify ? (
+                <MedicineClarify
+                  entry={d.entry}
+                  mode={asking}
+                  fetchStep={clarify}
+                  onDone={(o) => clarified(i, o)}
+                  onType={() => {
+                    stopClarify(i);
+                    if (asking === "verify") settle(i, "confirmed", d.entry.name);
+                    else edit(i);
+                  }}
+                />
+              ) : null}
+              {open && !asking ? (
                 <div className="chatx-entry__edit">
                   {unknown ? <p className="chatx-entry__ask">{kind === "conditions" ? m.typeCondition : m.typeName}</p> : null}
                   <input
