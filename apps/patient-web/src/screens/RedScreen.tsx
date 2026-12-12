@@ -7,10 +7,24 @@ import { tr } from "@/i18n/tr";
 import { redTexts } from "@/lib/localize";
 import { useClip } from "@/hooks/useClip";
 import type { ScreenProps } from "@/booth/types";
-import type { StaffEntry, StaffHandoff } from "@/lib/schemas";
+import type { StaffAlert, StaffEntry, StaffHandoff } from "@/lib/schemas";
 
 function line(e: StaffEntry): string {
   return `${e.label_tr ?? e.item_id}: ${e.value_tr ?? "—"}`;
+}
+
+/** A red flag said in the story: its label, then the patient's own sentences when the api sent them (r8 F19). */
+function alertLine(a: StaffAlert): string {
+  const label = a.label_tr ?? a.item_id;
+  return a.said_tr ? `${label}: “${a.said_tr}”` : label;
+}
+
+/** The story's red flags, one row each: the closing mention first, then every other story "yes" (r8 F2). */
+function storyAlerts(handoff: StaffHandoff): string[] {
+  const seen = new Set<string>();
+  return [...handoff.narrative_alert, ...handoff.story_red_flags]
+    .filter((a) => (seen.has(a.item_id) ? false : (seen.add(a.item_id), true)))
+    .map(alertLine);
 }
 
 /**
@@ -34,7 +48,7 @@ function StaffHandoffBlock({ handoff }: { handoff: StaffHandoff }) {
     [s.handoffComplaint, handoff.complaint ? [line(handoff.complaint)] : []],
     [s.handoffMedicines, handoff.medicines.map(line)],
     [s.handoffAgeSex, ageSex.map(line)],
-    [s.handoffAlert, handoff.narrative_alert.map((a) => a.label_tr ?? a.item_id)],
+    [s.handoffAlert, storyAlerts(handoff)],
     [s.handoffConflicts, handoff.conflicts.map((c) => `${c.label_tr ?? c.item_id}: ${c.text_tr}`)],
     [s.handoffTold, rest.map(line)],
     [s.handoffConcerns, handoff.concerns.map((c) => c.text_tr)],

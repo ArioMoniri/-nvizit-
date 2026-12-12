@@ -14,12 +14,14 @@ from .i18n import LocalizedPack
 __all__ = [
     "COLLECTED_STATUSES",
     "NOT_NEEDED_REASONS",
+    "TOLD_PATIENT_TEXT",
     "TOLD_UNCONFIRMED_TEXT",
     "YES_NO_TEXT",
     "build_collected",
     "build_patient_summary",
     "composed_value",
     "item_status",
+    "readback_text",
     "render_value",
     "told_from_pending",
 ]
@@ -36,6 +38,16 @@ SKIPPED_TEXT = {"tr": "Boş bırakıldı", "en": "Left blank", "ar": "تُرك �
 #: (Turkish text signed, pack SIGNOFF.md revision 7, D14).
 #: Staff read Turkish; the English entry is for tests and logs. Other languages fall back to Turkish.
 TOLD_UNCONFIRMED_TEXT = {"tr": "Hasta anlattı (doğrulanmadı)", "en": "Told by the patient (not confirmed)"}
+#: Patient-facing prefix of a fact the patient told (story or reply) but has not confirmed, on the
+#: patient's own summary (sim review r8 F2: such an item is never "Sorulmadı"). Signed in all four languages
+#: by Vivax Teknoloji on 2026-12-12 on the clinical owner's instruction (content/packs/SIGNOFF.md). Never in
+#: the read-back, never a confirmed answer.
+TOLD_PATIENT_TEXT = {
+    "tr": "Anlattınız, kontrol edilmedi",
+    "en": "You told us; not checked",
+    "ar": "ذكرتم ذلك، ولم يُتحقق منه",
+    "ru": "Вы рассказали, не проверено",
+}
 _DECIMAL_COMMA = frozenset({"tr", "ru"})
 
 
@@ -137,6 +149,49 @@ def composed_value(
     return rendered
 
 
+#: Read-back lines another line already says (sim review r8 F15; display only, every item stays in its
+#: section): the onset's unit and amount once the onset line reads "3 gün önce"; the unit once the amount
+#: line does. ``pain_location`` is read in the ``pain_sites`` line when both are answered.
+_ONSET_PARTS = ("onset_unit", "onset_amount")
+
+
+def readback_text(rows: Iterable[Mapping[str, Any]]) -> str:
+    """The read-back paragraph from summary rows (``item_id``, ``label_tr``, ``value_tr``, ``status``):
+    "<label>: <value>." for each answered (or "Bilmiyorum") row, in order, without the lines another
+    line already says (sim review r8 F15). Never drops a red flag's line: only the onset parts and
+    ``pain_location`` are folded, and only into a line that is shown."""
+    shown = [
+        r
+        for r in rows
+        if r.get("status") in {"answered", "unknown"} and r.get("label_tr") and r.get("value_tr")
+    ]
+    by_id = {str(r.get("item_id")): r for r in shown}
+    skip: set[str] = set()
+    onset, amount = by_id.get("onset"), by_id.get("onset_amount")
+    if onset is not None and onset.get("status") == "answered" and amount is not None:
+        # The onset line reads the amount itself ("3 gün önce") when it carries the same text.
+        if amount.get("status") == "answered" and str(amount["value_tr"]) == str(onset["value_tr"]):
+            skip.update(_ONSET_PARTS)
+    if amount is not None and amount.get("status") == "answered" and "onset_unit" in by_id:
+        skip.add("onset_unit")
+    merged: dict[str, str] = {}
+    sites, location = by_id.get("pain_sites"), by_id.get("pain_location")
+    if sites is not None and location is not None and location.get("status") == "answered":
+        if sites.get("status") == "answered":
+            words = [p.strip() for p in str(sites["value_tr"]).split(",")]
+            extra = str(location["value_tr"]).strip()
+            if extra.casefold() not in {w.casefold() for w in words}:
+                merged["pain_sites"] = f"{sites['value_tr']}, {extra}"
+            skip.add("pain_location")
+    lines = []
+    for r in shown:
+        item_id = str(r.get("item_id"))
+        if item_id in skip:
+            continue
+        lines.append(f"{r['label_tr']}: {merged.get(item_id, r['value_tr'])}.")
+    return " ".join(lines)
+
+
 def item_status(
     item_id: str,
     answers: Mapping[str, Mapping[str, Any]],
@@ -160,12 +215,14 @@ def told_from_pending(pending: Iterable[Any]) -> dict[str, Any]:
     return out
 
 
-def _told_text(item: Item, value: Any, localized: LocalizedPack | None, lang: str) -> str | None:
+def _told_text(
+    item: Item, value: Any, localized: LocalizedPack | None, lang: str, labels: Mapping[str, str]
+) -> str | None:
     try:
         shown = render_value(item, value, localized)
     except (KeyError, TypeError, ValueError):
         return None
-    return f"{TOLD_UNCONFIRMED_TEXT.get(lang, TOLD_UNCONFIRMED_TEXT['tr'])}: {shown}"
+    return f"{labels.get(lang, labels['tr'])}: {shown}"
 
 
 def _shown_items(
@@ -188,26 +245,27 @@ def build_patient_summary(
     level: str,
     localized: LocalizedPack | None = None,
     told: Mapping[str, Any] | None = None,
+    told_label: Mapping[str, str] = TOLD_UNCONFIRMED_TEXT,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
     With ``localized`` every text (labels, values, titles, read-back, triage text) is in that
     language under the same keys; statuses, ids and evidence are language independent.
 
-    ``told`` (staff/clinician view only, never the patient's signed summary): ``{item_id: value}`` of
-    facts the patient told but has not confirmed (``told_from_pending``). An item with no confirmed
-    answer then shows ``told_unconfirmed`` with "Hasta anlattı (doğrulanmadı): <value>" instead of
-    "Sorulmadı"; told facts are never part of the read-back."""
+    ``told``: ``{item_id: value}`` of facts the patient told but has not confirmed
+    (``told_from_pending``). An item with no confirmed answer then shows ``told_unconfirmed`` with
+    "<told_label>: <value>" instead of "Sorulmadı": the staff view's "Hasta anlattı (doğrulanmadı)"
+    (default), the patient's own summary :data:`TOLD_PATIENT_TEXT` (sim review r8 F2). Told facts are
+    never part of the read-back and carry no evidence: they are not confirmed answers."""
     lang = localized.language if localized is not None else "tr"
     told_text: dict[str, str] = {}
     for item_id, value in (told or {}).items():
         if item_id in pack.items and item_id not in answers and item_id not in skipped:
-            text = _told_text(pack.items[item_id], value, localized, lang)
+            text = _told_text(pack.items[item_id], value, localized, lang, told_label)
             if text is not None:
                 told_text[item_id] = text
     shown = _shown_items(pack, active, answers, skipped, told_text)
     sections: list[dict[str, Any]] = []
-    readback: list[str] = []
     for section in pack.sections:
         items = []
         for item_id in (i for i in shown if pack.items[i].section == section.id):
@@ -218,7 +276,6 @@ def build_patient_summary(
                 value_tr = composed_value(
                     item_id, render_value(item, answers[item_id]["value"], localized), answers, lang
                 )
-                readback.append(f"{label}: {value_tr}.")
             elif status == "told_unconfirmed":
                 value_tr = told_text[item_id]
             else:
@@ -245,7 +302,7 @@ def build_patient_summary(
     model = PatientSummary.model_validate(
         {
             "sections": sections,
-            "readback_text_tr": " ".join(readback),
+            "readback_text_tr": readback_text(i for sec in sections for i in sec["items"]),
             "triage": {
                 "level": level,
                 "patient_text_tr": localized.triage_texts[level]

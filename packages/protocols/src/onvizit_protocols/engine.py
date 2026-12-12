@@ -27,7 +27,14 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .registry import PackRegistry
-from .summary import build_collected, build_patient_summary, composed_value, render_value, told_from_pending
+from .summary import (
+    TOLD_PATIENT_TEXT,
+    build_collected,
+    build_patient_summary,
+    composed_value,
+    render_value,
+    told_from_pending,
+)
 from .triage import TriageResult, evaluate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -632,6 +639,8 @@ class SessionEngine:
             acc.not_understood[e.item_id] = acc.not_understood.get(e.item_id, 0) + 1
         elif self._value_ok(pack, e.item_id, e.value):
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
+            if e.note is not None and e.value != "unknown":
+                evidence.append({"kind": "note", "ref": e.note})
             self._record(acc, e.item_id, e.value, evidence, "answer")
             self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}", negatives=not e.unsure)
             if e.value != "unknown":
@@ -1346,7 +1355,12 @@ class SessionEngine:
 
     def patient_summary(self, state: EngineState, language: str | None = None) -> dict[str, Any]:
         """Patient-view summary in ``language`` (default: the session language). Pass ``"tr"`` for
-        the hospital's Turkish record of the same answers."""
+        the hospital's Turkish record of the same answers.
+
+        A fact the patient told but has not confirmed (``pending_confirmations``; on a RED there is no
+        end check, so every told fact stays so) shows ``told_unconfirmed`` with "Anlattınız, kontrol
+        edilmedi: <value>", never "Sorulmadı" (sim review r8 F2). Never in the read-back, never an
+        answer; the summary screen itself comes only once nothing is pending."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -1356,6 +1370,8 @@ class SessionEngine:
             set(state.approved_sections),
             state.triage["level"],
             self._localized(pack.department_code, language or state.language),
+            told=told_from_pending(state.pending_confirmations),
+            told_label=TOLD_PATIENT_TEXT,
         )
 
     def staff_summary(self, state: EngineState) -> dict[str, Any]:

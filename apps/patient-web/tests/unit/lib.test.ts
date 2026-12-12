@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { shortHash } from "@/lib/hash";
 import { matchSpoken, metaIntent, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
 import { Interpretation, PatientSummary, RedScript, SessionState, type Question } from "@/lib/schemas";
+import { answerText } from "@/components/AnswerChecklist";
+import { tr } from "@/i18n/tr";
 
 const q = (over: Partial<Question>): Question => ({
   item_id: "x",
@@ -251,5 +253,21 @@ describe("schemas parse the api's real shapes (services/api schemas.py)", () => 
     });
     expect(s.unconfirmed).toEqual(["b"]);
     expect(s.sections[0]!.items[0]).toMatchObject({ source: "narrative", confirmed: true });
+  });
+
+  it("summary: a told but unconfirmed item parses and shows the api's marked text, never 'Sorulmadı' (sim r8 F2)", () => {
+    const s = PatientSummary.parse({
+      sections: [{ section_id: "symptoms", title_tr: "Belirtiler", approved: false, clip_url: null, items: [
+        { item_id: "sudden_speech_difficulty", label_tr: "Konuşma bozukluğu", value_tr: "Anlattınız, kontrol edilmedi: Evet", status: "told_unconfirmed", evidence: [] },
+      ] }],
+      readback_text_tr: "",
+      triage: { level: "RED", patient_text_tr: "…" },
+      unconfirmed: ["sudden_speech_difficulty"],
+      document_hash: "h",
+    });
+    const item = s.sections[0]!.items[0]!;
+    expect(item.status).toBe("told_unconfirmed");
+    expect(answerText(item, tr)).toBe("Anlattınız, kontrol edilmedi: Evet");
+    expect(answerText(item, tr)).not.toBe(tr.summary.status.not_asked);
   });
 });

@@ -487,6 +487,9 @@ class StaffTrigger(BaseModel):
 class StaffAlert(BaseModel):
     item_id: str
     label_tr: str | None = None
+    #: Sim review r8 F19: a neurological red flag's own story sentences with their time words, in
+    #: standard written form (the patient's words, never model text). Absent when none.
+    said_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StaffConflict(BaseModel):
@@ -523,6 +526,8 @@ class StaffHandoff(BaseModel):
     sex: StaffEntry | None
     told: list[StaffEntry]
     narrative_alert: list[StaffAlert]
+    #: Sim review r8 F2: every red flag the story told as "yes" and not answered "no", one row each.
+    story_red_flags: list[StaffAlert] = []
     conflicts: list[StaffConflict]
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []
