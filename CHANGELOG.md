@@ -126,6 +126,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Docs
 - Proposed defaults for the 59 open round-4 sign-off rows plus 4 round-7 items (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-defaults-2026-12-12.md`, one concrete choice per row (7 RED, 6 YELLOW, 47 no rule, 3 keep as today; A1, B3, B5, B9, B18 need the clinician's numbers).
+- Simulation review round 7 (deployed 6a19a3a: #70, #71, #72; doc only, no code or content changed):
+  `docs/review/sim-review-r7-2026-12-12.md`. No red flag missed; melena and the TIA went RED on the first
+  question. New critical: a frightened question with a red-flag cue ("hayır yok. bu felç mi yoksa??") read
+  as affirming the flag, a false RED (C1). The GPU never became ready in seven sessions, so every story ran
+  rules-only and #71's late read was not exercised live (C2). Majors: "bilmemek" read as a confident no
+  (M1), story medicines and history never filled in rules mode (M2), Karadeniz normaliser gaps (M3),
+  "şimdi söyledim" read as a time cue (M4), "applied" edit status for an unchanged value (M6).
 - Clinical sign-off proposal round 4 (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-2026-12-11.md`, 65 rows (clinician 51, pharmacist 5, Vivax Teknoloji 9) re-proposing the 46 r3 rows left open by revision 7 and adding the round-5 and round-6 items (sweat/breath split, red-flag `deny_cues`, child neck stiffness and non-blanching rash, DKA screen, `cp_relief_rest`, `cp_radiation` laterality, vaccines, dedupe covers, staff texts).
 - Simulation review round 6 (deployed f1f3b5f: #64, #66, #67, #68; doc only, no code or content changed):
   `docs/review/sim-review-r6-2026-12-11.md`. Seven synthetic personas and a review panel. No critical
