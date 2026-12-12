@@ -71,6 +71,10 @@ describe("SessionRunner renders by SessionState.screen", () => {
           sex: null,
           told: [entry("medicine_list", "İlaçlarınız", told), entry("diabetes", "Şeker hastalığı", "Hasta anlattı (doğrulanmadı): Evet")],
           narrative_alert: [{ item_id: "blood_vomit_stool", label_tr: "Kusmukta veya dışkıda kan" }],
+          story_red_flags: [
+            { item_id: "blood_vomit_stool", label_tr: "Kusmukta veya dışkıda kan" },
+            { item_id: "sudden_speech_difficulty", label_tr: "Ani konuşma bozukluğu", said_tr: "bu sabah konuşamadım. 15 dakika sürdü" },
+          ],
           conflicts: [{ item_id: "sudden_one_side_weakness", label_tr: "Ani tek taraflı güçsüzlük", said: "alert", answer_tr: "Hayır", text_tr: "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" }],
           concerns: [{ label_tr: "Hastanın endişesi", text_tr: "bu tümör mü?" }],
         },
@@ -85,6 +89,9 @@ describe("SessionRunner renders by SessionState.screen", () => {
     expect(within(staff).getByText(/Kusmukta veya dışkıda kan: Evet/)).toBeInTheDocument();
     expect(within(staff).getByText(/Şeker hastalığı/)).toBeInTheDocument();
     expect(within(staff).getByText(/Ani tek taraflı güçsüzlük/)).toBeInTheDocument();
+    // Sim review r8 F2/F19: every story red flag is its own row (no duplicate), with the told time words.
+    expect(within(staff).getAllByText(/^Kusmukta veya dışkıda kan$/)).toHaveLength(1);
+    expect(within(staff).getByText(/Ani konuşma bozukluğu: “bu sabah konuşamadım\. 15 dakika sürdü”/)).toBeInTheDocument();
     // A stated fear (sim review r3 m4): staff only, under its own label.
     expect(within(staff).getByText(tr.staff.handoffConcerns)).toBeInTheDocument();
     expect(within(staff).getByText("bu tümör mü?")).toBeInTheDocument();

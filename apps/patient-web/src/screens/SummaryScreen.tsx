@@ -101,7 +101,7 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
                       <span className="fin-checklist__text">
                         <span className="fin-checklist__q">
                           {it.label_tr}
-                          {data.unconfirmed.includes(it.item_id) || it.confirmed === false ? (
+                          {it.status !== "told_unconfirmed" && (data.unconfirmed.includes(it.item_id) || it.confirmed === false) ? (
                             <span className="fin-checklist__unconfirmed"> · {t.summary.unconfirmed}</span>
                           ) : null}
                         </span>

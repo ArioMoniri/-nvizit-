@@ -10,10 +10,11 @@ from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
-from onvizit_protocols.summary import TOLD_UNCONFIRMED_TEXT
+from onvizit_protocols.summary import TOLD_PATIENT_TEXT, TOLD_UNCONFIRMED_TEXT
 
 DEPT = "gastroenteroloji"
 TOLD = TOLD_UNCONFIRMED_TEXT["tr"]
+TOLD_PATIENT = TOLD_PATIENT_TEXT["tr"]
 
 
 @pytest.fixture(scope="module")
@@ -63,14 +64,20 @@ def test_staff_summary_shows_the_told_facts_on_red(engine: SessionEngine) -> Non
 
 
 def test_staff_summary_is_turkish_and_leaves_the_patient_summary_alone(engine: SessionEngine) -> None:
+    """Sim review r8 F2 changed the patient side: a told fact reads "Anlattınız, kontrol edilmedi: …"
+    there (never "Sorulmadı"), and the staff marker never reaches the patient."""
     state = _melena(engine)
     before = engine.patient_summary(state)
     engine.staff_summary(state)
     patient = engine.patient_summary(state)
     assert patient == before
-    assert "medicine_list" not in _items(patient)  # not active: the patient never confirmed medicines
-    assert all(i["status"] != "told_unconfirmed" for i in _items(patient).values())
+    items = _items(patient)
+    assert items["medicine_list"]["status"] == "told_unconfirmed"
+    assert items["medicine_list"]["value_tr"] == f"{TOLD_PATIENT}: aspirin, ağrı kesici, metformin"
+    assert items["medicine_list"]["evidence"] == []
+    assert TOLD not in str(patient)
     assert engine.staff_summary(state)["readback_text_tr"] == patient["readback_text_tr"]
+    assert "aspirin" not in patient["readback_text_tr"]
 
 
 def test_red_trigger_names_the_rule_and_its_items(engine: SessionEngine) -> None:

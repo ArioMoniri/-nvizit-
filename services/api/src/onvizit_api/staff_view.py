@@ -9,11 +9,15 @@ read Turkish. Nothing here is logged.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import match_alerts
-from onvizit_protocols.narrative_fill import concerns_from_narrative
+from onvizit_protocols.medicines import parse_medicines
+from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
+from onvizit_protocols.summary import told_from_pending
 
 from onvizit_api import list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
@@ -41,6 +45,8 @@ __all__ = [
     "staff_notes",
     "staff_prompts",
     "staff_summary",
+    "told_bleeding_names",
+    "told_span_text",
 ]
 
 #: Static staff label (not patient-facing; signed, pack SIGNOFF.md revision 7, D10): a red flag told
@@ -68,6 +74,9 @@ NOT_ASKED_TR = "Sorulmadı, lütfen hastaya sorun"
 #: S4 (classes from P1): on every RED, the medicines of these lexicon classes the patient named.
 BLEEDING_RISK_TR = "Kanama riskini artırabilecek ilaç (doğrulanmadı)"
 _BLEEDING_CLASSES = frozenset({"antiplatelet", "anticoagulant", "nsaid"})
+#: Sim review r8 F3: a class word said instead of a name ("ağrı kesici") may be an NSAID, so it counts
+#: for S4 too; a named analgesic (paracetamol) is matched by name and never does.
+_NSAID_POSSIBLE_CLASS_WORDS = frozenset({"analgesic"})
 #: B9: a home glucose reading below 70 or at 300 and above, staff ask the patient.
 GLUCOSE_PROMPT_TR = "Ev şeker ölçümü: {value} mg/dL — hastaya sorun"
 _GLUCOSE_LOW, _GLUCOSE_HIGH = 70, 300
@@ -195,13 +204,19 @@ async def panel_entries(
 
 async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str]]:
     """``(seq, text)`` of every story turn, from the vault."""
+    return [(seq, text) for seq, _, text in await _turns(svc, db, loaded)]
+
+
+async def _turns(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str, str]]:
+    """``(seq, text_ref, text)`` of every story turn, from the vault."""
     out = []
     for e in loaded.events:
         if e.type != "narrative_submitted":
             continue
-        ref = parse_text_ref(str(e.payload.get("text_ref") or ""))
+        raw = str(e.payload.get("text_ref") or "")
+        ref = parse_text_ref(raw)
         text = await svc.s.vault.get(db, ref) if ref is not None else ""
-        out.append((e.seq, str(text or "")))
+        out.append((e.seq, raw, str(text or "")))
     return out
 
 
@@ -261,16 +276,89 @@ def staff_notes(
     return out
 
 
+def told_bleeding_names(text: str, lexicon: Any = None) -> list[str]:
+    """S4 on a RED (sim review r8 F3): the medicines of a told (unconfirmed) medicine text that may
+    raise bleeding risk: antiplatelet, anticoagulant and NSAID names of the signed lexicon, and the
+    class word "ağrı kesici" (an NSAID is possible). The name as the lexicon writes it, else the words
+    said. Deterministic, never logged."""
+    out: list[str] = []
+    for e in parse_medicines(text, lexicon):
+        named = e.match == "exact" and e.drug_class in _BLEEDING_CLASSES
+        class_word = e.reason == "class_only" and (
+            e.drug_class in _BLEEDING_CLASSES or e.drug_class in _NSAID_POSSIBLE_CLASS_WORDS
+        )
+        if named or class_word:
+            name = (e.name if named else None) or e.heard or e.said
+            if name:
+                out.append(str(name))
+    return out
+
+
 def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
     """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
+    return [(seq, item_id) for seq, item_id, _, _ in _story_yes_facts(loaded, red_flags)]
+
+
+def _story_yes_facts(
+    loaded: Loaded, red_flags: set[str]
+) -> list[tuple[int, str, str | None, list[tuple[int, int]]]]:
+    """``(seq, item_id, text_ref, spans)`` of red-flag items extracted as "yes" from the story."""
     out = []
     for e in loaded.events:
         if e.type != "facts_extracted" or e.payload.get("origin", "narrative") != "narrative":
             continue
+        ref = e.payload.get("text_ref")
         for f in e.payload.get("facts") or []:
             if isinstance(f, Mapping) and f.get("item_id") in red_flags and f.get("value") == "yes":
-                out.append((e.seq, str(f["item_id"])))
+                spans = [
+                    (int(x["start"]), int(x["end"]))
+                    for x in f.get("spans") or []
+                    if isinstance(x, Mapping)
+                    and isinstance(x.get("start"), int)
+                    and isinstance(x.get("end"), int)
+                ]
+                out.append((e.seq, str(f["item_id"]), str(ref) if isinstance(ref, str) else None, spans))
     return out
+
+
+#: Sim review r8 F19: neurological red flags whose onset time matters to staff (the told words with
+#: their time words go with the handoff row; no new staff prompt, that needs sign-off).
+NEURO_RED_FLAGS = frozenset(
+    {"sudden_one_side_weakness", "sudden_speech_difficulty", "sudden_vision_loss", "worst_headache"}
+)
+_SENTENCE = re.compile(r"[^.!?;\n]+")
+#: Folded time words ("bu sabah", "15 dakika", "dün akşam", "saat 8"): a sentence holding one is kept.
+_TIME_WORD = re.compile(
+    r"^(?:sabah\w*|aksam\w*|ogle\w*|gece\w*|dun\w*|bugun\w*|saat\w*|dakika\w*|dk|saniye\w*|sn"
+    r"|gun\w*|hafta\w*|demin|uyan\w*|kalkinca)$"
+)
+_SAID_MAX = 300
+
+
+def told_span_text(
+    text: str, spans: Iterable[tuple[int, int]] = (), alert: Any = None, item_id: str | None = None
+) -> str | None:
+    """The patient's own sentences of a story turn behind a neurological red flag, for staff (r8 F19):
+    the sentences holding the fact's spans (or, for an alert in the words, the sentences the alert
+    matches) and every sentence with a time word ("bu sabah", "15 dakika sürdü"). The caller applies
+    the standard written form (``display_text``). Never model text; None when nothing is found. Staff
+    only, never logged."""
+    spans = list(spans)
+    kept: list[str] = []
+    for m in _SENTENCE.finditer(text):
+        sentence = m.group().strip()
+        if not sentence:
+            continue
+        words = re.findall(r"[^\W\d_]+", fold(sentence))
+        own = any(a < m.end() and m.start() < b for a, b in spans) or (
+            alert is not None and item_id is not None and item_id in match_alerts(alert, sentence)
+        )
+        timed = any(_TIME_WORD.match(w) for w in words)
+        if own or timed:
+            kept.append(sentence)
+    if not kept:
+        return None
+    return ". ".join(kept)[:_SAID_MAX]
 
 
 async def handoff(
@@ -309,13 +397,15 @@ async def handoff(
     # Red-flag mentions in the story: alerts in the words, "yes" extracted for a red-flag item.
     entry = svc.s.decision.get(dept) if dept else None
     alerted: list[tuple[int, str]] = []
-    turns = await _turn_texts(svc, db, loaded)
+    turn_rows = await _turns(svc, db, loaded)
+    turns = [(seq, text) for seq, _, text in turn_rows]
     if entry is not None:
         for seq, text in turns:
             alerted += [(seq, i) for i in match_alerts(entry[0], text)]
     # A fear stated in the story, left out of the complaint (sim review r3 m4): staff only.
     concerns = [svc.display_text(loaded, c) for _, text in turns for c in concerns_from_narrative(text)]
-    said_yes = _story_yes(loaded, red_flags)
+    yes_facts = _story_yes_facts(loaded, red_flags)
+    said_yes = [(seq, i) for seq, i, _, _ in yes_facts]
     closed = next(
         (
             e.seq
@@ -357,6 +447,17 @@ async def handoff(
         for x in entries
         if x.get("drug_class") in _BLEEDING_CLASSES and (x.get("name") or x.get("said"))
     ]
+    told = told_from_pending(to_plain(get(state, "pending_confirmations")) or [])
+    if level == "RED":
+        # Sim review r8 F3: on a RED there is no end check, so the medicines told in the story stay
+        # unconfirmed; their bleeding-risk names count too (the line says "doğrulanmadı").
+        for item_id, value in told.items():
+            if item_id in stored or not isinstance(value, str):
+                continue
+            if item_id in _MEDICINES or is_medicine_item(item_id, [labels.get(item_id, "")]):
+                text = await svc.s.vault.resolve_refs(db, value)
+                if isinstance(text, str):
+                    bleeding += told_bleeding_names(text, getattr(svc, "lexicons", None))
     pack_fn = getattr(svc.s.registry, "pack", None)
     pack = pack_fn(dept) if dept and callable(pack_fn) else None
     rules_fired = triage.get("rules_fired") or (summary.get("triage") or {}).get("rules_fired") or ()
@@ -375,6 +476,37 @@ async def handoff(
             "status": "not_asked",
         }
 
+    # Sim review r8 F2/F19: every red flag the story told as "yes" (not only the one that closed the
+    # story), each its own row; a neurological one carries the patient's sentences with their time
+    # words ("bu sabah … 15 dakika sürdü"). A red flag answered "no" is a conflict instead.
+    by_ref = {ref: text for _, ref, text in turn_rows}
+    table = entry[0] if entry is not None else None
+
+    def said_for(item_id: str) -> str | None:
+        if item_id not in NEURO_RED_FLAGS:
+            return None
+        for _, i, ref, spans in yes_facts:
+            if i == item_id and ref in by_ref and (said := told_span_text(by_ref[ref], spans)):
+                return said
+        for seq, i in alerted:
+            text = next((t for s_, t in turns if s_ == seq), "")
+            if i == item_id and (said := told_span_text(text, (), table, item_id)):
+                return said
+        return None
+
+    def alert_row(item_id: str) -> dict[str, Any]:
+        row: dict[str, Any] = {"item_id": item_id, "label_tr": label(item_id)}
+        said = said_for(item_id)
+        if said is not None:
+            row["said_tr"] = svc.display_text(loaded, said)
+        return row
+
+    story_red_flags = [
+        alert_row(i)
+        for i in dict.fromkeys(i for _, i in said_yes)
+        if (answers.get(i) or {}).get("value") != "no"
+    ]
+
     return {
         "level": level,
         "trigger": trigger,
@@ -383,7 +515,8 @@ async def handoff(
         "age": missing(_AGE),
         "sex": missing(_SEX),
         "told": [_entry(i) for i in items.values() if i.get("status") == "told_unconfirmed"],
-        "narrative_alert": [{"item_id": i, "label_tr": label(i)} for i in dict.fromkeys(closing)],
+        "narrative_alert": [alert_row(i) for i in dict.fromkeys(closing)],
+        "story_red_flags": story_red_flags,
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],

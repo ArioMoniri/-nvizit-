@@ -150,6 +150,10 @@ class AnswerRecorded(_Base):
     skipped: StrictBool = False
     related: list[RelatedValue] = Field(default_factory=list)
     unsure: StrictBool = False
+    #: Vault ref of the answer's own words when the value cannot hold them all: a number said as a
+    #: bound or an estimate ("20 günden fazla, neredeyse her gün", sim review r8 F17). Kept with the
+    #: answer as ``note`` evidence, like an end-check edit's note. Older logs have none.
+    note: StrictStr | None = None
 
 
 class ItemCovered(_Base):

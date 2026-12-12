@@ -511,3 +511,13 @@ option `Hiçbiri` already have clips; `why_tr` texts and staff notes are not spo
 **Patient-web catalogue strings.** None added or changed in revision 10.
 
 Changing anything above needs a new sign-off recorded here.
+## Patient summary wording — told facts (2026-12-12)
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-12 on the instruction of the clinical owner
+(`ArioMoniri`), who chose this wording in answer to the round-8 simulation review (F2). No person's name is
+recorded on anyone's behalf. Nothing here changes a pack, a rule or a number.
+
+- `summary.TOLD_PATIENT_TEXT`: the patient-summary value prefix of a fact the patient told and has not
+  confirmed (status `told_unconfirmed`): tr "Anlattınız, kontrol edilmedi", en "You told us; not checked",
+  ar "ذكرتم ذلك، ولم يُتحقق منه", ru "Вы рассказали, не проверено". The staff text "Hasta anlattı
+  (doğrulanmadı)" is unchanged and never shown to the patient.

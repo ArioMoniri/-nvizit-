@@ -4,6 +4,36 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Simulation round 8: summary and staff handoff** (sim review r8). F2: a fact the patient told but never
+  confirmed is no longer "Sorulmadı" on the patient summary; it is `told_unconfirmed` with "Anlattınız, kontrol
+  edilmedi: <value>" (never in the read-back, no evidence, not an answer). On a RED (no end check) the second red
+  flag and the told history now show. The staff handoff adds `story_red_flags`, every story red-flag "yes" as its
+  own row (the RED screen lists them under "Hikâyede söylenen acil belirti"). F3: on a RED the bleeding-risk
+  staff line also reads the told medicine text (aspirin, anticoagulants, NSAIDs, the class word "ağrı kesici"),
+  still marked "doğrulanmadı". F11: a free-text medicine list is interpreted as one joined value plus its
+  entries, never as alternatives. F15: the read-back no longer repeats the onset unit/amount next to "3 gün
+  önce" and folds `pain_location` into the `pain_sites` line (display only; red-flag lines untouched). F16: an
+  end-check edit result reads as the summary does ("3 gün önce", `applied`). F17: a number said as a bound
+  ("20 günden fazla") is `needs_check` and its words are kept with the answer as a note (`answer_recorded.note`).
+  F19 (code part): neurological red-flag handoff rows carry the patient's sentences with their time words
+  (`said_tr`). Sessions without told facts keep their summary and document hash.
+- **Sim review round 8: clear answers the reader rejected (F4), an invented last dose (F5), a false red flag
+  (F6).** The reply reader shortens stretched letters ("evettt", "yokkk"; also `normalise_tr`), reads the item
+  said to be fine ("hayır. kafa iyi", "nefes normal", "kafa karışık yok. sadece yorgun") as a checked no and an
+  explicit "hayır" beside "iyi/iyiyim" as a past-event denial ("hayır, şimdi yok" still abstains, R2-M6),
+  reads a bare no to a "… var mı?" multi-choice with a "Hiçbiri" option as that option (checked), keeps an
+  answer said with "ne alakası var" on single- and multi-choice items, reads a bare medicine or class phrase
+  ("tansiyon hapi", up to four words, no negation) to the regular-use question as a checked yes with the class
+  entry offered for confirmation (P2), and "bilmiyorum. hiç ölçmek yok" as a checked unknown. As-needed use
+  ("ateş çıkınca", "gerektikçe", "ağrıyınca … içiyorum") is never regular use, in the reader and in the
+  extraction guards (`as_needed_not_regular`). A `*_ago` number needs "önce/oldu/verdim/içtim" near it and
+  is dropped beside "sonra" or "saatte bir" (`ago_unanchored`: "4-5 saat sonra yine çıkıyo" is no last
+  dose). A `drowsy_confused` "yes" needs a real cue ("uykulu", "uyukluyor", "uyandıramıyoruz", "kafam
+  karışık", "şaşkın", "ne yaptığını bilmiyor"; `item_vocab.YES_CUES`, a code guard, no decision-table edit):
+  the extraction guard drops it (`cue_missing`) and the booth drops such a fact before the turn's
+  `facts_extracted` (P15), so the story closes on a red flag only from facts that survived (P6 kept).
+
 ### Changed
 - **Pack revision 10: round-8 review items F1, F7, F10, F12, F18, F19** (content/packs/SIGNOFF.md; signed by
   `Vivax Teknoloji` on 2026-12-12 on the clinical owner's instruction). F1: `r_cp_breathless` is RED only with
