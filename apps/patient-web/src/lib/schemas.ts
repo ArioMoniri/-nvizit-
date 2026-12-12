@@ -411,6 +411,8 @@ export const StaffHandoff = z.object({
   /** RED core (owner instruction 2026-12-12): each core item, its answer or "Sorulmadı, lütfen hastaya sorun". */
   core: z.array(StaffEntry).catch([]).default([]),
   core_status: z.enum(["asking", "done", "patient_stop", "staff_arrived", "time_limit"]).nullable().optional().catch(null).default(null),
+  /** Pack revision 11 ("shorten the core"): examination-page items the booth never asks, "Doktor tamamlar". */
+  doctor_completes: z.array(StaffEntry).catch([]).default([]),
   /** Structured medicine / allergy / condition lists ("Glifor (metformin) 1000 mg · günde 2 kez", "hasta yazdı"). */
   lists: z
     .array(

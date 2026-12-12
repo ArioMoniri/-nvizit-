@@ -1,7 +1,9 @@
 """The DDx scorer over the API (pack revision 11, owner decision 2026-12-12): on by default, it picks
 targeted questions from the signed question bank, and nothing it holds in mind (the differential, a
 score, a feature) reaches the patient, staff, the API, logs or metrics. The session records only the
-pick with the scorer's model and the signed weights' hash (P15)."""
+pick with the scorer's model and the signed weights' hash (P15). The same holds for the decision model and
+the ranker plan: their hypotheses stay in memory, the stored trace is the model and table reference only.
+"""
 
 from __future__ import annotations
 
@@ -18,10 +20,13 @@ from tests.test_decision_gate import at_narrative, events, fact, gate_app, say  
 
 protocols = pytest.importorskip("onvizit_protocols")
 from onvizit_protocols import ddx  # noqa: E402
+from onvizit_protocols.decision_model import load_tables  # noqa: E402
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
 WEIGHTS = ROOT / "content" / "ddx" / "weights.yaml"
+TABLES = ROOT / "content" / "decision"
+PLAN_SECRETS = ["gizli hipotez", "ikinci olasılık"]  # the stub planner's hypotheses
 STORY = "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
 PAYLOAD_KEYS = {"item_id", "chosen_by", "run_id", "ddx", "decision_trace"}
 
@@ -34,9 +39,21 @@ def hidden_words() -> set[str]:
     for cs in model.sets:
         for d in cs.differentials:
             out.add(d.name)
-            if len(d.id) >= 6 and d.id != "stable_angina":  # the decision table's own id (staff trace)
+            if len(d.id) >= 6:
                 out.add(d.id)
         out.update(f.id for f in cs.features)
+    return out | decision_hypotheses()
+
+
+def decision_hypotheses() -> set[str]:
+    """The kardiyoloji decision table's hypotheses: ids long enough not to occur by chance, and aliases
+    (diagnosis names)."""
+    table = load_tables(TABLES)["kardiyoloji"]
+    out: set[str] = set()
+    for h in table.hypotheses:
+        if len(h.id) >= 6:
+            out.add(h.id)
+        out.update(a for a in h.aliases if len(a) >= 6)
     return out
 
 
@@ -90,6 +107,63 @@ async def test_ddx_picks_are_recorded_with_the_weights_hash_and_nothing_else(
     leaked = sorted(w for w in hidden_words() if w in text)
     assert not leaked
     assert "weights_sha256" not in "\n".join(seen)  # the hash is in the record only, never returned
+    # The scorer's own steps carry an item id or a reason only (no differential).
+    for _, p in await events(app, sid, "told_check_requested"):
+        assert set(p) == {"item_id"}
+    stops = [p for _, p in await events(app, sid, "finish_early_requested")]
+    assert all(p.get("reason") in {"ddx", "decision_model"} for p in stops)
+
+
+async def walk_all(client, app, sid: str, staff_headers, state: dict[str, Any]) -> list[str]:
+    seen = [str(state)]
+    state = await walk(client, sid, state, seen)
+    seen.append((await client.get(f"/api/v1/sessions/{sid}/state")).text)
+    for path in (
+        f"/api/v1/sessions/{sid}/summary",
+        f"/api/v1/sessions/{sid}/staff-summary",
+        f"/api/v1/sessions/{sid}/staff",
+        f"/api/v1/sessions/{sid}/events",
+    ):
+        r = await client.get(path, headers=staff_headers)
+        if r.status_code == 200:
+            seen.append(r.text)
+    seen.append((await client.get("/metrics")).text)
+    return seen
+
+
+@pytest.mark.parametrize("planner", [False, True])
+async def test_the_decision_model_path_stores_no_hypothesis(
+    gate_app,  # noqa: F811
+    staff_headers,
+    inference,
+    caplog,
+    planner,
+):
+    """The decision model (and the ranker plan feeding it) ranks hypotheses in memory: the stored trace
+    is ``{model, table}`` for replay (P15), never a hypothesis, a score or a diagnosis name, in an event,
+    a staff or ops view, the API or a log."""
+    caplog.set_level(logging.DEBUG)
+    app = gate_app(ddx_scorer=False, decision_model=True, rank_planner=planner)
+    inference.rank_plan_hypotheses = ["stable angina", *PLAN_SECRETS]
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        inference.extract_facts = [fact("chest_pain_present", "yes"), fact("cp_trigger", "exertion")]
+        state = await say(client, sid, text=STORY, done=True)
+        await app.state.services.rank_plans.drain()
+        seen = await walk_all(client, app, sid, staff_headers, state)
+        await app.state.services.rank_plans.drain()
+    presented = [p for _, p in await events(app, sid, "question_presented")]
+    by_model = [p for p in presented if p["chosen_by"] == "decision_model"]
+    assert by_model, [p["chosen_by"] for p in presented]
+    for p in by_model:
+        trace = p["decision_trace"]
+        assert set(trace) == {"model", "table"} and trace["model"] == "decision.v1"
+        assert trace["table"].startswith("kardiyoloji@")
+    for p in presented:
+        assert set(p.get("ranker_reasoning") or {}) <= {"source", "plan_seq"}
+    text = "\n".join(seen) + str(await events(app, sid)) + caplog.text
+    leaked = sorted(w for w in decision_hypotheses() | set(PLAN_SECRETS) if w in text)
+    assert not leaked
 
 
 async def test_with_the_flag_off_the_booth_orders_as_before(gate_app, staff_headers, inference):  # noqa: F811
@@ -109,3 +183,27 @@ async def test_weights_load_for_every_department(gate_app):  # noqa: F811
     app = gate_app()
     model = app.state.services.ddx.model
     assert model is not None and model.sha256 == hashlib.sha256(WEIGHTS.read_bytes()).hexdigest()
+
+
+async def test_doctor_completed_items_are_never_asked_and_named_for_staff(
+    gate_app,  # noqa: F811
+    staff_headers,
+    inference,
+):
+    """Pack revision 11, "shorten the core": the examination-page items are not asked; the staff handoff
+    lists them as "Doktor tamamlar"; kardiyoloji still asks smoking."""
+    app = gate_app()
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers)
+        inference.extract_facts = [fact("chest_pain_present", "yes")]
+        state = await say(client, sid, text=STORY, done=True)
+        await walk(client, sid, state, [])
+        r = await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+        assert r.status_code == 200, r.text
+        rows = {e["item_id"]: e for e in r.json()["handoff"]["doctor_completes"]}
+    presented = {p["item_id"] for _, p in await events(app, sid, "question_presented")}
+    for item in ("fall_risk", "height_cm", "weight_kg", "blood_group", "family_history"):
+        assert item not in presented
+        assert rows[item]["value_tr"] == "Doktor tamamlar" and rows[item]["status"] == "doctor_completes"
+    assert "smoking" in presented and "smoking" not in rows
+    assert len(presented) <= 25  # the signed complaint budget

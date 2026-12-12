@@ -20,6 +20,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   shorter (pain frequency/qualities and other generic items optional); translations en/ar/ru signed by
   Vivax Teknoloji. New patient texts need voice clips (see SIGNOFF.md revision 11).
 
+- **Pack revision 11, "shorten the core" (owner decision 2026-12-12).** Every department is at or
+  below its revision 10 length with an empty story (kadin_dogum only by its 4 new pregnancy red flags) and
+  every complaint case is at most 25 questions. A signed question budget per department pack
+  (`budget.max_questions_plain` 20, `budget.max_questions_complaint` 25) covers every chooser (static order,
+  planner, ranker, decision model, DDx); red flags, RED-rule inputs, T0/T1 and the told-fact check are
+  exempt. Examination-page items are never asked and are listed for staff as "Doktor tamamlar" (new DSL
+  field `doctor_completes`, staff handoff `doctor_completes`): fall risk, height, weight, blood groups,
+  family history, smoking outside kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, and obstetric
+  details. The complaint discriminators are optional (T2). The DDx scorer stops the optional questions
+  once its differential is separated (`stop_margin`, `stop_min_answers` in `content/ddx/weights.yaml`;
+  `finish_early_requested` reason `ddx`), asks a follow-up an answer opened before its discriminators, and
+  may check a told fact it needs at once (`told_check_requested`; counted only once confirmed, P2).
+- **The differential is never stored (owner rule).** `question_presented.decision_trace` keeps only
+  `{model, table}` (no hypotheses, posteriors or gains); the ranker plan keeps `{source, plan_seq}`; the
+  live ranker's reasoning is no longer stored. `test_ddx_hidden.py` covers the decision-model and plan path.
+
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short

@@ -1,5 +1,5 @@
 {
- "what": "Questions to the stop per department (evals department_lengths: neutral patient, man 58; pregnant woman 30 in kadin_dogum; child defaults in pediatri), plain and with the department's DDx complaint confirmed. static = catalogue order, booth = the booth's deterministic lanes. before = the ddx-depth branch (pack revision 10, scorer off), after = pack revision 11.",
+ "what": "Questions to the stop per department (evals department_lengths: neutral patient, man 58; pregnant woman 30 in kadin_dogum; child defaults in pediatri), plain and with the department's DDx complaint confirmed. static = catalogue order, booth = the booth's deterministic lanes. before = the ddx-depth branch (pack revision 10, scorer off), after = pack revision 11 with the shortened core (question budget 20/25, doctor-completed items, adaptive stop).",
  "date": "2026-12-12",
  "before": {
   "beyin_cerrahisi": {
@@ -306,142 +306,142 @@
  "after": {
   "beyin_cerrahisi": {
    "plain": {
-    "static": 21,
-    "booth": 17
+    "static": 16,
+    "booth": 12
    }
   },
   "dahiliye": {
    "plain": {
-    "static": 26,
-    "booth": 25
+    "static": 20,
+    "booth": 20
    },
    "complaint": {
-    "static": 30,
-    "booth": 32
+    "static": 25,
+    "booth": 25
    }
   },
   "dermatoloji": {
    "plain": {
-    "static": 22,
-    "booth": 19
+    "static": 17,
+    "booth": 13
    }
   },
   "dis_hekimligi": {
    "plain": {
-    "static": 21,
-    "booth": 18
+    "static": 16,
+    "booth": 12
    }
   },
   "endokrinoloji": {
    "plain": {
-    "static": 24,
-    "booth": 22
+    "static": 19,
+    "booth": 16
    }
   },
   "enfeksiyon_hastaliklari": {
    "plain": {
-    "static": 21,
-    "booth": 18
+    "static": 16,
+    "booth": 12
    }
   },
   "fiziksel_tip_rehabilitasyon": {
    "plain": {
-    "static": 22,
-    "booth": 20
+    "static": 17,
+    "booth": 14
    }
   },
   "gastroenteroloji": {
    "plain": {
-    "static": 23,
-    "booth": 20
+    "static": 18,
+    "booth": 14
    },
    "complaint": {
-    "static": 30,
-    "booth": 30
+    "static": 25,
+    "booth": 23
    }
   },
   "genel": {
    "plain": {
-    "static": 22,
-    "booth": 20
+    "static": 17,
+    "booth": 14
    }
   },
   "genel_cerrahi": {
    "plain": {
-    "static": 23,
-    "booth": 19
+    "static": 18,
+    "booth": 14
    },
    "complaint": {
-    "static": 30,
-    "booth": 28
+    "static": 25,
+    "booth": 23
    }
   },
   "gogus_hastaliklari": {
    "plain": {
-    "static": 27,
-    "booth": 25
+    "static": 20,
+    "booth": 20
    }
   },
   "goz_hastaliklari": {
    "plain": {
-    "static": 23,
-    "booth": 20
+    "static": 18,
+    "booth": 14
    }
   },
   "hematoloji": {
    "plain": {
-    "static": 22,
-    "booth": 20
+    "static": 17,
+    "booth": 14
    }
   },
   "kadin_dogum": {
    "plain": {
-    "static": 35,
-    "booth": 33
+    "static": 25,
+    "booth": 21
    }
   },
   "kalp_damar_cerrahisi": {
    "plain": {
-    "static": 22,
-    "booth": 18
+    "static": 18,
+    "booth": 14
    }
   },
   "kardiyoloji": {
    "plain": {
-    "static": 23,
-    "booth": 22
+    "static": 20,
+    "booth": 17
    },
    "complaint": {
-    "static": 34,
-    "booth": 33
+    "static": 25,
+    "booth": 25
    }
   },
   "kulak_burun_bogaz": {
    "plain": {
-    "static": 22,
-    "booth": 19
+    "static": 17,
+    "booth": 13
    }
   },
   "nefroloji": {
    "plain": {
-    "static": 22,
-    "booth": 20
+    "static": 17,
+    "booth": 14
    }
   },
   "noroloji": {
    "plain": {
-    "static": 27,
-    "booth": 25
+    "static": 20,
+    "booth": 19
    },
    "complaint": {
-    "static": 38,
-    "booth": 38
+    "static": 25,
+    "booth": 25
    }
   },
   "ortopedi": {
    "plain": {
-    "static": 25,
-    "booth": 21
+    "static": 19,
+    "booth": 16
    }
   },
   "pediatri": {
@@ -452,32 +452,32 @@
   },
   "plastik_cerrahi": {
    "plain": {
-    "static": 23,
-    "booth": 19
+    "static": 17,
+    "booth": 14
    }
   },
   "psikiyatri": {
    "plain": {
-    "static": 23,
-    "booth": 21
+    "static": 18,
+    "booth": 15
    }
   },
   "romatoloji": {
    "plain": {
-    "static": 22,
-    "booth": 20
+    "static": 17,
+    "booth": 14
    }
   },
   "tibbi_onkoloji": {
    "plain": {
-    "static": 21,
-    "booth": 18
+    "static": 16,
+    "booth": 12
    }
   },
   "uroloji": {
    "plain": {
-    "static": 22,
-    "booth": 18
+    "static": 17,
+    "booth": 13
    }
   }
  }

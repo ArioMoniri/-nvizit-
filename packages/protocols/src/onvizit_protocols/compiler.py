@@ -330,6 +330,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     for item_id in sorted(overrides):
         if item_id not in known:
             raise PackCompileError(f"{pid}: tier_overrides names unknown item '{item_id}'")
+
     def overridden(i: Item) -> Item:
         o = overrides[i.id]
         update: dict[str, Any] = {"tier": o.tier}

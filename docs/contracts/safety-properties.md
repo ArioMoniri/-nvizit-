@@ -62,13 +62,21 @@ question phase, the end check, rejections and the extra pass). How each property
   narrative mention is asked directly, first. The stop rule (and `stop`) waits until no fact is pending.
 - **P8**: fatigue counts questions actually presented and answered; items filled from the narrative or a
   reply never count, and T0/T1 are still never dropped.
+  Pack revision 11 ("shorten the core"): the signed question budget (20 with an empty story, 25 with a
+  complaint) cuts optional T2 items only, for every chooser; red flags, RED-rule inputs, T0/T1 and the
+  told-fact check are exempt. The DDx adaptive stop ends T2 questions only, never while a red flag, a
+  RED-rule input or a told fact is open. A `doctor_completes` item is never a red flag or a rule input
+  (the compiler refuses one).
 - **P10**: a RED rule satisfied by an answer, or by a fact confirmed in the end check, fires on that event.
 - **P13**: items waiting for the check count as done for progress; the fraction stays latched (a rejected
   fact can lower the raw fraction, never the shown one).
-- **P15**: the signed narrative limits are written into the first `narrative_submitted` event; the ranker's
-  reasoning sits in `question_presented` (ignored by the engine), so replay is unchanged. A pick from a
-  rank plan is recorded the same way (`chosen_by: "ranker_plan"`, the plan in `ranker_reasoning`), so
+- **P15**: the signed narrative limits are written into the first `narrative_submitted` event; the pick
+  sits in `question_presented` (ignored by the engine), so replay is unchanged. A pick from a rank plan is
+  recorded the same way (`chosen_by: "ranker_plan"`, `ranker_reasoning: {source, plan_seq}` only), so
   replay never recomputes it and an empty plan cache after a restart changes nothing already recorded.
+  Pack revision 11 (owner decision 2026-12-12, the differential is never shown): no hypothesis, score or
+  diagnosis name is stored in any event; the decision model keeps `{model, table}`, the DDx scorer
+  `{model, weights_sha256}`, the live ranker nothing.
 
 ## Decision model and AI readiness gate (2026-12-11)
 

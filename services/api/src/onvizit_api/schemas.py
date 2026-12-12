@@ -679,6 +679,9 @@ class StaffHandoff(BaseModel):
     #: it ended early. Empty and null without a core.
     core: list[StaffEntry] = []
     core_status: Literal["asking", "done", "patient_stop", "staff_arrived", "time_limit"] | None = None
+    #: Pack revision 11, "shorten the core": examination-page items the booth never asks, each with its
+    #: answer if one was given, else "Doktor tamamlar" (status ``doctor_completes``).
+    doctor_completes: list[StaffEntry] = []
 
 
 class StaffSummary(BaseModel):

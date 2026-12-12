@@ -371,13 +371,14 @@ async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_heade
         assert facts["chief_complaint"]["value"] is None  # free text never goes to the ranker
         assert context["asked"] == []
         assert "Başım" not in json.dumps(body, ensure_ascii=False)
-        # The pick is the ranker's (inside the first group) and its reasoning is kept in the
-        # question_presented event only.
+        # The pick is the ranker's (inside the first group). Pack revision 11 (the DDx is never shown):
+        # its reasoning (hypotheses) is not stored, not even in the question_presented event.
         first = [c["item_id"] for c in candidates if c["precedence"] == 0]
         assert state["question"]["item_id"] == first[-1]
         payloads = await presented_payloads(real_app, sid)
         assert payloads[-1]["chosen_by"] == "ranker"
-        assert payloads[-1]["ranker_reasoning"] == inference.rank_reasoning
+        assert "ranker_reasoning" not in payloads[-1]
+        assert "migren" not in json.dumps(payloads, ensure_ascii=False)
         assert "migren" not in json.dumps(state, ensure_ascii=False)
         assert "migren" not in (await client.get(f"/api/v1/sessions/{sid}")).text
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).text

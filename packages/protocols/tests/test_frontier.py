@@ -213,7 +213,10 @@ def _pack_with(**budget: float) -> Any:
         elif key in raw["budget"]:
             raw["budget"][key]["value"] = value
         else:
-            raw["budget"][key] = {"value": value, "signoff": {"by": "test", "role": "test", "at": "2026-12-12"}}
+            raw["budget"][key] = {
+                "value": value,
+                "signoff": {"by": "test", "role": "test", "at": "2026-12-12"},
+            }
     return compile_pack(
         PackSpec.model_validate(raw), {"common_test": PackSpec.model_validate(load_raw("common_test"))}
     )

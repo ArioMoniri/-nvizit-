@@ -43,6 +43,7 @@ CP_TRIGGER = term("kardiyoloji", "cp_trigger")
 HOT_JOINT = term("ortopedi", "hot_swollen_joint")
 NIGHT_PAIN = term("ortopedi", "night_pain")
 HEADACHE_FREQ = term("noroloji", "headache_frequency")
+BACK_PAIN = {"pain_present": "yes", "pain_sites": ["bel"]}
 
 
 @pytest.mark.parametrize(
@@ -220,9 +221,10 @@ def test_a_plain_skip_of_the_same_item_is_still_refused():
 @pytest.mark.parametrize(
     ("dept", "item", "given", "premise_item"),
     [
-        # The live screenshot: an unconditional red flag (today's pack) is never passed over (P6).
-        ("beyin_cerrahisi", "bladder_bowel_change", {}, None),
-        ("beyin_cerrahisi", "bladder_bowel_change", {}, "pain_present"),
+        # The live screenshot: the red flag, once opened (pack revision 11: by a back or leg pain), is
+        # never passed over (P6).
+        ("beyin_cerrahisi", "bladder_bowel_change", BACK_PAIN, None),
+        ("beyin_cerrahisi", "bladder_bowel_change", BACK_PAIN, "pain_present"),
         # Opened by the pain location, not by a denied yes/no premise.
         ("ortopedi", "bladder_bowel_change", {"pain_location": "back"}, None),
         # The patient confirmed chest pain: the red flag it opened is asked.

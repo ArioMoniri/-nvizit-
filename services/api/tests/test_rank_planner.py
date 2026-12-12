@@ -105,11 +105,11 @@ async def test_plan_is_used_at_question_time_without_a_model_call(
             payload = (await presented_payloads(app, sid))[-1]
             assert payload["chosen_by"] == "ranker_plan"
             assert payload["item_id"] == state["question"]["item_id"]
+            # Pack revision 11 (the DDx is never shown): the stored reasoning names the plan only, never
+            # its hypotheses or scores (P15 replays from the plan's sequence).
             reasoning = payload["ranker_reasoning"]
-            assert reasoning["source"] == "plan" and reasoning["hypotheses"][0] == SECRET
-            plan_scores = {s["item_id"]: s["value"] for s in reasoning["scores"]}
-            # A scored item (the deterministic choice inside the slice is tested in onvizit_protocols).
-            assert plan_scores[payload["item_id"]] > 0
+            assert set(reasoning) == {"source", "plan_seq"} and reasoning["source"] == "plan"
+            assert SECRET not in json.dumps(await presented_payloads(app, sid), ensure_ascii=False)
             # The hypotheses never reach the patient, the summary, logs or metrics.
             assert SECRET not in json.dumps(state, ensure_ascii=False)
             assert SECRET not in (await client.get(f"/api/v1/sessions/{sid}/state")).text

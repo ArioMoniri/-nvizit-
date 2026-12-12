@@ -659,8 +659,10 @@ class SessionEngine:
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
             case ev.ToldCheckRequested():
-                if pack is not None and e.item_id in pack.items and any(
-                    f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values()
+                if (
+                    pack is not None
+                    and e.item_id in pack.items
+                    and any(f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values())
                 ):
                     acc.early_checks.add(e.item_id)
                 else:

@@ -131,7 +131,14 @@ def test_complaint_discriminators_are_optional(repo: PackRegistry) -> None:
     """The DDx discriminators are optional (asked by the hidden DDx inside the budget); red flags and
     triage-rule inputs keep their tier."""
     pack = repo.pack("kardiyoloji")
-    for item_id in ("cp_onset_speed", "cp_pleuritic", "cp_character", "cp_radiation", "cp_duration", "heart_history"):
+    for item_id in (
+        "cp_onset_speed",
+        "cp_pleuritic",
+        "cp_character",
+        "cp_radiation",
+        "cp_duration",
+        "heart_history",
+    ):
         assert pack.items[item_id].tier == "T2", item_id
     assert pack.items["cp_trigger"].tier == "T1"  # a YELLOW-rule input
     nor = repo.pack("noroloji")
@@ -336,20 +343,26 @@ EXERTIONAL = "merdiven çıkarken göğsüm sıkışıyor, dinlenince geçiyor"
 @pytest.mark.parametrize(
     ("dept", "story", "answers"),
     [
-        ("beyin_cerrahisi", "basim catliyo, 3 gündür, ateşim de var", {"headache_present": "yes", "ha_fever": "yes"}),
+        (
+            "beyin_cerrahisi",
+            "basim catliyo, 3 gündür, ateşim de var",
+            {"headache_present": "yes", "ha_fever": "yes"},
+        ),
         ("kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}),
         ("dahiliye", "karnım ağrıyor, iki gündür, sağ altta", {"abdominal_pain": "yes"}),
         ("noroloji", "basim agriyor, bir haftadir", {"headache_present": "yes"}),
     ],
 )
-def test_complaint_sessions_stay_within_the_budget(engine: SessionEngine, dept: str, story: str, answers: dict) -> None:
+def test_complaint_sessions_stay_within_the_budget(
+    engine: SessionEngine, dept: str, story: str, answers: dict
+) -> None:
     asked, state = _session(engine, dept, story, answers, steps=60)
     assert state.screen in {"summary", "red"}
     assert len(asked) <= 25, asked
 
 
 def test_a_told_fact_the_ddx_needs_is_checked_at_once(engine: SessionEngine) -> None:
-    """"merdiven çıkarken ... dinlenince geçiyor": the told trigger and relief are put to the patient as a
+    """ "merdiven çıkarken ... dinlenince geçiyor": the told trigger and relief are put to the patient as a
     check right after the red flags and core, not held to the end check; they count once confirmed."""
     asked, state = _session(engine, "kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}, steps=60)
     assert "cp_trigger" in asked and asked.index("cp_trigger") < 15

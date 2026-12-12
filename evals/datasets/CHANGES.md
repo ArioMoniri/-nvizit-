@@ -3,6 +3,24 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — pack revision 11, "shorten the core"
+
+The owner chose to shorten the core: a signed question budget (20 with an empty story, 25 with a complaint
+set) for every chooser, examination-page items left to the doctor (never asked), the complaint
+discriminators optional, an adaptive stop once the hidden differential is separated, and told facts the
+differential needs checked early. No gold label changed.
+
+### Changed harness and tests
+
+- `onvizit_evals.decision.Harness.run` records told items put to the patient as a check (urgent told items
+  and those the DDx scorer asks to check now, `told_check_requested`) under `checked`, not `asked`; they
+  still count as questions. The r8/r9 "told details are not asked again" tests read `after_asked` as
+  before.
+- `tests/test_decision.py`, owner story (`kardiyo_owner_story` in `decision/scripts.yaml`): the signed
+  complaint budget now caps both orders, so the booth's count is at most the static one and at most 25
+  (was strictly fewer); the booth must still ask the chest-pain discriminators.
+- `evals/results/2026-12-12-ddx-revision-11.json` `after` regenerated.
+
 ## 2026-12-12 — pack revision 11 (ddx-depth signed, hidden DDx scorer)
 
 The chest-pain, headache, abdominal-pain and obstetric complaint sets are signed and the DDx scorer picks

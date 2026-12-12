@@ -76,13 +76,16 @@ class Script:
 @dataclass
 class Run:
     asked: list[str] = field(default_factory=list)
+    #: Told items put to the patient as a check ("Anlattığınıza göre: …. Doğru mu?") before the end check
+    #: (urgent told items, and those the hidden DDx needs now): not asked again, but one screen each.
+    checked: list[str] = field(default_factory=list)
     stopped_by: str = ""
     triage: dict[str, Any] = field(default_factory=dict)
     red: dict[str, str] | None = None
 
     @property
     def questions(self) -> int:
-        return len(self.asked)
+        return len(self.asked) + len(self.checked)
 
 
 def load_cases(path: Path = DATA / "cases.yaml") -> list[NextCase]:
@@ -249,9 +252,10 @@ class Harness:
             if item is None:
                 out.stopped_by = "no_item"
                 return out
+            told = {f["item_id"] for f in state.pending_confirmations}
             log.add("question_presented", item_id=item, chosen_by=via if ranked else "static")
             log.add("answer_recorded", item_id=item, value=oracle_value(pack, item, script.answers))
-            out.asked.append(item)
+            (out.checked if item in told else out.asked).append(item)
         out.stopped_by = "max_steps"
         return out
 
@@ -298,6 +302,7 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
                 "before_stop": before.stopped_by,
                 "after_stop": after.stopped_by,
                 "after_asked": after.asked,
+                "after_checked": after.checked,
                 "same_triage": before.triage == after.triage and before.red == after.red,
             }
         )

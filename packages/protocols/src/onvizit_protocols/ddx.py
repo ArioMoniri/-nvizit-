@@ -566,10 +566,10 @@ def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     The signed items are a question bank, not a sequence (owner decision 2026-12-12): ``None`` unless
     the screen is a question, a complaint set the pack holds applies on the confirmed answers and no red
     flag, RED-rule input that must come first (T0, or its rule half armed) or story fact waiting for its
-    check is eligible (P6: those keep the existing order, first). Otherwise the most discriminating of
-    all eligible items, whatever its tier (tiers set the budget, P8, not the order; P3: always an
-    eligible item). Only ``state.answers`` (confirmed) is read; pending told facts never move the
-    differential (P2)."""
+    check is eligible (P6: those keep the existing order, first). Then a follow-up an answer opened that
+    no complaint set reads. Otherwise the most discriminating of all eligible items, whatever its tier
+    (tiers set the budget, P8, not the order; P3: always an eligible item). Only ``state.answers``
+    (confirmed) is read; pending told facts never move the differential (P2)."""
     if _get(state, "screen") != "question":
         return None
     local = sets_for(model, pack)
@@ -583,9 +583,30 @@ def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     red_inputs = _red_rule_items(pack, answers)
     if any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible):
         return None
+    # A follow-up an answer opened (a module item no complaint set reads, e.g. hormonal contraception
+    # after a told aura) comes before the discriminators: it is targeted, and the budget may leave room
+    # for only a few optional questions.
+    follow_ups = _follow_ups(local, pack, eligible)
+    if follow_ups:
+        return follow_ups[0]
     # The question budget (pack revision 11) is the engine's: once it is reached no optional item is
     # eligible, whoever chooses.
     return pick(local, eligible, answers)
+
+
+def _follow_ups(model: DdxModel, pack: CompiledPack, eligible: Sequence[str]) -> list[str]:
+    """Optional follow-ups an answer opened outside the complaint sets: T2 module items whose module
+    holds no item a complaint set reads (e.g. hormonal contraception after a told aura)."""
+    features = {i for cs in model.sets for f in cs.features for i in f.items if i in pack.items}
+    complaint_modules = {pack.items[i].module for i in features} - {None}
+    return [
+        i
+        for i in eligible
+        if pack.items[i].tier == "T2"
+        and pack.items[i].module is not None
+        and pack.items[i].module not in complaint_modules
+        and i not in features
+    ]
 
 
 def _first_must(pack: CompiledPack, state: Any, answers: Mapping[str, Any]) -> bool:
@@ -618,6 +639,10 @@ def settled(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
     eligible = [i for i in _get(state, "eligible") or [] if i in pack.items]
     if not any(pack.items[i].tier == "T2" for i in eligible):
         return False
+    # A follow-up an answer opened (a module item that no complaint set reads, e.g. hormonal
+    # contraception after a told aura) is targeted, not a discriminator: it is asked before the stop.
+    if _follow_ups(local, pack, eligible):
+        return False
     current = scores(local, values)
     for cs in active:
         feature_items = {i for f in cs.features for i in f.items if i in pack.items}
@@ -632,7 +657,8 @@ def settled(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
 def told_to_check(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     """A told fact still waiting for the end check that the hidden differential needs now (pack
     revision 11, owner decision 2026-12-12): the most discriminating pending told item an applying
-    complaint set reads, whose told value would make one of its features hold. The booth then puts it
+    complaint set reads, whose told value would make one of its features hold, while an optional
+    question is still eligible (the check takes its place). The booth then puts it
     to the patient as a check (``told_check_requested``); its value counts only once confirmed (P2).
     ``None`` while a red flag, RED-rule input or told fact under check is eligible. An item id only."""
     if _get(state, "screen") != "question":
@@ -643,10 +669,18 @@ def told_to_check(model: DdxModel, pack: CompiledPack, state: Any) -> str | None
     active = active_sets(local, values)
     if not active or _first_must(pack, state, answers):
         return None
+    # Only a fact still waiting for the end check (``deferred``): one already requested is no longer
+    # deferred, so it is requested once, whether or not it can be asked now.
+    deferred = set(_get(state, "deferred") or ())
     told: dict[str, Any] = {}
     for f in _get(state, "pending_confirmations") or []:
-        if isinstance(f, Mapping) and isinstance(f.get("item_id"), str) and "value" in f:
-            told[f["item_id"]] = f["value"]
+        if isinstance(f, Mapping) and f.get("item_id") in deferred and "value" in f:
+            told[str(f["item_id"])] = f["value"]
+    # A check is one more screen for the patient: it takes the place of an optional question, so only
+    # while one is still eligible (inside the question budget, P8; "shorten the core").
+    eligible = [i for i in _get(state, "eligible") or [] if i in pack.items and i not in told]
+    if not any(pack.items[i].tier == "T2" for i in eligible):
+        return None
     best: tuple[float, str] | None = None
     for item_id in sorted(told):
         if item_id not in pack.items or item_id in values or pack.items[item_id].red_flag:
