@@ -27,8 +27,17 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 11 (ddx-depth signed: new kardiyoloji/common items and hash, shorter core).
 # Regenerated for pack revision 11 "shorten the core" (doctor-completed items no longer asked, discriminators
 # optional, the question budget).
-GOLDEN_SUMMARY_SHA256 = "f6eb30992f3d55f300d154aac77ba9dc73915ee97192e4eb1db17b21a78fece9"
-GOLDEN_DOCUMENT_HASH = "654087d6d141cdfa4cec5b5a138c659ce9c87c5b47dd2d7a0d2bfb0fce903949"
+# Regenerated for the story brief (2026-12-12, onvizit_protocols.story; templates signed in
+# content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of
+# "<label>: <value>." lines); sections, statuses, values and evidence are byte-identical,
+# and the new hashes repeat run to run.
+# Regenerated for the story-brief follow-up (2026-12-12, same sign-off): the read-back's sex sentence
+# reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
+# switched back the old hashes come out exactly, so nothing else in the document changed.
+# Regenerated again on merging both into pack revision 11 "shorten the core" (story brief over the shorter
+# question set).
+GOLDEN_SUMMARY_SHA256 = "658a9a45fb9f1c0a9e4018ffbb721c7a955037a5aa2376da6844f91bbbc93c80"
+GOLDEN_DOCUMENT_HASH = "c5e5addd99d21c46ffd220ca03eb303503eb0aba817ea613245b5941981a5d7a"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

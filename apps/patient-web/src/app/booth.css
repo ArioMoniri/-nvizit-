@@ -338,6 +338,15 @@ textarea,
 @media (forced-colors: active) {
   .pw-readalong--current { background: Mark; color: MarkText; box-shadow: none; outline: 2px solid MarkText; }
 }
+/* Research read-aloud passage: large type, one sentence per line; the line to read now is highlighted. */
+.pw-passage {
+  font-size: 34px;
+  line-height: 1.55;
+}
+.pw-passage .pw-readalong {
+  display: block;
+  padding: 2px 6px;
+}
 .pw-dl {
   margin: var(--s-4) 0 0;
   display: flex;

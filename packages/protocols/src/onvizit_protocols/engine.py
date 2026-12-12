@@ -1638,14 +1638,20 @@ class SessionEngine:
         already = frozenset(state.active_items) | frozenset(state.answers) | frozenset(state.skipped)
         return apply_plan(pack, already, add_items)
 
-    def patient_summary(self, state: EngineState, language: str | None = None) -> dict[str, Any]:
+    def patient_summary(
+        self,
+        state: EngineState,
+        language: str | None = None,
+        lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    ) -> dict[str, Any]:
         """Patient-view summary in ``language`` (default: the session language). Pass ``"tr"`` for
         the hospital's Turkish record of the same answers.
 
         A fact the patient told but has not confirmed (``pending_confirmations``; on a RED there is no
         end check, so every told fact stays so) shows ``told_unconfirmed`` with "Anlattınız, kontrol
         edilmedi: <value>", never "Sorulmadı" (sim review r8 F2). Never in the read-back, never an
-        answer; the summary screen itself comes only once nothing is pending."""
+        answer; the summary screen itself comes only once nothing is pending. ``lists``: the entries
+        recorded with list answers, read from the vault by the API, for the story brief's medicines."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -1658,11 +1664,15 @@ class SessionEngine:
             told=told_from_pending(state.pending_confirmations),
             told_label=TOLD_PATIENT_TEXT,
             told_related=told_related_from_pending(state.pending_confirmations),
+            lists=lists,
         )
 
-    def staff_summary(self, state: EngineState) -> dict[str, Any]:
+    def staff_summary(
+        self, state: EngineState, lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None
+    ) -> dict[str, Any]:
         """Staff/clinician view (Turkish, never signed by the patient): the patient summary plus every
-        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)"."""
+        fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)". Its
+        ``readback_text_tr`` is the third-person story brief ("Hasta … tarif ediyor"), told facts last."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -1674,6 +1684,8 @@ class SessionEngine:
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
             told_related=told_related_from_pending(state.pending_confirmations),
+            voice="staff",
+            lists=lists,
         )
 
     def collected(self, state: EngineState, language: str | None = None) -> dict[str, Any] | None:

@@ -705,6 +705,9 @@ class StaffSummary(BaseModel):
     sections: list[dict[str, Any]]
     triage: dict[str, Any]
     handoff: StaffHandoff
+    #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
+    #: "doğrulanmadı". Never part of the patient's summary or signed document.
+    story_text_tr: str = ""
 
 
 class FinishEarlyBody(Strict):
@@ -750,6 +753,9 @@ class ResearchBody(Strict):
     consent: bool
     terms_version: str | None = Field(default=None, max_length=64)
     text_sha256: str | None = Field(default=None, max_length=64)
+    #: The research screen's own, unticked line for the read-aloud passage recording (needs ``consent``).
+    passage_consent: bool = False
+    passage_text_sha256: str | None = Field(default=None, max_length=64)
 
 
 class IntakeRecordingResult(BaseModel):
@@ -758,6 +764,10 @@ class IntakeRecordingResult(BaseModel):
 
 class ResearchResult(BaseModel):
     withdrawal_code: str | None
+
+
+class ResearchPassageResult(BaseModel):
+    accepted: bool
 
 
 class ResearchWithdrawBody(Strict):
