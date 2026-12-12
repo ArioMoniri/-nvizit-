@@ -399,7 +399,14 @@ export function ListenButton({ text, disabled, onSentence }: { text: string; dis
       await a.play();
       if (audio.current === a) {
         setState("playing");
-        mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
+        // Follow the clip every frame while it plays: `timeupdate` fires only about every 250 ms, which can
+        // skip a short sentence entirely (it stays as the fallback where frames are throttled).
+        const tick = () => {
+          if (audio.current !== a || a.paused || a.ended) return;
+          mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
+          requestAnimationFrame(tick);
+        };
+        tick();
       }
     } catch {
       setState(ctl.signal.aborted ? "idle" : "failed");
