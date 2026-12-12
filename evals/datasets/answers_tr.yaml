@@ -315,6 +315,28 @@ cases:
      tags: [regression, kin], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r5-12, item_id: chronic_conditions, text: "benim babamda şeker var", layer: rules, tags: [kin],
      expected: {abstain: other_person}}
+  # --- pack revision 8 (clinical sign-off r4, 2026-12-11): the built rows B2 and C4
+  # B2: "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" (cp_duration, minutes). r6 P1's own words;
+  # a duration said in hours is converted and checked, never read as that many minutes.
+  - {id: r8-01, department: kardiyoloji, item_id: cp_duration, layer: rules, text: "bes dakkada",
+     tags: [regression, ascii, colloquial], expected: {values: [5], confidence: confident}}
+  - {id: r8-02, department: kardiyoloji, item_id: cp_duration, layer: rules, text: "durunca geciyi bes dakkada",
+     tags: [regression, ascii, colloquial], expected: {values: [5], confidence: confident}}
+  - {id: r8-03, department: kardiyoloji, item_id: cp_duration, layer: rules, text: "on beş dakika kadar",
+     expected: {values: [15], confidence: confident}}
+  - {id: r8-04, department: kardiyoloji, item_id: cp_duration, layer: rules, text: "yarım saat",
+     tags: [unit_conversion], expected: {values: [30], confidence: needs_check}}
+  - {id: r8-05, department: kardiyoloji, item_id: cp_duration, layer: rules, text: "bir saat kadar",
+     tags: [unit_conversion], expected: {values: [60], confidence: needs_check}}
+  - {id: r8-06, department: kardiyoloji, item_id: cp_duration, language: en, layer: rules, text: "half an hour",
+     tags: [unit_conversion], expected: {values: [30], confidence: needs_check}}
+  # C4: the signed foot options "Sağ ayak" / "Sol ayak" of pain_sites.
+  - {id: r8-07, department: genel, item_id: pain_sites, layer: rules, text: "sag ayak", tags: [ascii, label],
+     expected: {values: [sag_ayak], confidence: confident}}
+  - {id: r8-08, department: genel, item_id: pain_sites, layer: rules, text: "sol ayak ve sol kol",
+     expected: {values: [sol_kol, sol_ayak], confidence: confident}}
+  - {id: r8-09, department: ortopedi, item_id: pain_sites, layer: rules, text: "bel ve sağ ayak",
+     tags: [regression], expected: {values: [bel, sag_ayak], confidence: confident}}
   # --- live simulation round 6, 2026-12-11 (sim-review r6: R6-M3, R6-M4, R6-M6): every quoted reply.
   # R6-M3: to the regular-use question, a medicine named with a use verb is a checked yes, never said_before.
   - {id: r6-01, item_id: current_medicines, text: "dedim ya tansiyon hapi iciyrum", layer: rules,

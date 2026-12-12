@@ -63,3 +63,39 @@ describe("UI strings signed in revision 7", () => {
     }
   });
 });
+
+/**
+ * Revision 8 (round-4 sign-off, docs/review/clinical-signoff-r4-2026-12-11.md): one new staff string, the
+ * A14 (a) handoff prompt, which the api sends (`staff_view.HAEMODYNAMIC_PROMPT_TR`) and the RED screen shows
+ * verbatim. No patient-web catalogue string was added or changed.
+ */
+const SECTION_R8 = "## Staff text and UI strings — revision 8";
+const PROMPT_R8 = "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun";
+
+function sectionR8(): string {
+  const start = signoff.indexOf(SECTION_R8);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const rest = signoff.slice(start + SECTION_R8.length);
+  const next = rest.search(/^## /m);
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+describe("staff text signed in revision 8", () => {
+  it("records the sign-off: revision 8, Vivax Teknoloji on the clinical owner's instruction, 2026-12-11", () => {
+    const text = sectionR8();
+    expect(text).toContain("`Vivax Teknoloji`");
+    expect(text).toContain("2026-12-11");
+    expect(text).toContain("clinical owner");
+    expect(text).toContain("needs a new sign-off recorded here.");
+  });
+
+  it("lists the A14 staff prompt with its exact Turkish wording", () => {
+    expect(sectionR8()).toContain(`\`HAEMODYNAMIC_PROMPT_TR\` "${PROMPT_R8}"`);
+  });
+
+  it("adds no patient-web catalogue key (revision 7's list is still the whole signed set)", () => {
+    const keys = [...sectionR8().matchAll(/`((?:collected|meds|staff|chat|booth2)\.[A-Za-z_.]+)`/g)].map((m) => m[1]);
+    expect(keys).toEqual([]);
+    expect(JSON.stringify(tr)).not.toContain(PROMPT_R8);
+  });
+});

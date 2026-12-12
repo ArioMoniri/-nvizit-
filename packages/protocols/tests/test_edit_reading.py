@@ -30,9 +30,9 @@ def terms(registry: PackRegistry, dept: str, item_id: str) -> ItemTerms:
 
 def test_sites_edit_keeps_what_the_fact_held_and_reports_the_unmapped_words(registry: PackRegistry) -> None:
     sites = terms(registry, "genel", "pain_sites")
-    edit = read_choice_edit(sites, ["gogus"], "bel, sag bacak, sag ayak")
+    edit = read_choice_edit(sites, ["gogus"], "bel, sag bacak, sol el")
     assert edit.codes == ["gogus", "bel", "sag_bacak"]
-    assert edit.unmatched == ("sag ayak",)
+    assert edit.unmatched == ("sol el",)  # the hand has no option (the foot does since revision 8)
 
 
 def test_migraine_edit_never_loses_throbbing(registry: PackRegistry) -> None:

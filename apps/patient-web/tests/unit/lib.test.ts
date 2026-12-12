@@ -212,6 +212,13 @@ describe("schemas parse the api's real shapes (services/api schemas.py)", () => 
       },
     });
     expect(red.staff_handoff?.medicines[0]?.value_tr).toContain("aspirin");
+    expect(red.staff_handoff?.prompts).toEqual([]);
+    const withPrompt = RedScript.parse({
+      script_id: "r",
+      text: "a",
+      staff_handoff: { prompts: [{ code: "orthostatic", text_tr: "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" }] },
+    });
+    expect(withPrompt.staff_handoff?.prompts[0]?.text_tr).toContain("hastaya sorun");
     expect(RedScript.parse({ script_id: "r", text: "a", staff_handoff: { medicines: "bozuk" } }).staff_handoff).toBeNull();
     expect(RedScript.parse({ script_id: "r", text: "a" }).staff_handoff).toBeUndefined();
   });

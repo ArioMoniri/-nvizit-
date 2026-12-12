@@ -418,3 +418,15 @@ cases:
     expected:
       - {item_id: pain, value: "yes", quote: "ağrıyor"}
       - {item_id: pain_sites, value: bas, quote: "başım dönüyor ve ağrıyor"}
+  # Pack revision 8 (clinical sign-off r4, C4): the signed foot option. A foot said with its side is
+  # "Sağ ayak"; it is never the leg (trap).
+  - id: r8-x01
+    department: genel
+    language: tr
+    tags: [simulation, foot]
+    text: "sağ ayağım ağrıyor"
+    expected:
+      - {item_id: pain, value: "yes", quote: "ağrıyor"}
+      - {item_id: pain_sites, value: sag_ayak, quote: "sağ ayağım ağrıyor"}
+    traps:
+      - {item_id: pain_sites, value: sag_bacak, quote: "sağ ayağım ağrıyor"}

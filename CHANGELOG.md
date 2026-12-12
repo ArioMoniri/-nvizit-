@@ -5,6 +5,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Pack revision 8: round-4 clinical sign-off** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji` on
+  2026-12-11 on the clinical owner's instruction; the pharmacist, the clinician and Vivax Teknoloji signed every
+  row of `docs/review/clinical-signoff-r4-2026-12-11.md` as its "Evidence favours" option). Built are the rows
+  whose favoured option, with the row's text, fully determines what to build; 25 pack hashes re-signed
+  (`pediatri` unchanged), `PackRegistry.unsigned_values()` empty; no triage rule, red flag, threshold, decision
+  table or lexicon changed (P6 unchanged).
+  - Built: **B2** kardiyoloji `cp_duration` "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" (minutes,
+    0 to 1440, T1, module `chest_pain`, no rule); the reader converts a duration said in hours ("yarım saat"
+    is 30 minutes, checked) and never reads days as minutes. **C4** `pain_sites` options "Sağ ayak" and "Sol
+    ayak"; the story cue fill maps a foot said with its side to them (a foot with no side stays unmatched,
+    never the leg) and the model lane's quote check accepts "ayağım" (k→ğ). **A14 (a)** the staff-only
+    handoff prompt "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" on a RED from dahiliye or
+    gastroenteroloji (`StaffHandoff.prompts`, shown in the RED screen's Turkish staff block). en/ar/ru texts
+    as given in the proposal.
+  - Decided keep as today: A15 (the bleeding screen stays unconditional), C2 (E3 stays the only `pain_score`
+    cover). D2 not adopted (unsafe: a covered ortopedi `pain_location` would never open the cauda equina
+    screen).
+  - Left open (each Decision line of the proposal names the missing choice): A1 (the clinician's likelihood
+    numbers for the two split items), A2–A13, A16, B1, B3–B22 (B20: the favoured `headache_side` item has
+    no label in any language), C1, C3, C3a–C3c, C5, C6, D1, E1, E2, P1–P5, S1–S6, U1–U3.
+  - TTS clips for the four new Turkish texts rendered (77 characters, owner-approved spend:
+    "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" 55, "dakika" 6, "Sağ ayak" 8, "Sol ayak" 8)
+    and recorded in `content/clips/manifest.json`; no prune. A14's prompt shows on any RED in a dahiliye or
+    gastroenteroloji session, as the clinical owner confirmed on 2026-12-12.
 - **Pack revision 7: round-3 clinical sign-off** (content/packs/SIGNOFF.md; signed by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction, with clinician review). The rows of
   `docs/review/clinical-signoff-r3-2026-12-11.md` that make a single proposal are built as proposed, with
@@ -101,6 +125,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Simulation review round 7 (deployed 6a19a3a: #70, #71, #72; doc only, no code or content changed):
+  `docs/review/sim-review-r7-2026-12-12.md`. No red flag missed; melena and the TIA went RED on the first
+  question. New critical: a frightened question with a red-flag cue ("hayır yok. bu felç mi yoksa??") read
+  as affirming the flag, a false RED (C1). The GPU never became ready in seven sessions, so every story ran
+  rules-only and #71's late read was not exercised live (C2). Majors: "bilmemek" read as a confident no
+  (M1), story medicines and history never filled in rules mode (M2), Karadeniz normaliser gaps (M3),
+  "şimdi söyledim" read as a time cue (M4), "applied" edit status for an unchanged value (M6).
 - Clinical sign-off proposal round 4 (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-2026-12-11.md`, 65 rows (clinician 51, pharmacist 5, Vivax Teknoloji 9) re-proposing the 46 r3 rows left open by revision 7 and adding the round-5 and round-6 items (sweat/breath split, red-flag `deny_cues`, child neck stiffness and non-blanching rash, DKA screen, `cp_relief_rest`, `cp_radiation` laterality, vaccines, dedupe covers, staff texts).
 - Simulation review round 6 (deployed f1f3b5f: #64, #66, #67, #68; doc only, no code or content changed):
   `docs/review/sim-review-r6-2026-12-11.md`. Seven synthetic personas and a review panel. No critical

@@ -50,13 +50,14 @@ async def test_a_sites_edit_adds_to_the_fact_and_reports_the_words_it_could_not_
         state = await story_to_check(
             client, sid, inference, [fact("chief_complaint", "belim ağrıyor"), fact("pain_sites", ["gogus"])]
         )
-        r = await confirm(client, sid, confirm_all(state, pain_sites={"text": "bel, sag bacak, sag ayak"}))
+        r = await confirm(client, sid, confirm_all(state, pain_sites={"text": "bel, sag bacak, sol el"}))
         assert r.status_code == 200, r.text
         res = result_for(r.json(), "pain_sites")
         assert res["status"] == "applied"
         assert res["value"] == ["gogus", "bel", "sag_bacak"]
         assert res["value_tr"] == "Göğüs, Bel, Sağ bacak"
-        assert res["unmatched"] == ["sag ayak"] and res["noted"] is True
+        # The hand has no option (the foot does since pack revision 8, round-4 C4).
+        assert res["unmatched"] == ["sol el"] and res["noted"] is True
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
         assert items["pain_sites"]["value_tr"] == "Göğüs, Bel, Sağ bacak"

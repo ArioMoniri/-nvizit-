@@ -1,9 +1,9 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 1bea0540649e8ad82f9ea2731b898e7ae69b0c55153a3c3152aa768394297082
+source_sha256: 09ad172ad9d7bdc2d70ea356ce14d40358f69d7a31e964420b70ddffa1b60fb9
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 department_name: أمراض القلب
@@ -40,6 +40,10 @@ items:
       rest: أثناء الراحة
       both: في الحالتين
       other: في حالة أخرى
+  cp_duration:
+    label: مدة ألم الصدر
+    text: عندما يأتي ألم الصدر، كم دقيقة يستمر عادةً؟
+    unit: دقيقة
   palpitations:
     label: الخفقان
     text: هل يحدث أن تشعروا بأن قلبكم ينبض بسرعة كبيرة أو بشكل غير منتظم؟

@@ -290,6 +290,15 @@ export const StaffHandoff = z.object({
     .default([]),
   /** Fears the patient stated in the story ("bu tümör mü?"), staff only (sim review r3 m4). */
   concerns: z.array(z.object({ label_tr: z.string().optional(), text_tr: z.string() })).default([]),
+  /**
+   * Static prompts for staff (round-4 sign-off A14, SIGNOFF.md revision 8): on a RED from dahiliye or
+   * gastroenteroloji, "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Turkish, staff only.
+   */
+  prompts: z
+    .array(z.object({ code: z.string(), text_tr: z.string() }))
+    .catch([])
+    .optional()
+    .default([]),
   /** Structured medicine / allergy / condition lists ("Glifor (metformin) 1000 mg · günde 2 kez", "hasta yazdı"). */
   lists: z
     .array(
