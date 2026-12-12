@@ -29,6 +29,14 @@ export function researchText(t: Dict = tr): string {
   return [t.research.title, t.research.body, t.research.detailsTitle, ...t.research.details, t.research.consent].join("\n");
 }
 
+/**
+ * The research screen's own line for the read-aloud passage (label and hint), in the language shown.
+ * Hashed on its own: the api stores it as the `research_passage` consent, apart from the research text.
+ */
+export function passageConsentText(t: Dict = tr): string {
+  return [t.research.passageConsent, t.research.passageConsentHint].join("\n");
+}
+
 export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");

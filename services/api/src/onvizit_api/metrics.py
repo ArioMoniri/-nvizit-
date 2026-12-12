@@ -93,4 +93,7 @@ INTAKE_RECORDINGS = Counter(
 RESEARCH_RECORDS = Counter(
     "onvizit_api_research_records", "Anonymised research records by outcome", ["outcome"]
 )
+RESEARCH_PASSAGES = Counter(
+    "onvizit_api_research_passages", "Read-aloud passage recordings for research by outcome", ["outcome"]
+)
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])

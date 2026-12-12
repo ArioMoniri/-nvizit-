@@ -15,6 +15,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   pharmacist's sign-off of 1.1.0 is not recorded yet (status `draft`, which reads the same). The lexicon
   version in answer events now ends in `+allergens_tr@1.1.0`. Eval cases `s10a-01`–`s10a-20` with a new
   `as_told` field (the parts kept as typed, `as_told_accuracy`).
+- **Research: "read this short passage aloud" (owner decision "Yes, add it").** On the research screen a second,
+  unticked line (only with the research consent; its own text hash, ledger scope `research_passage`, migration
+  0005) adds an optional step before the withdrawal code: a fixed, original, everyday passage of about 30 s
+  (one per language, id `everyday-1`, version `1-draft`) in large type, highlighted line by line as a pace
+  guide (the existing `ReadAlongText`, now in `src/components`), with Start, Stop, Re-record, Send and Skip
+  (always allowed; changes nothing in care). `POST /sessions/{id}/research/passage` (multipart, the withdrawal
+  code just shown finds the record; refused while research is unavailable, without both consents, or twice)
+  voice-converts the take in the background like the intake audio and stores
+  `research/{research_id}/passage/audio.mp3` with `passage.json` (`kind: "passage"`, passage id and version,
+  language, date only); raw audio is never stored, the session is never linked, and the withdrawal code
+  deletes it. The research row is now written with the answer and filled by the job (a failed build removes
+  it). Metric `onvizit_api_research_passages_total`. DRAFT, not signed: the passage texts and the new consent
+  line in tr/en/ar/ru await the owner's sign-off with the research consent wording. Research stays off
+  (compose, k8s and Unleash unchanged).
 - **Read-along on the readback's "Dinle" (live request).** While the booth reads the brief aloud, the sentence
   being read is highlighted (`aria-current="true"`, `.pw-readalong--current`, Mark/MarkText under forced
   colours) and kept in view (`scrollIntoView` `block: nearest`; a jump instead of a glide under reduced

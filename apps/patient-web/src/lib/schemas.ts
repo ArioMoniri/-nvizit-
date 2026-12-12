@@ -664,6 +664,8 @@ export type SignatureResponse = z.infer<typeof SignatureResponse>;
 
 export const ResearchResponse = z.object({ withdrawal_code: z.string().nullable() });
 export type ResearchResponse = z.infer<typeof ResearchResponse>;
+export const ResearchPassageResponse = z.object({ accepted: z.boolean() });
+export type ResearchPassageResponse = z.infer<typeof ResearchPassageResponse>;
 
 export const DoneInfo = z.object({
   visit_time: z.string().nullable(),

@@ -19,6 +19,7 @@ const POST_PATHS = new Set([
   "recordings/intake",
   "signature",
   "research",
+  "research/passage",
   "red/acknowledge",
   "red/core/stop",
   "staff-call",
