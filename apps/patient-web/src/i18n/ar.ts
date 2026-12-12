@@ -335,7 +335,7 @@ export const ar: Dict = {
     noVoiceBody: "اقرأ النص بعناية، ثم ضع علامة في المربعات أدناه.",
     attestContent: "المعلومات الواردة في الملخص صحيحة.",
     attestKvkk: "قرأت إشعار المعلومات وفهمته.",
-    // DRAFT, NOT SIGNED (ONVIZIT_LEAN_CONFIRM, default off): the one-tap read-back confirmation and signature.
+    // Signed 2026-12-12 (ONVIZIT_LEAN_CONFIRM, default on; content/packs/SIGNOFF.md): the one-tap read-back confirmation and signature.
     leanAttestIntro: "بتوقيعي أؤكد ما يلي:",
     leanSign: "أؤكد وأوقّع",
     leanBody: "اقرأ النص بعناية، ثم وقّع في الأسفل.",

@@ -211,7 +211,7 @@ services:
       RESEARCH_ENABLED: ${ONVIZIT_RESEARCH_ENABLED:-false}
       ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
       # Fewer confirmation taps (draft patient strings awaiting sign-off): off until signed.
-      ONVIZIT_LEAN_CONFIRM: ${ONVIZIT_LEAN_CONFIRM:-off}
+      ONVIZIT_LEAN_CONFIRM: ${ONVIZIT_LEAN_CONFIRM:-on}
       TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v1}
       BOOTH_DEPARTMENTS: ${BOOTH_DEPARTMENTS:-}
     depends_on:

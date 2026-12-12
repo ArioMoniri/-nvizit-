@@ -286,14 +286,14 @@ describe("catalog: departments and languages come from services/api", () => {
     expect(apiSeen[0]!.headers.authorization).toBe("Bearer booth-device-token");
   });
 
-  it("/bff/context carries the lean confirmation flag, off unless ONVIZIT_LEAN_CONFIRM is on", async () => {
+  it("/bff/context carries the lean confirmation flag, on unless ONVIZIT_LEAN_CONFIRM is off", async () => {
     catalog.departments = [cardio];
     const { GET } = await import("@/app/bff/context/route");
     delete process.env.ONVIZIT_LEAN_CONFIRM;
-    expect((await (await GET()).json()).features).toMatchObject({ lean_confirm: false });
-    process.env.ONVIZIT_LEAN_CONFIRM = "on";
+    expect((await (await GET()).json()).features).toMatchObject({ lean_confirm: true });
+    process.env.ONVIZIT_LEAN_CONFIRM = "off";
     try {
-      expect((await (await GET()).json()).features).toMatchObject({ lean_confirm: true });
+      expect((await (await GET()).json()).features).toMatchObject({ lean_confirm: false });
     } finally {
       delete process.env.ONVIZIT_LEAN_CONFIRM;
     }
