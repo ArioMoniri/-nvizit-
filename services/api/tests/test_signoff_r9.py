@@ -91,7 +91,7 @@ async def test_s3_red_handoff_names_age_and_sex_not_asked(make_app, staff_header
         inference.extract_facts = []
         state = await say(client, sid, "dışkım kömür gibi kapkaraydı")
         state = await answer(client, sid, "blood_vomit_stool", "yes", "r1")
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         handoff = state["red"]["staff_handoff"]
         for key in ("age", "sex"):
             assert handoff[key]["value_tr"] == "Sorulmadı, lütfen hastaya sorun", key

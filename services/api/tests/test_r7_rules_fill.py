@@ -74,7 +74,7 @@ async def test_r7_m2_p4_rules_only_medicines_reach_the_red_handoff_as_told(
             json={"item_id": "blood_vomit_stool", "value": "yes", "mode": "typed", "client_ts": "r7-1"},
         )
         state = r.json()
-        assert state["screen"] == "red"
+        assert state["screen"] == "red_core"
         extracted = [p for _, p in await events(app, sid, "facts_extracted")]
     first = {f["item_id"]: f for f in extracted[0]["facts"]}
     assert extracted[0]["skipped"] == "ai_warming"

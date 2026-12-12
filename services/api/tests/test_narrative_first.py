@@ -278,7 +278,7 @@ async def test_narrative_red_flag_is_asked_first_and_red_on_that_answer(real_app
             json={"item_id": "severe_bleeding", "value": "yes", "mode": "typed", "client_ts": "rf"},
         )
         assert r.status_code == 200, r.text
-        assert r.json()["screen"] == "red"  # P10: on that answer
+        assert r.json()["screen"] == "red_core"  # P10: on that answer
 
 
 async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_headers, inference):

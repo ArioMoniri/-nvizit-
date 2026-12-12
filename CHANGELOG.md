@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **RED core questions while staff come (owner instruction, 2026-12-12).** When triage turns RED, staff
+  are alerted at once, exactly as before (same request, before anything else). The patient then answers a
+  short core set (allergies and list, regular medicines and list, chronic conditions and list, age, sex,
+  pregnancy where applicable; at most 6 answers, already answered items skipped, told facts confirmed
+  quickly) under a calm banner "Görevli geliyor, bu arada birkaç kısa soru" with a stop button. The booth
+  goes to the RED screen when the core is done, the patient stops, staff take over, or 2 minutes pass.
+  Triage stays RED. New screen `red_core`, engine events `red_core_started`/`red_core_ended`,
+  `POST /sessions/{id}/red/core/stop`, `ONVIZIT_RED_CORE_TIME_CAP_S`, staff handoff `core`/`core_status`,
+  metric `onvizit_api_red_core_total`. No pack or decision table changed. New UI strings in tr/en/ar/ru and
+  Turkish staff labels need review.
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If

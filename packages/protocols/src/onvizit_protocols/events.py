@@ -223,6 +223,25 @@ class AiWaitEnded(_Base):
     reason: StrictStr | None = None
 
 
+class RedCoreStarted(_Base):
+    """The RED core began (owner instruction 2026-12-12): written by the API right after the event that
+    decided RED, in the same request as the staff alert. ``slots``: the core items to ask, in order (a
+    slot holds alternatives); ``max_questions``: how many may be answered. The engine keeps only pack
+    items that are neither red flags nor derived. Old logs have none (the RED screen follows at once)."""
+
+    type: Literal["red_core_started"]
+    slots: list[list[StrictStr]] = Field(default_factory=list)
+    max_questions: StrictInt = Field(ge=0, le=12)
+
+
+class RedCoreEnded(_Base):
+    """The RED core ended before it was done: the patient asked to stop and wait (``patient_stop``), a
+    staff member took over (``staff_arrived``) or the API's time limit passed (``time_limit``)."""
+
+    type: Literal["red_core_ended"]
+    reason: Literal["patient_stop", "staff_arrived", "time_limit"]
+
+
 Event = Annotated[
     SessionStarted
     | ConsentGiven
@@ -244,7 +263,9 @@ Event = Annotated[
     | ResearchConsented
     | SessionClosed
     | AiWaitStarted
-    | AiWaitEnded,
+    | AiWaitEnded
+    | RedCoreStarted
+    | RedCoreEnded,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

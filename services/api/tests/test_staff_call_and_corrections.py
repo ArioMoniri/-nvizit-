@@ -99,25 +99,27 @@ async def test_correcting_a_confirmed_answer_reruns_triage(app, staff_headers):
         url = f"/api/v1/sessions/{sid}/answers/syncope"
         r = await client.put(url, json={"value": "yes", "mode": "typed", "client_ts": "c1"})
         assert r.status_code == 200, r.text
-        assert r.json()["screen"] == "red"  # a correction that adds a red flag raises RED
+        assert r.json()["screen"] == "red_core"  # a correction that adds a red flag raises RED
         # Idempotent on client_ts.
         again = await client.put(url, json={"value": "yes", "mode": "typed", "client_ts": "c1"})
-        assert again.status_code == 200 and again.json()["screen"] == "red"
+        assert again.status_code == 200 and again.json()["screen"] == "red_core"
 
 
 async def test_correction_removing_a_red_flag_keeps_red_until_staff_acknowledge(app, staff_headers, issuer):
     async with client_for(app) as client:
         sid, _ = await to_questions(client, staff_headers)
         red = (await answer(client, sid, "syncope", "yes", "a1")).json()
-        assert red["screen"] == "red"
+        assert red["screen"] == "red_core"
         url = f"/api/v1/sessions/{sid}/answers/syncope"
         r = await client.put(url, json={"value": "no", "mode": "typed", "client_ts": "c1"})
         assert r.status_code == 200, r.text
         state = r.json()
-        assert state["screen"] == "red" and state["red"]["script_id"] == red["red"]["script_id"]
-        assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["screen"] == "red"
+        # RED stays latched: the core questions go on (owner instruction 2026-12-12).
+        assert state["screen"] == "red_core" and state["red"]["script_id"] == red["red"]["script_id"]
+        assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["screen"] == "red_core"
         ack = await client.post(f"/api/v1/sessions/{sid}/red/acknowledge", headers=staff_headers)
         assert ack.status_code == 200, ack.text
+        assert ack.json()["screen"] == "red"
 
 
 async def test_only_answered_items_can_be_corrected(app, staff_headers):

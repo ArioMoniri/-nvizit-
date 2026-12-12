@@ -7,6 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
+from onvizit_protocols.red_core import RED_CORE_SLOTS
 from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
@@ -28,9 +29,24 @@ class P10Machine(SessionMachine):
         if result.level == "RED":
             assert s.red is not None
         if s.red is not None:
-            assert s.screen in {"red", "done"}
+            # The RED core (owner instruction 2026-12-12) sits between the decision and the RED screen:
+            # RED, its script and the staff alert are decided on the same turn; the core only asks
+            # non-red-flag core items, never undoes RED, and needs the API's ``red_core_started``.
+            assert s.screen in {"red", "red_core", "done"}
             assert s.red["text_tr"] == self.p.red_scripts[s.red["script_id"]]
-            assert s.question is None and s.eligible == []
+            assert s.triage["level"] == "RED" and s.eligible == [] and s.candidates == []
+            if s.screen == "red_core":
+                assert s.red_core is not None and s.red_core["closed_reason"] is None
+                assert s.question is not None and s.question["item_id"] == s.red_core["item_id"]
+                item_id = s.question["item_id"]
+                assert any(item_id in slot for slot in RED_CORE_SLOTS)
+                assert not self.p.items[item_id].red_flag
+                assert item_id not in s.answers and item_id not in s.skipped
+                assert len(s.red_core["asked"]) < s.red_core["max_questions"]
+            else:
+                assert s.question is None
+            if s.red_core is not None:
+                assert s.red_core["red_at"] is not None and s.red_core["red_at"] <= s.red_core["started_at"]
 
 
 TestP10Machine = P10Machine.TestCase
@@ -62,6 +78,7 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
     log.answer(item_id, "yes")
     state = ENGINE.replay(log.events)
     assert state.screen == "red"
+    assert state.red_core is None or state.red_core["red_seq"] == log.events[-1]["seq"]
     rule = next(r for r in pack.red_rules if r.when.item == item_id)
     assert state.red is not None
     assert state.red["text_tr"] == pack.red_scripts[rule.script_id]

@@ -17,7 +17,7 @@ Each property is a CI test in `packages/protocols/tests/properties/` (Hypothesis
 | P7 | The stop rule is deterministic and coverage-based. | Same event log ⇒ same stop decision, with shuffled ranker choices. |
 | P8 | Budget and fatigue ("Yoruldum, bitir") never drop T0 or T1 items. | Finish-early at any point; remaining T0/T1 still asked. |
 | P9 | Unasked T2 items appear as `not_asked`, never as a negative. | Summary projection over random partial sessions. |
-| P10 | A RED trigger moves the session to the RED screen on the same turn, with the verbatim RED script. | Any answer that satisfies a RED rule ⇒ next state `screen=red`, text equals pack `text_tr`. |
+| P10 | A RED trigger moves the session to the RED path on the same turn, with the verbatim RED script, and staff are alerted on that turn. The RED core (below) may ask a few core questions before the full RED screen; it never delays the alert and never clears RED. | Any answer that satisfies a RED rule ⇒ next state `screen ∈ {red_core, red}`, triage RED latched at that event, text equals pack `text_tr`; on `red_core` only core items, under the cap. |
 | P11 | Scripted questions and RED scripts are shown and spoken verbatim: the clip manifest hash equals the hash of `text_tr` after normalisation. | Manifest check over all packs; state returns pack text byte-for-byte. |
 | P12 | No numeral reaches TTS. The compiler expands digits and units to Turkish words. | Hypothesis over arbitrary strings with numbers, units, decimals, dates. |
 | P13 | Progress never goes backwards. | Monotonic `progress.fraction` across any sequence including planner additions. |
@@ -98,3 +98,31 @@ question phase, the end check, rejections and the extra pass). How each property
   and the session budget, so waiting never costs the patient questions (**P8**). A red-flag mention during
   the wait ends it and the narrative on that turn; the red-flag questions then come first (**P6/P10**).
   Tested in `tests/test_ai_wait.py`; replay of old logs is unchanged (no wait events, no pauses).
+
+## RED core interview (2026-12-12)
+
+Changed on the owner's explicit instruction (owner role, 2026-12-12): even when triage is RED, gather the main
+core information before the full "call staff" screen. The flow:
+
+1. The answer (or confirmed fact) that satisfies a RED rule latches triage RED on that event (**P10**). In
+   the same API request, before anything else is appended, the staff alert goes out exactly as before:
+   the rules-triage MEDLOG record (ops safety view, `/internal/ops/red`), `red.staff_handoff`, the RED
+   trigger metric. Tested in `services/api/tests/test_red_core.py` (the MEDLOG RED record is written between
+   the deciding answer and `red_core_started`).
+2. The API then appends `red_core_started { slots, max_questions }`. The core list lives in code
+   (`packages/protocols/src/onvizit_protocols/red_core.py`), not in a pack: no signed pack item or decision
+   table is edited, the list only selects existing signed items, and the event carries the filtered plan, so
+   replay never depends on the code version (**P15**). Slots, in order: allergies, allergy list, regular
+   medicines, medicine list, chronic conditions, chronic condition list, age, sex, pregnancy (only when its
+   gate is met). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
+   `bleeding_risk` prompt cover it. At most 6 answers; red flags and derived items are never core items.
+3. Screen `red_core`: the next open core item; answered, skipped, waived or already confirmed items are
+   skipped; a fact the patient told is asked as a quick check. The booth shows a calm banner with a stop
+   button and the staff takeover link.
+4. `red_core_ended { reason: patient_stop|staff_arrived|time_limit }` or completion moves the screen to `red`.
+   The 2-minute limit is an event the API writes from its own clock; the engine reads no clock.
+5. Triage stays RED whatever the core answers (**P2**, **P6**, **P10**): the RED latch is never undone, and
+   no further red-flag screening happens on `red_core`. Unasked core items stay `not_asked` (**P9**) and
+   staff see "Sorulmadı, lütfen hastaya sorun". Logs without `red_core_started` replay unchanged.
+   Property tests: `tests/properties/test_p10_red_same_turn.py` (machine rules `start_red_core`,
+   `answer_red_core`, `end_red_core`, with adversarial plans and caps).
