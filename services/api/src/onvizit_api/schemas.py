@@ -500,6 +500,9 @@ class ConsentBody(Strict):
         min_length=1, max_length=3
     )
     text_sha256: dict[str, str] = Field(default_factory=dict, max_length=3)
+    #: The patient ticked "ask me about research". A wish, not a consent: nothing enters the ledger;
+    #: the research question (with its own text and consent) follows the signature.
+    research_interest: bool = False
 
 
 class WithdrawBody(Strict):
@@ -619,6 +622,16 @@ class StaffAlert(BaseModel):
     #: Sim review r8 F19: a neurological red flag's own story sentences with their time words, in
     #: standard written form (the patient's words, never model text). Absent when none.
     said_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Sim review r10 M4 (staff only, the patient's own words in standard written form, never model
+    #: text): ``quote_tr`` the clause behind the red flag ("Hastanın kendi sözleri"), ``episode_tr`` its
+    #: time, duration and course ("bu sabah · 15 dakika sürdü · geçti"), ``side_tr`` the side and body
+    #: part ("sağ elim"). Absent when the story has none.
+    quote_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    episode_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    side_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Sim review r10 M3: ``high`` for a possible stroke told in the story, shown at once, before the
+    #: patient confirms it (the patient's triage still waits for the answer, P2).
+    priority: Literal["high"] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StaffConflict(BaseModel):
@@ -670,6 +683,8 @@ class StaffHandoff(BaseModel):
     narrative_alert: list[StaffAlert]
     #: Sim review r8 F2: every red flag the story told as "yes" and not answered "no", one row each.
     story_red_flags: list[StaffAlert] = []
+    #: Sim review r10 M3: ``high`` when a story red flag or alert row is a possible stroke.
+    priority: Literal["high"] | None = None
     conflicts: list[StaffConflict]
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []
@@ -703,6 +718,9 @@ class ModeBody(Strict):
 class SummaryEditBody(Strict):
     item_id: str = Field(min_length=1, max_length=128)
     value: Any = None
+    # List items only (sim review r10 C3): the entries as the patient confirmed them, as on ``POST
+    # /answers``. Without them the server keeps its own lexicon reading of the words, "unconfirmed".
+    entries: list[ConfirmedEntry] | None = Field(default=None, max_length=30)
 
 
 class ApproveBody(Strict):

@@ -136,7 +136,13 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     state: (id: string) => request(fetcher, `${s(id)}/state`, SessionState),
     consent: (
       id: string,
-      b: { terms_version: string; scopes: ConsentScope[]; text_sha256: Record<string, string> },
+      b: {
+        terms_version: string;
+        scopes: ConsentScope[];
+        text_sha256: Record<string, string>;
+        /** "Ask me about research": a wish, never a consent; the research screen follows signing. */
+        research_interest?: boolean;
+      },
     ) =>
       request(fetcher, `${s(id)}/consent`, SessionState, post(b)),
     department: (id: string, code: string) =>

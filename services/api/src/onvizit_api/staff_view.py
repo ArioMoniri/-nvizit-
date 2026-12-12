@@ -19,6 +19,7 @@ from onvizit_protocols.decision_model import match_alerts
 from onvizit_protocols.frontier import active_modules
 from onvizit_protocols.medicines import parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
+from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.summary import told_from_pending
 
 from onvizit_api import list_capture
@@ -40,7 +41,13 @@ __all__ = [
     "NOT_ASKED_TR",
     "NOTE_LABEL_TR",
     "PACK_YEARS_TR",
+    "PREMISE_NOTE_TR",
+    "QUOTE_LABEL_TR",
+    "STROKE_RED_FLAGS",
+    "apply_premise_notes",
     "handoff",
+    "premise_notes",
+    "staff_red_text",
     "list_entries",
     "panel_entries",
     "stored_list_entries",
@@ -86,6 +93,35 @@ GLUCOSE_PROMPT_TR = "Ev şeker ölçümü: {value} mg/dL — hastaya sorun"
 _GLUCOSE_LOW, _GLUCOSE_HIGH = 70, 300
 #: B4: pack-years = years smoked × cigarettes per day ÷ 20 (one pack = 20 cigarettes).
 PACK_YEARS_TR = "Paket-yıl (hastanın yanıtlarından): {value}"
+
+#: Static staff label (sim review r10 M4, the owner's wording): the patient's own clause behind a story
+#: red flag, in the RED handoff and the staff RED text. Staff only, never patient text.
+QUOTE_LABEL_TR = "Hastanın kendi sözleri"
+#: Sim review r10 M3: story red flags of a possible stroke. Staff see them as a high-priority alert at
+#: once, before the patient confirms them; the patient's triage still waits for the answer (P2).
+STROKE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "sudden_speech_difficulty", "sudden_vision_loss"})
+#: DRAFT for clinical sign-off (sim review r10 M2), behind ``ONVIZIT_PREMISE_NOTE`` (off by default): a
+#: red flag the booth had to ask again after the patient denied its premise ("Bel ağrınızla birlikte …"
+#: answered "belim ağrımıyor"); its answer is labelled with what the patient said. Turkish only.
+PREMISE_NOTE_TR = "(hasta {what} olmadığını belirtti)"
+#: The denied premise (``understand.Premise.denied``, folded) as the note words it.
+_PREMISE_WHAT_TR = {
+    "agri": "ağrısı",
+    "bel": "bel ağrısı",
+    "gogus": "göğüs ağrısı",
+    "bas": "baş ağrısı",
+    "karin": "karın ağrısı",
+    "mide": "mide ağrısı",
+    "boyun": "boyun ağrısı",
+    "sirt": "sırt ağrısı",
+    "diz": "diz ağrısı",
+    "omuz": "omuz ağrısı",
+    "kalca": "kalça ağrısı",
+    "bogaz": "boğaz ağrısı",
+    "kulak": "kulak ağrısı",
+    "bacak": "bacak ağrısı",
+    "dis": "diş ağrısı",
+}
 
 _COMPLAINT = "chief_complaint"
 _MEDICINES = ("current_medicines", "medicine_list")
@@ -134,8 +170,9 @@ async def stored_list_entries(
     svc: BoothService, db: AsyncSession, loaded: Loaded
 ) -> dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]]:
     """Per list item (medicines, allergies, conditions), the latest answer event and the entries
-    recorded with it, read back from the vault, never re-matched (P15). An item whose latest answer
-    changed without entries (a summary edit, a correction) has none."""
+    recorded with it, read back from the vault, never re-matched (P15). An answer, an end-check
+    decision on a told list, a summary edit or a correction records them (sim review r10 C3); an older
+    event without them, or a rejected told list, has none."""
     latest: dict[str, Any] = {}
     facts = {
         str(f.get("fact_id")): str(f.get("item_id"))
@@ -153,7 +190,7 @@ async def stored_list_entries(
     out: dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]] = {}
     for item in _LISTS:
         e = latest.get(item)
-        if e is None or e.type != "answer_recorded" or not e.payload.get("entries_ref"):
+        if e is None or not e.payload.get("entries_ref"):
             continue
         ref = parse_text_ref(str(e.payload["entries_ref"]))
         stored = await svc.s.vault.get(db, ref) if ref is not None else None
@@ -308,16 +345,19 @@ async def medicine_prompts(
     conditions: list[mc.Named] = []
     for item, (_, entries) in stored.items():
         for x in entries:
-            if x.get("decision") not in _CONFIRMED:
+            # Sim review r10 C3: the server's own exact reading of words the patient confirmed (an
+            # end-check edit, a confirmed told list, an older booth) counts too, marked "doğrulanmadı".
+            sure = x.get("decision") in _CONFIRMED
+            if not sure and not (x.get("decision") == "unconfirmed" and x.get("match") == "exact"):
                 continue
             name = str(x.get("name") or x.get("said") or "")
             if item in _MEDICINES and isinstance(x.get("ingredient"), str):
-                meds.append(mc.Named(str(x["ingredient"]), name, True))
+                meds.append(mc.Named(str(x["ingredient"]), name, sure))
             elif item == "allergy_list" and isinstance(x.get("ingredient") or x.get("code"), str):
                 # a drug allergy: its ingredient (medicine path) or its allergen code (allergen lexicon)
-                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, True))
+                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, sure))
             elif item == "chronic_illness_list" and isinstance(x.get("code"), str):
-                conditions.append(mc.Named(str(x["code"]), name, True))
+                conditions.append(mc.Named(str(x["code"]), name, sure))
     for item_id, value in told.items():
         if item_id in stored or not isinstance(value, str):
             continue
@@ -570,11 +610,38 @@ async def handoff(
                 return said
         return None
 
+    def detail_for(item_id: str) -> Any:
+        # Sim review r10 M4: the patient's own clause, the episode and the side, from the span the
+        # story reader recorded for the fact, else the clauses a decision-table alert matches.
+        for _, i, ref, spans in yes_facts:
+            if i == item_id and ref in by_ref and spans:
+                d = red_detail(by_ref[ref], spans)
+                if d.quote is not None:
+                    return d
+        if table is not None:
+            for seq, i in alerted:
+                if i != item_id:
+                    continue
+                text = next((t for s_, t in turns if s_ == seq), "")
+                d = red_detail(text, (), lambda c: item_id in match_alerts(table, c))
+                if d.quote is not None:
+                    return d
+        return None
+
     def alert_row(item_id: str) -> dict[str, Any]:
         row: dict[str, Any] = {"item_id": item_id, "label_tr": label(item_id)}
         said = said_for(item_id)
         if said is not None:
             row["said_tr"] = svc.display_text(loaded, said)
+        d = detail_for(item_id)
+        if d is not None:
+            row["quote_tr"] = svc.display_text(loaded, d.quote)
+            if d.episode is not None:
+                row["episode_tr"] = svc.display_text(loaded, d.episode)
+            if d.side is not None:
+                row["side_tr"] = svc.display_text(loaded, d.side)
+        if item_id in STROKE_RED_FLAGS:
+            row["priority"] = "high"
         return row
 
     # The RED core (owner instruction 2026-12-12): the core answers collected while staff were on the way.
@@ -615,11 +682,13 @@ async def handoff(
                     }
                 )
 
+    # Sim review r10 M3: a possible stroke the words alerted on (speech is never a told fact) is a story
+    # red flag too, so staff see it at once, before the patient confirms it.
+    told_flags = [i for _, i in said_yes] + [i for _, i in alerted if i in STROKE_RED_FLAGS]
     story_red_flags = [
-        alert_row(i)
-        for i in dict.fromkeys(i for _, i in said_yes)
-        if (answers.get(i) or {}).get("value") != "no"
+        alert_row(i) for i in dict.fromkeys(told_flags) if (answers.get(i) or {}).get("value") != "no"
     ]
+    rows = story_red_flags + [alert_row(i) for i in dict.fromkeys(closing)]
 
     return {
         "level": level,
@@ -631,6 +700,7 @@ async def handoff(
         "told": [_entry(i) for i in items.values() if i.get("status") == "told_unconfirmed"],
         "narrative_alert": [alert_row(i) for i in dict.fromkeys(closing)],
         "story_red_flags": story_red_flags,
+        "priority": "high" if any(r.get("priority") == "high" for r in rows) else None,
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
@@ -639,3 +709,60 @@ async def handoff(
         "core_status": core_status,
         "doctor_completes": doctor_rows,
     }
+
+
+def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
+    """The staff RED text (sim review r10 m9), never the patient's script: the fired rule's items with
+    their values ("Tek tarafta ani güçsüzlük veya uyuşma: Evet"), the patient's own clause behind it
+    ("Hastanın kendi sözleri: …") and the rule's staff note. Turkish, staff only; None without a
+    trigger (the caller keeps the script)."""
+    trigger = handoff.get("trigger") or {}
+    items = [i for i in trigger.get("items") or [] if isinstance(i, Mapping)]
+    if not items:
+        return None
+    parts = [
+        "; ".join(f"{i.get('label_tr') or i.get('item_id')}: {i.get('value_tr') or 'Evet'}" for i in items)
+    ]
+    ids = [i.get("item_id") for i in items]
+    rows = [
+        r
+        for r in [*(handoff.get("story_red_flags") or []), *(handoff.get("narrative_alert") or [])]
+        if isinstance(r, Mapping) and r.get("quote_tr")
+    ]
+    row = next((r for r in rows if r.get("item_id") in ids), None) or next(iter(rows), None)
+    if row is not None:
+        parts.append(f"{QUOTE_LABEL_TR}: “{row['quote_tr']}”")
+    parts += [
+        str(p["text_tr"])
+        for p in handoff.get("prompts") or []
+        if isinstance(p, Mapping) and p.get("code") == "red_note" and p.get("text_tr")
+    ]
+    return ". ".join(p.rstrip(". ") for p in dict.fromkeys(parts))
+
+
+def premise_notes(loaded: Loaded) -> dict[str, str]:
+    """Sim review r10 M2: per item asked again after the patient denied its premise (``answer_recorded``
+    ``not_understood`` with ``premise_denied``, recorded by the API, P15), the denied premise as the
+    note words it ("bel ağrısı"). Only while a later answer to that item stands."""
+    out: dict[str, str] = {}
+    for e in loaded.events:
+        if e.type != "answer_recorded":
+            continue
+        item = str(e.payload.get("item_id") or "")
+        part = e.payload.get("premise_denied")
+        if e.payload.get("value") == "not_understood" and isinstance(part, str) and part in _PREMISE_WHAT_TR:
+            out[item] = _PREMISE_WHAT_TR[part]
+    return out
+
+
+def apply_premise_notes(summary: dict[str, Any], notes: Mapping[str, str]) -> dict[str, Any]:
+    """Label each answered item of ``notes`` with :data:`PREMISE_NOTE_TR` (Turkish summaries only; the
+    caller checks the flag and the language). Display only; the coded answer is unchanged."""
+    if not notes:
+        return summary
+    for section in summary.get("sections") or []:
+        for item in section.get("items") or []:
+            what = notes.get(str(item.get("item_id")))
+            if what and item.get("status") == "answered" and isinstance(item.get("value_tr"), str):
+                item["value_tr"] = f"{item['value_tr']} {PREMISE_NOTE_TR.format(what=what)}"
+    return summary
