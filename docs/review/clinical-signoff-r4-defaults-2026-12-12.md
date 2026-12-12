@@ -3,8 +3,7 @@
 **Status: proposal. Nothing in this document is signed or approved.** It gives one concrete proposed choice for
 each row that [clinical-signoff-r4-2026-12-11.md](clinical-signoff-r4-2026-12-11.md) (r4) records as "Open:"
 under revision 8 of [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md). It also adds four rows for the
-new clinical items of simulation round 7 (`docs/review/sim-review-r7-2026-12-12.md`, on branch
-`claude/sim-review-r7`). The clinical owner asked for this table. They or their clinician (and, for Parts II and
+new clinical items of simulation round 7 ([sim-review-r7-2026-12-12.md](sim-review-r7-2026-12-12.md)). The clinical owner asked for this table. They or their clinician (and, for Parts II and
 III, the pharmacist and Vivax Teknoloji) approve or change each default. A default is not a decision. Nothing in
 `content/**`, the code or the tests was changed.
 
@@ -171,7 +170,7 @@ P5 about 18-21.
 | U3 | Neutral acknowledgement of a fear | "Open: the favoured line names two wordings ("Endişenizi not aldım." or "Endişenizi görevliye ileteceğiz.") without choosing one." | "Endişenizi görevliye ileteceğiz." (en/ar/ru as in the row). | r7 P2 "tümör mü??" reached `staff_handoff.concerns`. The line promises only what happens. | None on triage. No reassurance and no LLM text. |
 ## Round-7 additions (new rows, clinician)
 
-These come from `docs/review/sim-review-r7-2026-12-12.md` (branch `claude/sim-review-r7`). The missing-choice
+These come from [sim-review-r7-2026-12-12.md](sim-review-r7-2026-12-12.md). The missing-choice
 column quotes r7, because these rows are not in r4.
 
 | Id | Title | Missing choice (r7, quoted) | Proposed default | Rationale | Safety effect |
