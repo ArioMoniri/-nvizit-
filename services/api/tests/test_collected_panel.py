@@ -24,8 +24,15 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
 # Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
 # the diabetes and blood-pressure "Hayır", confirmed at the end).
-GOLDEN_SUMMARY_SHA256 = "2a10f994b0d6b1a2793ef3a768c07ec6930f88781db2100cc189cf98db969561"
-GOLDEN_DOCUMENT_HASH = "22c7881f288a0b6affde62f29ce56602fc4c58170a35b1fbf9606a08aca6b3cf"
+# Regenerated for the story brief (2026-12-12, onvizit_protocols.story; templates signed in
+# content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of
+# "<label>: <value>." lines); sections, statuses, values and evidence are byte-identical,
+# and the new hashes repeat run to run.
+# Regenerated for the story-brief follow-up (2026-12-12, same sign-off): the read-back's sex sentence
+# reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
+# switched back the old hashes come out exactly, so nothing else in the document changed.
+GOLDEN_SUMMARY_SHA256 = "6084a99e1f7f89e62c546735df031e961ed4687217fde8756e2600bf1ec41f20"
+GOLDEN_DOCUMENT_HASH = "7c3af4b651dd8ceb821c0448ffcec04fd99b3d4d966acdff9fe0951de1a766e6"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

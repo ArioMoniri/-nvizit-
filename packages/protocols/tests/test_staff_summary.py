@@ -76,8 +76,15 @@ def test_staff_summary_is_turkish_and_leaves_the_patient_summary_alone(engine: S
     assert items["medicine_list"]["value_tr"] == f"{TOLD_PATIENT}: aspirin, ağrı kesici, metformin"
     assert items["medicine_list"]["evidence"] == []
     assert TOLD not in str(patient)
-    assert engine.staff_summary(state)["readback_text_tr"] == patient["readback_text_tr"]
+    assert patient["readback_text_tr"] == "Kusmukta veya dışkıda kan olduğunu belirttiniz."
     assert "aspirin" not in patient["readback_text_tr"]
+    # The staff brief is the same story in the third person; told facts only at its end, marked unconfirmed.
+    staff = engine.staff_summary(state)["readback_text_tr"]
+    assert staff.startswith("Kusmukta veya dışkıda kan olduğunu belirtiyor. ")
+    assert staff.endswith(
+        "Kullanılan ilaçlar: aspirin, ağrı kesici, metformin; Diyabet (şeker hastalığı): Evet."
+    )
+    assert "Hasta ayrıca şunları anlattı (doğrulanmadı): Ana şikâyet: dışkım kömür gibi kapkaraydı;" in staff
 
 
 def test_red_trigger_names_the_rule_and_its_items(engine: SessionEngine) -> None:

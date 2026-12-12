@@ -130,12 +130,18 @@ async def test_interpret_marks_entries_and_a_partial_name_is_confirmed_through_i
             }
         ]
         assert "glif" not in json.dumps(recorded.payload)  # names and words only in the vault
-        [line] = medicine_lines(await staff(client, sid, staff_headers))
+        staff_view = await staff(client, sid, staff_headers)
+        [line] = medicine_lines(staff_view)
         assert (line["line_tr"], line["ingredient"], line["decision_tr"]) == (
             "Glifor (glif) · metformin · şeker için",
             "metformin",
             "hasta seçeneklerden seçti",
         )
+        # The story brief reads the entry's structured fields, never the "Glifor (glif)" display text.
+        assert "şu ilaçları kullanıyor: Glifor (şeker için)." in staff_view["story_text_tr"]
+        r = await client.get(f"/api/v1/sessions/{sid}/summary")
+        assert r.status_code == 200, r.text
+        assert "şu ilaçları kullanıyorsunuz: Glifor (şeker için)." in r.json()["readback_text_tr"]
         assert state["screen"] in ("question", "summary", "end_check", "readback", "red")
 
 
@@ -192,6 +198,10 @@ async def test_an_unidentified_medicine_reaches_staff_with_its_details_and_never
             "kardiyoloji yazmış"
         )
         assert (line["name"], line["ingredient"], line["decision"]) == (None, None, "dont_know")
+        # Nameless: the patient's own words, then what the patient tapped (never the forged name).
+        story = (await staff(client, sid, staff_headers))["story_text_tr"]
+        assert "beyaz küçük hap (tansiyon için; günde 1; kardiyoloji yazdı)" in story
+        assert "Coumadin" not in story
         stored = [x for x in await events(app, sid) if x.type == "answer_recorded"][-1]
         assert stored.payload["entries"][0]["decision"] == "dont_know"
 
