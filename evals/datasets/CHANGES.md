@@ -24,6 +24,30 @@ reply reader) did not change.
 
 None.
 
+## 2026-12-11 — pack revision 8 (clinical sign-off r4)
+
+The rows of `docs/review/clinical-signoff-r4-2026-12-11.md` built in revision 8: B2, the kardiyoloji item
+`cp_duration` ("Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?", minutes, 0 to 1440, T1), and C4,
+the `pain_sites` options `sag_ayak` "Sağ ayak" and `sol_ayak` "Sol ayak". The reader converts a duration
+said in hours for a minutes item ("yarım saat" is 30, checked; never 0.5 minutes), the story cue fill and
+the model lane's quote check accept a foot said with its side ("sağ ayağım ağrıyor"; Turkish k→ğ).
+
+### New cases
+
+- `answers_tr.yaml`: `r8-01` … `r8-09`: r6 P1's "bes dakkada" and "durunca geciyi bes dakkada" (5),
+  "on beş dakika kadar" (15), "yarım saat" and "half an hour" (30, checked), "bir saat kadar" (60,
+  checked); "sag ayak", "sol ayak ve sol kol" and "bel ve sağ ayak" for `pain_sites`.
+- `extraction_hard.yaml`: `r8-x01` "sağ ayağım ağrıyor" (`pain_sites` `sag_ayak` kept; trap: `sag_bacak`).
+- `catalogues.yaml`: `genel` `pain_sites` gains `sag_bacak` "Sağ bacak" and `sag_ayak` "Sağ ayak", for
+  `r8-x01`.
+
+### Gold changes
+
+None. Reader tests that pinned a foot to no option (the option did not exist) now expect it:
+`packages/protocols/tests/test_narrative_first.py` (`test_cue_fill_never_records_a_foot_as_a_leg`),
+`test_edit_reading.py` (the unmapped-words case now uses a hand, which still has no option),
+`test_departments.py` (the option list) and `services/api/tests/test_safe_edits.py`.
+
 ## 2026-12-11 — reader and list hygiene (live simulation round 6: R6-M3, R6-M4, R6-M5, R6-M6, R6-M7)
 
 The reply reader reads a medicine named with a use verb as a checked yes to the regular-use question

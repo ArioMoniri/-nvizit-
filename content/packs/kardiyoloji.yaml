@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 includes: [common]
 budget:
@@ -65,6 +65,18 @@ items:
       - {code: rest, text_tr: "Dinlenirken"}
       - {code: both, text_tr: "Her ikisinde de"}
       - {code: other, text_tr: "Başka bir durumda"}
+  # Revision 8 (round-4 sign-off B2): how long one episode lasts; record only, no rule reads it
+  # (cp_rest_20min holds the rest-pain duration red flag).
+  - id: cp_duration
+    kind: number
+    tier: T1
+    module: chest_pain
+    section: details
+    label_tr: "Göğüs ağrısının süresi"
+    text_tr: "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?"
+    unit: {code: dakika, text_tr: "dakika"}
+    min: 0
+    max: 1440
   - id: palpitations
     kind: yes_no
     tier: T1
@@ -139,6 +151,7 @@ precedence:
   - {before: cp_rest_20min, after: cp_trigger}
   - {before: cp_sweat_breath, after: cp_trigger}
   - {before: cp_trigger, after: cp_character}
+  - {before: cp_trigger, after: cp_duration}
 clarify_templates:
   - item_id: cp_rest_20min
     text_tr: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"

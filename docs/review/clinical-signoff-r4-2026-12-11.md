@@ -1,6 +1,15 @@
 # Clinical sign-off proposal after simulation rounds 5 and 6, 2026-12-11 (proposal only)
 
-**Status: proposal. Nothing in this document is signed or approved.** Nothing in `content/packs/`,
+**Decisions recorded: revision 8 of [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md), 2026-12-11.**
+On the clinical owner's instruction (2026-12-11), the pharmacist, the clinician and Vivax Teknoloji signed
+every row as its "Evidence favours" option, recorded by `Vivax Teknoloji`. A row was built only where that
+option, with the row's proposed text, fully determines what to build (text and translations, shape, tier,
+rule or no rule): A14 (a), B2 and C4, each marked "Approve (revision 8)". A15 and C2 favour today's
+behaviour and are marked "Keep as today". D2 is not adopted (unsafe). Every other row is marked "Open:"
+with the choice it still lacks; an open row is not signed. The text below is the proposal as it was
+written; only the Decision lines were filled in.
+
+**Status at writing: proposal. Nothing in this document was signed or approved.** Nothing in `content/packs/`,
 `content/decision/`, `content/lexicon/`, `content/phrases/`, the code or the tests was changed. Every
 row waits for the decision of the person who signs it (clinician, pharmacist or Vivax Teknoloji, on the
 clinical owner's instruction). Each row ends with an "Approve / Change / Reject" line, and every box is
@@ -159,7 +168,7 @@ module is active, so a red flag behind a trigger is screened only for patients w
   with no end-check correction. S6 is then the only safety net.
 - **Code:** nothing beyond the pack and the table for (a); `item_vocab` cue stems move from
   `cp_sweat_breath` to the two items.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the clinician's likelihood numbers for `cp_cold_sweat` and `cp_breathless` in `content/decision/kardiyoloji.yaml` (option (a) replaces one likelihood row with two, "numbers set by the clinician"). The split, the texts and RED for both (as today, with `y_red_flag_unknown`) are determined; nothing is built until the numbers are set.
 
 ### A2. `deny_cues` for `cp_rest_20min` (new, r6 R6-M2a)
 
@@ -199,7 +208,7 @@ module is active, so a red flag behind a trigger is screened only for patients w
 - **If not adopted:** safe, but each such reply costs a turn ("dedim ya" fatigue), and the stable-pattern
   words are not kept. B1 (`cp_relief_rest`) would give those words a home either way.
 - **Code:** waiting: the table field, the validator, the reader branch and evals with the r6 sentence.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option (adopt this cue list and its semantics, adopt a changed list, or keep #67's abstention only).
 
 ### A3. Child neck stiffness: `child_stiff_neck` (new, r5 R5-M10)
 
@@ -230,7 +239,7 @@ module is active, so a red flag behind a trigger is screened only for patients w
 - **If not adopted:** a febrile child is screened for lethargy, breathing, dehydration and seizure only;
   meningism is not asked.
 - **Code:** nothing beyond the pack. Red flags are never filled from the story.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: placement (`pediatri.yaml` or `common_cocuk.yaml`), when it is asked (`child_fever = yes` or every child session), the rule (RED, YELLOW or none) and the unknown-answer rule.
 
 ### A4. Child non-blanching rash: `child_non_fading_rash` (new, r5 R5-M10)
 
@@ -261,7 +270,7 @@ module is active, so a red flag behind a trigger is screened only for patients w
   the red flag depend on a non-red item and narrows coverage; the other two placements do not.
 - **If not adopted:** the child pack has no petechial-rash screen; the adult pack does.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: placement, when it is asked (`child_fever = yes`, every child session, or after B16 `rash = yes`), the rule (RED or YELLOW) and whether the glass-test help text is added.
 
 ### A5. DKA/HHS screen after the new-diabetes pattern (new, r5 R5-M5)
 
@@ -302,7 +311,7 @@ module is active, so a red flag behind a trigger is screened only for patients w
 - **If not adopted:** a patient with the new-diabetes picture is screened only by A13's YELLOW (if
   adopted); signs of a crisis are not asked.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: (b) separate items is favoured, but the tier (T0 or T1), the rule (none, YELLOW or RED, and over which combination), the vomiting route (raise `digestive_symptoms` to T1 or add `dka_vomiting`) and the `endokrinoloji.yaml` placement are not chosen; it also needs B6/B7 as its trigger.
 
 ### A6. Back pain: `saddle_anaesthesia` (r3 B1d)
 
@@ -329,7 +338,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** cauda equina is screened only by the bladder/bowel question.
 - **Code:** nothing beyond the pack. The cue fill maps "uyuş" to `leg_weakness` today; it must not fill
   this item (red flags are never filled from text).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0 or T1) and the rule (none, YELLOW or RED); the evidence does not bear on either.
 
 ### A7. Back pain: `weakness_progressive` (r3 B1e)
 
@@ -345,7 +354,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
   numbness too.
 - **If not adopted:** progression of a motor deficit is not recorded.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0 or T1) and the rule (none, YELLOW or RED); it also follows A8, which is open.
 
 ### A8. Back pain: split `leg_weakness` ("güçsüzlük ya da uyuşma") (r3 B1f)
 
@@ -370,7 +379,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
   longer gives YELLOW.
 - **If not adopted:** staff cannot tell a motor deficit from a sensory one in the record.
 - **Code:** waiting: `item_vocab.py` puts "uyus" under `leg_weakness`; it would move to `leg_numbness`.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the split is favoured, but the rule box is not chosen (`y_leg_weakness` on either item, on weakness only, or separate rules).
 
 ### A9. Back pain: `fever` (r3 B1a)
 
@@ -388,7 +397,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
   (P8).
 - **If not adopted:** spinal infection is not screened in ortopedi.
 - **Code:** nothing beyond the pack; "ateş mafi" is a no (#54).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0, T1 or T2) and the rule (none, YELLOW or RED).
 
 ### A10. Back pain: `weight_loss` (r3 B1b)
 
@@ -403,7 +412,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** a cancer pointer is not asked in ortopedi.
 - **Code:** nothing beyond the pack. Note R5-M4 (#68): the weight-loss amount must not be read as body
   weight; that guard is code and is in main.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0, T1 or T2) and the rule (none, YELLOW or RED).
 
 ### A11. Back pain: `cancer_history` (r3 B1c)
 
@@ -421,7 +430,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** cancer history is recorded only if the patient volunteers it, and #63 drops a
   relative's cancer by design.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0, T1 or T2), the rule (none, YELLOW or RED) and whether the help text is added.
 
 ### A12. Chest pain: `cp_crescendo` (r3 A5b)
 
@@ -446,7 +455,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** the booth cannot tell stable from worsening angina; both reach YELLOW through
   `y_chest_pain_exertion`.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T0 or T1) and the rule (none, YELLOW or RED); the evidence does not bear on the rule box.
 
 ### A13. Dahiliye: YELLOW `y_hyperglycaemia_pattern` with a staff note (r3 B5f)
 
@@ -469,7 +478,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
   needs a new field (e.g. `staff_note_tr`) and the handoff/summary to show it. Decision tables never touch
   triage, so this must be a pack rule.
 - **Co-sign:** Vivax Teknoloji for the staff note wording.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the favoured line names two alternatives (a rule that does not need `weight_loss`, or a T1 `weight_loss`); all three vs two of three, and the staff note wording (two options), are not chosen; the `yellow_rules` staff-note field does not exist yet.
 
 ### A14. GI after RED: one haemodynamic line (r3 B6)
 
@@ -496,7 +505,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** staff start the RED with no prompt about haemodynamic symptoms.
 - **Code:** (a) waiting: `staff_view.handoff` adds the line; (b) nothing beyond the pack.
 - **Co-sign:** Vivax Teknoloji for the wording of (a).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Approve (revision 8)
 
 ### A15. `severe_bleeding`: skip after `blood_vomit_stool = no` when the complaint is not trauma (r3 A3)
 
@@ -531,7 +540,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
 - **If not adopted:** every patient keeps answering the bleeding screen; the objection stays.
 - **Code:** waiting: `ask_when` does not exist (`dsl.py` `Item` is strict); the engine and the P6 property
   test need the condition.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Keep as today (revision 8): the favoured option keeps the bleeding screen unconditional (E1's ordering and C1a's `why_tr` only); no `ask_when`, P6 unchanged.
 
 ### A16. Headache aura: `aura_present` and `aura_type` (r3 B3e)
 
@@ -565,7 +574,7 @@ fever, weight-loss or cancer question (B1a-c, open). Numbness merged with weakne
   Gives the aura a home so `vision_change = Hayır` no longer stands alone (S2 is the interim).
 - **If not adopted:** an aura told by the patient is lost or recorded only as a "no" to a vision question.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: T1 is favoured, but the rule box (none, or YELLOW on `his` or `konusma`) is not chosen.
 
 ---
 
@@ -593,7 +602,7 @@ These rows add record items. None changes triage unless a rule box is ticked.
   here as a pending story fact (P2).
 - **If not adopted:** the relief pattern that separates stable from unstable pain is told and lost.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2), when it is asked (always in `chest_pain`, or only when `cp_trigger` is exertion or both) and the rule (none, or YELLOW when "no").
 
 ### B2. Chest pain episode duration: `cp_duration` (r3 A5c)
 
@@ -614,7 +623,7 @@ These rows add record items. None changes triage unless a rule box is ticked.
 - **If not adopted:** a stated duration is lost.
 - **Code:** nothing beyond the pack. Not verified: whether the number reader reads "yarım saat" as 30 or
   "bes dakkada" as 5.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Approve (revision 8)
 
 ### B3. `cp_radiation` laterality (new, r6 R6-M7)
 
@@ -641,7 +650,7 @@ These rows add record items. None changes triage unless a rule box is ticked.
   decision table (a new likelihood row; table version bump).
 - **If not adopted:** the side stays in a note only.
 - **Code:** `narrative_fill._radiation` maps arm/jaw; it would map the side words.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option among (a), (b) and (c) (and, for (a), whether `both_arms` is added); a changed outcome list also needs the clinician's likelihood numbers in `content/decision/kardiyoloji.yaml`.
 
 ### B4. Smoking pack-years: `smoking_years`, `smoking_per_day` (r3 B4a)
 
@@ -666,7 +675,7 @@ These rows add record items. None changes triage unless a rule box is ticked.
 - **If not adopted:** the amount smoked stays a note.
 - **Code:** waiting: the staff summary would compute pack-years from the two numbers (formula for the
   owner to confirm).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the tier (T2 or T1); the pack-years formula is also for the owner to confirm.
 
 ### B5. Family history of premature coronary disease (r3 B4b)
 
@@ -687,7 +696,7 @@ These rows add record items. None changes triage unless a rule box is ticked.
 - **Safety effect:** none on triage.
 - **If not adopted:** a told family history is dropped.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the placement (kardiyoloji item or only a B11 option), the tier (T2 or T1) and the age that "genç yaşta" means.
 
 ### B6. Dahiliye: `polyuria` (r3 B5b)
 
@@ -712,7 +721,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **If not adopted:** A13 and A5 have no trigger.
 - **Code:** the story cue fill fills `urination_change` from "cok tuvalete gitmek, gece kalkmak" (#52); it
   would fill `polyuria` instead.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: narrowing `urination_change` is favoured, but the tier (T1 or T2) and the `endokrinoloji.yaml` placement are not chosen.
 
 ### B7. Dahiliye: `polydipsia` (r3 B5c)
 
@@ -725,7 +734,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **Safety effect:** see A13 and A5.
 - **If not adopted:** as B6.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2) and the `endokrinoloji.yaml` placement.
 
 ### B8. Dahiliye: follow-ups after polyuria or polydipsia, module `hyperglycaemia` (r3 B5d)
 
@@ -744,7 +753,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **Safety effect:** none on triage.
 - **If not adopted:** volunteered symptoms stay lost (or, with the R5-M8 code fix, a staff note only).
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2) and whether `agiz_kurulugu` is added.
 
 ### B9. Dahiliye: `known_glucose`, module `hyperglycaemia` (r3 B5e)
 
@@ -759,7 +768,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **Safety effect:** none on triage.
 - **If not adopted:** a home reading the patient knows is not recorded.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option, and the number bounds are for the clinician to set.
 
 ### B10. Family history of diabetes (r3 B5a)
 
@@ -776,7 +785,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **Safety effect:** none on triage.
 - **If not adopted:** the father's diabetes is dropped every time, by design.
 - **Code:** nothing beyond the pack. Optional: fill it from a kinship clause instead of dropping it.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: a home is favoured, but not which one (a dahiliye item or a B11 option), nor the tier (T2 or T1).
 
 ### B11. `family_history` in common (r3 B7)
 
@@ -797,7 +806,7 @@ yemek, yine kilo gitmek" dropped; r6 P7 GREEN, "blurred vision, dry mouth, fathe
 - **Safety effect:** none on triage. Makes B5 and B10 unnecessary if approved instead of them.
 - **If not adopted:** see B5 and B10.
 - **Code:** waiting (optional): a kinship clause could fill it as a pending fact.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T2 or T1), whether it is also in `common_cocuk.yaml`, and any further options.
 
 ### B12. Pediatri: `ear_pain`, opens module `ear` (r3 B2a)
 
@@ -817,7 +826,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** new screen; no escalation without a rule.
 - **If not adopted:** the ear complaint stays in the raw complaint text.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: T1 is favoured, but the rule (none or YELLOW) is not chosen.
 
 ### B13. Pediatri: `ear_discharge`, module `ear` (r3 B2b)
 
@@ -829,7 +838,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** new screen.
 - **If not adopted:** not recorded.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2) and the rule (none or YELLOW).
 
 ### B14. Pediatri: `ear_side`, module `ear` (r3 B2c)
 
@@ -842,7 +851,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none on triage.
 - **If not adopted:** not recorded.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2).
 
 ### B15. Pediatri: `cough` (r3 B2d)
 
@@ -853,7 +862,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** new screen. Breathing difficulty stays the red flag `child_breathing_difficulty`.
 - **If not adopted:** cough stays in the raw complaint text (r6 P5).
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2) and the rule (none or YELLOW).
 
 ### B16. Pediatri: `rash` (r3 B2e)
 
@@ -864,7 +873,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** new screen. If A4 is placed "only after rash = yes", this item must be T0 or T1.
 - **If not adopted:** a rash is recorded only if told; A4 still screens the dangerous rash if adopted.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2) and the rule (none or YELLOW).
 
 ### B17. Pediatri: `vomiting_diarrhoea` (r3 B2f)
 
@@ -879,7 +888,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none on triage.
 - **If not adopted:** not recorded unless told.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2).
 
 ### B18. Pediatri: `child_fever_max` after `child_fever = yes` (r3 B2g)
 
@@ -894,7 +903,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none without a rule.
 - **If not adopted:** the measured peak is lost.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2), the rule (none or YELLOW) and, for YELLOW, the age-banded temperatures the clinician must set.
 
 ### B19. Pediatri: vaccination status `child_vaccines` (new, r5 R5-M10)
 
@@ -914,7 +923,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none on triage.
 - **If not adopted:** staff ask it in person.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the placement (`pediatri.yaml` or `common_cocuk.yaml`) and the tier (T1 or T2).
 
 ### B20. Headache: one-sided pain (r3 B3c)
 
@@ -930,7 +939,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none on triage.
 - **If not adopted:** side stays a note.
 - **Code:** nothing beyond the pack.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the T1 item `headache_side` is favoured, but the row gives no label for it in tr, en, ar or ru, so its patient-facing label is unwritten.
 
 ### B21. Headache: photophobia (r3 B3d)
 
@@ -948,7 +957,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none on triage.
 - **If not adopted:** see C3c.
 - **Code:** see C3c.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the favoured line names two routes (the C3c aliases or a T1 `photophobia` item) without choosing one.
 
 ### B22. Headache: aura duration `aura_minutes` (r3 B3f)
 
@@ -964,7 +973,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** none without a rule.
 - **If not adopted:** not recorded.
 - **Code:** nothing beyond the pack; depends on A16.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier (T1 or T2); it also depends on A16, which is open.
 
 ---
 
@@ -1004,7 +1013,7 @@ ear"), GREEN, "Probably yes."
   6-7 on the stairs.
 - **Code:** ready: the reader binds numbers to "now" or "peak" clauses (`understand.py` `_now_first`).
   Waiting: the derived variant needs the reader to return the peak as a related value.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the derived variant is favoured, but the rule (none, or read by `y_high_severity` at a number) and the `common_cocuk.yaml` copy are not chosen; the reader must also return the peak as a related value.
 
 ### C2. `pain_score` for pain complaints (r3 A2)
 
@@ -1022,7 +1031,7 @@ ear"), GREEN, "Probably yes."
 - **Safety effect:** no rule reads `pain_score`.
 - **If not adopted:** E3 stays the mechanism.
 - **Code:** (a) nothing; (b) a DSL field and compiler support; (c) nothing.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Keep as today (revision 8): the favoured option (c) keeps the signed decision-table cover E3 as the only mechanism; `pain_score` is unchanged.
 
 ### C3. Where option synonyms live (shared question for C3a-C3c, r3 A6)
 
@@ -1035,7 +1044,7 @@ live:
 - **Evidence favours:** rounds 5 and 6 do not choose between the two. They show that the mapping must be
   deterministic: in r6 the AI was unavailable for 15 minutes (R6-M1), and story words such as "isiga
   bakamiyorum" were lost. Both places are deterministic.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between pack `aliases_tr` (under sign-off) and code vocabulary.
 
 #### C3a. "bağrım", "boğrum" for `pain_sites` "Göğüs" (r3 A6a)
 
@@ -1046,7 +1055,7 @@ live:
   turn 3 was not extracted (AI down).
 - **Safety effect:** none on triage; the chest site is no longer dropped.
 - **If not adopted:** E5 covers kardiyoloji only; other departments still drop "boğrum".
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: depends on C3 (where the aliases live), which has no favoured option.
 
 #### C3b. "zonkl…" for throbbing options (r3 A6b)
 
@@ -1057,7 +1066,7 @@ live:
   `headache_features` = throbbing; see D1).
 - **Safety effect:** none on triage.
 - **If not adopted:** throbbing is found only by code stems.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: depends on C3 (where the aliases live), which has no favoured option.
 
 #### C3c. "ışığa bakamıyorum" for `headache_features` "Işık beni rahatsız ediyor" (r3 A6c)
 
@@ -1066,7 +1075,7 @@ live:
 - **Evidence:** r5 P2 photophobia not structured; r6 P2 "isiga bakamiyorum" lost with the AI down.
 - **Safety effect:** none on triage.
 - **If not adopted:** see B21.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: depends on C3 (where the aliases live), which has no favoured option.
 
 ### C4. Foot option for `pain_sites` (r3 A6d, r6 R6-M7)
 
@@ -1086,7 +1095,7 @@ live:
   foot option that mapping should change.
 - **If not adopted:** the foot is recorded as the leg or dropped.
 - **Code:** waiting: `_LIMBS` and `item_vocab` map "ayak" to the new code.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Approve (revision 8)
 
 ### C5. Check after a general "no": diabetes and hypertension (r3 C5)
 
@@ -1113,7 +1122,7 @@ live:
 - **If not adopted:** the re-ask stays ("tansiyon dedim ya").
 - **Code:** waiting: a template slot (DSL or catalogue) and, for (a), an inverted reading.
 - **Co-sign:** Vivax Teknoloji if the text lives in the patient-web catalogue.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the favoured line names two options, (b) the positive form or (c) keep asking, without choosing one.
 
 ### C6. `why_tr` for `self_harm_thoughts` (r3 C1g)
 
@@ -1133,7 +1142,7 @@ live:
   line.
 - **If not adopted:** the generic line stays.
 - **Code:** ready (`why_tr` field since revision 7).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option (no `why_tr`, or the help text reused as `why_tr`).
 
 ---
 
@@ -1161,7 +1170,7 @@ Signed tables: any change bumps the table `version` and needs a sign-off recorde
 - **Safety effect:** none on triage; neither item is read by a rule.
 - **If not adopted:** the re-ask stays.
 - **Code:** (a) nothing; (b) a table field and validator change.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option among (a), (b) and (c).
 
 ### D2. Ortopedi: `pain_location` after a told `pain_sites` (new, r6 R6-M9)
 
@@ -1186,7 +1195,7 @@ Signed tables: any change bumps the table `version` and needs a sign-off recorde
   check; (c) none.
 - **If not adopted:** the re-ask stays.
 - **Code:** (a) validator; (b) `contains` implications and a trigger test.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Not adopted, unsafe (revision 8): ortopedi `pain_location` is not covered by `pain_sites`; a covered `pain_location` would never open `t_back_pain` and the cauda equina red flag. It is still asked (today).
 
 ---
 
@@ -1210,7 +1219,7 @@ Signed tables: any change bumps the table `version` and needs a sign-off recorde
 - **Safety effect:** (a) staff see the conflict in more places; replay must record the code (P15).
 - **If not adopted:** (b) stays.
 - **Code:** ready: conflict detection in `staff_view.handoff`. Waiting: engine code and a replay test.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between (a) the `yellow_review` code and (b) the handoff only.
 
 ### E2. What a correction intent ("ateş yok dedim") does to the record (r3 F2)
 
@@ -1237,7 +1246,7 @@ Signed tables: any change bumps the table `version` and needs a sign-off recorde
 - **If not adopted:** a wrong answer to a direct question cannot be fixed by the patient.
 - **Code:** ready: detection, API field, correction endpoint. Waiting: patient-web flow.
 - **Co-sign:** Vivax Teknoloji for the booth line.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option among (a), (b) and (c).
 
 ---
 
@@ -1259,7 +1268,7 @@ revision 7). A lexicon change bumps its `version` and needs a new sign-off.
   risk. The line reads what the patient said; it is unverified and never a dose judgement.
 - **If not adopted:** staff read the raw medicine list (P4's showed "aspirin, ağrı kesici").
 - **Code:** waiting: `staff_view.handoff` reads the entry classes.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: which lexicon classes feed the bleeding-risk line.
 
 ### P2. Analgesic days per month: `analgesic_days_month` (r3 B3a)
 
@@ -1280,7 +1289,7 @@ revision 7). A lexicon change bumps its `version` and needs a new sign-off.
 - **Safety effect:** none without a rule.
 - **If not adopted:** medication overuse is visible only in free text.
 - **Co-sign:** clinician for the rule box.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: a direct question is favoured, but the tier (T1 or T2) and the rule (none, or YELLOW at a number the owner sets) are not chosen.
 
 ### P3. As-needed antipyretics in children: `antipyretic_given` (r3 B2h)
 
@@ -1303,7 +1312,7 @@ revision 7). A lexicon change bumps its `version` and needs a new sign-off.
   staff still need to know a dose was given).
 - **Safety effect:** none on triage.
 - **If not adopted:** the record says "no medicines" for a child given syrup today.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the item with the hours-ago follow-up is favoured, but the placement (`pediatri.yaml` or `common_cocuk.yaml`) and the tier (T1 or T2) are not chosen.
 
 ### P4. Hormonal contraception with aura: `hormonal_contraception` (r3 B3b)
 
@@ -1325,7 +1334,7 @@ revision 7). A lexicon change bumps its `version` and needs a new sign-off.
 - **Safety effect:** none without a rule. Depends on A16.
 - **If not adopted:** recorded only if the patient lists it.
 - **Co-sign:** clinician for the trigger and rule.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the tier, the rule and the age range; it also depends on A16, which is open.
 
 ### P5. Lexicon phrase "ateş düşürücü" (new, r5 R5-M7)
 
@@ -1335,7 +1344,7 @@ revision 7). A lexicon change bumps its `version` and needs a new sign-off.
 - **Translations:** none (the lexicon recognises Turkish words only).
 - **Safety effect:** none on triage. A told antipyretic becomes a list entry the parent can confirm.
 - **If not adopted:** "ateş düşürücü şurup" is lost from the medicine list.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: the class (`analgesic` or another).
 
 ---
 
@@ -1365,7 +1374,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **If not adopted:** staff must ask the time; the handoff shows "Birkaç hafta önce".
 - **Code:** waiting: attach the alert clause (r6 R6-M8 [code]).
 - **Co-sign:** clinician (it is the first-minute content of a neuro RED).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between (a) and (b).
 
 ### S2. Verbatim note for an abstained red-flag reply (new, r6 R6-M2b)
 
@@ -1381,7 +1390,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Safety effect:** none on triage; the aura reaches the doctor without any new patient text.
 - **If not adopted (no label decision):** (a) can ship under the signed D13 label; only (b) needs this row.
 - **Code:** waiting (r6 R6-M2b).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between (a) and (b).
 
 ### S3. Age and sex not asked before RED (new, r5 R5-M9)
 
@@ -1391,7 +1400,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Proposed label:** `Sorulmadı, lütfen hastaya sorun` ([ ] or r5's wording `Sorulmadı, lütfen sorun`).
 - **Safety effect:** staff are prompted for age and sex at the start of a RED.
 - **If not adopted:** the field is simply absent.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between the two wordings.
 
 ### S4. Bleeding-risk medicine line (new, r5 R5-M9)
 
@@ -1403,7 +1412,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Safety effect:** staff see antiplatelet, anticoagulant or NSAID use at once on a bleeding RED.
 - **If not adopted:** staff read the raw list.
 - **Co-sign:** pharmacist (P1).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option on where it is shown; the classes come from P1, which is open.
 
 ### S5. Implied "no" from "Hiçbiri" (new, r5 R5-M5, r6 R6-M5)
 
@@ -1421,7 +1430,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Safety effect:** staff no longer read an untested patient as "no diabetes".
 - **If not adopted:** "Diyabet: Hayır" stays for an untested patient.
 - **Co-sign:** clinician (meaning of the record).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option between the two labels.
 
 ### S6. Conflict between `cp_sweat_breath = no` and `exertional_dyspnea = yes` (new, r5 R5-M1)
 
@@ -1432,7 +1441,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Safety effect:** staff see the contradiction r5 P1 showed.
 - **If not adopted:** the record contradicts itself silently.
 - **Co-sign:** clinician.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option; it is needed only with A1 (b), and A1's favoured option is (a).
 
 ## U. Patient-web copy
 
@@ -1459,7 +1468,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Safety effect:** P2 holds. The patient confirms a summary rather than answering the pack question.
 - **If not adopted:** the current lead-in stays.
 - **Co-sign:** clinician (red-flag handling).
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: where the template lives.
 
 ### U2. "Anlattıklarınızdan anladığım" read-back lead-in (r3 C3)
 
@@ -1476,7 +1485,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
 - **Evidence favours:** rounds 5 and 6 do not bear on the choice; the r6 readback problem is code.
 - **Safety effect:** none on triage.
 - **If not adopted:** current copy stays.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: no favoured option: where the line is used.
 
 ### U3. Neutral acknowledgement of a fear (r3 C4)
 
@@ -1497,7 +1506,7 @@ Turkish only, never shown or spoken to the patient, never translated (`STAFF_KEY
   handoff and staff summary, which matches "Endişenizi not aldım." or the staff version.
 - **Safety effect:** none on triage; no reassurance and no LLM text.
 - **If not adopted:** the patient repeats the fear unanswered.
-- **Decision:** [ ] Approve  [ ] Change  [ ] Reject
+- **Decision:** Open: the favoured line names two wordings ("Endişenizi not aldım." or "Endişenizi görevliye ileteceğiz.") without choosing one.
 
 ---
 

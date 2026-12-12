@@ -1,9 +1,9 @@
-# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
+# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 0ec651f05441babbe6dae208ccc96215e77daa8dc1bbdf814e29143b2140c164
+source_sha256: 635fda01de752f85d525308adda560c65a275c405840bb1fa5ce0bb2ea741730
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
 sections:
@@ -110,6 +110,8 @@ items:
       sol_kol: Левая рука
       sag_bacak: Правая нога
       sol_bacak: Левая нога
+      sag_ayak: Правая стопа
+      sol_ayak: Левая стопа
       tum_vucut: Всё тело
       ameliyat_yeri: Место операции
       diger: Другое место

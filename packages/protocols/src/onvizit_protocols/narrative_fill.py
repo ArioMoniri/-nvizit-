@@ -408,9 +408,9 @@ _KIN = KIN
 _CHILD = re.compile(r"^(?:oglum|kizim|cocugum|bebegim)\w*$")
 _SPLIT = re.compile(r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
-# Pain words and the body words of ``pain_sites`` (a side is needed for an arm or a leg). The signed
-# options have no foot: "sağ ayak" is never "Sağ bacak" (a code-side guess no clinician reviewed). The
-# foot stays unmatched, kept in the patient's own complaint words, as an end-check edit keeps it.
+# Pain words and the body words of ``pain_sites`` (a side is needed for an arm, a leg or a foot). The
+# foot options "Sağ ayak" / "Sol ayak" are signed (revision 8, round-4 C4); a foot is never "Sağ bacak".
+# A foot with no side names no option and stays in the patient's own complaint words.
 _PAIN = ("agri", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy")
 # Radiation verbs (sim review r6, R6-M7: "sağ bacağa iniyo"): a pain word only once the story named pain
 # in an earlier clause. "in-" (iniyor, indi, iner; never "inme", a stroke), "vur-", "yayıl-".
@@ -428,8 +428,10 @@ _LIMBS = {
     ("sol", "kol"): "sol_kol",
     ("sag", "bacak"): "sag_bacak",
     ("sol", "bacak"): "sol_bacak",
+    ("sag", "ayak"): "sag_ayak",
+    ("sol", "ayak"): "sol_ayak",
 }
-_LIMB_STEMS = {"kol": ("kol",), "bacak": ("bacak", "bacag")}
+_LIMB_STEMS = {"kol": ("kol",), "bacak": ("bacak", "bacag"), "ayak": ("ayak", "ayag")}
 
 
 def _clauses(text: str) -> Iterable[tuple[int, int, list[str]]]:
