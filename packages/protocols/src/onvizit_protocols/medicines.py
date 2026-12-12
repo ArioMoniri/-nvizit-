@@ -26,7 +26,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from importlib import resources
@@ -39,10 +39,13 @@ from .icd10 import condition_of, valid_code
 from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
+    "ALLERGEN_CATEGORIES",
+    "CATEGORY_TR",
     "DIABETES_CLASSES",
     "DIAGNOSIS_ITEMS",
     "LIST_OPENERS",
     "LOW_STT",
+    "AllergenLexicon",
     "NEAR_SCORE",
     "MIN_SCORE",
     "OK_SCORE",
@@ -54,6 +57,7 @@ __all__ = [
     "Lexicons",
     "ListReply",
     "MedicineLexicon",
+    "allergen_display",
     "apply_stt",
     "default_lexicon_dir",
     "denies_use",
@@ -71,6 +75,7 @@ __all__ = [
     "near_start_distance",
     "nearest_names",
     "numbers_unsure",
+    "parse_allergies",
     "parse_conditions",
     "parse_list",
     "parse_medicines",
@@ -93,6 +98,17 @@ UNITS = ("mg", "mcg", "g", "ml", "unit", "tablet", "capsule", "drop", "puff")
 
 _SCHEMA_MED = "onvizit.lexicon.medicines/1"
 _SCHEMA_COND = "onvizit.lexicon.conditions/1"
+_SCHEMA_ALL = "onvizit.lexicon.allergens/1"
+#: Allergen categories (``content/lexicon/allergens_tr.yaml``).
+ALLERGEN_CATEGORIES = ("food", "environment", "contact", "drug_class", "other")
+#: Their staff labels (Turkish, staff only, never patient-facing).
+CATEGORY_TR = {
+    "food": "besin",
+    "environment": "çevresel",
+    "contact": "temas / ev ürünü",
+    "drug_class": "ilaç",
+    "other": "diğer",
+}
 _STATUSES = ("draft", "signed")
 #: Fields a ``signoff`` record must carry (``status: signed`` exactly when it is present).
 SIGNOFF_FIELDS = ("role", "recorded_by", "at")
@@ -217,14 +233,57 @@ class ConditionLexicon:
 
 
 @dataclass(frozen=True)
+class _Allergen:
+    code: str
+    display: str
+    category: str
+    #: The medicine lexicon's ingredient for a drug class it already reads (never matched here).
+    medicine: str | None
+    words: tuple[tuple[str, ...], ...]  # the name and each alias, folded words (empty when aligned)
+
+
+@dataclass(frozen=True)
+class AllergenLexicon:
+    version: str
+    status: str
+    sha256: str
+    categories: tuple[str, ...]
+    allergens: tuple[_Allergen, ...]
+    #: The sign-off record of a signed lexicon; None for a draft.
+    signoff: Mapping[str, Any] | None = field(default=None, hash=False)
+
+    @property
+    def size(self) -> int:
+        return len(self.allergens)
+
+    def code_of(self, name: str) -> str | None:
+        """The allergen code of a lexicon name or alias ("pamador" → tomato), or None."""
+        key = fold(name).strip()
+        for a in self.allergens:
+            if a.medicine is None and (fold(a.display) == key or any(" ".join(w) == key for w in a.words)):
+                return a.code
+        return None
+
+    def category_of(self, code: str | None) -> str | None:
+        return next((a.category for a in self.allergens if a.code == code), None)
+
+    def display_of(self, code: str | None) -> str | None:
+        return next((a.display for a in self.allergens if a.code == code), None)
+
+
+@dataclass(frozen=True)
 class Lexicons:
     medicines: MedicineLexicon
     conditions: ConditionLexicon
+    #: The allergen lexicon, when ``allergens_tr.yaml`` is there (drug allergies are read without it).
+    allergens: AllergenLexicon | None = None
 
     @property
     def version(self) -> str:
-        """``medicines_tr@<v>+conditions_tr@<v>``: what an answer's event records (P15)."""
-        return f"medicines_tr@{self.medicines.version}+conditions_tr@{self.conditions.version}"
+        """``medicines_tr@<v>+conditions_tr@<v>[+allergens_tr@<v>]``: what an answer's event records
+        (P15)."""
+        out = f"medicines_tr@{self.medicines.version}+conditions_tr@{self.conditions.version}"
+        return out + (f"+allergens_tr@{self.allergens.version}" if self.allergens is not None else "")
 
 
 def default_lexicon_dir() -> Path:
@@ -329,14 +388,67 @@ def _conditions(path: Path) -> ConditionLexicon:
     return ConditionLexicon(version, status, hashlib.sha256(raw).hexdigest(), tuple(out), signoff)
 
 
+def _allergens(path: Path, medicines: MedicineLexicon) -> AllergenLexicon:
+    raw = path.read_bytes()
+    data = yaml.safe_load(raw)
+    version, status, signoff = _header(data, _SCHEMA_ALL, path)
+    categories = data.get("categories")
+    _require(
+        isinstance(categories, list) and bool(categories) and set(categories) <= set(ALLERGEN_CATEGORIES),
+        f"categories: a list of {ALLERGEN_CATEGORIES}",
+    )
+    # What the medicine lexicon already reads (names and class phrases): never an allergen alias too.
+    medicine_words = {n.words for n in medicines.names} | {h.words for h in medicines.hints}
+    out: list[_Allergen] = []
+    seen: dict[tuple[str, ...], str] = {}
+    for i, a in enumerate(data.get("allergens") or []):
+        _require(isinstance(a, Mapping), f"allergens[{i}]: a mapping")
+        code, name, cat = a.get("code"), a.get("name"), a.get("category")
+        _require(isinstance(code, str) and bool(code), f"allergens[{i}]: code")
+        _require(all(x.code != code for x in out), f"allergens: {code} twice")
+        _require(isinstance(name, str) and bool(name.strip()), f"{code}: name")
+        _require(cat in categories, f"{code}: category {cat!r} not in categories")
+        aliases = a.get("aliases", [])
+        _require(isinstance(aliases, list), f"{code}: aliases must be a list")
+        medicine = a.get("medicine")
+        if medicine is not None:
+            _require(cat == "drug_class" and not aliases, f"{code}: an aligned drug class has no aliases")
+            _require(medicine in medicines.ingredients, f"{code}: medicine {medicine!r} not in medicines_tr")
+            out.append(_Allergen(code, name, str(cat), str(medicine), ()))
+            continue
+        words: list[tuple[str, ...]] = []
+        for alias in [name, *aliases]:
+            _require(isinstance(alias, str) and bool(alias.strip()), f"{code}: empty alias")
+            w = _words(re.sub(r"[()]", " ", alias))
+            if w in words:
+                continue
+            _require(w not in medicine_words, f"{alias}: the medicine lexicon already reads it")
+            if w in seen and seen[w] != code:
+                raise LexiconError(f"{alias}: maps to both {seen[w]} and {code}")
+            seen[w] = code
+            words.append(w)
+        out.append(_Allergen(code, name, str(cat), None, tuple(words)))
+    _require(bool(out), "allergens: empty")
+    return AllergenLexicon(
+        version, status, hashlib.sha256(raw).hexdigest(), tuple(categories), tuple(out), signoff
+    )
+
+
 @lru_cache(maxsize=8)
 def _load(directory: str) -> Lexicons:
     root = Path(directory)
-    return Lexicons(_medicines(root / "medicines_tr.yaml"), _conditions(root / "conditions_tr.yaml"))
+    medicines = _medicines(root / "medicines_tr.yaml")
+    allergens = root / "allergens_tr.yaml"
+    return Lexicons(
+        medicines,
+        _conditions(root / "conditions_tr.yaml"),
+        _allergens(allergens, medicines) if allergens.is_file() else None,
+    )
 
 
 def load_lexicons(directory: str | Path | None = None) -> Lexicons:
-    """Both lexicons of ``directory`` (default :func:`default_lexicon_dir`), validated, cached."""
+    """The lexicons of ``directory`` (default :func:`default_lexicon_dir`; the allergen lexicon only
+    when its file is there), validated, cached."""
     return _load(str(Path(directory) if directory is not None else default_lexicon_dir()))
 
 
@@ -644,6 +756,12 @@ class Entry:
     heard: str = ""  # the words of the name itself ("metformil", "tansiyon hapı")
     tokens: tuple[str, ...] = field(default=(), repr=False)
     icd: str | None = None  # an ICD-10 code the patient typed or said ("E11"), conditions only
+    #: Allergy list only: the allergen category (``food``, ``environment``, ``contact``, ``drug_class``,
+    #: ``other``); a drug read by the medicine lexicon is ``drug_class``.
+    category: str | None = None
+    #: Allergy list only: the lexicon name with the patient's own word when it differs ("Domates
+    #: (pamador)"), what the booth, the panel and staff show.
+    display: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -664,6 +782,8 @@ class Entry:
             "start": self.start,
             "end": self.end,
             "icd": self.icd,
+            "category": self.category,
+            "display": self.display,
         }
 
 
@@ -680,6 +800,7 @@ class _Anchor:
     suggestions: tuple[str, ...] = ()
     code: str | None = None
     icd: str | None = None
+    category: str | None = None
 
 
 # Words never taken for a name (folded word starts): verbs, fillers, medicine words, frequency words.
@@ -902,6 +1023,7 @@ def _entries_from(text: str, toks: Sequence[_Tok], anchors: list[_Anchor], with_
                 end=end,
                 tokens=tuple(keys[k] for k in sorted(span)),
                 icd=a.icd,
+                category=a.category,
             )
         )
     return _merge(out)
@@ -937,8 +1059,25 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     lex = (lexicon or load_lexicons()).medicines
     toks = _tokens(text)
     keys = [t.key for t in toks]
+    anchors = _medicine_anchors(toks, keys, lex, set())
+    kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
+    return _entries_from(text, toks, kept, with_dose=True)
+
+
+#: A rival reading of a word for the fuzzy step: ``(score, anchor)`` or None (the allergen lexicon).
+_Rival = Callable[[int, str], "tuple[float, _Anchor] | None"]
+
+
+def _medicine_anchors(
+    toks: Sequence[_Tok],
+    keys: Sequence[str],
+    lex: MedicineLexicon,
+    used: set[int],
+    rival: _Rival | None = None,
+) -> list[_Anchor]:
+    """The medicine names, class words and nameless medicines of ``toks`` (tokens in ``used`` are
+    taken already). ``rival``: another lexicon's fuzzy reading of a word; the higher score wins."""
     anchors: list[_Anchor] = []
-    used: set[int] = set()
     # 1. Lexicon names said exactly (longest first; the last word may carry a Turkish ending).
     for i in range(len(toks)):
         if i in used:
@@ -1016,6 +1155,11 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if not close:
             # A long name misspelled past the edit limit ("metoklioprit"): offered, never taken.
             score, close = _near_start(k, singles)
+        other = rival(i, k) if rival is not None else None
+        if other is not None and (not close or other[0] > score):
+            anchors.append(other[1])
+            used.add(i)
+            continue
         if not close:
             continue
         ingredients = list(dict.fromkeys(c[2] for c in close))
@@ -1054,8 +1198,7 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if got is not None and got[1] <= len(keys):
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
-    kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
-    return _entries_from(text, toks, kept, with_dose=True)
+    return anchors
 
 
 # A use verb in a negative form ("içmiyorum", "içmem", "kullanmadım", "almıyorum"), and words that make a
@@ -1215,6 +1358,123 @@ def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     return _entries_from(text, toks, _not_someone_elses(keys, toks, kept), with_dose=False)
 
 
+# --------------------------------------------------------------------------- allergens
+
+# Endings after a 3-letter allergen ("süte", "tozu", "arıya", "kediler" is long enough already): a short
+# list, so that "sütun", "arıyorum" or "balık" are never "süt", "arı" or "bal".
+_SHORT_SUFFIXES = frozenset("a e i u ya ye yi yu lar ler lara lere dan den tan ten da de ta te".split())
+# Final consonant softening before a vowel ending ("fıstık" → "fıstığa", "köpek" → "köpeğe").
+_SOFTEN = {"k": "g", "t": "d", "p": "b"}
+#: An allergen word heard a little differently is a candidate only from this many letters.
+ALLERGEN_FUZZY_MIN = 5
+
+
+def _allergen_fits(word: str, known: str) -> bool:
+    """``word`` is the allergen word ``known`` with or without a Turkish ending."""
+    if len(known) < 4:
+        return word == known or (word.startswith(known) and word[len(known) :] in _SHORT_SUFFIXES)
+    if _with_suffix(word, known):
+        return True
+    soft = known[:-1] + _SOFTEN.get(known[-1], known[-1])
+    return (
+        soft != known
+        and word.startswith(soft)
+        and word[len(soft) :][:1] in "iuae"
+        and _with_suffix(word, soft)
+    )
+
+
+def allergen_display(name: str, said: str | None) -> str:
+    """The allergen's lexicon name with the patient's own words when they are another word ("Domates
+    (pamador)", "Yer fıstığı (fistik)"); the name alone when the words are the name or a part of it
+    ("domatese", "arı" for "Arı sokması", "gluten" for "Buğday (gluten)")."""
+    words = (said or "").strip()
+    heard = [w for w in _words(re.sub(r"[^\w\s]", " ", words)) if w]
+    names = [w for w in _words(re.sub(r"[^\w\s]", " ", name)) if w]
+    if not heard or any(
+        h.startswith(n) or n.startswith(h) for h in heard for n in names if min(len(h), len(n)) >= 3
+    ):
+        return name
+    return f"{name} ({words})"
+
+
+def parse_allergies(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
+    """The allergies of ``text``: allergens against the allergen lexicon ("pamador" → Domates, "kedi tüyü
+    ve toz", "arı sokunca şişiyorum"), drug allergies against the medicine lexicon as before
+    ("penisilin", "Augmentin", "ağrı kesici"), in the order said. An allergen said exactly is read first
+    (so a food is never a drug's fuzzy guess); a word heard a little differently goes to the lexicon
+    whose name is closer, with the medicines' safeguards (``check`` below :data:`OK_SCORE`, never a
+    common word). Denied ("domatese alerjim yok") or someone else's ("annemin çilek alerjisi var") is
+    left out. A word neither lexicon knows gives no entry: the answer keeps the patient's text."""
+    lexs = lexicon or load_lexicons()
+    lex = lexs.allergens
+    if lex is None:
+        return [
+            replace(e, category="drug_class") if e.ingredient or e.drug_class else e
+            for e in parse_medicines(text, lexs)
+        ]
+    toks = _tokens(text)
+    keys = [t.key for t in toks]
+    used: set[int] = set()
+    own: list[_Anchor] = []
+    phrases = sorted(
+        ((w, a) for a in lex.allergens for w in a.words), key=lambda wa: (-len(wa[0]), -len(" ".join(wa[0])))
+    )
+    for i in range(len(toks)):
+        if i in used:
+            continue
+        for words, a in phrases:
+            m = len(words)
+            if i + m > len(toks) or any(k in used for k in range(i, i + m)):
+                continue
+            if all(keys[i + q] == words[q] for q in range(m - 1)) and _allergen_fits(
+                keys[i + m - 1], words[-1]
+            ):
+                own.append(
+                    _Anchor(i, i + m, a.display, None, None, "exact", 1.0, code=a.code, category=a.category)
+                )
+                used.update(range(i, i + m))
+                break
+    singles = [
+        (w[0], a.display, a.category, a.code)
+        for a in lex.allergens
+        for w in a.words
+        if len(w) == 1 and len(w[0]) >= ALLERGEN_FUZZY_MIN
+    ]
+
+    def rival(i: int, k: str) -> tuple[float, _Anchor] | None:
+        if len(k) < ALLERGEN_FUZZY_MIN or not _candidate(k):
+            return None
+        score, close = _fuzzy(k, singles)
+        if not close:
+            return None
+        codes = list(dict.fromkeys(c[3] for c in close))
+        reason = "ambiguous" if len(codes) > 1 else None if score >= OK_SCORE else "fuzzy"
+        top = close[0]
+        suggestions = tuple(dict.fromkeys(c[1] for c in close))[:4] if reason else ()
+        return score, _Anchor(
+            i, i + 1, top[1], None, None, "fuzzy", score, reason, suggestions, top[3], category=top[2]
+        )
+
+    meds = _medicine_anchors(toks, keys, lexs.medicines, used, rival)
+    for a in meds:
+        if a.code is None and (a.ingredient or a.cls):
+            a.category = "drug_class"
+    clauses = _clauses(toks)
+    kept = []
+    for a in own + meds:
+        if a.code is not None:
+            c1 = next(c for c in clauses if c[0] <= a.i < c[1])[1]
+            if any(w in _NEGATED for w in keys[a.j : min(a.j + 2, c1)]):
+                continue  # "domatese alerjim yok"
+        kept.append(a)
+    kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, kept))
+    return [
+        replace(e, display=allergen_display(e.name, e.heard)) if e.code is not None and e.name else e
+        for e in _entries_from(text, toks, kept, with_dose=True)
+    ]
+
+
 # --------------------------------------------------------------------------- ICD-10 codes
 
 # Letter names as said in Turkish ("je kırk beş", "ne on sekiz"); a single letter is itself.
@@ -1308,8 +1568,11 @@ def list_kind(item_id: str) -> ListKind | None:
 
 
 def parse_list(kind: ListKind, text: str, lexicon: Lexicons | None = None) -> list[Entry]:
-    """Medicines and drug allergies against the medicine lexicon, conditions against theirs."""
-    return parse_conditions(text, lexicon) if kind == "conditions" else parse_medicines(text, lexicon)
+    """Medicines against the medicine lexicon, allergies against the allergen and medicine lexicons,
+    conditions against theirs."""
+    if kind == "conditions":
+        return parse_conditions(text, lexicon)
+    return parse_allergies(text, lexicon) if kind == "allergies" else parse_medicines(text, lexicon)
 
 
 # --------------------------------------------------------------------------- a name as the yes/no reply
@@ -1666,9 +1929,12 @@ def frequency_tr(freq: Mapping[str, Any] | None) -> str | None:
 
 
 def entry_line_tr(entry: Mapping[str, Any]) -> str:
-    """ "Glifor (metformin) 1000 mg · günde 2 kez" for staff; the patient's words when nameless."""
+    """ "Glifor (metformin) 1000 mg · günde 2 kez" for staff; the patient's words when nameless. An
+    allergy carries its category ("Domates (pamador) · besin")."""
     name = entry.get("name") or entry.get("said") or ""
     ing = entry.get("ingredient")
+    if entry.get("code") and entry.get("category") and entry.get("name"):
+        name = allergen_display(str(name), entry.get("said"))
     text = f"{name} ({ing})" if ing and fold(str(ing)) != fold(str(name)) else str(name)
     dose = entry.get("dose")
     if isinstance(dose, int | float) and not isinstance(dose, bool):
@@ -1677,7 +1943,9 @@ def entry_line_tr(entry: Mapping[str, Any]) -> str:
     if entry.get("icd"):
         text += f" (ICD-10 {entry['icd']})"
     freq = frequency_tr(entry.get("frequency"))
-    return f"{text} · {freq}" if freq else text
+    text = f"{text} · {freq}" if freq else text
+    category = CATEGORY_TR.get(str(entry.get("category")))
+    return f"{text} · {category}" if category else text
 
 
 # --------------------------------------------------------------------------- told derivations (r9)

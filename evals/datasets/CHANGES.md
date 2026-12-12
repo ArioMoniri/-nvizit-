@@ -3,6 +3,32 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" stored as typed)
+
+The allergy list is read against the new signed allergen lexicon (`content/lexicon/allergens_tr.yaml`: foods,
+environment, contact and household products, drug classes) as well as the medicine lexicon: "pamador" is
+Domates with the patient's word kept ("Domates (pamador)"), "fistik" is Yer fıstığı, "kedi tüyü ve toz" two
+entries; drug allergies keep the medicine path ("penisilin", "Augmentin"); a word neither lexicon knows gives
+no entry (the answer keeps the text). The fixture loader accepts the entry fields `category` and `display`.
+
+### Gold labels changed
+
+- `evals/datasets/medicines_tr.yaml` med-40 ("penisilin ve polen"): polen is now an entry (code `pollen`,
+  category `environment`); med-41 ("parasetemol dokunuyor bir de çilek"): çilek is now an entry (code
+  `strawberry`, category `food`). Before, the allergy list knew only drug names.
+- `packages/protocols/tests/test_list_reply.py`: "polen" to the allergy yes/no question is yes plus Polen (was
+  no reply reading); "domatese alerjim yok" takes its place among the denials.
+- `services/api/tests/test_medicine_capture.py::test_allergy_list_reads_drug_names`: polen is an entry.
+
+### New cases
+
+- `evals/datasets/medicines_tr.yaml`: s9a-01 ("pamador"), s9a-02 ("pomidor ve çilek"), s9a-03 ("fistik"),
+  s9a-04 ("arı sokunca şişiyorum"), s9a-05 ("penisilin", the medicine path), s9a-06 ("kedi tüyü ve toz"),
+  s9a-07 (an unknown word stays as typed), s9a-08 (no false match in a sentence of common words), s9a-09
+  ("domatis", checked, never taken), s9a-10 (a denied allergen left out), s9a-11 and s9a-12 (contact and
+  household allergens), s9a-13 (a relative's allergy left out), s9a-14 ("pamador" as the reply to the allergy
+  yes/no question), s9a-15 (an allergen drug class and a brand).
+
 ## 2026-12-12 — story cues, medicine use and told planning (live simulation round 9: M7, M9, M10, m1, m6)
 
 The rules fill reads more of the story: a child pulling at the ear, a cough (never "öksürük şurubu"),

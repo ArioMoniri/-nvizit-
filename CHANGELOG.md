@@ -5,6 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" was stored as typed).** New signed
+  `content/lexicon/allergens_tr.yaml` (87 allergens: foods, environment, contact and household products, drug
+  classes, other; regional and colloquial aliases such as "pamador"/"pomidor"/"frenk" → Domates), signed by the
+  pharmacist as the other lexicons ("Sign as before", `content/packs/SIGNOFF.md`). The allergy list reads it
+  with the medicine lexicon: "pamador" is Domates and staff, the panel and the chip show "Domates (pamador)";
+  the staff view gives each allergy its category ("besin", "çevresel", "temas / ev ürünü", "ilaç"); drug
+  allergies keep the medicine path; an unknown word stays as typed. The lexicon version in answer events now
+  ends in `+allergens_tr@1.0.0`.
+- **Allergy recall chips.** In dermatology, chest diseases and ENT the allergy list question offers
+  tap-to-add chips of exposures people often forget (detergent, softener, perfume, cosmetics, hair dye,
+  nickel, latex, plaster, house dust, pollen, peanuts, penicillin, painkillers); a tap only adds the words to
+  the patient's answer. Signed text in tr/en/ar/ru.
+- **Told allergies.** An exposure linked to a reaction in the story or any reply ("yeni deterjan kullanınca
+  kaşınıyorum", "nikel küpe takınca kızarıyor") is a told allergy (pending, checked by the patient; P2), and
+  such a clause is no longer read as a medicine taken.
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If

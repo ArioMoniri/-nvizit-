@@ -188,7 +188,7 @@ async def panel_entries(
     for item, (_, entries) in (await stored_list_entries(svc, db, loaded)).items():
         rows = [
             {
-                "name": str(x["name"]),
+                "name": list_capture.panel_name(x),
                 "dose": x.get("dose"),
                 "unit": x.get("unit"),
                 "frequency": x.get("frequency"),

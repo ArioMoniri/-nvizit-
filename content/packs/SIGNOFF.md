@@ -518,3 +518,53 @@ recorded on anyone's behalf. Nothing here changes a pack, a rule or a number.
   confirmed (status `told_unconfirmed`): tr "Anlattınız, kontrol edilmedi", en "You told us; not checked",
   ar "ذكرتم ذلك، ولم يُتحقق منه", ru "Вы рассказали, не проверено". The staff text "Hasta anlattı
   (doğrulanmadı)" is unchanged and never shown to the patient.
+
+## Allergen lexicon and allergy recall (2026-12-12)
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-12 on the instruction of the clinical owner, who
+decided "Sign as before": the pharmacist signs the allergen lexicon the same way as the medicine and condition
+lexicons (revision 7). No person's name is recorded on anyone's behalf. Nothing here changes a pack hash, a
+triage rule, a red flag or a number.
+
+**Lexicon (signed by the pharmacist).** `content/lexicon/allergens_tr.yaml`, version `1.0.0`, `status: signed`,
+with `signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}`
+(no `revision`: no pack revision goes with it). 87 entries in five categories: foods (39), environment (11),
+contact and household products (23: laundry and dish detergents, softener, bleach, soap, shampoo,
+fragrance, cosmetics, hair dye and henna, nail polish, nickel, latex, rubber, adhesive, plaster, paint and thinner, povidone iodine,
+alcohol, sunscreen, insecticide, wool, sulphite, food additives), drug classes (4 read here; 8 aligned with an
+ingredient of `medicines_tr.yaml` through `medicine:` and never matched here, so nothing is counted twice) and
+other (2: cold, sun). Aliases are regional and colloquial forms ("pamador", "pomidor", "frenk" → Domates;
+"badıcan" → Patlıcan; "zerdali" → Kayısı; "pisik" → Kedi tüyü). The loader refuses an alias the medicine
+lexicon already reads. Staff-only category labels (Turkish, never patient-facing):
+`medicines.CATEGORY_TR` food "besin", environment "çevresel", contact "temas / ev ürünü", drug_class "ilaç",
+other "diğer". Tests: `packages/protocols/tests/test_allergens.py`, `services/api/tests/test_allergen_capture.py`.
+
+**Allergy recall chips (patient-facing, signed with their translations).** `onvizit_protocols.allergy_recall`,
+shown with `allergy_list` in `dermatoloji`, `gogus_hastaliklari` and `kulak_burun_bogaz` (there is no immunology
+pack). A chip only adds its words to the patient's own answer; the patient still sends, edits or clears it
+(P2). No clip: the chips are not spoken.
+
+- `RECALL_HINT`: tr "Çoğu kişinin aklına gelmeyenler. Dokunursanız cevabınıza eklenir.", en "Things people
+  often forget. Tap one to add it to your answer.", ar "أشياء يغفل عنها كثيرون. اضغطوا على أحدها لإضافته إلى
+  إجابتكم.", ru "То, о чём часто забывают. Нажмите, чтобы добавить к ответу."
+- `RECALL_WORDS` (same order in every language):
+  tr "Çamaşır deterjanı", "Yumuşatıcı", "Parfüm", "Krem ve makyaj", "Saç boyası", "Nikel (takı, kemer tokası)",
+  "Lateks eldiven", "Flaster", "Ev tozu", "Polen", "Yer fıstığı", "Penisilin", "Ağrı kesici";
+  en "Laundry detergent", "Fabric softener", "Perfume", "Creams and make-up", "Hair dye", "Nickel (jewellery,
+  belt buckles)", "Latex gloves", "Sticking plaster", "House dust", "Pollen", "Peanuts", "Penicillin",
+  "Painkillers";
+  ar "منظّف الغسيل", "منعّم الأقمشة", "العطر", "الكريمات ومستحضرات التجميل", "صبغة الشعر", "النيكل (الحُليّ، إبزيم
+  الحزام)", "قفازات اللاتكس", "اللاصق الطبي", "غبار المنزل", "حبوب اللقاح", "الفول السوداني", "البنسلين",
+  "المسكّنات";
+  ru "Стиральный порошок", "Кондиционер для белья", "Духи", "Кремы и косметика", "Краска для волос", "Никель
+  (украшения, пряжка ремня)", "Латексные перчатки", "Пластырь", "Домашняя пыль", "Пыльца", "Арахис",
+  "Пенициллин", "Обезболивающие".
+
+The English, Arabic and Russian texts were drafted by an AI and are signed on the owner's instruction, as in
+revisions 5, 7, 8, 9 and 10; review by a native speaker is welcome.
+
+**Told allergies (no new text).** An exposure the patient links to a reaction in the story or in any reply
+("yeni deterjan kullanınca kaşınıyorum") is a told `allergies` "yes" and a told `allergy_list` in the patient's
+own words: pending, checked by the patient like every told fact; it reaches triage only once confirmed (P2).
+
+Changing anything above needs a new sign-off recorded here.

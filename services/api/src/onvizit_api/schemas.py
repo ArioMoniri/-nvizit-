@@ -77,7 +77,7 @@ class ListEntry(BaseModel):
     heard: str = ""  # the words of the name itself ("metformil"): what a correction replaces
     name: str | None  # the lexicon's name (brand or ingredient; condition), None when unknown
     ingredient: str | None = None  # active ingredient (medicines)
-    code: str | None = None  # condition code (conditions)
+    code: str | None = None  # condition code (conditions); allergen code (allergy list)
     dose: float | None = None  # as said, never judged
     unit: EntryUnit | None = None
     frequency: EntryFrequency | None = None
@@ -109,6 +109,10 @@ class ListEntry(BaseModel):
     drug_class: str | None = None
     suggestions: list[str] = Field(default_factory=list)  # lexicon spellings to tap
     icd: str | None = None  # an ICD-10 code the patient typed or said ("E11"), conditions only
+    # Allergy list only: food | environment | contact | drug_class | other.
+    category: str | None = None
+    # Allergy list only: the lexicon name with the patient's own word ("Domates (pamador)").
+    display: str | None = None
 
 
 class ConfirmedEntry(Strict):
@@ -466,6 +470,8 @@ class StaffListEntry(BaseModel):
     unit: str | None = None
     frequency_tr: str | None = None
     icd: str | None = None  # an ICD-10 code as the patient gave it ("E11", or one the table does not map)
+    category: str | None = None  # allergy list: food | environment | contact | drug_class | other
+    category_tr: str | None = None  # "besin", "çevresel", "temas / ev ürünü", "ilaç", "diğer"
     decision: str
     decision_tr: str  # "hasta yazdı", "hasta düzeltti", "hasta onayladı", "doğrulanmadı"
 
