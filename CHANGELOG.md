@@ -4,6 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Sim review round 8: clear answers the reader rejected (F4), an invented last dose (F5), a false red flag
+  (F6).** The reply reader shortens stretched letters ("evettt", "yokkk"; also `normalise_tr`), reads the item
+  said to be fine ("hayır. kafa iyi", "nefes normal", "kafa karışık yok. sadece yorgun") as a checked no and an
+  explicit "hayır" beside "iyi/iyiyim" as a past-event denial ("hayır, şimdi yok" still abstains, R2-M6),
+  reads a bare no to a "… var mı?" multi-choice with a "Hiçbiri" option as that option (checked), keeps an
+  answer said with "ne alakası var" on single- and multi-choice items, reads a bare medicine or class phrase
+  ("tansiyon hapi", up to four words, no negation) to the regular-use question as a checked yes with the class
+  entry offered for confirmation (P2), and "bilmiyorum. hiç ölçmek yok" as a checked unknown. As-needed use
+  ("ateş çıkınca", "gerektikçe", "ağrıyınca … içiyorum") is never regular use, in the reader and in the
+  extraction guards (`as_needed_not_regular`). A `*_ago` number needs "önce/oldu/verdim/içtim" near it and
+  is dropped beside "sonra" or "saatte bir" (`ago_unanchored`: "4-5 saat sonra yine çıkıyo" is no last
+  dose). A `drowsy_confused` "yes" needs a real cue ("uykulu", "uyukluyor", "uyandıramıyoruz", "kafam
+  karışık", "şaşkın", "ne yaptığını bilmiyor"; `item_vocab.YES_CUES`, a code guard, no decision-table edit):
+  the extraction guard drops it (`cue_missing`) and the booth drops such a fact before the turn's
+  `facts_extracted` (P15), so the story closes on a red flag only from facts that survived (P6 kept).
+
 ### Changed
 - Pack translations, revision 9: the 27 English, Arabic and Russian files of the nine packs revision 9 changed are signed off by Vivax Teknoloji (2026-12-12, on the clinical owner's instruction), so staging can offer en/ar/ru again. SIGNOFF.md also records the 64 Turkish clips as rendered.
 

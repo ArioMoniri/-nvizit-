@@ -165,7 +165,8 @@ def test_a_bare_name_is_yes_plus_the_entries(item_id: str, text: str, names: lis
         ("current_medicines", "galiba metformin"),
         ("current_medicines", "metformin mi?"),
         ("current_medicines", "bilmiyorum"),
-        ("current_medicines", "tansiyon ilacı"),  # a class word, no name: the reader's own path
+        # "tansiyon ilacı" (a class word, no name) is yes plus a class entry since sim review r8 F4:
+        # tests/test_r8_reader.py.
         ("current_medicines", "yaz"),  # a 3-letter brand alone is an everyday word
         ("current_medicines", "metformin kullanıyorum çünkü şekerim var dedi doktor bana geçen sene"),
         ("current_medicines", "dün akşam metformin aldım ama iyi gelmedi"),
