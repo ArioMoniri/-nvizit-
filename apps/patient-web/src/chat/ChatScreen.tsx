@@ -68,7 +68,8 @@ export default function ChatScreen({
   const [ownPresence] = useState(createPresenceStore);
   const store = presence ?? ownPresence;
   // The model is still starting at the opening story: a calm hold; the server queues what is said.
-  const holding = state.ai?.state === "warming" && state.screen === "narrative";
+  // Once the session's wait ended (`late_read` pending, sim review r7 C2) the booth goes on, never holds again.
+  const holding = state.ai?.state === "warming" && !state.ai.late_read && state.screen === "narrative";
 
   const copy = useMemo<Copy | null>(
     () => (phrases ? { t, p: phrases, lang, departments: booth.departments, voice: voiceAllowed } : null),

@@ -117,12 +117,16 @@ shows each entry as a chip. Display only, like the rest of the panel.
 
 `AiStatus` (always present):
 ```json
-{ "state": "ready|warming|unavailable", "eta_s": 300 }
+{ "state": "ready|warming|unavailable", "eta_s": 300, "late_read": "pending" }
 ```
+`late_read` (sim review r7 C2) is present only as `"pending"`, with `state: "warming"`, once the session's
+wait has ended while the GPU still warms and a story turn only the rules read can still be read by the model
+(screen `narrative` or `question`, before the end check); the booth does not hold the patient for it.
 `eta_s` is an integer number of seconds (an estimate, never below 30 while warming), `0` when `ready`, `null`
 when `unavailable`. `warming` with the screen `narrative` means the booth is waiting for the AI (see "AI
 readiness gate" under the narrative). `unavailable`: inference unreachable, the GPU cost cap reached, a failed
-launch, no `ai_processing_cross_border` consent, or this session's wait already ended without the AI; the
+launch, no `ai_processing_cross_border` consent, or this session's wait already ended without the AI and no
+late read can come; the
 interview runs on the deterministic fallback. The status is fetched from inference's
 `GET /internal/gpu/status` and reused for `ONVIZIT_AI_STATUS_CACHE_S` (default 5) seconds, so polling booths
 do not load inference; a `cold` GPU found by a status read is warmed (same throttle as `/booth/warm`).
@@ -367,7 +371,7 @@ clause; "yokuşta" no longer does.
 `warming` when the narrative opens, the session waits at the narrative (event `ai_wait_started`
 `{ "reason": "warming", "eta_s" }`, once per session). The patient can keep telling the story: every turn
 is kept (`narrative_submitted`, vaulted) and read at once by the deterministic fills only (complaint, onset,
-cues: `facts_extracted` with `skipped: "ai_warming"`, no model run; `narrative.queued` counts the turns the
+cues, medicines and age (R7-M2): `facts_extracted` with `skipped: "ai_warming"`, no model run; `narrative.queued` counts the turns the
 model has not read yet), and `done: true` does not close the narrative yet. The wait ends
 (`ai_wait_ended { "reason", "waited_s" }`) when the GPU is `ready` (`reason: "ready"`), turns `unavailable`
 (`"unavailable"`), after `ONVIZIT_AI_MAX_WAIT_S` seconds (default 90; 0 turns the gate off; `"max_wait"`), on

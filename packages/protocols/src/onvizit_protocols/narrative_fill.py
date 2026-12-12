@@ -33,13 +33,19 @@ that would not hold ("sağ elim bardağı tutamadı"). That last one is a red fl
 fill names (``CUE_RED_FLAGS``). Its fact stays urgent, so it is still asked directly and first
 (P6/P9); the question then carries the told fact (``question.told``), so the patient checks what they
 said instead of hearing a cold question.
+
+Sim review r7 M2 (the GPU never ready, every story rules-only): the patient's own medicines
+(``medicine_facts_from_narrative``: a told "yes" for regular medicines and the told list, joined by the
+model lane's merge), fatigue, weight loss and hypertension (``CUE_STEMS``) and the age
+(``age_from_narrative``) are filled the same way: pending facts, never someone else's, a reported or a
+denied one.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .answer_support import fold
 from .engine import _FREE_TEXT_MAX
@@ -49,6 +55,7 @@ from .understand import (
     _NO_WORDS,
     KIN,
     Duration,
+    _numbers,
     onset_buckets,
     parse_duration,
     reported_speech,
@@ -56,8 +63,15 @@ from .understand import (
     yes_no_reply,
 )
 
+if TYPE_CHECKING:
+    from .medicines import Lexicons
+
 __all__ = [
+    "AGE_ITEM",
     "COMPLAINT_ITEM",
+    "MEDICINES_ITEM",
+    "age_from_narrative",
+    "medicine_facts_from_narrative",
     "concerns_from_narrative",
     "covered_by_items",
     "is_medicine_item",
@@ -243,40 +257,70 @@ def is_medicine_item(item_id: str, labels: Iterable[str] = ()) -> bool:
     )
 
 
-def medicine_clauses(text: str) -> list[tuple[int, int]]:
+#: A clause about an allergy ("penisilin alerjim var", "aspirin dokunuyor"), never a medicine taken.
+_ALLERGY = ("alerj", "dokun")
+#: A medicine no longer taken ("eskiden … içerdim", "bıraktım", "doktor kesti").
+_STOPPED = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden|kesti\w*|kestim\w*|kesildi\w*)$")
+#: A use verb in the rules fill (R7-M2): "ilaç kullanıyorum" without a named drug is still a medicine.
+_USE = "kullan"
+
+
+def _named(clause: str, lexicon: Lexicons | None) -> bool:
+    """Does the clause name a medicine of the signed lexicon: a name said exactly or a class phrase
+    ("tansiyon hapı", "ağrı kesici")? Never a fuzzy guess or an unknown word said with a number."""
+    if lexicon is None:
+        return False
+    from .medicines import parse_medicines
+
+    return any(e.match == "exact" or e.reason == "class_only" for e in parse_medicines(clause, lexicon))
+
+
+def medicine_clauses(
+    text: str, lexicon: Lexicons | None = None, pediatric: bool = True
+) -> list[tuple[int, int]]:
     """(start, end) of each clause of ``text`` that names a medicine the patient takes: a use verb or
-    medicine word, no negation, not about someone else (a relative or neighbour, or reported speech:
-    "o da demir hapı mı içiyon dedi"), not denied by the very next clause ("…, içmiyorum ki"; sim
-    review r6, R6-M4)."""
+    medicine word, or (with the signed ``lexicon``, sim review r7 M2) a medicine the lexicon names
+    ("her gün aspirin içiyom"); no negation, not about someone else (a relative or neighbour, or
+    reported speech: "o da demir hapı mı içiyon dedi"), not denied or stopped by the very next clause
+    ("…, içmiyorum ki"; sim review r6, R6-M4), not an allergy, not a medicine given up ("bıraktım").
+    ``pediatric=False``: a clause about the patient's child ("oğlum ventolin kullanıyor") is left out."""
     from .medicines import denies_use  # local: medicines loads its lexicons lazily
 
     out = []
     parts = list(_clauses(text))
     for n, (start, end, words) in enumerate(parts):
-        if not any(w.startswith(_MEDICINE_CUE) for w in words):
+        if not any(w.startswith(_MEDICINE_CUE) for w in words) and not _named(text[start:end], lexicon):
             continue
         if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
             continue
+        if any(w.startswith(_ALLERGY) for w in words) or any(_STOPPED.match(w) for w in words):
+            continue
+        if not pediatric and any(_CHILD.match(w) for w in words):
+            continue
         after = parts[n + 1][2] if n + 1 < len(parts) else []
-        if after and not any(w.startswith(_MEDICINE_WORD) for w in after) and denies_use(after):
+        if (
+            after
+            and not any(w.startswith(_MEDICINE_WORD) for w in after)
+            and (denies_use(after) or any(_STOPPED.match(w) for w in after))
+        ):
             continue
         out.append((start, end))
     return out
 
 
-def merge_medicine_text(
-    value: str, text: str, covered: Iterable[tuple[int, int]], limit: int = 200
+def _join_clauses(
+    value: str,
+    text: str,
+    clauses: Iterable[tuple[int, int]],
+    covered: Iterable[tuple[int, int]],
+    limit: int,
 ) -> tuple[str, list[tuple[int, int]]]:
-    """A medicine list from one clause of ``text`` ("aspirin, ağrı kesici") plus every other medicine
-    clause of the same text the value's spans (``covered``) leave out ("şeker hastasıyım metformin
-    kullanıyorum"), in standard written form, so no drug named in another clause is lost (sim review
-    r3 m3). Returns the value and the spans of the clauses added."""
     from .normalise_tr import normalise_tr
 
     spans = list(covered)
     added: list[tuple[int, int]] = []
     parts = [value.strip()] if value.strip() else []
-    for start, end in medicine_clauses(text):
+    for start, end in clauses:
         if any(a < end and start < b for a, b in spans):
             continue
         piece = normalise_tr(text[start:end]).strip()
@@ -287,6 +331,57 @@ def merge_medicine_text(
             parts.append(piece)
             added.append((start, end))
     return ", ".join(parts), added
+
+
+def merge_medicine_text(
+    value: str,
+    text: str,
+    covered: Iterable[tuple[int, int]],
+    limit: int = 200,
+    lexicon: Lexicons | None = None,
+    pediatric: bool = True,
+) -> tuple[str, list[tuple[int, int]]]:
+    """A medicine list from one clause of ``text`` ("aspirin, ağrı kesici") plus every other medicine
+    clause of the same text the value's spans (``covered``) leave out ("şeker hastasıyım metformin
+    kullanıyorum"), in standard written form, so no drug named in another clause is lost (sim review
+    r3 m3). Returns the value and the spans of the clauses added."""
+    return _join_clauses(value, text, medicine_clauses(text, lexicon, pediatric), covered, limit)
+
+
+#: The yes/no item "takes medicines regularly" of ``common.yaml`` and ``common_cocuk.yaml``.
+MEDICINES_ITEM = "current_medicines"
+#: The told medicine list's limit, the same as the model lane's merge.
+_MEDICINE_LIST_MAX = 200
+
+
+def medicine_facts_from_narrative(
+    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r7 M2: the rules story fill of the patient's medicines (the GPU warming or the lane
+    down). ``(item, value, spans)``: ``current_medicines`` "yes" and the free-text medicine list
+    (``is_medicine_item``) joined from every own medicine clause (``medicine_clauses``, the model
+    lane's merge) that names a drug of the signed ``lexicon`` or says a use verb ("ilaç kullanıyorum");
+    never "doktor ilaç verdi". Only items of ``specs`` (the department's pack items), never red flags or
+    derived items. Pending told facts: the patient checks them at the end (P2)."""
+    allowed = {str(c["item_id"]): c for c in specs if not c.get("red_flag") and not c.get("derived_from")}
+    clauses = [
+        (start, end)
+        for start, end in medicine_clauses(text, lexicon, pediatric)
+        if _named(text[start:end], lexicon) or any(w.startswith(_USE) for w in tokens(text[start:end]))
+    ]
+    if not clauses:
+        return []
+    out: list[tuple[str, Any, list[tuple[int, int]]]] = []
+    spec = allowed.get(MEDICINES_ITEM)
+    if spec is not None and spec.get("kind") == "yes_no":
+        out.append((MEDICINES_ITEM, "yes", [clauses[0]]))
+    for item_id, spec in allowed.items():
+        if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
+            value, added = _join_clauses("", text, clauses, [], _MEDICINE_LIST_MAX)
+            if value:
+                out.append((item_id, value, added))
+            break
+    return out
 
 
 # --------------------------------------------------------------------------- cue fill
@@ -528,3 +623,36 @@ def onset_facts_from_narrative(text: str) -> list[tuple[str, Any, int, int]]:
     ):
         out += [(ONSET_UNIT_ITEM, unit, start, end), (ONSET_AMOUNT_ITEM, int(amount), start, end)]
     return out
+
+
+# --------------------------------------------------------------------------- age
+
+#: The number item "age in years" of ``common.yaml`` and ``common_cocuk.yaml`` (same id in both).
+AGE_ITEM = "age_years"
+#: "4 yaşında", "68 yaşındayım", "yaşındadır": the age now; never "yaşındayken" or "yaşından beri".
+_AGE_WORD = re.compile(r"^yas(?:inda|indayim|indayiz|indadir|indaydi)$")
+
+
+def age_from_narrative(
+    text: str, low: float, high: float, pediatric: bool = False
+) -> tuple[int, int, int] | None:
+    """Sim review r7 M2: the age a story says ("4 yaşında", "kırk beş yaşındayım"), with the span of its
+    clause, when exactly one whole number in ``low``..``high`` (the age item's own bounds) is said in an
+    own clause (not a relative's, not reported, not denied; a child only in pediatrics). Two different
+    ages are never guessed. A pending told fact, checked at the end (P2)."""
+    found: list[tuple[int, int, int]] = []
+    for start, end, words in _clauses(text):
+        if not words or _denied(words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if not pediatric and any(_CHILD.match(w) for w in words):
+            continue
+        for n in _numbers(words):
+            if n.end >= len(words) or not _AGE_WORD.match(words[n.end]) or n.typo:
+                continue
+            if float(n.value).is_integer() and low <= n.value <= high:
+                found.append((int(n.value), start, end))
+            else:
+                return None  # an age out of bounds or not whole: nothing is guessed
+    if len({v for v, _, _ in found}) != 1:
+        return None
+    return found[0]

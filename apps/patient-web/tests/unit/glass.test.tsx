@@ -67,6 +67,8 @@ describe("`ai` on the session state is optional", () => {
     expect(SessionState.parse({ ...base, ai: { state: "warming", eta_s: 300 } }).ai).toEqual({ state: "warming", eta_s: 300 });
     expect(SessionState.parse({ ...base, ai: { state: "ready" } }).ai).toEqual({ state: "ready", eta_s: null });
     expect(SessionState.parse({ ...base, ai: { state: "booting" } }).ai).toBeUndefined();
+    const late = { state: "warming", eta_s: 300, late_read: "pending" };
+    expect(SessionState.parse({ ...base, ai: late }).ai).toEqual(late);
   });
 
   it("the estimate reads naturally in every language", () => {
@@ -119,6 +121,13 @@ describe("the warming hold", () => {
 
   it("'unavailable' never holds", async () => {
     state.ai = { state: "unavailable", eta_s: null };
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    expect((await screen.findAllByText(tr.chat.phrases.narrative_prompt))[0]).toBeVisible();
+    expect(screen.queryByRole("heading", { name: tr.chatx.hold.title })).toBeNull();
+  });
+
+  it("a warming GPU after the wait ended (late read pending, sim review r7 C2) never holds again", async () => {
+    state.ai = { state: "warming", eta_s: 240, late_read: "pending" };
     render(<SessionRunner booth={booth} sessionId={sid} />);
     expect((await screen.findAllByText(tr.chat.phrases.narrative_prompt))[0]).toBeVisible();
     expect(screen.queryByRole("heading", { name: tr.chatx.hold.title })).toBeNull();

@@ -214,7 +214,8 @@ async def test_a_red_flag_typed_during_the_wait_is_handled_at_once(
         assert state["narrative"]["closed_reason"] == "red_flag"
         [(_, ended)] = await events(app, sid, "ai_wait_ended")
         assert ended["reason"] == "red_flag"
-        assert state["ai"]["state"] == "unavailable"  # the wait is over; the GPU is still warming
+        # The wait is over and the GPU still warms: the rules-only turn can still be read (r7 C2).
+        assert state["ai"] == {"state": "warming", "eta_s": 300, "late_read": "pending"}
 
 
 async def test_the_wait_ends_after_the_maximum(gate_app, staff_headers, inference):
@@ -439,15 +440,20 @@ async def test_no_read_again_without_ai_consent_or_after_the_end_check(gate_app,
 
 
 async def test_the_ai_reads_ready_after_the_wait_ended(gate_app, staff_headers, inference):
-    """The review's second claim, checked: once the wait ended, the session shows ``unavailable``
-    only while the GPU is still warming; a ready GPU reads ``ready``."""
+    """The review's second claim, checked: once the wait ended, a still-warming GPU reads ``warming``
+    with a pending late read (sim review r7 C2, no longer ``unavailable``); a ready GPU reads
+    ``ready``."""
     app = gate_app(ai_max_wait_s=1)
     inference.gpu_state, inference.gpu_eta_s = "launching", 500
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
         await say(client, sid, text="Göğsüm ağrıyor.", done=True)
         await asyncio.sleep(1.1)
-        assert (await state_of(client, sid))["ai"]["state"] == "unavailable"
+        assert (await state_of(client, sid))["ai"] == {
+            "state": "warming",
+            "eta_s": 500,
+            "late_read": "pending",
+        }
         inference.gpu_state = "ready"
         assert (await state_of(client, sid))["ai"] == {"state": "ready", "eta_s": 0}
 
