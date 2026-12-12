@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Lang } from "@/i18n";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
@@ -149,6 +150,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         <p className="pw-readback-text" lang={lang}>
           {data.readback_text_tr}
         </p>
+        {/* The booth reads the summary to every patient before signing (typed or voice); nothing is recorded. */}
+        <ListenButton text={data.readback_text_tr} disabled={rec.status === "recording"} />
       </Card>
 
       {aloud ? (
@@ -302,5 +305,64 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         </p>
       </div>
     </section>
+  );
+}
+
+/**
+ * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
+ * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".
+ */
+export function ListenButton({ text, disabled }: { text: string; disabled?: boolean }) {
+  const { t, lang } = useI18n();
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  // Stops the sound; the state follows from the audio's own pause/abort events (never set inside an effect).
+  const halt = useCallback(() => {
+    abort.current?.abort();
+    abort.current = null;
+    audio.current?.pause();
+    audio.current = null;
+  }, []);
+  useEffect(() => halt, [halt]);
+  useEffect(() => {
+    if (disabled) halt();
+  }, [disabled, halt]);
+  const play = async () => {
+    const ctl = new AbortController();
+    abort.current = ctl;
+    setState("loading");
+    try {
+      const r = await api.tts(text, lang as Lang, ctl.signal);
+      if (ctl.signal.aborted) return setState("idle");
+      if (!r.clip_url) throw new Error("no clip");
+      const a = new Audio(r.clip_url);
+      audio.current = a;
+      a.onended = () => {
+        audio.current = null;
+        setState("idle");
+      };
+      a.onpause = () => setState("idle");
+      await a.play();
+      if (audio.current === a) setState("playing");
+    } catch {
+      setState(ctl.signal.aborted ? "idle" : "failed");
+    }
+  };
+  const stop = () => {
+    halt();
+    setState("idle");
+  };
+  const busy = state === "loading" || state === "playing";
+  return (
+    <div className="pw-listen">
+      <Button variant="secondary" size="booth" disabled={disabled} aria-pressed={busy} onClick={() => (busy ? stop() : void play())}>
+        <Icon name="speaker" size={22} aria-hidden="true" />
+        {busy ? t.readback.listenStop : t.readback.listen}
+      </Button>
+      <p className="pw-listen__hint" aria-live="polite">
+        {state === "failed" ? t.readback.listenFailed : t.readback.listenHint}
+      </p>
+    </div>
   );
 }
