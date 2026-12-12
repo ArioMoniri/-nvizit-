@@ -163,7 +163,11 @@ class _AllergyGroup:
     id: str
     label_tr: str
     classes: frozenset[str]
+    #: The group's ingredients: the ``medicine:`` of each listed allergen of ``allergens_tr.yaml`` (the
+    #: allergen lexicon is the one source of drug allergens) and the further medicines listed here.
     ingredients: frozenset[str]
+    #: The allergen codes (``allergens_tr.yaml``) of the group: a told allergy read as one of them is in it.
+    allergens: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -255,18 +259,36 @@ def _load_checks(path: str, lexicons: Lexicons) -> Checks:
     _require(isinstance(max_times, Mapping), "max_times_per_day: a mapping")
     for k, v in max_times.items():
         _require(k in classes and isinstance(v, int) and v >= 1, f"max_times_per_day.{k}")
+    # Drug allergens come from the allergen lexicon (a drug class it lists with ``medicine:``), never
+    # from a list of their own here.
+    drug_allergens = {
+        a.code: a.medicine
+        for a in (lexicons.allergens.allergens if lexicons.allergens is not None else ())
+        if a.category == "drug_class" and a.medicine
+    }
     groups = []
     for g in data.get("allergy_groups") or []:
         _require(isinstance(g, Mapping) and isinstance(g.get("id"), str), "allergy_groups: id")
         gc, gi = frozenset(g.get("classes") or []), frozenset(g.get("ingredients") or [])
+        ga = frozenset(g.get("allergens") or [])
         _require(
-            gc <= classes and gi <= ingredients and bool(gc or gi), f"allergy_groups.{g['id']}: lexicon names"
+            ga <= set(drug_allergens),
+            f"allergy_groups.{g['id']}: drug allergens of allergens_tr.yaml only",
+        )
+        _require(
+            gc <= classes and gi <= ingredients and bool(gc or gi or ga),
+            f"allergy_groups.{g['id']}: lexicon names",
+        )
+        _require(
+            not gi & {drug_allergens[a] for a in ga},
+            f"allergy_groups.{g['id']}: an ingredient the allergen lexicon already gives",
         )
         _require(
             isinstance(g.get("label_tr"), str) and bool(g["label_tr"].strip()),
             f"allergy_groups.{g['id']}: label_tr",
         )
-        groups.append(_AllergyGroup(g["id"], g["label_tr"], gc, gi))
+        members = gi | {drug_allergens[a] for a in ga}
+        groups.append(_AllergyGroup(g["id"], g["label_tr"], gc, frozenset(members), ga))
     checks = []
     for c in data.get("condition_checks") or []:
         _require(isinstance(c, Mapping) and isinstance(c.get("id"), str), "condition_checks: id")
@@ -966,7 +988,7 @@ UNCONFIRMED_TR = "doğrulanmadı"
 @dataclass(frozen=True)
 class Named:
     """A medicine, drug allergy or condition the patient confirmed or told: its lexicon key
-    (ingredient or condition code), its name as shown and whether it is confirmed."""
+    (ingredient, allergen code or condition code), its name as shown and whether it is confirmed."""
 
     key: str
     name: str
@@ -993,8 +1015,9 @@ def staff_checks(
     def mark(*sides: Named) -> str:
         return "" if all(s.confirmed for s in sides) else f" ({UNCONFIRMED_TR})"
 
-    def in_group(g: _AllergyGroup, ingredient: str) -> bool:
-        return ingredient in g.ingredients or cls_of.get(ingredient) in g.classes
+    def in_group(g: _AllergyGroup, key: str) -> bool:
+        # an ingredient (medicine lexicon) or, for an allergy, an allergen code (allergen lexicon)
+        return key in g.ingredients or key in g.allergens or cls_of.get(key) in g.classes
 
     for a in allergies:
         for g in checks.allergy_groups:

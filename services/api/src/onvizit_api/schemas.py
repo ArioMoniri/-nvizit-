@@ -77,7 +77,7 @@ class ListEntry(BaseModel):
     heard: str = ""  # the words of the name itself ("metformil"): what a correction replaces
     name: str | None  # the lexicon's name (brand or ingredient; condition), None when unknown
     ingredient: str | None = None  # active ingredient (medicines)
-    code: str | None = None  # condition code (conditions)
+    code: str | None = None  # condition code (conditions); allergen code (allergy list)
     dose: float | None = None  # as said, never judged
     unit: EntryUnit | None = None
     frequency: EntryFrequency | None = None
@@ -109,6 +109,10 @@ class ListEntry(BaseModel):
     drug_class: str | None = None
     suggestions: list[str] = Field(default_factory=list)  # lexicon spellings to tap
     icd: str | None = None  # an ICD-10 code the patient typed or said ("E11"), conditions only
+    # Allergy list only: food | environment | contact | drug_class | other.
+    category: str | None = None
+    # Allergy list only: the lexicon name with the patient's own word ("Domates (pamador)").
+    display: str | None = None
     # Medicines with ONVIZIT_MED_CLARIFY: "dig" (anything but an exact, unambiguous hit: lexicon names to
     # pick, then "what is it for?"), "verify" (an exact hit in a short list: "what is it for?" only).
     clarify: Literal["dig", "verify"] | None = None
@@ -417,6 +421,9 @@ class SessionState(BaseModel):
     ai: AiStatus | None = None
     # The patient's live "collected information" panel (display only); null on RED.
     collected: Collected | None = None
+    # The RED core (screen ``red_core``, owner instruction 2026-12-12): when it started, the seconds
+    # left before the API ends it, the question budget and why it ended early; null without a core.
+    red_core: dict[str, Any] | None = None
 
 
 class EditResult(BaseModel):
@@ -543,6 +550,8 @@ class StaffListEntry(BaseModel):
     unit: str | None = None
     frequency_tr: str | None = None
     icd: str | None = None  # an ICD-10 code as the patient gave it ("E11", or one the table does not map)
+    category: str | None = None  # allergy list: food | environment | contact | drug_class | other
+    category_tr: str | None = None  # "besin", "çevresel", "temas / ev ürünü", "ilaç", "diğer"
     decision: str
     decision_tr: str  # "hasta yazdı", "hasta düzeltti", "hasta onayladı", "doğrulanmadı"
 
@@ -622,6 +631,11 @@ class StaffHandoff(BaseModel):
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []
     prompts: list[StaffPrompt] = []
+    #: The RED core (owner instruction 2026-12-12): each core item the pack asks, its answer or "Sorulmadı,
+    #: lütfen hastaya sorun"; ``core_status``: ``asking`` (the patient is still answering), ``done``, or why
+    #: it ended early. Empty and null without a core.
+    core: list[StaffEntry] = []
+    core_status: Literal["asking", "done", "patient_stop", "staff_arrived", "time_limit"] | None = None
 
 
 class StaffSummary(BaseModel):

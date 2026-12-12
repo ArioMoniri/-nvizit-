@@ -8,7 +8,9 @@
 # Scored by `onvizit_evals.metrics.score_medicines`; the safety gate is `wrong_ok == 0`: a name the
 # reader is not sure of is never "ok" with the wrong ingredient.
 # Tags: live (a real booth reply), stt (a speech-to-text error), typo, dose, freq, brand, class_only,
-# no_name, allergy, condition, negative (nothing or less must be read), multi.
+# no_name, allergy, condition, negative (nothing or less must be read), multi, allergen (the allergen
+# lexicon: `code` is the allergen code, `category` its category, `display` the name with the patient's word),
+# dialect, contact.
 cases:
   # --- live replies
   - id: med-01
@@ -266,12 +268,14 @@ cases:
     text: "penisilin ve polen"
     expected:
       - {ingredient: penisilin, status: ok}
+      - {code: pollen, category: environment, status: ok}
     tags: [allergy]
   - id: med-41
     list: allergies
     text: "parasetemol dokunuyor bir de çilek"
     expected:
       - {ingredient: parasetamol, status: check}
+      - {code: strawberry, category: food, status: ok}
     tags: [allergy, stt]
   - id: med-42
     list: allergies
@@ -619,3 +623,99 @@ cases:
     expected:
       - {ingredient: metoklopramid, status: check, times: 3, per: day}
     tags: [typo, freq]
+  # --- allergen lexicon (2026-12-12; live bug: "pamador" to "Neye alerjiniz var?" stored as typed)
+  - id: s9a-01
+    list: allergies
+    text: "pamador"
+    expected:
+      - {code: tomato, category: food, status: ok, match: exact, display: "Domates (pamador)"}
+    tags: [live, allergy, allergen, dialect]
+  - id: s9a-02
+    list: allergies
+    text: "pomidor ve çilek"
+    expected:
+      - {code: tomato, category: food, status: ok}
+      - {code: strawberry, category: food, status: ok}
+    tags: [allergy, allergen, dialect, multi]
+  - id: s9a-03
+    list: allergies
+    text: "fistik"
+    expected:
+      - {code: peanut, category: food, status: ok}
+    tags: [allergy, allergen, typo]
+  - id: s9a-04
+    list: allergies
+    text: "arı sokunca şişiyorum"
+    expected:
+      - {code: bee_venom, category: environment, status: ok}
+    tags: [allergy, allergen]
+  - id: s9a-05
+    list: allergies
+    text: "penisilin"
+    expected:
+      - {ingredient: penisilin, category: drug_class, status: ok}
+    tags: [allergy]
+  - id: s9a-06
+    list: allergies
+    text: "kedi tüyü ve toz"
+    expected:
+      - {code: cat, category: environment, status: ok}
+      - {code: house_dust, category: environment, status: ok}
+    tags: [allergy, allergen, multi]
+  - id: s9a-07
+    list: allergies
+    text: "zırtapoz"
+    expected: []
+    tags: [allergy, allergen, negative]
+  - id: s9a-08
+    list: allergies
+    text: "hiçbir şeye alerjim yok, sadece bazen kaşıntı oluyor"
+    expected: []
+    tags: [allergy, allergen, negative]
+  - id: s9a-09
+    list: allergies
+    text: "domatis"
+    expected:
+      - {code: tomato, status: check, match: fuzzy}
+    tags: [allergy, allergen, typo]
+  - id: s9a-10
+    list: allergies
+    text: "domatese alerjim yok ama yumurtaya var"
+    expected:
+      - {code: egg, category: food, status: ok}
+    tags: [allergy, allergen, negative]
+  - id: s9a-11
+    list: allergies
+    text: "yeni deterjan, yumuşatıcı ve nikel küpe"
+    expected:
+      - {code: laundry_detergent, category: contact, status: ok}
+      - {code: fabric_softener, category: contact, status: ok}
+      - {code: nickel, category: contact, status: ok}
+    tags: [allergy, allergen, contact, multi]
+  - id: s9a-12
+    list: allergies
+    text: "batikon, flaster ve lateks eldiven"
+    expected:
+      - {code: povidone_iodine, category: contact, status: ok}
+      - {code: plaster, category: contact, status: ok}
+      - {code: latex, category: contact, status: ok}
+    tags: [allergy, allergen, contact, multi]
+  - id: s9a-13
+    list: allergies
+    text: "annemin çilek alerjisi var"
+    expected: []
+    tags: [allergy, allergen, negative, relative]
+  - id: s9a-14
+    list: allergies
+    reply_to: allergies
+    text: "pamador"
+    expected:
+      - {code: tomato, category: food, status: ok}
+    tags: [reply, allergy, allergen, dialect]
+  - id: s9a-15
+    list: allergies
+    text: "kontrast madde ve Augmentin"
+    expected:
+      - {code: contrast, category: drug_class, status: ok}
+      - {ingredient: amoksisilin + klavulanik asit, category: drug_class, status: ok}
+    tags: [allergy, allergen, brand, multi]

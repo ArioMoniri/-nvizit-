@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import match_alerts
-from onvizit_protocols.medicines import parse_conditions, parse_medicines
+from onvizit_protocols.medicines import parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
 from onvizit_protocols.summary import told_from_pending
 
@@ -189,7 +189,7 @@ async def panel_entries(
     for item, (_, entries) in (await stored_list_entries(svc, db, loaded)).items():
         rows = [
             {
-                "name": str(x["name"]),
+                "name": list_capture.panel_name(x),
                 "dose": x.get("dose"),
                 "unit": x.get("unit"),
                 "frequency": x.get("frequency"),
@@ -310,8 +310,9 @@ async def medicine_prompts(
             name = str(x.get("name") or x.get("said") or "")
             if item in _MEDICINES and isinstance(x.get("ingredient"), str):
                 meds.append(mc.Named(str(x["ingredient"]), name, True))
-            elif item == "allergy_list" and isinstance(x.get("ingredient"), str):
-                allergies.append(mc.Named(str(x["ingredient"]), name, True))
+            elif item == "allergy_list" and isinstance(x.get("ingredient") or x.get("code"), str):
+                # a drug allergy: its ingredient (medicine path) or its allergen code (allergen lexicon)
+                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, True))
             elif item == "chronic_illness_list" and isinstance(x.get("code"), str):
                 conditions.append(mc.Named(str(x["code"]), name, True))
     for item_id, value in told.items():
@@ -327,9 +328,15 @@ async def medicine_prompts(
                 if e.match == "exact" and e.code
             ]
             continue
-        target = allergies if item_id == "allergy_list" else meds if item_id in _MEDICINES else None
-        if target is not None:
-            target += [
+        if item_id == "allergy_list":
+            # the allergy reader (allergen lexicon, drug allergies through the medicine lexicon)
+            allergies += [
+                mc.Named(str(e.ingredient or e.code), str(e.name), False)
+                for e in parse_allergies(text, lex)
+                if e.match == "exact" and (e.ingredient or e.code) and e.name
+            ]
+        elif item_id in _MEDICINES:
+            meds += [
                 mc.Named(str(e.ingredient), str(e.name), False)
                 for e in parse_medicines(text, lex)
                 if e.match == "exact" and e.ingredient and e.name
@@ -567,6 +574,22 @@ async def handoff(
             row["said_tr"] = svc.display_text(loaded, said)
         return row
 
+    # The RED core (owner instruction 2026-12-12): the core answers collected while staff were on the way.
+    core = to_plain(get(state, "red_core"))
+    core_rows: list[dict[str, Any]] = []
+    for slot in (core or {}).get("slots") or []:
+        done = next((i for i in slot if i in shown), None)
+        todo = next((i for i in slot if i in items), None)
+        if done is not None:
+            core_rows.append(_entry(shown[done]))
+        elif todo is not None:
+            core_rows.append(
+                {"item_id": todo, "label_tr": label(todo), "value_tr": NOT_ASKED_TR, "status": "not_asked"}
+            )
+    core_status = None
+    if core is not None:
+        core_status = "asking" if core.get("item_id") else (core.get("closed_reason") or "done")
+
     story_red_flags = [
         alert_row(i)
         for i in dict.fromkeys(i for _, i in said_yes)
@@ -587,4 +610,6 @@ async def handoff(
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
         "prompts": staff_prompts(dept, level) + notes,
+        "core": core_rows,
+        "core_status": core_status,
     }

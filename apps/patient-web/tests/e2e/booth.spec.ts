@@ -211,12 +211,24 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
 });
 
-test("RED interrupts the chat at once: full-screen script, no way past it until staff acknowledges", async ({ page }) => {
+test("RED: staff are alerted at once; a few core questions under a calm banner, then the RED screen", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1", redOnFirstYes: true });
   await api.install(page);
   await page.goto("/");
   await expect(said(page, /kolunuza/)).toBeVisible();
   await page.getByRole("button", { name: "Evet", exact: true }).click();
+  // The RED core (owner instruction 2026-12-12): the banner stays up, with stop-and-wait and the staff sign-in.
+  const banner = page.getByTestId("red-core-banner");
+  await expect(banner.getByText("Görevli geliyor, bu arada birkaç kısa soru")).toBeVisible();
+  await expect(banner.getByRole("link", { name: "Görevli onayı" })).toHaveAttribute("href", "/bff/auth/login?intent=red_ack");
+  await expect(said(page, /alerjiniz var mı/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Yoruldum, bitir" })).toHaveCount(0);
+  await expectNoAxeViolations(page, "RED çekirdek sorular");
+  // Reload resumes into the core (server-driven).
+  await page.reload();
+  await expect(page.getByTestId("red-core-banner")).toBeVisible();
+  await page.getByRole("button", { name: "Hayır", exact: true }).click();
+  await expect.poll(() => api.posts("/answers").at(-1)).toMatchObject({ item_id: "allergies", value: "no" });
   const alarm = page.getByRole("alertdialog");
   await expect(alarm).toBeVisible();
   await expect(alarm.getByRole("heading", { name: "Lütfen görevliye haber verin" })).toBeVisible();
@@ -232,6 +244,17 @@ test("RED interrupts the chat at once: full-screen script, no way past it until 
   // Reload resumes into RED (server-driven, cookie resume).
   await page.reload();
   await expect(page.getByRole("alertdialog")).toBeVisible();
+});
+
+test("RED core: 'Durdur, görevliyi bekle' ends the questions at once and shows the RED screen", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "red_core" });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByTestId("red-core-banner")).toBeVisible();
+  await page.getByRole("button", { name: "Durdur, görevliyi bekle" }).click();
+  await expect.poll(() => api.posts("/red/core/stop")).toHaveLength(1);
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
 test("finish early: 'Yoruldum, bitir' asks once, then the server decides what remains", async ({ page }) => {
@@ -312,6 +335,9 @@ test("“Düzelt” on a receipt: the question again inline, PUT; a correction t
   // A tapped correction is the patient's own choice: sent at once.
   await page.getByRole("button", { name: "Evet", exact: true }).click();
   await expect.poll(() => api.puts("/answers/cp_radiation_arm")[0]).toMatchObject({ value: "yes", mode: "typed", client_ts: expect.any(String) });
+  // RED: the core questions first (staff already alerted), the RED screen once the patient stops them.
+  await expect(page.getByTestId("red-core-banner")).toBeVisible();
+  await page.getByRole("button", { name: "Durdur, görevliyi bekle" }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });

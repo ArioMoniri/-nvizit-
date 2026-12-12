@@ -77,6 +77,15 @@ def _write(tmp: Path, change: dict[str, Any]) -> Path:
         {"indications": {"blood_pressure": ["antihypertensive"]}},
         {"prescribers": {**{c: [] for c in mc.PRESCRIBER_CODES}, "cardiology": ["no_such_class"]}},
         {"allergy_groups": [{"id": "x", "label_tr": "x", "ingredients": ["no such drug"]}]},
+        # a drug allergen is the allergen lexicon's: a code it does not have, or one that is not a drug
+        {"allergy_groups": [{"id": "x", "label_tr": "x", "allergens": ["no_such_allergen"]}]},
+        {"allergy_groups": [{"id": "x", "label_tr": "x", "allergens": ["tomato"]}]},
+        # never the allergen lexicon's ingredient a second time
+        {
+            "allergy_groups": [
+                {"id": "x", "label_tr": "x", "allergens": ["penicillin"], "ingredients": ["penisilin"]}
+            ]
+        },
         {"condition_checks": [{"id": "x", "classes": ["nsaid"], "conditions": ["nope"], "text_tr": "x"}]},
         {"forms": {"insulin": ["pill"]}},
     ],
@@ -331,6 +340,28 @@ def test_replay_is_deterministic() -> None:
 
 
 # --------------------------------------------------------------------------- staff-only checks
+
+
+def test_allergy_groups_reuse_the_allergen_lexicon() -> None:
+    """The penicillin group's drug allergens are the allergen lexicon's (``medicine:`` of its
+    ``penicillin`` and ``amoxicillin``), not a list of their own."""
+    group = next(g for g in CHECKS.allergy_groups if g.id == "penicillin")
+    assert group.allergens == {"penicillin", "amoxicillin"}
+    medicine_of = {a.code: a.medicine for a in LEX.allergens.allergens}
+    assert {medicine_of["penicillin"], medicine_of["amoxicillin"]} <= group.ingredients
+    assert group.ingredients >= {"penisilin", "amoksisilin", "ampisilin", "amoksisilin + klavulanik asit"}
+    # a told allergy given by its allergen code is in the group too
+    lines = mc.staff_checks(
+        [mc.Named("amoksisilin + klavulanik asit", "Augmentin", False)],
+        [mc.Named("penicillin", "Penisilin", True)],
+        [],
+        LEX,
+        CHECKS,
+    )
+    assert lines == [
+        "Doktor dikkatine: penisilin grubu alerjisi bildirildi (Penisilin); "
+        "kullandığı ilaç aynı grupta: Augmentin (doğrulanmadı)"
+    ]
 
 
 def test_penicillin_allergy_and_amoxicillin_give_a_staff_flag() -> None:

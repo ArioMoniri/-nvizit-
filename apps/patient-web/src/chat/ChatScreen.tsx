@@ -29,6 +29,7 @@ import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
 import { BrandMark } from "@/components/BrandMark";
 import { CollectedPanel, useWide, type FixFor } from "./CollectedPanel";
+import { RedCoreBanner } from "./RedCoreBanner";
 
 /** A heard word below this probability is "low confidence" (the api checks it; mirrors its threshold). */
 const LOW_STT = 0.6;
@@ -437,7 +438,7 @@ export default function ChatScreen({
     dispatch({ type: "patient", text: m.text, via: m.via, reply: pending && local !== null });
     const yn = local ?? (pending && !intent ? await checkReply(m.text) : null);
     const mode: Mode = m.via === "typed" ? "typed" : "voice";
-    if (recordIntake && m.via !== "typed" && (state.screen === "narrative" || state.screen === "question" || state.screen === "confirm"))
+    if (recordIntake && m.via !== "typed" && (state.screen === "narrative" || state.screen === "question" || state.screen === "red_core" || state.screen === "confirm"))
       for (const audio of m.audio) void uploadIntake(sessionId, audio);
     if (!a) return;
     switch (a.kind) {
@@ -622,7 +623,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onRecall={(words) => composer.current?.insert(words)} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
       default:
         return null;
     }
@@ -669,7 +670,8 @@ export default function ChatScreen({
       right={
         <>
           {speech.speaking != null ? <StopSpeaking onStop={speech.stop} /> : null}
-          <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} />
+          {/* On the RED core staff are already called: the banner holds "stop and wait" and the staff sign-in. */}
+          {state.screen === "red_core" ? null : <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} />}
           {state.can_finish_early ? (
             <button type="button" className="pw-textsize glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
               {t.common.tired}
@@ -678,6 +680,7 @@ export default function ChatScreen({
         </>
       }
     >
+      {state.screen === "red_core" ? <RedCoreBanner sessionId={sessionId} state={state} act={act} refresh={refresh} /> : null}
       <div className="cp-layout" data-panel={collected ? (wide ? "side" : "sheet") : undefined}>
       {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
       <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
@@ -1108,6 +1111,7 @@ function QuestionChips({
   onMore,
   onDone,
   onOther,
+  onRecall,
   onConfirmNo,
 }: {
   ask: { q: Question; picked: string[]; more: boolean; plain?: boolean };
@@ -1120,6 +1124,8 @@ function QuestionChips({
   onDone: (labels: string) => void;
   /** "Başka bir şey": the patient's own words instead (focuses the composer). */
   onOther: () => void;
+  /** A recall chip (allergy list, `recall_tr`): its words are added to the patient's answer, never sent. */
+  onRecall?: (words: string) => void;
   /** "Hayır" to a told-confirm question (F7): the question itself is asked next. */
   onConfirmNo?: () => void;
 }) {
@@ -1144,7 +1150,8 @@ function QuestionChips({
   }
   const { chips, hasMore } = exampleChips(q, t, lang, ask.more);
   const multi = q.kind === "multi_choice";
-  const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : null;
+  const recall = q.kind === "free_text" && onRecall ? (q.recall_tr ?? []) : [];
+  const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : recall.length ? (q.recall_hint_tr ?? null) : null;
   const labels = chips.filter((c) => picked.includes(String(c.value))).map((c) => c.label).join(", ");
   const answer = (value: unknown) => onPick({ key: "w", label: valueLabel(q, value, t, lang), value });
   let n = 0;
@@ -1165,6 +1172,11 @@ function QuestionChips({
   const shown = onset || yn ? chips.filter((c) => c.quiet) : chips;
   return (
     <ChipGroup label={q.text_tr} hint={hint} widget={widget}>
+      {recall.map((words) => (
+        <ChipButton key={`recall:${words}`} i={n++} onClick={() => onRecall?.(words)}>
+          {words}
+        </ChipButton>
+      ))}
       {shown.map((c) =>
         multi && c.value !== "unknown" ? (
           <ChipButton key={c.key} i={n++} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>

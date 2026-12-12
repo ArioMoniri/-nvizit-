@@ -22,10 +22,12 @@ from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import medicines as med
 from onvizit_protocols.icd10 import normalise_code, valid_code
 from onvizit_protocols.medicines import (
+    CATEGORY_TR,
     UNITS,
     Entry,
     LexiconError,
     Lexicons,
+    allergen_display,
     apply_stt,
     entry_line_tr,
     frequency_tr,
@@ -40,6 +42,7 @@ from onvizit_api.metrics import LIST_ENTRIES, LIST_ENTRY_DECISIONS, LIST_REPLIES
 
 __all__ = [
     "DECISION_TR",
+    "panel_name",
     "MAX_ENTRIES",
     "checks_for",
     "clarify_notes",
@@ -193,19 +196,38 @@ def confirmed_entries(
         if name is not None and not isinstance(name, str) or said is not None and not isinstance(said, str):
             raise ValueError("text")
         ingredient = e.get("ingredient") if kind != "conditions" else None
-        code = e.get("code") if kind == "conditions" else None
+        # A condition code, or (allergy list) an allergen code of the allergen lexicon.
+        code = e.get("code") if kind in ("conditions", "allergies") else None
+        allergens = lex.allergens if lex is not None and kind == "allergies" else None
         if lex is not None and isinstance(ingredient, str) and ingredient not in lex.medicines.ingredients:
             ingredient = None
+        if lex is not None and isinstance(code, str):
+            known = (
+                {c.code for c in lex.conditions.conditions}
+                if kind == "conditions"
+                else {a.code for a in allergens.allergens if a.medicine is None}
+                if allergens is not None
+                else set()
+            )
+            if code not in known:
+                code = None
+        if allergens is not None and code is None and isinstance(name, str):
+            code = allergens.code_of(name)
         if (
             lex is not None
-            and isinstance(code, str)
-            and code not in {c.code for c in lex.conditions.conditions}
+            and kind != "conditions"
+            and code is None
+            and ingredient is None
+            and isinstance(name, str)
         ):
-            code = None
-        if lex is not None and kind != "conditions" and ingredient is None and isinstance(name, str):
             ingredient = lex.medicines.ingredient_of(name)
         if lex is not None and kind == "conditions" and code is None and isinstance(name, str):
             code = lex.conditions.code_of(name)
+        category = None
+        if kind == "allergies":
+            category = (
+                allergens.category_of(code) if allergens is not None and code is not None else None
+            ) or ("drug_class" if ingredient is not None else None)
         unit = e.get("unit") if e.get("unit") in UNITS else None
         freq = e.get("frequency") if isinstance(e.get("frequency"), Mapping) else None
         match = e.get("match") if e.get("match") in ("exact", "fuzzy", "unknown") else "unknown"
@@ -223,6 +245,7 @@ def confirmed_entries(
             "match": match,
             "score": round(float(score), 3) if score is not None else 0.0,
             "icd": icd,
+            "category": category,
             "decision": decision,
         }
         if decision == "picked" or e.get("clarify") is not None:
@@ -251,6 +274,7 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
                     "match",
                     "score",
                     "icd",
+                    "category",
                 )
             },
             "decision": "unconfirmed",
@@ -272,6 +296,15 @@ def event_meta(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def panel_name(entry: Mapping[str, Any]) -> str:
+    """The name an entry shows in the patient's panel: an allergen with the patient's own word when it
+    is another word ("Domates (pamador)"), else the name as confirmed."""
+    name = str(entry.get("name") or "")
+    if entry.get("code") and entry.get("category") and name:
+        return allergen_display(name, entry.get("said"))
+    return name
+
+
 def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Staff view of the entries (Turkish): the line, the fields and how it came to be."""
     out = []
@@ -288,6 +321,9 @@ def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "unit": e.get("unit"),
                 "frequency_tr": frequency_tr(e.get("frequency")),
                 "icd": e.get("icd"),
+                # Allergy list: the allergen category ("besin", "temas / ev ürünü", "ilaç").
+                "category": e.get("category"),
+                "category_tr": CATEGORY_TR.get(str(e.get("category"))),
                 "decision": decision,
                 "decision_tr": DECISION_TR.get(decision, DECISION_TR["unconfirmed"]),
             }

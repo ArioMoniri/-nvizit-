@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
@@ -44,6 +45,7 @@ from onvizit_protocols.narrative_fill import (
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
+    allergy_facts_from_narrative,
     answered_number,
     complaint_from_narrative,
     covered_by_items,
@@ -58,6 +60,7 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
+from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
@@ -105,6 +108,7 @@ from onvizit_api.metrics import (
     INTAKE_RECORDINGS,
     RANK_PLAN,
     RANKER_FALLBACK,
+    RED_CORE,
     RED_TRIGGERS,
     REPLY_FACTS_DROPPED,
     SESSION_DURATION,
@@ -387,7 +391,65 @@ class BoothService:
 
     # ------------------------------------------------------------------ question selection
 
+    async def red_core(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The RED core (owner instruction 2026-12-12). Right after the event that decided RED (and after
+        the staff alert), ``red_core_started`` records the pack's core plan, so replay never reads the
+        list (P15); once the signed time limit has passed since that start, ``red_core_ended``
+        (``time_limit``) sends the booth to the RED screen. Only the API's clock decides the limit; the
+        engine reads the event. An engine without a core (test doubles) is left alone."""
+        state = loaded.state
+        if loaded.closed or get(state, "red") is None or not hasattr(state, "red_core"):
+            return
+        core = to_plain(get(state, "red_core"))
+        if core is None:
+            if any(e.type == "red_acknowledged" for e in loaded.events):
+                return  # staff already took over (an old session resumed): straight to the RED screen
+            pack = self.s.registry.pack(department_code(state))
+            await self.append(
+                db,
+                loaded,
+                "red_core_started",
+                {"slots": red_core_plan(pack), "max_questions": RED_CORE_MAX_QUESTIONS},
+            )
+            if get(loaded.state, "screen") == "red_core":
+                RED_CORE.labels(outcome="started").inc()
+            return
+        await self.end_red_core_if_due(db, loaded)
+
+    async def end_red_core_if_due(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """``red_core_ended`` (``time_limit``) once ``red_core_time_cap_s`` passed since the core began."""
+        core = to_plain(get(loaded.state, "red_core")) or {}
+        if get(loaded.state, "screen") != "red_core" or not core.get("started_at"):
+            return False
+        started = datetime.fromisoformat(str(core["started_at"]).replace("Z", "+00:00"))
+        if (utcnow() - started).total_seconds() < self.s.settings.red_core_time_cap_s:
+            return False
+        await self.append(db, loaded, "red_core_ended", {"reason": "time_limit"})
+        RED_CORE.labels(outcome="time_limit").inc()
+        return True
+
+    async def stop_red_core(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
+        """The patient taps "stop and wait for staff" on the RED core: the booth goes to the RED screen.
+        Idempotent: on the RED screen already, the state is returned unchanged."""
+        loaded = await self.load_open(db, session_id)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        if get(loaded.state, "screen") == "red_core":
+            await self.append(db, loaded, "red_core_ended", {"reason": "patient_stop"})
+            RED_CORE.labels(outcome="patient_stop").inc()
+        elif get(loaded.state, "screen") != "red":
+            raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
+        return await self.finish(db, loaded, *before)
+
     async def advance(self, db: AsyncSession, loaded: Loaded) -> None:
+        if get(loaded.state, "screen") == "red_core":
+            # The core question on screen is recorded as presented (audit); never ranked (fixed order).
+            item = (to_plain(get(loaded.state, "question")) or {}).get("item_id")
+            last = next((e for e in reversed(loaded.events) if e.type == "question_presented"), None)
+            fresh = last is None or last.payload.get("item_id") != item or _answered_since(loaded, last)
+            if item and fresh:
+                payload = {"item_id": item, "chosen_by": "red_core"}
+                await self.append(db, loaded, "question_presented", payload)
+            return
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
         eligible = eligible_ids(loaded.state)
@@ -738,11 +800,15 @@ class BoothService:
             await self._after_narrative(db, loaded)
         await self.reextract_story(db, loaded)
         await self.dedupe(db, loaded)
+        # The staff alert (rules-triage MEDLOG record read by the ops safety view, the RED metric, the
+        # projection's ``red``) is written in the request that decided RED, before anything else is
+        # asked: the RED core below never delays it (owner instruction 2026-12-12).
+        await self.medlog_triage(db, loaded, triage_before)
+        if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
+            RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
+        await self.red_core(db, loaded)
         await self.advance(db, loaded)
         await self.start_rank_plan(db, loaded)
-        await self.medlog_triage(db, loaded, triage_before)
-        if get(loaded.state, "screen") == "red" and screen_before != "red":
-            RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
@@ -805,6 +871,21 @@ class BoothService:
         if red is not None:
             # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
             red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
+        core = to_plain(get(state, "red_core"))
+        red_core = None
+        if core is not None:
+            started = datetime.fromisoformat(str(core["started_at"]).replace("Z", "+00:00"))
+            cap = self.s.settings.red_core_time_cap_s
+            red_core = {
+                "started_at": core["started_at"],
+                "time_cap_s": cap,
+                "time_left_s": max(0, int(cap - (utcnow() - started).total_seconds()))
+                if screen == "red_core"
+                else 0,
+                "max_questions": core.get("max_questions"),
+                "asked": len(core.get("asked") or []),
+                "closed_reason": core.get("closed_reason"),
+            }
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -818,7 +899,7 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language) if question else None,
+            "question": self.render_question(question, language, dept) if question else None,
             "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
@@ -834,6 +915,8 @@ class BoothService:
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
             # The patient's live "collected information" panel (display only); None on RED.
             "collected": await self.render_collected(db, loaded, pending),
+            # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
+            "red_core": red_core,
         }
 
     async def render_collected(
@@ -867,8 +950,13 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
-    def render_question(self, q: dict[str, Any], language: str = "tr") -> dict[str, Any]:
+    def render_question(
+        self, q: dict[str, Any], language: str = "tr", department: str | None = None
+    ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
+        # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
+        # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
+        recall = recall_for(q.get("item_id"), department, language)
         return {
             "item_id": q.get("item_id"),
             "language": q.get("language") or language,
@@ -894,6 +982,8 @@ class BoothService:
             # signed template (null: ask ``text_tr``). "Evet" answers with ``told.value``; "Hayır"
             # asks ``text_tr`` as usual (the answer supersedes the told fact).
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
+            "recall_tr": recall["words"] if recall else None,
+            "recall_hint_tr": recall["hint"] if recall else None,
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1019,6 +1109,9 @@ class BoothService:
         if not loaded.closed and get(loaded.state, "screen") == "narrative":
             # Polled while the booth waits for the AI: start or end the wait here.
             return await self.finish(db, loaded, triage_of(loaded.state), "narrative")
+        if not loaded.closed and get(loaded.state, "screen") == "red_core":
+            # Read again by the booth when the core's time is up: the API's clock ends it here.
+            return await self.finish(db, loaded, triage_of(loaded.state), "red_core")
         return await self.render_state(db, loaded)
 
     async def give_consent(
@@ -1672,12 +1765,10 @@ class BoothService:
         end check (P2), in the same event (P15); the list is vaulted like the complaint (no PHI in
         the log). No model run."""
         taken = self._rules_taken(loaded, facts)
+        free = [c for c in specs if c["item_id"] not in taken]
         found = medicine_facts_from_narrative(
-            text,
-            [c for c in specs if c["item_id"] not in taken],
-            bool(_PEDIATRIC.search(fold(dept))),
-            self.lexicons,
-        )
+            text, free, bool(_PEDIATRIC.search(fold(dept))), self.lexicons
+        ) + allergy_facts_from_narrative(text, free, self.lexicons)
         kinds = {c["item_id"]: c.get("kind") for c in specs}
         out = []
         for item_id, value, spans in found:
@@ -2419,7 +2510,7 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") != "question" or item_id not in {
+        if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
         }:
@@ -2524,7 +2615,7 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red"}:
+        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red_core", "red"}:
             raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
         answers = to_plain(get(loaded.state, "answers")) or {}
         if item_id not in answers:
@@ -2629,7 +2720,7 @@ class BoothService:
         confidence (``stt_words``) sets ``stt_unsure`` and every candidate needs a check."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
-        if get(loaded.state, "screen") != "question" or item_id not in {
+        if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
         }:
@@ -3365,7 +3456,11 @@ class BoothService:
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
-        self.require_screen(loaded, "red")
+        self.require_screen(loaded, "red", "red_core")
+        if get(loaded.state, "screen") == "red_core":
+            # A staff member took over during the RED core: it ends at once (owner instruction 2026-12-12).
+            await self.append(db, loaded, "red_core_ended", {"reason": "staff_arrived"})
+            RED_CORE.labels(outcome="staff_arrived").inc()
         if not any(e.type == "red_acknowledged" for e in loaded.events):
             red = self.render_red(to_plain(get(loaded.state, "red"))) or {}
             event = await eventstore.append(
@@ -3853,6 +3948,24 @@ def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> 
 
 def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
+
+
+#: The RED screens: the RED core (core questions while staff come) and the RED takeover.
+RED_SCREENS = frozenset({"red_core", "red"})
+#: Screens with a question the patient answers through ``POST /answers``.
+ASKING_SCREENS = frozenset({"question", "red_core"})
+
+
+def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:
+    """The presented item was answered after ``presented`` (a "not_understood" is no answer)."""
+    item = presented.payload.get("item_id")
+    return any(
+        e.type == "answer_recorded"
+        and e.seq > presented.seq
+        and e.payload.get("item_id") == item
+        and e.payload.get("value") != "not_understood"
+        for e in loaded.events
+    )
 
 
 def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:

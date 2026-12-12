@@ -17,6 +17,7 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, pr
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.compiler import CompiledPack
+from onvizit_protocols.red_core import RED_CORE_END_REASONS, RED_CORE_MAX_QUESTIONS, red_core_plan
 from onvizit_protocols.triage import evaluate
 
 REGISTRY = PackRegistry.load(REPO_PACKS)
@@ -124,7 +125,11 @@ class SessionMachine(RuleBasedStateMachine):
     @rule(data=st.data())
     def decide(self, data: st.DataObject) -> None:
         fact_id = data.draw(st.sampled_from([f["fact_id"] for f in self.state.pending_confirmations]))
-        fact = self.pending.pop(fact_id)
+        # An implied fact (a confirmed history answer stating another item) is not drawn by the
+        # machine: take it from the engine's pending list.
+        fact = self.pending.pop(fact_id, None) or next(
+            f for f in self.state.pending_confirmations if f["fact_id"] == fact_id
+        )
         decision = data.draw(st.sampled_from(["confirm", "reject", "edit"]))
         value = data.draw(item_values(self.p.items[fact["item_id"]])) if decision == "edit" else None
         if decision == "confirm":
@@ -220,7 +225,37 @@ class SessionMachine(RuleBasedStateMachine):
         self.emit("readback_recorded", recording_id="rec-1")
         self.emit("signed", signed_document_id="doc-1")
 
-    @precondition(lambda self: self.state.screen in {"research", "red"})
+    @precondition(lambda self: self.state.red is not None and self.state.red_core is None)
+    @rule(data=st.data())
+    def start_red_core(self, data: st.DataObject) -> None:
+        """The API starts the RED core after the event that decided RED (owner instruction 2026-12-12).
+        Sometimes with an adversarial plan (red flags, unknown or derived ids): the engine must guard it."""
+        plan = red_core_plan(self.p)
+        if data.draw(st.booleans()):
+            extra = data.draw(st.lists(st.sampled_from([*self.p.items, "nope"]), max_size=4))
+            plan = [*plan, *[[i] for i in extra]]
+        cap = data.draw(st.sampled_from([0, 1, RED_CORE_MAX_QUESTIONS, 12]))
+        self.emit("red_core_started", slots=plan, max_questions=cap, advance_s=0.0)
+
+    @precondition(lambda self: self.state.screen == "red_core")
+    @rule(data=st.data())
+    def answer_red_core(self, data: st.DataObject) -> None:
+        assert self.state.question is not None
+        item_id = self.state.question["item_id"]
+        item = self.p.items[item_id]
+        skipped = item.allow_skip and data.draw(st.booleans())
+        value = None if skipped else data.draw(item_values(item))
+        self.emit("question_presented", item_id=item_id, chosen_by="red_core", advance_s=1.0)
+        if not skipped:
+            self._record_oracle(item_id, value)
+        self.emit("answer_recorded", item_id=item_id, value=value, skipped=skipped, advance_s=2.0)
+
+    @precondition(lambda self: self.state.screen == "red_core")
+    @rule(reason=st.sampled_from(RED_CORE_END_REASONS))
+    def end_red_core(self, reason: str) -> None:
+        self.emit("red_core_ended", reason=reason, advance_s=1.0)
+
+    @precondition(lambda self: self.state.screen in {"research", "red", "red_core"})
     @rule()
     def close(self) -> None:
         self.emit("session_closed")
@@ -257,6 +292,7 @@ class SessionMachine(RuleBasedStateMachine):
             "narrative",
             "confirm",
             "question",
+            "red_core",
             "red",
             "summary",
             "readback",

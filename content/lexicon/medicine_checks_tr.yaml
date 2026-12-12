@@ -54,14 +54,17 @@ ingredient_forms:
 # Only where one dose a day is the usual schedule; any other class is not checked for frequency.
 max_times_per_day:
   statin: 1
+# Drug allergens are the allergen lexicon's (allergens_tr.yaml, a drug class with `medicine:`), named
+# here by their code; `ingredients` and `classes` only add the further medicines of the same group.
 allergy_groups:
   - id: penicillin
     label_tr: "penisilin grubu"
-    ingredients: [penisilin, amoksisilin, amoksisilin + klavulanik asit, ampisilin]
+    allergens: [penicillin, amoxicillin]
+    ingredients: [amoksisilin + klavulanik asit, ampisilin]
   - id: nsaid
     label_tr: "NSAİİ (romatizma / ağrı kesici grubu)"
+    allergens: [aspirin, ibuprofen, diclofenac]
     classes: [nsaid]
-    ingredients: [asetilsalisilik asit]
 condition_checks:
   - id: nsaid_gastritis
     classes: [nsaid]
