@@ -27,6 +27,7 @@ import { useSpeech } from "./useSpeech";
 import { chatTiming } from "./timing";
 import { AI_POLL_MS, HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
+import { BrandMark } from "@/components/BrandMark";
 import { CollectedPanel, useWide, type FixFor } from "./CollectedPanel";
 
 /** A heard word below this probability is "low confidence" (the api checks it; mirrors its threshold). */
@@ -836,9 +837,9 @@ function AssistantTurn({
   const cls = ["pw-bubble", "chatx-turn", q ? "pw-bubble--question" : "", answers ? "pw-bubble--answers" : ""].filter(Boolean).join(" ");
   return (
     <ChatBubble role="assistant" speaker={t.chat.assistant} className={cls}>
-      {/* Who speaks, like a quiet name row: a small orb and the name (the bubble already names it for screen readers). */}
-      <span className="chatx-who" aria-hidden="true">
-        <VoiceOrb variant="mini" state={speaking != null && own.has(speaking) ? "speaking" : "idle"} size={26} />
+      {/* Who speaks, like a quiet name row: the brand mark and the name (the bubble already names it for screen readers). */}
+      <span className="chatx-who" aria-hidden="true" data-speaking={speaking != null && own.has(speaking) ? "" : undefined}>
+        <BrandMark className="chatx-who__mark" size={26} />
         <span className="chatx-who__name">{t.chat.assistant}</span>
       </span>
       {lines.map((l, n) => (
@@ -905,7 +906,8 @@ function PatientBubble({ m, onFix, fixBlocked, fixing }: { m: Patient; onFix?: (
         {m.noted != null && !c ? (
           <span className="pw-bubble__noted">
             <CheckDraw size={22} tone="accent" />
-            {m.noted && m.noted !== m.text ? t.chat.noted(m.noted) : t.chat.notedPlain}
+            {/* The check says "noted"; words only when the booth read the reply as something else. */}
+            {m.noted && m.noted !== m.text ? <Noted value={m.noted} /> : <span className="pw-sr-only">{t.chat.notedPlain}</span>}
           </span>
         ) : null}
       </ChatBubble>
@@ -920,7 +922,7 @@ function PatientBubble({ m, onFix, fixBlocked, fixing }: { m: Patient; onFix?: (
                 {c.said && norm(c.said, "tr") !== norm(c.value, "tr") ? <span className="pw-factcard__quote">{t.chat.yourWords(c.said)}</span> : null}
               </>
             ) : (
-              <span className="pw-factcard__value">{norm(m.text, "tr") === norm(c.value, "tr") ? t.chat.notedPlain : t.chat.noted(c.value)}</span>
+              <span className="pw-factcard__value">{norm(m.text, "tr") === norm(c.value, "tr") ? <span className="pw-sr-only">{t.chat.notedPlain}</span> : <Noted value={c.value} />}</span>
             )}
           </span>
           {c.fix ? (
@@ -1191,5 +1193,16 @@ function CoveredChips({ labels }: { labels: string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "Not aldım: X" for screen readers; on screen only X after the check mark (the check already says "noted"). */
+function Noted({ value }: { value: string }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <span className="pw-sr-only">{t.chat.noted(value)}</span>
+      <span aria-hidden="true">{value}</span>
+    </>
   );
 }

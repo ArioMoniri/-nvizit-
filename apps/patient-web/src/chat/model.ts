@@ -323,7 +323,8 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   const told = q.told;
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
-  else if (about) s = say(s, gd.about(about));
+  // Once per topic: a run of follow-ups about the same item gets the lead-in on its first question only.
+  else if (about && about !== prevQ?.context?.about_label?.trim()) s = say(s, gd.about(about));
   else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
   return s;
 }
