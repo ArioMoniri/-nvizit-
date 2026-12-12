@@ -307,7 +307,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
-    help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used). Counts only, never patient text.
+    help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used) or as a "no" from a denial that names a body site the item does not (site_denial). Counts only, never patient text.
     labels: [reason]
     emitted_by: [api]
   - name: onvizit_api_inference_calls_total
@@ -338,9 +338,14 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_ai_wait_seconds
     type: histogram
-    help: Seconds a booth waited for the AI at the opening narrative (ONVIZIT_AI_MAX_WAIT_S caps it).
+    help: Seconds a booth waited for the AI at the opening narrative (ONVIZIT_AI_MAX_WAIT_S caps it, default 90).
     labels: []
     buckets: session
+    emitted_by: [api]
+  - name: onvizit_api_ai_late_reads_total
+    type: counter
+    help: Story turns only the rules could read (GPU warming or the extraction lane down) read again by the model once the GPU was ready (R6-M1) - facts or nothing_new. Outcomes only, never facts.
+    labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_decision_model_total
     type: counter

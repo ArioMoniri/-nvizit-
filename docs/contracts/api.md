@@ -145,8 +145,8 @@ questions) the story mentioned, which is still asked directly and first (P6/P9),
 end check; `confirmed` was decided by the patient (an API-only status string; the booth may show any status
 the same way). `max_turns` and `time_left_s` are the signed policy limits in force, also before the first turn
 (then the full `time_cap_s`); `max_turns` is 1 and `time_left_s` null when no signed narrative policy is in
-force. `queued` counts the turns kept while the booth waits for the AI (not extracted
-yet); `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
+force. `queued` counts the turns kept while the booth waits for the AI and not read by the model yet
+(the deterministic fills read them at once, R6-M1); `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read
@@ -371,13 +371,20 @@ clause; "yokuşta" no longer does.
 **AI readiness gate.** While the session has `ai_processing_cross_border` consent and `ai.state` is
 `warming` when the narrative opens, the session waits at the narrative (event `ai_wait_started`
 `{ "reason": "warming", "eta_s" }`, once per session). The patient can keep telling the story: every turn
-is kept (`narrative_submitted`, vaulted) but not extracted (`narrative.queued` counts them), and `done: true`
-does not close the narrative yet. The wait ends (`ai_wait_ended { "reason", "waited_s" }`) when the GPU is
-`ready` (`reason: "ready"`), turns `unavailable` (`"unavailable"`), after `ONVIZIT_AI_MAX_WAIT_S` seconds
-(default 900; 0 turns the gate off; `"max_wait"`), on a red-flag mention (`"red_flag"`) or by staff
-(`"staff_override"`); the queued turns are then extracted in order (by the model when ready, else the
-deterministic fallback: complaint and onset fill), so no input is lost, and a `done` given meanwhile closes
-the narrative. Any `GET /state` or `POST /narrative` checks the wait, so the booth just keeps polling
+is kept (`narrative_submitted`, vaulted) and read at once by the deterministic fills only (complaint, onset,
+cues: `facts_extracted` with `skipped: "ai_warming"`, no model run; `narrative.queued` counts the turns the
+model has not read yet), and `done: true` does not close the narrative yet. The wait ends
+(`ai_wait_ended { "reason", "waited_s" }`) when the GPU is `ready` (`reason: "ready"`), turns `unavailable`
+(`"unavailable"`), after `ONVIZIT_AI_MAX_WAIT_S` seconds (default 90; 0 turns the gate off; `"max_wait"`), on
+a red-flag mention (`"red_flag"`) or by staff (`"staff_override"`), and a `done` given meanwhile closes the
+narrative. **Read again (R6-M1):** once the GPU is `ready` (at the end of the wait or on any later request),
+while the screen is `narrative` or `question` and before the end check (`final_check`), every story turn only
+the rules read (`skipped: "ai_warming"` or `"lane_unavailable"`) is read by the model once:
+`facts_extracted { "origin": "late", "text_ref": <the turn's>, "run_id", "facts", "yellow_review" }`, logged
+even when it finds nothing new. Its facts are story facts (pending, `origin: "narrative"` in
+`pending_confirmations`, deferred or, for urgent items, asked directly); items already answered, skipped,
+asked or told (any fact, whatever its status) are left out, and the engine refuses them too, so nothing the
+patient said or decided is overwritten (P2). A lane failure leaves the turn to be read on a later request. Any `GET /state` or `POST /narrative` checks the wait, so the booth just keeps polling
 `GET /state` (every few seconds) while `ai.state` is `warming`. Wait time does not count against the
 narrative time limit or the session time budget. A red-flag mention typed during the wait (the department
 decision table's `alerts`, deterministic, e.g. "kolum tutmuyor", "soğuk soğuk terliyorum") ends the wait and
@@ -526,6 +533,11 @@ Derived items: when the answered item has items with `derived_from` (today `onse
 `value`, the amount and unit those words state are recorded with the same answer (`answer_recorded.related`,
 same evidence). Never from the model lane; nothing is derived from a tapped chip or from words that say a
 different value. The booth sends `text` when the confirmed interpret candidate carried `related` values.
+
+Unsure "none" (sim review r6, R6-M5): a multi-choice answer with a "none" code (`none`, `hicbiri`) whose
+`text` says the patient does not know or never saw a doctor ("ben bilmiyorum, hiç doktor yok. hiçbiri
+yani") is recorded with `answer_recorded.unsure: true`. The engine then implies no "no" for the yes/no
+items that "none" would (diabetes, hypertension): those are asked. Older logs have no `unsure` (false).
 
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`

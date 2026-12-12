@@ -103,12 +103,14 @@ class FactsExtracted(_Base):
     """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
     question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
     through a signed decision-table implication (``origin="implied"``, ``text_ref`` ``event:<seq>`` of
-    that answer). Either way they stay pending until the patient confirms them."""
+    that answer), or read again from an earlier story turn the model could not read at the time
+    (``origin="late"``: the GPU was warming or down, sim review r6, R6-M1; ``text_ref`` is that
+    turn's). Either way they stay pending until the patient confirms them."""
 
     type: Literal["facts_extracted"]
     facts: list[Fact]
     yellow_review: list[Any] = Field(default_factory=list)
-    origin: Literal["narrative", "reply", "implied"] = "narrative"
+    origin: Literal["narrative", "reply", "implied", "late"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
 
@@ -137,13 +139,17 @@ class QuestionPresented(_Base):
 class AnswerRecorded(_Base):
     """The patient's confirmed answer. ``related``: values of the item's derived items that the same
     answer's own words state (``"6 gündür"`` on ``onset`` → ``onset_unit`` and ``onset_amount``),
-    read by the API from the text sent with this answer. Older logs have none."""
+    read by the API from the text sent with this answer. Older logs have none. ``unsure``: the words sent
+    with the answer say the patient does not know or never saw a doctor ("ben bilmiyorum, hiç doktor yok.
+    hiçbiri yani"): a "Hiçbiri" so said implies no "no" for the items it would (sim review r6, R6-M5).
+    Older logs have none (False)."""
 
     type: Literal["answer_recorded"]
     item_id: StrictStr
     value: Any = None
     skipped: StrictBool = False
     related: list[RelatedValue] = Field(default_factory=list)
+    unsure: StrictBool = False
 
 
 class ItemCovered(_Base):

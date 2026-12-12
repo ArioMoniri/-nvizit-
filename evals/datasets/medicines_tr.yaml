@@ -392,3 +392,45 @@ cases:
     expected:
       - {ingredient: asetilsalisilik asit, status: check}
     tags: [relative]
+  # --- live simulation round 6, 2026-12-11 (R6-M4, R6-M6)
+  - id: r6-m01
+    list: medicines
+    text: "aspirin, ağrı kesici, metformin. komşu … o da demir hapı mı içiyon dedi, içmiyorum ki"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok}
+      - {status: unknown, class: analgesic}
+      - {ingredient: metformin, status: ok}
+    tags: [live, multi, relative, hearsay]
+  - id: r6-m02
+    list: medicines
+    text: "o da demir hapı mı içiyon dedi"
+    expected: []
+    tags: [negative, hearsay]
+  - id: r6-m03
+    list: medicines
+    text: "komşum hanım demir hapı içiyor"
+    expected: []
+    tags: [negative, relative]
+  - id: r6-m04
+    list: medicines
+    text: "demir hapı, içmiyorum ki"
+    expected: []
+    tags: [negative]
+  - id: r6-m05
+    list: medicines
+    text: "aspirin içiyorum, başka bir şey içmiyorum"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok}
+    tags: [live]
+  - id: r6-m06
+    list: medicines
+    text: "yok. agrikesici iciyom arada"
+    expected:
+      - {status: unknown, class: analgesic, as_needed: true}
+    tags: [live, class_only, freq, typo]
+  - id: r6-m07
+    list: medicines
+    text: "parol neredeyse hergun"
+    expected:
+      - {ingredient: parasetamol, status: ok, per: day}
+    tags: [live, freq]

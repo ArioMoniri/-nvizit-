@@ -35,7 +35,7 @@ from typing import Any, Literal
 
 import yaml
 
-from .understand import KIN, edit_distance
+from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
     "LOW_STT",
@@ -50,6 +50,7 @@ __all__ = [
     "MedicineLexicon",
     "apply_stt",
     "default_lexicon_dir",
+    "denies_use",
     "entry_line_tr",
     "fold",
     "frequency_tr",
@@ -504,6 +505,7 @@ _WHEN = (
     ("yatarken", "bedtime"),
     ("yatmadan", "bedtime"),
 )
+_NOW_AND_THEN = frozenset({"arada", "arasira", "bazen", "nadiren"})
 _AS_NEEDED = ("gerektig", "gerekince", "ihtiyac", "agriyinca", "agridiginda", "agridikca", "lazim olunca")
 
 
@@ -529,6 +531,9 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
         elif k == "her" and nxt.startswith("gun"):
             per = per or "day"
             used.update({i, pos[n + 1]})
+        elif k == "hergun":  # written as one word (sim review r6, R6-M6: "neredeyse hergun")
+            per = per or "day"
+            used.add(i)
         elif k.startswith("gunasir") or (k == "gun" and nxt.startswith("asir")):
             every_other = True
             used.add(i)
@@ -553,6 +558,10 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
             food = "with_food"
             used.add(i)
         elif k.startswith(_AS_NEEDED) or (k in {"ara", "arada"} and nxt in {"sira", "bir"}):
+            as_needed = True
+            used.add(i)
+        elif k in _NOW_AND_THEN and not (k == "arada" and n > 0 and keys[pos[n - 1]] == "bu"):
+            # "ağrı kesici içiyom arada", "bazen parol" (sim review r6, R6-M4); not "bu arada" (by the way)
             as_needed = True
             used.add(i)
         else:
@@ -879,6 +888,16 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
                 j += 1
             anchors.append(_Anchor(i, j, None, None, h.cls, "unknown", 0.0, "class_only"))
             used.update(range(i, j))
+    # A class phrase typed as one word ("agrikesici", "kansulandırıcı"; sim review r6, R6-M4).
+    for h in lex.hints:
+        if len(h.words) < 2 or h.cue:
+            continue
+        glued = "".join(h.words)
+        for i in range(len(toks)):
+            if i not in used and _with_suffix(keys[i], glued):
+                j = i + 1 + (i + 1 < len(toks) and keys[i + 1].startswith(("ilac", "hap", "igne")))
+                anchors.append(_Anchor(i, j, None, None, h.cls, "unknown", 0.0, "class_only"))
+                used.update(range(i, j))
     # A class word right next to a name of that class says what the name is ("Yasmin doğum kontrol
     # hapı"), never a second medicine.
     named = [a for a in anchors if a.name is not None]
@@ -938,7 +957,39 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if got is not None and got[1] <= len(keys):
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
-    return _entries_from(text, toks, _not_someone_elses(keys, toks, anchors), with_dose=True)
+    kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
+    return _entries_from(text, toks, kept, with_dose=True)
+
+
+# A use verb in a negative form ("içmiyorum", "içmem", "kullanmadım", "almıyorum"), and words that make a
+# denial about other medicines, not the one just named ("başka bir şey içmiyorum", "hiçbir şey").
+_USE_DENIAL = re.compile(r"^(?:kullan|ic|al)m(?:iyo|iyr|eyr|ad|ed|am|em|az|ez)\w*$")
+_OTHERS = frozenset(
+    "baska baskasini baskasi diger hicbir hicbirini hicbirsey bunun bunlarin onun disinda".split()
+)
+
+
+def denies_use(words: Sequence[str]) -> bool:
+    """A clause (folded words) that only denies using what was just named: a negated use verb, nothing
+    about other medicines ("içmiyorum ki", not "başka bir şey içmiyorum")."""
+    return not any(w in _OTHERS for w in words) and any(_USE_DENIAL.match(w) for w in words)
+
+
+def _not_denied_after(keys: Sequence[str], toks: Sequence[_Tok], anchors: list[_Anchor]) -> list[_Anchor]:
+    """``anchors`` without the medicines of a clause the very next clause denies (sim review r6, R6-M4:
+    "… o da demir hapı mı içiyon dedi, içmiyorum ki"): that clause names no medicine of its own, has a
+    negated use verb and is not about other medicines ("aspirin içiyorum, başka bir şey içmiyorum")."""
+    clauses = _clauses(toks)
+    denied: set[int] = set()
+    for n in range(1, len(clauses)):
+        c0, c1 = clauses[n]
+        words = keys[c0:c1]
+        if not any(c0 <= a.i < c1 for a in anchors) and denies_use(words):
+            denied.add(n - 1)
+    if not denied:
+        return anchors
+    clause_of = {k: n for n, (c0, c1) in enumerate(clauses) for k in range(c0, c1)}
+    return [a for a in anchors if clause_of[a.i] not in denied]
 
 
 _NEGATED = frozenset("yok yoktur degil degilim olmadi olmamis".split())
@@ -951,9 +1002,11 @@ _SELF = frozenset("bende benim bendede benimde".split())
 
 
 def _about_someone_else(keys: Sequence[str], c0: int, c1: int) -> Literal["no", "other", "both"]:
-    """Does the clause ``keys[c0:c1]`` name a relative, and does it also name the patient?"""
+    """Does the clause ``keys[c0:c1]`` name a relative or a neighbour, or quote someone else's words
+    (``understand.reported_speech``, sim review r6 R6-M4: "o da demir hapı mı içiyon dedi"), and does it
+    also name the patient?"""
     words = keys[c0:c1]
-    if not any(KIN.match(w) for w in words):
+    if not any(KIN.match(w) for w in words) and not reported_speech(words):
         return "no"
     self_marker = any(w in _SELF for w in words) or any(
         a == "ben" and b in ("de", "da") for a, b in zip(words, words[1:], strict=False)

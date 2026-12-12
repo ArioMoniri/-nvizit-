@@ -125,6 +125,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Docs
 - Clinical sign-off proposal round 4 (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-2026-12-11.md`, 65 rows (clinician 51, pharmacist 5, Vivax Teknoloji 9) re-proposing the 46 r3 rows left open by revision 7 and adding the round-5 and round-6 items (sweat/breath split, red-flag `deny_cues`, child neck stiffness and non-blanching rash, DKA screen, `cp_relief_rest`, `cp_radiation` laterality, vaccines, dedupe covers, staff texts).
+- Simulation review round 6 (deployed f1f3b5f: #64, #66, #67, #68; doc only, no code or content changed):
+  `docs/review/sim-review-r6-2026-12-11.md`. Seven synthetic personas and a review panel. No critical
+  finding: both hidden emergencies (melena on aspirin and a painkiller; a TIA told as an aside) went RED on
+  the first question. R5-C1, R5-C2, R5-M2, R5-M3, R5-M4 and R5-m12 fixed. New majors: the AI cold start
+  blocking the story about 15 minutes and story turns 2-3 never extracted (R6-M1); the no-cue red-flag
+  abstention firing on episodic denials (R6-M2); a medicine said with "dedim ya" abstaining (R6-M3); a
+  neighbour's hearsay kept as a medicine and an occasional painkiller lost (R6-M4); negatives implied from a
+  "none" said with not-knowing (R6-M5). Items that need owner sign-off are listed separately.
 - Simulation review round 5 (deployed f562672: #58, #59, #61, #62, #63; doc only, no code or content
   changed): `docs/review/sim-review-r5-2026-12-11.md`. Seven synthetic personas and a review panel. Both
   hidden emergencies went RED on the first question, and the #63 relative/negated-history reader held live.
@@ -158,6 +166,70 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Major (sim review r6, R6-M1):** a GPU cold start left the patient at a stalled story for 15 minutes
+  (`ai: warming`, then `unavailable`), and the story turns told meanwhile were never read by the model, so
+  the booth asked again everything the patient had already told. Now:
+  - `ONVIZIT_AI_MAX_WAIT_S` defaults to 90 (was 900), in `config.py` and `infra/compose/apps.yml` (no k8s
+    override exists).
+  - The deterministic fills (complaint, onset, cues, child's sex) read a story turn told during the wait at
+    once: its `facts_extracted` is logged right away with `skipped: "ai_warming"` and no model run, so the
+    rules-level facts never wait for the GPU. The wait still holds the narrative open; `narrative.queued`
+    counts the turns the model has not read yet.
+  - Once the GPU is ready (at the end of the wait, or later on any request while the session is still in
+    the story or the questions, before the end check), each story turn only the rules read (`ai_warming` or
+    `lane_unavailable`) is read by the model once: a new `facts_extracted` with `origin: "late"` (the turn's
+    `text_ref`, the lane's `run_id`, MEDLOG as any extraction), so replay never calls a model (P15). Its
+    facts are story facts, told and unconfirmed (P2); the API leaves out and the engine refuses
+    (`item_covered`, `item_presented`, `item_told`) any item already answered, skipped, asked or told,
+    pending, confirmed, edited or rejected, so nothing the patient said or decided is overwritten. A red
+    flag read late stays urgent (P6/P9). No end check after the end check: refused once `final_check`
+    (`final_check_started`). Old logs replay unchanged; a turn queued by an older build is still read when
+    the wait ends. Metric `onvizit_api_ai_late_reads_total{outcome}`.
+  - Checked and not a bug: the review's claim that a session reads `unavailable` after the wait even when
+    the GPU is ready. `ai` is `unavailable` only while the GPU still warms (or without AI consent); a ready
+    GPU reads `ready` (test added). The session-start warm-up already existed (`BoothService.warm_ai`).
+- **Sim review r6, R6-M3:** "dedim ya tansiyon hapı içiyorum" to "Her gün ya da düzenli kullandığınız bir ilaç
+  var mı?" was an abstention (`said_before`) and cost a turn. For the regular-use item, a clause of the
+  patient's own (no relative, neighbour or reported speech), with no negation and no "ara sıra/bazen", that
+  names a medicine (`narrative_fill._MEDICINE_CUE` or a `parse_medicines` entry) with a use verb is now
+  ('yes', needs_check) (`understand._medicine_use`). Occasional use stays a checked no (R4-M1).
+- **Sim review r6, R6-M4:** a neighbour's hearsay was kept as the patient's medicine (P4: "komşu … o da demir
+  hapı mı içiyon dedi, içmiyorum ki" gave a `demir` entry with status `ok`, a competing explanation for black
+  stool). `understand.KIN` now has `komsu\w*` ("komşu", "komşuya", "komşum hanım"), shared by the reply
+  reader, the story cue fill and the list reader. Reported speech (`understand.reported_speech`: "dedi/
+  diyor/demiş/sordu" with a second-person present verb or a "mı" question) is someone else's words: set
+  aside by the reply reader like a relative's clause, never filled by the story cue fill, and its list
+  entries dropped. A list entry whose very next clause denies using it ("…, içmiyorum ki"; not "başka bir
+  şey içmiyorum") is dropped (`medicines.denies_use`), in `parse_medicines` and in the story's
+  `medicine_clauses`. No new entry reason, so no API schema change. The reply reader no longer reads
+  "içmiyorum" or "gelmiyorum" as a typo of "bilmiyorum" ("ilaç içmiyorum" was a checked `unknown`): a typo
+  of an "I don't know" word must keep its first letter. The list reader reads "agrikesici" (a class phrase
+  typed as one word) and "arada/arasıra/bazen/nadiren" as as-needed (not "bu arada"), so P3's "yok.
+  agrikesici iciyom arada" gives the analgesic class with `as_needed` when the list is asked. Kept as a
+  told `medicine_list` entry after `current_medicines` = no it is not: see the gap below.
+- **Sim review r6, R6-M5:** a "Hiçbiri" said with not knowing ("babam seker var. ben bilmiyorum, hic doktor
+  yok. hicbiri yani") implied "Diyabet: Hayır" and "Yüksek tansiyon: Hayır". The API now records such an
+  answer with `answer_recorded.unsure: true` (`understand.says_not_known`: an "I don't know" phrase, or
+  "doktor/hekim/hastane" followed by "gitmedim/yok/görmedim …"), and the engine implies no "no" from it, so
+  those items are asked (P2: only confirmed facts reach triage). Old logs replay unchanged (P15). A reply's
+  "no" from a denial that names a body site the item does not ("karın ağrı yok" for "Şu anda ağrı") is no
+  longer a reply fact (`item_mentions.reply_fact_drop` reason `site_denial`, counted in
+  `onvizit_api_reply_facts_dropped_total`).
+- **Sim review r6, R6-M6:** "yok bilmeyrum öyle bişey" (allergy) was `unknown`: "öyle" is a yes word, so the
+  rest after "bilmiyorum" read as yes and no. "öyle bir şey" / "öyle bişey" is now glue: a checked no; "öyle
+  bir şey yok" a no ("pek sayılmaz öyle bir şey" is now read like "pek sayılmaz", a checked no, instead of
+  going to the model lane). Normaliser: "hergun" → "her gün", "aydur" → "aydır" ("oyle bisey" and "iniyo" were
+  already normalised). The list reader reads "hergun" as every day ("parol neredeyse hergun").
+- **Sim review r6, R6-M7:** "2 aydir. sag bacaga iniyo ayaga kadar" after "belim ağrıyor" gave pain_sites Bel
+  only. The story cue fill reads a radiation verb ("iniyor", "vuruyor", "yayılıyor"; never "inme") as a pain
+  word once an earlier clause of the story, in the same turn or an earlier one, named pain, and `pain_sites`
+  gathers the sites of every clause of a turn (before: the first clause's only). The foot stays unmatched:
+  its option is a pending sign-off row.
+- **Gap, not fixed (R6-M4, P3):** after `current_medicines` = no, an occasional medicine said in the same
+  reply still has no home: `medicine_list` is opened only by `current_medicines` = yes (`common.yaml`
+  trigger `t_medicine_detail`), reply facts are offered only for active items, and list entries ride only on
+  a `medicine_list` answer. Keeping it needs a pack trigger change or a new end-check line, so it waits for
+  sign-off.
 - **Critical (sim review r5, R5-C2):** the medicine, allergy and condition list reader looked for a relative
   only before the name, so "şeker babam var" was the patient's Diyabet with status `ok`, and patient-web
   confirmed every `ok` entry without showing it, so staff would have read "hasta onayladı". Now
