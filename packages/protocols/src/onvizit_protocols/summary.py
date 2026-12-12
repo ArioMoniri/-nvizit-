@@ -13,6 +13,7 @@ from .i18n import LocalizedPack
 
 __all__ = [
     "COLLECTED_STATUSES",
+    "NOT_NEEDED_REASONS",
     "TOLD_UNCONFIRMED_TEXT",
     "YES_NO_TEXT",
     "build_collected",
@@ -259,7 +260,9 @@ def build_patient_summary(
 
 
 #: Statuses of the patient's live "collected information" panel (:func:`build_collected`).
-COLLECTED_STATUSES = ("done", "to_check", "asking", "upcoming", "skipped")
+COLLECTED_STATUSES = ("done", "to_check", "asking", "upcoming", "skipped", "not_needed")
+#: Why a row the previous panel planned is ``not_needed`` now (never the question budget).
+NOT_NEEDED_REASONS = ("covered_by", "out_of_scope")
 #: The statuses an item counts toward progress with (``skipped`` is the patient's choice: neither).
 _RELEVANT = frozenset({"done", "to_check", "asking", "upcoming"})
 
@@ -283,6 +286,9 @@ def build_collected(
     upcoming: Iterable[str],
     pending: Iterable[Mapping[str, Any]],
     localized: LocalizedPack | None = None,
+    not_needed: Mapping[str, tuple[str, str | None]] | None = None,
+    added: Mapping[str, str] | None = None,
+    previous: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The patient's live "collected information" panel: display only, never signed, never triage.
 
@@ -292,15 +298,29 @@ def build_collected(
     fact's own rendering, as in the end check), ``asking`` (the current question), ``upcoming``
     (still to be asked: ``upcoming`` is the engine's askable set) and ``skipped``. Items the engine
     will not ask (out of scope, covered by another answer, past the budget) are left out. Progress:
-    done over done + to_check + asking + upcoming, per section and overall."""
+    done over done + to_check + asking + upcoming, per section and overall.
+
+    What the latest patient turn changed (the engine works it out from the log, ``panel_before``), for
+    one state: ``not_needed`` (item → (reason, covering item)): a row the previous panel planned that
+    another answer covers (``covered_by``, with ``by_label``) or that left the plan's scope
+    (``out_of_scope``), status ``not_needed``, outside the progress count; ``added`` (item → the
+    patient-told item whose answer or story fact opened it): ``added`` and ``added_by_label`` on the
+    upcoming row; ``previous`` (item → its old value): ``previous_value_tr`` on a corrected answer.
+    Upcoming rows carry ``rank``, their place in the asking order (display only)."""
     lang = localized.language if localized is not None else "tr"
     told: dict[str, Mapping[str, Any]] = {}
     for fact in pending:
         item_id = fact.get("item_id")
         if isinstance(item_id, str) and item_id in pack.items:
             told[item_id] = fact  # the last fact per item wins, as in the staff view
-    later = set(upcoming)
-    shown = set(answers) | set(skipped) | set(told) | later | ({asking} if asking else set())
+    order = {item_id: n for n, item_id in enumerate(dict.fromkeys(upcoming))}
+    later = set(order)
+    unneeded = {k: v for k, v in (not_needed or {}).items() if k in pack.items}
+    shown = set(answers) | set(skipped) | set(told) | later | ({asking} if asking else set()) | set(unneeded)
+
+    def label(item_id: str) -> str:
+        return localized.labels[item_id] if localized is not None else pack.items[item_id].label_tr
+
     sections: list[dict[str, Any]] = []
     done_all = total_all = 0
     for section in pack.sections:
@@ -311,11 +331,21 @@ def build_collected(
             item = pack.items[item_id]
             value_tr: str | None = None
             chips: list[str] = []
+            extra: dict[str, Any] = {}
             if item_id in answers:
                 status = "done"
                 value = answers[item_id]["value"]
                 value_tr = composed_value(item_id, render_value(item, value, localized), answers, lang)
                 chips = _chips(item, value, localized)
+                if previous and item_id in previous and previous[item_id] != value:
+                    try:
+                        old = composed_value(
+                            item_id, render_value(item, previous[item_id], localized), answers, lang
+                        )
+                    except (KeyError, TypeError, ValueError):
+                        old = None
+                    if old is not None and old != value_tr:
+                        extra["previous_value_tr"] = old
             elif item_id in skipped:
                 status = "skipped"
             elif item_id == asking or item_id in told:
@@ -325,15 +355,25 @@ def build_collected(
                     shown_value = fact.get("value_tr")
                     value_tr = shown_value if isinstance(shown_value, str) else None
                     chips = _chips(item, fact.get("value"), localized)
-            else:
+            elif item_id in later:
                 status = "upcoming"
+                extra["rank"] = order[item_id]
+                if added and item_id in added and added[item_id] in pack.items:
+                    extra |= {"added": True, "added_by_label": label(added[item_id])}
+            else:
+                status = "not_needed"
+                reason, by = unneeded[item_id]
+                extra["reason"] = reason
+                if reason == "covered_by" and by in pack.items:
+                    extra["by_label"] = label(by)
             items.append(
                 {
                     "item_id": item_id,
-                    "label_tr": localized.labels[item_id] if localized is not None else item.label_tr,
+                    "label_tr": label(item_id),
                     "value_tr": value_tr,
                     "status": status,
                     "chips": chips,
+                    **extra,
                 }
             )
         if not items:

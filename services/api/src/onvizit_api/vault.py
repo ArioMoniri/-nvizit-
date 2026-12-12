@@ -7,6 +7,7 @@ import re
 import uuid
 from typing import Any
 
+from onvizit_protocols.normalise_tr import dedupe_fragments
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,8 @@ TEXT_REF_PREFIX = "txt_"
 #: ("txt_<uuid>, sağ bacağa vuruyor").
 _UUID = r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
 _EMBEDDED_REF = re.compile(re.escape(TEXT_REF_PREFIX) + _UUID)
+#: What the engine puts between two joined fragments (", " or " "), nothing else.
+_SEPARATOR = re.compile(r"[\s,;]*")
 
 
 def _aad(ref: uuid.UUID, session_id: uuid.UUID | None, kind: str) -> bytes:
@@ -77,17 +80,28 @@ class PiiVault:
 
     async def resolve_refs(self, db: AsyncSession, obj: Any) -> Any:
         """Replace every ``txt_<uuid>`` string inside ``obj`` with its decrypted text, also a
-        reference inside a longer string (joined story fragments)."""
+        reference inside a longer string (joined story fragments; a near-duplicate fragment is
+        dropped from the joined text, see :func:`~onvizit_protocols.normalise_tr.dedupe_fragments`)."""
         ref = parse_text_ref(obj)
         if ref is not None:
             return await self.get(db, ref)
         if has_text_ref(obj):
-            parts: list[str] = []
+            literals: list[str] = []
+            texts: list[str] = []
             last = 0
             for m in _EMBEDDED_REF.finditer(obj):
                 ref_id = uuid.UUID(m.group()[len(TEXT_REF_PREFIX) :])
-                parts += [obj[last : m.start()], str(await self.get(db, ref_id))]
+                literals.append(obj[last : m.start()])
+                texts.append(str(await self.get(db, ref_id)))
                 last = m.end()
+            # A fragment repeating an earlier one ("başım çatlıyor" then "basim catliy") is left out of
+            # the joined display value, with the separator the engine put before it. The vault keeps
+            # every fragment verbatim and the event log keeps every reference (evidence, audit).
+            keep = set(dedupe_fragments(texts))
+            parts: list[str] = []
+            for i, (literal, text) in enumerate(zip(literals, texts, strict=True)):
+                if i in keep or not _SEPARATOR.fullmatch(literal):
+                    parts += [literal, text]
             return "".join([*parts, obj[last:]])
         if isinstance(obj, dict):
             return {k: await self.resolve_refs(db, v) for k, v in obj.items()}

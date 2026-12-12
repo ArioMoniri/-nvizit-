@@ -8,7 +8,13 @@ import pytest
 import yaml
 
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.normalise_tr import LEXICON_FILE, build_lexicon, normalise_tr
+from onvizit_protocols.normalise_tr import (
+    LEXICON_FILE,
+    build_lexicon,
+    dedupe_fragments,
+    fragment_key,
+    normalise_tr,
+)
 
 
 def _repo() -> Path:
@@ -159,3 +165,46 @@ def test_the_lexicon_comes_from_the_signed_text():
 )
 def test_dialect_forms_are_mapped_or_left_as_typed(text, expected):
     assert normalise_tr(text) == expected
+
+
+# Live booth (panel fix): the clipped progressive "-iy" on a verb root only.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("basim catliy", "başım çatlıyor"),
+        ("başım catliy", "başım çatlıyor"),
+        ("midem bulaniy", "midem bulanıyor"),
+        ("koy", "koy"),
+        ("sesimi duy", "sesimi duy"),
+        ("bunu giy", "bunu giy"),
+        ("kediy", "kediy"),
+    ],
+)
+def test_clipped_progressive_on_a_verb_root(text, expected):
+    assert normalise_tr(text) == expected
+
+
+def test_fragment_key_folds_case_letters_and_spoken_forms():
+    assert fragment_key("Başım çatlıyor.") == fragment_key("basim catliy") == "basim catliyor"
+    assert fragment_key("BAŞIM ÇATLIYOR") == fragment_key("basim catliyo")
+    assert fragment_key("...") == ""
+    assert fragment_key("karnım ağrıyor") != fragment_key("başım ağrıyor")
+
+
+@pytest.mark.parametrize(
+    ("fragments", "kept"),
+    [
+        (["başım çatlıyor", "basim catliy"], [0]),
+        (["başım çatlıyor", "Başım çatlıyor!"], [0]),
+        (["başım çatlıyor ve kusuyorum", "kusuyorum"], [0]),
+        (["başım çatlıyor", "başım çatlıyor ve kusuyorum"], [0, 1]),  # says more: kept
+        (["başım ağrıyor", "karnım ağrıyor", "basim agriyo"], [0, 1]),
+        (["ağrısız", "ağrı"], [0, 1]),  # word for word only: "ağrı" is not a word of "ağrısız"
+        (["...", "..."], [0]),
+        (["Anlatım 0.", "Anlatım 1.", "anlatim 0"], [0, 1]),  # numbers count
+        (["3 gündür ağrıyor", "5 gündür ağrıyor"], [0, 1]),
+        ([], []),
+    ],
+)
+def test_dedupe_fragments_drops_repeats_only(fragments, kept):
+    assert dedupe_fragments(fragments) == kept

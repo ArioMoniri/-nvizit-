@@ -163,6 +163,18 @@ export const ru: Dict = {
     empty: "Здесь появится то, что вы расскажете.",
     announce: (labels: string) => `Готово: ${labels}`,
   },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "Больше не нужно",
+    coveredBy: (label: string) => `Ваш ответ на «${label}» это охватывает`,
+    addedBecause: "Добавлено по вашим словам",
+    previous: "Предыдущий ответ",
+    more: (n: number) => `ещё ${n}`,
+    fewer: "Свернуть",
+    announceAdded: (labels: string) => `Добавлено в список: ${labels}`,
+    announceNotNeeded: (labels: string) => `Больше не нужно: ${labels}`,
+  },
   chatx: {
     recording: "Запись голоса",
     cancelRecording: "Отменить запись",

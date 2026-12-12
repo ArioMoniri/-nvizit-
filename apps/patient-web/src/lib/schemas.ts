@@ -380,7 +380,7 @@ export const CollectedEntry = z.object({
 });
 export type CollectedEntry = z.infer<typeof CollectedEntry>;
 
-export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped"] as const;
+export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped", "not_needed"] as const;
 export const CollectedStatus = z.enum(COLLECTED_STATUSES);
 export type CollectedStatus = z.infer<typeof CollectedStatus>;
 
@@ -402,6 +402,17 @@ export const CollectedItem = z.object({
     }))
     .optional()
     .catch(undefined),
+  /** What the latest turn changed, for one state (absent otherwise): why a row is `not_needed`… */
+  reason: z.enum(["covered_by", "out_of_scope"]).optional().catch(undefined),
+  /** …and the signed label of the answer that covers it. */
+  by_label: z.string().optional().catch(undefined),
+  /** An upcoming row the turn's answer or story fact opened, with that told item's signed label. */
+  added: z.boolean().optional().catch(undefined),
+  added_by_label: z.string().optional().catch(undefined),
+  /** A corrected answer's old value (shown struck through beside the new one). */
+  previous_value_tr: z.string().optional().catch(undefined),
+  /** An upcoming row's place in the asking order (0 first). */
+  rank: z.number().int().nonnegative().optional().catch(undefined),
 });
 export type CollectedItem = z.infer<typeof CollectedItem>;
 
