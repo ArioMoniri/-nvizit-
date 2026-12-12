@@ -3,6 +3,31 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — medicine clarification (ONVIZIT_MED_CLARIFY)
+
+A medicine the lexicon does not hit exactly and unambiguously is offered as lexicon names to pick, checked
+with "Ne için kullanıyorsunuz?" against the signed checks (`content/lexicon/medicine_checks_tr.yaml`), and
+narrowed with a few short questions (at most 5 taps); an unidentified medicine reaches staff unconfirmed
+with its details, a pick that does not fit with a "doğrulayınız" note. Staff-only "Doktor dikkatine" lines
+flag a medicine against a drug allergy group or a chronic condition.
+
+### New dataset
+
+- `datasets/medicine_clarify_tr.yaml`, run by `onvizit_evals.data.run_medicine_clarify` and pinned by
+  `tests/test_datasets.py::test_medicine_clarify_set_holds_without_a_model`: `mc-01` (misspelt brand
+  "kopersil" → Coversyl), `mc-02` (partial "glif" confirmed through its use), `mc-03` (an indication that
+  does not fit the pick: re-ranked, then the staff note), `mc-04` ("tansiyon ilacı": the use never asked),
+  `mc-05` (a described pill: re-ranked to antihypertensives, the cap, the unconfirmed staff line), `mc-06`
+  and `mc-07` ("Bilmiyorum" ends it), `mc-08` and `mc-09` (an exact hit verified; a mismatch not
+  confirmed), `mc-10` (misspelt "augmantin"), `mc-11` (a frequency said with the name is not asked),
+  `mc-12` (the cap), `mc-13` (penicillin allergy and amoxicillin), `mc-14` (an NSAID with a told kidney
+  disease), `mc-15` (no flag without a signed rule).
+
+### Gold labels changed
+
+None. With clarification on, a medicine-list reply the reader names nothing in but that still names a
+medicine ("glif", "beyaz küçük hap") gives one nameless entry on the interpret response (the list reader
+itself, and `datasets/medicines_tr.yaml`, are unchanged).
 ## 2026-12-12 — allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" stored as typed)
 
 The allergy list is read against the new signed allergen lexicon (`content/lexicon/allergens_tr.yaml`: foods,

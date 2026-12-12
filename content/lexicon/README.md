@@ -105,3 +105,25 @@ allergens:
 The loader (`onvizit_protocols.medicines.load_lexicons`) validates the files (the allergen file only when it
 is there; it refuses an allergen alias the medicine lexicon already reads); the schema test is
 `packages/protocols/tests/test_medicines.py` and `packages/protocols/tests/test_allergens.py`.
+
+## Medicine clarification checks (`medicine_checks_tr.yaml`)
+
+**Status: draft (version 1.0.0)** until the pharmacist's sign-off is recorded. Behind
+`ONVIZIT_MED_CLARIFY`. Small, deterministic data for `onvizit_protocols.medicine_clarify`:
+
+| Key | What it holds |
+|---|---|
+| `indications` | the fixed "Ne için kullanıyorsunuz?" answer codes (tansiyon, şeker, ...) and the classes each fits |
+| `prescribers` | the fixed prescribing-department codes and the classes each usually prescribes |
+| `forms`, `ingredient_forms` | the usual form (oral, injection, inhaler, liquid) of a class or an ingredient |
+| `max_times_per_day` | a class taken at most N times a day (statin: 1) |
+| `allergy_groups` | a drug allergy group (penicillin, NSAID): its drug allergens by their `allergens_tr.yaml` code (the allergen lexicon is the one source of drug allergens; the loader refuses an ingredient it already gives), plus the further ingredients or classes of the group |
+| `condition_checks` | a class against a told chronic condition (NSAID with gastritis/ulcer, kidney disease, heart failure) |
+
+Uses: a pick the patient's answers do not fit (use, department, times a day, form) is never confirmed;
+the medicine is re-offered or stored unconfirmed with a staff note ("... uyuşmuyor — doğrulayınız").
+The allergy and condition rules give staff-only "Doktor dikkatine" lines in the handoff: never shown to
+the patient, never used in triage, no advice. A broader interaction engine is out of scope. The loader
+(`medicine_clarify.load_checks`) refuses a class, ingredient or condition the lexicons do not have, any
+change to the fixed code lists, and the same status/signoff mismatch as the lexicons; the tests are
+`packages/protocols/tests/test_medicine_clarify.py`.

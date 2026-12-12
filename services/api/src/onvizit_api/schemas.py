@@ -131,6 +131,81 @@ class ListEntry(BaseModel):
     category: str | None = None
     # Allergy list only: the lexicon name with the patient's own word ("Domates (pamador)").
     display: str | None = None
+    # Medicines with ONVIZIT_MED_CLARIFY: "dig" (anything but an exact, unambiguous hit: lexicon names to
+    # pick, then "what is it for?"), "verify" (an exact hit in a short list: "what is it for?" only).
+    clarify: Literal["dig", "verify"] | None = None
+
+
+class ClarifyTap(Strict):
+    """One tap of a medicine's clarification: an options card (the ingredients offered and the answer:
+    an ingredient, "none" or "unknown") or a question (its id and the answer's codes)."""
+
+    step: Literal["options", "question"]
+    offered: list[str] = Field(default_factory=list, max_length=4)
+    id: Literal["indication", "prescriber", "times", "timing", "dose", "appearance", "duration"] | None = None
+    answer: str | dict[str, Any] | None = None
+
+
+class ClarifyRecord(Strict):
+    """A medicine's clarification as the booth ran it, sent with the answer: recomputed by the server
+    from the taps (never taken as the result)."""
+
+    mode: Literal["dig", "verify"] = "dig"
+    heard: str | None = Field(default=None, max_length=200)
+    status: Literal["ok", "check", "unknown"] | None = None
+    reason: str | None = Field(default=None, max_length=32)
+    drug_class: str | None = Field(default=None, max_length=32)
+    history: list[ClarifyTap] = Field(default_factory=list, max_length=8)
+
+
+class ClarifyEntry(Strict):
+    """The list reader's entry being clarified, as the interpret response gave it."""
+
+    said: str = Field(default="", max_length=200)
+    heard: str = Field(default="", max_length=200)
+    name: str | None = Field(default=None, max_length=120)
+    ingredient: str | None = Field(default=None, max_length=120)
+    status: Literal["ok", "check", "unknown"] = "unknown"
+    match: Literal["exact", "fuzzy", "unknown"] = "unknown"
+    reason: str | None = Field(default=None, max_length=32)
+    drug_class: str | None = Field(default=None, max_length=32)
+    dose: float | None = Field(default=None, ge=0, le=1_000_000)
+    frequency: EntryFrequency | None = None
+
+
+class ClarifyBody(Strict):
+    entry: ClarifyEntry
+    mode: Literal["dig", "verify"] = "dig"
+    history: list[ClarifyTap] = Field(default_factory=list, max_length=8)
+
+
+class ClarifyOption(BaseModel):
+    name: str  # the lexicon name shown (a brand the words matched, else the first brand, else the ingredient)
+    ingredient: str
+
+
+class ClarifyResult(BaseModel):
+    outcome: Literal["picked", "dont_know", "mismatch", "cap", "exhausted"]
+    name: str | None = None
+    ingredient: str | None = None
+
+
+class ClarifyStep(BaseModel):
+    """The next step of a medicine's clarification: lexicon names to pick (``options``), a question
+    (``question``; ``choices`` maps each row to its option codes; ``text``: a typed answer) or the end
+    (``done`` with ``result``). Question and option texts are the booth's signed catalogue."""
+
+    kind: Literal["options", "question", "done"]
+    options: list[ClarifyOption] = []
+    question: (
+        Literal["indication", "prescriber", "times", "timing", "dose", "appearance", "duration"] | None
+    ) = None
+    choices: dict[str, list[str]] = {}
+    outcome: Literal["picked", "dont_know", "mismatch", "cap", "exhausted"] | None = None
+    picked: str | None = None
+    turn: int = 0
+    max_turns: int
+    result: ClarifyResult | None = None
 
 
 class ConfirmedEntry(Strict):
@@ -149,8 +224,10 @@ class ConfirmedEntry(Strict):
     # confirmed: the patient tapped "Evet" on the shown entry (a matched one too: the booth never
     # confirms an entry by default; staff read it as "hasta onayladı"); corrected: a suggestion tapped
     # or the heard name edited; typed: the patient typed a name the booth did not know; dont_know:
-    # "Bilmiyorum".
-    decision: Literal["confirmed", "corrected", "typed", "dont_know"]
+    # "Bilmiyorum"; picked: a lexicon name tapped on a clarification options card and consistent with
+    # what the patient said it is for (the server recomputes it from ``clarify``).
+    decision: Literal["confirmed", "corrected", "typed", "dont_know", "picked"]
+    clarify: ClarifyRecord | None = None
 
 
 class RelatedValue(BaseModel):
@@ -310,7 +387,7 @@ class CollectedEntry(BaseModel):
     dose: float | None = None
     unit: EntryUnit | None = None
     frequency: EntryFrequency | None = None
-    status: Literal["confirmed", "corrected", "typed"]
+    status: Literal["confirmed", "corrected", "typed", "picked"]
 
 
 class CollectedItem(BaseModel):
@@ -564,7 +641,19 @@ class StaffPrompt(BaseModel):
     revision 10):
     Turkish, never patient-facing."""
 
-    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk", "red_note"]
+    code: Literal[
+        "orthostatic",
+        "yellow_note",
+        "glucose",
+        "pack_years",
+        "bleeding_risk",
+        "red_note",
+        # Medicine clarification (staff only, never shown to the patient, never triage): a pick that did
+        # not fit what the patient said ("doğrulayınız"), and a medicine against a drug allergy or a
+        # chronic condition ("Doktor dikkatine").
+        "medicine_mismatch",
+        "medicine_check",
+    ]
     text_tr: str
 
 

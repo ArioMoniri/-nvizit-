@@ -13,9 +13,10 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import match_alerts
-from onvizit_protocols.medicines import parse_medicines
+from onvizit_protocols.medicines import parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
 from onvizit_protocols.summary import told_from_pending
 
@@ -175,7 +176,7 @@ async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> l
 
 
 #: Decisions whose name the patient confirmed, corrected or typed: the only ones the panel shows.
-_PANEL_DECISIONS = frozenset({"confirmed", "corrected", "typed"})
+_PANEL_DECISIONS = frozenset({"confirmed", "corrected", "typed", "picked"})
 
 
 async def panel_entries(
@@ -273,6 +274,77 @@ def staff_notes(
     if level == "RED" and bleeding_names:
         names = ", ".join(dict.fromkeys(bleeding_names))
         out.append({"code": "bleeding_risk", "text_tr": f"{BLEEDING_RISK_TR}: {names}"})
+    return out
+
+
+_CONFIRMED = frozenset({"confirmed", "corrected", "typed", "picked"})
+
+
+async def medicine_prompts(
+    svc: BoothService,
+    db: AsyncSession,
+    stored: Mapping[str, tuple[Any, list[Mapping[str, Any]]]],
+    told: Mapping[str, Any],
+) -> list[dict[str, str]]:
+    """Medicine clarification, staff only (ONVIZIT_MED_CLARIFY): the "doğrulayınız" note of each
+    medicine whose pick did not fit what the patient said, and the "Doktor dikkatine" lines of a
+    confirmed or told medicine against a confirmed or told drug allergy or chronic condition
+    (``medicine_clarify.staff_checks``). Never in the patient's summary or panel, never triage."""
+    checks = getattr(svc, "med_checks", None)
+    lex = getattr(svc, "lexicons", None)
+    if checks is None or lex is None:
+        return []
+    out = [
+        {"code": "medicine_mismatch", "text_tr": t}
+        for item in _MEDICINES
+        if item in stored
+        for t in list_capture.clarify_notes(stored[item][1])
+    ]
+    meds: list[mc.Named] = []
+    allergies: list[mc.Named] = []
+    conditions: list[mc.Named] = []
+    for item, (_, entries) in stored.items():
+        for x in entries:
+            if x.get("decision") not in _CONFIRMED:
+                continue
+            name = str(x.get("name") or x.get("said") or "")
+            if item in _MEDICINES and isinstance(x.get("ingredient"), str):
+                meds.append(mc.Named(str(x["ingredient"]), name, True))
+            elif item == "allergy_list" and isinstance(x.get("ingredient") or x.get("code"), str):
+                # a drug allergy: its ingredient (medicine path) or its allergen code (allergen lexicon)
+                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, True))
+            elif item == "chronic_illness_list" and isinstance(x.get("code"), str):
+                conditions.append(mc.Named(str(x["code"]), name, True))
+    for item_id, value in told.items():
+        if item_id in stored or not isinstance(value, str):
+            continue
+        text = await svc.s.vault.resolve_refs(db, value)
+        if not isinstance(text, str):
+            continue
+        if item_id == "chronic_illness_list":
+            conditions += [
+                mc.Named(str(e.code), str(e.name or e.heard), False)
+                for e in parse_conditions(text, lex)
+                if e.match == "exact" and e.code
+            ]
+            continue
+        if item_id == "allergy_list":
+            # the allergy reader (allergen lexicon, drug allergies through the medicine lexicon)
+            allergies += [
+                mc.Named(str(e.ingredient or e.code), str(e.name), False)
+                for e in parse_allergies(text, lex)
+                if e.match == "exact" and (e.ingredient or e.code) and e.name
+            ]
+        elif item_id in _MEDICINES:
+            meds += [
+                mc.Named(str(e.ingredient), str(e.name), False)
+                for e in parse_medicines(text, lex)
+                if e.match == "exact" and e.ingredient and e.name
+            ]
+    out += [
+        {"code": "medicine_check", "text_tr": t}
+        for t in mc.staff_checks(meds, allergies, conditions, lex, checks)
+    ]
     return out
 
 
@@ -462,6 +534,7 @@ async def handoff(
     pack = pack_fn(dept) if dept and callable(pack_fn) else None
     rules_fired = triage.get("rules_fired") or (summary.get("triage") or {}).get("rules_fired") or ()
     notes = staff_notes(pack, answers, rules_fired, level, bleeding) if pack is not None else []
+    notes += await medicine_prompts(svc, db, stored, told)
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.

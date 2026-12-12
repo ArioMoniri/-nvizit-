@@ -1,0 +1,108 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Medicine clarification (`onvizit_protocols.medicine_clarify` over content/lexicon): a medicine the patient
+# names wrong, in part, by class or by look; the patient's taps in order (`pick: <ingredient>`, `none`,
+# `unknown`, or a question id with its answer code) and what must come of them. `staff_check` cases give told
+# (false) or confirmed (true) medicines, allergies and conditions as [lexicon key, name, confirmed] and the
+# staff-only "Doktor dikkatine" lines. Run by `onvizit_evals.data.run_medicine_clarify`; every case must hold.
+# Tags: typo, partial, brand, class_only, described, verify, mismatch, cap, dont_know, staff_check.
+cases:
+  - id: mc-01
+    text: "kopersil"
+    taps: [{pick: perindopril}, {indication: blood_pressure}]
+    expect: {first_options: [Coversyl], outcome: picked, name: Coversyl}
+    tags: [typo, brand]
+  - id: mc-02
+    text: "glif"
+    taps: [{pick: metformin}, {indication: diabetes}]
+    expect: {first_options: [Glifor], outcome: picked, name: Glifor, conflicts: []}
+    tags: [partial, brand]
+  - id: mc-03
+    text: "glif"
+    taps: [{pick: metformin}, {indication: blood_pressure}, {unknown: true}]
+    expect:
+      outcome: mismatch
+      name: null
+      conflicts: [indication]
+      note: "Belirtilen kullanım amacı (tansiyon) ile seçilen ilaç (Glifor, metformin) uyuşmuyor — doğrulayınız"
+    tags: [partial, mismatch]
+  - id: mc-04
+    text: "tansiyon ilacı"
+    taps: [{none: true}, {prescriber: family}, {times: "1"}, {timing: {when: [morning], food: fasting}}]
+    expect: {first_kind: options, never_asked: [indication], max_turns: 5}
+    tags: [class_only]
+  - id: mc-05
+    text: "beyaz küçük hap"
+    taps: [{indication: blood_pressure}, {none: true}, {prescriber: cardiology}, {times: "1"}, {timing: {when: [morning], food: fasting}}]
+    expect:
+      first_kind: question
+      asked: [indication, prescriber, times, timing]
+      outcome: cap
+      name: null
+      max_turns: 5
+      line: "Tanımlanamayan ilaç: “beyaz küçük hap” — tansiyon için, günde 1 kez · sabah · aç karnına, kardiyoloji yazmış"
+    tags: [described, cap]
+  - id: mc-06
+    text: "kopersil"
+    taps: [{unknown: true}]
+    expect: {outcome: dont_know, name: null}
+    tags: [typo, dont_know]
+  - id: mc-07
+    text: "beyaz küçük hap"
+    taps: [{unknown: true}, {unknown: true}]
+    expect: {outcome: dont_know, name: null, line: "Tanımlanamayan ilaç: “beyaz küçük hap”"}
+    tags: [described, dont_know]
+  - id: mc-08
+    text: "Beloc"
+    taps: [{indication: blood_pressure}]
+    expect: {first_kind: question, outcome: picked, name: Beloc}
+    tags: [verify]
+  - id: mc-09
+    text: "Beloc"
+    taps: [{indication: diabetes}, {unknown: true}]
+    expect: {outcome: mismatch, name: null, conflicts: [indication]}
+    tags: [verify, mismatch]
+  - id: mc-10
+    text: "augmantin"
+    taps: [{pick: amoksisilin + klavulanik asit}, {indication: other}]
+    expect: {first_options: [Augmentin], outcome: picked, name: Augmentin}
+    tags: [typo, brand]
+  - id: mc-11
+    text: "tansiyon ilacı sabah 1 kez"
+    taps: [{none: true}, {prescriber: family}]
+    expect: {never_asked: [indication, times, timing]}
+    tags: [class_only]
+  - id: mc-12
+    text: "beyaz küçük hap"
+    taps:
+      - {indication: other}
+      - {prescriber: other}
+      - {times: "2"}
+      - {timing: {when: [evening], food: after_meal}}
+      - {dose: {text: "50"}}
+      - {appearance: {shape: round, colour: white}}
+    expect: {outcome: cap, max_turns: 5}
+    tags: [described, cap]
+  - id: mc-13
+    kind: staff_check
+    checks:
+      medicines: [[amoksisilin, Largopen, true]]
+      allergies: [[penisilin, penisilin, true]]
+    expect:
+      lines: ["Doktor dikkatine: penisilin grubu alerjisi bildirildi (penisilin); kullandığı ilaç aynı grupta: Largopen"]
+    tags: [staff_check]
+  - id: mc-14
+    kind: staff_check
+    checks:
+      medicines: [[flurbiprofen, Majezik, true]]
+      conditions: [[kidney, böbrek, false]]
+    expect:
+      lines: ["Doktor dikkatine: NSAİİ grubu ilaç ve böbrek hastalığı: Majezik / Böbrek hastalığı (doğrulanmadı)"]
+    tags: [staff_check]
+  - id: mc-15
+    kind: staff_check
+    checks:
+      medicines: [[metformin, Glifor, true], [parasetamol, Parol, true]]
+      allergies: [[penisilin, penisilin, true]]
+      conditions: [[gastritis, ülser, true]]
+    expect: {lines: []}
+    tags: [staff_check, negative]
