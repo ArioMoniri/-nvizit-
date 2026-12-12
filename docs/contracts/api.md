@@ -345,6 +345,7 @@ language; a version for another language → `422 consent_language_mismatch`. Th
 | `ai_processing_cross_border` | no (KVKK md.9) | no AI lanes: static question order, no extraction, no planner, deterministic read-back text |
 | `voice_recording` | no | voice mode, voice narrative, STT, intake and read-back recordings are refused (`403 consent_required`); the read-back is attested by checkbox only |
 | `research` | separate, later (`POST /research`) | — |
+| `research_passage` | separate, later (`POST /research`, its own line), only with `research` | the read-aloud passage is refused (`403 consent_required`) |
 
 The ledger stores terms version and text hash per scope; both go into the signed document. Text sent to
 inference is anonymised first (names, protocol number, TC kimlik, phone, e-mail, addresses, dates of birth).
@@ -354,8 +355,8 @@ Consent errors: `403 { "error": { "code": "consent_required", "scope": "<scope>"
 `{ "scopes": ["voice_recording" | "ai_processing_cross_border" | "health_data_processing" | "research"] }` → `SessionState`.
 Withdrawing `health_data_processing` closes the session and clears the cookie. Withdrawing `voice_recording` or
 `health_data_processing` deletes the session's raw intake recordings. Withdrawing `research` here records the
-withdrawal only; a stored research record is deleted with its code (`POST /research/withdraw`), because it carries
-no session link.
+withdrawal only (and withdraws `research_passage` with it); a stored research record is deleted with its code
+(`POST /research/withdraw`), because it carries no session link.
 
 ### `POST /sessions/{id}/department`
 `{ "code": "string" }` → `SessionState`
@@ -943,11 +944,18 @@ when research was not answered, when `voice_recording`/`health_data_processing` 
 anything older than 24 h (run at every `POST /booth/sessions`).
 
 ### `POST /sessions/{id}/research`
-`{ "consent": bool, "terms_version": "string|null", "text_sha256": "sha256|null" }` → `{ "withdrawal_code":
-"string|null" }` (code only when `consent` is true). Only after signing (`409 not_signed`), once (`409
-research_already_answered`), and only when flag `research_enabled` and an ethics approval reference are set
-(`404 research_disabled` otherwise). `text_sha256` is required when `consent` is true (`422
-consent_text_hash_required`). The read-back recording is signature evidence and is never research data.
+`{ "consent": bool, "terms_version": "string|null", "text_sha256": "sha256|null", "passage_consent": false,
+"passage_text_sha256": "sha256|null" }` → `{ "withdrawal_code": "string|null" }` (code only when `consent` is
+true). Only after signing (`409 not_signed`), once (`409 research_already_answered`), and only when flag
+`research_enabled` and an ethics approval reference are set (`404 research_disabled` otherwise). `text_sha256` is
+required when `consent` is true (`422 consent_text_hash_required`). The read-back recording is signature evidence
+and is never research data.
+`passage_consent` (optional, default false) is the screen's own unticked line for the read-aloud passage
+(`POST /research/passage`). It needs `consent` true (`422 passage_needs_research_consent`) and its own
+`passage_text_sha256` of that line's text as shown (`422 consent_text_hash_required`); the ledger gets a separate
+`research_passage` grant with that hash and the same `terms_version`.
+With `consent` true, the record's row in `research_records` is written at once (no objects yet); the background
+job below adds its objects. A row without `record.json` among its `object_keys` is still being built.
 
 After the response (background, the booth is not blocked):
 - consent true: a research record with a random `research_id` (UUIDv4, not derived from the session) is written
@@ -969,11 +977,39 @@ After the response (background, the booth is not blocked):
   created_at date)` has no session column; its code hash is domain-separated from the consent ledger's.
   `data_access.v1` gets `research.record_stored` (target `research_record`/`research_id`).
 - in all cases the session's raw intake recordings are deleted.
+- if the record cannot be built, its row and every object listed in it are removed.
+
+### `POST /sessions/{id}/research/passage`
+Multipart: `audio` (file, `audio/webm` or `audio/ogg`, a `codecs` parameter allowed; else `415
+unsupported_media_type`; 1 byte to `ONVIZIT_MAX_AUDIO_BYTES`, else `422 invalid_audio`), `withdrawal_code` (the
+code `POST /research` just returned), `passage_id` (`^[a-z0-9][a-z0-9-]{0,39}$`), `passage_version`
+(`^[A-Za-z0-9][A-Za-z0-9.-]{0,15}$`), `duration_ms` (optional, 0–600000) → `202 { "accepted": true }`.
+Booth cookie as for every `/sessions/{id}/…` call. The patient reads a fixed short passage aloud (one per
+language, about 30 s; patient-web `research.passage.lines`, id `everyday-1`, version `1-draft` until signed)
+after agreeing to research. Only while research is available (`404 research_disabled`), on an open session
+(`410 session_closed`), with a code from this session's research consent (`404 withdrawal_code_unknown`), with
+`research` and `research_passage` granted (`403 consent_required`), and once per record (`409
+passage_already_recorded`; `409 research_record_unavailable` when the record is gone). The session never stores
+the research id: the code finds the record (domain-separated hash), as for withdrawal.
+After the response (background): the raw audio, held in memory only and never stored, is sent to
+`services/inference` `POST /internal/voice/anonymise` like the intake clips. Stored under the record:
+`research/{research_id}/passage/audio.mp3` (voice-converted) and `research/{research_id}/passage/passage.json`:
+```json
+{ "schema": "onvizit.research_passage.v1", "kind": "passage", "research_id": "uuid", "created_at": "YYYY-MM-DD",
+  "passage_id": "everyday-1", "passage_version": "1-draft", "language": "tr|en|ar|ru", "terms_version": "string",
+  "duration_ms": 31000,
+  "audio": "research/{research_id}/passage/audio.mp3" | { "omitted": "voice_anonymiser_unavailable|voice_anonymiser_failed" } }
+```
+No session id, code, names or times (date only); no transcript is made of the passage (its text is fixed). Both
+keys go into the row's `object_keys`, so `POST /research/withdraw` deletes them; a passage that finishes after
+a withdrawal (code or booth) keeps nothing. `data_access.v1` gets `research.passage_stored` (target
+`research_record`/`research_id`). Metric `onvizit_api_research_passages_total{outcome}`.
 
 ### `POST /research/withdraw`
 `{ "withdrawal_code": "XXXX-XXXX-XXXX" }` → `{ "withdrawn": true }` (`404 withdrawal_code_unknown`, `409
-already_withdrawn`). No cookie needed. Records the withdrawal in the consent ledger and deletes the research
-record's objects and row (`data_access.v1` `research.record_withdrawn`).
+already_withdrawn`). No cookie needed. Records the withdrawal in the consent ledger (`research`, and
+`research_passage` when granted) and deletes the research record's objects, the passage included, and row
+(`data_access.v1` `research.record_withdrawn`).
 
 ### `GET /sessions/{id}/done` → `{ "visit_time": "ts|null", "location_tr": "string|null" }`
 

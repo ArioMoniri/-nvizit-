@@ -15,6 +15,7 @@ import { useLoad } from "@/hooks/useLoad";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import { sentenceAt, sentenceBounds, splitSentences } from "@/lib/readAlong";
+import { ReadAlongText } from "@/components/ReadAlongText";
 import { LeanAttest } from "@/components/LeanAttest";
 import type { ScreenProps } from "@/booth/types";
 
@@ -315,40 +316,12 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   );
 }
 
+export { ReadAlongText } from "@/components/ReadAlongText";
+
 /**
  * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
  * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".
  */
-/**
- * The read-back text as sentences: the one "Dinle" is reading carries `aria-current` and a highlight,
- * and is kept in view (a jump instead of a glide under reduced motion). The text itself is unchanged.
- */
-export function ReadAlongText({ text, current, lang }: { text: string; current: number | null; lang: string }) {
-  const sentences = useMemo(() => splitSentences(text), [text]);
-  const reduced = usePrefersReducedMotion();
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  useEffect(() => {
-    if (current === null) return;
-    refs.current[current]?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-  }, [current, reduced]);
-  return (
-    <p className="pw-readback-text" lang={lang}>
-      {sentences.map((s, i) => (
-        <span
-          key={i}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          className={i === current ? "pw-readalong pw-readalong--current" : "pw-readalong"}
-          aria-current={i === current ? "true" : undefined}
-        >
-          {s}
-        </span>
-      ))}
-    </p>
-  );
-}
-
 export function ListenButton({ text, disabled, onSentence }: { text: string; disabled?: boolean; onSentence?: (index: number | null) => void }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
