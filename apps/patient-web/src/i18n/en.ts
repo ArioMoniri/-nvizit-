@@ -302,6 +302,10 @@ export const en: Dict = {
     empty: "The summary is being prepared.",
   },
   readback: {
+    listen: "Listen",
+    listenStop: "Stop",
+    listenHint: "We can read the text to you.",
+    listenFailed: "The audio could not play right now. You can read the text.",
     meta: "Reading aloud",
     metaTyped: "Read and approve",
     title: "Please read this text aloud",

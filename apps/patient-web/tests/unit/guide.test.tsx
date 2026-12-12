@@ -137,16 +137,19 @@ describe("the guide (reducer)", () => {
     expect(texts(st).slice(-2)).toEqual([tr.booth2.guide.about("Karın ağrısı"), f.question!.text_tr]);
   });
 
-  it("the about lead-in is said once per topic, not before every follow-up on the same item", async () => {
+  it("the about lead-in is said once per topic per session, even when the topic comes back later", async () => {
     const q3 = SessionState.parse(await stateFixture("question_3"));
     const a = await onsetUnit({ item_id: "fever", kind: "yes_no", options: [], context: { about_label: "Ana şikâyet" } });
     const b = await onsetUnit({ item_id: "abdominal_pain", kind: "yes_no", options: [], context: { about_label: "Ana şikâyet" } });
     const c = await onsetUnit({ item_id: "pain_site", context: { about_label: "Ağrı" } });
+    const d = await onsetUnit({ item_id: "polydipsia", kind: "yes_no", options: [], context: { about_label: "Ana şikâyet" } });
     const st = shown(run([
       { type: "server", state: q3, copy }, { type: "wait" },
       { type: "server", state: a, copy }, { type: "wait" },
       { type: "server", state: b, copy }, { type: "wait" },
-      { type: "server", state: c, copy },
+      { type: "server", state: c, copy }, { type: "wait" },
+      // The topic comes back after other questions: not said again (it repeated all session).
+      { type: "server", state: d, copy },
     ]));
     const all = texts(st);
     expect(all.filter((x) => x === tr.booth2.guide.about("Ana şikâyet"))).toHaveLength(1);
@@ -394,6 +397,19 @@ describe("the guide on the page", () => {
     expect(composer()).toHaveAttribute("rows", "3");
     expect(composer()).toHaveAccessibleDescription(tr.booth2.narrativeCue);
     expect(document.querySelector(".chatx-answers")).toBeNull();
+  });
+
+  it("a 'Not aldım: …' receipt after a story turn is shown but never spoken; the question still is", async () => {
+    const n = (await stateFixture("narrative")) as unknown as SessionState;
+    const after = {
+      ...structuredClone(n),
+      narrative: { ...n.narrative!, open: true, turns: 1, max_turns: 4, covered: [{ item_id: "chief_complaint", label_tr: "Ana şikâyet", status: "pending" }] },
+    } as SessionState;
+    const st = shown(run([{ type: "server", state: n, copy }, { type: "wait" }, { type: "server", state: after, copy }]));
+    const noted = st.msgs.find((m) => m.text === tr.booth2.narrativeNoted("Ana şikâyet"));
+    const more = st.msgs.find((m) => m.text === tr.booth2.narrativeMore);
+    expect(noted).toMatchObject({ from: "assistant", silent: true });
+    expect(more && "silent" in more ? more.silent : undefined).toBeFalsy();
   });
 
   it("#32 multi-turn narrative: covered labels as '✓' chips, the composer stays open, 'Bu kadar, başka yok' sends done: true", async () => {

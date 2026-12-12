@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BoothContext } from "@/lib/schemas";
 import { tr } from "@/i18n/tr";
@@ -89,6 +89,27 @@ describe("StaffCall: confirm sheet, then a status pill", () => {
 });
 
 describe("Readback: checklist, confirm, then sign", () => {
+  it("'Dinle' reads the summary aloud to a typed session too (TTS only, nothing recorded); 'Durdur' stops it", async () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    const pause = vi.fn();
+    vi.stubGlobal("Audio", function FakeAudio(this: Record<string, unknown>) {
+      Object.assign(this, { play, pause, onended: null });
+    });
+    const calls = mockApi(await stateFixture("readback"), { "/summary": summary, "/tts": { clip_url: "/clips/x.mp3" } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
+    expect(screen.getByText(tr.readback.listenHint)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: tr.readback.listen }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    const tts = calls.find((c) => c.url.endsWith("/tts"))!;
+    expect(tts.body).toMatchObject({ text_tr: summary.readback_text_tr });
+    expect(calls.some((c) => c.url.endsWith("/readback"))).toBe(false);
+    await userEvent.click(await screen.findByRole("button", { name: tr.readback.listenStop }));
+    expect(pause).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: tr.readback.listen })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it("lists every answer, shows skipped ones as 'Atlandı', and keeps the pad off until 'Evet, doğru'", async () => {
     mockApi(await stateFixture("readback"), { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
