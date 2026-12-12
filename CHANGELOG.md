@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **The voice no longer reads out "Not aldım: …" receipts.** After a story turn ("Not aldım: Ana
+  şikâyet.") or a reply that also answered other items ("Cevabınızdan not aldım: …"), the receipt is still
+  shown in the chat but is not spoken, live or on replay; the voice goes straight to the next question.
+- **"Ana şikâyet hakkında birkaç şey daha soracağım." is said once per session.** The topic lead-in came
+  back every time a topic's follow-ups resumed after other questions; now each topic gets it the first
+  time only.
+- **0–10 scale end words fit the card.** "Hiç yok" wrapped under the 0 key and "Dayanılmaz" ran past the
+  card's edge; the end words now stay on one line and lean inward from their keys (RTL too).
 - **Rules-only story path misses (sim review round 8: F1 code part, F7 code part, F8, F9, F10, F13 code
   part, F14).** The GPU warmed all round, so stories were read by the rules alone. `narrative_fill` now
   tells exertional chest pain eased by rest (`cp_trigger` exertion, `cp_relief_rest` yes; "durunca

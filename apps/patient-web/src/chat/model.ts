@@ -29,7 +29,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -98,6 +98,8 @@ export interface FactsCheck {
 export interface ChatState {
   /** Pending fact ids already announced (narrative or "Cevabınızdan not aldım"). */
   seenFacts: string[];
+  /** Topics whose "X hakkında birkaç şey daha soracağım." lead-in was already said (once per session). */
+  aboutSaid?: string[];
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -315,7 +317,8 @@ function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatStat
   const n = state.narrative;
   // #32: the covered items' signed labels (shown as chips); an api without them: the pending facts' labels.
   const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
-  let s = covered.length ? say(st, b.narrativeNoted(covered.join(", "))) : say(st, copy.p.ack_short_1);
+  // A "Not aldım: …" receipt is shown, never spoken: the voice goes straight to the next question.
+  let s = covered.length ? say(st, { text: b.narrativeNoted(covered.join(", ")), silent: true }) : say(st, copy.p.ack_short_1);
   s = say(s, b.narrativeMore);
   const left = n && n.max_turns > 1 ? Math.max(0, n.max_turns - n.turns) : null;
   return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore", covered, left } };
@@ -327,7 +330,7 @@ function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
   const seenFacts = [...st.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id).filter((id) => !st.seenFacts.includes(id))];
   const labels = [...new Set(fresh.map((f) => f.label_tr.trim()).filter(Boolean))];
   const s = { ...st, seenFacts };
-  return labels.length ? say(s, copy.t.booth2.replyNoted(labels.join(", "))) : s;
+  return labels.length ? say(s, { text: copy.t.booth2.replyNoted(labels.join(", ")), silent: true }) : s;
 }
 
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
@@ -340,8 +343,10 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   if (toldConfirm(q)) return s;
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
-  // Once per topic: a run of follow-ups about the same item gets the lead-in on its first question only.
-  else if (about && about !== prevQ?.context?.about_label?.trim()) s = say(s, gd.about(about));
+  // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time
+  // the topic comes up, never again when its follow-ups resume after other questions.
+  else if (about && about !== prevQ?.context?.about_label?.trim() && !(s.aboutSaid ?? []).includes(about))
+    s = { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
   else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
   return s;
 }
