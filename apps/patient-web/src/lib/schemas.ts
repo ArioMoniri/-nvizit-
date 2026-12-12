@@ -50,18 +50,13 @@ export const Question = z.object({
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),
-  /** Red-flag item (newer api); older ones mark red flags as tier T0. See `isRedFlag`. */
+  /** Red-flag item (newer api); older ones mark red flags as tier T0. */
   red_flag: z.boolean().optional(),
   examples: z.array(QuestionExample).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
 });
 export type Question = z.infer<typeof Question>;
-
-/** Red-flag items always get an explicit confirmation step, whatever the input. */
-export function isRedFlag(q: Pick<Question, "tier" | "red_flag">): boolean {
-  return q.red_flag ?? q.tier === "T0";
-}
 
 /** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
 export const InterpretCandidate = z

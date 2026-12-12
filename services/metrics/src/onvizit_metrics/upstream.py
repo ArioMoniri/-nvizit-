@@ -78,10 +78,6 @@ class Prometheus:
             return [Sample({}, _num(data["result"][1]))]
         return [Sample(r.get("metric", {}), _num(r["value"][1])) for r in data.get("result", [])]
 
-    async def scalar(self, expr: str, at: datetime | None = None) -> float | None:
-        samples = await self.query(expr, at)
-        return samples[0].value if samples else None
-
     async def query_range(self, expr: str, start: datetime, end: datetime, step_s: int) -> list[Series]:
         params = {
             "query": expr,

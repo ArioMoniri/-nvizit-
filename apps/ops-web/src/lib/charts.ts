@@ -1,8 +1,8 @@
 import type { AnomalyPoint } from "@onvizit/ui/charts/AnomalyBand";
-import type { ForecastActual, ForecastPoint } from "@onvizit/ui/charts/ForecastBand";
+import type { ForecastActual } from "@onvizit/ui/charts/ForecastBand";
 import type { HistogramBin } from "@onvizit/ui/charts/Histogram";
 import type { StackDatum } from "@onvizit/ui/charts/StackedArea";
-import type { BandPoint, ForecastPt, Hist, Overview, Point } from "./types";
+import type { BandPoint, Hist, Overview, Point } from "./types";
 
 /** Points that have both an observation and an expected band; others cannot be drawn honestly. */
 export function anomalyPoints(points: BandPoint[]): AnomalyPoint[] {
@@ -16,7 +16,6 @@ export function cumulative(points: BandPoint[]): ForecastActual[] {
   return points.flatMap((p) => (p.value === null ? [] : [{ t: p.t, value: (acc += p.value) }]));
 }
 
-export const forecastPoints = (f: ForecastPt[]): ForecastPoint[] => f.map((p) => ({ ...p }));
 export const actualPoints = (s: Point[]): ForecastActual[] => s.map((p) => ({ t: p.t, value: p.value }));
 
 export function modeStack(rows: Overview["sessions_by_mode"]): { data: StackDatum[]; keys: string[] } {
