@@ -126,3 +126,16 @@ core information before the full "call staff" screen. The flow:
    staff see "Sorulmadı, lütfen hastaya sorun". Logs without `red_core_started` replay unchanged.
    Property tests: `tests/properties/test_p10_red_same_turn.py` (machine rules `start_red_core`,
    `answer_red_core`, `end_red_core`, with adversarial plans and caps).
+
+## Correction of the question's premise (2026-12-12)
+
+A reply that denies what the question presupposes ("Bel ağrınızla birlikte …" → "basim agriyo dedim belim
+degil") is the rules-only intent `premise_denied`, never an answer. **P2**: the denied premise and what the
+restated words tell are pending told facts (`facts_extracted` `origin: "reply"`), checked at the end.
+**P9**: the asked item is passed over as not applicable (`answer_recorded.not_applicable`, shown as
+skipped), never recorded as a "no"; a later "yes" to the premise puts it back in the questions. **P6**:
+`engine.premise_skip_allowed` refuses a red flag or RED-rule item unless a trigger reading the denied
+premise opens it and the premise is answered or told "no", and refuses any item once the premise was
+answered "yes"; otherwise the item is asked again (`not_understood`). **P15**: the decision and its premise
+item are in the event; replay reads no words. Tested in `packages/protocols/tests/test_premise_denial.py`
+and `services/api/tests/test_premise_denial.py`.

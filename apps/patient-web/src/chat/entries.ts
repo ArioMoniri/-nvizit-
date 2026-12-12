@@ -1,6 +1,7 @@
 import type { Dict, Lang } from "@/i18n";
 import { fmtNumber } from "@/i18n/format";
-import type { ConfirmedEntry, EntryFrequency, ListEntry } from "@/lib/schemas";
+import type { ClarifyTap, ConfirmedEntry, EntryFrequency, ListEntry } from "@/lib/schemas";
+import type { ClarifyOutcome } from "./MedicineClarify";
 
 /**
  * Medicine, allergy and condition lists (medicine capture). The api reads the patient's list answer into
@@ -29,6 +30,53 @@ export interface EntryDraft {
   decision: ConfirmedEntry["decision"] | null;
   /** The name to keep (the lexicon's, a tapped suggestion or what the patient typed); null when unknown. */
   name: string | null;
+  /** Medicine clarification: the taps and how it ended (sent with the answer; the api recomputes it). */
+  clarify?: ClarifyOutcome;
+}
+
+/** An options chip: "Glifor (metformin)"; an ingredient shown alone when it is the name. */
+export function optionLabel(o: { name: string; ingredient: string }): string {
+  return o.name.toLocaleLowerCase("tr") === o.ingredient.toLocaleLowerCase("tr") ? o.name : `${o.name} (${o.ingredient})`;
+}
+
+/** The answers of a clarification by question (the last one wins; "Bilmiyorum" left out). */
+function clarifyAnswers(history: readonly ClarifyTap[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const h of history) if (h.step === "question" && h.answer !== "unknown") out[h.id] = h.answer;
+  return out;
+}
+
+/**
+ * What the patient told about a medicine, in the session language, for the answer's text (read back and in
+ * the summary): "Ne için: Tansiyon; Günde 1; sabah, aç karnına; Yazan: Kardiyoloji". Catalogue words only;
+ * the dose as the patient typed it.
+ */
+export function clarifyNote(history: readonly ClarifyTap[], t: Dict): string {
+  const c = t.medClarify;
+  const a = clarifyAnswers(history);
+  const parts: string[] = [];
+  const pick = <T extends Record<string, string>>(table: T, code: unknown): string | null => (typeof code === "string" && code in table ? table[code as keyof T]! : null);
+  const use = pick(c.indication, a.indication);
+  if (use) parts.push(`${c.usedFor}: ${use}`);
+  const times = pick(c.times, a.times);
+  if (times) parts.push(times);
+  const timing = a.timing as { when?: string[]; food?: string | null } | undefined;
+  if (timing) {
+    const words = [...(timing.when ?? []).map((w) => pick(t.meds.when, w)), pick(t.meds.food, timing.food)].filter(Boolean);
+    if (words.length) parts.push(words.join(", "));
+  }
+  const dose = a.dose as { text?: string } | undefined;
+  if (dose?.text) parts.push(dose.text);
+  const look = a.appearance as { shape?: string | null; colour?: string | null } | undefined;
+  if (look) {
+    const words = [pick(c.shape, look.shape), pick(c.colour, look.colour)].filter(Boolean);
+    if (words.length) parts.push(words.join(", "));
+  }
+  const by = pick(c.prescriber, a.prescriber);
+  if (by) parts.push(`${c.prescribedBy}: ${by}`);
+  const since = pick(c.duration, a.duration);
+  if (since) parts.push(since);
+  return parts.join("; ");
 }
 
 /**
@@ -114,6 +162,18 @@ export function toConfirmed(drafts: readonly EntryDraft[]): ConfirmedEntry[] {
     score: d.entry.score,
     ...(d.entry.icd ? { icd: d.entry.icd } : {}),
     decision: d.decision ?? "dont_know",
+    ...(d.clarify
+      ? {
+          clarify: {
+            mode: d.clarify.mode,
+            heard: d.entry.heard || null,
+            status: d.entry.status,
+            reason: d.entry.reason,
+            drug_class: d.entry.drug_class,
+            history: d.clarify.history,
+          },
+        }
+      : {}),
   }));
 }
 
@@ -133,20 +193,40 @@ function foldSameLength(text: string): string {
  * confirmed allergen heard as another word gets the lexicon name with that word ("pamador" → "Domates (pamador)").
  * A name not found in the text is added at the end.
  */
-export function applyToText(display: string, drafts: readonly EntryDraft[]): string {
+export function applyToText(display: string, drafts: readonly EntryDraft[], t?: Dict): string {
   let text = display;
   const extra: string[] = [];
   for (const d of drafts) {
+    // A clarified medicine: the lexicon name with the patient's words ("Glifor (glif)"), or the words with what
+    // the patient told about it ("beyaz küçük hap (Ne için: Tansiyon; …)"), so the read-back and summary carry it.
+    const note = d.clarify && t ? clarifyNote(d.clarify.history, t) : "";
+    const clarified = d.clarify && (d.decision === "picked" || note);
     // A confirmed allergen heard as another word ("pamador") is kept as the lexicon name with that word.
-    const named = d.decision === "confirmed" && d.name && d.name === d.entry.name && d.entry.display && d.entry.display !== d.entry.name;
-    if ((d.decision !== "corrected" && d.decision !== "typed" && !named) || !d.name) continue;
+    const named =
+      !clarified && d.decision === "confirmed" && d.name && d.name === d.entry.name && d.entry.display && d.entry.display !== d.entry.name;
+    if (!clarified && ((d.decision !== "corrected" && d.decision !== "typed" && !named) || !d.name)) continue;
     const heard = d.entry.heard || d.entry.said;
     const at = heard ? foldSameLength(text).indexOf(foldSameLength(heard)) : -1;
     const words = at >= 0 ? text.slice(at, at + heard.length) : "";
     if (named && at < 0) continue;
-    const put = named ? `${d.name} (${words})` : d.decision === "corrected" ? d.name : `${words} (${d.name})`;
+    const inner = (said: string) => [said, note].filter(Boolean).join("; ");
+    const put = clarified
+      ? d.name && d.name.toLocaleLowerCase("tr") !== words.toLocaleLowerCase("tr")
+        ? `${d.name} (${inner(words)})`
+        : note
+          ? `${words || d.name || ""} (${note})`
+          : words
+      : named
+        ? `${d.name} (${words})`
+        : d.decision === "corrected"
+          ? d.name!
+          : `${words} (${d.name})`;
+    if (clarified && at < 0) {
+      extra.push(d.name ? `${d.name}${note ? ` (${note})` : ""}` : `${heard}${note ? ` (${note})` : ""}`);
+      continue;
+    }
     if (at >= 0) text = text.slice(0, at) + put + text.slice(at + heard.length);
-    else extra.push(d.name);
+    else extra.push(d.name!);
   }
   return [text, ...extra].filter((s) => s.trim()).join(", ");
 }

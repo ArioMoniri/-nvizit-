@@ -17,6 +17,31 @@ harness's booth order now runs the scorer before the decision model, across tier
   `cp_abrupt_tearing: "no"` (the new signed red flag of revision 11 is answered like the others before the
   follow-ups are scored). The gold label (the expected follow-ups) is unchanged.
 
+## 2026-12-12 — medicine clarification (ONVIZIT_MED_CLARIFY)
+
+A medicine the lexicon does not hit exactly and unambiguously is offered as lexicon names to pick, checked
+with "Ne için kullanıyorsunuz?" against the signed checks (`content/lexicon/medicine_checks_tr.yaml`), and
+narrowed with a few short questions (at most 5 taps); an unidentified medicine reaches staff unconfirmed
+with its details, a pick that does not fit with a "doğrulayınız" note. Staff-only "Doktor dikkatine" lines
+flag a medicine against a drug allergy group or a chronic condition.
+
+### New dataset
+
+- `datasets/medicine_clarify_tr.yaml`, run by `onvizit_evals.data.run_medicine_clarify` and pinned by
+  `tests/test_datasets.py::test_medicine_clarify_set_holds_without_a_model`: `mc-01` (misspelt brand
+  "kopersil" → Coversyl), `mc-02` (partial "glif" confirmed through its use), `mc-03` (an indication that
+  does not fit the pick: re-ranked, then the staff note), `mc-04` ("tansiyon ilacı": the use never asked),
+  `mc-05` (a described pill: re-ranked to antihypertensives, the cap, the unconfirmed staff line), `mc-06`
+  and `mc-07` ("Bilmiyorum" ends it), `mc-08` and `mc-09` (an exact hit verified; a mismatch not
+  confirmed), `mc-10` (misspelt "augmantin"), `mc-11` (a frequency said with the name is not asked),
+  `mc-12` (the cap), `mc-13` (penicillin allergy and amoxicillin), `mc-14` (an NSAID with a told kidney
+  disease), `mc-15` (no flag without a signed rule).
+
+### Gold labels changed
+
+None. With clarification on, a medicine-list reply the reader names nothing in but that still names a
+medicine ("glif", "beyaz küçük hap") gives one nameless entry on the interpret response (the list reader
+itself, and `datasets/medicines_tr.yaml`, are unchanged).
 ## 2026-12-12 — allergen lexicon (live bug: "pamador" to "Neye alerjiniz var?" stored as typed)
 
 The allergy list is read against the new signed allergen lexicon (`content/lexicon/allergens_tr.yaml`: foods,
@@ -42,6 +67,30 @@ no entry (the answer keeps the text). The fixture loader accepts the entry field
   ("domatis", checked, never taken), s9a-10 (a denied allergen left out), s9a-11 and s9a-12 (contact and
   household allergens), s9a-13 (a relative's allergy left out), s9a-14 ("pamador" as the reply to the allergy
   yes/no question), s9a-15 (an allergen drug class and a brand).
+
+## 2026-12-12 — correction of the question's premise (live booth)
+
+Owner screenshot: beyin_cerrahisi, story "basim catliyo", question "Bel ağrınızla birlikte idrarınızı ya
+da dışkınızı tutmakta yeni bir sorun başladı mı?", reply "basim agriyo dedim belim degil". The reader read
+a checked "no" (a red flag: asked again as "Sizi tam anlayamadım"). A reply that denies what the question
+presupposes ("<part> ağrınızla birlikte …", "Ağrıyan yer …") or restates another complaint said before
+is now the rules-only intent `premise_denied` (never an answer); a real answer with "dedim ya" is read
+as before. New intent in `ANSWER_INTENTS`.
+
+### Gold labels changed
+
+None (no existing case changes reading).
+
+### New cases (`answers_tr.yaml`)
+
+- s9c-01 (the screenshot), s9c-02 ("belim ağrımıyor ki"), s9c-03 ("bel ağrım yok, başım ağrıyor") to
+  beyin_cerrahisi `bladder_bowel_change`; s9c-04 ("göğsüm değil midem ağrıyor") to kardiyoloji
+  `cp_cold_sweat`; s9c-08 ("ağrım yok ki") to ortopedi `hot_swollen_joint` ("Ağrıyan yer …"):
+  `premise_denied`.
+- s9c-05 ("evet belim ağrıyor ve idrarımı tutamıyorum"): still a checked yes (the premise affirmed, the
+  red flag's own content said).
+- s9c-06 ("yok dedim ya" to `cp_cold_sweat`), s9c-07 ("evet dedim ya" to ortopedi `fever`): "dedim ya"
+  with a plain yes/no is read as that answer, never a correction.
 
 ## 2026-12-12 — story cues, medicine use and told planning (live simulation round 9: M7, M9, M10, m1, m6)
 

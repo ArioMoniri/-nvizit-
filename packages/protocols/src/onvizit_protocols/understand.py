@@ -91,6 +91,8 @@ __all__ = [
     "INTENTS",
     "Abstain",
     "ONSET_RULE",
+    "PREMISE_DENIED",
+    "Premise",
     "Duration",
     "Understanding",
     "Understood",
@@ -99,6 +101,8 @@ __all__ = [
     "edit_distance",
     "onset_buckets",
     "parse_duration",
+    "premise_label",
+    "presupposition",
     "reported_speech",
     "says_not_known",
     "strip_said_words",
@@ -110,6 +114,10 @@ __all__ = [
 
 Confidence = Literal["confident", "needs_check"]
 INTENTS = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
+# The patient corrects the booth: the question's premise is denied or an earlier complaint restated
+# ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"). Read by the rules only (never the
+# model lane); ``Understanding.premise`` says what (``_premise``).
+PREMISE_DENIED = "premise_denied"
 ONSET_RULE = "today: < 1 day; few_days: 1-6 days; weeks: 7-27 days; months: >= 28 days, months, years"
 
 _TOK = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+|\?")
@@ -1746,6 +1754,19 @@ class Understood:
 
 
 @dataclass(frozen=True)
+class Premise:
+    """A correction of the booth (``PREMISE_DENIED``): the reply denies what the question presupposes
+    and/or restates what the patient said before ("basim agriyo dedim belim degil")."""
+
+    #: The presupposed body part the reply denies (``presupposition``: "bel", "gogus", …; "agri" for
+    #: pain itself); None when the reply only restates another complaint ("başım ağrıyor dedim").
+    denied: str | None
+    #: The restated or other complaint, folded words ("basim agriyo"); "" when none. The caller reads
+    #: it again with the story rules (told facts, P2); never shown or spoken.
+    said: str = ""
+
+
+@dataclass(frozen=True)
 class Understanding:
     candidates: tuple[Understood, ...] = ()
     intent: str | None = None
@@ -1756,6 +1777,8 @@ class Understanding:
     # The reply restates an answer to another item answered before ("ateş yok dedim" while asked about
     # cough): (item_id, "yes"|"no"). Surfaced only, never applied; the reply then answers nothing else.
     corrects_item: tuple[str, str] | None = None
+    # With ``intent == PREMISE_DENIED``: what the correction denies and restates (no candidates).
+    premise: Premise | None = None
 
     @property
     def empty(self) -> bool:
@@ -1764,6 +1787,7 @@ class Understanding:
             and self.intent is None
             and self.abstain is None
             and self.corrects_item is None
+            and self.premise is None
         )
 
 
@@ -2707,6 +2731,208 @@ def _correction(
     return (other.item_id, r.value) if r.value in {"yes", "no"} else None
 
 
+# --------------------------------------------------------------------------- correction / premise denial
+
+# Live booth (2026-12-12): "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun
+# başladı mı?" answered "basim agriyo dedim belim degil". The question presupposes a symptom the patient
+# never had; the reply denies it and restates what was said before. That is the patient correcting the
+# booth: never a "no" to the question (it is not applicable, P9) and never "Sizi tam anlayamadım".
+#
+# The presupposed body part is read from the signed question ("<part> ağrınız…", "<part> ağrısı";
+# "Ağrıyan yer", "Ağrınız" presuppose pain itself: ``"agri"``). Folded nominatives; the reply's own forms
+# ("belim", "göğsüm", "başımda") are matched by ``_PART_FORMS``. Shared by the API, which finds the
+# premise item (``premise_label``) and records the denial as a told "no" for the end check (P2).
+_PART_FORMS: dict[str, re.Pattern[str]] = {
+    part: re.compile(rf"^(?:{forms})$")
+    for part, forms in {
+        "bel": r"bel(?:im|imde|imden|imin|imi|i|de|den|in|e)?",
+        "gogus": r"go(?:gus|gs)\w*",
+        "bas": r"bas(?:im|imda|imdan|imin|imi|i|ta|tan|in)?",
+        "karin": r"kar(?:in|n)\w*",
+        "mide": r"mide\w*",
+        "boyun": r"boy(?:un|n)\w*",
+        "sirt": r"sirt\w*",
+        "diz": r"diz(?:im|ler|lerim|i|de)\w*",
+        "omuz": r"om(?:uz|z)\w*",
+        "kalca": r"kalca\w*",
+        "bogaz": r"bogaz\w*",
+        "kulak": r"kula(?:k|g)\w*",
+        "bacak": r"baca(?:k|g)\w*",
+        "dis": r"dis(?:im|lerim|ler)\w*",
+    }.items()
+}
+PAIN = "agri"  # the presupposition of "Ağrıyan yer …", "Ağrınız …": pain itself
+_PRESUPPOSED_PART = re.compile(rf"\b({'|'.join(_PART_FORMS)})\s+agri(?:niz|si)")
+_PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*")
+_PAIN_NOUN = re.compile(r"^agri(?:m|si|sim|lar\w*)?$")
+_PAIN_NEG = re.compile(r"^(?:agrim[aiu]\w+|sizlam\w*|zonklam\w*)$")
+_PAIN_AFFIRM = re.compile(
+    r"^(?:agri(?:yo|yi|yr|iy)\w*|sizl[ai]\w*|zonkl[ai]\w*|catli\w*|yaniyo\w*|batiyo\w*)$"
+)
+_NOT_WORDS = frozenset("degil degildi degilki deyil".split())
+_NONE_WORDS = frozenset("yok yoktu yokki olmuyor olmuyo".split())
+_HAS_WORDS_P = frozenset({"var", "vardi"})
+_PREMISE_SAID = _SAID_WORDS | frozenset("diyorum diyom diyorumya".split())
+_PREMISE_GLUE = _GLUE | _FILLERS | frozenset("ki benim bende falan filan asil esas sey hep simdi o".split())
+_PART_GLUE = frozenset("de da ki hic falan filan".split())
+
+
+def presupposition(question: str) -> str | None:
+    """The body part the signed question takes for granted ("Bel ağrınızla birlikte …" → ``"bel"``),
+    ``"agri"`` for pain itself ("Ağrıyan yer şiş …", "Ağrınız geceleri …"), else None. A question that
+    asks whether there is pain ("… ağrı var mı?") or where the complaint is presupposes nothing."""
+    q = fold(question or "")
+    found = _PRESUPPOSED_PART.search(q)
+    if found is not None:
+        return found.group(1)
+    if "sikayet" in q:
+        return None
+    return PAIN if _PRESUPPOSED_PAIN.search(q) else None
+
+
+def premise_label(part: str, label: str) -> bool:
+    """Is ``label`` (a signed Turkish item label) the yes/no premise of ``part``: "Bel ağrısı" for
+    ``"bel"``, "Göğüs ağrısı" for ``"gogus"``, "(Şu anda) ağrı" for pain itself?"""
+    words = [w for w in tokens(label) if w not in {"su", "anda"}]
+    return words == ([PAIN] if part == PAIN else [part, "agrisi"])
+
+
+def _any_part(word: str) -> str | None:
+    return next((p for p, form in _PART_FORMS.items() if form.match(word)), None)
+
+
+def _skip(clause: Sequence[str], j: int) -> int:
+    while j < len(clause) and clause[j] in _PART_GLUE:
+        j += 1
+    return j
+
+
+def _denial(clause: Sequence[str], part: str) -> tuple[int, int] | None:
+    """(start, end) of the clause words that deny ``part``: "belim değil", "belim ağrımıyor", "bel
+    ağrım yok", "belimde ağrı yok"; for pain itself "ağrım yok", "hiç ağrımıyor" (no part named)."""
+    for k, w in enumerate(clause):
+        if part == PAIN:
+            if k and _any_part(clause[k - 1]):
+                continue
+            if _PAIN_NEG.match(w):
+                return k, k + 1
+            if _PAIN_NOUN.match(w):
+                j = _skip(clause, k + 1)
+                if j < len(clause) and (clause[j] in _NONE_WORDS or clause[j] in _NOT_WORDS):
+                    return k, j + 1
+            continue
+        if not _PART_FORMS[part].match(w):
+            continue
+        j = _skip(clause, k + 1)
+        nxt = clause[j] if j < len(clause) else ""
+        if nxt in _NOT_WORDS or _PAIN_NEG.match(nxt):
+            return k, j + 1
+        if _PAIN_NOUN.match(nxt):
+            j2 = _skip(clause, j + 1)
+            if j2 < len(clause) and (clause[j2] in _NONE_WORDS or clause[j2] in _NOT_WORDS):
+                return k, j2 + 1
+    return None
+
+
+def _other_complaint(clause: Sequence[str], part: str, used: set[int]) -> tuple[int, int] | None:
+    """(start, end) of "başım ağrıyor", "midem ağrıyor", "dizimde ağrı var": another part said to hurt."""
+    for k, w in enumerate(clause):
+        other = _any_part(w)
+        if k in used or other is None or other == part:
+            continue
+        j = _skip(clause, k + 1)
+        nxt = clause[j] if j < len(clause) else ""
+        if _PAIN_AFFIRM.match(nxt) and not _PAIN_NEG.match(nxt):
+            return k, j + 1
+        if _PAIN_NOUN.match(nxt):
+            j2 = _skip(clause, j + 1)
+            if j2 < len(clause) and clause[j2] in _HAS_WORDS_P:
+                return k, j2 + 1
+    return None
+
+
+def _content(words: Sequence[str]) -> list[str]:
+    polar = _YES_WORDS | _NO_WORDS | _NONE_WORDS | _HAS_WORDS_P
+    return [w for w in words if w not in _PREMISE_GLUE and w not in polar and w not in _PREMISE_SAID]
+
+
+def _restated(clause: Sequence[str], used: set[int]) -> tuple[int, int] | None:
+    """(start, end) of what the clause says was said before: the words before "dedim" ("başım ağrıyor
+    dedim"), or after a leading "dedim ya" ("dedim ya başım çatlıyor"). None when that is only a
+    yes/no ("yok dedim ya"): the content is then read as the answer."""
+    for s, w in enumerate(clause):
+        if w not in _PREMISE_SAID:
+            continue
+        a = s
+        while a > 0 and (a - 1) not in used:
+            a -= 1
+        if _content(clause[a:s]):
+            return a, s
+        b = s + 1
+        while b < len(clause) and b not in used:
+            b += 1
+        if _content(clause[s + 1 : b]):
+            a = s + 1
+            while a < b and clause[a] in _PREMISE_GLUE:
+                a += 1
+            return a, b
+    return None
+
+
+def _premise(item: ItemTerms, words: Sequence[str], text: str) -> Premise | None:
+    """The reply denies what the question presupposes and/or restates what the patient said before
+    (``Premise``); None for anything that may answer the question itself. Conservative: a yes word, a
+    relative, reported speech, a word the denial and the restated words do not explain, or the item's
+    own term or red-flag cue beside them, and the reply is read as an answer as before."""
+    part = presupposition(item.question)
+    if part is None or item.kind == "free_text" or not words:
+        return None
+    if _has_kin(words) or reported_speech(words) or any(w in _YES_WORDS - _HAS_WORDS_P for w in words):
+        return None
+    denied: str | None = None
+    said: list[str] = []
+    named: list[str] = []  # words the restated or other complaint uses
+    for clause in _clauses(_marked(words, text)):
+        used: set[int] = set()
+        span = _denial(clause, part)
+        if span is not None:
+            denied = part
+            used |= set(range(*span))
+        restated = _restated(clause, used)
+        if restated is not None:
+            said += clause[restated[0] : restated[1]]
+            used |= set(range(*restated))
+        other = None if part == PAIN else _other_complaint(clause, part, used)
+        while other is not None:
+            said += clause[other[0] : other[1]]
+            used |= set(range(*other))
+            other = _other_complaint(clause, part, used)
+        left = [w for k, w in enumerate(clause) if k not in used]
+        if _content([w for w in left if not (_any_part(w) or w in _NOT_WORDS)]):
+            return None  # something else is said: maybe the answer itself
+        named += [clause[k] for k in sorted(used)]
+    if denied is None and not said:
+        return None
+    if denied is None:
+        # A restatement alone: another body part's complaint ("başım ağrıyor dedim"), never the
+        # presupposed part, pain itself, or an answer said again ("otururken dedim ya").
+        if part == PAIN or any(_PART_FORMS[part].match(w) for w in said):
+            return None
+        if not any(_any_part(w) for w in said):
+            return None
+    content = [
+        w
+        for w in named
+        if not (_any_part(w) or _PAIN_NOUN.match(w) or _PAIN_NEG.match(w) or _PAIN_AFFIRM.match(w))
+        and w not in _NOT_WORDS
+    ]
+    if any(_names_item(w, item.item_id, item.labels) for w in _content(content)):
+        return None
+    if any(_cue_spans(words, stems, ordered) for stems, ordered in _flag_cues(item)):
+        return None
+    return Premise(denied, " ".join(said))
+
+
 # Sim review r4 (R4-M1): items that ask about *regular* use ("Her gün ya da düzenli kullandığınız bir ilaç
 # var mı?"). There "ara sıra … yok" is a no with detail and "her gün/sürekli/düzenli" a yes, not an
 # abstention. Folded words; ``_regular_use`` reads them.
@@ -2942,6 +3168,9 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 )
                 return Understanding(candidates=found, intent=intent, duration=sub.duration)
         return Understanding(intent=intent)
+    premise = _premise(item, words, text)
+    if premise is not None:
+        return Understanding(intent=PREMISE_DENIED, premise=premise)
     corrects = _correction(item, words, text, answered) if answered else None
     if corrects is not None:
         return Understanding(corrects_item=corrects)

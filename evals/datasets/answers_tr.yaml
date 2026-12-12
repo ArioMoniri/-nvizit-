@@ -534,3 +534,22 @@ cases:
   - {id: s9-27, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
      text: "yok. otururken olmayi. bir iki dakka geciyi dedim", tags: [regression, red_flag, dialect, ascii, relief],
      expected: {values: ["no"], confidence: needs_check}}
+  # Live booth 2026-12-12: a correction of the question's premise (CHANGES.md).
+  - {id: s9c-01, department: beyin_cerrahisi, item_id: bladder_bowel_change, layer: rules,
+     text: "basim agriyo dedim belim degil", tags: [regression, red_flag, premise, said_before, ascii],
+     expected: {intent: premise_denied}}
+  - {id: s9c-02, department: beyin_cerrahisi, item_id: bladder_bowel_change, layer: rules, text: "belim ağrımıyor ki",
+     tags: [regression, red_flag, premise], expected: {intent: premise_denied}}
+  - {id: s9c-03, department: beyin_cerrahisi, item_id: bladder_bowel_change, layer: rules,
+     text: "bel ağrım yok, başım ağrıyor", tags: [regression, red_flag, premise], expected: {intent: premise_denied}}
+  - {id: s9c-04, department: kardiyoloji, item_id: cp_cold_sweat, layer: rules, text: "göğsüm değil midem ağrıyor",
+     tags: [regression, red_flag, premise], expected: {intent: premise_denied}}
+  - {id: s9c-05, department: beyin_cerrahisi, item_id: bladder_bowel_change, layer: rules,
+     text: "evet belim ağrıyor ve idrarımı tutamıyorum", tags: [regression, red_flag, premise],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9c-06, department: kardiyoloji, item_id: cp_cold_sweat, layer: rules, text: "yok dedim ya",
+     tags: [regression, red_flag, said_before], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9c-07, department: ortopedi, item_id: fever, layer: rules, text: "evet dedim ya",
+     tags: [regression, said_before], expected: {values: ["yes"], confidence: confident}}
+  - {id: s9c-08, department: ortopedi, item_id: hot_swollen_joint, layer: rules, text: "ağrım yok ki",
+     tags: [premise], expected: {intent: premise_denied}}

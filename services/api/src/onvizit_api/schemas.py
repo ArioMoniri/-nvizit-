@@ -7,8 +7,26 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+def _has_nul(v: Any) -> bool:
+    if isinstance(v, str):
+        return "\x00" in v
+    if isinstance(v, dict):
+        return any(_has_nul(k) or _has_nul(x) for k, x in v.items())
+    if isinstance(v, (list, tuple)):
+        return any(_has_nul(x) for x in v)
+    return False
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_nul(cls, data: Any) -> Any:
+        # Postgres text cannot hold NUL; a request carrying one is malformed (422, never a 500).
+        if _has_nul(data):
+            raise ValueError("text must not contain NUL characters")
+        return data
 
 
 class StartSession(Strict):
@@ -113,6 +131,81 @@ class ListEntry(BaseModel):
     category: str | None = None
     # Allergy list only: the lexicon name with the patient's own word ("Domates (pamador)").
     display: str | None = None
+    # Medicines with ONVIZIT_MED_CLARIFY: "dig" (anything but an exact, unambiguous hit: lexicon names to
+    # pick, then "what is it for?"), "verify" (an exact hit in a short list: "what is it for?" only).
+    clarify: Literal["dig", "verify"] | None = None
+
+
+class ClarifyTap(Strict):
+    """One tap of a medicine's clarification: an options card (the ingredients offered and the answer:
+    an ingredient, "none" or "unknown") or a question (its id and the answer's codes)."""
+
+    step: Literal["options", "question"]
+    offered: list[str] = Field(default_factory=list, max_length=4)
+    id: Literal["indication", "prescriber", "times", "timing", "dose", "appearance", "duration"] | None = None
+    answer: str | dict[str, Any] | None = None
+
+
+class ClarifyRecord(Strict):
+    """A medicine's clarification as the booth ran it, sent with the answer: recomputed by the server
+    from the taps (never taken as the result)."""
+
+    mode: Literal["dig", "verify"] = "dig"
+    heard: str | None = Field(default=None, max_length=200)
+    status: Literal["ok", "check", "unknown"] | None = None
+    reason: str | None = Field(default=None, max_length=32)
+    drug_class: str | None = Field(default=None, max_length=32)
+    history: list[ClarifyTap] = Field(default_factory=list, max_length=8)
+
+
+class ClarifyEntry(Strict):
+    """The list reader's entry being clarified, as the interpret response gave it."""
+
+    said: str = Field(default="", max_length=200)
+    heard: str = Field(default="", max_length=200)
+    name: str | None = Field(default=None, max_length=120)
+    ingredient: str | None = Field(default=None, max_length=120)
+    status: Literal["ok", "check", "unknown"] = "unknown"
+    match: Literal["exact", "fuzzy", "unknown"] = "unknown"
+    reason: str | None = Field(default=None, max_length=32)
+    drug_class: str | None = Field(default=None, max_length=32)
+    dose: float | None = Field(default=None, ge=0, le=1_000_000)
+    frequency: EntryFrequency | None = None
+
+
+class ClarifyBody(Strict):
+    entry: ClarifyEntry
+    mode: Literal["dig", "verify"] = "dig"
+    history: list[ClarifyTap] = Field(default_factory=list, max_length=8)
+
+
+class ClarifyOption(BaseModel):
+    name: str  # the lexicon name shown (a brand the words matched, else the first brand, else the ingredient)
+    ingredient: str
+
+
+class ClarifyResult(BaseModel):
+    outcome: Literal["picked", "dont_know", "mismatch", "cap", "exhausted"]
+    name: str | None = None
+    ingredient: str | None = None
+
+
+class ClarifyStep(BaseModel):
+    """The next step of a medicine's clarification: lexicon names to pick (``options``), a question
+    (``question``; ``choices`` maps each row to its option codes; ``text``: a typed answer) or the end
+    (``done`` with ``result``). Question and option texts are the booth's signed catalogue."""
+
+    kind: Literal["options", "question", "done"]
+    options: list[ClarifyOption] = []
+    question: (
+        Literal["indication", "prescriber", "times", "timing", "dose", "appearance", "duration"] | None
+    ) = None
+    choices: dict[str, list[str]] = {}
+    outcome: Literal["picked", "dont_know", "mismatch", "cap", "exhausted"] | None = None
+    picked: str | None = None
+    turn: int = 0
+    max_turns: int
+    result: ClarifyResult | None = None
 
 
 class ConfirmedEntry(Strict):
@@ -131,8 +224,10 @@ class ConfirmedEntry(Strict):
     # confirmed: the patient tapped "Evet" on the shown entry (a matched one too: the booth never
     # confirms an entry by default; staff read it as "hasta onayladı"); corrected: a suggestion tapped
     # or the heard name edited; typed: the patient typed a name the booth did not know; dont_know:
-    # "Bilmiyorum".
-    decision: Literal["confirmed", "corrected", "typed", "dont_know"]
+    # "Bilmiyorum"; picked: a lexicon name tapped on a clarification options card and consistent with
+    # what the patient said it is for (the server recomputes it from ``clarify``).
+    decision: Literal["confirmed", "corrected", "typed", "dont_know", "picked"]
+    clarify: ClarifyRecord | None = None
 
 
 class RelatedValue(BaseModel):
@@ -175,13 +270,30 @@ class InterpretCorrection(BaseModel):
     value: Literal["yes", "no"]
 
 
+class InterpretPremise(BaseModel):
+    """A correction of the booth (``intent: "premise_denied"``): what posting it with ``premise: true``
+    will do. Computed by the same deterministic code as the answer; nothing is recorded here."""
+
+    # The question is passed over as not applicable (else it is asked again: a red flag whose opening
+    # condition is not the denied symptom, P6).
+    skip: bool
+    # Signed labels (session language) of the items the restated words tell, for "{said} olarak not aldım".
+    noted: list[str]
+
+
 class InterpretResult(BaseModel):
     item_id: str
     language: str
     candidates: list[InterpretCandidate]
     needs_confirmation: Literal[True] = True
     # A meta reply instead of an answer; never an answer and never a confirmation.
-    intent: Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"] | None = None
+    # ``premise_denied`` (rules only): the patient corrects the booth, the question's premise is denied
+    # or an earlier complaint restated ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …");
+    # ``premise`` says what posting it does. Never an answer to the question.
+    intent: (
+        Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"]
+        | None
+    ) = None
     source: Literal["llm", "rules", "none"]
     # The reply in standard written form ("basim catliyo" → "başım çatlıyor"; Turkish sessions only,
     # else the reply as sent): what the booth shows and reads back instead of the raw typing.
@@ -212,6 +324,8 @@ class InterpretResult(BaseModel):
     # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
     # end-check edit); the reply then has no candidates for the current item. None otherwise.
     correction: InterpretCorrection | None = None
+    # With ``intent: "premise_denied"``: skip or ask again, and what is noted. None otherwise.
+    premise: InterpretPremise | None = None
     # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,
     # with its status. None for other items, older servers, or without the lexicon.
     entries: list[ListEntry] | None = None
@@ -273,7 +387,7 @@ class CollectedEntry(BaseModel):
     dose: float | None = None
     unit: EntryUnit | None = None
     frequency: EntryFrequency | None = None
-    status: Literal["confirmed", "corrected", "typed"]
+    status: Literal["confirmed", "corrected", "typed", "picked"]
 
 
 class CollectedItem(BaseModel):
@@ -439,6 +553,12 @@ class AnswerBody(Strict):
     # booth asked again, sim review r7 R7-M1): read only for not knowing ("ben bilmemek", then a bare
     # "hiçbiri" implies no "no"), never stored and never used to fill other items.
     earlier_text: str | None = Field(default=None, min_length=1, max_length=2000)
+    # The booth read ``text`` as a correction of the question's premise (interpret ``intent:
+    # "premise_denied"``, live booth 2026-12-12). The server reads ``text`` again itself and decides: the
+    # told facts it states (pending, P2), then the item passed over as not applicable where the engine
+    # allows it (``answer_recorded.not_applicable``), else asked again (``not_understood``). ``value`` and
+    # ``skipped`` are ignored; 422 ``premise_not_read`` when the words are no such correction.
+    premise: bool = False
 
 
 class CorrectAnswerBody(Strict):
@@ -521,7 +641,19 @@ class StaffPrompt(BaseModel):
     revision 10):
     Turkish, never patient-facing."""
 
-    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk", "red_note"]
+    code: Literal[
+        "orthostatic",
+        "yellow_note",
+        "glucose",
+        "pack_years",
+        "bleeding_risk",
+        "red_note",
+        # Medicine clarification (staff only, never shown to the patient, never triage): a pick that did
+        # not fit what the patient said ("doğrulayınız"), and a medicine against a drug allergy or a
+        # chronic condition ("Doktor dikkatine").
+        "medicine_mismatch",
+        "medicine_check",
+    ]
     text_tr: str
 
 

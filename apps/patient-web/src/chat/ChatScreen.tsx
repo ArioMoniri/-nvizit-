@@ -224,6 +224,19 @@ export default function ChatScreen({
     if (!ok) dispatch({ type: "clarify", q, copy });
   };
 
+  /**
+   * The patient corrected the question's premise ("basim agriyo dedim belim degil" to "Bel ağrınızla
+   * birlikte …", live booth 2026-12-12): the apology at once, then the words go with `premise: true`; the
+   * server reads them again, records what they tell (checked at the end) and passes the question over or
+   * keeps it (a red flag it may not skip). A fresh client_ts: the per-item one stays for a real answer.
+   */
+  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[] }) => {
+    if (!copy) return;
+    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy });
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: null, mode, client_ts: new Date().toISOString(), skipped: false, premise: true, text: text.trim().slice(0, 2000) }));
+    if (!ok) dispatch({ type: "settled" });
+  };
+
   /** A tapped answer is the patient's own choice: taken at once (a receipt with "Düzelt" follows). */
   const pick = (q: Question, value: unknown, label: string) => {
     if (copy) void submit(q, value, label, "typed");
@@ -292,6 +305,7 @@ export default function ChatScreen({
       try {
         const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
         heardUnsure = !!r.stt_unsure;
+        if (r.intent === "premise_denied" && r.premise) return void premise(q, text, mode, r.premise);
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });
@@ -381,7 +395,7 @@ export default function ChatScreen({
   const submitEntries = (a: Extract<NonNullable<typeof chat.ask>, { kind: "entries" }>, drafts: EntryDraft[]) => {
     composer.current?.cancelRecording();
     hush();
-    const value = applyToText(a.display, drafts);
+    const value = applyToText(a.display, drafts, t);
     // The list step held only what the yes/no card carried: the patient's tap gets its own bubble (and receipt).
     if (a.settled?.length && !a.entries.length) dispatch({ type: "patient", text: value, via: "chip" });
     void submit(a.q, value, value, a.mode, false, a.said, toConfirmed(drafts));
@@ -566,7 +580,17 @@ export default function ChatScreen({
           />
         ) : null;
       case "entries":
-        return <EntryChips key={`${a.q.item_id}:${a.said}`} entries={a.entries} settled={a.settled} kind={listKind(a.q.item_id) ?? "medicines"} voice={a.voice} onDone={(drafts) => submitEntries(a, drafts)} />;
+        return (
+          <EntryChips
+            key={`${a.q.item_id}:${a.said}`}
+            entries={a.entries}
+            settled={a.settled}
+            kind={listKind(a.q.item_id) ?? "medicines"}
+            voice={a.voice}
+            onDone={(drafts) => submitEntries(a, drafts)}
+            clarify={(entry, mode, history) => api.clarify(sessionId, a.q.item_id, { entry, mode, history })}
+          />
+        );
       case "listReply":
         return a.fixing ? (
           <EntryChips key={`fix:${a.q.item_id}:${a.said}`} entries={forFixing(a.reply.entries)} kind={a.reply.kind} voice={false} onDone={(drafts) => listYes(a, drafts.filter((d) => d.decision !== "dont_know"))} />

@@ -3,6 +3,7 @@ import type { Lang } from "@/i18n";
 import {
   ApiErrorBody,
   BoothContext,
+  ClarifyStep,
   DoneInfo,
   IntakeRecordingResponse,
   Interpretation,
@@ -17,8 +18,10 @@ import {
   StartSessionResponse,
   TtsResponse,
   type Attestation,
+  type ClarifyTap,
   type ConfirmedEntry,
   type ConsentScope,
+  type ListEntry,
   type Mode,
   type SttWord,
 } from "./schemas";
@@ -110,6 +113,11 @@ async function request<S extends z.ZodTypeAny>(
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const enc = encodeURIComponent;
 
+/** The entry fields the clarify endpoint reads. */
+function clarifyEntry(e: ListEntry) {
+  return { said: e.said, heard: e.heard, name: e.name, ingredient: e.ingredient, status: e.status, match: e.match, reason: e.reason, drug_class: e.drug_class, dose: e.dose, frequency: e.frequency };
+}
+
 export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
   const s = (id: string) => `${API_PREFIX}/sessions/${enc(id)}`;
   return {
@@ -143,7 +151,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     /** `text`: the patient's own words for this reply (typed or the STT transcript), so it can fill other items. */
     /** `entries` (list items): the medicines/allergies/conditions as the patient confirmed, corrected or typed them. */
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null; entries?: ConfirmedEntry[]; earlier_text?: string }) =>
+    /** `premise`: `text` is a correction of the question's premise; the server reads it again and decides. */
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null; entries?: ConfirmedEntry[]; earlier_text?: string; premise?: boolean }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
@@ -155,6 +164,9 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[]) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post(sttWords?.length ? { text, stt_words: sttWords.slice(-400) } : { text })),
+    /** The next step of clarifying one medicine of a list answer (names to pick, a question, or the end). */
+    clarify: (id: string, item_id: string, b: { entry: ListEntry; mode: "dig" | "verify"; history: readonly ClarifyTap[] }) =>
+      request(fetcher, `${s(id)}/answers/${enc(item_id)}/clarify`, ClarifyStep, post({ ...b, entry: clarifyEntry(b.entry) })),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
