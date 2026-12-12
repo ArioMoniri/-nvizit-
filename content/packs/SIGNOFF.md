@@ -627,3 +627,22 @@ Rules kept: an unconfirmed medicine never reaches triage or carries a drug class
 lines are staff-only, never shown to the patient, never used in triage and never advice; every step is
 recomputed by the server from the taps and replays deterministically (P15). The feature is on by default
 (`ONVIZIT_MED_CLARIFY`). Changing anything above needs a new sign-off recorded here.
+
+## Fewer confirmation taps (2026-12-12)
+
+Clinician sign-off recorded by Vivax Teknoloji on the clinical owner's explicit instruction (roles only,
+2026-12-12), for `ONVIZIT_LEAN_CONFIRM`, now on by default:
+
+- A medicine or allergy name that the signed lexicon matches exactly and surely is shown already accepted;
+  when the patient taps "Tamam, devam" with it on screen it is sent as `confirmed`, and staff read it as
+  "hasta onayladı". Uncertain matches, dialect words and chronic conditions keep their own confirm chip.
+- An exact medicine name goes straight to "Ne için kullanıyorsunuz?" without a separate "Evet".
+- The read-back keeps the full text and the three signed statements on screen; one "Onaylıyorum ve
+  imzalıyorum" button replaces "Evet, doğru" and the three checkboxes and makes all three attestations.
+  In voice mode the recorded read-back is still required before signing.
+- New text (tr; en/ar/ru drafted by an AI and signed on the owner's instruction, native review welcome):
+  `readback.leanAttestIntro` "İmzalayarak şunları onaylıyorum:", `readback.leanSign` "Onaylıyorum ve
+  imzalıyorum", `readback.leanBody` "Metni dikkatlice okuyun, sonra aşağıda imzalayın."
+
+Told facts still go through the end check (P2); no engine or triage rule changed. Changing anything above
+needs a new sign-off recorded here.
