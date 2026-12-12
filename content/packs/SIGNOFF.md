@@ -2,18 +2,22 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–8: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revision 8 signed by the pharmacist, the clinician and Vivax Teknoloji |
-| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–9: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revision 9) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 8).** Every shipped pack hash is in the signed table, signed off by
+**Signed (revision 9).** Every shipped pack hash is in the signed table, signed off by
 `Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
 revision 7 on 2026-12-11 with clinician review, revision 8 on 2026-12-11 (the round-4 rows signed by the
 pharmacist, the clinician and Vivax Teknoloji, see
-[docs/review/clinical-signoff-r4-2026-12-11.md](../../docs/review/clinical-signoff-r4-2026-12-11.md)). This covers the warm Turkish wording (revision 3), the
+[docs/review/clinical-signoff-r4-2026-12-11.md](../../docs/review/clinical-signoff-r4-2026-12-11.md)), revision 9 on
+2026-12-12 (the owner approved every proposed default of
+[docs/review/clinical-signoff-r4-defaults-2026-12-12.md](../../docs/review/clinical-signoff-r4-defaults-2026-12-12.md)).
+The English, Arabic and Russian translations of the nine packs revision 9 changed are AI drafts awaiting
+native review (see "Lexicons, decision tables, staff text and UI strings — revision 9" below). This covers the warm Turkish wording (revision 3), the
 full department list and new questions with their numbers (revision 4), the English, Arabic and Russian
 translations of the packs and UI phrases (revision 5), the single onset question (revision 6), and the
 round-3 sign-off rows built as proposed (revision 7, see
@@ -133,6 +137,32 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `e4e986092238b308012ff70a2346ed831052b658236773e4da32b05898d6c6f7` |
 | `tibbi_onkoloji` | `4fd6b4e94a8efe1169d95309f1285780e563550d475f47c5c3bcbf31c791e8c5` |
 | `uroloji` | `0736cecd321af2bab7f4c3ea9aaa8e266ce5ea18c1a34f4cd5593092af1c49d7` |
+| `beyin_cerrahisi` | `e9211e69bb3b1acd33a854970a619e9edc7524a639fee544b055cd90e9e39198` |
+| `dahiliye` | `356ce0f9e116010a07bfa0131d30b63c1a7671ae98a407803efd52e325df5b21` |
+| `dermatoloji` | `26f94b5e8b6f2819b8ecbd7fe487d8437c9ecd7bb44f7ef00b5766117dbbf529` |
+| `dis_hekimligi` | `70b6ce709378aa69ae4b69674d1452e2b6f4d7701cd7c86469f505dc277c299b` |
+| `endokrinoloji` | `b6cecad33f0e512b3f3b503baa16221f5698ce4b3a5d73fb7dd27f1d38d30dde` |
+| `enfeksiyon_hastaliklari` | `a171234ee6b2312028c102d414706fb5836ecc1af0e2d279f2f3598f0b815ab7` |
+| `fiziksel_tip_rehabilitasyon` | `1b636150efa6b2811af22429a8d475ab03e683398f2d9b8eab1a3739458c9ff2` |
+| `gastroenteroloji` | `d0dfe8a5b55de65128c5ce303ae5b26a13f4dd4c0b361bcba999afc7d07236d8` |
+| `genel` | `3bac043c2cfa0d62d5efdc9951ef9ac1f44f2aacf6128322ced0d24d92f3cb47` |
+| `genel_cerrahi` | `b7976507f3c1f7509e8f8233c478f5e627955af37de913f56ea9550e7e279754` |
+| `gogus_hastaliklari` | `8e684bb20297aba710b2f4ec779ad38758cceda267352313c397bae7767b57c2` |
+| `goz_hastaliklari` | `2b94a14f467d2b67b6addaef361d9ef1ed72bb1762dc48c6f20b3473f2af5c7b` |
+| `hematoloji` | `acb42ac672b5a1e42dcb4e28d2651f615a24f3c93618e93628d76b42fe94dd76` |
+| `kadin_dogum` | `c2a5eaede87affb4a81dc31a05f7948129697ce31b1c105be64c84ec3a826929` |
+| `kalp_damar_cerrahisi` | `49c5a884f2c6eab9e2d0cc19e5e4bafd724367fb98ed8a736083cafa1a287133` |
+| `kardiyoloji` | `26c227e6d315162d49eb46391d6a2db02edd83cacf56d3b65fa41b018619643f` |
+| `kulak_burun_bogaz` | `915819e4d659e5af458d14d8c2d8437ce897367853675abecb18ae9cdc074eab` |
+| `nefroloji` | `a958fadfa1255eab23b09fa0908294bf953f471fa341d8b19c173b5f11be6265` |
+| `noroloji` | `6d6a808cfca1c7716cf705ed42a41d0dadc80f5b0d118b8bdf8cd16c6a9bb77d` |
+| `ortopedi` | `0708da472014444bff836ceb1ffded517114ac1da240bf707f9f1bd2bbfd312a` |
+| `pediatri` | `54b5a7e9cc3c620eccbd67407dd6f2a903777196fd5d077065e94e2e005a0252` |
+| `plastik_cerrahi` | `eb4acbe34c457347d6cbd474fec868d37e5bd48fdb2ce501e5e96173c3c31ba1` |
+| `psikiyatri` | `ae8008bab4d6e1169b0ddfcdb14163ebab18f27ecbd057d93cf9130e5e0c267e` |
+| `romatoloji` | `d8f71e136c0a9722415ecd42f3ff2ef92862361c99ec97ac10becacb6144f8e2` |
+| `tibbi_onkoloji` | `1c34ee0f9b48cc5ce5e898f9ba932655eea4ae580365a5d9abd5ae60b9e580ee` |
+| `uroloji` | `74e539b1cebc99a47902504a9a06559032d7e58939fe442d3d69d3de6b57f6c8` |
 
 ## Pending re-signoff
 
@@ -154,6 +184,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 6 | One onset question (see docs/review/question-quality-2026-12.md, merge 1): `onset` reads "Şikâyetiniz ne zamandır var?" with the help text "Örneğin: dünden beri, 3 gündür, 2 haftadır." and keeps its four option chips; `onset_unit` and `onset_amount` are no longer asked (`derived_from: onset`) and are filled only from the amount and unit the patient states in the onset answer; module `onset_detail`, trigger `t_onset_detail` and their two precedence rows removed; English, Arabic and Russian translations of the new text and help; no triage rule or number changed; `pediatri` unchanged | `Vivax Teknoloji`, 2026-12-10, on the clinical owner's instruction |
 | 7 | Round-3 clinical sign-off (docs/review/clinical-signoff-r3-2026-12-11.md), rows approved as proposed that have a single proposal: A1b `severity` reads "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."; A4a the "Derived items" rule of content/packs/README.md amended (a story onset fact carries the unit and amount its own clause states, recorded only when the patient confirms it); A4b `common_cocuk` `onset` reads "Çocuğunuzun bu şikâyeti ne zamandır var?" with the help text "Örneğin: dünden beri, 3 gündür, 2 haftadır." and derives `onset_unit`/`onset_amount`; A5a `chest_pain_present` reads "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."; A6e/A6f `daily_limits` options `sitting_driving` "Oturmak ya da araç kullanmak" and `other` "Diğer"; A7 `pain_present` label "Şu anda ağrı"; A8 `child_seizure` reads "Bu hastalık sırasında …"; C1a–C1f new item field `why_tr` on `severe_bleeding` (adult and child) and the four child red flags; English, Arabic and Russian texts as given in the proposal. Outside the packs, recorded here at the owner's request: D1–D14 staff labels as they stand; E1–E7 the `dedupe` rules of the decision tables (each whole table is signed too: see "Lexicons, decision tables and UI phrases — revision 7" below); E8 not adopted: the clinical owner decided on 2026-12-11 to keep #58, so the general long-term illness question is always asked and the dahiliye cover stays removed. No triage rule, red flag, tier or number changed. Rows left open (an owner choice the proposal does not make, or a missing value): A1a, A2, A3, A5b, A5c, A6a–A6d, B1a–B7, C1g, C2–C5, F1, F2; P6 is unchanged | `Vivax Teknoloji`, 2026-12-11, on the clinical owner's instruction, with clinician review |
 | 8 | Round-4 clinical sign-off (docs/review/clinical-signoff-r4-2026-12-11.md). On the clinical owner's instruction (2026-12-11) the pharmacist, the clinician and Vivax Teknoloji signed every row as its "Evidence favours" option; built here are the rows whose favoured option, with the row's proposed text, fully determines what to build: B2 new kardiyoloji item `cp_duration` "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" (label "Göğüs ağrısının süresi"), `number`, unit `dakika`, `min: 0`, `max: 1440`, T1, module `chest_pain`, section `details`, no rule (favoured T1; the only rule box is none); C4 `pain_sites` options `sag_ayak` "Sağ ayak" and `sol_ayak` "Sol ayak" after the leg options (favoured: two options); English, Arabic and Russian texts as given in the proposal (the unit words "minutes", "دقيقة", "минут" as the signed question texts say them); `kardiyoloji` and `common` version `0.1.1`. Outside the packs: A14 (a) the staff-only handoff prompt "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" on a RED from dahiliye or gastroenteroloji (see "Staff text and UI strings — revision 8" below). Decided keep as today (favoured option is today's behaviour): A15 (the bleeding screen stays unconditional, P6 unchanged), C2 (the decision-table cover E3 stays the only `pain_score` mechanism). D2 not adopted (unsafe): ortopedi `pain_location` is not covered by `pain_sites`. No triage rule, red flag, tier of an existing item, threshold, decision table or lexicon changed. Rows left open (no favoured option, or the favoured option leaves a choice or a number unmade; each open row's missing choice is written in its Decision line of the proposal): A1 (the clinician's likelihood numbers for the two split items), A2–A13, A16, B1, B3–B22, C1, C3, C3a–C3c, C5, C6, D1, E1, E2, P1–P5, S1–S6, U1–U3; P6 is unchanged | `Vivax Teknoloji`, 2026-12-11, on the clinical owner's instruction (pharmacist, clinician and Vivax Teknoloji) |
+| 9 | Owner-approved defaults (docs/review/clinical-signoff-r4-defaults-2026-12-12.md, "Approve all" on 2026-12-12, with the researched values of A1, B3, B5, B9 and B18). Built: A1 `cp_cold_sweat` and `cp_breathless` (T0, RED, in `y_red_flag_unknown`, the combined item removed); A3 `child_stiff_neck`, A4 `child_non_fading_rash` (`common_cocuk`, T0, RED `s_red_child`, asked when `child_fever` is yes or unknown, new YELLOW `y_child_red_flag_unknown`; no glass-test help); A5 `rapid_breathing`, `drowsy_confused` (T0, RED) and `dka_vomiting` (T0, YELLOW `y_dka_vomiting`) in module `hyperglycaemia` (dahiliye and endokrinoloji, new script `s_red_endokrinoloji`); A6 `saddle_anaesthesia` (T0, RED); A7 `weakness_progressive` (T0, RED, after `leg_weakness`); A8 `leg_weakness` split, `leg_numbness` (T1), `y_leg_weakness` on either; A9 `fever`, A10 `weight_loss`, A11 `cancer_history` (T1, YELLOW each, help text added) in ortopedi; A12 `cp_crescendo` (T0, RED); A13 YELLOW `y_hyperglycaemia_pattern` with staff note "Kapiller kan şekeri" (any two of polyuria, polydipsia, weight_loss; endokrinoloji has no `weight_loss`, so polyuria and polydipsia); A16 `aura_present`, `aura_type` (T1, YELLOW `y_aura_sensory_speech`); B1 `cp_relief_rest` (T1, after exertional pain, no rule); B3 `cp_radiation` left_arm, right_arm, both_arms; B4 `smoking_years`, `smoking_per_day` (T2, pack-years for staff); B5 as the B11 option `early_heart`; B6 `polyuria`, B7 `polydipsia` (T1, `urination_change` narrowed to burning); B8 `hyperglycaemia_symptoms` (T2, with `agiz_kurulugu`); B9 `known_glucose` (T2, mg/dL 20–600, skippable, staff prompt below 70 or from 300); B10/B11 `family_history` (T2); B12–B17, B19 pediatri `ear_pain`, `ear_discharge`, `ear_side`, `cough`, `rash`, `vomiting_diarrhoea`, `child_vaccines`; B18 `child_fever_max` (T1, °C 34–43) and YELLOW `y_infant_fever_39`; B20 `headache_side` (T1, label drafted); B21 option aliases; B22 `aura_minutes`; C1 `severity_peak` (derived, no rule, also in `common_cocuk`); C3 option field `aliases_tr`; C6 `why_tr` for `self_harm_thoughts`; D1, R7-1, R7-2 and A2 decision-table rows; E1 review code `red_flag_story_conflict`; P1/S4 bleeding-risk line; P2 `analgesic_days_month`; P3 `antipyretic_given`, `antipyretic_hours_ago`; P4 `hormonal_contraception`; P5 lexicon phrase; R7-3 back questions before the joint questions; R7-4 severity wording; S3 not-asked age and sex. Recorded, not built (keep as today): C5, E2, S6. Not built: S1, S2, S5, U1, U2, U3, the B9 HI/LO answers and read-back below 40 (see the revision-9 section below). No existing RED or YELLOW rule was lowered. P6: every new red flag is in an unknown-answer YELLOW | `Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction (pharmacist, clinician and Vivax Teknoloji) |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -222,3 +253,153 @@ still the whole set of signed catalogue strings.
 adopted). Every table keeps its revision-7 `signoff` record and version.
 
 Changing the string above needs a new sign-off recorded here.
+
+## Lexicons, decision tables, staff text and UI strings — revision 9
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-12 on the instruction of the clinical owner, who
+approved every proposed default of docs/review/clinical-signoff-r4-defaults-2026-12-12.md ("Approve all")
+and the researched values of A1, B3, B5, B9 and B18. The pharmacist (P1, P5), the clinician (decision tables,
+clinical rows) and Vivax Teknoloji sign. No person's name is recorded on their behalf.
+
+**Decision tables (signed by the clinician; `signoff.revision: 9`, version 0.1.2).**
+
+- `content/decision/kardiyoloji.yaml`: A1 rows `cp_cold_sweat` {stable_angina 0.15, acs 0.5, arrhythmia
+  0.2, heart_failure 0.2, risk_followup 0.03, non_cardiac_chest_pain 0.15} and `cp_breathless` {0.3, 0.45,
+  0.3, 0.65, 0.04, 0.2} replace the combined row; B3 `cp_radiation` outcomes left_arm, right_arm,
+  both_arms, jaw, back, none; A2 `deny_cues` for `cp_rest_20min` ("durunca gec", "dinlenince gec",
+  "oturunca gec", "dinlenince azal", "durunca azal"; not "merdivende") with the four approved semantics
+  and the findings that still make the reply abstain.
+- `content/decision/noroloji.yaml`: R7-1 `deny_cues` for `worst_headache` ("hep boyle", "hep ayni",
+  "her zamanki gibi", "her zamanki agri", "yillardir boyle"); any finding word ("birden", "aniden",
+  "en kotu", "en siddetli", "patlar gibi", "ilk defa", "ilk kez", "hic boyle"), negated or not, keeps the
+  abstention. D1 (a): `pain_qualities` covered by `headache_features`.
+- `content/decision/ortopedi.yaml`: R7-2 a told or answered non-empty `pain_sites` implies a pending
+  `pain_present = yes`, checked at the end (P2).
+
+Sources added to the kardiyoloji table (A1, B3): Panju AA et al., JAMA 1998;280:1256-63 (PMID 9786377);
+Swap CJ, Nagurney JT, JAMA 2005;294:2623-9 (PMID 16304077); Body R et al., Resuscitation 2010;81:281-6
+(PMID 20036454); Fanaroff AC et al., JAMA 2015;314:1955-65 (PMID 26547467). Other revision-9 citations:
+B5 ESC 2024 Guidelines for the management of chronic coronary syndromes (Vrints et al., Eur Heart J
+2024;45:3415), Figure 4 legend (premature coronary disease: men under 55, women under 65); B9 ADA Standards of
+Care in Diabetes 2025 (hypoglycaemia below 70 mg/dL), Umpierrez et al., Diabetes Care 2024 (PMID 39052901),
+meter range 20–600 mg/dL (OneTouch Verio, Contour Next); B18 NICE NG143 1.2.11–1.2.13 (age in whole years
+over-includes 6–11 months on purpose: `y_infant_fever_39` fires at 39.0 °C for every child under one year
+who is not under three months; the under-three-months RED is unchanged); A2 ESC 2024 CCS and ESC 2023 ACS.
+
+**Lexicon (signed by the pharmacist).** `content/lexicon/medicines_tr.yaml` 1.0.1: P5 phrase
+`{phrase: "ateş düşürücü", class: analgesic}`.
+
+**Staff text (Turkish only, never patient-facing, never changes triage;
+`services/api/src/onvizit_api/staff_view.py`, sent as `StaffHandoff.prompts`).**
+
+- A13 the YELLOW rule's `staff_note_tr` "Kapiller kan şekeri" when `y_hyperglycaemia_pattern` fired (code
+  `yellow_note`).
+- B9 `GLUCOSE_PROMPT_TR` "Ev şeker ölçümü: {value} mg/dL — hastaya sorun" when `known_glucose` is below 70
+  or 300 and above (code `glucose`).
+- B4 `PACK_YEARS_TR` "Paket-yıl (hastanın yanıtlarından): {value}", years × cigarettes a day ÷ 20 (code
+  `pack_years`).
+- P1/S4 `BLEEDING_RISK_TR` "Kanama riskini artırabilecek ilaç (doğrulanmadı)" and the names, on every RED,
+  from the lexicon classes antiplatelet, anticoagulant and nsaid (no `analgesic` entry is an NSAID; not
+  steroid) (code `bleeding_risk`).
+- S3 `NOT_ASKED_TR` "Sorulmadı, lütfen hastaya sorun" as the age or sex value of a RED handoff when it was
+  not asked.
+- E1 the triage review code `red_flag_story_conflict` when a red flag the story told ("yes" extracted from
+  the narrative) is answered "no" (a review code: never the level).
+
+**Pack translations (AI drafts, awaiting native review).** Every English, Arabic and Russian file of the nine
+packs revision 9 changed is `draft: true`, `signoff: null`, with the new `source_sha256`:
+`i18n/en/common.yaml`, `i18n/en/common_cocuk.yaml`, `i18n/en/common_genel.yaml`, `i18n/en/dahiliye.yaml`,
+`i18n/en/endokrinoloji.yaml`, `i18n/en/kardiyoloji.yaml`, `i18n/en/noroloji.yaml`, `i18n/en/ortopedi.yaml`,
+`i18n/en/pediatri.yaml`, `i18n/ar/common.yaml`, `i18n/ar/common_cocuk.yaml`, `i18n/ar/common_genel.yaml`,
+`i18n/ar/dahiliye.yaml`, `i18n/ar/endokrinoloji.yaml`, `i18n/ar/kardiyoloji.yaml`, `i18n/ar/noroloji.yaml`,
+`i18n/ar/ortopedi.yaml`, `i18n/ar/pediatri.yaml`, `i18n/ru/common.yaml`, `i18n/ru/common_cocuk.yaml`,
+`i18n/ru/common_genel.yaml`, `i18n/ru/dahiliye.yaml`, `i18n/ru/endokrinoloji.yaml`,
+`i18n/ru/kardiyoloji.yaml`, `i18n/ru/noroloji.yaml`, `i18n/ru/ortopedi.yaml`, `i18n/ru/pediatri.yaml`.
+Texts are the round-4 rows' drafts; new wording is drafted (B20 label, R7-4, the labels of
+`smoking_years`, `smoking_per_day`, `dka_vomiting`, `antipyretic_hours_ago`, the `hyperglycaemia` module).
+Until a native review is recorded here, English, Arabic and Russian are not offered in production.
+
+**Recorded, not built (keep as today).** C5 (the general "no" stays a "no"), E2 (a correction intent keeps
+today's record), S6 (not needed: A1 split the combined item).
+
+**Not built (open).** S1 and S2 (the handoff has no attached alert clause or abstained-reply record yet),
+S5 (the implied negative's label lives in the engine's summary, which is shared with the patient's end check),
+U1 (it replaces the pack question by a confirmation, a booth-flow change), U2 (the end-check card shows a
+list, not a per-fact line), U3 (the API has no concern signal to the patient UI), and for B9 the HI/LO answers
+(a number item has no non-numeric answers in DSL v2) and the read-back of a value below 40.
+
+**Clips to render (Turkish; not rendered here).** `content/clips/manifest.json` is unchanged: no tooling adds
+an entry without rendering. `services/inference/scripts/verify_manifest.py` fails only with "no clip for"
+on these 64 new or changed Turkish texts (it passes with `--allow-missing`); translations are not
+gated. The `s_red_endokrinoloji` script and the `cancer_history` help reuse texts that already have clips.
+
+| Pack | Item / option | Text |
+| --- | --- | --- |
+| `common` | `severity` | Şikâyetiniz şu anda sizi ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek. |
+| `common` | `severity_peak` | Şikâyetiniz en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek. |
+| `common` | `family_history` | Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz. |
+| `common` | `family_history.early_heart` | Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce) |
+| `common` | `family_history.other` | Başka bir hastalık |
+| `common_cocuk` | `severity` | Gördüğünüz kadarıyla, çocuğunuzun şikâyeti şu anda onu ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek. |
+| `common_cocuk` | `severity_peak` | Sizce çocuğunuzun şikâyeti en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek. |
+| `common_cocuk` | `child_stiff_neck` | Ateşiyle birlikte çocuğunuzun ensesi sertleşti mi, yani başını öne eğmekte zorlanıyor mu? |
+| `common_cocuk` | `child_non_fading_rash` | Ateşiyle birlikte çocuğunuzda, üzerine bastırınca solmayan morumsu bir döküntü var mı? |
+| `dahiliye` | `urination_change` | Tuvalete çıkarken yanma oluyor mu? |
+| `dahiliye` | `polyuria` | Son zamanlarda her zamankinden çok daha sık idrara çıkıyor musunuz? |
+| `dahiliye` | `polydipsia` | Son zamanlarda her zamankinden çok daha fazla su içiyor musunuz? |
+| `dahiliye` | `rapid_breathing` | Son günlerde hızlı hızlı ya da derin derin nefes aldığınız oldu mu? |
+| `dahiliye` | `drowsy_confused` | Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi? |
+| `dahiliye` | `dka_vomiting` | Son bir iki günde kustunuz mu? |
+| `dahiliye` | `hyperglycaemia_symptoms.bulanik_gorme` | Bulanık görme |
+| `dahiliye` | `hyperglycaemia_symptoms.karincalanma` | Ellerde ya da ayaklarda karıncalanma |
+| `dahiliye` | `hyperglycaemia_symptoms.sik_enfeksiyon` | Sık sık enfeksiyon geçirme |
+| `dahiliye` | `hyperglycaemia_symptoms.agiz_kurulugu` | Ağız kuruluğu |
+| `dahiliye` | `known_glucose` | Kan şekeriniz son zamanlarda ölçüldüyse, kaç çıktı? |
+| `dahiliye` | `known_glucose.mg_dl.unit` | miligram desilitre |
+| `kardiyoloji` | `cp_cold_sweat` | Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu? |
+| `kardiyoloji` | `cp_breathless` | Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi? |
+| `kardiyoloji` | `cp_crescendo` | Son haftalarda göğüs ağrınız eskisinden daha sık ya da daha az zorlanınca gelmeye başladı mı? |
+| `kardiyoloji` | `cp_relief_rest` | Göğüs ağrınız durup dinlenince birkaç dakika içinde geçiyor mu? |
+| `kardiyoloji` | `cp_radiation.left_arm` | Sol kola |
+| `kardiyoloji` | `cp_radiation.right_arm` | Sağ kola |
+| `kardiyoloji` | `cp_radiation.both_arms` | İki kola da |
+| `kardiyoloji` | `smoking_years` | Toplam kaç yıl sigara içtiniz? Bıraktıysanız içtiğiniz yılları sayın. |
+| `kardiyoloji` | `smoking_years.yil.unit` | yıl |
+| `kardiyoloji` | `smoking_per_day` | Günde yaklaşık kaç sigara içiyorsunuz? Bıraktıysanız, o zamanki miktarı söyleyin. |
+| `kardiyoloji` | `smoking_per_day.tane.unit` | tane |
+| `noroloji` | `headache_side` | Baş ağrınız başınızın tek tarafında mı oluyor? |
+| `noroloji` | `aura_present` | Baş ağrınızdan önce ya da sırasında, gözünüzde zikzak ışıklar ya da bir yerinizde uyuşma gibi geçici bir şey oluyor mu? |
+| `noroloji` | `aura_type` | Bunlardan hangileri oluyor? Birden fazlasını seçebilirsiniz. |
+| `noroloji` | `aura_type.gorme` | Gözümde ışıklar ya da zikzak çizgiler |
+| `noroloji` | `aura_type.his` | Bir yerimde uyuşma ya da karıncalanma |
+| `noroloji` | `aura_type.konusma` | Konuşmakta zorlanma |
+| `noroloji` | `aura_type.diger` | Başka bir şey |
+| `noroloji` | `aura_minutes` | Bu belirtiler genellikle kaç dakika sürüyor? |
+| `noroloji` | `analgesic_days_month` | Bir ayda kaç gün ağrı kesici alıyorsunuz? |
+| `noroloji` | `hormonal_contraception` | Doğum kontrol hapı, bandı ya da halkası gibi hormon içeren bir ilaç kullanıyor musunuz? |
+| `ortopedi` | `saddle_anaesthesia` | Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı? |
+| `ortopedi` | `leg_weakness` | Bacaklarınızda güçsüzlük var mı? |
+| `ortopedi` | `leg_numbness` | Bacaklarınızda ya da ayaklarınızda uyuşma var mı? |
+| `ortopedi` | `weakness_progressive` | Bacağınızdaki güçsüzlük gittikçe artıyor mu? |
+| `ortopedi` | `fever` | Bel ağrınızla birlikte ateşiniz var mı, ya da son günlerde ateşlendiniz mi? |
+| `ortopedi` | `cancer_history` | Daha önce size kanser olduğu söylendi mi? |
+| `pediatri` | `ear_pain` | Çocuğunuzun kulağı ağrıyor mu, ya da kulağını sık sık çekiyor mu? |
+| `pediatri` | `ear_discharge` | Kulağından akıntı geliyor mu? |
+| `pediatri` | `ear_side` | Hangi kulağı? |
+| `pediatri` | `ear_side.sag` | Sağ kulağı |
+| `pediatri` | `ear_side.sol` | Sol kulağı |
+| `pediatri` | `ear_side.iki` | İki kulağı da |
+| `pediatri` | `cough` | Çocuğunuz öksürüyor mu? |
+| `pediatri` | `rash` | Çocuğunuzun vücudunda yeni çıkan bir döküntü var mı? |
+| `pediatri` | `vomiting_diarrhoea` | Çocuğunuzda bunlardan hangileri var? Birden fazlasını seçebilirsiniz. |
+| `pediatri` | `child_fever_max` | Ölçtüyseniz, çocuğunuzun ateşi en yüksek kaç dereceydi? |
+| `pediatri` | `antipyretic_given` | Bu hastalık sırasında çocuğunuza ateş düşürücü verdiniz mi? |
+| `pediatri` | `antipyretic_hours_ago` | En son kaç saat önce verdiniz? |
+| `pediatri` | `antipyretic_hours_ago.saat.unit` | saat |
+| `pediatri` | `child_vaccines` | Çocuğunuzun yaşına göre yapılması gereken aşıları tam mı? |
+| `pediatri` | `child_vaccines.tam` | Evet, tam |
+| `pediatri` | `child_vaccines.eksik` | Eksik aşısı var |
+
+**Patient-web catalogue strings.** None added or changed in revision 9.
+
+Changing anything above needs a new sign-off recorded here.

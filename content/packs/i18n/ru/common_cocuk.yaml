@@ -1,11 +1,12 @@
-# Translation (ru) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 1260da67e21224946bab993e9a6cedc81bb5892652a2a28ec47dda834eb4b1b1
+draft: true
+signoff: null
 sections:
   complaint: Жалоба ребёнка
   warning_signs: Важные признаки
@@ -17,6 +18,7 @@ modules:
   allergy_detail: Об аллергиях
   medicine_detail: О лекарствах
   infant: Ваш малыш
+  fever_signs: Признаки вместе с температурой
 items:
   chief_complaint:
     label: Основная жалоба
@@ -44,7 +46,10 @@ items:
     text: Примерно как давно это началось? Достаточно назвать только число.
   severity:
     label: Насколько сильно
-    text: Как Вы считаете, насколько это сейчас сильно у ребёнка? Ноль значит совсем нет, десять значит невыносимо.
+    text: Насколько, по Вашим наблюдениям, жалоба беспокоит ребёнка сейчас? Ноль значит совсем не беспокоит, десять значит хуже быть не может.
+  severity_peak:
+    label: Сила в худший момент
+    text: Как Вы считаете, насколько это сильно у ребёнка, когда хуже всего? Ноль значит совсем нет, десять значит хуже быть не может.
   age_years:
     label: Возраст
     text: Сколько лет Вашему ребёнку? Если ребёнку меньше года, можно сказать ноль.
@@ -100,5 +105,11 @@ items:
     label: Судороги
     text: Были ли у ребёнка во время этой болезни судороги с потерей сознания?
     why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
+  child_stiff_neck:
+    label: Температура с напряжением шеи
+    text: Вместе с температурой появилось ли у ребёнка напряжение шеи, так что ему трудно наклонить голову вперёд?
+  child_non_fading_rash:
+    label: Температура с багровой сыпью, которая не бледнеет
+    text: Вместе с температурой есть ли у ребёнка багровая сыпь, которая не бледнеет при надавливании?
 red_scripts:
   s_red_child: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. Пожалуйста, оставайтесь рядом с ребёнком.

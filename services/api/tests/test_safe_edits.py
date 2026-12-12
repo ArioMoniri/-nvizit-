@@ -79,7 +79,8 @@ async def test_a_migraine_features_edit_never_loses_throbbing(make_app, staff_he
         assert r.status_code == 200, r.text
         res = result_for(r.json(), "headache_features")
         assert {"throbbing", "nausea"} <= set(res["value"])
-        assert res["unmatched"] == ["isiga bakamiyorum"]
+        # Revision 9 (C3, B21): "ışığa bakamıyorum" is a signed alias of the `light` option.
+        assert "light" in res["value"] and res["unmatched"] == []
 
 
 async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff_headers, inference):
@@ -175,7 +176,12 @@ async def test_a_reply_never_fills_an_item_the_story_told_positively(make_app, s
         await say(client, sid, text="bir de tuvalet çok gitmek. gece de kalkmak 3 4 defa")
         state = await say(client, sid, done=True)
         assert state["screen"] == "question"
-        inference.extract_facts = [fact("urination_change", "unknown"), fact("previous_surgery", "unknown")]
+        # Revision 9: polyuria (B6) opens the hyperglycaemia module, so the booth asks it first; the told
+        # "yes" is confirmed there, then the reply to the next question must not overwrite it.
+        assert state["question"]["item_id"] == "polyuria"
+        body = {"item_id": "polyuria", "value": "yes", "mode": "typed", "client_ts": "r0"}
+        state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+        inference.extract_facts = [fact("polyuria", "unknown"), fact("previous_surgery", "unknown")]
         q = state["question"]
         body = {
             "item_id": q["item_id"],
@@ -189,10 +195,10 @@ async def test_a_reply_never_fills_an_item_the_story_told_positively(make_app, s
         deferred = set(r.json()["deferred"])
         # Round 3 (M1): an "unknown" for an item the reply never names is not kept at all.
         assert "previous_surgery" not in deferred
-        # The story's own cue fill (api.md "Cue fill") already holds urination_change as a pending
-        # "yes"; the reply's "unknown" never replaces it.
-        told = [f for f in r.json()["pending_confirmations"] if f["item_id"] == "urination_change"]
-        assert [f["value"] for f in told] == ["yes"]
+        # The story's own cue fill (api.md "Cue fill") held polyuria (revision 9, B6: passing urine often,
+        # split off urination_change) as a pending "yes"; the reply's "unknown" never replaces it.
+        told = [f for f in r.json()["pending_confirmations"] if f["item_id"] == "polyuria"]
+        assert "polyuria" not in deferred and all(f["value"] == "yes" for f in told)
 
 
 async def test_none_answered_supersedes_a_pending_diabetes_fact(make_app, staff_headers, inference):

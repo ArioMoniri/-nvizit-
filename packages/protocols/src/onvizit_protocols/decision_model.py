@@ -31,7 +31,7 @@ import json
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +48,7 @@ __all__ = [
     "Choice",
     "Cover",
     "DecisionError",
+    "DenyCue",
     "DecisionTable",
     "Evidence",
     "Hypothesis",
@@ -58,6 +59,7 @@ __all__ = [
     "choose",
     "decide",
     "dedupe_actions",
+    "deny_cues",
     "entropy",
     "evidence_of",
     "expected_information_gain",
@@ -68,6 +70,7 @@ __all__ = [
     "posterior",
     "rule_items",
     "settled",
+    "table_terms",
     "validate_table",
 ]
 
@@ -124,6 +127,19 @@ class Alert:
 
 
 @dataclass(frozen=True)
+class DenyCue:
+    """Words that support a "no" to a red flag with no alert cue (pack revision 9, A2 and R7-1): the
+    stable pattern ("durunca geçiyor") said beside the denial. Folded stems, consecutive, like alert
+    cues. A cue only supports a "no" the reader already found; a cue negated by its suffix or by a
+    following negation does not count; if any clause says one of ``findings`` (negated or not) the reply
+    still abstains; the answer stays checked. Signed with the table; never shown or spoken."""
+
+    items: tuple[str, ...]
+    cues: tuple[tuple[str, ...], ...]
+    findings: tuple[tuple[str, ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class Cover:
     """``item`` is not asked once every ``by`` item is answered or told (sim review r3: M4, M5, m2),
     and, when ``when_yes`` or ``cues`` is given, any ``when_yes`` item is "yes" (answered or told) or
@@ -138,12 +154,19 @@ class Cover:
 @dataclass(frozen=True)
 class Implication:
     """A confirmed answer ``source == equals`` states ``item = value``: a pending implied fact,
-    checked at the end (P2), like #51's implied facts (sim review r3 M5). Signed with the table."""
+    checked at the end (P2), like #51's implied facts (sim review r3 M5). Signed with the table.
+    ``nonempty`` (revision 9, R7-2): instead of ``equals``, any non-empty multi-choice answer."""
 
     source: str
-    equals: str
+    equals: str | None
     item: str
     value: Any
+    nonempty: bool = False
+
+    def holds(self, have: Any) -> bool:
+        if self.nonempty:
+            return isinstance(have, list) and bool(have)
+        return have is not None and have == self.equals
 
 
 @dataclass(frozen=True)
@@ -155,6 +178,7 @@ class DecisionTable:
     hypotheses: tuple[Hypothesis, ...]
     items: Mapping[str, ItemModel]
     alerts: tuple[Alert, ...] = ()
+    deny: tuple[DenyCue, ...] = ()
     #: Question de-duplication (``dedupe``; all optional, signed with the table):
     #: ``order_last`` items come after every other item of the pick pool (the universal bleeding
     #: screen after the department red flags); ``covers`` and ``implies`` as in :class:`Cover` and
@@ -367,6 +391,17 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         if not isinstance(a, Mapping) or not a.get("items"):
             raise _err(dept, f"alerts[{n}] needs cues and items")
         alerts.append(Alert(_stems(dept, f"alerts[{n}]", a.get("cues")), tuple(str(i) for i in a["items"])))
+    deny = []
+    for n, d in enumerate(data.get("deny_cues") or []):
+        if not isinstance(d, Mapping) or not d.get("items") or not d.get("cues"):
+            raise _err(dept, f"deny_cues[{n}] needs items and cues")
+        deny.append(
+            DenyCue(
+                _ids(dept, f"deny_cues[{n}].items", d["items"]),
+                _stems(dept, f"deny_cues[{n}].cues", d["cues"]),
+                _stems(dept, f"deny_cues[{n}].findings", d.get("findings") or []),
+            )
+        )
     order_last, covers, implies = _dedupe(dept, data.get("dedupe") or {})
     cfg = data.get("settings") or {}
     stop = cfg.get("stop") or {}
@@ -379,6 +414,7 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         hypotheses=tuple(hyps),
         items=items,
         alerts=tuple(alerts),
+        deny=tuple(deny),
         order_last=order_last,
         covers=covers,
         implies=implies,
@@ -423,12 +459,14 @@ def _dedupe(dept: str, raw: Any) -> tuple[tuple[str, ...], tuple[Cover, ...], tu
         if (
             not isinstance(when, Mapping)
             or not isinstance(when.get("item"), str)
-            or not isinstance(when.get("eq"), str)
+            or not (isinstance(when.get("eq"), str) or when.get("nonempty") is True)
             or not isinstance(i.get("item"), str)
             or i.get("value") is None
         ):
             raise _err(dept, f"{where} needs when {{item, eq}}, item and value")
-        implies.append(Implication(when["item"], when["eq"], i["item"], i["value"]))
+        nonempty = when.get("nonempty") is True
+        equals = None if nonempty else when["eq"]
+        implies.append(Implication(when["item"], equals, i["item"], i["value"], nonempty))
     return order_last, tuple(covers), tuple(implies)
 
 
@@ -470,6 +508,13 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
             item = pack.items.get(item_id)
             if item is None or item.kind != "yes_no":
                 errors.append(f"alert item {item_id}: must be a yes/no item of {pack.pack_id}")
+    for d in table.deny:
+        for item_id in d.items:
+            item = pack.items.get(item_id)
+            if item is None or item.kind != "yes_no" or not item.red_flag:
+                errors.append(f"deny_cues item {item_id}: must be a yes/no red flag of {pack.pack_id}")
+            elif alert_cues(table, item_id):
+                errors.append(f"deny_cues item {item_id}: a red flag with alert cues takes no deny cues")
     errors += _dedupe_errors(table, pack)
     return errors
 
@@ -503,7 +548,10 @@ def _dedupe_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:
             errors.append(f"implies {imp.item}: a red flag or derived item is never implied")
         if not _valid_value(target, imp.value):
             errors.append(f"implies {imp.item}: {imp.value!r} is not a valid answer")
-        if not _valid_value(source, imp.equals):
+        if imp.nonempty:
+            if source.kind != "multi_choice":
+                errors.append(f"implies {imp.item}: when {imp.source} nonempty needs a multi-choice item")
+        elif not _valid_value(source, imp.equals):
             errors.append(f"implies {imp.item}: when {imp.source} eq {imp.equals!r} is not a valid answer")
     return errors
 
@@ -561,6 +609,28 @@ def alert_cues(table: DecisionTable, item_id: str) -> tuple[tuple[str, ...], ...
         if item_id in alert.items:
             out += [c for c in alert.cues if c not in out]
     return tuple(out)
+
+
+def deny_cues(
+    table: DecisionTable, item_id: str
+) -> tuple[tuple[tuple[str, ...], ...], tuple[tuple[str, ...], ...]]:
+    """(cues, findings) of the table's ``deny_cues`` for the red flag ``item_id`` (revision 9, A2)."""
+    cues: list[tuple[str, ...]] = []
+    findings: list[tuple[str, ...]] = []
+    for d in table.deny:
+        if item_id in d.items:
+            cues += [c for c in d.cues if c not in cues]
+            findings += [f for f in d.findings if f not in findings]
+    return tuple(cues), tuple(findings)
+
+
+def table_terms(table: DecisionTable, terms: Any) -> Any:
+    """``terms`` (an ``answer_support.ItemTerms``) with the table's alert and deny cues of its item, for
+    the reply reader. Items that are not red flags are returned unchanged."""
+    if not getattr(terms, "red_flag", False):
+        return terms
+    cues, findings = deny_cues(table, terms.item_id)
+    return replace(terms, cues=alert_cues(table, terms.item_id), deny_cues=cues, deny_findings=findings)
 
 
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:
@@ -858,7 +928,7 @@ def dedupe_actions(
         if (
             target is None
             or target.red_flag
-            or answers.get(imp.source, told.get(imp.source)) != imp.equals
+            or not imp.holds(answers.get(imp.source, told.get(imp.source)))
             or imp.item not in active
             or imp.item in taken
             or any(i == imp.item for i, _, _ in implied)

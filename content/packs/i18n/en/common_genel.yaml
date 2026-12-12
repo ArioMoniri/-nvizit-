@@ -1,11 +1,12 @@
-# Translation (en) of common_genel.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common_genel.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common_genel
 language: en
-source_sha256: a5e7b1ba9431c8232cb7749927bd0a25ea2cf4d1ecbfb640b5ebfddbaa6fd50a
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 1ec50cb68764dfd6b498f52e89137534c444d66e8c2ccaf2e28e0ae4ea7c9138
+draft: true
+signoff: null
 groups:
   g_general_symptoms: General complaints
 items:
@@ -14,6 +15,7 @@ items:
     text: We ask everyone this question. Lately, have you had thoughts of harming yourself or ending your life?
     help: Only the care team looking after you will see your answer. If you prefer, you can also talk about this face to face with a staff member.
     clarify: Lately, have you thought about taking your own life or hurting yourself?
+    why: Only the care team looking after you will see your answer. If you prefer, you can also talk about this face to face with a staff member.
   fever:
     label: Fever
     text: Do you have a fever, or have you had one in the last few days?

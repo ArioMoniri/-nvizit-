@@ -105,7 +105,7 @@ def test_none_gives_pending_no_and_supersedes_a_contradicting_pending_fact(engin
     state = engine.replay(log.events)
     assert _pending(state)["diabetes"]["value"] == "unknown"
     log.answer("chronic_conditions", ["none"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     pending = _pending(state)
     assert pending["diabetes"]["value"] == "no" and pending["diabetes"]["origin"] == "implied"
     assert pending["hypertension"]["value"] == "no"
@@ -119,7 +119,7 @@ def test_a_yes_told_in_the_story_and_none_answered_is_flagged_as_a_conflict(engi
         [{"fact_id": "s1", "item_id": "diabetes", "value": "yes", "spans": [{"start": 0, "end": 6}]}],
     )
     log.answer("chronic_conditions", ["none"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     diabetes = _pending(state)["diabetes"]
     assert diabetes["value"] == "no" and diabetes["conflict"] is True
     assert "s1" not in {f["fact_id"] for f in state.pending_confirmations}
@@ -130,7 +130,7 @@ def test_an_item_already_answered_is_left_alone(engine: SessionEngine) -> None:
     state = engine.replay(log.events)
     log.answer("hypertension", "no")
     log.answer("chronic_conditions", ["hypertension"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     assert state.answers["hypertension"]["value"] == "no"
     assert "hypertension" not in _pending(state)
 
@@ -150,7 +150,7 @@ def test_no_implied_fact_once_the_end_check_began(engine: SessionEngine) -> None
 def test_an_unknown_answer_implies_nothing(engine: SessionEngine) -> None:
     log = _story("dahiliye")
     log.answer("chronic_conditions", "unknown")
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     assert "diabetes" in _asked(log) and "hypertension" in _asked(log)
     assert not any(f["origin"] == "implied" for f in state.pending_confirmations)
 
@@ -195,13 +195,15 @@ def test_r4_rejecting_an_implied_fact_clears_its_source_answer(engine: SessionEn
     held nothing else, so it is asked again too."""
     log = _story("dahiliye")
     log.answer("chronic_conditions", ["diabetes"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     assert state.screen == "confirm"
     assert _pending(state)["diabetes"]["origin"] == "implied"
     _decide(log, state, diabetes="reject")
     state = engine.replay(log.events)
     assert "chronic_conditions" not in state.answers  # emptied: asked again, never kept as diabetes
-    state = _answer_all(engine, "dahiliye", log, diabetes="no", chronic_conditions=["none"])
+    state = _answer_all(
+        engine, "dahiliye", log, diabetes="no", chronic_conditions=["none"], family_history=["none"]
+    )
     assert state.screen == "summary"
     assert state.answers["diabetes"]["value"] == "no"
     assert state.answers["chronic_conditions"]["value"] == ["none"]
@@ -214,7 +216,7 @@ def test_r4_rejecting_one_implied_fact_keeps_the_other_conditions(engine: Sessio
     log = _story("dahiliye")
     log.answer("chronic_conditions", ["diabetes", "hypertension"])
     source_seq = log.events[-1]["seq"]
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     _decide(log, state, diabetes="reject")
     reject_seq = next(
         e["seq"] for e in log.events if e["type"] == "fact_decided" and e["decision"] == "reject"
@@ -228,7 +230,7 @@ def test_r4_rejecting_one_implied_fact_keeps_the_other_conditions(engine: Sessio
     ]
     assert state.answers["hypertension"]["value"] == "yes"  # confirmed, unchanged
     assert "diabetes" not in state.answers
-    state = _answer_all(engine, "dahiliye", log, diabetes="no")
+    state = _answer_all(engine, "dahiliye", log, diabetes="no", family_history=["none"])
     assert "Şeker hastalığı" not in _history_text(engine, state)
     assert engine.replay(log.events) == state  # P15
 
@@ -237,7 +239,7 @@ def test_r4_rejecting_an_implied_no_clears_a_none_answer(engine: SessionEngine) 
     """ "Hiçbiri" implied diabetes "no"; the patient rejects that no: "Hiçbiri" is no longer true."""
     log = _story("dahiliye")
     log.answer("chronic_conditions", ["none"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     _decide(log, state, diabetes="reject")
     state = engine.replay(log.events)
     assert "chronic_conditions" not in state.answers
@@ -247,7 +249,7 @@ def test_r4_rejecting_an_implied_no_clears_a_none_answer(engine: SessionEngine) 
 def test_r4_confirming_implied_facts_leaves_the_source_alone(engine: SessionEngine) -> None:
     log = _story("dahiliye")
     log.answer("chronic_conditions", ["diabetes"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     _decide(log, state)
     state = engine.replay(log.events)
     assert state.answers["chronic_conditions"]["value"] == ["diabetes"]
@@ -263,7 +265,7 @@ def test_r4_rejecting_a_fact_implied_by_a_told_history_clears_it_too(engine: Ses
     )  # fmt: skip
     state = engine.replay(log.events)
     log.add("fact_decided", fact_id="h1", decision="confirm")
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     _decide(log, state, diabetes="reject")
     state = engine.replay(log.events)
     assert state.answers["chronic_conditions"]["value"] == ["kidney"]
@@ -273,7 +275,7 @@ def test_r4_rejecting_a_fact_implied_by_a_told_history_clears_it_too(engine: Ses
 def test_r4_a_rejection_never_touches_a_later_history_answer(engine: SessionEngine) -> None:
     log = _story("dahiliye")
     log.answer("chronic_conditions", ["diabetes"])
-    state = _answer_all(engine, "dahiliye", log)
+    state = _answer_all(engine, "dahiliye", log, family_history=["none"])
     fid = _pending(state)["diabetes"]["fact_id"]
     log.add("summary_edited", item_id="chronic_conditions", value=["diabetes", "liver"])
     log.add("fact_decided", fact_id=fid, decision="reject")

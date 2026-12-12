@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.1"
+version: "0.1.2"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 includes: [common]
 budget:
@@ -22,6 +22,11 @@ groups:
   - {id: g_heart_history, title_tr: "Önceki sağlık durumları", multi_select: true}
 modules:
   - {id: chest_pain, title_tr: "Göğüs ağrısı"}
+  # Revision 9 (round-4 B1): opened only when the pain comes on exertion; the title reuses the signed
+  # chest-pain module title.
+  - {id: cp_exertion, title_tr: "Göğüs ağrısı"}
+  # Revision 9 (round-4 B4): opened for a current or former smoker; the title reuses the signed label.
+  - {id: smoking_detail, title_tr: "Sigara"}
 items:
   - id: chest_pain_present
     kind: yes_no
@@ -38,14 +43,32 @@ items:
     label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı"
     text_tr: "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?"
     help_tr: "Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün."
-  - id: cp_sweat_breath
+  # Revision 9 (round-4 A1): the combined sweat-or-breath item is split; both halves are RED as before.
+  - id: cp_cold_sweat
     kind: yes_no
     tier: T0
     red_flag: true
     module: chest_pain
     section: warning_signs
-    label_tr: "Göğüs ağrısıyla terleme veya nefes darlığı"
-    text_tr: "Göğüs ağrınızla birlikte soğuk ter ya da nefes darlığı oldu mu?"
+    label_tr: "Göğüs ağrısıyla soğuk ter"
+    text_tr: "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?"
+  - id: cp_breathless
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: chest_pain
+    section: warning_signs
+    label_tr: "Göğüs ağrısıyla nefes darlığı"
+    text_tr: "Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi?"
+  # Revision 9 (round-4 A12): a crescendo pattern is RED (was YELLOW only through y_chest_pain_exertion).
+  - id: cp_crescendo
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: chest_pain
+    section: warning_signs
+    label_tr: "Son haftalarda artan göğüs ağrısı"
+    text_tr: "Son haftalarda göğüs ağrınız eskisinden daha sık ya da daha az zorlanınca gelmeye başladı mı?"
   - id: syncope
     kind: yes_no
     tier: T0
@@ -77,6 +100,15 @@ items:
     unit: {code: dakika, text_tr: "dakika"}
     min: 0
     max: 1440
+  # Revision 9 (round-4 B1): asked only when the pain comes on exertion (cp_trigger exertion or both);
+  # record only, no rule reads it.
+  - id: cp_relief_rest
+    kind: yes_no
+    tier: T1
+    module: cp_exertion
+    section: details
+    label_tr: "Dinlenince geçen göğüs ağrısı"
+    text_tr: "Göğüs ağrınız durup dinlenince birkaç dakika içinde geçiyor mu?"
   - id: palpitations
     kind: yes_no
     tier: T1
@@ -109,10 +141,14 @@ items:
     section: details
     label_tr: "Ağrının yayılması"
     text_tr: "Ağrı başka bir yere de vuruyor mu?"
+    # Revision 9 (round-4 B3, option (a) with both_arms): the side of the arm is kept.
     options:
-      - {code: arm, text_tr: "Kola"}
-      - {code: jaw, text_tr: "Çeneye veya boyna"}
-      - {code: back, text_tr: "Sırta"}
+    # aliases_tr (revision 9, C3): reader synonyms only, never shown or spoken.
+      - {code: left_arm, text_tr: "Sol kola", aliases_tr: ["sol kol", "sol kolum", "sol koluma", "sol kolumda"]}
+      - {code: right_arm, text_tr: "Sağ kola", aliases_tr: ["sağ kol", "sağ kolum", "sağ koluma", "sağ kolumda"]}
+      - {code: both_arms, text_tr: "İki kola da", aliases_tr: ["iki kol", "iki kolum", "iki koluma", "iki kolumda", "kollarım", "kollarıma", "her iki kol"]}
+      - {code: jaw, text_tr: "Çeneye veya boyna", aliases_tr: ["çenem", "çeneme", "boynum", "boynuma"]}
+      - {code: back, text_tr: "Sırta", aliases_tr: ["sırtım", "sırtıma", "sırtımda"]}
       - {code: none, text_tr: "Yayılmıyor"}
   - id: leg_swelling
     kind: yes_no
@@ -143,15 +179,45 @@ items:
       - {code: current, text_tr: "Evet, içiyorum"}
       - {code: former, text_tr: "Eskiden içerdim"}
       - {code: never, text_tr: "Hiç içmedim"}
+  # Revision 9 (round-4 B4): pack-years for staff (years × cigarettes a day ÷ 20); record only.
+  - id: smoking_years
+    kind: number
+    tier: T2
+    module: smoking_detail
+    section: history
+    label_tr: "Sigara içilen yıl"
+    text_tr: "Toplam kaç yıl sigara içtiniz? Bıraktıysanız içtiğiniz yılları sayın."
+    unit: {code: yil, text_tr: "yıl"}
+    min: 0
+    max: 90
+  - id: smoking_per_day
+    kind: number
+    tier: T2
+    module: smoking_detail
+    section: history
+    label_tr: "Günde içilen sigara"
+    text_tr: "Günde yaklaşık kaç sigara içiyorsunuz? Bıraktıysanız, o zamanki miktarı söyleyin."
+    unit: {code: tane, text_tr: "tane"}
+    min: 0
+    max: 100
 triggers:
   - id: t_chest_pain
     when: {item: chest_pain_present, eq: "yes"}
     activate_modules: [chest_pain]
+  - id: t_cp_exertion
+    when: {item: cp_trigger, in: [exertion, both]}
+    activate_modules: [cp_exertion]
+  - id: t_smoking_detail
+    when: {item: smoking, in: [current, former]}
+    activate_modules: [smoking_detail]
 precedence:
   - {before: cp_rest_20min, after: cp_trigger}
-  - {before: cp_sweat_breath, after: cp_trigger}
+  - {before: cp_cold_sweat, after: cp_trigger}
+  - {before: cp_breathless, after: cp_trigger}
   - {before: cp_trigger, after: cp_character}
   - {before: cp_trigger, after: cp_duration}
+  - {before: smoking, after: smoking_years}
+  - {before: smoking_years, after: smoking_per_day}
 clarify_templates:
   - item_id: cp_rest_20min
     text_tr: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"
@@ -161,11 +227,17 @@ red_rules:
   - id: r_cp_rest_20min
     when: {item: cp_rest_20min, eq: "yes"}
     script_id: s_red_cardiac
-  - id: r_cp_sweat_breath
-    when: {item: cp_sweat_breath, eq: "yes"}
+  - id: r_cp_cold_sweat
+    when: {item: cp_cold_sweat, eq: "yes"}
+    script_id: s_red_cardiac
+  - id: r_cp_breathless
+    when: {item: cp_breathless, eq: "yes"}
     script_id: s_red_cardiac
   - id: r_syncope
     when: {item: syncope, eq: "yes"}
+    script_id: s_red_cardiac
+  - id: r_cp_crescendo
+    when: {item: cp_crescendo, eq: "yes"}
     script_id: s_red_cardiac
 yellow_rules:
   - id: y_palpitations_dyspnea
@@ -179,8 +251,10 @@ yellow_rules:
     when:
       any:
         - {item: cp_rest_20min, eq: "unknown"}
-        - {item: cp_sweat_breath, eq: "unknown"}
+        - {item: cp_cold_sweat, eq: "unknown"}
+        - {item: cp_breathless, eq: "unknown"}
         - {item: syncope, eq: "unknown"}
+        - {item: cp_crescendo, eq: "unknown"}
 red_scripts:
   - id: s_red_cardiac
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

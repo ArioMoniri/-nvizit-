@@ -21,7 +21,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 OWNER_STORY = "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
 CARDIAC_FOLLOW_UPS = {
     "cp_rest_20min",
-    "cp_sweat_breath",
+    "cp_cold_sweat",
+    "cp_breathless",
+    "cp_crescendo",
     "cp_radiation",
     "cp_character",
     "exertional_dyspnea",

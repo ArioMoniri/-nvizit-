@@ -252,7 +252,7 @@ def test_revision_8_is_recorded() -> None:
         assert built in row, built
     assert "D2 not adopted (unsafe)" in row
     assert "keep as today" in row
-    assert "**Signed (revision 8).**" in signoff
+    assert "**Signed (revision 8).**" in signoff or "**Signed (revision 9).**" in signoff
     # Roles only: no person is named for revision 8.
     assert "ArioMoniri" not in row
 
@@ -261,51 +261,31 @@ def test_no_unsigned_values_remain(repo: PackRegistry) -> None:
     assert repo.unsigned_values() == []
 
 
-def test_decision_tables_and_lexicon_are_unchanged() -> None:
-    """No built row changes a decision table or the lexicon (A1, A2, B3, D1, P1 and P5 stay open; D2 is
-    not adopted)."""
+def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
+    """Revision 8 changed no decision table or lexicon. Revision 9 (2026-12-12) changed the kardiyoloji,
+    noroloji and ortopedi tables and the medicine lexicon (P5); every other table keeps revision 7."""
     for path in sorted((ROOT / "content" / "decision").glob("*.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-        assert doc["signoff"]["revision"] == 7, path.name
+        want = 9 if path.stem in {"kardiyoloji", "noroloji", "ortopedi"} else 7
+        assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
-    assert lex["version"] == "1.0.0"
-    phrases = [str(p.get("phrase")) for p in lex.get("phrases") or []]
-    assert "ateş düşürücü" not in phrases  # P5 has no favoured option: open
+    assert lex["version"] == "1.0.1" and lex["signoff"]["revision"] == 9
 
 
-def test_open_rows_are_not_built(repo: PackRegistry) -> None:
-    """Rows left open are not in any pack (A1 split, A3/A4 child red flags, A6-A12 back and chest items,
-    B1, B12-B19 pediatri items, C1 peak, P2-P4 medicine items)."""
+def test_rows_open_in_revision_8_are_built_in_revision_9(repo: PackRegistry) -> None:
+    """The rows left open in revision 8 were built in revision 9 (owner approval 2026-12-12), except those
+    revision 9 leaves out: B21 is built as option aliases (no `photophobia` item) and A14 (b) is not built."""
     items = {i for d in repo.departments() for i in repo.pack(d.code).items}
     for item_id in (
-        "cp_cold_sweat",
-        "cp_breathless",
-        "child_stiff_neck",
-        "child_non_fading_rash",
-        "rapid_breathing",
-        "drowsy_confused",
-        "saddle_anaesthesia",
-        "weakness_progressive",
-        "leg_numbness",
-        "cp_crescendo",
-        "aura_present",
-        "cp_relief_rest",
-        "smoking_years",
-        "polyuria",
-        "polydipsia",
-        "family_history",
-        "ear_pain",
-        "child_vaccines",
-        "headache_side",
-        "photophobia",
-        "severity_peak",
-        "analgesic_days_month",
-        "antipyretic_given",
-        "hormonal_contraception",
-        "orthostatic_dizziness",
-    ):
+        "cp_cold_sweat", "cp_breathless", "child_stiff_neck", "child_non_fading_rash", "rapid_breathing",
+        "drowsy_confused", "saddle_anaesthesia", "weakness_progressive", "leg_numbness", "cp_crescendo",
+        "aura_present", "cp_relief_rest", "smoking_years", "polyuria", "polydipsia", "family_history",
+        "ear_pain", "child_vaccines", "headache_side", "severity_peak", "analgesic_days_month",
+        "antipyretic_given", "hormonal_contraception",
+    ):  # fmt: skip
+        assert item_id in items, item_id
+    for item_id in ("photophobia", "orthostatic_dizziness", "cp_sweat_breath"):
         assert item_id not in items, item_id
-    assert "cp_sweat_breath" in repo.pack("kardiyoloji").items  # A1 open: the combined item stays
 
 
 def test_proposal_decision_boxes_match_the_record() -> None:

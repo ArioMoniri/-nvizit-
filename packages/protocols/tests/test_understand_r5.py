@@ -138,7 +138,7 @@ def test_r5_c1_p6_a_red_flag_cue_after_a_denial_is_never_no(dept, item_id, cue):
     ("dept", "item_id", "text"),
     [
         ("enfeksiyon_hastaliklari", "fever_stiff_neck", "ateşim yok, ama boynum kaskatı"),
-        ("kardiyoloji", "cp_sweat_breath", "terleme yok. nefesim daralıyor biraz"),
+        ("kardiyoloji", "cp_cold_sweat", "terleme yok. nefesim daralıyor biraz"),
         ("noroloji", "worst_headache", "hayır, ama başım çatlıyor"),
         ("kadin_dogum", "preg_reduced_movements", "yok, bebek az oynuyor bugün"),
     ],

@@ -5,9 +5,10 @@
 # from. It never suggests a drug or a dose to the patient and never judges a dose. See README.md.
 schema: onvizit.lexicon.medicines/1
 lexicon: medicines_tr
-version: "1.0.0"
+# 1.0.1 (2026-12-12, revision 9, P5): the phrase "ateş düşürücü" (class analgesic) added.
+version: "1.0.1"
 status: signed
-signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 9}
 language: tr
 classes:
   - antihypertensive
@@ -55,6 +56,7 @@ class_hints:
   - {phrase: "mide", class: ppi, cue: true}
   - {phrase: "mide koruyucu", class: ppi}
   - {phrase: "ağrı kesici", class: analgesic}
+  - {phrase: "ateş düşürücü", class: analgesic}
   - {phrase: "ağrı", class: analgesic, cue: true}
   - {phrase: "romatizma", class: nsaid, cue: true}
   - {phrase: "tiroit", class: thyroid, cue: true}

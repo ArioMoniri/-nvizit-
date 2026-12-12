@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: pediatri
-version: "0.1.0"
+version: "0.1.1"
 department: {code: pediatri, name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)"}
 includes: [common_cocuk]
 budget:
@@ -17,3 +17,115 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Çocuğunuza hemen yardımcı olacağız."
+# Revision 9 (round-4 B12-B19, P3): pediatri-only child questions. Record only, except the YELLOW
+# y_infant_fever_39 (B18, NICE NG143 1.2.11-1.2.13).
+modules:
+  - {id: ear, title_tr: "Kulak ağrısı"}
+  - {id: fever_detail, title_tr: "Ateş"}
+  - {id: antipyretic_detail, title_tr: "Ateş düşürücü verildi"}
+items:
+  - id: ear_pain
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Kulak ağrısı"
+    text_tr: "Çocuğunuzun kulağı ağrıyor mu, ya da kulağını sık sık çekiyor mu?"
+  - id: ear_discharge
+    kind: yes_no
+    tier: T2
+    module: ear
+    section: details
+    label_tr: "Kulak akıntısı"
+    text_tr: "Kulağından akıntı geliyor mu?"
+  - id: ear_side
+    kind: single_choice
+    tier: T2
+    module: ear
+    section: details
+    label_tr: "Hangi kulak"
+    text_tr: "Hangi kulağı?"
+    options:
+      - {code: sag, text_tr: "Sağ kulağı"}
+      - {code: sol, text_tr: "Sol kulağı"}
+      - {code: iki, text_tr: "İki kulağı da"}
+  - id: cough
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Öksürük"
+    text_tr: "Çocuğunuz öksürüyor mu?"
+  - id: rash
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Döküntü"
+    text_tr: "Çocuğunuzun vücudunda yeni çıkan bir döküntü var mı?"
+  - id: vomiting_diarrhoea
+    kind: multi_choice
+    tier: T2
+    section: details
+    label_tr: "Kusma ve ishal"
+    text_tr: "Çocuğunuzda bunlardan hangileri var? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: kusma, text_tr: "Kusma"}
+      - {code: ishal, text_tr: "İshal"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
+  - id: child_fever_max
+    kind: number
+    tier: T1
+    module: fever_detail
+    section: details
+    label_tr: "En yüksek ateş"
+    text_tr: "Ölçtüyseniz, çocuğunuzun ateşi en yüksek kaç dereceydi?"
+    unit: {code: celsius, text_tr: "derece"}
+    min: 34
+    max: 43
+  - id: antipyretic_given
+    kind: yes_no
+    tier: T1
+    module: fever_detail
+    section: medications
+    label_tr: "Ateş düşürücü verildi"
+    text_tr: "Bu hastalık sırasında çocuğunuza ateş düşürücü verdiniz mi?"
+  - id: antipyretic_hours_ago
+    kind: number
+    tier: T1
+    module: antipyretic_detail
+    section: medications
+    label_tr: "Son ateş düşürücüden bu yana"
+    text_tr: "En son kaç saat önce verdiniz?"
+    unit: {code: saat, text_tr: "saat"}
+    min: 0
+    max: 72
+  - id: child_vaccines
+    kind: single_choice
+    tier: T1
+    section: history
+    label_tr: "Aşı durumu"
+    text_tr: "Çocuğunuzun yaşına göre yapılması gereken aşıları tam mı?"
+    options:
+      - {code: tam, text_tr: "Evet, tam"}
+      - {code: eksik, text_tr: "Eksik aşısı var"}
+      - {code: bilmiyorum, text_tr: "Bilmiyorum"}
+triggers:
+  - id: t_ear
+    when: {item: ear_pain, eq: "yes"}
+    activate_modules: [ear]
+  - id: t_fever_detail
+    when: {item: child_fever, eq: "yes"}
+    activate_modules: [fever_detail]
+  - id: t_antipyretic_detail
+    when: {item: antipyretic_given, eq: "yes"}
+    activate_modules: [antipyretic_detail]
+precedence:
+  - {before: ear_discharge, after: ear_side}
+  - {before: child_fever_max, after: antipyretic_given}
+yellow_rules:
+  # B18: a child under one year (but not under three months, which is RED with fever) with a measured
+  # fever of 39 or more. Age in whole years over-includes 6-11 months on purpose.
+  - id: y_infant_fever_39
+    when:
+      all:
+        - {item: age_years, lt: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}}
+        - {item: infant_under_3_months, eq: "no"}
+        - {item: child_fever_max, gte: {value: 39.0, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}}

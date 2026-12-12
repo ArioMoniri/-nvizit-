@@ -1,11 +1,12 @@
-# Translation (en) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 635fda01de752f85d525308adda560c65a275c405840bb1fa5ce0bb2ea741730
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+draft: true
+signoff: null
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -37,7 +38,10 @@ items:
       months: A few months ago or earlier
   severity:
     label: How strong it is
-    text: How strong is your problem right now? Zero means not at all, ten means unbearable.
+    text: How much is your problem bothering you right now? Zero means not at all, ten means the worst it could be.
+  severity_peak:
+    label: How strong at its worst
+    text: When your problem is at its worst, how strong is it? Zero means not at all, ten means the worst it could be.
   age_years:
     label: Age
     text: How old are you?
@@ -149,6 +153,14 @@ items:
   surgery_list:
     label: Operations you had
     text: Which operations have you had? Just tell us the ones you remember.
+  family_history:
+    label: Illness in the family
+    text: Does your mother, father, a brother or a sister have any of these? You can choose more than one.
+    options:
+      diabetes: Diabetes
+      early_heart: A heart attack, a stent or a bypass at an early age in your mother, father, a brother, a sister or one of your children, before fifty-five in men or sixty-five in women
+      other: Another illness
+      none: None
   fall_risk:
     label: Risk of falling
     text: Do any of these apply to you? You can choose more than one.

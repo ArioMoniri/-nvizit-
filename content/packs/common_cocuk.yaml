@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.0"
+version: "0.1.1"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -15,6 +15,9 @@ modules:
   - {id: allergy_detail, title_tr: "Alerjileri hakkında"}
   - {id: medicine_detail, title_tr: "İlaçları hakkında"}
   - {id: infant, title_tr: "Bebeğiniz"}
+  # Revision 9 (round-4 A3, A4): opened by child_fever yes or unknown; the title is the signed
+  # enfeksiyon_hastaliklari module title.
+  - {id: fever_signs, title_tr: "Ateşle birlikte olan belirtiler"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -65,7 +68,19 @@ items:
     tier: T0
     section: complaint
     label_tr: "Şikâyetin şiddeti"
-    text_tr: "Sizce çocuğunuzun şikâyeti şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    # Revision 9 (round-4 R7-4, wording an AI draft): fits a painless complaint and a parent rating a child.
+    text_tr: "Gördüğünüz kadarıyla, çocuğunuzun şikâyeti şu anda onu ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek."
+    min: 0
+    max: 10
+  # Revision 9 (round-4 C1): never asked; filled only when the severity reply itself states a peak.
+  # Record only: y_high_severity does not read it.
+  - id: severity_peak
+    kind: scale
+    tier: T1
+    derived_from: severity
+    section: complaint
+    label_tr: "En kötü anındaki şiddet"
+    text_tr: "Sizce çocuğunuzun şikâyeti en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek."
     min: 0
     max: 10
   - id: age_years
@@ -179,7 +194,28 @@ items:
     label_tr: "Nöbet (kasılma veya titreme)"
     text_tr: "Bu hastalık sırasında çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
+  # Revision 9 (round-4 A3, A4): child meningism and non-blanching rash, RED; an unknown answer is
+  # YELLOW (y_child_red_flag_unknown). No glass-test help text.
+  - id: child_stiff_neck
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: fever_signs
+    section: warning_signs
+    label_tr: "Ateşle ense sertliği"
+    text_tr: "Ateşiyle birlikte çocuğunuzun ensesi sertleşti mi, yani başını öne eğmekte zorlanıyor mu?"
+  - id: child_non_fading_rash
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: fever_signs
+    section: warning_signs
+    label_tr: "Ateşle solmayan morumsu döküntü"
+    text_tr: "Ateşiyle birlikte çocuğunuzda, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
 triggers:
+  - id: t_fever_signs
+    when: {item: child_fever, in: ["yes", "unknown"]}
+    activate_modules: [fever_signs]
   - id: t_pregnancy
     when:
       all:
@@ -204,6 +240,8 @@ precedence:
   - {before: age_years, after: infant_under_3_months}
   - {before: allergies, after: allergy_list}
   - {before: current_medicines, after: medicine_list}
+  - {before: child_fever, after: child_stiff_neck}
+  - {before: child_fever, after: child_non_fading_rash}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda çocuğunuzun kanayan ve kanaması durmayan bir yeri var mı?"
@@ -229,6 +267,12 @@ red_rules:
   - id: r_child_seizure
     when: {item: child_seizure, eq: "yes"}
     script_id: s_red_child
+  - id: r_child_stiff_neck
+    when: {item: child_stiff_neck, eq: "yes"}
+    script_id: s_red_child
+  - id: r_child_non_fading_rash
+    when: {item: child_non_fading_rash, eq: "yes"}
+    script_id: s_red_child
 yellow_rules:
   - id: y_pregnancy_possible
     when: {item: pregnancy, in: ["yes", "unknown"]}
@@ -237,6 +281,11 @@ yellow_rules:
       all:
         - {item: infant_under_3_months, in: ["yes", "unknown"]}
         - {item: child_fever, eq: "unknown"}
+  - id: y_child_red_flag_unknown
+    when:
+      any:
+        - {item: child_stiff_neck, eq: "unknown"}
+        - {item: child_non_fading_rash, eq: "unknown"}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
 red_scripts:

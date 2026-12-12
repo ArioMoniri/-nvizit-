@@ -70,7 +70,7 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         inference.extract_facts = []
         state = await say(client, sid, text=P1_STORY, done=True)
         pending = {f["item_id"]: f for f in state["pending_confirmations"]}
-        assert pending["cp_radiation"]["value"] == "arm"  # told: "sol kolum da ağırlaşıyor"
+        assert pending["cp_radiation"]["value"] == "left_arm"  # told: "sol kolum da ağırlaşıyor"
         # chest pain told: asked directly first (it opens red-flag questions), as a check
         assert state["question"]["item_id"] == "chest_pain_present"
         assert state["question"]["told"] == {
@@ -87,7 +87,7 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert ("pain_score", ["severity"]) in [(e["item_id"], e["by"]) for e in covered]
         # one of the two identical "Ağrınızı en iyi hangileri anlatıyor?" questions only
         assert not {"pain_qualities", "cp_character"} <= set(asked)
-        assert covered[0]["rule"].startswith("kardiyoloji@0.1.1:")
+        assert covered[0]["rule"].startswith("kardiyoloji@0.1.2:")
         implied = await events(app, sid, "facts_extracted")
         implied = [e for e in implied if e.get("origin") == "implied"]
         implied_items = [f["item_id"] for e in implied for f in e["facts"]]
@@ -102,7 +102,7 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert "pain_score" not in items  # one severity, no contradicting pain score
         assert items["severity"]["value_tr"].startswith("0")
         assert items["pain_sites"]["value_tr"] == "Göğüs"
-        assert items["cp_radiation"]["value_tr"] == "Kola"
+        assert items["cp_radiation"]["value_tr"] == "Sol kola"  # revision 9, B3
 
 
 async def test_p2_headache_story_is_not_asked_again(make_app, staff_headers, inference):  # noqa: F811

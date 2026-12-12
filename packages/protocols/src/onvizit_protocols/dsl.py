@@ -125,6 +125,11 @@ class Predicate(_Strict):
 class Option(_Strict):
     code: Ident
     text_tr: TextTr
+    #: Other words a patient uses for the option (pack revision 9, round-4 C3): read by the
+    #: deterministic readers like the option text, never shown or spoken, part of the pack hash and so
+    #: under sign-off. Turkish only (the readers fold them like every term). Absent (None) when there
+    #: are none, so a pack without aliases keeps its hash.
+    aliases_tr: list[TextTr] | None = None
 
 
 class Unit(_Strict):
@@ -205,6 +210,9 @@ class RedRule(_Strict):
 class YellowRule(_Strict):
     id: Ident
     when: Predicate
+    #: Staff-only note shown with the rule in the staff handoff when it fires (pack revision 9,
+    #: round-4 A13). Turkish only, never shown or spoken to the patient, never translated.
+    staff_note_tr: TextTr | None = None
 
 
 class RedScript(_Strict):

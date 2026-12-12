@@ -1,11 +1,12 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 09ad172ad9d7bdc2d70ea356ce14d40358f69d7a31e964420b70ddffa1b60fb9
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+draft: true
+signoff: null
 department_name: أمراض القلب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -16,6 +17,8 @@ groups:
   g_heart_history: حالات صحية سابقة
 modules:
   chest_pain: ألم الصدر
+  cp_exertion: ألم الصدر
+  smoking_detail: التدخين
 items:
   chest_pain_present:
     label: ألم الصدر
@@ -25,9 +28,15 @@ items:
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟
     help: فكّروا في ألم بدأ وأنتم جالسون أو مستلقون ولم يزُل.
     clarify: هل أصابكم ألم في الصدر بدأ وأنتم دون حركة واستمر أكثر من عشرين دقيقة؟
-  cp_sweat_breath:
-    label: ألم صدر مع تعرّق أو ضيق تنفس
-    text: هل صاحب ألمَ الصدر عرقٌ بارد أو ضيق في التنفس؟
+  cp_cold_sweat:
+    label: عرق بارد مع ألم الصدر
+    text: هل تصبّب منكم عرق بارد مع ألم الصدر؟
+  cp_breathless:
+    label: ضيق تنفس مع ألم الصدر
+    text: هل شعرتم بضيق في التنفس أو كأن نفسكم انقطع مع ألم الصدر؟
+  cp_crescendo:
+    label: ألم صدر يزداد في الأسابيع الأخيرة
+    text: في الأسابيع الأخيرة، هل صار ألم صدركم يأتي أكثر من قبل، أو مع جهد أقل من قبل؟
   syncope:
     label: الإغماء
     text: هل أُغمي عليكم أو فقدتم الوعي لفترة قصيرة في الأيام الأخيرة؟
@@ -44,6 +53,9 @@ items:
     label: مدة ألم الصدر
     text: عندما يأتي ألم الصدر، كم دقيقة يستمر عادةً؟
     unit: دقيقة
+  cp_relief_rest:
+    label: ألم صدر يزول بالراحة
+    text: عندما تتوقفون وترتاحون، هل يزول ألم صدركم خلال بضع دقائق؟
   palpitations:
     label: الخفقان
     text: هل يحدث أن تشعروا بأن قلبكم ينبض بسرعة كبيرة أو بشكل غير منتظم؟
@@ -62,7 +74,9 @@ items:
     label: انتشار الألم
     text: هل ينتشر الألم إلى مكان آخر أيضًا؟
     options:
-      arm: إلى الذراع
+      left_arm: إلى الذراع اليسرى
+      right_arm: إلى الذراع اليمنى
+      both_arms: إلى الذراعين كلتيهما
       jaw: إلى الفك أو الرقبة
       back: إلى الظهر
       none: لا ينتشر
@@ -85,5 +99,13 @@ items:
       current: نعم، أدخن
       former: كنت أدخن سابقًا
       never: لم أدخن أبدًا
+  smoking_years:
+    label: سنوات التدخين
+    text: كم سنة دخنتم في المجموع؟ إن كنتم قد أقلعتم، فاحسبوا سنوات التدخين.
+    unit: سنة
+  smoking_per_day:
+    label: عدد السجائر في اليوم
+    text: كم سيجارة تدخنون في اليوم تقريبًا؟ إن كنتم قد أقلعتم، فاذكروا العدد الذي كنتم تدخنونه.
+    unit: سيجارة
 red_scripts:
   s_red_cardiac: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

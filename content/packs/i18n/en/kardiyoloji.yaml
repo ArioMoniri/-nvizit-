@@ -1,11 +1,12 @@
-# Translation (en) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 09ad172ad9d7bdc2d70ea356ce14d40358f69d7a31e964420b70ddffa1b60fb9
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+draft: true
+signoff: null
 department_name: Cardiology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -16,6 +17,8 @@ groups:
   g_heart_history: Earlier health conditions
 modules:
   chest_pain: Chest pain
+  cp_exertion: Chest pain
+  smoking_detail: Smoking
 items:
   chest_pain_present:
     label: Chest pain
@@ -25,9 +28,15 @@ items:
     text: Did your chest pain start while you were resting and last more than twenty minutes?
     help: Think of pain that started while you were sitting or lying down and just would not go away.
     clarify: Have you had chest pain that started while you were keeping still and lasted more than twenty minutes?
-  cp_sweat_breath:
-    label: Chest pain with sweating or breathlessness
-    text: Along with the chest pain, did you have a cold sweat or shortness of breath?
+  cp_cold_sweat:
+    label: Cold sweat with chest pain
+    text: Along with the chest pain, have you broken out in a cold sweat?
+  cp_breathless:
+    label: Breathlessness with chest pain
+    text: Along with the chest pain, did you feel short of breath, or as if your breath was cut off?
+  cp_crescendo:
+    label: Chest pain getting worse in recent weeks
+    text: In recent weeks, has your chest pain started coming more often, or with less effort than before?
   syncope:
     label: Fainting
     text: In the last few days, have you fainted or passed out for a short time?
@@ -44,6 +53,9 @@ items:
     label: How long the chest pain lasts
     text: When your chest pain comes, how many minutes does it usually last?
     unit: minutes
+  cp_relief_rest:
+    label: Chest pain that goes with rest
+    text: When you stop and rest, does your chest pain go away within a few minutes?
   palpitations:
     label: Palpitations
     text: Do you ever feel your heart beating very fast or unevenly?
@@ -62,7 +74,9 @@ items:
     label: Where the pain spreads
     text: Does the pain spread anywhere else?
     options:
-      arm: To the arm
+      left_arm: To the left arm
+      right_arm: To the right arm
+      both_arms: To both arms
       jaw: To the jaw or neck
       back: To the back
       none: It does not spread
@@ -85,5 +99,13 @@ items:
       current: Yes, I smoke
       former: I used to smoke
       never: I have never smoked
+  smoking_years:
+    label: Years smoked
+    text: In total, for how many years have you smoked? If you have stopped, count the years you smoked.
+    unit: years
+  smoking_per_day:
+    label: Cigarettes a day
+    text: About how many cigarettes a day do you smoke? If you have stopped, say how many you used to smoke.
+    unit: cigarettes
 red_scripts:
   s_red_cardiac: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

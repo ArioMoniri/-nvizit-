@@ -46,17 +46,24 @@ def texts(repo: PackRegistry, dept: str, lang: str, item_id: str) -> dict[str, A
 # --------------------------------------------------------------------------- A: wording
 
 WORDING = [
-    # A1b: the severity scale names its subject (still "now").
+    # A1b: the severity scale names its subject (still "now"). Reworded in revision 9 (R7-4): "rahatsız
+    # ediyor" and the "olabilecek en kötü" anchor fit a painless complaint.
     (
         "genel",
         "severity",
         {
-            "tr": "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek.",
-            "en": "How strong is your problem right now? Zero means not at all, ten means unbearable.",
-            "ar": "ما مدى شدة شكواكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.",
+            "tr": (
+                "Şikâyetiniz şu anda sizi ne kadar rahatsız ediyor? "
+                "0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek."
+            ),
+            "en": (
+                "How much is your problem bothering you right now? "
+                "Zero means not at all, ten means the worst it could be."
+            ),
+            "ar": "إلى أي حد تزعجكم شكواكم الآن؟ صفر يعني لا تزعجكم أبدًا، وعشرة تعني أسوأ ما يمكن.",
             "ru": (
-                "Насколько сильно Вас беспокоит жалоба сейчас? "
-                "Ноль значит совсем нет, десять значит невыносимо."
+                "Насколько Вас беспокоит жалоба сейчас? "
+                "Ноль значит совсем не беспокоит, десять значит хуже быть не может."
             ),
         },
     ),
@@ -200,11 +207,13 @@ def test_c1_why_texts(repo: PackRegistry, lang: str) -> None:
 
 
 def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
-    """C1g (self-harm) is left open: the reason is in its question."""
+    """C1g (self-harm) was left open in revision 7; revision 9 (C6) reuses its help text as `why_tr`."""
     for d in repo.departments():
         pack = repo.pack(d.code)
         carried = {i for i, item in pack.items.items() if item.why_tr}
         want = set(CHILD_RED_FLAGS) if d.code == "pediatri" else {"severe_bleeding"}
+        if "self_harm_thoughts" in pack.items and d.code != "pediatri":
+            want.add("self_harm_thoughts")
         assert carried == want, d.code
 
 

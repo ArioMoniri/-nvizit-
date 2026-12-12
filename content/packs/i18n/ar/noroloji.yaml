@@ -1,11 +1,12 @@
-# Translation (ar) of noroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: noroloji
 language: ar
-source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 278bdd8d382040c25931ddc97ab7629816ac9a543dc744f9bc577237faa4fbed
+draft: true
+signoff: null
 department_name: طب الأعصاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -15,6 +16,8 @@ groups:
   g_headache_features: طبيعة الصداع
 modules:
   headache: الصداع
+  aura: علامات مؤقتة قبل الصداع
+  aura_contraception: منع الحمل الهرموني
 items:
   sudden_one_side_weakness:
     label: ضعف أو خدر مفاجئ في جانب واحد
@@ -38,6 +41,31 @@ items:
       monthly: بضع مرات في الشهر
       weekly: بضع مرات في الأسبوع
       daily: كل يوم
+  headache_side:
+    label: صداع في جانب واحد
+    text: هل يكون الصداع في جانب واحد من رأسكم؟
+  aura_present:
+    label: علامات مؤقتة قبل الصداع
+    text: قبل الصداع أو أثناءه، هل يحدث لكم شيء مؤقت، مثل أضواء متعرجة في العين أو خدر في مكان ما؟
+  aura_type:
+    label: نوع العلامة
+    text: أيٌّ من هذه يحدث لكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      gorme: أضواء أو خطوط متعرجة في عيني
+      his: خدر أو تنميل في مكان ما
+      konusma: صعوبة في الكلام
+      diger: شيء آخر
+  aura_minutes:
+    label: مدة العلامات
+    text: كم دقيقة تستمر هذه العلامات عادةً؟
+    unit: دقيقة
+  analgesic_days_month:
+    label: أيام تناول المسكّن في الشهر
+    text: في كم يومًا من الشهر تتناولون مسكّنًا للألم؟
+    unit: يوم
+  hormonal_contraception:
+    label: منع الحمل الهرموني
+    text: هل تستخدمون وسيلة منع حمل هرمونية، مثل الحبوب أو اللصقة أو الحلقة؟
   vision_change:
     label: تغيّر في النظر
     text: هل حدث لكم مؤخرًا تشوّش في الرؤية أو رؤية مزدوجة أو فقدان للبصر؟

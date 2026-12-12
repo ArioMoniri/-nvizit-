@@ -16,8 +16,15 @@ class P09Machine(SessionMachine):
         s = self.state
         summary = ENGINE.patient_summary(s)
         items = {i["item_id"]: i for sec in summary["sections"] for i in sec["items"]}
+        # Provisional items (a module opened only by an unconfirmed fact) are not in the patient's
+        # summary until the fact is confirmed (an answer still shows); every other unasked item reads
+        # "Sorulmadı".
         for item_id in s.active_items:
-            if item_id not in s.answers and item_id not in s.skipped:
+            if item_id in s.answers or item_id in s.skipped:
+                continue
+            if item_id in s.provisional_items:
+                assert item_id not in items
+            else:
                 assert items[item_id]["status"] == "not_asked"
                 assert items[item_id]["value_tr"] == NOT_ASKED_TR
                 assert items[item_id]["evidence"] == []

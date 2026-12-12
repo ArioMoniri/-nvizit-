@@ -122,7 +122,9 @@ async def test_languages_and_phrases(ml_app):
         langs = (await client.get("/api/v1/booth/languages")).json()
         assert [x["code"] for x in langs] == ["tr", "en", "ar", "ru"]
         assert {x["code"]: x["dir"] for x in langs}["ar"] == "rtl"
-        assert [x["reviewed"] for x in langs] == [True, True, True, True]  # signed, SIGNOFF.md revision 5
+        # Revision 9: the en, ar and ru translations of the packs it changed are AI drafts awaiting native
+        # review (SIGNOFF.md), so those languages are complete but not reviewed.
+        assert [x["reviewed"] for x in langs] == [True, False, False, False]
         r = await client.get("/api/v1/booth/phrases?lang=ar")
         assert r.status_code == 200
         body = r.json()
@@ -248,7 +250,14 @@ async def test_interpret_offers_candidates_and_never_answers(ml_app, staff_heade
     async with client_for(ml_app) as client:
         sid, state = await to_questions_in(client, staff_headers, "en")
         n = 0
-        red_flags = {"severe_bleeding", "cp_rest_20min", "cp_sweat_breath", "syncope"}
+        red_flags = {
+            "severe_bleeding",
+            "cp_rest_20min",
+            "cp_cold_sweat",
+            "cp_breathless",
+            "cp_crescendo",
+            "syncope",
+        }
         while state["question"]["item_id"] not in red_flags:
             n += 1
             assert n < 40 and state["screen"] == "question"

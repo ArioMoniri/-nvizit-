@@ -1,11 +1,12 @@
-# Translation (ru) of dahiliye.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 2fa50289b0ac2e0a7d3c839abf76f8688454ecaab3621b4f47036b0448619dbb
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b9410679f923dd26ecdbab7016c5bdaa30eda8aba7e8e689b4c48242f9d86814
+draft: true
+signoff: null
 department_name: Терапия (внутренние болезни)
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -17,6 +18,7 @@ groups:
 modules:
   fever: Температура
   abdominal: Боль в животе
+  hyperglycaemia: Признаки, связанные с сахаром
 items:
   blood_vomit_stool:
     label: Кровь в рвоте или стуле
@@ -56,7 +58,35 @@ items:
     text: В последнее время Вы чувствуете себя более уставшим, чем обычно?
   urination_change:
     label: Изменения при мочеиспускании
-    text: Бывает ли жжение при мочеиспускании или Вы очень часто ходите в туалет?
+    text: Бывает ли жжение при мочеиспускании?
+  polyuria:
+    label: Частое мочеиспускание
+    text: В последнее время Вы мочитесь намного чаще обычного?
+  polydipsia:
+    label: Много пьёт воды
+    text: В последнее время Вы пьёте намного больше воды, чем обычно?
+  rapid_breathing:
+    label: Частое или глубокое дыхание
+    text: В последние дни Вы дышали часто или очень глубоко?
+  drowsy_confused:
+    label: Сильная сонливость или спутанность
+    text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+  dka_vomiting:
+    label: Рвота за последние день-два
+    text: Была ли у Вас рвота за последние день-два?
+  hyperglycaemia_symptoms:
+    label: Признаки, связанные с сахаром
+    text: Что из этого у Вас есть? Можно выбрать несколько вариантов.
+    options:
+      bulanik_gorme: Нечёткое зрение
+      karincalanma: Покалывание в руках или ногах
+      sik_enfeksiyon: Частые инфекции
+      agiz_kurulugu: Сухость во рту
+      hicbiri: Ничего из этого
+  known_glucose:
+    label: Известный уровень сахара
+    text: Если недавно измеряли сахар в крови, какой был результат?
+    unit: миллиграммов на децилитр
   chronic_conditions:
     label: Прежние проблемы со здоровьем
     text: О чём из этого Вам уже говорили раньше? Можно выбрать несколько вариантов.

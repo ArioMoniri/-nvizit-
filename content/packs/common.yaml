@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.1"
+version: "0.1.2"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -46,7 +46,19 @@ items:
     tier: T0
     section: complaint
     label_tr: "Şikâyetin şiddeti"
-    text_tr: "Şikâyetiniz şu anda ne kadar şiddetli? 0 hiç yok, 10 ise dayanılmaz demek."
+    # Revision 9 (round-4 R7-4, wording an AI draft): fits a painless complaint.
+    text_tr: "Şikâyetiniz şu anda sizi ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek."
+    min: 0
+    max: 10
+  # Revision 9 (round-4 C1): never asked; filled only when the severity reply itself states a peak.
+  # Record only: y_high_severity does not read it.
+  - id: severity_peak
+    kind: scale
+    tier: T1
+    derived_from: severity
+    section: complaint
+    label_tr: "En kötü anındaki şiddet"
+    text_tr: "Şikâyetiniz en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek."
     min: 0
     max: 10
   - id: age_years
@@ -174,7 +186,7 @@ items:
       - {code: bas, text_tr: "Baş"}
       - {code: boyun, text_tr: "Boyun"}
       - {code: sirt, text_tr: "Sırt"}
-      - {code: gogus, text_tr: "Göğüs"}
+      - {code: gogus, text_tr: "Göğüs", aliases_tr: ["bağrım", "boğrum", "göğsüm"]}
       - {code: bel, text_tr: "Bel"}
       - {code: karin, text_tr: "Karın"}
       - {code: sag_kol, text_tr: "Sağ kol"}
@@ -202,7 +214,7 @@ items:
       - {code: yayilan, text_tr: "Yayılan"}
       - {code: hassasiyet, text_tr: "Hassasiyet"}
       - {code: dolgunluk, text_tr: "Dolgunluk"}
-      - {code: zonklayici, text_tr: "Zonklayıcı"}
+      - {code: zonklayici, text_tr: "Zonklayıcı", aliases_tr: ["zonkl"]}
       - {code: saplanici, text_tr: "Saplanıcı"}
       - {code: sikistirici, text_tr: "Sıkıştırıcı"}
       - {code: diger, text_tr: "Diğer"}
@@ -248,6 +260,18 @@ items:
     text_tr: "Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+  # Revision 9 (round-4 B11, B10, B5): one family-history question for adults; record only.
+  - id: family_history
+    kind: multi_choice
+    tier: T2
+    section: history
+    label_tr: "Ailede hastalık"
+    text_tr: "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: diabetes, text_tr: "Şeker hastalığı"}
+      - {code: early_heart, text_tr: "Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce)"}
+      - {code: other, text_tr: "Başka bir hastalık"}
+      - {code: none, text_tr: "Hiçbiri"}
   - id: fall_risk
     kind: multi_choice
     tier: T2

@@ -11,7 +11,7 @@ import re
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -21,11 +21,11 @@ from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
-    alert_cues,
     decide,
     dedupe_actions,
     match_alerts,
     settled,
+    table_terms,
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
@@ -1076,7 +1076,7 @@ class BoothService:
         clause that says one is read as the flag affirmed, never a "no" (sim review r5, R5-C1)."""
         terms = item_terms_of(spec, question)
         entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
-        return replace(terms, cues=alert_cues(entry[0], terms.item_id)) if entry is not None else terms
+        return table_terms(entry[0], terms) if entry is not None else terms
 
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
         """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
@@ -3372,7 +3372,9 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         kind=str(spec.get("kind") or "free_text"),
         labels=tuple(t for t in [spec.get("label_tr"), *(spec.get("label_texts") or [])] if t),
         options={
-            str(o["code"]): tuple(t for t in [o.get("text_tr"), *(o.get("texts") or [])] if t)
+            str(o["code"]): tuple(
+                t for t in [o.get("text_tr"), *(o.get("aliases") or []), *(o.get("texts") or [])] if t
+            )
             for o in spec.get("options") or []
             if o.get("code")
         },

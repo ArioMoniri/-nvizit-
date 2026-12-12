@@ -19,14 +19,19 @@ WITH_SPECIFIC_QUESTIONS = {
     "kardiyoloji", "dahiliye", "noroloji", "gogus_hastaliklari", "ortopedi", "kadin_dogum",
     "genel_cerrahi", "uroloji", "kulak_burun_bogaz", "goz_hastaliklari", "beyin_cerrahisi",
     "kalp_damar_cerrahisi", "dermatoloji", "gastroenteroloji", "enfeksiyon_hastaliklari",
-    "psikiyatri", "tibbi_onkoloji", "dis_hekimligi", "pediatri",
+    "psikiyatri", "tibbi_onkoloji", "dis_hekimligi", "pediatri", "endokrinoloji",
 }  # fmt: skip
 # Only the common core plus the generic content of genel, awaiting department-specific clinical content.
 GENERIC_ONLY = {
-    "genel", "plastik_cerrahi", "endokrinoloji", "nefroloji", "romatoloji",
+    "genel", "plastik_cerrahi", "nefroloji", "romatoloji",
     "fiziksel_tip_rehabilitasyon", "hematoloji",
 }  # fmt: skip
 EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY
+#: Translations of the packs pack revision 9 changed: AI drafts until a native-speaker review is recorded.
+R9_DRAFT_TRANSLATIONS = {
+    "common", "common_cocuk", "common_genel", "dahiliye", "endokrinoloji", "kardiyoloji", "noroloji",
+    "ortopedi", "pediatri",
+}  # fmt: skip
 # Patient copy must not diagnose or prescribe.
 FORBIDDEN = re.compile(
     r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)"
@@ -68,7 +73,12 @@ def test_department_specific_red_flags(repo: PackRegistry) -> None:
     def flags(code: str) -> set[str]:
         return {i for i, it in repo.pack(code).items.items() if it.red_flag}
 
-    assert {"cp_rest_20min", "cp_sweat_breath", "syncope"} <= flags("kardiyoloji")
+    assert {"cp_rest_20min", "cp_cold_sweat", "cp_breathless", "cp_crescendo", "syncope"} <= flags(
+        "kardiyoloji"
+    )
+    assert {"saddle_anaesthesia", "weakness_progressive", "bladder_bowel_change"} <= flags("ortopedi")
+    assert {"rapid_breathing", "drowsy_confused"} <= flags("dahiliye") & flags("endokrinoloji")
+    assert {"child_stiff_neck", "child_non_fading_rash"} <= flags("pediatri")
     assert {"sudden_one_side_weakness", "sudden_speech_difficulty", "worst_headache"} <= flags("noroloji")
     assert {"breathless_at_rest", "coughing_blood"} <= flags("gogus_hastaliklari")
     assert {"self_harm_thoughts", "severe_bleeding"} <= flags("genel")
@@ -237,12 +247,20 @@ def test_translation_is_complete_and_current(repo: PackRegistry, lang: str) -> N
 
 @pytest.mark.parametrize("lang", TRANSLATED)
 def test_translations_are_signed_and_say_who_signed(lang: str) -> None:
-    """The shipped translations carry the revision-5 sign-off (SIGNOFF.md) and a header naming it."""
+    """The shipped translations carry the revision-5 sign-off (SIGNOFF.md) and a header naming it, or are
+    one of the revision-9 AI drafts (pack revision 9 changed their Turkish pack): draft, unsigned, with a
+    header saying so, and listed in SIGNOFF.md as awaiting native review."""
+    signoff = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     for path in sorted((REPO_PACKS / "i18n" / lang).glob("*.yaml")):
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"]["by"], path
         assert raw.startswith(f"# Translation ({lang})"), path
+        if path.stem in R9_DRAFT_TRANSLATIONS:
+            assert doc["draft"] is True and doc["signoff"] is None, path
+            assert "drafted by an AI for pack revision 9" in raw.splitlines()[0], path
+            assert f"`i18n/{lang}/{path.name}`" in signoff, path
+            continue
+        assert doc["draft"] is False and doc["signoff"]["by"], path
         assert "signed off by" in raw.splitlines()[0], path
 
 

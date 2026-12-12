@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: endokrinoloji, name_tr: "Endokrinoloji ve Metabolizma"}
 includes: [common, common_genel]
 budget:
@@ -17,3 +17,75 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+# Revision 9 (round-4 B6, B7, A5, A13): the new-diabetes pattern, its DKA/HHS screen and the YELLOW
+# pattern rule, as in dahiliye. This pack has no weight_loss item, so "any two of polyuria, polydipsia
+# and weight_loss" is the pair polyuria and polydipsia here.
+modules:
+  - {id: hyperglycaemia, title_tr: "Şekerle ilgili belirtiler"}
+items:
+  - id: polyuria
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çok sık idrara çıkma"
+    text_tr: "Son zamanlarda her zamankinden çok daha sık idrara çıkıyor musunuz?"
+  - id: polydipsia
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çok su içme"
+    text_tr: "Son zamanlarda her zamankinden çok daha fazla su içiyor musunuz?"
+  - id: rapid_breathing
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Hızlı ya da derin nefes alma"
+    text_tr: "Son günlerde hızlı hızlı ya da derin derin nefes aldığınız oldu mu?"
+  - id: drowsy_confused
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
+    text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
+  - id: dka_vomiting
+    kind: yes_no
+    tier: T0
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Son bir iki günde kusma"
+    text_tr: "Son bir iki günde kustunuz mu?"
+triggers:
+  - id: t_hyperglycaemia
+    when:
+      any:
+        - {item: polyuria, eq: "yes"}
+        - {item: polydipsia, eq: "yes"}
+    activate_modules: [hyperglycaemia]
+red_rules:
+  - id: r_rapid_breathing
+    when: {item: rapid_breathing, eq: "yes"}
+    script_id: s_red_endokrinoloji
+  - id: r_drowsy_confused
+    when: {item: drowsy_confused, eq: "yes"}
+    script_id: s_red_endokrinoloji
+yellow_rules:
+  - id: y_red_flag_unknown
+    when:
+      any:
+        - {item: rapid_breathing, eq: "unknown"}
+        - {item: drowsy_confused, eq: "unknown"}
+  - id: y_dka_vomiting
+    when: {item: dka_vomiting, eq: "yes"}
+  - id: y_hyperglycaemia_pattern
+    staff_note_tr: "Kapiller kan şekeri"
+    when:
+      all:
+        - {item: polyuria, eq: "yes"}
+        - {item: polydipsia, eq: "yes"}
+red_scripts:
+  - id: s_red_endokrinoloji
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

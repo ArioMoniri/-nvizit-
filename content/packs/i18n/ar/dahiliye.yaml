@@ -1,11 +1,12 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: 2fa50289b0ac2e0a7d3c839abf76f8688454ecaab3621b4f47036b0448619dbb
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b9410679f923dd26ecdbab7016c5bdaa30eda8aba7e8e689b4c48242f9d86814
+draft: true
+signoff: null
 department_name: الأمراض الباطنية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -17,6 +18,7 @@ groups:
 modules:
   fever: الحمّى
   abdominal: ألم البطن
+  hyperglycaemia: علامات مرتبطة بسكر الدم
 items:
   blood_vomit_stool:
     label: دم في القيء أو البراز
@@ -56,7 +58,35 @@ items:
     text: هل تشعرون مؤخرًا بتعب أكثر من المعتاد؟
   urination_change:
     label: تغيّر في التبوّل
-    text: هل تشعرون بحرقة عند التبوّل، أو تذهبون إلى الحمّام كثيرًا جدًا؟
+    text: هل تشعرون بحرقة عند التبوّل؟
+  polyuria:
+    label: كثرة التبول
+    text: هل تتبولون مؤخرًا أكثر بكثير من المعتاد؟
+  polydipsia:
+    label: كثرة شرب الماء
+    text: هل تشربون مؤخرًا ماءً أكثر بكثير من المعتاد؟
+  rapid_breathing:
+    label: تنفس سريع أو عميق
+    text: هل كنتم تتنفسون بسرعة أو بعمق شديد في الأيام الأخيرة؟
+  drowsy_confused:
+    label: نعاس شديد أو تشوّش
+    text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
+  dka_vomiting:
+    label: قيء في اليوم أو اليومين الأخيرين
+    text: هل تقيأتم في اليوم أو اليومين الأخيرين؟
+  hyperglycaemia_symptoms:
+    label: علامات مرتبطة بسكر الدم
+    text: أيٌّ من هذه لديكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      bulanik_gorme: تشوّش الرؤية
+      karincalanma: تنميل في اليدين أو القدمين
+      sik_enfeksiyon: التهابات متكررة
+      agiz_kurulugu: جفاف الفم
+      hicbiri: لا شيء منها
+  known_glucose:
+    label: سكر الدم المعروف
+    text: إن قيس سكر الدم لديكم مؤخرًا، فكم كانت النتيجة؟
+    unit: ملليغرام لكل ديسيلتر
   chronic_conditions:
     label: حالات صحية سابقة
     text: أيٌّ من هذه قيل لكم سابقًا إنها لديكم؟ يمكنكم اختيار أكثر من واحد.

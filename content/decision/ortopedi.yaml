@@ -6,10 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-12, pack revision 9, docs/review/clinical-signoff-r4-defaults-2026-12-12.md): R7-2
+# a told or answered non-empty `pain_sites` implies `pain_present = yes` (pending, checked at the end).
 department: ortopedi
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 9}
 sources:
   - "NICE NG59 Low back pain and sciatica in over 16s"
   - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
@@ -122,3 +124,6 @@ dedupe:
     - item: pain_score
       by: [severity]
       cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
+  implies:
+    # R7-2 (revision 9): pain told at a body site → there is pain (pending, checked at the end).
+    - {when: {item: pain_sites, nonempty: true}, item: pain_present, value: "yes"}

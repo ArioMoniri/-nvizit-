@@ -63,6 +63,10 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("kol", "uyus"),
         ("cene", "agri"),
         ("cene", "agir"),
+        # Revision 9 (B3): the back is an option of its own.
+        ("sirt", "agri"),
+        ("sirt", "agir"),
+        ("sirt", "uyus"),
     ),
     "palpitations": (("carp",), ("kalbim", "hizli"), ("kalbim", "atiy"), ("kalp", "atis")),
     "diabetes": (("seker",), ("diyabet",), ("insulin",)),
@@ -108,7 +112,9 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("kuvvet",),
         ("kaldiramad",),
     ),
-    "leg_weakness": (("gucsuz",), ("uyus",), ("kuvvet",), ("karincalan",), ("dermansiz",)),
+    # Revision 9 (A8): numbness is its own item, ``leg_numbness``; weakness keeps the strength words.
+    "leg_weakness": (("gucsuz",), ("kuvvet",), ("dermansiz",)),
+    "leg_numbness": (("uyus",), ("karincalan",)),
     "numbness_tingling": (("uyus",), ("karincalan",), ("kariman",)),
     "syncope": (("bayil",), ("bayg",), ("kendimden", "gec")),
     "fever_present": (("ates",),),
@@ -125,6 +131,9 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "memory_change": (("unut",), ("hafiza",)),
     "weight_loss": (("kilo",),),
     "urination_change": (("idrar",), ("tuvalet",), ("cis",)),
+    # Revision 9 (B6/B7): passing urine often and thirst, split off ``urination_change`` (burning).
+    "polyuria": (("idrar",), ("tuvalet",), ("cis",)),
+    "polydipsia": (("susa",), ("su", "ic")),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
@@ -138,12 +147,12 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
 CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",)),
     "smoking": (("sigara",),),
-    "leg_weakness": tuple(
-        (limb, stem) for stem in ("uyus", "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")
-    ),
+    "leg_weakness": tuple((limb, "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")),
+    "leg_numbness": tuple((limb, "uyus") for limb in ("bacak", "bacag", "ayak", "ayag")),
     "numbness_tingling": (("karincalan",), ("uyus",)),
-    "urination_change": tuple(
-        (stem, word) for stem in ("tuvalet", "idrar", "cis") for word in ("cok", "sik", "gece", "yan")
+    "urination_change": tuple((stem, "yan") for stem in ("tuvalet", "idrar", "cis")),
+    "polyuria": tuple(
+        (stem, word) for stem in ("tuvalet", "idrar", "cis") for word in ("cok", "sik", "gece")
     ),
     # Sim review r3 M6: presence items the story told ("basim agriyor", "ateşi var", "sol koluma
     # vuruyor", "sağ elim bardağı tutamadı"). The head or the hand is named: a bare "başladı" or
@@ -152,7 +161,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "fever_present": (("ates",),),
     "child_fever": (("ates",),),
     "cp_radiation": tuple(
-        (place, verb) for place in ("kol", "cene") for verb in ("agir", "agri", "vur", "yayil", "uyus")
+        (place, verb)
+        for place in ("kol", "cene", "sirt")
+        for verb in ("agir", "agri", "vur", "yayil", "uyus")
     ),
     "sudden_one_side_weakness": tuple(
         (limb, verb) for limb in ("elim", "kolum") for verb in ("tutmad", "tutamad", "kaldiramad", "gucsuz")

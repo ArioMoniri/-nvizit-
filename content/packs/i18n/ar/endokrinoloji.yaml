@@ -1,13 +1,34 @@
-# Translation (ar) of endokrinoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of endokrinoloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: endokrinoloji
 language: ar
-source_sha256: d4115663da3de8f41e15803aba9187f6d9a1fe6ea44dd940d475bc86fe7c3050
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: ff6ae43b6d58ff819ae4b402b42a070c4ac728eccbde91c58fbce0562195574d
+draft: true
+signoff: null
 department_name: الغدد الصماء والاستقلاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  hyperglycaemia: علامات مرتبطة بسكر الدم
+items:
+  polyuria:
+    label: كثرة التبول
+    text: هل تتبولون مؤخرًا أكثر بكثير من المعتاد؟
+  polydipsia:
+    label: كثرة شرب الماء
+    text: هل تشربون مؤخرًا ماءً أكثر بكثير من المعتاد؟
+  rapid_breathing:
+    label: تنفس سريع أو عميق
+    text: هل كنتم تتنفسون بسرعة أو بعمق شديد في الأيام الأخيرة؟
+  drowsy_confused:
+    label: نعاس شديد أو تشوّش
+    text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
+  dka_vomiting:
+    label: قيء في اليوم أو اليومين الأخيرين
+    text: هل تقيأتم في اليوم أو اليومين الأخيرين؟
+red_scripts:
+  s_red_endokrinoloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

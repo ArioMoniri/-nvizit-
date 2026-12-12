@@ -149,4 +149,4 @@ def test_the_guards_and_the_reply_reader_share_one_item_term_table():
     from onvizit_protocols import item_vocab
 
     assert guards.SYNONYMS is item_vocab.ITEM_SYNONYMS
-    assert ("uyus",) in item_vocab.ITEM_SYNONYMS["leg_weakness"]
+    assert ("uyus",) in item_vocab.ITEM_SYNONYMS["leg_numbness"]

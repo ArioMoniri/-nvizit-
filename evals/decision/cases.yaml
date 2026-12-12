@@ -9,7 +9,7 @@ cases:
     narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
     facts: {chief_complaint: "göğsümde sıkışma", cp_trigger: exertion}
     answers: {chest_pain_present: "yes"}
-    expected: [cp_rest_20min, cp_sweat_breath]
+    expected: [cp_rest_20min, cp_cold_sweat, cp_breathless]
     never: [onset, onset_unit]
   - id: kardiyo_owner_follow_ups
     department: kardiyoloji
@@ -18,7 +18,9 @@ cases:
     answers:
       chest_pain_present: "yes"
       cp_rest_20min: "no"
-      cp_sweat_breath: "no"
+      cp_cold_sweat: "no"
+      cp_breathless: "no"
+      cp_crescendo: "no"
       syncope: "no"
       severe_bleeding: "no"
       severity: 5

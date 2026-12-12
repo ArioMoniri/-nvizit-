@@ -70,18 +70,24 @@ def test_every_department_has_a_valid_signed_table(repo, tables):
         assert validate_table(table, repo.pack(code)) == [], code
 
 
+#: Tables changed in pack revision 9 (2026-12-12): A1, A2, B3 kardiyoloji; R7-1, D1 noroloji; R7-2 ortopedi.
+REVISION_9_TABLES = {"kardiyoloji", "noroloji", "ortopedi"}
+
+
 def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
     """Signed by the clinician, recorded by Vivax Teknoloji on the clinical owner's instruction
-    (content/packs/SIGNOFF.md, revision 7); no person's name is recorded on their behalf."""
+    (content/packs/SIGNOFF.md, revision 7, or revision 9 for the tables it changed); no person's name is
+    recorded on their behalf."""
     files = sorted(p.stem for p in DECISION_DIR.glob("*.yaml"))
     assert files == sorted(tables) and len(files) == 26
     for code, table in tables.items():
+        r9 = code in REVISION_9_TABLES
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": "2026-12-11",
-            "revision": 7,
+            "at": "2026-12-12" if r9 else "2026-12-11",
+            "revision": 9 if r9 else 7,
         }, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
         assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
@@ -105,7 +111,14 @@ def test_tables_never_carry_patient_text(tables):
 def test_validation_names_unknown_items_options_and_bad_probabilities(repo):
     data = raw()
     data["likelihoods"]["no_such_item"] = {"p_yes": {"default": 0.5}}
-    data["likelihoods"]["cp_radiation"]["outcomes"] = ["arm", "elbow", "back", "none"]
+    data["likelihoods"]["cp_radiation"]["outcomes"] = [
+        "left_arm",
+        "right_arm",
+        "both_arms",
+        "elbow",
+        "back",
+        "none",
+    ]
     data["likelihoods"]["palpitations"]["p_yes"]["arrhythmia"] = 1.4
     with pytest.raises(DecisionError, match="p_yes"):
         parse_table(data)
@@ -230,15 +243,15 @@ def test_plan_hypotheses_boost_known_ids_and_ignore_unknown_ones(tables):
 def test_the_pick_is_always_in_the_slice_and_red_flags_come_first(tables, repo):
     t = tables["kardiyoloji"]
     pack = repo.pack("kardiyoloji")
-    slice_ids = ["severe_bleeding", "cp_rest_20min", "cp_sweat_breath", "syncope", "age_years", "sex"]
+    slice_ids = ["severe_bleeding", "cp_rest_20min", "cp_cold_sweat", "syncope", "age_years", "sex"]
     ev = Evidence(answers={"chest_pain_present": "yes"}, text=OWNER_NARRATIVE)
     choice = choose(t, slice_ids, ev, priority=frozenset(i for i in slice_ids if pack.items[i].red_flag))
-    assert choice.item_id in {"cp_rest_20min", "cp_sweat_breath"}
+    assert choice.item_id in {"cp_rest_20min", "cp_cold_sweat", "cp_breathless", "cp_crescendo"}
     assert [r.item_id for r in choice.ranked[:3]] != ["severe_bleeding"] * 3
     assert {r.item_id for r in choice.ranked[:4]} == {
         "severe_bleeding",
         "cp_rest_20min",
-        "cp_sweat_breath",
+        "cp_cold_sweat",
         "syncope",
     }
     trace = choice.trace()
@@ -330,7 +343,7 @@ def test_decide_on_the_owner_story_asks_chest_pain_follow_ups_not_onset(tables, 
         )
     )
     choice = decide(t, pack, state, text=OWNER_NARRATIVE)
-    assert choice.item_id in {"cp_rest_20min", "cp_sweat_breath"}
+    assert choice.item_id in {"cp_rest_20min", "cp_cold_sweat", "cp_breathless", "cp_crescendo"}
     top3 = [r.item_id for r in choice.ranked[:3]]
     assert "onset" not in top3 and "severe_bleeding" not in top3
     assert "onset" in state.deferred  # given in the story: never asked again

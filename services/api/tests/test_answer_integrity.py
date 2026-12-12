@@ -72,12 +72,14 @@ async def test_the_medicine_reply_never_fills_the_blood_group(make_app, staff_he
 
 
 async def test_a_reply_that_names_the_blood_group_still_fills_it(make_app, staff_headers, inference):
-    """The control: the blood group is in the reply-fact catalogue; named, its "Bilmiyorum" is kept."""
+    """The control: the blood group is in the reply-fact catalogue; named, its "Bilmiyorum" is kept.
+    (Asked at an earlier question: since revision 9 the booth reaches the blood group before the
+    medicine list, so the reply is to an earlier question.)"""
     async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "medicine_list")
+        sid, state = await to_question(client, staff_headers, inference, "fever")
         inference.extract_facts = [fact("blood_group", "bilmiyorum")]
-        text = "aspirin. kan grubumu da bilmiyorum"
-        state = await reply(client, sid, "medicine_list", text, text, "m1")
+        text = "ateşim yok. kan grubumu da bilmiyorum"
+        state = await reply(client, sid, "fever", "no", text, "m1")
         assert pending(state)["blood_group"]["value"] == "bilmiyorum"
 
 
@@ -254,14 +256,15 @@ async def test_the_first_turn_is_always_the_complaint(make_app, staff_headers, i
 
 
 @pytest.mark.parametrize(
-    ("item_id", "text", "codes"),
+    ("item_id", "text", "codes", "confidence"),
     [
-        ("pain_sites", "bogrum ile sol kol", {"gogus", "sol_kol"}),
-        ("pain_qualities", "sikisiyi dedim", {"sikistirici"}),
+        # Revision 9 (C3): "boğrum" is a signed alias of `gogus`, read as the option said in full.
+        ("pain_sites", "bogrum ile sol kol", {"gogus", "sol_kol"}, "confident"),
+        ("pain_qualities", "sikisiyi dedim", {"sikistirici"}, "needs_check"),
     ],
 )
 async def test_a_dialect_choice_reply_names_every_option_and_is_checked(
-    make_app, staff_headers, inference, item_id, text, codes
+    make_app, staff_headers, inference, item_id, text, codes, confidence
 ):
     async with client_for(make_app()) as client:
         sid, state = await to_question(client, staff_headers, inference, "pain_present")
@@ -271,7 +274,7 @@ async def test_a_dialect_choice_reply_names_every_option_and_is_checked(
         assert r.status_code == 200, r.text
         candidates = r.json()["candidates"]
         assert {c["code"] for c in candidates} == codes
-        assert {c["confidence"] for c in candidates} == {"needs_check"}
+        assert {c["confidence"] for c in candidates} == {confidence}
 
 
 # ------------------------------------------------------------------ R4-M1: abstentions and the clarify
