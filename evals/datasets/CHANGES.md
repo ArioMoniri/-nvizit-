@@ -3,6 +3,66 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — story cues, medicine use and told planning (live simulation round 9: M7, M9, M10, m1, m6)
+
+The rules fill reads more of the story: a child pulling at the ear, a cough (never "öksürük şurubu"),
+"N yıldır sigara", minutes a chest pain lasts when it "geçiyor" (a range such as "bir iki dakika" is left
+to ask, never collapsed), "şekerim var"; "neredeyse her gün" painkillers are about 25 days a month. The
+medicine reader tells an as-needed or one-off medicine apart from regular use, keeps the occasional one
+for staff ("Ara sıra: ağrı kesici") and reads "ateş düşürücü verdim" as an antipyretic given in pediatrics;
+an antidiabetic or insulin implies diabetes told yes. Told facts may plan composite modules (planning
+only, P2): a told migraine aura in a woman plans the hormonal-contraception question.
+
+### Gold labels changed
+
+- `packages/protocols/tests/test_narrative_fill_r7.py` (P4, metformin): the medicine reader now also tells
+  `diabetes: "yes"` (an antidiabetic implies the illness, pending for the check).
+- `services/api/tests/test_decision_gate.py`: a story turn after the wait ended with the GPU still warming
+  is read by the rules only (`skipped: ai_warming`), no longer a lane call that fails (`lane_unavailable`).
+
+### New cases
+
+- `evals/decision/scripts.yaml`: s9-51 (migraine with aura in a woman, "neredeyse her gün" painkillers),
+  s9-52 (thirst with daily metformin), s9-53 (child fever, ear pulling, cough, antipyretic given),
+  s9-54 (exertional chest pain easing in 5 minutes, 40 years of smoking). Their `facts` are pinned by
+  `evals/tests/test_decision.py::test_r9_script_facts_are_what_the_rules_tell`; the told details are not
+  asked and s9-51 plans `hormonal_contraception` (`test_r9_told_items_plan_their_modules_and_are_not_asked`).
+## 2026-12-12 — reply reader safety (live simulation round 9: C1, C2, C3, M2, M3, M4, M6, M8)
+
+The rules read a symptom-negative verb with a typo ("tuttamadı") as the symptom, never a "no"; a no
+followed by reassurance ("yok ama uyanıyor", "yok sadece normal görüyorum") is a checked no, never a yes;
+a no followed by "ama" about plainly another complaint ("hayır. ama ağız çok kurumak") is a checked no;
+relief with rest ("durunca geçiyor", "bir iki dakkada geciyi") is a no to the "did not go with rest"
+flags; a dialect reply is read again in standard spelling ("daralayi"); "bir şey" is no number; "şimdi
+… yok" is a 0 for the "now" scale; an exact option blocks a fuzzy one ("otururken" is never "yürürken");
+"olmuyor" negates an option; a quoted question ("kusma sordun ya") is no answer; "adını bilmiyorum" is
+about a name; a stopped medicine is no current use; a relative's illness that no option names is "Başka
+bir hastalık".
+
+### Changed gold label
+
+- `r7-36` ("yok. otururken olmayi, durunca birkac dakkada geciyi" to `cp_rest_20min`): was an abstention
+  (episodic), now a checked no. The reply says the pain does not come at rest and passes in a few minutes
+  when the patient stops: the round-9 review (M8) found the same reply from P1 asked again for nothing.
+  The reading is still checked with the patient, and a long time ("yarım saat", "20 dakika", a number of
+  20 or more), a failed relief ("geçmedi") or a yes word keeps the reader from it.
+
+### New cases
+
+- `s9-01` to `s9-06` (C1): "tuttamadı", "tutamadi", "tutamıyodum", "bardağı tutamadım geçti" to
+  `sudden_one_side_weakness` are a checked yes or an abstention, never a no.
+- `s9-07` to `s9-10` (C2): reassurance after a no to `child_lethargy` and `vision_change` is a checked no.
+- `s9-11`, `s9-12` (C3): "annemde migren var" to `family_history` is `other` (never `early_heart` from
+  "anne"); "babamda şeker var" is `diabetes`.
+- `s9-13` (M2): "biraz daralayi merdivende. sigaradandur herhal" to `cp_breathless` is a checked yes.
+- `s9-14` to `s9-16` (M2): relief with rest to `cp_breathless_rest` is a checked no.
+- `s9-17`, `s9-18` (M3): the severity said for now first ("bir şey yok" is 0, "tuttuğu zaman" a peak).
+- `s9-19` to `s9-23` (M4): "otururken" is `sitting` only; "uyuşma olmuyor" negates `his`; "kusma şimdi
+  sordun ya" leaves `none`.
+- `s9-24`, `s9-25` (M6, round-8 open bug): "adını bilmiyorum" beside a medicine is a yes; "içiyordum
+  eskiden ama bıraktım" is a no.
+- `s9-26`, `s9-27` (M8): a no with another complaint after "ama", and the Karadeniz "olmayi", are a no.
+
 ## 2026-12-12 — rules-only stories (live simulation round 8: F1, F7, F8, F9, F10, F13, F14)
 
 The GPU warmed all round, so every story was read by the rules alone. The rules fill now tells exertional

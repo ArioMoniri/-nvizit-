@@ -158,7 +158,7 @@ async def test_status_is_cached_between_polls(gate_app, staff_headers, inference
 
 
 async def test_the_booth_waits_keeps_the_story_and_extracts_it_when_ready(gate_app, staff_headers, inference):
-    app = gate_app()
+    app = gate_app(ai_max_wait_s=600)
     inference.gpu_state, inference.gpu_eta_s = "launching", 400
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -205,7 +205,7 @@ async def test_a_red_flag_typed_during_the_wait_is_handled_at_once(
     gate_app, staff_headers, inference, model_on
 ):
     # The alerts are a safety function: they work with the decision model off too.
-    app = gate_app(decision_model=model_on)
+    app = gate_app(decision_model=model_on, ai_max_wait_s=600)
     inference.gpu_state, inference.gpu_eta_s = "loading", 300
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -222,7 +222,7 @@ async def test_a_red_flag_typed_during_the_wait_is_handled_at_once(
 
 async def test_the_wait_ends_after_the_maximum(gate_app, staff_headers, inference):
     app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.gpu_state, inference.gpu_eta_s = "launching", 1
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
         state = await say(client, sid, text="Göğsüm ağrıyor.", done=True)
@@ -240,7 +240,7 @@ async def test_the_wait_ends_after_the_maximum(gate_app, staff_headers, inferenc
 async def test_staff_can_end_the_wait_and_it_is_audited(gate_app, staff_headers, inference, raw_dsn):
     import asyncpg
 
-    app = gate_app()
+    app = gate_app(ai_max_wait_s=600)
     inference.gpu_state, inference.gpu_eta_s = "launching", 500
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -310,7 +310,7 @@ def test_the_default_wait_is_short_and_compose_agrees():
 async def test_rules_fill_a_turn_told_during_the_wait_at_once(gate_app, staff_headers, inference):
     """R6-M1: the deterministic fills run on a story turn at once, even while the booth waits for
     the GPU: the rules-level facts are in the log before the AI is back (or if it never is)."""
-    app = gate_app()
+    app = gate_app(ai_max_wait_s=600)
     inference.gpu_state, inference.gpu_eta_s = "launching", 400
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -338,7 +338,7 @@ async def test_story_turns_the_model_missed_are_read_again_once_the_gpu_is_ready
     from onvizit_api.booth_service import BoothService
 
     app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.gpu_state, inference.gpu_eta_s = "launching", 1
     inference.extract_status = 503  # the extraction lane is down while the GPU warms
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -350,7 +350,9 @@ async def test_story_turns_the_model_missed_are_read_again_once_the_gpu_is_ready
         state = await say(client, sid, text="Bir de son zamanlarda çok yoruluyorum.", done=True)
         assert state["screen"] == "question"
         skipped = [p["skipped"] for _, p in await events(app, sid, "facts_extracted")]
-        assert skipped == ["ai_warming", "lane_unavailable"]
+        # r9 C4: after the wait, with the GPU still warming, the rules read the turn and no lane
+        # call is made (it could not answer yet); the model owes both turns a read.
+        assert skipped == ["ai_warming", "ai_warming"]
         assert state["question"]["item_id"] == "chest_pain_present"
         before = len(inference.paths())
 
@@ -403,7 +405,7 @@ async def test_a_failing_late_read_is_retried_after_a_pause(gate_app, staff_head
     from onvizit_api import booth_service
 
     app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.gpu_state, inference.gpu_eta_s = "launching", 1
     inference.extract_status = 503
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -446,14 +448,14 @@ async def test_the_ai_reads_ready_after_the_wait_ended(gate_app, staff_headers, 
     with a pending late read (sim review r7 C2, no longer ``unavailable``); a ready GPU reads
     ``ready``."""
     app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.gpu_state, inference.gpu_eta_s = "launching", 1
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
         await say(client, sid, text="Göğsüm ağrıyor.", done=True)
         await asyncio.sleep(1.1)
         assert (await state_of(client, sid))["ai"] == {
             "state": "warming",
-            "eta_s": 500,
+            "eta_s": 1,
             "late_read": "pending",
         }
         inference.gpu_state = "ready"

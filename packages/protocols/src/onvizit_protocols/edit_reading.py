@@ -30,7 +30,7 @@ from . import answer_support as _support
 from .answer_support import ItemTerms, interpret_answer
 from .item_mentions import term_score, tokens
 from .item_vocab import term_word
-from .understand import understand
+from .understand import KIN, _about_kin, understand
 
 __all__ = ["ChoiceEdit", "YesNoEdit", "edit_residue", "read_choice_edit", "read_yes_no_edit"]
 
@@ -69,6 +69,14 @@ def _is_removal(word: str) -> bool:
 
 
 def _clause_codes(item: ItemTerms, words: Sequence[str]) -> list[str]:
+    """The options a clause names. Sim review r9 (C3): a kin word never names an option. On an item
+    about relatives ("Anne, baba ya da kardeşlerinizde …") the kin word only says whose illness it is and
+    is left out ("annemde migren var" is not the early heart disease option "Anne, baba, kardeş …"); on
+    any other item a clause about a relative names none of the patient's own options."""
+    if any(KIN.match(w) for w in words):
+        if not _about_kin(item):
+            return []
+        words = [w for w in words if not KIN.match(w)]
     text = " ".join(words)
     if not text:
         return []
@@ -109,6 +117,7 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
             and w not in _FILLER
             and w not in _support._STOP
             and not _explained(w, item, codes)
+            and not (codes and KIN.match(w) and _about_kin(item))  # "babamda şeker var": whose it is
         ]
         if left:
             unmatched.append(clause.strip())

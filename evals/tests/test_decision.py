@@ -115,3 +115,51 @@ def test_r8_told_details_are_not_asked_again(result: dict) -> None:
     # as the child's fever is still put as a check of what was told, P6/P9).
     p5 = runs["r8_p5_child_fever_ear"]["after_asked"]
     assert ONSET_ITEM not in p5 and "child_fever_max" not in p5
+
+
+R9_SCRIPTS = ("s9-51", "s9-52", "s9-53", "s9-54")
+
+
+def test_r9_script_facts_are_what_the_rules_tell(harness: Harness) -> None:
+    """Sim review r9 (M7, M10, m6): the scripted stories' facts are what the cue fill and the medicine
+    reader tell: the story cue stems (ear pulling, cough, "N yıldır sigara", minutes "geçiyor"), an
+    antidiabetic medicine ⇒ diabetes, "ateş düşürücü verdim" ⇒ antipyretic given, "neredeyse her gün" ≈ 25."""
+    from onvizit_protocols.medicines import load_lexicons
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, medicine_facts_from_narrative
+
+    lexicon = load_lexicons()
+    scripts = {s.id: s for s in load_scripts()}
+    for script_id in R9_SCRIPTS:
+        script = scripts[script_id]
+        pack = harness.registry.pack(script.department)
+        specs = [
+            {
+                "item_id": i,
+                "kind": it.kind,
+                "red_flag": it.red_flag,
+                "derived_from": it.derived_from,
+                "label_tr": it.label_tr,
+                "options": [{"code": o.code} for o in it.options],
+            }
+            for i, it in pack.items.items()
+        ]
+        pediatric = script.department == "pediatri"
+        told = {i: v for i, v, _, _ in cue_facts_from_narrative(script.narrative, specs, pediatric)}
+        told |= {
+            i: v
+            for i, v, _ in medicine_facts_from_narrative(script.narrative, specs, pediatric, lexicon)
+            if pack.items[i].kind != "free_text"
+        }
+        wanted = {k: v for k, v in script.facts.items() if k != "chief_complaint"}
+        assert {k: told.get(k) for k in wanted} == wanted, script_id
+
+
+def test_r9_told_items_plan_their_modules_and_are_not_asked(result: dict) -> None:
+    """M9: a told migraine aura in a woman plans the hormonal-contraception question (planning only,
+    P2: the told aura reaches no rule before the check). M10: the told story details are not asked."""
+    runs = {r["id"]: r for r in result["scripts"]}
+    assert "hormonal_contraception" in runs["s9-51"]["after_asked"]
+    assert not {"aura_present", "aura_minutes", "analgesic_days_month"} & set(runs["s9-51"]["after_asked"])
+    assert "diabetes" not in runs["s9-52"]["after_asked"]
+    assert not {"ear_pain", "cough", "antipyretic_given"} & set(runs["s9-53"]["after_asked"])
+    assert not {"smoking_years", "cp_duration"} & set(runs["s9-54"]["after_asked"])

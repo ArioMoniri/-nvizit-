@@ -61,7 +61,7 @@ def _by_item(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 async def test_r7_m2_p4_rules_only_medicines_reach_the_red_handoff_as_told(
     gate_app, staff_headers, inference
 ):
-    app = gate_app(decision_model=True)
+    app = gate_app(decision_model=True, ai_max_wait_s=1000)
     inference.gpu_state, inference.gpu_eta_s = "launching", 900  # never ready (round 7)
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers, "gastroenteroloji")
@@ -166,7 +166,7 @@ async def test_c2_a_warming_gpu_after_the_wait_reports_a_pending_late_read(
     gate_app, staff_headers, inference
 ):
     app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
+    inference.gpu_state, inference.gpu_eta_s = "launching", 1
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers, "kardiyoloji")
         await say(client, sid, "göğsüm ağrıyor")
@@ -175,14 +175,14 @@ async def test_c2_a_warming_gpu_after_the_wait_reports_a_pending_late_read(
         [(_, ended)] = await events(app, sid, "ai_wait_ended")
         assert ended["reason"] == "max_wait"
         # The wait is over, the GPU still warms, and the rules-only turn is still owed a read.
-        assert state["ai"] == {"state": "warming", "eta_s": 500, "late_read": "pending"}
+        assert state["ai"] == {"state": "warming", "eta_s": 1, "late_read": "pending"}
         inference.gpu_state = "ready"
         state = await state_of(client, sid)
         assert state["ai"] == {"state": "ready", "eta_s": 0}
 
 
 async def test_c2_no_story_turn_owed_means_no_late_read(gate_app, staff_headers, inference):
-    app = gate_app()
+    app = gate_app(ai_max_wait_s=600)
     inference.gpu_state, inference.gpu_eta_s = "launching", 500
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers, "kardiyoloji")
