@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: noroloji, name_tr: "Nöroloji"}
 includes: [common]
 budget:
@@ -21,6 +21,10 @@ groups:
   - {id: g_headache_features, title_tr: "Baş ağrısının özellikleri", multi_select: true}
 modules:
   - {id: headache, title_tr: "Baş ağrısı"}
+  # Revision 9 (round-4 A16, B22): opened by aura_present = yes; the title is the signed A16 label.
+  - {id: aura, title_tr: "Baş ağrısından önce geçici belirti"}
+  # Revision 9 (round-4 P4): opened for a woman with an aura; the title is the signed P4 label.
+  - {id: aura_contraception, title_tr: "Hormonlu doğum kontrolü"}
 items:
   - id: sudden_one_side_weakness
     kind: yes_no
@@ -62,6 +66,64 @@ items:
       - {code: monthly, text_tr: "Ayda birkaç kez"}
       - {code: weekly, text_tr: "Haftada birkaç kez"}
       - {code: daily, text_tr: "Her gün"}
+  # Revision 9 (round-4 B20): one-sided headache; record only. The label is an AI draft (defaults doc).
+  - id: headache_side
+    kind: yes_no
+    tier: T1
+    module: headache
+    section: details
+    label_tr: "Tek taraflı baş ağrısı"
+    text_tr: "Baş ağrınız başınızın tek tarafında mı oluyor?"
+  # Revision 9 (round-4 A16): the aura gets a home; YELLOW on a sensory or speech aura.
+  - id: aura_present
+    kind: yes_no
+    tier: T1
+    module: headache
+    section: details
+    label_tr: "Baş ağrısından önce geçici belirti"
+    text_tr: "Baş ağrınızdan önce ya da sırasında, gözünüzde zikzak ışıklar ya da bir yerinizde uyuşma gibi geçici bir şey oluyor mu?"
+  - id: aura_type
+    kind: multi_choice
+    tier: T1
+    module: aura
+    section: details
+    label_tr: "Belirtinin türü"
+    text_tr: "Bunlardan hangileri oluyor? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: gorme, text_tr: "Gözümde ışıklar ya da zikzak çizgiler"}
+      - {code: his, text_tr: "Bir yerimde uyuşma ya da karıncalanma"}
+      - {code: konusma, text_tr: "Konuşmakta zorlanma"}
+      - {code: diger, text_tr: "Başka bir şey"}
+  # Revision 9 (round-4 B22): how long the aura lasts; record only.
+  - id: aura_minutes
+    kind: number
+    tier: T2
+    module: aura
+    section: details
+    label_tr: "Belirtinin süresi"
+    text_tr: "Bu belirtiler genellikle kaç dakika sürüyor?"
+    unit: {code: dakika, text_tr: "dakika"}
+    min: 0
+    max: 1440
+  # Revision 9 (round-4 P2): painkiller days a month; record only (no overuse rule).
+  - id: analgesic_days_month
+    kind: number
+    tier: T1
+    module: headache
+    section: details
+    label_tr: "Ayda ağrı kesici alınan gün"
+    text_tr: "Bir ayda kaç gün ağrı kesici alıyorsunuz?"
+    unit: {code: gun, text_tr: "gün"}
+    min: 0
+    max: 31
+  # Revision 9 (round-4 P4): asked of a woman with an aura, no age gate; record only.
+  - id: hormonal_contraception
+    kind: yes_no
+    tier: T2
+    module: aura_contraception
+    section: history
+    label_tr: "Hormonlu doğum kontrolü"
+    text_tr: "Doğum kontrol hapı, bandı ya da halkası gibi hormon içeren bir ilaç kullanıyor musunuz?"
   - id: vision_change
     kind: yes_no
     tier: T1
@@ -89,8 +151,8 @@ items:
     label_tr: "Baş ağrısının özellikleri"
     text_tr: "Baş ağrınız için hangileri doğru? Birden fazlasını seçebilirsiniz."
     options:
-      - {code: throbbing, text_tr: "Zonklayarak ağrıyor"}
-      - {code: light, text_tr: "Işık beni rahatsız ediyor"}
+      - {code: throbbing, text_tr: "Zonklayarak ağrıyor", aliases_tr: ["zonkl"]}
+      - {code: light, text_tr: "Işık beni rahatsız ediyor", aliases_tr: ["ışığa bakamıyorum", "ışık rahatsız", "ışıktan rahatsız"]}
       - {code: nausea, text_tr: "Midem bulanıyor"}
       - {code: none, text_tr: "Hiçbiri"}
   - id: numbness_tingling
@@ -109,9 +171,20 @@ triggers:
   - id: t_headache
     when: {item: headache_present, eq: "yes"}
     activate_modules: [headache]
+  - id: t_aura
+    when: {item: aura_present, eq: "yes"}
+    activate_modules: [aura]
+  - id: t_aura_contraception
+    when:
+      all:
+        - {item: sex, eq: kadin}
+        - {item: aura_present, eq: "yes"}
+    activate_modules: [aura_contraception]
 precedence:
   - {before: worst_headache, after: headache_frequency}
   - {before: headache_frequency, after: headache_features}
+  - {before: aura_present, after: aura_type}
+  - {before: aura_type, after: aura_minutes}
 clarify_templates:
   - item_id: sudden_one_side_weakness
     text_tr: "Vücudunuzun bir tarafında, örneğin bir kolunuzda, birden güç kaybı veya his kaybı oldu mu?"
@@ -132,6 +205,13 @@ yellow_rules:
     when: {item: seizure, eq: "yes"}
   - id: y_vision_change
     when: {item: vision_change, eq: "yes"}
+  # Revision 9 (round-4 A16): a sensory or speech aura; the red flags sudden_one_side_weakness and
+  # sudden_speech_difficulty stay asked first and unchanged.
+  - id: y_aura_sensory_speech
+    when:
+      any:
+        - {item: aura_type, contains: his}
+        - {item: aura_type, contains: konusma}
   - id: y_red_flag_unknown
     when:
       any:

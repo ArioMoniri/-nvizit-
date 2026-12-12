@@ -162,7 +162,8 @@ cases:
      text: "he biraz nefesum da daraliyi", tags: [regression, colloquial, ascii, dialect],
      expected: {values: ["yes"], confidence: needs_check}}
   # m2: an item-term stem in a non-negated verb form is a checked yes.
-  - {id: r2-11, department: ortopedi, item_id: leg_weakness, layer: rules,
+  # Revision 9 (A8): numbness is its own item, leg_numbness (gold change, see CHANGES.md).
+  - {id: r2-11, department: ortopedi, item_id: leg_numbness, layer: rules,
      text: "sag ayak uyusuyo dedim ya", tags: [regression, colloquial, ascii, said_before],
      expected: {values: ["yes"], confidence: needs_check}}
   # Round 2 (R2-M3): the live quotes. A scale whose question is not about now keeps the peak first.
@@ -336,6 +337,31 @@ cases:
      expected: {values: [sol_kol, sol_ayak], confidence: confident}}
   - {id: r8-09, department: ortopedi, item_id: pain_sites, layer: rules, text: "bel ve sağ ayak",
      tags: [regression], expected: {values: [bel, sag_ayak], confidence: confident}}
+  # --- pack revision 9 (owner-approved defaults, 2026-12-12): A2 and R7-1 deny cues, B3 laterality, C3
+  # aliases, A8 numbness. A deny cue keeps a "no" beside the stable pattern (always checked); a negated cue or
+  # the flag's own finding keeps the abstention.
+  - {id: r9-01, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok. merdivende geliyi, durunca geciyi bes dakkada", tags: [regression, ascii, dialect],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r9-02, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok, durunca da gecmez, merdivende", tags: [ascii, temporal], expected: {abstain: episodic}}
+  - {id: r9-03, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok, durunca geciyor ama yarim saat surdu", tags: [ascii, temporal], expected: {abstain: episodic}}
+  - {id: r9-04, department: noroloji, item_id: worst_headache, layer: rules, text: "yok, hep boyle geliyo",
+     tags: [regression, ascii, dialect], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r9-05, department: noroloji, item_id: worst_headache, layer: rules,
+     text: "yok birden baslamadi, hep boyle geliyo zaten, en kotusu degil", tags: [regression, ascii, temporal],
+     expected: {abstain: episodic}}
+  - {id: r9-06, department: kardiyoloji, item_id: cp_radiation, layer: rules, text: "sol koluma vuruyor",
+     expected: {values: [left_arm], confidence: confident}}
+  - {id: r9-07, department: kardiyoloji, item_id: cp_radiation, layer: rules, text: "sag kolum", tags: [ascii],
+     expected: {values: [right_arm], confidence: confident}}
+  - {id: r9-08, department: kardiyoloji, item_id: cp_radiation, layer: rules, text: "iki koluma da",
+     expected: {values: [both_arms], confidence: confident}}
+  - {id: r9-09, department: genel, item_id: pain_sites, layer: rules, text: "bogrum ile sol kol", tags: [ascii, dialect],
+     expected: {values: [gogus, sol_kol], confidence: confident}}
+  - {id: r9-10, department: ortopedi, item_id: leg_numbness, layer: rules, text: "bacağım uyuşuyor",
+     expected: {values: ["yes"], confidence: needs_check}}
   # --- live simulation round 6, 2026-12-11 (sim-review r6: R6-M3, R6-M4, R6-M6): every quoted reply.
   # R6-M3: to the regular-use question, a medicine named with a use verb is a checked yes, never said_before.
   - {id: r6-01, item_id: current_medicines, text: "dedim ya tansiyon hapi iciyrum", layer: rules,

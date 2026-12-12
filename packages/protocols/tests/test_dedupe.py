@@ -392,7 +392,7 @@ def _specs(dept: str) -> list[dict[str, Any]]:
         ("dahiliye", "iki gündür ateşim var", False, "fever_present", "yes"),
         ("enfeksiyon_hastaliklari", "ateşlendim titredim", False, "fever_present", "yes"),
         # P1 "Ağrı başka bir yere vuruyor mu?" → "dedim ya sol kola"
-        ("kardiyoloji", P1_STORY, False, "cp_radiation", "arm"),
+        ("kardiyoloji", P1_STORY, False, "cp_radiation", "left_arm"),
         ("kardiyoloji", "göğsüm sıkışıyor, çeneme vuruyor", False, "cp_radiation", "jaw"),
         # P6 one-sided weakness after "sağ elim bardağı tutamadı" (a red flag: still asked, with the
         # told fact shown)

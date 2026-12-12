@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Pack revision 9: owner-approved round-4 defaults** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji`
+  on 2026-12-12 on the clinical owner's instruction, "Approve all" of
+  `docs/review/clinical-signoff-r4-defaults-2026-12-12.md` plus the researched values of A1, B3, B5, B9, B18).
+  New red flags (RED, each in an unknown-answer YELLOW, P6): `cp_cold_sweat`, `cp_breathless` (replace the
+  combined item), `cp_crescendo`, `saddle_anaesthesia`, `weakness_progressive`, `rapid_breathing`,
+  `drowsy_confused` (dahiliye and endokrinoloji), `child_stiff_neck`, `child_non_fading_rash`. New YELLOW rules:
+  `y_dka_vomiting`, `y_hyperglycaemia_pattern` (with a staff note), ortopedi back-pain fever/weight loss/cancer
+  history, `y_aura_sensory_speech`, `y_infant_fever_39`, `y_child_red_flag_unknown`; `y_leg_weakness` also on
+  `leg_numbness`. New record-only items (B1, B4, B5/B10/B11, B6–B9, B12–B19, B20, B22, C1, P2–P4), R7-3 order,
+  R7-4 severity wording, C3 option `aliases_tr`, C6 `why_tr`. Decision tables kardiyoloji, noroloji, ortopedi
+  0.1.2 (A1, B3 rows with sources; A2/R7-1 `deny_cues`; D1 cover; R7-2 `nonempty` implication). Lexicon 1.0.1
+  ("ateş düşürücü"). Staff handoff prompts `yellow_note`, `glucose`, `pack_years`, `bleeding_risk`, and the
+  not-asked age/sex line (S3); review code `red_flag_story_conflict` (E1). Every pack hash re-signed;
+  `unsigned_values()` empty. The en/ar/ru translations of the nine changed packs are AI drafts (`draft: true`)
+  awaiting native review, so those languages report `reviewed: false`. 64 new Turkish texts need clips
+  (listed in SIGNOFF.md). Not built: S1, S2, S5, U1–U3 and the B9 HI/LO answers and read-back.
 - **Pack revision 8: round-4 clinical sign-off** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction; the pharmacist, the clinician and Vivax Teknoloji signed every
   row of `docs/review/clinical-signoff-r4-2026-12-11.md` as its "Evidence favours" option). Built are the rows

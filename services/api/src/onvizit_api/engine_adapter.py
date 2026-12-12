@@ -142,6 +142,8 @@ def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]
                     "texts": [
                         t for t in ((loc.options.get(item_id) or {}).get(get(o, "code")) for loc in locs) if t
                     ],
+                    # C3 (pack revision 9): signed reader synonyms; never shown or spoken.
+                    "aliases": list(get(o, "aliases_tr") or []),
                 }
                 for o in get(item, "options") or []
             ],

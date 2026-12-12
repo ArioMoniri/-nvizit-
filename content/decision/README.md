@@ -51,6 +51,8 @@ hypotheses:              # priors sum to 1
   - {id: stable_angina, prior: 0.2, aliases: [...], cues: [...]}
 alerts:                  # story phrases that make a red-flag/urgent item go first (yes/no items)
   - {cues: ["soguk ter"], items: [chest_pain_present]}
+deny_cues:               # optional (pack revision 9, A2/R7-1): a red flag with no alert cue
+  - {items: [cp_rest_20min], cues: ["durunca gec"], findings: ["yarim saat"]}
 likelihoods:
   <item>: {p_yes: {<hyp>|default: p}}                                   # yes/no
   <item>: {outcomes: [a, b], p: {<hyp>|default: [pa, pb]}}              # single choice
@@ -62,7 +64,14 @@ dedupe:                  # optional (sim review r3); signed with the table
     - {item: pain_score, by: [severity], when_yes: [chest_pain_present], cues: ["agri"]}
   implies:               # an answered or told value states another item: a pending implied fact
     - {when: {item: chest_pain_present, eq: "yes"}, item: pain_sites, value: [gogus]}
+    - {when: {item: pain_sites, nonempty: true}, item: pain_present, value: "yes"}   # any non-empty multi choice
 ```
+
+`deny_cues` (revision 9) are read by the reply reader only, never shown or spoken: a cue said beside a denial
+keeps the reader's "no" (always checked) where it would otherwise abstain (`episodic`); a cue negated by its
+suffix or a following negation does not count, and any `findings` phrase, negated or not, keeps the
+abstention. A cue never turns a "yes" or another abstention into "no". `validate_table` allows them only on a
+yes/no red flag with no alert cue.
 
 `dedupe` rules never name a red flag (covered or implied) or an item a RED/YELLOW rule reads (covered);
 `validate_table` checks this and every item, option and value. `when_yes`/`cues` (optional, either is enough):

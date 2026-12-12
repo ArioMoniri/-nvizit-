@@ -4,7 +4,7 @@
 dsl_version: 2
 kind: common
 pack_id: common_genel
-version: "0.1.0"
+version: "0.1.1"
 groups:
   - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
 items:
@@ -16,6 +16,8 @@ items:
     label_tr: "Kendine zarar verme düşüncesi"
     text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüz oldu mu?"
     help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."
+    # Revision 9 (round-4 C6): the help text is also the answer to "neden soruyorsunuz?".
+    why_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."
   - id: fever
     kind: yes_no
     tier: T1

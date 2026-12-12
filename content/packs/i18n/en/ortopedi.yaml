@@ -1,11 +1,12 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: 038eea5b760af5ac1809af6d0988bdec2682dbf04500d73c384319047c4cc3df
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: acab576c3dfc098e94643718987bb18ef8373e5590796c00c2336c82921e79f5
+draft: true
+signoff: null
 department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -16,6 +17,7 @@ groups:
 modules:
   injury: Injury
   back_pain: Lower back pain
+  leg_weakness_detail: Leg weakness
 items:
   pain_location:
     label: Where it hurts
@@ -42,9 +44,28 @@ items:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
     clarify: Since your back pain started, have you had trouble holding it in when you need the toilet?
+  saddle_anaesthesia:
+    label: Numbness in the saddle area
+    text: Is there new numbness between your legs or in the area you sit on?
   leg_weakness:
-    label: Weakness or numbness in the legs
-    text: Do you have weakness or numbness in your legs?
+    label: Leg weakness
+    text: Do you have weakness in your legs?
+  leg_numbness:
+    label: Numbness in the legs or feet
+    text: Do you have numbness in your legs or feet?
+  weakness_progressive:
+    label: Leg weakness getting worse
+    text: Is the weakness in your leg getting worse?
+  fever:
+    label: Fever with back pain
+    text: Along with your back pain, do you have a fever, or have you had a fever in the last few days?
+  weight_loss:
+    label: Weight loss without trying
+    text: In the last few months, have you lost weight without trying?
+  cancer_history:
+    label: Cancer in the past
+    text: Have you ever been told that you have or had cancer?
+    help: Only the care team looking after you will see your answer.
   hot_swollen_joint:
     label: Hot, swollen joint
     text: Is the painful area swollen, red and warm to the touch?

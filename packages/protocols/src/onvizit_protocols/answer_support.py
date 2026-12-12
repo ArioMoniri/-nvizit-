@@ -216,6 +216,11 @@ class ItemTerms:
     #: table's ``alerts`` (``decision_model.alert_cues``). A clause that says one affirms the flag
     #: (sim review r5, R5-C1); empty when the caller has no table.
     cues: tuple[tuple[str, ...], ...] = ()
+    #: Deny cues (pack revision 9, A2 and R7-1): words of the stable pattern that support a "no" the
+    #: reader already found beside other content, and the flag's own findings that still make it
+    #: abstain (``decision_model.deny_cues``); empty when the caller has no table.
+    deny_cues: tuple[tuple[str, ...], ...] = ()
+    deny_findings: tuple[tuple[str, ...], ...] = ()
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")
@@ -484,7 +489,8 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
     labels = [item.label_tr]
-    options: dict[str, list[str]] = {o.code: [o.text_tr] for o in item.options or ()}
+    # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
+    options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}
     for loc in localized:
         if item_id in loc.labels:
             labels.append(loc.labels[item_id])

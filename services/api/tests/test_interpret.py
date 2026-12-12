@@ -246,7 +246,8 @@ R2_CASES = [
     # m1: a leading dialect "he" with content: a checked yes.
     ("kardiyoloji", "exertional_dyspnea", {}, "he biraz nefesum da daraliyi", CHECKED_YES, None, None),
     # m2: an item-term stem in a non-negated verb form: a checked yes.
-    ("ortopedi", "leg_weakness", BACK, "sag ayak uyusuyo dedim ya", CHECKED_YES, None, None),
+    # Revision 9 (A8): numbness is its own item, leg_numbness.
+    ("ortopedi", "leg_numbness", BACK, "sag ayak uyusuyo dedim ya", CHECKED_YES, None, None),
 ]
 
 

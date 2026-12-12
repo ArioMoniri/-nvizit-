@@ -28,12 +28,17 @@ if TYPE_CHECKING:
 __all__ = [
     "CONCERN_LABEL_TR",
     "CONFLICT_TEXT_TR",
+    "BLEEDING_RISK_TR",
+    "GLUCOSE_PROMPT_TR",
     "HAEMODYNAMIC_PROMPT_TR",
+    "NOT_ASKED_TR",
     "NOTE_LABEL_TR",
+    "PACK_YEARS_TR",
     "handoff",
     "list_entries",
     "panel_entries",
     "stored_list_entries",
+    "staff_notes",
     "staff_prompts",
     "staff_summary",
 ]
@@ -56,6 +61,18 @@ NOTE_LABEL_TR = "Hastanın sözleri"
 #: patient after a RED (P10), so this is a prompt for staff, never patient text.
 HAEMODYNAMIC_PROMPT_TR = "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun"
 _HAEMODYNAMIC_PACKS = frozenset({"dahiliye", "gastroenteroloji"})
+#: Static staff texts of pack revision 9 (docs/review/clinical-signoff-r4-defaults-2026-12-12.md;
+#: SIGNOFF.md revision 9). Turkish, staff only, never patient text; they never change triage.
+#: S3: age or sex not answered before a RED.
+NOT_ASKED_TR = "Sorulmadı, lütfen hastaya sorun"
+#: S4 (classes from P1): on every RED, the medicines of these lexicon classes the patient named.
+BLEEDING_RISK_TR = "Kanama riskini artırabilecek ilaç (doğrulanmadı)"
+_BLEEDING_CLASSES = frozenset({"antiplatelet", "anticoagulant", "nsaid"})
+#: B9: a home glucose reading below 70 or at 300 and above, staff ask the patient.
+GLUCOSE_PROMPT_TR = "Ev şeker ölçümü: {value} mg/dL — hastaya sorun"
+_GLUCOSE_LOW, _GLUCOSE_HIGH = 70, 300
+#: B4: pack-years = years smoked × cigarettes per day ÷ 20 (one pack = 20 cigarettes).
+PACK_YEARS_TR = "Paket-yıl (hastanın yanıtlarından): {value}"
 
 _COMPLAINT = "chief_complaint"
 _MEDICINES = ("current_medicines", "medicine_list")
@@ -196,6 +213,47 @@ def staff_prompts(dept: str, level: str | None) -> list[dict[str, str]]:
     return []
 
 
+def _number(v: Any) -> float | None:
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+def _fmt(v: float) -> str:
+    return f"{v:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def staff_notes(
+    pack: Any,
+    answers: Mapping[str, Any],
+    rules_fired: Any,
+    level: str | None,
+    bleeding_names: list[str] | None = None,
+) -> list[dict[str, str]]:
+    """Static staff lines of pack revision 9, from confirmed answers, the rules that fired and the
+    level only (never triage): A13 the staff note of a fired YELLOW rule, B9 a home glucose reading
+    below 70 or at 300 and above, B4 pack-years, S4 bleeding-risk medicines on a RED."""
+    out: list[dict[str, str]] = []
+    fired = set(rules_fired or ())
+    for rule in get(pack, "yellow_rules") or ():
+        note = get(rule, "staff_note_tr")
+        if note and get(rule, "id") in fired:
+            out.append({"code": "yellow_note", "text_tr": str(note)})
+
+    def value(item_id: str) -> float | None:
+        a = answers.get(item_id)
+        return _number(a.get("value") if isinstance(a, Mapping) else a)
+
+    glucose = value("known_glucose")
+    if glucose is not None and (glucose < _GLUCOSE_LOW or glucose >= _GLUCOSE_HIGH):
+        out.append({"code": "glucose", "text_tr": GLUCOSE_PROMPT_TR.format(value=_fmt(glucose))})
+    years, per_day = value("smoking_years"), value("smoking_per_day")
+    if years is not None and per_day is not None:
+        out.append({"code": "pack_years", "text_tr": PACK_YEARS_TR.format(value=_fmt(years * per_day / 20))})
+    if level == "RED" and bleeding_names:
+        names = ", ".join(dict.fromkeys(bleeding_names))
+        out.append({"code": "bleeding_risk", "text_tr": f"{BLEEDING_RISK_TR}: {names}"})
+    return out
+
+
 def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
     """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
     out = []
@@ -284,17 +342,43 @@ async def handoff(
             )
     triage = to_plain(get(state, "triage")) or {}
     level = triage.get("level") or (summary.get("triage") or {}).get("level")
+    stored = await stored_list_entries(svc, db, loaded)
+    bleeding = [
+        str(x.get("name") or x.get("said"))
+        for item, (_, entries) in stored.items()
+        if item in _MEDICINES
+        for x in entries
+        if x.get("drug_class") in _BLEEDING_CLASSES and (x.get("name") or x.get("said"))
+    ]
+    pack_fn = getattr(svc.s.registry, "pack", None)
+    pack = pack_fn(dept) if dept and callable(pack_fn) else None
+    rules_fired = triage.get("rules_fired") or (summary.get("triage") or {}).get("rules_fired") or ()
+    notes = staff_notes(pack, answers, rules_fired, level, bleeding) if pack is not None else []
+
+    def missing(item_id: str) -> dict[str, Any] | None:
+        # S3: on a RED, age and sex the booth did not ask are named for staff to ask.
+        if item_id in shown:
+            return _entry(shown[item_id])
+        if level != "RED":
+            return None
+        return {
+            "item_id": item_id,
+            "label_tr": label(item_id),
+            "value_tr": NOT_ASKED_TR,
+            "status": "not_asked",
+        }
+
     return {
         "level": level,
         "trigger": trigger,
         "complaint": _entry(shown[_COMPLAINT]) if _COMPLAINT in shown else None,
         "medicines": [_entry(shown[i]) for i in _MEDICINES if i in shown],
-        "age": _entry(shown[_AGE]) if _AGE in shown else None,
-        "sex": _entry(shown[_SEX]) if _SEX in shown else None,
+        "age": missing(_AGE),
+        "sex": missing(_SEX),
         "told": [_entry(i) for i in items.values() if i.get("status") == "told_unconfirmed"],
         "narrative_alert": [{"item_id": i, "label_tr": label(i)} for i in dict.fromkeys(closing)],
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
-        "prompts": staff_prompts(dept, level),
+        "prompts": staff_prompts(dept, level) + notes,
     }

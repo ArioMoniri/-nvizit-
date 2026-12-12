@@ -1,11 +1,12 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 2fa50289b0ac2e0a7d3c839abf76f8688454ecaab3621b4f47036b0448619dbb
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b9410679f923dd26ecdbab7016c5bdaa30eda8aba7e8e689b4c48242f9d86814
+draft: true
+signoff: null
 department_name: Internal Medicine
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -17,6 +18,7 @@ groups:
 modules:
   fever: Fever
   abdominal: Tummy pain
+  hyperglycaemia: Signs linked to blood sugar
 items:
   blood_vomit_stool:
     label: Blood in vomit or stool
@@ -56,7 +58,35 @@ items:
     text: Lately, have you been feeling more tired than usual?
   urination_change:
     label: Change in passing urine
-    text: Does it burn when you pass urine, or are you going to the toilet very often?
+    text: Does it burn when you pass urine?
+  polyuria:
+    label: Passing urine very often
+    text: Lately, have you been passing urine much more often than usual?
+  polydipsia:
+    label: Drinking a lot of water
+    text: Lately, have you been drinking much more water than usual?
+  rapid_breathing:
+    label: Fast or deep breathing
+    text: In the last few days, have you been breathing fast or very deeply?
+  drowsy_confused:
+    label: Very drowsy or muddled
+    text: In the last few days, have you felt very drowsy or muddled?
+  dka_vomiting:
+    label: Vomiting in the last day or two
+    text: In the last day or two, have you vomited?
+  hyperglycaemia_symptoms:
+    label: Signs linked to blood sugar
+    text: Which of these do you have? You can choose more than one.
+    options:
+      bulanik_gorme: Blurred vision
+      karincalanma: Tingling in the hands or feet
+      sik_enfeksiyon: Getting infections often
+      agiz_kurulugu: Dry mouth
+      hicbiri: None
+  known_glucose:
+    label: Known blood sugar
+    text: If your blood sugar was measured recently, what was the number?
+    unit: milligrams per decilitre
   chronic_conditions:
     label: Earlier health conditions
     text: Which of these have you been told about before? You can choose more than one.

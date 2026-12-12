@@ -597,6 +597,7 @@ def test_daily_limits_by_head_noun():
 EXERTION = term("kardiyoloji", "exertional_dyspnea")
 LEG = term("ortopedi", "leg_weakness")
 TINGLING = term("noroloji", "numbness_tingling")
+NUMB = term("ortopedi", "leg_numbness")  # revision 9, A8: numbness split off leg_weakness
 
 
 def test_item_terms_know_past_event_questions():
@@ -679,8 +680,9 @@ def test_a_leading_he_is_no_yes_with_a_negation_or_mid_sentence(text):
 @pytest.mark.parametrize(
     ("item", "text"),
     [
-        (LEG, "sag ayak uyusuyo dedim ya"),
-        (LEG, "bacağım uyuşuyor"),
+        (NUMB, "sag ayak uyusuyo dedim ya"),
+        (NUMB, "bacağım uyuşuyor"),
+        (LEG, "bacağımda güçsüzlük var dedim ya"),
         (TINGLING, "sag ayak uyusuyo dedim ya"),
         (EXERTION, "merdivende nefesim daraliyo"),
     ],
@@ -722,8 +724,9 @@ def test_r2_answer_with_why_asked(item, text):
 @pytest.mark.parametrize(
     ("item_id", "text", "expected"),
     [
-        ("pain_sites", "bogrum ile sol kol", [("gogus", N), ("sol_kol", N)]),
-        ("pain_sites", "göğsüm ve sol kol", [("gogus", N), ("sol_kol", N)]),
+        # Revision 9 (C3): "bağrım/boğrum", "göğsüm" are signed aliases of `gogus`: read as said in full.
+        ("pain_sites", "bogrum ile sol kol", [("gogus", C), ("sol_kol", C)]),
+        ("pain_sites", "göğsüm ve sol kol", [("gogus", C), ("sol_kol", C)]),
         ("pain_sites", "ayak ve sol kol", [("sol_kol", N)]),  # "ayak" is no option: checked
         ("pain_sites", "göğüs ve sol kol", [("gogus", C), ("sol_kol", C)]),  # said in full: unchanged
         ("pain_qualities", "sikisiyi dedim", [("sikistirici", N)]),

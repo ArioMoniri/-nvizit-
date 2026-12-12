@@ -1,11 +1,12 @@
-# Translation (ar) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common_cocuk.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common_cocuk
 language: ar
-source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 1260da67e21224946bab993e9a6cedc81bb5892652a2a28ec47dda834eb4b1b1
+draft: true
+signoff: null
 sections:
   complaint: شكوى طفلكم
   warning_signs: علامات مهمة
@@ -17,6 +18,7 @@ modules:
   allergy_detail: عن الحساسية
   medicine_detail: عن الأدوية
   infant: طفلكم الرضيع
+  fever_signs: علامات مرافقة للحمّى
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -44,7 +46,10 @@ items:
     text: قبل كم تقريبًا بدأت؟ يكفي أن تذكروا الرقم فقط.
   severity:
     label: شدة الشكوى
-    text: برأيكم، ما مدى شدة شكوى طفلكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
+    text: بحسب ما ترونه، إلى أي حد تزعج الشكوى طفلكم الآن؟ صفر يعني لا تزعجه أبدًا، وعشرة تعني أسوأ ما يمكن.
+  severity_peak:
+    label: الشدة في أسوأ حالاتها
+    text: برأيكم، ما مدى شدة شكوى طفلكم في أسوأ حالاتها؟ صفر يعني لا شيء، وعشرة تعني أسوأ ما يمكن.
   age_years:
     label: العمر
     text: كم عمر طفلكم؟ إذا كان عمره أقل من سنة، يمكنكم قول صفر.
@@ -100,5 +105,11 @@ items:
     label: نوبة (تشنج أو ارتعاش)
     text: هل أُصيب طفلكم خلال هذا المرض بنوبة تشنج أو ارتعاش مع فقدان الوعي؟
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
+  child_stiff_neck:
+    label: حمّى مع تيبّس الرقبة
+    text: مع الحمّى، هل صارت رقبة طفلكم متيبّسة بحيث يصعب عليه ثني رأسه إلى الأمام؟
+  child_non_fading_rash:
+    label: حمّى مع طفح أرجواني لا يختفي
+    text: مع الحمّى، هل لدى طفلكم طفح أرجواني لا يختفي عند الضغط عليه؟
 red_scripts:
   s_red_child: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى البقاء بجانب طفلكم.

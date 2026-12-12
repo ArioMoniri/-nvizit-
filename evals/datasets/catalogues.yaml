@@ -26,6 +26,8 @@ dahiliye:
   - {item_id: diarrhea, label_tr: İshal, kind: yes_no}
   - {item_id: complaint_duration_days, label_tr: Şikâyetin süresi, kind: number, unit: {code: day, text_tr: gün}}
   - {item_id: diabetes_known, label_tr: Bilinen şeker hastalığı, kind: yes_no}
+  - {item_id: polyuria, label_tr: Çok sık idrara çıkma, kind: yes_no}
+  - {item_id: polydipsia, label_tr: Çok su içme, kind: yes_no}
   - {item_id: current_medications, label_tr: Kullandığı ilaçlar, kind: free_text}
 noroloji:
   - {item_id: headache, label_tr: Baş ağrısı, kind: yes_no}

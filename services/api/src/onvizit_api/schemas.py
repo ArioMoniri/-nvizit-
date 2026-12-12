@@ -443,9 +443,10 @@ class StaffConcern(BaseModel):
 
 
 class StaffPrompt(BaseModel):
-    """A static prompt for staff (round-4 sign-off A14, revision 8): Turkish, never patient-facing."""
+    """A static prompt for staff (round-4 sign-off A14, revision 8; A13, B4, B9, S4, revision 9):
+    Turkish, never patient-facing."""
 
-    code: Literal["orthostatic"]
+    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk"]
     text_tr: str
 
 

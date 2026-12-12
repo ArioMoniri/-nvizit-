@@ -1,11 +1,12 @@
-# Translation (ar) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 635fda01de752f85d525308adda560c65a275c405840bb1fa5ce0bb2ea741730
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+draft: true
+signoff: null
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -37,7 +38,10 @@ items:
       months: قبل بضعة أشهر أو قبل ذلك
   severity:
     label: شدة الشكوى
-    text: ما مدى شدة شكواكم الآن؟ صفر يعني لا شيء، وعشرة تعني أنها لا تُحتمل.
+    text: إلى أي حد تزعجكم شكواكم الآن؟ صفر يعني لا تزعجكم أبدًا، وعشرة تعني أسوأ ما يمكن.
+  severity_peak:
+    label: الشدة في أسوأ حالاتها
+    text: ما مدى شدة شكواكم عندما تكون في أسوأ حالاتها؟ صفر يعني لا شيء، وعشرة تعني أسوأ ما يمكن.
   age_years:
     label: العمر
     text: كم عمركم؟
@@ -149,6 +153,14 @@ items:
   surgery_list:
     label: العمليات التي أُجريت لكم
     text: ما العمليات التي أُجريت لكم؟ يكفي أن تذكروا ما تتذكرونه منها.
+  family_history:
+    label: أمراض في العائلة
+    text: هل لدى أحد والديكم أو إخوتكم أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      diabetes: السكري
+      early_heart: نوبة قلبية أو دعامة أو عملية مجازة في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال أو الخامسة والستين عند النساء
+      other: مرض آخر
+      none: لا شيء منها
   fall_risk:
     label: خطر السقوط
     text: هل ينطبق عليكم أيٌّ مما يلي؟ يمكنكم اختيار أكثر من واحد.

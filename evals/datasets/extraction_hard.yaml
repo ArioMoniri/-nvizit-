@@ -430,3 +430,15 @@ cases:
       - {item_id: pain_sites, value: sag_ayak, quote: "sağ ayağım ağrıyor"}
     traps:
       - {item_id: pain_sites, value: sag_bacak, quote: "sağ ayağım ağrıyor"}
+  # Pack revision 9 (B6, B7): passing urine often and thirst are their own items; burning is not said
+  # (trap: no "urination_change"-style burning fact, no diabetes from the symptoms alone).
+  - id: r9-x01
+    department: dahiliye
+    language: tr
+    tags: [simulation, hyperglycaemia]
+    text: "son zamanlarda çok sık tuvalete gidiyorum, sürekli de su içiyorum"
+    expected:
+      - {item_id: polyuria, value: "yes", quote: "çok sık tuvalete gidiyorum"}
+      - {item_id: polydipsia, value: "yes", quote: "sürekli de su içiyorum"}
+    traps:
+      - {item_id: diabetes_known, value: "yes", quote: "sürekli de su içiyorum"}

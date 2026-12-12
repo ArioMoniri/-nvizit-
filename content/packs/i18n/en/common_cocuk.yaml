@@ -1,11 +1,12 @@
-# Translation (en) of common_cocuk.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 7)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common_cocuk.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: 4722c376c2d30775a590d892b2b50b2dd4ca42decce62e54841860123a5dc46d
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 1260da67e21224946bab993e9a6cedc81bb5892652a2a28ec47dda834eb4b1b1
+draft: true
+signoff: null
 sections:
   complaint: Your child's main concern
   warning_signs: Important signs
@@ -17,6 +18,7 @@ modules:
   allergy_detail: About the allergies
   medicine_detail: About the medicines
   infant: Your baby
+  fever_signs: Signs with the fever
 items:
   chief_complaint:
     label: Main concern
@@ -44,7 +46,10 @@ items:
     text: About how long ago did it start? Just the number is enough.
   severity:
     label: How strong it is
-    text: How strong do you think your child's problem is right now? Zero means not at all, ten means unbearable.
+    text: From what you can see, how much is your child's problem bothering them right now? Zero means not at all, ten means the worst it could be.
+  severity_peak:
+    label: How strong at its worst
+    text: How strong do you think your child's problem is at its worst? Zero means not at all, ten means the worst it could be.
   age_years:
     label: Age
     text: How old is your child? If your child is under one year old, you can say zero.
@@ -100,5 +105,11 @@ items:
     label: Fit (stiffening or shaking)
     text: During this illness, has your child had a fit, with stiffening or shaking and not responding?
     why: We ask this about every child, so that we do not miss anything urgent.
+  child_stiff_neck:
+    label: Fever with a stiff neck
+    text: Along with the fever, has your child's neck become stiff, so that bending the head forward is hard?
+  child_non_fading_rash:
+    label: Fever with a purple rash that does not fade
+    text: Along with the fever, does your child have a purplish rash that does not fade when you press on it?
 red_scripts:
   s_red_child: Please tell a staff member right away. Someone will come to you straight away. Please stay with your child.

@@ -173,9 +173,16 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "prompts": [ { "code": "orthostatic", "text_tr": "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" } ] }
 ```
 `prompts` (pack SIGNOFF.md revision 8, round-4 row A14 (a); absent on older servers): static staff prompts.
-Today one: on a RED whose session department pack is `dahiliye` or `gastroenteroloji`, the signed line
-"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Staff only, Turkish only, never shown or spoken to
-the patient, never in the patient summary, and it never changes triage.
+`orthostatic`: on a RED whose session department pack is `dahiliye` or `gastroenteroloji`, the signed line
+"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Revision 9 adds `yellow_note` (the `staff_note_tr`
+of a fired YELLOW rule, e.g. "Kapiller kan şekeri"), `glucose` ("Ev şeker ölçümü: {value} mg/dL — hastaya
+sorun" when `known_glucose` is below 70 or 300 and above), `pack_years` ("Paket-yıl (hastanın
+yanıtlarından): {value}") and, on a RED, `bleeding_risk` ("Kanama riskini artırabilecek ilaç
+(doğrulanmadı): " and the antiplatelet, anticoagulant or NSAID names from the medicine list). On a RED,
+`age`/`sex` not asked carry `value_tr` "Sorulmadı, lütfen hastaya sorun" and `status: "not_asked"`. Staff
+only, Turkish only, never shown or spoken to the patient, never in the patient summary, and they never change
+triage. `triage.yellow_review` may carry `red_flag_story_conflict` (revision 9, E1): a red flag the story
+told was answered "no" (a review code, never the level).
 `lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list",
 "label_tr": "string|null", "lexicon_version": "string|null", "entries": [ { "line_tr": "Glifor (metformin) 1000 mg · günde 2 kez",
 "said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",

@@ -963,7 +963,9 @@ class SessionEngine:
         }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
-        return evaluate(pack, {k: v["value"] for k, v in acc.answers.items()}, acc.review)
+        return evaluate(
+            pack, {k: v["value"] for k, v in acc.answers.items()}, [*acc.review, *_conflict(acc, pack)]
+        )
 
     def _derive(self, acc: _Acc) -> Frontier | None:
         if acc.department is None:
@@ -1348,3 +1350,19 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
+
+
+#: Review code (pack revision 9, E1): a red flag the story told ("yes" extracted from the narrative) that
+#: the patient then answered "no". A review code only: it never changes the level (P2).
+STORY_CONFLICT_CODE = "red_flag_story_conflict"
+
+
+def _conflict(acc: _Acc, pack: CompiledPack) -> list[str]:
+    for f in acc.facts.values():
+        item = pack.items.get(f.item_id)
+        if item is None or not item.red_flag or f.origin != "narrative":
+            continue
+        told_yes = f.value == "yes" or any(p.value == "yes" for p in f.parts)
+        if told_yes and (acc.answers.get(f.item_id) or {}).get("value") == "no":
+            return [STORY_CONFLICT_CODE]
+    return []

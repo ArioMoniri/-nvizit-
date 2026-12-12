@@ -1,13 +1,63 @@
-# Translation (ru) of pediatri.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of pediatri.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: pediatri
 language: ru
-source_sha256: 4334de5f14812cd867000ef31e0eb42ced76ff1aa88c4317411e03e2035d4f4e
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b2929402b3f72347ca8c2840b244c7830b4a1be20cbd99e6eaf018c3ff0ca46d
+draft: true
+signoff: null
 department_name: Педиатрия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу поможем Вашему ребёнку.
+modules:
+  ear: Боль в ухе
+  fever_detail: Температура
+  antipyretic_detail: Давали жаропонижающее
+items:
+  ear_pain:
+    label: Боль в ухе
+    text: Болит ли у ребёнка ухо, или он часто тянет себя за ухо?
+  ear_discharge:
+    label: Выделения из уха
+    text: Есть ли выделения из уха?
+  ear_side:
+    label: Какое ухо
+    text: Какое ухо?
+    options:
+      sag: Правое
+      sol: Левое
+      iki: Оба
+  cough:
+    label: Кашель
+    text: Кашляет ли ребёнок?
+  rash:
+    label: Сыпь
+    text: Появилась ли у ребёнка новая сыпь на теле?
+  vomiting_diarrhoea:
+    label: Рвота и жидкий стул
+    text: Что из этого есть у ребёнка? Можно выбрать несколько вариантов.
+    options:
+      kusma: Рвота
+      ishal: Жидкий стул
+      hicbiri: Ничего из этого
+  child_fever_max:
+    label: Самая высокая температура
+    text: Если Вы измеряли, какой была самая высокая температура у ребёнка?
+    unit: градусов
+  antipyretic_given:
+    label: Давали жаропонижающее
+    text: Давали ли Вы ребёнку жаропонижающее во время этой болезни?
+  antipyretic_hours_ago:
+    label: Часов после жаропонижающего
+    text: Примерно сколько часов назад Вы дали его в последний раз?
+    unit: часов
+  child_vaccines:
+    label: Прививки
+    text: Сделаны ли ребёнку все прививки, положенные по возрасту?
+    options:
+      tam: Да, все
+      eksik: Некоторых не хватает
+      bilmiyorum: Не знаю

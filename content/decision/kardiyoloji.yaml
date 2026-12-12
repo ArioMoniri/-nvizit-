@@ -6,10 +6,14 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-12, pack revision 9, docs/review/clinical-signoff-r4-defaults-2026-12-12.md): A1 the
+# combined sweat-or-breath row replaced by `cp_cold_sweat` and `cp_breathless` rows; B3 `cp_radiation`
+# outcomes left_arm, right_arm, both_arms, jaw, back, none; A2 `deny_cues` for `cp_rest_20min`. The
+# numbers are the clinician's (owner approval of 2026-12-12); sources added below.
 department: kardiyoloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 9}
 sources:
   - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
   - "ESC 2023 Guidelines for the management of acute coronary syndromes"
@@ -17,6 +21,10 @@ sources:
   - "ESC 2021 Guidelines for the diagnosis and treatment of acute and chronic heart failure"
   - "ESC 2018 Guidelines for the diagnosis and management of syncope"
   - "ESC 2024 Guidelines for the management of atrial fibrillation"
+  - "Panju AA et al. Is this patient having a myocardial infarction? JAMA 1998;280:1256-63 (PMID 9786377)"
+  - "Swap CJ, Nagurney JT. Value and limitations of chest pain history in the evaluation of patients with suspected acute coronary syndromes. JAMA 2005;294:2623-9 (PMID 16304077)"
+  - "Body R et al. The value of symptoms and signs in the emergent diagnosis of acute coronary syndromes. Resuscitation 2010;81:281-6 (PMID 20036454)"
+  - "Fanaroff AC et al. Does this patient with chest pain have acute coronary syndrome? JAMA 2015;314:1955-65 (PMID 26547467)"
 settings:
   cost_weight: 0.05
   cue_weight: 3.0
@@ -54,13 +62,24 @@ alerts:
     items: [syncope]
   - cues: ["cok kan", "kanama durmuyor", "kan kaybi"]
     items: [severe_bleeding]
+# A2 (pack revision 9): words of the stable pattern that support a "no" to `cp_rest_20min` said beside
+# other content. Semantics (owner-approved): a cue only supports a "no" the reader already found; a cue
+# negated by its suffix or a following negation does not count; any finding below, negated or not, still
+# makes the reply abstain; the answer stays checked. Never shown or spoken. Not "merdivende".
+deny_cues:
+  - items: [cp_rest_20min]
+    cues: ["durunca gec", "dinlenince gec", "oturunca gec", "dinlenince azal", "durunca azal"]
+    findings: ["20 dakika", "20 dk", "yirmi dakika", "yarim saat", "gecmedi", "dinlenirken basla", "otururken basla"]
 likelihoods:
   chest_pain_present:
     p_yes: {stable_angina: 0.95, acs: 0.95, arrhythmia: 0.25, heart_failure: 0.3, risk_followup: 0.1, non_cardiac_chest_pain: 0.9}
   cp_rest_20min:
     p_yes: {stable_angina: 0.05, acs: 0.6, arrhythmia: 0.05, heart_failure: 0.1, risk_followup: 0.02, non_cardiac_chest_pain: 0.2}
-  cp_sweat_breath:
-    p_yes: {stable_angina: 0.25, acs: 0.65, arrhythmia: 0.2, heart_failure: 0.45, risk_followup: 0.03, non_cardiac_chest_pain: 0.1}
+  # Revision 9 (round-4 A1): the split items, each with its own row (clinician, researched values).
+  cp_cold_sweat:
+    p_yes: {stable_angina: 0.15, acs: 0.5, arrhythmia: 0.2, heart_failure: 0.2, risk_followup: 0.03, non_cardiac_chest_pain: 0.15}
+  cp_breathless:
+    p_yes: {stable_angina: 0.3, acs: 0.45, arrhythmia: 0.3, heart_failure: 0.65, risk_followup: 0.04, non_cardiac_chest_pain: 0.2}
   syncope:
     p_yes: {stable_angina: 0.03, acs: 0.08, arrhythmia: 0.25, heart_failure: 0.06, risk_followup: 0.02, non_cardiac_chest_pain: 0.03}
   cp_trigger:
@@ -79,13 +98,14 @@ likelihoods:
       acs: [0.8, 0.1, 0.2]
       non_cardiac_chest_pain: [0.25, 0.55, 0.35]
       default: [0.4, 0.3, 0.25]
+  # Revision 9 (round-4 B3): each row's former arm mass split left/right/both; jaw, back, none unchanged.
   cp_radiation:
-    outcomes: [arm, jaw, back, none]
+    outcomes: [left_arm, right_arm, both_arms, jaw, back, none]
     p:
-      stable_angina: [0.3, 0.15, 0.05, 0.5]
-      acs: [0.4, 0.2, 0.1, 0.3]
-      non_cardiac_chest_pain: [0.08, 0.03, 0.12, 0.77]
-      default: [0.15, 0.08, 0.1, 0.67]
+      stable_angina: [0.2, 0.04, 0.06, 0.15, 0.05, 0.5]
+      acs: [0.24, 0.06, 0.1, 0.2, 0.1, 0.3]
+      non_cardiac_chest_pain: [0.06, 0.01, 0.01, 0.03, 0.12, 0.77]
+      default: [0.11, 0.02, 0.02, 0.08, 0.1, 0.67]
   palpitations:
     p_yes: {stable_angina: 0.15, acs: 0.2, arrhythmia: 0.85, heart_failure: 0.35, risk_followup: 0.1, non_cardiac_chest_pain: 0.2}
   exertional_dyspnea:

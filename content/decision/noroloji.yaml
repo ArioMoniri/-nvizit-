@@ -6,10 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-12, pack revision 9, docs/review/clinical-signoff-r4-defaults-2026-12-12.md): R7-1
+# `deny_cues` for `worst_headache`; D1 `pain_qualities` covered by `headache_features`.
 department: noroloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 9}
 sources:
   - "AHA/ASA 2021 Guideline for the Prevention of Stroke in Patients With Stroke and TIA"
   - "ESO 2021 Guideline on intravenous thrombolysis for acute ischaemic stroke"
@@ -60,6 +62,12 @@ alerts:
     items: [headache_present]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+# R7-1 (pack revision 9): the recurrent pattern said beside a "no" to `worst_headache`, with A2's
+# semantics. Stricter rule 3: any finding below, negated or not, still makes the reply abstain.
+deny_cues:
+  - items: [worst_headache]
+    cues: ["hep boyle", "hep ayni", "her zamanki gibi", "her zamanki agri", "yillardir boyle"]
+    findings: ["birden", "aniden", "en kotu", "en siddetli", "patlar gibi", "ilk defa", "ilk kez", "hic boyle"]
 likelihoods:
   sudden_one_side_weakness:
     p_yes: {stroke_tia: 0.7, secondary_headache: 0.1, epilepsy_seizure: 0.1, default: 0.04}
@@ -129,6 +137,8 @@ dedupe:
       by: [severity]
       when_yes: [headache_present]
       cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
+    # D1 (revision 9): the headache's own features already hold what the generic pain module asks.
+    - {item: pain_qualities, by: [headache_features]}
   implies:
     # M5 (generalised): a headache told or answered "yes" → the pain is in the head (pending).
     - {when: {item: headache_present, eq: "yes"}, item: pain_sites, value: [bas]}

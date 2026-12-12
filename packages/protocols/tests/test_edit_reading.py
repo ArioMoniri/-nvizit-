@@ -39,14 +39,18 @@ def test_migraine_edit_never_loses_throbbing(registry: PackRegistry) -> None:
     features = terms(registry, "noroloji", "headache_features")
     edit = read_choice_edit(features, ["throbbing", "nausea"], "zonkluyo, midem bulaniyo, isiga bakamiyorum")
     assert edit.codes is not None and {"throbbing", "nausea"} <= set(edit.codes)
-    assert edit.unmatched == ("isiga bakamiyorum",)
+    # Revision 9 (C3, B21): the signed option alias "ışığa bakamıyorum" now maps to `light`.
+    assert "light" in edit.codes and edit.unmatched == ()
 
 
 def test_an_unmapped_part_is_reported_and_the_rest_added(registry: PackRegistry) -> None:
     sites = terms(registry, "genel", "pain_sites")
-    edit = read_choice_edit(sites, ["gogus"], "bogrum, bazen sol kol da")
+    edit = read_choice_edit(sites, ["gogus"], "dizim, bazen sol kol da")
     assert edit.codes == ["gogus", "sol_kol"]
-    assert edit.unmatched == ("bogrum",)
+    assert edit.unmatched == ("dizim",)
+    # Revision 9 (C3): "bağrım/boğrum" is a signed alias of `gogus`, no longer unmatched.
+    edit = read_choice_edit(sites, ["gogus"], "bogrum, bazen sol kol da")
+    assert edit.codes == ["gogus", "sol_kol"] and edit.unmatched == ()
 
 
 @pytest.mark.parametrize(

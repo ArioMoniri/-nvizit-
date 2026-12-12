@@ -40,15 +40,19 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     Teknoloji on the clinical owner's instruction; no person's name is recorded on their behalf."""
     lex = load_lexicons()
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
-    assert lex.medicines.version == lex.conditions.version == "1.0.0"
-    assert lex.version == "medicines_tr@1.0.0+conditions_tr@1.0.0"
-    for signoff in (lex.medicines.signoff, lex.conditions.signoff):
+    assert lex.medicines.version == "1.0.1"  # revision 9, P5: "ateş düşürücü"
+    assert lex.conditions.version == "1.0.0"
+    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0"
+    for signoff, at, revision in (
+        (lex.medicines.signoff, "2026-12-12", 9),  # revision 9 (P5)
+        (lex.conditions.signoff, "2026-12-11", 7),
+    ):
         assert signoff == {
             "role": "pharmacist",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": "2026-12-11",
-            "revision": 7,
+            "at": at,
+            "revision": revision,
         }
     assert 150 <= lex.medicines.size <= 250
     assert lex.conditions.size >= 40

@@ -1,11 +1,12 @@
-# Translation (en) of noroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 278bdd8d382040c25931ddc97ab7629816ac9a543dc744f9bc577237faa4fbed
+draft: true
+signoff: null
 department_name: Neurology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -15,6 +16,8 @@ groups:
   g_headache_features: What the headache is like
 modules:
   headache: Headache
+  aura: Passing signs before the headache
+  aura_contraception: Hormonal contraception
 items:
   sudden_one_side_weakness:
     label: Sudden weakness or numbness on one side
@@ -38,6 +41,31 @@ items:
       monthly: A few times a month
       weekly: A few times a week
       daily: Every day
+  headache_side:
+    label: One-sided headache
+    text: Is your headache on one side of your head?
+  aura_present:
+    label: Passing signs before the headache
+    text: Before or during your headache, do you get something that passes, such as zigzag lights in your eyes or numbness somewhere?
+  aura_type:
+    label: Kind of sign
+    text: Which of these happen? You can choose more than one.
+    options:
+      gorme: Lights or zigzag lines in my eyes
+      his: Numbness or tingling somewhere
+      konusma: Trouble speaking
+      diger: Something else
+  aura_minutes:
+    label: How long the signs last
+    text: How many minutes do these signs usually last?
+    unit: minutes
+  analgesic_days_month:
+    label: Painkiller days a month
+    text: On how many days a month do you take a painkiller?
+    unit: days
+  hormonal_contraception:
+    label: Hormonal contraception
+    text: Do you use a hormonal contraceptive, such as the pill, a patch or a ring?
   vision_change:
     label: Change in eyesight
     text: Have you had new blurred vision, double vision or loss of sight?

@@ -1,11 +1,12 @@
-# Translation (ru) of noroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of noroloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: noroloji
 language: ru
-source_sha256: 3e953868c962f6d0076a4cd5a2f89363aa14fce42ad1712a88013ab81d4facaf
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: 278bdd8d382040c25931ddc97ab7629816ac9a543dc744f9bc577237faa4fbed
+draft: true
+signoff: null
 department_name: Неврология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -15,6 +16,8 @@ groups:
   g_headache_features: Характер головной боли
 modules:
   headache: Головная боль
+  aura: Временные признаки перед головной болью
+  aura_contraception: Гормональная контрацепция
 items:
   sudden_one_side_weakness:
     label: Внезапная слабость или онемение с одной стороны
@@ -38,6 +41,31 @@ items:
       monthly: Несколько раз в месяц
       weekly: Несколько раз в неделю
       daily: Каждый день
+  headache_side:
+    label: Головная боль с одной стороны
+    text: Голова болит с одной стороны?
+  aura_present:
+    label: Временные признаки перед головной болью
+    text: Бывает ли перед головной болью или во время неё что-то временное, например зигзаги света перед глазами или онемение?
+  aura_type:
+    label: Вид признака
+    text: Что из этого бывает? Можно выбрать несколько вариантов.
+    options:
+      gorme: Свет или зигзаги перед глазами
+      his: Онемение или покалывание
+      konusma: Трудно говорить
+      diger: Что-то другое
+  aura_minutes:
+    label: Сколько длятся признаки
+    text: Сколько минут обычно длятся эти признаки?
+    unit: минут
+  analgesic_days_month:
+    label: Дней с обезболивающим в месяц
+    text: Сколько дней в месяц Вы принимаете обезболивающее?
+    unit: дней
+  hormonal_contraception:
+    label: Гормональная контрацепция
+    text: Пользуетесь ли Вы гормональными контрацептивами, например таблетками, пластырем или кольцом?
   vision_change:
     label: Изменение зрения
     text: Появились ли у Вас недавно нечёткость зрения, двоение или потеря зрения?

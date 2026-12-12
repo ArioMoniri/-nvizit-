@@ -270,13 +270,12 @@ def test_ranker_set_for_the_hypothesis_driven_ranker():
 def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
     """Short replies: `rules` cases are read with no model (GPU cold); `model` cases return nothing from
     the rules, so only the interpret lane's enum classification can read them."""
-    from dataclasses import replace
     from pathlib import Path
 
     from onvizit_evals.data import ANSWER_INTENTS, load_answers
     from onvizit_protocols import PackRegistry
     from onvizit_protocols.answer_support import item_terms
-    from onvizit_protocols.decision_model import alert_cues, load_tables
+    from onvizit_protocols.decision_model import load_tables, table_terms
     from onvizit_protocols.understand import understand
 
     reg = PackRegistry.load(Path(__file__).resolve().parents[2] / "content" / "packs")
@@ -291,7 +290,7 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
         locs = [reg.localized(case.department, lang) for lang in ("tr", "en", "ar", "ru")]
         terms = item_terms(reg.pack(case.department), case.item_id, locs)
         if terms.red_flag and case.department in tables:
-            terms = replace(terms, cues=alert_cues(tables[case.department], case.item_id))
+            terms = table_terms(tables[case.department], terms)
         got = understand(terms, case.text)
         if case.abstain:
             assert got.abstain == case.abstain, case.id

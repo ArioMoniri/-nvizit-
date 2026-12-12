@@ -582,8 +582,8 @@ def _specs(dept: str) -> list[dict[str, Any]]:
         ("kardiyoloji", "merdiven cikarken bogrum sikisiyi. birkac aydur", ("chest_pain_present", "yes")),
         ("kardiyoloji", "40 yildur sigara icerum", ("smoking", "current")),
         ("kardiyoloji", "sigarayi 5 yil once biraktim", ("smoking", "former")),
-        ("dahiliye", "cok tuvalete gitmek, gece kalkmak", ("urination_change", "yes")),
-        ("ortopedi", "belim agriyo. sag ayak uyusuyo", ("leg_weakness", "yes")),
+        ("dahiliye", "cok tuvalete gitmek, gece kalkmak", ("polyuria", "yes")),  # revision 9, B6
+        ("ortopedi", "belim agriyo. sag ayak uyusuyo", ("leg_numbness", "yes")),  # revision 9, A8
         ("ortopedi", "belim agriyo", ("pain_sites", ["bel"])),
         ("noroloji", "sag ayak uyusuyo", ("numbness_tingling", "yes")),
     ],

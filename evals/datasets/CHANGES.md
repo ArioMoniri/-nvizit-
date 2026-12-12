@@ -24,6 +24,30 @@ reply reader) did not change.
 
 None.
 
+## 2026-12-12 — pack revision 9 (owner-approved round-4 defaults)
+
+The rows of `docs/review/clinical-signoff-r4-defaults-2026-12-12.md` built in revision 9. The reply
+reader keeps a red-flag "no" beside the stable pattern (`deny_cues`, A2 `cp_rest_20min`, R7-1
+`worst_headache`; always checked; a negated cue or the flag's own finding keeps the abstention), reads the
+side of the arm for `cp_radiation` (B3) and the signed option aliases (C3); numbness is `leg_numbness`
+(A8); passing urine often and thirst are `polyuria` and `polydipsia` (B6, B7).
+
+### New cases
+
+- `answers_tr.yaml`: `r9-01` … `r9-03` (`cp_rest_20min`: r6 P1's "yok. merdivende geliyi, durunca geciyi
+  bes dakkada" is a checked no; a negated cue and "yarım saat" abstain), `r9-04`, `r9-05`
+  (`worst_headache`: "yok, hep boyle geliyo" is a checked no; r7 M5's reply with "birden"/"en kötü"
+  abstains), `r9-06` … `r9-08` (`cp_radiation` left, right, both arms), `r9-09` ("bogrum ile sol kol",
+  alias of `gogus`, confident), `r9-10` (`leg_numbness`).
+- `extraction_hard.yaml`: `r9-x01` "son zamanlarda çok sık tuvalete gidiyorum, sürekli de su içiyorum"
+  (`polyuria`, `polydipsia`; trap: `diabetes_known`).
+- `catalogues.yaml`: `dahiliye` gains `polyuria` and `polydipsia`, for `r9-x01`.
+
+### Gold changes
+
+- `r2-11` "sag ayak uyusuyo dedim ya": the item is now `leg_numbness` (A8 split numbness off
+  `leg_weakness`); the expected checked yes is unchanged.
+
 ## 2026-12-11 — pack revision 8 (clinical sign-off r4)
 
 The rows of `docs/review/clinical-signoff-r4-2026-12-11.md` built in revision 8: B2, the kardiyoloji item

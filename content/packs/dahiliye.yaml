@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.0"
+version: "0.1.1"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 includes: [common]
 budget:
@@ -23,6 +23,8 @@ groups:
 modules:
   - {id: fever, title_tr: "Ateş"}
   - {id: abdominal, title_tr: "Karın ağrısı"}
+  # Revision 9 (round-4 B8, A5): opened by polyuria or polydipsia; the title is the signed B8 label.
+  - {id: hyperglycaemia, title_tr: "Şekerle ilgili belirtiler"}
 items:
   - id: blood_vomit_stool
     kind: yes_no
@@ -101,7 +103,74 @@ items:
     tier: T2
     section: details
     label_tr: "İdrarda değişiklik"
-    text_tr: "Tuvalete çıkarken yanma oluyor mu, ya da çok sık mı tuvalete gidiyorsunuz?"
+    # Revision 9 (round-4 B6): narrowed to burning; frequency is polyuria.
+    text_tr: "Tuvalete çıkarken yanma oluyor mu?"
+  # Revision 9 (round-4 B6, B7): the new-diabetes pattern; they open module hyperglycaemia and feed
+  # y_hyperglycaemia_pattern.
+  - id: polyuria
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çok sık idrara çıkma"
+    text_tr: "Son zamanlarda her zamankinden çok daha sık idrara çıkıyor musunuz?"
+  - id: polydipsia
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Çok su içme"
+    text_tr: "Son zamanlarda her zamankinden çok daha fazla su içiyor musunuz?"
+  # Revision 9 (round-4 A5): DKA/HHS screen, separate items. Fast or deep breathing and drowsiness or
+  # confusion are RED; vomiting is YELLOW.
+  - id: rapid_breathing
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Hızlı ya da derin nefes alma"
+    text_tr: "Son günlerde hızlı hızlı ya da derin derin nefes aldığınız oldu mu?"
+  - id: drowsy_confused
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
+    text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
+  - id: dka_vomiting
+    kind: yes_no
+    tier: T0
+    module: hyperglycaemia
+    section: warning_signs
+    label_tr: "Son bir iki günde kusma"
+    text_tr: "Son bir iki günde kustunuz mu?"
+  # Revision 9 (round-4 B8): follow-ups in the module; record only.
+  - id: hyperglycaemia_symptoms
+    kind: multi_choice
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Şekerle ilgili belirtiler"
+    text_tr: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: bulanik_gorme, text_tr: "Bulanık görme"}
+      - {code: karincalanma, text_tr: "Ellerde ya da ayaklarda karıncalanma"}
+      - {code: sik_enfeksiyon, text_tr: "Sık sık enfeksiyon geçirme"}
+      - {code: agiz_kurulugu, text_tr: "Ağız kuruluğu"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
+  # Revision 9 (round-4 B9): a home blood-sugar reading in mg/dL, meter range 20-600; no triage rule.
+  # Staff see a neutral prompt for a value under 70 or from 300 up (staff_view, not triage).
+  - id: known_glucose
+    kind: number
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Bilinen kan şekeri"
+    text_tr: "Kan şekeriniz son zamanlarda ölçüldüyse, kaç çıktı?"
+    unit: {code: mg_dl, text_tr: "miligram desilitre"}
+    min: 20
+    max: 600
+    allow_skip: true
   - id: chronic_conditions
     kind: multi_choice
     tier: T1
@@ -122,8 +191,15 @@ triggers:
   - id: t_abdominal
     when: {item: abdominal_pain, eq: "yes"}
     activate_modules: [abdominal]
+  - id: t_hyperglycaemia
+    when:
+      any:
+        - {item: polyuria, eq: "yes"}
+        - {item: polydipsia, eq: "yes"}
+    activate_modules: [hyperglycaemia]
 precedence:
   - {before: fever_max, after: fever_days}
+  - {before: hyperglycaemia_symptoms, after: known_glucose}
 clarify_templates:
   - item_id: blood_vomit_stool
     text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"
@@ -133,6 +209,12 @@ red_rules:
     script_id: s_red_internal
   - id: r_abd_sudden_severe
     when: {item: abd_sudden_severe, eq: "yes"}
+    script_id: s_red_internal
+  - id: r_rapid_breathing
+    when: {item: rapid_breathing, eq: "yes"}
+    script_id: s_red_internal
+  - id: r_drowsy_confused
+    when: {item: drowsy_confused, eq: "yes"}
     script_id: s_red_internal
 yellow_rules:
   - id: y_high_fever
@@ -144,6 +226,25 @@ yellow_rules:
       any:
         - {item: blood_vomit_stool, eq: "unknown"}
         - {item: abd_sudden_severe, eq: "unknown"}
+        - {item: rapid_breathing, eq: "unknown"}
+        - {item: drowsy_confused, eq: "unknown"}
+  - id: y_dka_vomiting
+    when: {item: dka_vomiting, eq: "yes"}
+  # Revision 9 (round-4 A13): any two of the classic triad; a pair fires even when budget drops the
+  # T2 weight_loss. The staff note is staff-only text (Vivax Teknoloji co-sign).
+  - id: y_hyperglycaemia_pattern
+    staff_note_tr: "Kapiller kan şekeri"
+    when:
+      any:
+        - all:
+            - {item: polyuria, eq: "yes"}
+            - {item: polydipsia, eq: "yes"}
+        - all:
+            - {item: polyuria, eq: "yes"}
+            - {item: weight_loss, eq: "yes"}
+        - all:
+            - {item: polydipsia, eq: "yes"}
+            - {item: weight_loss, eq: "yes"}
 red_scripts:
   - id: s_red_internal
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

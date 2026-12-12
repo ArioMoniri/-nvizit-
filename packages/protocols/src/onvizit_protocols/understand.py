@@ -1911,7 +1911,9 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         return [Understood("yes", c.text.strip(), "needs_check")], None
     read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
     if read.value == "no" and item.red_flag and not cues and _red_flag_mixed(clauses, item):
-        return [], "episodic"
+        if not _deny_supported(clauses, item):
+            return [], "episodic"
+        return [Understood("no", c.text.strip(), "needs_check")], None
     if item.item_id in _REGULAR_USE_ITEMS and read.value != "unknown":
         regular = _regular_use(toks, text, item.labels)
         if regular is not None and regular.value != read.value:
@@ -1972,6 +1974,18 @@ def _cue_affirmed(
                 continue
             return True
     return False
+
+
+def _deny_supported(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:
+    """A denial beside other content is kept (checked) when a clause says one of the flag's deny cues
+    (pack revision 9, A2 and R7-1), not negated by its suffix or after it ("durunca geçmiyor" fails),
+    and no clause says one of the flag's own findings, negated or not."""
+    if not item.deny_cues:
+        return False
+    if any(_cue_spans(cl, stems, True) for cl in clauses for stems in item.deny_findings):
+        return False
+    cues = [(tuple(cue), True) for cue in item.deny_cues if cue]
+    return any(_cue_affirmed(cl, cues, item.labels) for cl in clauses)
 
 
 def _red_flag_mixed(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:

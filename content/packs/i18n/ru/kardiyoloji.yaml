@@ -1,11 +1,12 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 09ad172ad9d7bdc2d70ea356ce14d40358f69d7a31e964420b70ddffa1b60fb9
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+draft: true
+signoff: null
 department_name: Кардиология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -16,6 +17,8 @@ groups:
   g_heart_history: Прежние проблемы со здоровьем
 modules:
   chest_pain: Боль в груди
+  cp_exertion: Боль в груди
+  smoking_detail: Курение
 items:
   chest_pain_present:
     label: Боль в груди
@@ -25,9 +28,15 @@ items:
     text: Боль в груди началась в покое и длилась дольше двадцати минут?
     help: Вспомните боль, которая началась, когда Вы сидели или лежали, и никак не проходила.
     clarify: Была ли у Вас боль в груди, которая началась, когда Вы не двигались, и длилась дольше двадцати минут?
-  cp_sweat_breath:
-    label: Боль в груди с потливостью или одышкой
-    text: Вместе с болью в груди был холодный пот или одышка?
+  cp_cold_sweat:
+    label: Холодный пот при боли в груди
+    text: Был ли у Вас холодный пот вместе с болью в груди?
+  cp_breathless:
+    label: Одышка при боли в груди
+    text: Вместе с болью в груди Вам становилось трудно дышать или не хватало воздуха?
+  cp_crescendo:
+    label: Боль в груди усиливается в последние недели
+    text: За последние недели боль в груди стала возникать чаще или при меньшей нагрузке, чем раньше?
   syncope:
     label: Обморок
     text: В последние дни Вы теряли сознание, хотя бы ненадолго?
@@ -44,6 +53,9 @@ items:
     label: Сколько длится боль в груди
     text: Когда начинается боль в груди, сколько минут она обычно длится?
     unit: минут
+  cp_relief_rest:
+    label: Боль в груди проходит в покое
+    text: Когда Вы останавливаетесь и отдыхаете, боль в груди проходит за несколько минут?
   palpitations:
     label: Сердцебиение
     text: Бывает ли, что Вы чувствуете, как сердце бьётся очень быстро или неровно?
@@ -62,7 +74,9 @@ items:
     label: Куда отдаёт боль
     text: Отдаёт ли боль куда-нибудь ещё?
     options:
-      arm: В руку
+      left_arm: В левую руку
+      right_arm: В правую руку
+      both_arms: В обе руки
       jaw: В челюсть или шею
       back: В спину
       none: Никуда не отдаёт
@@ -85,5 +99,13 @@ items:
       current: Да, курю
       former: Раньше курил(а)
       never: Никогда не курил(а)
+  smoking_years:
+    label: Сколько лет курит
+    text: Сколько лет в общей сложности Вы курите? Если бросили, посчитайте годы, когда курили.
+    unit: лет
+  smoking_per_day:
+    label: Сигарет в день
+    text: Сколько сигарет в день Вы примерно курите? Если бросили, назовите, сколько курили тогда.
+    unit: сигарет
 red_scripts:
   s_red_cardiac: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

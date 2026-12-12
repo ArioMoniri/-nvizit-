@@ -1,5 +1,9 @@
 # Proposed defaults for the open round-4 sign-off rows, 2026-12-12 (proposal only)
 
+> **Update 2026-12-12 (pack revision 9):** the clinical owner approved every default below ("Approve all"),
+> with researched values for A1, B3, B5, B9 and B18. What was built, recorded and left open is in
+> [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md), revision 9. The text below is kept as proposed.
+
 **Status: proposal. Nothing in this document is signed or approved.** It gives one concrete proposed choice for
 each row that [clinical-signoff-r4-2026-12-11.md](clinical-signoff-r4-2026-12-11.md) (r4) records as "Open:"
 under revision 8 of [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md). It also adds four rows for the

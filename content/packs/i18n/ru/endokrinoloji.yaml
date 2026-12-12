@@ -1,13 +1,34 @@
-# Translation (ru) of endokrinoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: d4115663da3de8f41e15803aba9187f6d9a1fe6ea44dd940d475bc86fe7c3050
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: ff6ae43b6d58ff819ae4b402b42a070c4ac728eccbde91c58fbce0562195574d
+draft: true
+signoff: null
 department_name: Эндокринология и метаболизм
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  hyperglycaemia: Признаки, связанные с сахаром
+items:
+  polyuria:
+    label: Частое мочеиспускание
+    text: В последнее время Вы мочитесь намного чаще обычного?
+  polydipsia:
+    label: Много пьёт воды
+    text: В последнее время Вы пьёте намного больше воды, чем обычно?
+  rapid_breathing:
+    label: Частое или глубокое дыхание
+    text: В последние дни Вы дышали часто или очень глубоко?
+  drowsy_confused:
+    label: Сильная сонливость или спутанность
+    text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+  dka_vomiting:
+    label: Рвота за последние день-два
+    text: Была ли у Вас рвота за последние день-два?
+red_scripts:
+  s_red_endokrinoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

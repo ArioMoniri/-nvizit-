@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.0"
+version: "0.1.1"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common]
 budget:
@@ -22,6 +22,8 @@ groups:
 modules:
   - {id: injury, title_tr: "Yaralanma"}
   - {id: back_pain, title_tr: "Bel ağrısı"}
+  # Revision 9 (round-4 A7): opened by leg_weakness = yes; the title is the signed A8 label.
+  - {id: leg_weakness_detail, title_tr: "Bacakta güçsüzlük"}
 items:
   - id: pain_location
     kind: single_choice
@@ -67,13 +69,62 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+  # Revision 9 (round-4 A6): cauda equina screen next to bladder_bowel_change; RED.
+  - id: saddle_anaesthesia
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain
+    section: warning_signs
+    label_tr: "Apış arasında uyuşma"
+    text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+  # Revision 9 (round-4 A8): the combined weakness-or-numbness item is split; y_leg_weakness reads both.
   - id: leg_weakness
     kind: yes_no
     tier: T1
     module: back_pain
     section: details
-    label_tr: "Bacakta güçsüzlük veya uyuşma"
-    text_tr: "Bacaklarınızda güçsüzlük ya da uyuşma var mı?"
+    label_tr: "Bacakta güçsüzlük"
+    text_tr: "Bacaklarınızda güçsüzlük var mı?"
+  - id: leg_numbness
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "Bacakta ya da ayakta uyuşma"
+    text_tr: "Bacaklarınızda ya da ayaklarınızda uyuşma var mı?"
+  # Revision 9 (round-4 A7): asked only after leg_weakness = yes (weakness, not numbness); RED.
+  - id: weakness_progressive
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: leg_weakness_detail
+    section: warning_signs
+    label_tr: "Artan bacak güçsüzlüğü"
+    text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
+  # Revision 9 (round-4 A9-A11): specific-cause screens for back pain, each YELLOW.
+  - id: fever
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "Bel ağrısıyla ateş"
+    text_tr: "Bel ağrınızla birlikte ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
+  - id: weight_loss
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "İstemeden kilo kaybı"
+    text_tr: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
+  - id: cancer_history
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: history
+    label_tr: "Daha önce kanser"
+    text_tr: "Daha önce size kanser olduğu söylendi mi?"
+    help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür."
   - id: hot_swollen_joint
     kind: yes_no
     tier: T1
@@ -114,9 +165,29 @@ triggers:
   - id: t_back_pain
     when: {item: pain_location, eq: back}
     activate_modules: [back_pain]
+  - id: t_leg_weakness_detail
+    when: {item: leg_weakness, eq: "yes"}
+    activate_modules: [leg_weakness_detail]
 precedence:
   - {before: limb_cold_numb, after: cannot_bear_weight}
   - {before: bladder_bowel_change, after: leg_weakness}
+  - {before: leg_weakness, after: weakness_progressive}
+  # Revision 9 (round-4 R7-3): the back-pain screens come before the joint questions. Order only: a
+  # back item outside an active back_pain module is never askable, so it never holds these back.
+  - {before: leg_weakness, after: hot_swollen_joint}
+  - {before: leg_weakness, after: morning_stiffness}
+  - {before: saddle_anaesthesia, after: hot_swollen_joint}
+  - {before: saddle_anaesthesia, after: morning_stiffness}
+  - {before: leg_numbness, after: hot_swollen_joint}
+  - {before: leg_numbness, after: morning_stiffness}
+  - {before: fever, after: hot_swollen_joint}
+  - {before: fever, after: morning_stiffness}
+  - {before: weight_loss, after: hot_swollen_joint}
+  - {before: weight_loss, after: morning_stiffness}
+  - {before: cancer_history, after: hot_swollen_joint}
+  - {before: cancer_history, after: morning_stiffness}
+  - {before: bladder_bowel_change, after: hot_swollen_joint}
+  - {before: bladder_bowel_change, after: morning_stiffness}
 clarify_templates:
   - item_id: bladder_bowel_change
     text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"
@@ -127,18 +198,36 @@ red_rules:
   - id: r_bladder_bowel_change
     when: {item: bladder_bowel_change, eq: "yes"}
     script_id: s_red_ortho
+  - id: r_saddle_anaesthesia
+    when: {item: saddle_anaesthesia, eq: "yes"}
+    script_id: s_red_ortho
+  - id: r_weakness_progressive
+    when: {item: weakness_progressive, eq: "yes"}
+    script_id: s_red_ortho
 yellow_rules:
   - id: y_cannot_bear_weight
     when: {item: cannot_bear_weight, eq: "no"}
   - id: y_hot_swollen_joint
     when: {item: hot_swollen_joint, eq: "yes"}
+  # Revision 9 (round-4 A8): fires on either half of the split item (today's escalation kept).
   - id: y_leg_weakness
-    when: {item: leg_weakness, eq: "yes"}
+    when:
+      any:
+        - {item: leg_weakness, eq: "yes"}
+        - {item: leg_numbness, eq: "yes"}
+  - id: y_back_pain_fever
+    when: {item: fever, eq: "yes"}
+  - id: y_back_pain_weight_loss
+    when: {item: weight_loss, eq: "yes"}
+  - id: y_back_pain_cancer_history
+    when: {item: cancer_history, eq: "yes"}
   - id: y_red_flag_unknown
     when:
       any:
         - {item: limb_cold_numb, eq: "unknown"}
         - {item: bladder_bowel_change, eq: "unknown"}
+        - {item: saddle_anaesthesia, eq: "unknown"}
+        - {item: weakness_progressive, eq: "unknown"}
 red_scripts:
   - id: s_red_ortho
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

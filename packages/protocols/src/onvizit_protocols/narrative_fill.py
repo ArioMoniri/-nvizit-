@@ -510,11 +510,36 @@ def _third_fever_only(words: list[str]) -> bool:
 
 def _radiation(words: list[str]) -> str | None:
     """Where the chest pain spreads: the jaw or neck first (the rarer, more specific answer), then
-    the arm. None when neither is named."""
+    the arm with its side (pack revision 9, B3): "sol kol" → left_arm, "sağ kol" → right_arm, "iki
+    kol", "her iki kol", "kollarım" or both sides → both_arms; an arm with no side is not filled (the
+    question asks it). Then the back ("sırtıma vuruyor"). None when nothing is named."""
     if any(w.startswith(("cene", "boyn")) for w in words):
         return "jaw"
-    if any(w.startswith("kol") and not w.startswith(_NOT_ARM) for w in words):
-        return "arm"
+    sides: set[str] = set()
+    for k, w in enumerate(words):
+        if not w.startswith("kol") or w.startswith(_NOT_ARM):
+            continue
+        before = words[k - 1] if k > 0 else ""
+        if w.startswith("kollar") or before in {"iki", "her"} or before.startswith("ikisi"):
+            sides |= {"left", "right"}
+        elif before.startswith("sol"):
+            sides.add("left")
+        elif before.startswith("sag"):
+            sides.add("right")
+        else:
+            sides.add("")
+    if len(sides) > 1:
+        sides.discard("")
+    if sides == {"left", "right"}:
+        return "both_arms"
+    if sides == {"left"}:
+        return "left_arm"
+    if sides == {"right"}:
+        return "right_arm"
+    if sides:
+        return None
+    if any(w.startswith("sirt") for w in words):
+        return "back"
     return None
 
 

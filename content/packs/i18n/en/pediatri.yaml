@@ -1,13 +1,63 @@
-# Translation (en) of pediatri.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of pediatri.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: pediatri
 language: en
-source_sha256: 4334de5f14812cd867000ef31e0eb42ced76ff1aa88c4317411e03e2035d4f4e
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b2929402b3f72347ca8c2840b244c7830b4a1be20cbd99e6eaf018c3ff0ca46d
+draft: true
+signoff: null
 department_name: Paediatrics (Child Health)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help your child straight away.
+modules:
+  ear: Ear pain
+  fever_detail: Fever
+  antipyretic_detail: Fever medicine given
+items:
+  ear_pain:
+    label: Ear pain
+    text: Does your child have ear pain, or keep pulling at an ear?
+  ear_discharge:
+    label: Ear discharge
+    text: Is there any discharge coming from the ear?
+  ear_side:
+    label: Which ear
+    text: Which ear?
+    options:
+      sag: Right ear
+      sol: Left ear
+      iki: Both ears
+  cough:
+    label: Cough
+    text: Is your child coughing?
+  rash:
+    label: Rash
+    text: Does your child have a new rash anywhere on the body?
+  vomiting_diarrhoea:
+    label: Vomiting and diarrhoea
+    text: Which of these does your child have? You can choose more than one.
+    options:
+      kusma: Vomiting
+      ishal: Diarrhoea
+      hicbiri: None
+  child_fever_max:
+    label: Highest temperature
+    text: If you measured it, what was your child's highest temperature?
+    unit: degrees
+  antipyretic_given:
+    label: Fever medicine given
+    text: During this illness, have you given your child medicine to bring down a fever?
+  antipyretic_hours_ago:
+    label: Hours since the last fever medicine
+    text: About how many hours ago was the last dose?
+    unit: hours
+  child_vaccines:
+    label: Vaccines
+    text: Has your child had all the vaccines due for their age?
+    options:
+      tam: Yes, all of them
+      eksik: Some are missing
+      bilmiyorum: I do not know

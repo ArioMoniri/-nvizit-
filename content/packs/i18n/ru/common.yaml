@@ -1,11 +1,12 @@
-# Translation (ru) of common.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-11 (pack revision 8)
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 635fda01de752f85d525308adda560c65a275c405840bb1fa5ce0bb2ea741730
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-11"}
+source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+draft: true
+signoff: null
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -37,7 +38,10 @@ items:
       months: Несколько месяцев назад или раньше
   severity:
     label: Насколько сильно
-    text: Насколько сильно Вас беспокоит жалоба сейчас? Ноль значит совсем нет, десять значит невыносимо.
+    text: Насколько Вас беспокоит жалоба сейчас? Ноль значит совсем не беспокоит, десять значит хуже быть не может.
+  severity_peak:
+    label: Сила в худший момент
+    text: Насколько сильно это бывает, когда хуже всего? Ноль значит совсем нет, десять значит хуже быть не может.
   age_years:
     label: Возраст
     text: Сколько Вам лет?
@@ -149,6 +153,14 @@ items:
   surgery_list:
     label: Какие были операции
     text: Какие операции Вам делали? Достаточно назвать те, что помните.
+  family_history:
+    label: Болезни в семье
+    text: Есть ли что-то из этого у Вашей матери, отца, брата или сестры? Можно выбрать несколько вариантов.
+    options:
+      diabetes: Сахарный диабет
+      early_heart: 'Инфаркт, стент или шунтирование в раннем возрасте у матери, отца, брата, сестры или одного из Ваших детей: у мужчин до пятидесяти пяти лет, у женщин до шестидесяти пяти'
+      other: Другая болезнь
+      none: Ничего из этого
   fall_risk:
     label: Риск падения
     text: Относится ли к Вам что-нибудь из этого? Можно выбрать несколько вариантов.

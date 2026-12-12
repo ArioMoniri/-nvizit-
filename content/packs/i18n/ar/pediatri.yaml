@@ -1,13 +1,63 @@
-# Translation (ar) of pediatri.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of pediatri.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
+# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
+# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
 translation_version: 1
 pack_id: pediatri
 language: ar
-source_sha256: 4334de5f14812cd867000ef31e0eb42ced76ff1aa88c4317411e03e2035d4f4e
-draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+source_sha256: b2929402b3f72347ca8c2840b244c7830b4a1be20cbd99e6eaf018c3ff0ca46d
+draft: true
+signoff: null
 department_name: طب الأطفال
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعد طفلكم على الفور.
+modules:
+  ear: ألم الأذن
+  fever_detail: الحمّى
+  antipyretic_detail: أُعطي خافض حرارة
+items:
+  ear_pain:
+    label: ألم الأذن
+    text: هل يشكو طفلكم من ألم في الأذن، أو يشدّ أذنه كثيرًا؟
+  ear_discharge:
+    label: إفرازات من الأذن
+    text: هل يخرج سائل من الأذن؟
+  ear_side:
+    label: الأذن المصابة
+    text: أي أذن؟
+    options:
+      sag: الأذن اليمنى
+      sol: الأذن اليسرى
+      iki: الأذنان كلتاهما
+  cough:
+    label: السعال
+    text: هل يسعل طفلكم؟
+  rash:
+    label: طفح جلدي
+    text: هل ظهر طفح جلدي جديد على جسم طفلكم؟
+  vomiting_diarrhoea:
+    label: القيء والإسهال
+    text: أيٌّ من هذه لدى طفلكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      kusma: القيء
+      ishal: الإسهال
+      hicbiri: لا شيء منها
+  child_fever_max:
+    label: أعلى درجة حرارة
+    text: إذا قستم الحرارة، فكم كانت أعلى درجة حرارة لطفلكم؟
+    unit: درجة
+  antipyretic_given:
+    label: أُعطي خافض حرارة
+    text: هل أعطيتم طفلكم دواءً خافضًا للحرارة خلال هذا المرض؟
+  antipyretic_hours_ago:
+    label: ساعات منذ آخر خافض حرارة
+    text: قبل كم ساعة تقريبًا أعطيتموه آخر مرة؟
+    unit: ساعة
+  child_vaccines:
+    label: حالة اللقاحات
+    text: هل أخذ طفلكم جميع اللقاحات المطلوبة لعمره؟
+    options:
+      tam: نعم، كلها
+      eksik: ينقصه بعضها
+      bilmiyorum: لا أعرف

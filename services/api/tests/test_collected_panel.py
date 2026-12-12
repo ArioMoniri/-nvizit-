@@ -22,8 +22,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # served it before the panel existed (5015604): the response bytes and the document hash. Regenerate
 # only for a deliberate change to the signed summary or to content/packs/kardiyoloji, never for the panel.
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
-GOLDEN_SUMMARY_SHA256 = "cc324c273a019fd965b23fd1f312faddd9c3b221e5a70c6fcf03102ab7472a09"
-GOLDEN_DOCUMENT_HASH = "07755fd910dd9d45e2a87dfa7b7319ff62954a392e984d06613873142e53168b"
+GOLDEN_SUMMARY_SHA256 = "fad0e4199b3d071f069b65a22d0a62e521a08bb8591b25a37022144e21269b98"
+# Regenerated for pack revision 9 (kardiyoloji and common wording, new pack hash).
+GOLDEN_DOCUMENT_HASH = "7c3295ded392b9ba83baa67175eb45b9c4c6d813c77365851ba9923a4d28fe68"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
