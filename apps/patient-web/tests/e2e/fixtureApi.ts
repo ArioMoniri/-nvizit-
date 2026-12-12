@@ -36,6 +36,8 @@ export interface Scenario {
   research?: boolean;
   /** Skip the interview after consent (the full-flow test covers it): the next state is this one. */
   afterConsent?: StateName;
+  /** Booth has fewer confirmation taps switched on (ONVIZIT_LEAN_CONFIRM). */
+  lean?: boolean;
   /** Session language of a resumed session (a started one takes the start-session body's). */
   language?: Lang;
   /** Languages `GET /booth/languages` lists; null answers 404 like an older api. */
@@ -253,6 +255,7 @@ export class FixtureApi {
       const name = this.phase === "signed_out" ? "context_signed_out.json" : this.phase === "staff" ? "context_staff.json" : "context_session.json";
       const ctx = load<Json>(name);
       if (this.scenario.research) ctx.features = { ...(ctx.features as Json), research_enabled: true };
+      if (this.scenario.lean) ctx.features = { ...(ctx.features as Json), lean_confirm: true };
       if (this.scenario.departments) ctx.departments = this.scenario.departments;
       return this.json(route, ctx);
     }

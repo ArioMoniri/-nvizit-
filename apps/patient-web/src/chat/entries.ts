@@ -89,6 +89,17 @@ export function initialDrafts(entries: readonly ListEntry[], settled: readonly E
   return [...settled, ...entries.map((entry) => ({ entry, decision: null, name: entry.name }))];
 }
 
+/**
+ * ONVIZIT_LEAN_CONFIRM: an entry shown already accepted (still with "Düzelt"), kept with the list's one
+ * "Tamam, devam": an exact, sure lexicon hit of a medicine or an allergy, heard as its own name. Never a
+ * condition (sim review r5 R5-C2: "şeker babam var" read as the patient's diabetes), never a dialect word shown
+ * beside the lexicon name, never an entry the medicine clarification asks about (it asks "Ne için?" instead).
+ */
+export function recognised(e: ListEntry, kind: ListKind): boolean {
+  if (kind === "conditions" || e.status !== "ok" || e.match !== "exact" || !e.name || e.clarify) return false;
+  return !e.display || e.display === e.name;
+}
+
 export function pending(drafts: readonly EntryDraft[]): boolean {
   return drafts.some((d) => d.decision === null);
 }

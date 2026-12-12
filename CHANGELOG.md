@@ -11,6 +11,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   motion). `POST /tts` returns no timings, so each sentence gets a share of the clip's duration by its spoken
   length (digits count extra, a pause per full stop), followed on `timeupdate`. The highlight ends on
   "Durdur", at the end of the clip and when recording starts. The text itself is unchanged.
+- **Fewer approval taps (owner: "too many steps and clicking for approving").** Typical sessions, approval
+  taps (inline told checks, list confirm chips, end check, summary, read-back "Evet, doğru", attestation
+  checkboxes, sign button): kardiyoloji 8 → 4, ortopedi 7 → 3, dermatoloji 8 → 3 (all taps 44 → 40,
+  42 → 38, 25 → 20). Told facts were already checked once, together, at the end, except where they feed a red
+  flag (inline, kept); a new real-engine test holds that. Every build: only the latest answer shows "Düzelt"
+  at rest, older ones on hover or keyboard focus, and a tap on any answer reopens it; end-check rows are
+  shown pre-ticked. Behind `ONVIZIT_LEAN_CONFIRM` (patient-web, default off): exact, sure lexicon hits of a
+  medicine or an allergy are shown already accepted in the list step (still with "Düzelt", kept with the one
+  "Tamam, devam"; never conditions, dialect words or uncertain matches); an exact medicine goes straight to
+  "Ne için kullanıyorsunuz?" without an "Evet" first; the read-back drops the separate "Evet, doğru" and the
+  three checkboxes for one "Onaylıyorum ve imzalıyorum" under the full text and the three statements it makes
+  (all three attestations sent, as before; "Düzeltmek istiyorum" kept). New draft strings, not signed:
+  `readback.leanAttestIntro`, `readback.leanSign`, `readback.leanBody` in tr/en/ar/ru.
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
