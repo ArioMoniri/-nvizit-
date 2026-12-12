@@ -169,6 +169,9 @@ def _token_match(term: str, word: str) -> bool:
         return False
     if len(term) <= 3:
         return word.startswith(term) and word[len(term) :] in _SUFFIXES
+    # Turkish softens a final k before a vowel ending (ayak → ayağım, folded "ayagim"): the same word.
+    if term.endswith("k") and word.startswith(term[:-1] + "g") and word[len(term) :] in _SUFFIXES:
+        return True
     if len(word) >= 4 and word[:4] == term[:4]:
         return True
     if len(word) >= 3 and term.startswith(word) and term[len(word) :] in _DERIVED:

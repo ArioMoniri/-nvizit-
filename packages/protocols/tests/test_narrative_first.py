@@ -596,18 +596,20 @@ def test_cue_fill_names_gating_items_from_the_story(dept: str, text: str, expect
 @pytest.mark.parametrize(
     ("text", "sites"),
     [
-        ("sag ayagim agriyor", None),
-        ("sol ayağım ağrıyo", None),
-        ("sag ayak agrisi", None),
-        ("belim ve sag ayagim agriyor", ["bel"]),
+        ("sag ayagim agriyor", ["sag_ayak"]),
+        ("sol ayağım ağrıyo", ["sol_ayak"]),
+        ("sag ayak agrisi", ["sag_ayak"]),
+        ("belim ve sag ayagim agriyor", ["bel", "sag_ayak"]),
         ("sag bacagim agriyor", ["sag_bacak"]),
+        ("ayagim agriyor", None),
     ],
 )
 def test_cue_fill_never_records_a_foot_as_a_leg(text: str, sites: list[str] | None) -> None:
-    """The signed ``pain_sites`` options have no foot: "sağ ayak" is no site (never "Sağ bacak"). The
-    words stay in the complaint, as an end-check edit keeps them ``unmatched`` (P2)."""
+    """A foot is never "Sağ bacak". Since revision 8 (round-4 C4) ``pain_sites`` has the signed options
+    "Sağ ayak" and "Sol ayak": a foot said with its side is that option; a foot with no side is no site.
+    The words stay in the complaint either way (P2)."""
     codes = {o.code for o in _REPO.pack("ortopedi").items["pain_sites"].options}
-    assert not {c for c in codes if "ayak" in c}  # a signed foot option would change this test
+    assert {"sag_ayak", "sol_ayak"} <= codes
     got = {item: value for item, value, _, _ in cue_facts_from_narrative(text, _specs("ortopedi"))}
     assert got.get("pain_sites") == sites
     if "aya" in fold(text):

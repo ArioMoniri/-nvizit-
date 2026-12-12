@@ -75,4 +75,4 @@ genel:
   - {item_id: blood_group, label_tr: Kan grubu, kind: single_choice, options: [{code: a_rh_pozitif, text_tr: A Rh pozitif}, {code: sifir_rh_pozitif, text_tr: Sıfır Rh pozitif}, {code: bilmiyorum, text_tr: Bilmiyorum}]}
   - {item_id: height_cm, label_tr: Boy (beyan), kind: number, unit: {code: cm, text_tr: santimetre}}
   - {item_id: weight_kg, label_tr: Kilo (beyan), kind: number, unit: {code: kg, text_tr: kilogram}}
-  - {item_id: pain_sites, label_tr: Ağrının yeri, kind: multi_choice, options: [{code: bas, text_tr: Baş}, {code: karin, text_tr: Karın}, {code: bel, text_tr: Bel}, {code: gogus, text_tr: Göğüs}]}
+  - {item_id: pain_sites, label_tr: Ağrının yeri, kind: multi_choice, options: [{code: bas, text_tr: Baş}, {code: karin, text_tr: Karın}, {code: bel, text_tr: Bel}, {code: gogus, text_tr: Göğüs}, {code: sag_bacak, text_tr: Sağ bacak}, {code: sag_ayak, text_tr: Sağ ayak}]}

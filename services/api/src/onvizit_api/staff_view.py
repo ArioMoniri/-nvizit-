@@ -28,11 +28,13 @@ if TYPE_CHECKING:
 __all__ = [
     "CONCERN_LABEL_TR",
     "CONFLICT_TEXT_TR",
+    "HAEMODYNAMIC_PROMPT_TR",
     "NOTE_LABEL_TR",
     "handoff",
     "list_entries",
     "panel_entries",
     "stored_list_entries",
+    "staff_prompts",
     "staff_summary",
 ]
 
@@ -49,6 +51,11 @@ CONCERN_LABEL_TR = "Hastanın endişesi"
 #: kept with an end-check edit whose code could not hold them ("evet kirk senedur iciyrum" → "Evet,
 #: içiyorum").
 NOTE_LABEL_TR = "Hastanın sözleri"
+#: Static staff prompt (round-4 sign-off A14, option (a); signed, SIGNOFF.md revision 8): on a RED from
+#: the dahiliye or gastroenteroloji pack, staff ask about haemodynamic symptoms. Nothing is asked of the
+#: patient after a RED (P10), so this is a prompt for staff, never patient text.
+HAEMODYNAMIC_PROMPT_TR = "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun"
+_HAEMODYNAMIC_PACKS = frozenset({"dahiliye", "gastroenteroloji"})
 
 _COMPLAINT = "chief_complaint"
 _MEDICINES = ("current_medicines", "medicine_list")
@@ -181,6 +188,14 @@ async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> li
     return out
 
 
+def staff_prompts(dept: str, level: str | None) -> list[dict[str, str]]:
+    """Static prompts for staff on this handoff (A14): the haemodynamic line on a RED from dahiliye or
+    gastroenteroloji. Read from the department and the triage level only; never changes triage."""
+    if level == "RED" and dept in _HAEMODYNAMIC_PACKS:
+        return [{"code": "orthostatic", "text_tr": HAEMODYNAMIC_PROMPT_TR}]
+    return []
+
+
 def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
     """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
     out = []
@@ -197,8 +212,8 @@ async def handoff(
     svc: BoothService, db: AsyncSession, loaded: Loaded, summary: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """Staff handoff: trigger, complaint, medicines, age and sex, every told (unverified) fact, the
-    red-flag mention that closed the story, alert-said/answer-denied conflicts and the patient's
-    stated fears ("Hastanın endişesi")."""
+    red-flag mention that closed the story, alert-said/answer-denied conflicts, the patient's
+    stated fears ("Hastanın endişesi") and static staff prompts (A14)."""
     summary = summary if summary is not None else await staff_summary(svc, db, loaded)
     items = {str(i.get("item_id")): i for s in summary.get("sections") or [] for i in s.get("items") or []}
     shown = {k: v for k, v in items.items() if v.get("status") != "not_asked"}
@@ -268,8 +283,9 @@ async def handoff(
                 }
             )
     triage = to_plain(get(state, "triage")) or {}
+    level = triage.get("level") or (summary.get("triage") or {}).get("level")
     return {
-        "level": triage.get("level") or (summary.get("triage") or {}).get("level"),
+        "level": level,
         "trigger": trigger,
         "complaint": _entry(shown[_COMPLAINT]) if _COMPLAINT in shown else None,
         "medicines": [_entry(shown[i]) for i in _MEDICINES if i in shown],
@@ -280,4 +296,5 @@ async def handoff(
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
         "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
+        "prompts": staff_prompts(dept, level),
     }

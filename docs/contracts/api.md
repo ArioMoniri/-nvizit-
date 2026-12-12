@@ -165,8 +165,13 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "narrative_alert": [ { "item_id": "string", "label_tr": "string" } ],
   "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
                    "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
-  "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ] }
+  "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ],
+  "prompts": [ { "code": "orthostatic", "text_tr": "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" } ] }
 ```
+`prompts` (pack SIGNOFF.md revision 8, round-4 row A14 (a); absent on older servers): static staff prompts.
+Today one: on a RED whose session department pack is `dahiliye` or `gastroenteroloji`, the signed line
+"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Staff only, Turkish only, never shown or spoken to
+the patient, never in the patient summary, and it never changes triage.
 `lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list",
 "label_tr": "string|null", "lexicon_version": "string|null", "entries": [ { "line_tr": "Glifor (metformin) 1000 mg · günde 2 kez",
 "said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",
@@ -350,7 +355,7 @@ then not asked again.
 words when extraction gave no fact for them in that turn: `chest_pain_present` ("boğrum sıkışıyı",
 "göğsüm"), `smoking` (`current`; `former` with "bıraktım"), `leg_weakness` ("sağ ayak uyuşuyo"),
 `numbness_tingling`, `urination_change` ("çok tuvalete gitmek", "gece kalkmak") and `pain_sites` (body words
-said with a pain word: "belim ağrıyor" → `bel`; an arm or a leg only with a side). The stems are one table
+said with a pain word: "belim ağrıyor" → `bel`; an arm, a leg or a foot only with a side, "sağ ayağım ağrıyor" → `sag_ayak`, revision 8). The stems are one table
 shared with the extraction guards (`onvizit_protocols.item_vocab`; the cue fill uses its stricter `CUE_STEMS`). Only in a clause with no negation
 ("sigara içmiyorum", "çişi normal") and not about someone else ("babam sigara içiyor"); only items of the
 department's pack; never a derived item, and never a red flag except `sudden_one_side_weakness`. Each is a pending fact (`filled_by:

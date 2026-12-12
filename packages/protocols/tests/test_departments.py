@@ -161,9 +161,22 @@ def test_summary_reads_onset_lmp_and_bmi_together(repo: PackRegistry) -> None:
 def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
     items = repo.pack("genel").items
     assert [o.code for o in items["pain_sites"].options] == [
-        "bas", "boyun", "sirt", "gogus", "bel", "karin", "sag_kol", "sol_kol", "sag_bacak", "sol_bacak",
-        "tum_vucut", "ameliyat_yeri", "diger",
-    ]  # fmt: skip
+        "bas",
+        "boyun",
+        "sirt",
+        "gogus",
+        "bel",
+        "karin",
+        "sag_kol",
+        "sol_kol",
+        "sag_bacak",
+        "sol_bacak",
+        "sag_ayak",
+        "sol_ayak",
+        "tum_vucut",
+        "ameliyat_yeri",
+        "diger",
+    ]  # fmt: skip  (sag_ayak, sol_ayak: SIGNOFF.md revision 8, round-4 C4)
     assert [o.code for o in items["pain_qualities"].options] == [
         "kunt", "yanici", "batici", "derin", "keskin", "yayilan", "hassasiyet", "dolgunluk", "zonklayici",
         "saplanici", "sikistirici", "diger",

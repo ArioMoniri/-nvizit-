@@ -438,6 +438,13 @@ class StaffConcern(BaseModel):
     text_tr: str
 
 
+class StaffPrompt(BaseModel):
+    """A static prompt for staff (round-4 sign-off A14, revision 8): Turkish, never patient-facing."""
+
+    code: Literal["orthostatic"]
+    text_tr: str
+
+
 class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
@@ -452,6 +459,7 @@ class StaffHandoff(BaseModel):
     conflicts: list[StaffConflict]
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []
+    prompts: list[StaffPrompt] = []
 
 
 class StaffSummary(BaseModel):

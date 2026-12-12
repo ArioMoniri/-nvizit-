@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.0"
+version: "0.1.1"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -181,6 +181,8 @@ items:
       - {code: sol_kol, text_tr: "Sol kol"}
       - {code: sag_bacak, text_tr: "Sağ bacak"}
       - {code: sol_bacak, text_tr: "Sol bacak"}
+      - {code: sag_ayak, text_tr: "Sağ ayak"}
+      - {code: sol_ayak, text_tr: "Sol ayak"}
       - {code: tum_vucut, text_tr: "Tüm vücut"}
       - {code: ameliyat_yeri, text_tr: "Ameliyat yeri"}
       - {code: diger, text_tr: "Diğer"}
