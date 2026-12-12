@@ -178,6 +178,16 @@ class FinishEarlyRequested(_Base):
     reason: StrictStr | None = None
 
 
+class ToldCheckRequested(_Base):
+    """Pack revision 11 (owner decision 2026-12-12): a told fact still waiting for the end check is put
+    to the patient now, as a check of what they told (``question.told``), because the hidden DDx needs
+    its confirmed value. Planning only: the fact stays pending until the patient answers (P2); a red
+    flag is always asked directly anyway. ``ddx``: the scorer model and weights hash (P15), never more."""
+
+    type: Literal["told_check_requested"]
+    item_id: StrictStr
+
+
 class SummaryEdited(_Base):
     type: Literal["summary_edited"]
     item_id: StrictStr
@@ -256,6 +266,7 @@ Event = Annotated[
     | ItemCovered
     | PlanMerged
     | FinishEarlyRequested
+    | ToldCheckRequested
     | SummaryEdited
     | SummaryApproved
     | ReadbackRecorded

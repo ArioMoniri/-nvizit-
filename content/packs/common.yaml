@@ -277,7 +277,9 @@ items:
   # Revision 9 (round-4 B11, B10, B5): one family-history question for adults; record only.
   - id: family_history
     kind: multi_choice
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     section: history
     label_tr: "Ailede hastalık"
     text_tr: "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
@@ -291,7 +293,9 @@ items:
   - id: fall_risk
     kind: multi_choice
     # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T1
+    doctor_completes: true
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
@@ -305,7 +309,9 @@ items:
       - {code: hicbiri, text_tr: "Hiçbiri"}
   - id: blood_group
     kind: single_choice
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     section: history
     label_tr: "Kan grubu"
     text_tr: "Kan grubunuzu biliyor musunuz? Biliyorsanız listeden seçebilirsiniz."
@@ -324,7 +330,9 @@ items:
   - id: height_cm
     kind: number
     # Revision 11 (ddx-depth C2): required, EHR 'Boy' and BMI.
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T1
+    doctor_completes: true
     section: history
     label_tr: "Boy (beyan)"
     text_tr: "Boyunuz yaklaşık kaç santimetre?"
@@ -334,7 +342,9 @@ items:
   - id: weight_kg
     kind: number
     # Revision 11 (ddx-depth C3): required, EHR 'Kilo' and BMI; dosing (pharmacist).
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T1
+    doctor_completes: true
     section: history
     label_tr: "Kilo (beyan)"
     text_tr: "Kilonuz yaklaşık kaç kilogram?"
@@ -380,7 +390,9 @@ items:
     max: 30
   - id: dc_count
     kind: number
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: obstetric
     section: history
     label_tr: "Küretaj sayısı (D&C)"
@@ -389,7 +401,9 @@ items:
     max: 30
   - id: ectopic_count
     kind: number
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: obstetric
     section: history
     label_tr: "Dış gebelik sayısı"
@@ -398,7 +412,9 @@ items:
     max: 30
   - id: living_children
     kind: number
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: obstetric
     section: history
     label_tr: "Yaşayan çocuk sayısı"
@@ -407,7 +423,9 @@ items:
     max: 30
   - id: father_blood_group
     kind: single_choice
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: obstetric
     section: history
     label_tr: "Bebeğin babasının kan grubu"
@@ -426,7 +444,9 @@ items:
   # core, required; the pack-year questions stay optional (round-4 B4).
   - id: smoking
     kind: single_choice
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T1
+    doctor_completes: true
     section: history
     label_tr: "Sigara"
     text_tr: "Sigara içiyor musunuz?"
@@ -436,7 +456,9 @@ items:
       - {code: never, text_tr: "Hiç içmedim"}
   - id: smoking_years
     kind: number
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: smoking_detail
     section: history
     label_tr: "Sigara içilen yıl"
@@ -446,7 +468,9 @@ items:
     max: 90
   - id: smoking_per_day
     kind: number
+    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
     tier: T2
+    doctor_completes: true
     module: smoking_detail
     section: history
     label_tr: "Günde içilen sigara"

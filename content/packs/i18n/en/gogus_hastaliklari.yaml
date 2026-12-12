@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: en
-source_sha256: 14a257914bfe4f578ac2105b27beeb73c0f61c52aeb094a19085e56c6056a0f0
+source_sha256: 7cce02c1c23f20eb71f90647ebba1e6f6cd7b8dbc558dd25af6cf674033efb17
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Chest Diseases

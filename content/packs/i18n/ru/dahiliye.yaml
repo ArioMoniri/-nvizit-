@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 291ab8c9f95f7189e2228f5ccf38ea0ea7d930d69c7468ea33e65fd5b917c1df
+source_sha256: 260e175c8228b8431e5685573b56eb4c22a550411dfce81eaeb8248e3d2aaf22
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Терапия (внутренние болезни)

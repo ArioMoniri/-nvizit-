@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: nefroloji
 language: en
-source_sha256: abbd5811b285935a19d23dcd11365bd7676735708c6cb0cb71634a390db603f6
+source_sha256: 1920a3f2e82b788977903d11f512b7a9d79129afe05ee7906b5b02bcdc9eb85f
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Nephrology (Kidney)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

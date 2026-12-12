@@ -10,6 +10,10 @@ budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
@@ -97,13 +101,6 @@ yellow_rules:
 red_scripts:
   - id: s_red_kadin_dogum
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
-# Revision 11 (ddx-depth C4, C5): blood group and the whole obstetric block are required here.
-tier_overrides:
-  - {item: blood_group, tier: T1}
-  - {item: gravida, tier: T1}
-  - {item: parite, tier: T1}
-  - {item: abortus, tier: T1}
-  - {item: dc_count, tier: T1}
-  - {item: ectopic_count, tier: T1}
-  - {item: living_children, tier: T1}
-  - {item: father_blood_group, tier: T1}
+# Revision 11, shorten the core (owner decision 2026-12-12): gravida, parity and abortions are optional
+# here (asked inside the question budget); the blood groups, D&C, ectopic and living-children counts are
+# filled at the visit (doctor_completes in common).

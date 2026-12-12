@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 0b9c6d2402ce9d65afb5daf9ed98636f38069ff62c77da3f93b759a2bc8e3ce8
+source_sha256: 7cd7300697a5b09cbb81a561d5b2cf4fc5adf882d90664c2479e1839d6c92537
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Эндокринология и метаболизм

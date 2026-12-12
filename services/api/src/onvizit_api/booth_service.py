@@ -121,7 +121,7 @@ from onvizit_api.metrics import (
     STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, ReadbackText, Recording, SessionProjection, SignedDocument
-from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
+from onvizit_api.projections import DDX_STOP, DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.vault import parse_text_ref, text_ref
 
@@ -444,6 +444,9 @@ class BoothService:
             return
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
+        await self.ddx_steps(db, loaded)
+        if get(loaded.state, "screen") != "question":
+            return
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
@@ -481,8 +484,7 @@ class BoothService:
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
-                ranked = candidate
-                reasoning = bounded_reasoning((res.body or {}).get("reasoning"))
+                ranked = candidate  # its reasoning (hypotheses) is never kept (owner decision 2026-12-12)
             else:
                 reason = res.outcome if not res.ok else "out_of_set"
         choice = item_id_of(self.s.engine.choose_next(loaded.state, ranked))
@@ -503,13 +505,11 @@ class BoothService:
             # made it. Never the differential, a score or a feature (owner decision 2026-12-12).
             payload["ddx"] = {"model": ddx.MODEL, "weights_sha256": self.s.ddx.model.sha256}
         if chosen_by == "decision_model" and decision is not None:
-            # Top hypotheses and the EIG of each candidate: staff/ops review only. The engine ignores
-            # the field (P15); never logged, measured, summarised or shown to the patient.
+            # Which model and signed table made the pick (P15); never a hypothesis, posterior or gain
+            # (owner decision 2026-12-12: the differential is never shown, stored or logged).
             payload["decision_trace"] = decision.trace()
-        if chosen_by != "static" and reasoning is not None:
-            # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
-            # engine ignores the field, so replay is unchanged, P15); never logged, measured,
-            # summarised or shown.
+        if chosen_by == "ranker_plan" and reasoning is not None:
+            # The plan's source and version only (P15); its hypotheses never leave the process.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
 
@@ -638,6 +638,24 @@ class BoothService:
         if pack is None or self.s.ddx.model is None:
             return None
         return ddx.choose(self.s.ddx.model, pack, loaded.state)
+
+    async def ddx_steps(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The hidden DDx's two log steps (pack revision 11, owner decision 2026-12-12), at most one per
+        question: a told fact it needs now is put to the patient as a check (``told_check_requested``;
+        its value counts only once confirmed, P2), or, once the differential is settled, the optional
+        questions end (``finish_early_requested`` reason ``ddx``; T0/T1, red flags and RED-rule inputs
+        are still asked, P6, P8). Each records only the scorer model and the weights' hash (P15)."""
+        pack = self._ddx_pack(loaded)
+        model = self.s.ddx.model
+        if pack is None or model is None:
+            return
+        stamp = {"model": ddx.MODEL, "weights_sha256": model.sha256}
+        told = ddx.told_to_check(model, pack, loaded.state)
+        if told is not None:
+            await self.append(db, loaded, "told_check_requested", {"item_id": told, "ddx": stamp})
+            return
+        if not get(loaded.state, "finish_early") and ddx.settled(model, pack, loaded.state):
+            await self.append(db, loaded, "finish_early_requested", {"reason": DDX_STOP, "ddx": stamp})
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and

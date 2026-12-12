@@ -92,7 +92,9 @@ def test_pregnancy_red_flags_wait_for_a_pregnancy(engine: SessionEngine) -> None
     other = replay(engine, "dahiliye", [*ADULT_WOMAN, ("pregnancy", "no")])
     assert "gravida" not in other.active_items and "father_blood_group" not in other.active_items
     pregnant = replay(engine, "dahiliye", [*ADULT_WOMAN, ("pregnancy", "yes")])
-    assert {"lmp_days_ago", "gravida", "father_blood_group"} <= set(pregnant.active_items)
+    assert {"lmp_days_ago", "gravida"} <= set(pregnant.active_items)
+    # Revision 11, shorten the core: the partner's blood group is filled at the visit, never asked.
+    assert "father_blood_group" not in pregnant.active_items
 
 
 def test_testicular_question_only_for_men(engine: SessionEngine) -> None:

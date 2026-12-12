@@ -235,6 +235,8 @@ class _Acc:
     frontier_stop: bool = False
     final_check: bool = False
     waived: dict[str, list[str]] = field(default_factory=dict)
+    #: Told items put to the patient now (``told_check_requested``, pack revision 11): asked as a check.
+    early_checks: set[str] = field(default_factory=set)
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -613,6 +615,13 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+            case ev.ToldCheckRequested():
+                if pack is not None and e.item_id in pack.items and any(
+                    f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values()
+                ):
+                    acc.early_checks.add(e.item_id)
+                else:
+                    self._reject(acc, e, "not_pending")
             case ev.SummaryEdited():
                 assert pack is not None
                 if self._value_ok(pack, e.item_id, e.value):
@@ -1006,14 +1015,15 @@ class SessionEngine:
 
     def _deferred(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items with a pending fact (narrative or reply) waiting for the end check: not asked."""
-        urgent = self.urgent_items(pack)
+        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
             f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id not in urgent
         )
 
     def _urgent(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
-        """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`)."""
-        urgent = self.urgent_items(pack)
+        """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`),
+        and told items the hidden DDx asked to check now (``told_check_requested``)."""
+        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
             f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id in urgent
         )

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: gastroenteroloji
 language: en
-source_sha256: facc4b089dc66cf90f55fe14e5dd103b3773c298c4376c87aa428eaf4daf75bd
+source_sha256: 5e83baf393b9819565bedc4490005da62fda5c31ed1258cd7a6fea02823de5f9
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Gastroenterology

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: ddx_chest_pain
 language: ar
-source_sha256: e2a0429013e090e12740284c1ff8904bbd0b279e357c14c25d0936af44f45fdc
+source_sha256: 48481b4fa278974f583d01b503fe4ce24c8eaa87332b22374317b197d231ccd0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 modules:

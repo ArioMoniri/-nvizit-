@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: ru
-source_sha256: 9cee50afd41348d89777bf484023a5c0d902620cdfd53adc346198f146c2621e
+source_sha256: 4e435834803ab7d92b6a622ab723f06967a7fb5a3b21fd3761a4bc991de2817e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Оториноларингология (ЛОР)

@@ -44,14 +44,16 @@ items:
     text_tr: "Baş ağrınızla birlikte ateşiniz var ve başınızı öne eğerken enseniz sert ya da çok ağrılı mı?"
   - id: ha_fever
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Baş ağrısıyla ateş"
     text_tr: "Baş ağrınızla birlikte ateşiniz oldu mu?"
   - id: ha_pattern_change
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Önceki baş ağrılarından farklı"
@@ -59,21 +61,24 @@ items:
     help_tr: "Daha önce hiç baş ağrınız olmadıysa Evet diyebilirsiniz."
   - id: ha_progressive
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Haftalar içinde artan baş ağrısı"
     text_tr: "Baş ağrınız son haftalarda giderek daha sık ya da daha şiddetli hâle geldi mi?"
   - id: ha_valsalva
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Öksürme, ıkınma ya da eğilmeyle başlayan veya artan ağrı"
     text_tr: "Öksürünce, hapşırınca, ıkınınca ya da öne eğilince baş ağrınız başlıyor ya da artıyor mu?"
   - id: ha_positional
     kind: single_choice
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Duruşla değişen baş ağrısı"
@@ -91,14 +96,16 @@ items:
     text_tr: "Baş ağrınız sizi gece uykudan uyandırıyor mu?"
   - id: ha_head_injury
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Baş ağrısından önce başa darbe"
     text_tr: "Baş ağrınız başlamadan önceki günlerde başınızı bir yere çarptınız ya da başınıza bir darbe aldınız mı?"
   - id: ha_immuno_cancer
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx
     section: details
     label_tr: "Kanser ya da bağışıklığı zayıflatan hastalık veya ilaç"
@@ -145,7 +152,8 @@ items:
     text_tr: "Ağrı sırasında ağrıyan taraftaki gözünüz kızarıyor ya da yaşarıyor, veya burnunuz akıyor mu?"
   - id: ha_jaw_claudication
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: ha_ddx_over_50
     section: details
     label_tr: "Çiğnerken çenede ağrı"

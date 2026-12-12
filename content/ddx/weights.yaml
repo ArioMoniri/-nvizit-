@@ -4,8 +4,10 @@
 # docs/proposals/ddx-depth.md section 3; rows with basis `expert` are the clinician's starting values).
 #
 # Use. The scorer keeps a hidden weighted differential per chief complaint from CONFIRMED answers only
-# and uses it for one thing: choosing the next question among every eligible item, after red flags (the
-# signed items are a question bank, not a sequence; tiers set the budget, not the order).
+# and uses it for three things: choosing the next question among every eligible item after red flags
+# (the signed items are a question bank, not a sequence; tiers set the budget, not the order), asking a
+# told fact it needs as a check at once, and ending the optional questions once the differential is
+# settled (adaptive stop, below). The question budget itself is the packs' (max_questions_*).
 # The differential, its scores and the fired features are never shown to the patient or to staff, never
 # returned by the API, never logged and never measured (owner decision of 2026-12-12, "no names"). The
 # session records only the scorer's model and the sha256 of this file with each question it picked, so
@@ -35,6 +37,12 @@ settings:
   cant_miss_boost: 3.0
   min_score: 0.01
   max_abs_weight: 6.0
+  # Adaptive stop (pack revision 11, "shorten the core", owner decision 2026-12-12): once every applying
+  # set's leading diagnosis leads the next by this share (can't-miss diagnoses weighted up by
+  # cant_miss_boost) with at least stop_min_answers of its feature items answered, the booth stops asking
+  # optional discriminators and finishes the required questions. Red flags are never cut.
+  stop_margin: 0.5
+  stop_min_answers: 3
 complaint_sets:
   # ------------------------------------------------------------------------------------------------
   - id: chest_pain

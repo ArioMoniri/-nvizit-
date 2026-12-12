@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ar
-source_sha256: 8bc595cc3c060d3c3b3efe6c4c287ac3c539177323f122a9b658f7fe595f0805
+source_sha256: d172c02ec12a082a9178e9fa7074a76cb3e22b31641d79a77c475d739253d8ff
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 modules:

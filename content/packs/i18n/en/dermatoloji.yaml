@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: c5c55c4aa0f0ba3b3523151508669678c216eae279ae20d81a378464d60e7ce1
+source_sha256: 1a93404385ecbe58bd17fae42099462990d22fe98419d01412470ff88587f47e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Dermatology (Skin)

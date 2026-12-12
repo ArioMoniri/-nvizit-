@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: ru
-source_sha256: ced97070bfdddca933fefd5978953107c17cb79b7dea45789657f5f5ffa25c35
+source_sha256: 4aa1dd7788ff729feb22d4eef749a4cdcdb1cc050e46a67e70a6b042a8387abd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Нейрохирургия

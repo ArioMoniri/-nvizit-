@@ -225,6 +225,16 @@ class Harness:
             if state.screen != "question":
                 out.stopped_by = state.screen
                 return out
+            if decision_model and self.ddx is not None:
+                # The booth's DDx log steps (BoothService.ddx_steps): a told fact the differential
+                # needs now is checked at once; a settled differential ends the optional questions.
+                told = ddx_scorer.told_to_check(self.ddx, pack, state)
+                if told is not None:
+                    log.add("told_check_requested", item_id=told)
+                    continue
+                if not state.finish_early and ddx_scorer.settled(self.ddx, pack, state):
+                    log.add("finish_early_requested", reason="ddx")
+                    continue
             if (
                 decision_model
                 and not state.finish_early

@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: genel
 language: en
-source_sha256: 68b7d98907427e3191a00b6ec744b1d0feea9ea97fb41d81880713656062767e
+source_sha256: 45633ff593c6c20b1fb51b18fc91dd0526b1070cf03238e9e1f3643681769d4c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: General
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

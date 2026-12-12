@@ -16,6 +16,10 @@ from onvizit_api.models import Event, SessionProjection
 
 #: ``finish_early_requested`` reason when the decision model settled the optional questions.
 DECISION_STOP = "decision_model"
+#: ``finish_early_requested`` reason when the hidden DDx is settled (pack revision 11, adaptive stop).
+DDX_STOP = "ddx"
+#: Early stops the booth made itself: never the patient's fatigue.
+SYSTEM_STOPS = frozenset({DECISION_STOP, DDX_STOP})
 
 SCREEN_ORDER = (
     "consent",
@@ -78,7 +82,7 @@ def build_row(
         "progress_fraction": max(fraction, previous.progress_fraction if previous else 0.0),
         # The patient's own early stop; the decision model settling the optional questions is not one.
         "finish_early": any(
-            e.type == "finish_early_requested" and e.payload.get("reason") != DECISION_STOP for e in events
+            e.type == "finish_early_requested" and e.payload.get("reason") not in SYSTEM_STOPS for e in events
         ),
         "furthest_screen": furthest,
         "identity_ref": uuid.UUID(first.payload["identity_ref"])

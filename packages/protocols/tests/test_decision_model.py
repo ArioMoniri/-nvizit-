@@ -257,10 +257,9 @@ def test_the_pick_is_always_in_the_slice_and_red_flags_come_first(tables, repo):
         "cp_cold_sweat",
         "syncope",
     }
-    trace = choice.trace()
-    assert trace["model"] == "decision.v1" and trace["pick"] == choice.item_id
-    assert len(trace["top"]) == 3 and trace["top"][0][0] in {h.id for h in t.hypotheses}
-    assert set(trace["eig"]) == set(slice_ids)
+    # Owner decision 2026-12-12 ("the DDx must never be shown"): the stored trace names the model and
+    # the signed table only; never a hypothesis, posterior or information gain.
+    assert choice.trace() == {"model": "decision.v1", "table": t.ref}
 
 
 def test_no_informative_candidate_defers_to_the_next_lane(tables):

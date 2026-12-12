@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 3ff638dc98ee7e012f76c82619c477b2e1ae99140faa6e3270baa57601758b9a
+source_sha256: 8adcec9530e588659f4786b009a194643ccee295db23e3f95b08722933ca898e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Infectious Diseases

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: ar
-source_sha256: 0c43d7b2b3e7345aa999be760e9b689b9c7ab63fe324e3a0632d6b206c70a80e
+source_sha256: a30cb06d282ef4d721fd5ef72613cd8b0a05a4389c10e3c1974095feb5e1002b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الأورام الطبية

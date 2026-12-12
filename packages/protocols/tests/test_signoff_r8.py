@@ -87,7 +87,8 @@ def test_b2_cp_duration_texts(repo: PackRegistry, lang: str) -> None:
 
 def test_b2_cp_duration_shape_tier_and_module(repo: PackRegistry) -> None:
     item = repo.pack("kardiyoloji").items["cp_duration"]
-    assert item.kind == "number" and item.tier == "T1"
+    # Revision 11, shorten the core: optional, asked by the hidden DDx inside the question budget.
+    assert item.kind == "number" and item.tier == "T2"
     assert item.module == "chest_pain" and item.section == "details"
     assert item.unit is not None and item.unit.code == "dakika"
     assert (item.min, item.max) == (0, 1440)

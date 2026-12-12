@@ -26,7 +26,8 @@ items:
     text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
   - id: cp_onset_speed
     kind: single_choice
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx
     section: details
     label_tr: "Göğüs ağrısının başlama şekli"
@@ -46,7 +47,8 @@ items:
     text_tr: "Ağrınız birden ve çok şiddetli başladı, yırtılır ya da parçalanır gibi mi hissettiriyor?"
   - id: cp_pleuritic
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx
     section: details
     label_tr: "Derin nefesle artan göğüs ağrısı"
@@ -95,21 +97,24 @@ items:
     text_tr: "Göğüs ağrınızla birlikte midenizin bulandığı ya da kustuğunuz oldu mu?"
   - id: cp_similar_prior_mi
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx_prior_mi
     section: details
     label_tr: "Önceki kalp krizine benzeyen ağrı"
     text_tr: "Bu ağrı, daha önce geçirdiğiniz kalp krizindeki ağrıya benziyor mu?"
   - id: cp_one_leg_swelling
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx
     section: details
     label_tr: "Tek bacakta yeni şişlik ya da ağrı"
     text_tr: "Son zamanlarda bacaklarınızdan yalnızca birinde yeni bir şişlik ya da ağrı oldu mu?"
   - id: cp_recent_immobility
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx
     section: details
     label_tr: "Son dört haftada ameliyat ya da uzun süre yatma"
@@ -123,7 +128,8 @@ items:
     text_tr: "Daha önce bacağınızda ya da akciğerinizde pıhtı atması oldu mu?"
   - id: cp_haemoptysis
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_ddx
     section: details
     label_tr: "Göğüs ağrısıyla öksürükte kan"

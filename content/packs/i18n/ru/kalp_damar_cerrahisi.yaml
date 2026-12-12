@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: ru
-source_sha256: 4386f82dca1731584d16fde7119d792d542fb1edde7cefb55dd6e28bf8c8a280
+source_sha256: ee0b8e68f614f525e7c3cf24d3796373cb744334286be73e3a4ca0f026d8ebea
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Сердечно-сосудистая хирургия

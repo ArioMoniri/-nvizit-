@@ -163,6 +163,11 @@ class Item(_Strict):
     #: (source) item states in the patient's own words ("6 gündür" on ``onset`` → ``onset_amount`` 6).
     #: It is never active, eligible or planned; it shows in the summary only once filled.
     derived_from: Ident | None = None
+    #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
+    #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
+    #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a
+    #: red flag and never read by a triage rule (the compiler refuses both).
+    doctor_completes: bool | None = None
 
 
 class TierOverride(_Strict):
@@ -176,6 +181,9 @@ class TierOverride(_Strict):
     item: Ident
     tier: Tier
     ask_always: bool = False
+    #: ``doctor_completes`` for this department only (``None``: as the item says). Pack revision 11,
+    #: "shorten the core": smoking is asked only where the department needs it.
+    doctor_completes: bool | None = None
 
 
 class Section(_Strict):
@@ -254,6 +262,13 @@ class Budget(_Strict):
     t2_coverage_target: Signed
     fatigue_max_questions: Signed
     tier_costs: dict[Tier, Signed]
+    #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): the question budget with no
+    #: complaint module open (default 20) and with one (default 25). Optional (T2) questions stop once
+    #: the questions asked plus the required ones still open reach it, whoever chooses (the DDx scorer,
+    #: the decision model, the planner, the ranker or static order). Red flags, RED-rule inputs and the
+    #: told-fact check are never cut, and T0/T1 never are (P8).
+    max_questions_plain: Signed | None = None
+    max_questions_complaint: Signed | None = None
 
     @field_validator("tier_costs")
     @classmethod

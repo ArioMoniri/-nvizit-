@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: plastik_cerrahi
 language: en
-source_sha256: faa59864de4de166a08cf673d38fb38c2a04419e1e2886f8801dc150a7ee7945
+source_sha256: 6c0a2c6868e2f2df5df5848fb96bed4de4cdf104a41cbb43363d7e9cabfb1748
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Plastic, Reconstructive and Aesthetic Surgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

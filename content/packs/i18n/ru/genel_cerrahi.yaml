@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: genel_cerrahi
 language: ru
-source_sha256: 3b3085d3b0f93cd749b5c339cfb329e6eb89006e022f055e10ca3a491f732f0d
+source_sha256: ad9213e70b72a0ae515f7037601ee3b7b7338e08f8cde58a7931058cb9dceb70
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Общая хирургия

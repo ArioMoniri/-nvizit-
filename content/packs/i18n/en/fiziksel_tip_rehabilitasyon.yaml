@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: en
-source_sha256: 23130930e063e8b484da1d982d4c43cf3a0f687981469d460235f16985caa469
+source_sha256: d15bd57a33e5df7142c16ff011294b8c930c8ba7607c38741a9724f973e42e8e
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Physical Medicine and Rehabilitation
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

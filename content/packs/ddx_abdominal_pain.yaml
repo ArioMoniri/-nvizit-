@@ -33,7 +33,8 @@ items:
     text_tr: "Karın ağrınızla birlikte bayıldınız mı, ya da ayağa kalkınca bayılacak gibi oldunuz mu?"
   - id: abd_location
     kind: multi_choice
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: abd_ddx
     section: details
     label_tr: "Karın ağrısının yeri"
@@ -50,14 +51,16 @@ items:
       - {code: tum_karin, text_tr: "Bütün karın"}
   - id: abd_migration
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: abd_ddx
     section: details
     label_tr: "Göbek çevresinden sağ alta geçen ağrı"
     text_tr: "Ağrınız önce göbeğinizin çevresinde başlayıp sonra sağ alt tarafa mı geçti?"
   - id: abd_radiation
     kind: single_choice
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: abd_ddx
     section: details
     label_tr: "Karın ağrısının yayılması"
@@ -104,14 +107,16 @@ items:
     text_tr: "Ağrı başladığından beri hiç gaz çıkaramıyor ya da hiç dışkılayamıyor musunuz?"
   - id: abd_distension
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: abd_ddx
     section: details
     label_tr: "Karında belirgin şişlik"
     text_tr: "Karnınızda belirgin bir şişlik ya da gerginlik var mı?"
   - id: abd_jaundice
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: abd_ddx
     section: details
     label_tr: "Gözde ya da tende sararma"

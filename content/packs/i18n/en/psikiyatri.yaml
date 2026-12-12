@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: psikiyatri
 language: en
-source_sha256: 20ead3932dce928970384f2b537cbeeeea02a77596da8ee68c824174e8aff7b6
+source_sha256: 475991e9da1b2c4d4039601309cd0548085ba2048d544d374d6fe2e375599d21
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Psychiatry

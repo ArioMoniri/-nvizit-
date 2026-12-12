@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 3961d5148ad468c66aca79534325992ec8535843d29f298048be21eb283e34e2
+source_sha256: ece81fc51e27f383dfc4b93d121a982d888b34a165385e1f73ed24949f103294
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: أمراض القلب

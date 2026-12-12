@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: f3952380ab507a23c10b5f17a04aec4764d988b40b9b9e99fbe9c1465d9869ef
+source_sha256: 37aa732ec85dc85aba06000f21caa4344a1911a36b262d544ab02eac82376c72
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Neurology

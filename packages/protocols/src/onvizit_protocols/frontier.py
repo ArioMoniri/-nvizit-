@@ -16,6 +16,8 @@ from .compiler import CompiledPack
 from .triage import evaluate_predicate
 
 __all__ = [
+    "DEFAULT_MAX_QUESTIONS_COMPLAINT",
+    "DEFAULT_MAX_QUESTIONS_PLAIN",
     "DEFAULT_RANK_DEADLINE_MS",
     "Frontier",
     "FrontierInput",
@@ -26,12 +28,50 @@ __all__ = [
     "compute_frontier",
     "follow_up_group",
     "follow_up_order",
+    "question_budget",
+    "red_rule_inputs",
     "rank_with_deadline",
     "static_order",
 ]
 
 DEFAULT_RANK_DEADLINE_MS = 800
 _TIER_RANK = {"T0": 0, "T1": 1, "T2": 2}
+#: Pack revision 11, "shorten the core" (owner decision 2026-12-12): question budgets when the pack's
+#: budget does not set its own (``max_questions_plain`` / ``max_questions_complaint``).
+DEFAULT_MAX_QUESTIONS_PLAIN = 20
+DEFAULT_MAX_QUESTIONS_COMPLAINT = 25
+_RED_INPUTS: dict[str, frozenset[str]] = {}
+
+
+def red_rule_inputs(pack: CompiledPack) -> frozenset[str]:
+    """Items a RED rule reads (cached per pack hash): never cut by a budget (P6, P10)."""
+    cached = _RED_INPUTS.get(pack.hash)
+    if cached is None:
+        found: set[str] = set()
+
+        def walk(p: Any) -> None:
+            if p is None:
+                return
+            if getattr(p, "item", None) is not None:
+                found.add(p.item)
+            for sub in (getattr(p, "all_", None) or []) + (getattr(p, "any_", None) or []):
+                walk(sub)
+            walk(getattr(p, "not_", None))
+
+        for rule in pack.red_rules:
+            walk(rule.when)
+        cached = frozenset(i for i in found if i in pack.items)
+        _RED_INPUTS[pack.hash] = cached
+    return cached
+
+
+def question_budget(pack: CompiledPack, complaint: bool) -> int:
+    """The signed question budget: with a complaint module open, or without (P8: T0/T1 never cut)."""
+    b = pack.budget
+    signed = b.max_questions_complaint if complaint else b.max_questions_plain
+    if signed is not None:
+        return int(signed.value)
+    return DEFAULT_MAX_QUESTIONS_COMPLAINT if complaint else DEFAULT_MAX_QUESTIONS_PLAIN
 
 
 @dataclass(frozen=True)
@@ -135,6 +175,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         i
         for i in pack.item_order
         if pack.items[i].derived_from is None
+        and (not pack.items[i].doctor_completes or i in inp.answers)
         and (i not in inp.waived or i in inp.answers)
         and (
             pack.items[i].module is None
@@ -156,19 +197,30 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
 
     t2 = of_kind(lambda i: items[i].tier == "T2")
     t2_cov = _ratio(sum(i in covered for i in t2), len(t2))
+    deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
+    exempt = red_rule_inputs(pack)
+
+    def never_cut(i: str) -> bool:
+        return items[i].tier != "T2" or items[i].red_flag or i in exempt
+
+    # Pack revision 11, "shorten the core": the hard question budget covers every chooser. An optional
+    # question is offered only while the questions asked plus the required ones still open stay under
+    # it (a complaint module open: the complaint budget). Red flags, RED-rule inputs and T0/T1 are never
+    # cut (P6, P8, P10); the told-fact check is not a question.
+    open_required = sum(1 for i in active if never_cut(i) and i not in covered and i not in deferred)
+    limit = question_budget(pack, complaint=bool(modules))
     t2_allowed = (
         not inp.finish_early
         and inp.questions_answered < budget.fatigue_max_questions.value
+        and inp.questions_answered + open_required < limit
         and inp.elapsed_s < budget.time_cap_s.value
         and t2_cov < budget.t2_coverage_target.value
     )
 
-    deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
-
     def askable_item(i: str) -> bool:
         if i in covered or i in deferred:
             return False
-        if items[i].tier != "T2":
+        if never_cut(i):
             return True
         return t2_allowed and inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
 

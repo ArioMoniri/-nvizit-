@@ -79,6 +79,8 @@ __all__ = [
     "rank",
     "scores",
     "sets_for",
+    "settled",
+    "told_to_check",
     "validate_model",
 ]
 
@@ -142,6 +144,11 @@ class DdxModel:
     min_score: float
     max_abs_weight: float
     sets: tuple[ComplaintSet, ...]
+    #: Adaptive stop (pack revision 11, "shorten the core"): the differential is settled once the
+    #: can't-miss-weighted share of the leading diagnosis exceeds the next one's by ``stop_margin`` and at
+    #: least ``stop_min_answers`` of the set's feature items have confirmed answers.
+    stop_margin: float = 0.5
+    stop_min_answers: int = 3
     #: sha256 of the weights file's bytes (recorded with every pick, P15); empty when parsed from data.
     sha256: str = ""
 
@@ -321,8 +328,12 @@ def parse_model(data: Any, *, allow_draft: bool = False) -> DdxModel:
     boost = _number("settings.cant_miss_boost", settings.get("cant_miss_boost", 3.0))
     min_score = _number("settings.min_score", settings.get("min_score", 0.01))
     max_abs = _number("settings.max_abs_weight", settings.get("max_abs_weight", 6.0))
+    stop_margin = _number("settings.stop_margin", settings.get("stop_margin", 0.5))
+    stop_min = _number("settings.stop_min_answers", settings.get("stop_min_answers", 3))
     if boost < 1.0 or min_score < 0.0 or max_abs <= 0.0:
         raise DdxError("settings out of range")
+    if not 0.0 < stop_margin <= 1.0 or stop_min < 0 or not float(stop_min).is_integer():
+        raise DdxError("settings.stop_margin must be in (0, 1] and stop_min_answers a whole number")
     raw_sets = data.get("complaint_sets")
     if not isinstance(raw_sets, list) or not raw_sets:
         raise DdxError("complaint_sets must be a non-empty list")
@@ -347,6 +358,8 @@ def parse_model(data: Any, *, allow_draft: bool = False) -> DdxModel:
         min_score=min_score,
         max_abs_weight=max_abs,
         sets=sets,
+        stop_margin=stop_margin,
+        stop_min_answers=int(stop_min),
     )
 
 
@@ -570,30 +583,83 @@ def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     red_inputs = _red_rule_items(pack, answers)
     if any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible):
         return None
-    if _no_room_for_optional(pack, state):
-        eligible = [i for i in eligible if pack.items[i].tier != "T2"]
+    # The question budget (pack revision 11) is the engine's: once it is reached no optional item is
+    # eligible, whoever chooses.
     return pick(local, eligible, answers)
 
 
-def _no_room_for_optional(pack: CompiledPack, state: Any) -> bool:
-    """Whether the questions answered plus the required (T0/T1) questions still open already reach the
-    signed fatigue cap: an optional (T2) question would then only lengthen the session (P8)."""
+def _first_must(pack: CompiledPack, state: Any, answers: Mapping[str, Any]) -> bool:
+    """A red flag, RED-rule input that must come first or told fact being checked is eligible."""
+    eligible = [i for i in _get(state, "eligible") or [] if i in pack.items]
+    pending = {
+        str(f.get("item_id")) for f in _get(state, "pending_confirmations") or [] if isinstance(f, Mapping)
+    }
+    red_inputs = _red_rule_items(pack, answers)
+    return any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible)
+
+
+def settled(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
+    """Adaptive stop (pack revision 11, "shorten the core"; owner decision 2026-12-12): every complaint
+    set that applies is well separated (the can't-miss-weighted share of the leading diagnosis exceeds
+    the next one's by ``stop_margin``, with at least ``stop_min_answers`` of its feature items
+    answered), so the booth stops asking optional discriminators and finishes the required questions
+    (``finish_early_requested`` reason ``ddx``: T0/T1, red flags and RED-rule inputs are still asked,
+    P6, P8). Only confirmed answers count (P2). Never while a red flag, RED-rule input or told fact
+    under check is eligible, and only while an optional item is still eligible. Returns a bool only:
+    nothing of the differential leaves this function."""
+    if _get(state, "screen") != "question":
+        return False
+    local = sets_for(model, pack)
     answers = _get(state, "answers") or {}
-    skipped = set(_get(state, "skipped") or [])
-    waived = set(_get(state, "waived") or {})
-    provisional = set(_get(state, "provisional_items") or [])
-    open_required = [
-        i
-        for i in _get(state, "active_items") or []
-        if i in pack.items
-        and pack.items[i].tier != "T2"
-        and i not in answers
-        and i not in skipped
-        and i not in waived
-        and i not in provisional
-    ]
-    answered = int(_get(state, "questions_answered") or 0)
-    return answered + len(open_required) >= pack.budget.fatigue_max_questions.value
+    values = confirmed_values(answers)
+    active = active_sets(local, values)
+    if not active or _first_must(pack, state, answers):
+        return False
+    eligible = [i for i in _get(state, "eligible") or [] if i in pack.items]
+    if not any(pack.items[i].tier == "T2" for i in eligible):
+        return False
+    current = scores(local, values)
+    for cs in active:
+        feature_items = {i for f in cs.features for i in f.items if i in pack.items}
+        if sum(1 for i in feature_items if i in values) < model.stop_min_answers:
+            return False
+        shares = sorted(_attention(cs, current[cs.id], model.cant_miss_boost).values(), reverse=True)
+        if len(shares) > 1 and shares[0] - shares[1] < model.stop_margin:
+            return False
+    return True
+
+
+def told_to_check(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
+    """A told fact still waiting for the end check that the hidden differential needs now (pack
+    revision 11, owner decision 2026-12-12): the most discriminating pending told item an applying
+    complaint set reads, whose told value would make one of its features hold. The booth then puts it
+    to the patient as a check (``told_check_requested``); its value counts only once confirmed (P2).
+    ``None`` while a red flag, RED-rule input or told fact under check is eligible. An item id only."""
+    if _get(state, "screen") != "question":
+        return None
+    local = sets_for(model, pack)
+    answers = _get(state, "answers") or {}
+    values = confirmed_values(answers)
+    active = active_sets(local, values)
+    if not active or _first_must(pack, state, answers):
+        return None
+    told: dict[str, Any] = {}
+    for f in _get(state, "pending_confirmations") or []:
+        if isinstance(f, Mapping) and isinstance(f.get("item_id"), str) and "value" in f:
+            told[f["item_id"]] = f["value"]
+    best: tuple[float, str] | None = None
+    for item_id in sorted(told):
+        if item_id not in pack.items or item_id in values or pack.items[item_id].red_flag:
+            continue
+        would = {**values, **confirmed_values({item_id: told[item_id]})}
+        if not any(
+            item_id in f.items and evaluate_predicate(f.when, would) for cs in active for f in cs.features
+        ):
+            continue
+        score = discrimination(local, values, item_id)
+        if score >= model.min_score and (best is None or score > best[0]):
+            best = (score, item_id)
+    return best[1] if best else None
 
 
 def complaint_active(model: DdxModel, pack: CompiledPack, state: Any) -> bool:

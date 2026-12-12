@@ -9,6 +9,10 @@ budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
@@ -53,6 +57,8 @@ yellow_rules:
 red_scripts:
   - id: s_red_kalp_damar_cerrahisi
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
-# Revision 11 (ddx-depth C4): the declared blood group is required where surgery is likely.
+# Revision 11, shorten the core (owner decision 2026-12-12): the blood group is held by the hospital
+# system and filled at the visit (doctor_completes in common), no longer asked here.
+# Smoking stays asked here (vascular risk).
 tier_overrides:
-  - {item: blood_group, tier: T1}
+  - {item: smoking, tier: T1, doctor_completes: false}

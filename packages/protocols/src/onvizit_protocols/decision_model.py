@@ -233,14 +233,10 @@ class Choice:
     table_ref: str = ""
 
     def trace(self) -> dict[str, Any]:
-        """For the ``question_presented`` event (staff/ops review only; never shown or logged)."""
-        return {
-            "model": MODEL,
-            "table": self.table_ref,
-            "top": [[h, round(p, 4)] for h, p in self.posterior[:3]],
-            "eig": {r.item_id: round(r.eig, 4) for r in self.ranked},
-            "pick": self.item_id,
-        }
+        """For the ``question_presented`` event: which model and signed table made the pick (P15). Never
+        a hypothesis, a posterior or an information gain: the differential is never shown, stored,
+        returned or logged (owner decision 2026-12-12, "no names")."""
+        return {"model": MODEL, "table": self.table_ref}
 
 
 # --------------------------------------------------------------------------- loading

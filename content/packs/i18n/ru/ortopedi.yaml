@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: cd2513ee56c73aa1530de2b3354326fa386069138baf840c8305276ad7da5bb2
+source_sha256: 32fdb29529d17cb1616209833ab9b04f293b0ff2de59f09cb9f2119008e52cc8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Ортопедия и травматология

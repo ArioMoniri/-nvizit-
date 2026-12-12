@@ -9,6 +9,7 @@ import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -329,14 +330,16 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     for item_id in sorted(overrides):
         if item_id not in known:
             raise PackCompileError(f"{pid}: tier_overrides names unknown item '{item_id}'")
-    items_l = [
-        i.model_copy(
-            update={"tier": overrides[i.id].tier, **({"module": None} if overrides[i.id].ask_always else {})}
-        )
-        if i.id in overrides
-        else i
-        for i in items_l
-    ]
+    def overridden(i: Item) -> Item:
+        o = overrides[i.id]
+        update: dict[str, Any] = {"tier": o.tier}
+        if o.ask_always:
+            update["module"] = None
+        if o.doctor_completes is not None:
+            update["doctor_completes"] = o.doctor_completes
+        return i.model_copy(update=update)
+
+    items_l = [overridden(i) if i.id in overrides else i for i in items_l]
     triggers = [t for p in parts for t in p.triggers]
     red_rules = [r for p in parts for r in p.red_rules]
     yellow_rules = [r for p in parts for r in p.yellow_rules]
@@ -375,6 +378,17 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             raise PackCompileError(f"{pid}: red rule '{r.id}' names unknown script '{r.script_id}'")
     for y in yellow_rules:
         _check_predicate(pid, f"yellow rule '{y.id}'", y.when, items)
+    rule_inputs = {
+        p.item
+        for r in [*red_rules, *yellow_rules]
+        for p, _ in _walk_predicate(r.when, r.id)
+        if p.item is not None
+    }
+    for item in items_l:
+        if item.doctor_completes and (item.red_flag or item.id in rule_inputs):
+            raise PackCompileError(
+                f"{pid}: item '{item.id}' is a red flag or a triage-rule input and cannot be doctor_completes"
+            )
     for c in clarify_l:
         if c.item_id not in items:
             raise PackCompileError(f"{pid}: clarify template for unknown item '{c.item_id}'")

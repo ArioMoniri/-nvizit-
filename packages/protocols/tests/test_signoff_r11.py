@@ -92,14 +92,63 @@ def test_translations_of_revision_11_are_signed(repo: PackRegistry, lang: str) -
 
 def test_c12_core_tiers(repo: PackRegistry) -> None:
     pack = repo.pack("dahiliye")
-    for item in ("fall_risk", "height_cm", "weight_kg", "smoking", "onset_days_count", "pregnancy_confirmed"):
+    for item in ("onset_days_count", "pregnancy_confirmed"):
         assert pack.items[item].tier == "T1", item
     for item in ("pain_frequency", "pain_qualities", "alcohol_use", "high_cholesterol"):
         assert pack.items[item].tier == "T2", item
     assert repo.pack("noroloji").items["dizziness"].tier == "T2"
-    for dept in ("genel_cerrahi", "beyin_cerrahisi", "ortopedi", "kadin_dogum"):
-        assert repo.pack(dept).items["blood_group"].tier == "T1", dept
-    assert repo.pack("dahiliye").items["blood_group"].tier == "T2"
+
+
+#: "Shorten the core" (coordinator relay of the owner decision, 2026-12-12): examination-page fields the
+#: doctor or nurse fills at the visit, never asked by the booth.
+DOCTOR_COMPLETES = (
+    "fall_risk",
+    "height_cm",
+    "weight_kg",
+    "blood_group",
+    "family_history",
+    "smoking_years",
+    "smoking_per_day",
+    "father_blood_group",
+    "dc_count",
+    "ectopic_count",
+    "living_children",
+)
+SMOKING_ASKED = {"kardiyoloji", "gogus_hastaliklari", "kalp_damar_cerrahisi"}
+
+
+def test_doctor_completes_fields_are_never_asked(repo: PackRegistry) -> None:
+    for dept in repo.departments():
+        pack = repo.pack(dept.code)
+        for item_id in DOCTOR_COMPLETES:
+            if item_id in pack.items:
+                assert pack.items[item_id].doctor_completes, (dept.code, item_id)
+        if "smoking" in pack.items:
+            assert bool(pack.items["smoking"].doctor_completes) is (dept.code not in SMOKING_ASKED), dept.code
+
+
+def test_complaint_discriminators_are_optional(repo: PackRegistry) -> None:
+    """The DDx discriminators are optional (asked by the hidden DDx inside the budget); red flags and
+    triage-rule inputs keep their tier."""
+    pack = repo.pack("kardiyoloji")
+    for item_id in ("cp_onset_speed", "cp_pleuritic", "cp_character", "cp_radiation", "cp_duration", "heart_history"):
+        assert pack.items[item_id].tier == "T2", item_id
+    assert pack.items["cp_trigger"].tier == "T1"  # a YELLOW-rule input
+    nor = repo.pack("noroloji")
+    for item_id in ("ha_head_injury", "ha_progressive", "headache_side", "headache_features"):
+        assert nor.items[item_id].tier == "T2", item_id
+    dah = repo.pack("dahiliye")
+    for item_id in ("abd_location", "abd_migration", "abd_jaundice"):
+        assert dah.items[item_id].tier == "T2", item_id
+    for item_id in ("abd_vomiting", "abd_no_stool_gas"):  # YELLOW-rule inputs
+        assert dah.items[item_id].tier == "T1", item_id
+
+
+def test_question_budgets_are_signed(repo: PackRegistry) -> None:
+    for dept in repo.departments():
+        budget = repo.pack(dept.code).budget
+        assert budget.max_questions_plain is not None and budget.max_questions_plain.value == 20
+        assert budget.max_questions_complaint is not None and budget.max_questions_complaint.value == 25
 
 
 # --------------------------------------------------------------------------- owner decision: back pain
@@ -188,6 +237,14 @@ def _session(
             continue
         if state.screen != "question" or len(asked) >= steps:
             return asked, state
+        # The booth's DDx log steps (BoothService.ddx_steps).
+        told = ddx.told_to_check(model, pack, state)
+        if told is not None:
+            log.add("told_check_requested", item_id=told)
+            continue
+        if not state.finish_early and ddx.settled(model, pack, state):
+            log.add("finish_early_requested", reason="ddx")
+            continue
         pick = ddx.choose(model, pack, state) or decide(table, pack, state, text=text).item_id
         item = engine.choose_next(state, pick)
         assert item is not None
@@ -200,6 +257,9 @@ def _session(
                 if it.kind == "multi_choice"
                 else (it.options[0].code if it.options else "metin")
             )
+        told = {f["item_id"]: f["value"] for f in state.pending_confirmations}
+        if item in told:  # a told fact put as a check: the patient confirms what they told
+            default = told[item]
         log.answer(item, answers.get(item, {"age_years": 45, "sex": "erkek"}.get(item, default)))
     return asked, engine.replay(log.events)
 
@@ -266,3 +326,102 @@ def test_weights_hash_is_stable(repo: PackRegistry) -> None:
     import hashlib
 
     assert ddx.load_model(WEIGHTS).sha256 == hashlib.sha256(raw).hexdigest()
+
+
+# --------------------------------------------------------------------------- shorten the core (budget)
+
+EXERTIONAL = "merdiven çıkarken göğsüm sıkışıyor, dinlenince geçiyor"
+
+
+@pytest.mark.parametrize(
+    ("dept", "story", "answers"),
+    [
+        ("beyin_cerrahisi", "basim catliyo, 3 gündür, ateşim de var", {"headache_present": "yes", "ha_fever": "yes"}),
+        ("kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}),
+        ("dahiliye", "karnım ağrıyor, iki gündür, sağ altta", {"abdominal_pain": "yes"}),
+        ("noroloji", "basim agriyor, bir haftadir", {"headache_present": "yes"}),
+    ],
+)
+def test_complaint_sessions_stay_within_the_budget(engine: SessionEngine, dept: str, story: str, answers: dict) -> None:
+    asked, state = _session(engine, dept, story, answers, steps=60)
+    assert state.screen in {"summary", "red"}
+    assert len(asked) <= 25, asked
+
+
+def test_a_told_fact_the_ddx_needs_is_checked_at_once(engine: SessionEngine) -> None:
+    """"merdiven çıkarken ... dinlenince geçiyor": the told trigger and relief are put to the patient as a
+    check right after the red flags and core, not held to the end check; they count once confirmed."""
+    asked, state = _session(engine, "kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}, steps=60)
+    assert "cp_trigger" in asked and asked.index("cp_trigger") < 15
+    assert state.answers["cp_trigger"]["value"] == "exertion"
+
+
+def test_the_settled_differential_ends_the_optional_questions(engine: SessionEngine) -> None:
+    """Exertional pain relieved by rest, confirmed: stable angina leads well; the optional
+    discriminators stop and only the required questions follow (T0/T1 and red flags still asked)."""
+    pack = engine.registry.pack("kardiyoloji")
+    asked, state = _session(engine, "kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}, steps=60)
+    # Settled (finish_early by the scorer) or the budget left no optional question: either way none.
+    after_trigger = asked[asked.index("cp_relief_rest") + 1 :]
+    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag for i in after_trigger), after_trigger
+    for flag in ("cp_rest_20min", "cp_cold_sweat", "cp_abrupt_tearing", "cp_crescendo", "syncope"):
+        assert flag in asked
+
+
+def test_settled_never_while_a_red_flag_is_open(engine: SessionEngine) -> None:
+    model = ddx.load_model(WEIGHTS)
+    pack = engine.registry.pack("kardiyoloji")
+    log = Log()
+    log.add("session_started", department_booked="kardiyoloji", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kardiyoloji")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=[])
+    log.add("narrative_finished", reason="patient_done")
+    for item, value in (("chest_pain_present", "yes"), ("cp_trigger", "exertion"), ("cp_relief_rest", "yes")):
+        log.answer(item, value)
+    state = engine.replay(log.events)
+    assert any(pack.items[i].red_flag for i in state.eligible)
+    assert not ddx.settled(model, pack, state)
+    assert ddx.told_to_check(model, pack, state) is None
+
+
+def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> None:
+    """The adaptive stop itself: confirmed exertional pain relieved by rest, with room for optional
+    questions, settles the differential (an optional item still eligible)."""
+    model = ddx.load_model(WEIGHTS)
+    pack = engine.registry.pack("kardiyoloji")
+    log = Log()
+    log.add("session_started", department_booked="kardiyoloji", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kardiyoloji")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    told = [("chief_complaint", "merdivende göğsüm sıkışıyor"), ("onset", "months")]
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {"fact_id": f"s{n}", "item_id": i, "value": v, "spans": [{"start": 0, "end": 5}]}
+            for n, (i, v) in enumerate(told)
+        ],
+    )
+    log.add("narrative_finished", reason="patient_done")
+    no = ("cp_rest_20min", "cp_cold_sweat", "syncope", "cp_abrupt_tearing", "cp_crescendo", "cp_breathless")
+    for item, value in [
+        ("chest_pain_present", "yes"),
+        *((i, "no") for i in no),
+        ("severe_bleeding", "no"),
+        ("cp_trigger", "exertion"),
+        ("cp_relief_rest", "yes"),
+        ("age_years", 58),
+        ("sex", "erkek"),
+        ("severity", 5),
+        ("allergies", "no"),
+        ("current_medicines", "no"),
+    ]:
+        log.answer(item, value)
+    state = engine.replay(log.events)
+    assert not any(pack.items[i].red_flag for i in state.eligible)
+    assert any(pack.items[i].tier == "T2" for i in state.eligible)
+    assert ddx.settled(model, pack, state)

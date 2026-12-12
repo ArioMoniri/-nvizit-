@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: dis_hekimligi
 language: ru
-source_sha256: 7bba16f2e5e782895abb26751879b99e2cfdbb059b996a1b23681e5c3d60cf3d
+source_sha256: fb80cfdd966dcd4363ae00b237164e663127f546fe9eaf0b770a0dac27f09bb3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Стоматология

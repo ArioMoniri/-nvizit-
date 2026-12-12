@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: goz_hastaliklari
 language: ru
-source_sha256: b4208e9f21fc452327833686b3ea81193560e2d3c363606a41bfb8ca932d978d
+source_sha256: c868b142af4b8880f36d7fb523f1bd1eaf230f6c9b5ca4e1c14f12594a32a99b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Офтальмология

@@ -10,6 +10,10 @@ budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -101,7 +105,8 @@ items:
   # (cp_rest_20min holds the rest-pain duration red flag).
   - id: cp_duration
     kind: number
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: chest_pain
     section: details
     label_tr: "Göğüs ağrısının süresi"
@@ -113,7 +118,8 @@ items:
   # record only, no rule reads it.
   - id: cp_relief_rest
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_exertion
     section: details
     label_tr: "Dinlenince geçen göğüs ağrısı"
@@ -133,7 +139,8 @@ items:
   - id: cp_character
     kind: multi_choice
     # Revision 11 (ddx-depth C8): required; quality and radiation carry the strongest history LRs.
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: chest_pain
     group_id: g_pain_character
     section: details
@@ -147,7 +154,8 @@ items:
   - id: cp_radiation
     kind: single_choice
     # Revision 11 (ddx-depth C8): required; quality and radiation carry the strongest history LRs.
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: chest_pain
     section: details
     label_tr: "Ağrının yayılması"
@@ -171,7 +179,8 @@ items:
     kind: multi_choice
     # Revision 11 (C12): required, the one past-history question of this department (covers
     # chronic_illness, diabetes and hypertension through the decision table's dedupe rule).
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     group_id: g_heart_history
     section: history
     label_tr: "Önceki sağlık durumları"
@@ -302,3 +311,5 @@ red_scripts:
 # ddx set and is asked here always; elsewhere it is recorded from the story.
 tier_overrides:
   - {item: chest_pain_present, tier: T0, ask_always: true}
+  # Revision 11, shorten the core: smoking is asked in cardiology (doctor_completes elsewhere).
+  - {item: smoking, tier: T1, doctor_completes: false}
