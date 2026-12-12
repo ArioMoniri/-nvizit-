@@ -2,9 +2,9 @@
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.2"
+version: "0.1.3"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
-includes: [common]
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -178,8 +178,13 @@ triggers:
   - id: t_injury
     when: {item: recent_injury, eq: "yes"}
     activate_modules: [injury]
+  # Revision 11 (owner decision 2026-12-12, "only with back pain"): a back pain told in the story or
+  # given as a pain site opens the back-pain questions (bladder/bowel red flag included) too.
   - id: t_back_pain
-    when: {item: pain_location, eq: back}
+    when:
+      any:
+        - {item: pain_location, eq: back}
+        - {item: pain_sites, contains: bel}
     activate_modules: [back_pain]
   - id: t_leg_weakness_detail
     when: {item: leg_weakness, eq: "yes"}
@@ -255,3 +260,6 @@ yellow_rules:
 red_scripts:
   - id: s_red_ortho
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (ddx-depth C4): the declared blood group is required where surgery is likely.
+tier_overrides:
+  - {item: blood_group, tier: T1}

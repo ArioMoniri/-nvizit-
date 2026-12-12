@@ -30,6 +30,7 @@ __all__ = [
     "SignOff",
     "Signed",
     "Tier",
+    "TierOverride",
     "TriageTexts",
     "Trigger",
     "Unit",
@@ -164,6 +165,19 @@ class Item(_Strict):
     derived_from: Ident | None = None
 
 
+class TierOverride(_Strict):
+    """A department's own tier for an included common item (pack revision 11, ddx-depth C4/C5): the
+    same question, required (T1) in this department and optional elsewhere. A red flag keeps T0/T1.
+
+    ``ask_always``: the item leaves its module here, so it is asked in this department whatever opens
+    the module elsewhere (the complaint openers of the ddx sets: asked in their home department, only
+    recorded from the story in every other one; owner decision 2026-12-12, "follow the complaint")."""
+
+    item: Ident
+    tier: Tier
+    ask_always: bool = False
+
+
 class Section(_Strict):
     id: Ident
     title_tr: TextTr
@@ -274,6 +288,9 @@ class PackSpec(_Strict):
     red_rules: list[RedRule] = Field(default_factory=list)
     yellow_rules: list[YellowRule] = Field(default_factory=list)
     red_scripts: list[RedScript] = Field(default_factory=list)
+    #: Department packs only (pack revision 11): the tier of an included item in this department.
+    #: Absent (None) when there is none, so a pack without it keeps its hash.
+    tier_overrides: list[TierOverride] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:
@@ -281,4 +298,6 @@ class PackSpec(_Strict):
             missing = [f for f in ("department", "budget", "triage_texts") if getattr(self, f) is None]
             if missing:
                 raise ValueError(f"department pack is missing: {', '.join(missing)}")
+        elif self.tier_overrides is not None:
+            raise ValueError("tier_overrides belong to a department pack")
         return self

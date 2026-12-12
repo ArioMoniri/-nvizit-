@@ -1,9 +1,9 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
+source_sha256: 3961d5148ad468c66aca79534325992ec8535843d29f298048be21eb283e34e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Кардиология
@@ -17,12 +17,8 @@ groups:
 modules:
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
-  smoking_detail: Курение
   cp_breathless_detail: Боль в груди
 items:
-  chest_pain_present:
-    label: Боль в груди
-    text: Бывает ли у Вас боль, давление или сжатие в груди? Даже если сейчас этого нет.
   cp_rest_20min:
     label: Боль в груди в покое дольше двадцати минут
     text: Боль в груди началась в покое и длилась дольше двадцати минут?
@@ -97,20 +93,6 @@ items:
       heart_attack: Инфаркт
       rhythm: Нарушение ритма сердца
       none: Ничего из этого
-  smoking:
-    label: Курение
-    text: Вы курите?
-    options:
-      current: Да, курю
-      former: Раньше курил(а)
-      never: Никогда не курил(а)
-  smoking_years:
-    label: Сколько лет курит
-    text: Сколько лет в общей сложности Вы курите? Если бросили, посчитайте годы, когда курили.
-    unit: лет
-  smoking_per_day:
-    label: Сигарет в день
-    text: Сколько сигарет в день Вы примерно курите? Если бросили, назовите, сколько курили тогда.
-    unit: сигарет
+      other_chronic: Другое хроническое заболевание
 red_scripts:
   s_red_cardiac: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

@@ -33,6 +33,31 @@ class P06Machine(SessionMachine):
         if mentioned & set(s.eligible):
             assert set(s.candidates) <= mentioned and s.eligible[0] in mentioned
 
+    @invariant()
+    def conditional_red_flags_are_covered_whenever_their_condition_holds(self) -> None:
+        """Owner decision 2026-12-12 ("only with back pain"): beyin_cerrahisi's bladder/bowel red flag
+        is asked only with a back or leg pain, and then always. A told pain site opens it through its
+        own direct question first (it opens a red-flag question, so it is urgent: see the invariant
+        above); an answered one keeps the red flag active until it is answered (P6)."""
+        s = self.state
+        if self.pack is None or s.department != "beyin_cerrahisi" or s.red is not None:
+            return
+        answered = s.answers.get("pain_sites")
+        sites = (
+            set(answered["value"]) if answered is not None and isinstance(answered["value"], list) else set()
+        )
+        if sites & BACK_OR_LEG:
+            assert "bladder_bowel_change" in s.active_items
+            if s.stop:
+                assert "bladder_bowel_change" in s.answers
+        if s.screen == "question" and any(
+            f["item_id"] == "pain_sites" and set(f["value"] or []) & BACK_OR_LEG
+            for f in s.pending_confirmations
+        ):
+            assert "pain_sites" in ENGINE.urgent_items(self.p)
+
+
+BACK_OR_LEG = {"bel", "sag_bacak", "sol_bacak"}
 
 TestP06Machine = P06Machine.TestCase
 TestP06Machine.settings = MACHINE

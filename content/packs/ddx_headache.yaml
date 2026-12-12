@@ -1,25 +1,29 @@
-# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
-# Proposal docs/proposals/ddx-depth.md, section 3.2 (headache). Every item, wording, option, tier,
-# red rule and number below needs clinician sign-off (a new pack revision in content/packs/SIGNOFF.md)
-# before it may move into content/packs. Turkish wording is an AI draft for clinician review.
-#
-# Discriminating features for the headache differential that noroloji does not ask today: the
-# SNNOOP10 secondary-headache flags (thunderclap, systemic signs, new after 50, pattern change,
-# positional / Valsalva, progressive, immunosuppression or cancer, head injury, pregnancy), and the
-# ICHD-3 features that separate migraine, tension-type and cluster headache (duration, activity,
-# phonophobia, pressing quality, autonomic eye signs). Included by noroloji next to `common`; reads
-# noroloji's `headache_present`. Weights: ddx_weights.yaml. The patient never sees any differential.
-#
-# Two proposed new red flags (ha_thunderclap, ha_fever_stiff_neck) change triage and need explicit
-# sign-off of the rules, the script and the YELLOW unknown rule. The existing worst_headache stays.
+# Headache discriminators (pack revision 11, docs/proposals/ddx-depth.md section 3.2), included by
+# every adult department next to `common` ("follow the complaint"); owns `headache_present`. Signed by the clinician and Vivax
+# Teknoloji on 2026-12-12 on the clinical owner's instruction (content/packs/SIGNOFF.md, revision 11).
+# SNNOOP10 secondary-headache flags and the ICHD-3 features of migraine, tension-type and cluster
+# headache. New red flags: ha_thunderclap, ha_fever_stiff_neck (RED, script, unknown-answer YELLOW);
+# worst_headache stays. The hidden differential (content/ddx/weights.yaml) is never shown to anyone.
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.0.1"
+version: "0.1.0"
 modules:
+  # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
+  # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
+  # recorded from the story elsewhere: its own module opens when the story told it (a pending fact
+  # plans; triage reads confirmed answers only).
+  - {id: ha_complaint, title_tr: "Baş ağrısı"}
   - {id: ha_ddx, title_tr: "Baş ağrısı"}
   - {id: ha_ddx_over_50, title_tr: "Baş ağrısı"}
 items:
+  - id: headache_present
+    kind: yes_no
+    tier: T0
+    module: ha_complaint
+    section: complaint
+    label_tr: "Baş ağrısı"
+    text_tr: "Başınız ağrıyor mu?"
   # SNNOOP10 "Onset sudden" (thunderclap: peak within a minute), on its own, not only with "worst".
   - id: ha_thunderclap
     kind: yes_no
@@ -154,6 +158,9 @@ items:
     label_tr: "Şakakta ya da saçlı deride hassasiyet"
     text_tr: "Şakağınıza ya da saçlı derinize dokununca, örneğin saç tararken, acıma oluyor mu?"
 triggers:
+  - id: t_ha_complaint
+    when: {item: headache_present, eq: "yes"}
+    activate_modules: [ha_complaint]
   - id: t_ha_ddx
     when: {item: headache_present, eq: "yes"}
     activate_modules: [ha_ddx]
@@ -161,10 +168,9 @@ triggers:
     when:
       all:
         - {item: headache_present, eq: "yes"}
-        - {item: age_years, gte: {value: 50, signoff: "draft, not signed off: requires clinical sign-off"}}
+        - {item: age_years, gte: {value: 50, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
     activate_modules: [ha_ddx_over_50]
 precedence:
-  - {before: worst_headache, after: ha_thunderclap}
   - {before: ha_thunderclap, after: ha_fever_stiff_neck}
   - {before: ha_fever_stiff_neck, after: ha_fever}
   - {before: ha_thunderclap, after: severe_bleeding, unless_told: [severe_bleeding]}

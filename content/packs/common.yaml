@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.3"
+version: "0.1.4"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -19,6 +19,16 @@ modules:
   - {id: chronic_detail, title_tr: "Uzun süreli hastalıklarınız"}
   - {id: surgery_detail, title_tr: "Geçirdiğiniz ameliyatlar"}
   - {id: obstetric, title_tr: "Gebelik bilgileri"}
+  # Revision 11 (ddx-depth, EHR core): onset number, pregnancy fact, periods, diabetes treatment,
+  # Rh-negative follow-up; smoking moved into the adult core (C6).
+  - {id: ddx_onset_days, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_onset_weeks, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_onset_months, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_pregnancy_detail, title_tr: "Gebelik"}
+  - {id: ddx_menstrual, title_tr: "Adet bilgileri"}
+  - {id: ddx_diabetes_detail, title_tr: "Şeker hastalığı"}
+  - {id: ddx_rh_negative, title_tr: "Kan grubu"}
+  - {id: smoking_detail, title_tr: "Sigara"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -167,7 +177,8 @@ items:
     max: 10
   - id: pain_frequency
     kind: single_choice
-    tier: T1
+    # Revision 11 (C12, core shortened): optional; the complaint sets ask the specific features.
+    tier: T2
     module: pain
     section: pain
     label_tr: "Ağrının sıklığı"
@@ -200,7 +211,8 @@ items:
       - {code: diger, text_tr: "Diğer"}
   - id: pain_qualities
     kind: multi_choice
-    tier: T1
+    # Revision 11 (C12, core shortened): optional; the complaint sets ask the specific features.
+    tier: T2
     module: pain
     section: pain
     label_tr: "Ağrının niteliği"
@@ -278,7 +290,8 @@ items:
       - {code: none, text_tr: "Hiçbiri"}
   - id: fall_risk
     kind: multi_choice
-    tier: T2
+    # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
+    tier: T1
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
@@ -310,7 +323,8 @@ items:
       - {code: bilmiyorum, text_tr: "Bilmiyorum"}
   - id: height_cm
     kind: number
-    tier: T2
+    # Revision 11 (ddx-depth C2): required, EHR 'Boy' and BMI.
+    tier: T1
     section: history
     label_tr: "Boy (beyan)"
     text_tr: "Boyunuz yaklaşık kaç santimetre?"
@@ -319,7 +333,8 @@ items:
     max: 250
   - id: weight_kg
     kind: number
-    tier: T2
+    # Revision 11 (ddx-depth C3): required, EHR 'Kilo' and BMI; dosing (pharmacist).
+    tier: T1
     section: history
     label_tr: "Kilo (beyan)"
     text_tr: "Kilonuz yaklaşık kaç kilogram?"
@@ -407,6 +422,138 @@ items:
       - {code: sifir_rh_pozitif, text_tr: "Sıfır Rh pozitif"}
       - {code: sifir_rh_negatif, text_tr: "Sıfır Rh negatif"}
       - {code: bilmiyorum, text_tr: "Bilmiyorum"}
+  # Revision 11 (ddx-depth C6): smoking moved from kardiyoloji and gogus_hastaliklari into the adult
+  # core, required; the pack-year questions stay optional (round-4 B4).
+  - id: smoking
+    kind: single_choice
+    tier: T1
+    section: history
+    label_tr: "Sigara"
+    text_tr: "Sigara içiyor musunuz?"
+    options:
+      - {code: current, text_tr: "Evet, içiyorum"}
+      - {code: former, text_tr: "Eskiden içerdim"}
+      - {code: never, text_tr: "Hiç içmedim"}
+  - id: smoking_years
+    kind: number
+    tier: T2
+    module: smoking_detail
+    section: history
+    label_tr: "Sigara içilen yıl"
+    text_tr: "Toplam kaç yıl sigara içtiniz? Bıraktıysanız içtiğiniz yılları sayın."
+    unit: {code: yil, text_tr: "yıl"}
+    min: 0
+    max: 90
+  - id: smoking_per_day
+    kind: number
+    tier: T2
+    module: smoking_detail
+    section: history
+    label_tr: "Günde içilen sigara"
+    text_tr: "Günde yaklaşık kaç sigara içiyorsunuz? Bıraktıysanız, o zamanki miktarı söyleyin."
+    unit: {code: tane, text_tr: "tane"}
+    min: 0
+    max: 100
+  # Revision 11 (ddx-depth, EHR "Yakınma başlangıç zamanı"): the number, asked once, only when the onset
+  # answer gave a bucket and no number; the unit comes from the bucket.
+  - id: onset_days_count
+    kind: number
+    tier: T1
+    module: ddx_onset_days
+    section: complaint
+    label_tr: "Başlayalı geçen gün"
+    text_tr: "Yaklaşık kaç gün önce başladı?"
+    why_tr: "Doktorunuz şikâyetin ne zaman başladığını gün olarak kaydeder, bu yüzden soruyoruz."
+    unit: {code: gun, text_tr: "gün"}
+    min: 1
+    max: 13
+  - id: onset_weeks_count
+    kind: number
+    tier: T1
+    module: ddx_onset_weeks
+    section: complaint
+    label_tr: "Başlayalı geçen hafta"
+    text_tr: "Yaklaşık kaç hafta önce başladı?"
+    unit: {code: hafta, text_tr: "hafta"}
+    min: 1
+    max: 8
+  - id: onset_months_count
+    kind: number
+    tier: T1
+    module: ddx_onset_months
+    section: complaint
+    label_tr: "Başlayalı geçen ay"
+    text_tr: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz."
+    unit: {code: ay, text_tr: "ay"}
+    min: 1
+    max: 600
+  # Revision 11 (ddx-depth, EHR "Aktif gebelik var mı?"): a known pregnancy, not only a possible one.
+  - id: pregnancy_confirmed
+    kind: yes_no
+    tier: T1
+    module: ddx_pregnancy_detail
+    section: history
+    label_tr: "Bilinen gebelik (test ya da doktor)"
+    text_tr: "Hamileliğiniz bir gebelik testi ya da doktor muayenesiyle doğrulandı mı?"
+  # Revision 11 (ddx-depth, EHR "Son adet tarihi"): asked before lmp_days_ago.
+  - id: periods_stopped
+    kind: yes_no
+    tier: T1
+    module: ddx_menstrual
+    section: history
+    label_tr: "Adetlerin tamamen kesilmesi"
+    text_tr: "Adetleriniz bir yıldan uzun süredir tamamen kesildi mi?"
+    help_tr: "Hamilelik nedeniyle kesildiyse Hayır deyin."
+  - id: periods_regular
+    kind: single_choice
+    tier: T2
+    module: ddx_menstrual
+    section: history
+    label_tr: "Adet düzeni"
+    text_tr: "Adetleriniz genellikle düzenli mi gelir?"
+    options:
+      - {code: duzenli, text_tr: "Düzenli"}
+      - {code: duzensiz, text_tr: "Düzensiz"}
+  # Revision 11 (ddx-depth): EHR "Diyabeti var mı?" with its treatment (record only; pharmacist).
+  - id: diabetes_treatment
+    kind: multi_choice
+    tier: T2
+    module: ddx_diabetes_detail
+    section: history
+    label_tr: "Şeker hastalığı için kullanılan"
+    text_tr: "Şeker hastalığınız için bunlardan hangilerini kullanıyorsunuz? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: diyet, text_tr: "Yalnızca diyet"}
+      - {code: hap, text_tr: "Hap"}
+      - {code: insulin, text_tr: "İnsülin"}
+      - {code: diger_igne, text_tr: "İnsülin dışında bir iğne"}
+  # Revision 11 (ddx-depth): Özgeçmiş risk factors (record only, no rule reads them).
+  - id: high_cholesterol
+    kind: yes_no
+    tier: T2
+    section: history
+    label_tr: "Yüksek kolesterol"
+    text_tr: "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?"
+  - id: alcohol_use
+    kind: single_choice
+    tier: T2
+    section: history
+    label_tr: "Alkol kullanımı"
+    text_tr: "Alkol kullanıyor musunuz?"
+    why_tr: "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür."
+    options:
+      - {code: hic, text_tr: "Hiç kullanmıyorum"}
+      - {code: ara_sira, text_tr: "Ara sıra"}
+      - {code: haftada_birkac, text_tr: "Haftada birkaç kez"}
+      - {code: her_gun, text_tr: "Her gün ya da hemen her gün"}
+  # Revision 11 (ddx-depth): Rh-negative pregnant patient (the indirect Coombs test is a lab value).
+  - id: anti_d_received
+    kind: yes_no
+    tier: T2
+    module: ddx_rh_negative
+    section: history
+    label_tr: "Daha önce kan uyuşmazlığı iğnesi"
+    text_tr: "Daha önceki bir gebelikte ya da doğumdan sonra size kan uyuşmazlığı iğnesi yapıldı mı?"
 triggers:
   - id: t_pregnancy
     when:
@@ -436,6 +583,53 @@ triggers:
   - id: t_obstetric
     when: {item: pregnancy, eq: "yes"}
     activate_modules: [obstetric]
+  # Revision 11 (ddx-depth): the onset number only when no number was said; menstrual questions for
+  # a woman whose pregnancy is not known; LMP also when she is unsure; diabetes treatment; Rh-negative.
+  - id: t_ddx_onset_days
+    when:
+      all:
+        - {item: onset, eq: few_days}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_days]
+  - id: t_ddx_onset_weeks
+    when:
+      all:
+        - {item: onset, eq: weeks}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_weeks]
+  - id: t_ddx_onset_months
+    when:
+      all:
+        - {item: onset, eq: months}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_months]
+  - id: t_ddx_pregnancy_detail
+    when: {item: pregnancy, eq: "yes"}
+    activate_modules: [ddx_pregnancy_detail]
+  - id: t_ddx_menstrual
+    when:
+      all:
+        - {item: sex, in: [kadin, belirtmek_istemiyorum]}
+        - {item: pregnancy, in: ["no", "unknown"]}
+    activate_modules: [ddx_menstrual]
+  - id: t_ddx_lmp_when_unsure
+    when:
+      all:
+        - {item: pregnancy, eq: "unknown"}
+        - {item: periods_stopped, eq: "no"}
+    activate_items: [lmp_days_ago]
+  - id: t_ddx_diabetes_detail
+    when: {item: diabetes, eq: "yes"}
+    activate_modules: [ddx_diabetes_detail]
+  - id: t_ddx_rh_negative
+    when:
+      all:
+        - {item: pregnancy, eq: "yes"}
+        - {item: blood_group, in: [a_rh_negatif, b_rh_negatif, ab_rh_negatif, sifir_rh_negatif]}
+    activate_modules: [ddx_rh_negative]
+  - id: t_smoking_detail
+    when: {item: smoking, in: [current, former]}
+    activate_modules: [smoking_detail]
 precedence:
   - {before: sex, after: pregnancy}
   - {before: age_years, after: pregnancy}
@@ -450,6 +644,16 @@ precedence:
   - {before: pregnancy, after: lmp_days_ago}
   - {before: lmp_days_ago, after: gravida}
   - {before: height_cm, after: weight_kg}
+  # Revision 11 (ddx-depth).
+  - {before: pregnancy, after: pregnancy_confirmed}
+  - {before: periods_stopped, after: periods_regular}
+  - {before: periods_stopped, after: lmp_days_ago}
+  - {before: smoking, after: smoking_years}
+  - {before: smoking_years, after: smoking_per_day}
+  # Revision 11 (C12, core shortened): the long-term-illness question first, so a "no" already answers
+  # diabetes and high blood pressure (told derivation, checked at the end, round-8 F13).
+  - {before: chronic_illness, after: diabetes}
+  - {before: chronic_illness, after: hypertension}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda kanayan ve kanaması durmayan bir yeriniz var mı?"

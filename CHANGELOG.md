@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Pack revision 11: deeper, complaint-led questions with a hidden differential (owner decision
+  2026-12-12).** The ddx-depth proposal is signed (clinician, pharmacist and Vivax Teknoloji, roles only,
+  on the clinical owner's explicit instruction) and live: new complaint packs `ddx_chest_pain`,
+  `ddx_headache`, `ddx_abdominal_pain` and `ddx_obgyn` with their red flags, RED/YELLOW rules and scripts;
+  the examination-page core items in `common`; decision-table rows; and the DDx weights in
+  `content/ddx/weights.yaml`. The DDx scorer (`ONVIZIT_DDX_SCORER`, default on) keeps a hidden
+  differential from the confirmed answers and, after red flags, picks the next targeted question from the
+  signed question bank across tiers. It never proposes a differential: nothing of it is shown to the
+  patient or staff, returned by the API, logged or measured; `question_presented` records only
+  `chosen_by: "ddx"` with the model and the weights' sha256. The complaint sets follow the told complaint
+  into every adult department ("başım çatlıyor" in beyin cerrahisi opens the headache questions); the
+  bladder/bowel red flag in beyin cerrahisi and ortopedi is asked only with back or leg pain. The core is
+  shorter (pain frequency/qualities and other generic items optional); translations en/ar/ru signed by
+  Vivax Teknoloji. New patient texts need voice clips (see SIGNOFF.md revision 11).
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If

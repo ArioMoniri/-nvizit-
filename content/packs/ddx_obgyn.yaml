@@ -1,16 +1,12 @@
-# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
-# Proposal docs/proposals/ddx-depth.md, section 3.8 (obstetric and gynaecology visits). Every item,
-# wording, option, tier, rule and number below needs clinician sign-off (a new pack revision in
-# content/packs/SIGNOFF.md) before it may move into content/packs. Turkish wording is an AI draft.
-#
-# kadin_dogum asks today only the four pregnancy red flags and the common obstetric numbers. This
-# adds the reason for a gynaecology visit and its discriminating features (abnormal bleeding pattern,
-# pelvic pain, discharge, postmenopausal bleeding), contraception, and the pre-eclampsia symptoms
-# for a pregnant patient (NICE NG133). Included by kadin_dogum next to `common`.
+# Obstetric and gynaecology visit questions (pack revision 11, docs/proposals/ddx-depth.md section 3.8),
+# included by kadin_dogum next to `common`. Signed by the clinician and Vivax Teknoloji on 2026-12-12 on
+# the clinical owner's instruction (content/packs/SIGNOFF.md, revision 11). The reason for a gynaecology
+# visit, bleeding pattern, pelvic pain, discharge, contraception, and the pre-eclampsia symptoms of a
+# pregnant patient (NICE NG133, YELLOW with staff notes).
 dsl_version: 2
 kind: common
 pack_id: ddx_obgyn
-version: "0.0.1"
+version: "0.1.0"
 modules:
   - {id: gyn_bleeding, title_tr: "Kanama"}
   - {id: gyn_not_pregnant, title_tr: "Kadın sağlığı"}
@@ -107,8 +103,8 @@ items:
     unit: {code: yil, text_tr: "yıl"}
     min: 0
     max: 60
-  # Pregnant patient: pre-eclampsia symptoms (NICE NG133). YELLOW proposals, not new red flags;
-  # the clinician decides at sign-off whether any of them should be RED.
+  # Pregnant patient: pre-eclampsia symptoms (NICE NG133). YELLOW with a staff note, signed as
+  # proposed (revision 11); not red flags.
   - id: obs_severe_headache_vision
     kind: yes_no
     tier: T1

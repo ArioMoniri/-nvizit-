@@ -1,25 +1,28 @@
-# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
-# Proposal docs/proposals/ddx-depth.md, section 3.3 (abdominal pain). Every item, wording, option,
-# tier, red rule and number below needs clinician sign-off (a new pack revision in
-# content/packs/SIGNOFF.md) before it may move into content/packs. Turkish wording is an AI draft.
-#
-# Discriminating features for the abdominal-pain differential: where the pain is and where it went
-# (appendicitis migration), radiation (back: pancreatitis, aorta; groin: renal colic), food relation
-# (biliary, ulcer), vomiting, anorexia, obstruction signs, jaundice, urine, and, for a woman of
-# reproductive age, vaginal bleeding (ectopic pregnancy). Included by dahiliye next to `common`; reads
-# dahiliye's `abdominal_pain`. gastroenteroloji and genel_cerrahi would need the same trigger item
-# (changes.yaml). Weights: ddx_weights.yaml. The patient never sees any differential.
-#
-# One proposed new red flag (abd_faint, collapse with abdominal pain: ruptured aneurysm, ectopic
-# pregnancy, perforation) changes triage and needs explicit sign-off.
+# Abdominal-pain discriminators (pack revision 11, docs/proposals/ddx-depth.md section 3.3), included by
+# every adult department next to `common` (C11 and "follow the complaint"); owns `abdominal_pain`. Signed by the clinician and Vivax Teknoloji on 2026-12-12 on the clinical owner's
+# instruction (content/packs/SIGNOFF.md, revision 11). New red flag: abd_faint (RED, script,
+# unknown-answer YELLOW); YELLOW y_abd_obstruction_pattern and y_abd_possible_pregnancy with staff notes.
+# The hidden differential (content/ddx/weights.yaml) is never shown to anyone.
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.0.1"
+version: "0.1.0"
 modules:
+  # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
+  # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
+  # recorded from the story elsewhere: its own module opens when the story told it (a pending fact
+  # plans; triage reads confirmed answers only).
+  - {id: abd_complaint, title_tr: "Karın ağrısı"}
   - {id: abd_ddx, title_tr: "Karın ağrısı"}
   - {id: abd_ddx_gyn, title_tr: "Karın ağrısı"}
 items:
+  - id: abdominal_pain
+    kind: yes_no
+    tier: T0
+    module: abd_complaint
+    section: complaint
+    label_tr: "Karın ağrısı"
+    text_tr: "Karnınızda ağrı var mı?"
   - id: abd_faint
     kind: yes_no
     tier: T0
@@ -149,6 +152,9 @@ items:
     label_tr: "Geciken adet"
     text_tr: "Adetiniz beklediğiniz zamandan gecikti mi?"
 triggers:
+  - id: t_abd_complaint
+    when: {item: abdominal_pain, eq: "yes"}
+    activate_modules: [abd_complaint]
   - id: t_abd_ddx
     when: {item: abdominal_pain, eq: "yes"}
     activate_modules: [abd_ddx]
@@ -157,11 +163,10 @@ triggers:
       all:
         - {item: abdominal_pain, eq: "yes"}
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
-        - {item: age_years, gte: {value: 12, signoff: "draft, not signed off: requires clinical sign-off"}}
-        - {item: age_years, lte: {value: 55, signoff: "draft, not signed off: requires clinical sign-off"}}
+        - {item: age_years, gte: {value: 12, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
+        - {item: age_years, lte: {value: 55, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
     activate_modules: [abd_ddx_gyn]
 precedence:
-  - {before: abd_sudden_severe, after: abd_faint}
   - {before: abd_faint, after: abd_location}
   - {before: abd_location, after: abd_migration}
   - {before: abd_faint, after: severe_bleeding, unless_told: [severe_bleeding]}
@@ -175,14 +180,14 @@ red_rules:
 yellow_rules:
   - id: y_abd_ddx_red_flag_unknown
     when: {item: abd_faint, eq: "unknown"}
-  # Proposed: obstruction pattern (vomiting with no stool or gas) for staff review.
+  # Obstruction pattern (vomiting with no stool or gas) for staff review.
   - id: y_abd_obstruction_pattern
     when:
       all:
         - {item: abd_vomiting, eq: "yes"}
         - {item: abd_no_stool_gas, eq: "yes"}
     staff_note_tr: "Kusma ve gaz-dışkı çıkaramama birlikte: hekim değerlendirmesi"
-  # Proposed: possible early pregnancy with abdominal pain (ectopic pregnancy is a can't-miss).
+  # Possible early pregnancy with abdominal pain (ectopic pregnancy is a can't-miss).
   - id: y_abd_possible_pregnancy
     when:
       all:

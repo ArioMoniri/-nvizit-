@@ -473,7 +473,8 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         path = REPO_PACKS / "i18n" / lang / f"{pack}.yaml"
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        assert "pack revision 10 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+        # Pack revision 11 re-signed every translation whose Turkish pack it changed (test_signoff_r11).
+        assert re.search(r"pack revision 1[01] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         assert doc["draft"] is False
         assert doc["signoff"] == {
             "by": "Vivax Teknoloji",

@@ -105,7 +105,9 @@ def test_department_specific_red_flags(repo: PackRegistry) -> None:
 def test_generic_departments_carry_only_common_and_genel_content(repo: PackRegistry) -> None:
     genel = set(repo.pack("genel").items)
     for code in GENERIC_ONLY:
-        assert repo.pack(code).source_pack_ids == ("common", "common_genel", code)
+        assert repo.pack(code).source_pack_ids == (
+            "common", "common_genel", "ddx_chest_pain", "ddx_headache", "ddx_abdominal_pain", code
+        )  # fmt: skip
         assert set(repo.pack(code).items) == genel, code
     for code in WITH_SPECIFIC_QUESTIONS - {"psikiyatri"}:
         assert set(repo.pack(code).items) != genel, code

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: hematoloji
 language: ru
-source_sha256: c600acfabdea197d97b02be91515d02fc7e0d0d0f947c231032ed4b8c79b8325
+source_sha256: 953419892a0719581a324c9f531a9bad07405989b5a3f0dbe0d4ecae3e72a2cf
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Гематология

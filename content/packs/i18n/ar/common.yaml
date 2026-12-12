@@ -1,9 +1,9 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
+source_sha256: 290d4f0dd4add0021fa2eae4db6c462e93e33b2e899562d6a3c93b628b7c0396
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -21,6 +21,14 @@ modules:
   chronic_detail: حالاتكم الصحية المزمنة
   surgery_detail: العمليات التي أُجريت لكم
   obstetric: معلومات الحمل
+  ddx_onset_days: بداية الشكوى
+  ddx_onset_weeks: بداية الشكوى
+  ddx_onset_months: بداية الشكوى
+  ddx_pregnancy_detail: الحمل
+  ddx_menstrual: الدورة الشهرية
+  ddx_diabetes_detail: داء السكري
+  ddx_rh_negative: فصيلة الدم
+  smoking_detail: التدخين
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -229,5 +237,69 @@ items:
       sifir_rh_pozitif: O موجب
       sifir_rh_negatif: O سالب
       bilmiyorum: لا أعرف
+  smoking:
+    label: التدخين
+    text: هل تدخنون؟
+    options:
+      current: نعم، أدخن
+      former: كنت أدخن سابقًا
+      never: لم أدخن أبدًا
+  smoking_years:
+    label: سنوات التدخين
+    text: كم سنة دخنتم في المجموع؟ إن كنتم قد أقلعتم، فاحسبوا سنوات التدخين.
+    unit: سنة
+  smoking_per_day:
+    label: عدد السجائر في اليوم
+    text: كم سيجارة تدخنون في اليوم تقريبًا؟ إن كنتم قد أقلعتم، فاذكروا العدد الذي كنتم تدخنونه.
+    unit: سيجارة
+  onset_days_count:
+    label: الأيام منذ البداية
+    text: قبل كم يومًا تقريبًا بدأت الشكوى؟
+    why: يسجّل طبيبكم بداية الشكوى بالأيام، لذلك نسأل.
+    unit: يوم
+  onset_weeks_count:
+    label: الأسابيع منذ البداية
+    text: قبل كم أسبوعًا تقريبًا بدأت الشكوى؟
+    unit: أسبوع
+  onset_months_count:
+    label: الأشهر منذ البداية
+    text: قبل كم شهرًا تقريبًا بدأت الشكوى؟ إن كانت أكثر من سنة، يمكنكم ذكرها بالسنوات.
+    unit: شهر
+  pregnancy_confirmed:
+    label: حمل معروف (اختبار أو طبيب)
+    text: هل تأكّد الحمل باختبار حمل أو بفحص طبيب؟
+  periods_stopped:
+    label: انقطاع الدورة الشهرية تمامًا
+    text: هل انقطعت الدورة الشهرية لديكم تمامًا منذ أكثر من سنة؟
+    help: إذا انقطعت بسبب الحمل، فأجيبوا بلا.
+  periods_regular:
+    label: انتظام الدورة الشهرية
+    text: هل تأتي الدورة الشهرية لديكم عادةً بانتظام؟
+    options:
+      duzenli: منتظمة
+      duzensiz: غير منتظمة
+  diabetes_treatment:
+    label: ما يُستعمل لداء السكري
+    text: أيٌّ من هذه تستعملون لداء السكري؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      diyet: الحمية فقط
+      hap: أقراص
+      insulin: الإنسولين
+      diger_igne: حقنة غير الإنسولين
+  high_cholesterol:
+    label: ارتفاع الكوليسترول
+    text: هل قيل لكم سابقًا إن الكوليسترول لديكم مرتفع؟
+  alcohol_use:
+    label: تناول الكحول
+    text: هل تتناولون الكحول؟
+    why: نسأل الجميع لنفهم بعض الشكاوى فهمًا صحيحًا. لا يرى إجابتكم إلا الفريق الصحي.
+    options:
+      hic: لا أتناوله أبدًا
+      ara_sira: أحيانًا
+      haftada_birkac: بضع مرات في الأسبوع
+      her_gun: كل يوم أو كل يوم تقريبًا
+  anti_d_received:
+    label: حقنة سابقة لعدم توافق فصيلة الدم
+    text: هل أُعطيتم في حمل سابق أو بعد ولادة حقنة لعدم توافق فصيلة الدم؟
 red_scripts:
   s_red_bleeding: يُرجى إبلاغ أحد الموظفين فورًا. لا تقلقوا، سنساعدكم على الفور.

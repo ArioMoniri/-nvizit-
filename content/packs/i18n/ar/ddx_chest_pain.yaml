@@ -1,0 +1,71 @@
+# Translation (ar) of ddx_chest_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_chest_pain
+language: ar
+source_sha256: e2a0429013e090e12740284c1ff8904bbd0b279e357c14c25d0936af44f45fdc
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  cp_complaint: ألم الصدر
+  cp_ddx: ألم الصدر
+  cp_ddx_prior_mi: ألم الصدر
+items:
+  chest_pain_present:
+    label: ألم الصدر
+    text: هل يحدث لكم ألم أو ضغط أو انقباض في الصدر؟ حتى لو لم يكن موجودًا الآن.
+  cp_onset_speed:
+    label: كيف بدأ ألم الصدر
+    text: كيف بدأ ألم الصدر لديكم؟
+    options:
+      birden_en_siddetli: فجأة، ووصل إلى أشدّه خلال ثوانٍ
+      dakikalar_icinde: ازداد خلال بضع دقائق
+      yavas_yavas: ببطء، خلال ساعات أو أيام
+  cp_abrupt_tearing:
+    label: ألم مفاجئ في الصدر أو الظهر كأنه تمزّق
+    text: هل بدأ الألم فجأة وبشدة كبيرة، وهل تشعرون به كأنه تمزّق أو تقطّع؟
+    clarify: هل بدأ الألم دفعة واحدة وبشدة كبيرة، كأن شيئًا في داخلكم يتمزّق؟
+  cp_pleuritic:
+    label: ألم صدر يزداد مع التنفس العميق
+    text: هل يزداد ألم الصدر عندما تأخذون نفسًا عميقًا أو تسعلون؟
+  cp_positional:
+    label: ألم يزداد بالاستلقاء على الظهر ويخفّ بالانحناء للأمام
+    text: هل يزداد الألم عند الاستلقاء على الظهر ويخفّ عند الجلوس والانحناء إلى الأمام؟
+  cp_palpation:
+    label: ألم صدر يزداد بالضغط
+    text: هل يزداد الألم عندما تضغطون بإصبعكم على مكان الألم في الصدر؟
+  cp_movement:
+    label: ألم يزداد بحركة الجذع أو الذراع
+    text: هل يزداد ألم الصدر عندما تلتفّون بجذعكم أو ترفعون ذراعكم؟
+  cp_reflux:
+    label: صعود سائل حامض أو مُرّ إلى الفم
+    text: مع الألم أو في أوقات أخرى، هل يصعد إلى فمكم سائل حامض أو مُرّ؟
+  cp_meal_related:
+    label: ألم بعد الأكل أو عند الاستلقاء
+    text: هل يأتي الألم غالبًا بعد الأكل، أو عند الاستلقاء بعد الأكل مباشرة؟
+  cp_nausea:
+    label: غثيان أو قيء مع ألم الصدر
+    text: مع ألم الصدر، هل شعرتم بغثيان أو تقيأتم؟
+  cp_similar_prior_mi:
+    label: ألم يشبه نوبة قلبية سابقة
+    text: هل يشبه هذا الألم الألم الذي شعرتم به في النوبة القلبية السابقة؟
+  cp_one_leg_swelling:
+    label: تورّم أو ألم جديد في ساق واحدة
+    text: في الفترة الأخيرة، هل ظهر تورّم أو ألم جديد في ساق واحدة فقط؟
+  cp_recent_immobility:
+    label: عملية أو ملازمة الفراش في الأسابيع الأربعة الأخيرة
+    text: خلال الأسابيع الأربعة الأخيرة، هل أُجريت لكم عملية، أو لازمتم الفراش أكثر من ثلاثة أيام؟
+  cp_prior_clot:
+    label: جلطة سابقة في الساق أو الرئة
+    text: هل أُصبتم سابقًا بجلطة دموية في الساق أو في الرئة؟
+  cp_haemoptysis:
+    label: سعال مع دم وألم في الصدر
+    text: في الأيام الأخيرة، هل خرج دم من فمكم عند السعال؟
+  cp_fever_cough:
+    label: حمّى أو سعال مع بلغم
+    text: في الأيام الأخيرة، هل أُصبتم بحمّى أو بسعال مع بلغم؟
+  cp_recent_viral:
+    label: مرض يشبه الإنفلونزا في الأسابيع الأخيرة
+    text: خلال الأسابيع القليلة الأخيرة، هل أُصبتم بمرض مثل الإنفلونزا أو الإسهال؟
+red_scripts:
+  s_red_cp_ddx: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -72,6 +72,8 @@ def test_every_department_has_a_valid_signed_table(repo, tables):
 
 #: Tables changed in pack revision 9 (2026-12-12): A1, A2, B3 kardiyoloji; R7-1, D1 noroloji; R7-2 ortopedi.
 REVISION_9_TABLES = {"kardiyoloji", "noroloji", "ortopedi"}
+#: Tables changed in pack revision 11 (2026-12-12, ddx-depth C12 covers and implies).
+REVISION_11_TABLES = {"kardiyoloji", "dahiliye", "gastroenteroloji", "genel_cerrahi"}
 
 
 def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
@@ -82,12 +84,13 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
     assert files == sorted(tables) and len(files) == 26
     for code, table in tables.items():
         r9 = code in REVISION_9_TABLES
+        revision = 11 if code in REVISION_11_TABLES else 9 if r9 else 7
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": "2026-12-12" if r9 else "2026-12-11",
-            "revision": 9 if r9 else 7,
+            "at": "2026-12-11" if revision == 7 else "2026-12-12",
+            "revision": revision,
         }, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
         assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
@@ -355,7 +358,7 @@ def test_settled_only_drops_t2_items_no_rule_reads(tables, repo):
     state = engine.replay(owner_session())
     assert not settled(t, pack, state)  # T0/T1 items are still eligible
     assert not settled(t, pack, state.model_copy(update={"eligible": []}))
-    only_t2 = state.model_copy(update={"eligible": ["blood_group", "height_cm"]})
+    only_t2 = state.model_copy(update={"eligible": ["alcohol_use", "smoking_years"]})
     assert settled(t, pack, only_t2)
     # cp_trigger is read by a YELLOW rule: never dropped by the decision model.
     assert not settled(t, pack, state.model_copy(update={"eligible": ["blood_group", "cp_trigger"]}))

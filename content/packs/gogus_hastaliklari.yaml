@@ -2,9 +2,9 @@
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.1"
+version: "0.1.2"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
-includes: [common]
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -75,16 +75,7 @@ items:
     section: complaint
     label_tr: "Eforla nefes darlığı"
     text_tr: "Yürürken ya da merdiven çıkarken nefesiniz daralıyor mu?"
-  - id: smoking
-    kind: single_choice
-    tier: T1
-    section: history
-    label_tr: "Sigara"
-    text_tr: "Sigara içiyor musunuz?"
-    options:
-      - {code: current, text_tr: "Evet, içiyorum"}
-      - {code: former, text_tr: "Eskiden içerdim"}
-      - {code: never, text_tr: "Hiç içmedim"}
+  # Revision 11 (ddx-depth C6): smoking is asked in the adult core (common).
   - id: night_sweats
     kind: yes_no
     tier: T2

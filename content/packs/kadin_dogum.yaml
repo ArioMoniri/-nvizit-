@@ -2,9 +2,10 @@
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.1"
+version: "0.1.2"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
-includes: [common]
+# Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
 budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
@@ -96,3 +97,13 @@ yellow_rules:
 red_scripts:
   - id: s_red_kadin_dogum
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (ddx-depth C4, C5): blood group and the whole obstetric block are required here.
+tier_overrides:
+  - {item: blood_group, tier: T1}
+  - {item: gravida, tier: T1}
+  - {item: parite, tier: T1}
+  - {item: abortus, tier: T1}
+  - {item: dc_count, tier: T1}
+  - {item: ectopic_count, tier: T1}
+  - {item: living_children, tier: T1}
+  - {item: father_blood_group, tier: T1}

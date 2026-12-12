@@ -1,0 +1,82 @@
+# Translation (en) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_abdominal_pain
+language: en
+source_sha256: 8bc595cc3c060d3c3b3efe6c4c287ac3c539177323f122a9b658f7fe595f0805
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  abd_complaint: Tummy pain
+  abd_ddx: Tummy pain
+  abd_ddx_gyn: Tummy pain
+items:
+  abdominal_pain:
+    label: Tummy pain
+    text: Do you have pain in your tummy?
+  abd_faint:
+    label: Fainting or nearly fainting with tummy pain
+    text: With your tummy pain, did you faint, or did you feel faint when you stood up?
+    clarify: During the pain, did you pass out, or did everything go dark as if you were about to fall?
+  abd_location:
+    label: Where the tummy pain is
+    text: Where in your tummy is the pain right now? You can choose more than one.
+    options:
+      sag_ust: Upper right, below the ribs
+      mide_ustu: Above the belly button, in the pit of the stomach
+      sol_ust: Upper left, below the ribs
+      gobek_cevresi: Around the belly button
+      sag_alt: Lower right
+      sol_alt: Lower left
+      kasik_ortasi: Below the belly button, in the middle of the lower tummy
+      yan_bel: On the side, towards the back
+      tum_karin: The whole tummy
+  abd_migration:
+    label: Pain moving from the belly button to the lower right
+    text: Did your pain start around your belly button and then move to the lower right side?
+  abd_radiation:
+    label: Where the tummy pain spreads
+    text: Does your pain also spread to another place?
+    options:
+      sirta: To the back
+      kasiga: From the side down to the groin
+      sag_omuza: To the right shoulder or right shoulder blade
+      yayilmiyor: It does not spread
+  abd_after_fatty_meal:
+    label: Pain after a fatty or heavy meal
+    text: Does your pain start or get worse after a fatty or heavy meal?
+  abd_food_relief:
+    label: Pain eased by eating
+    text: Does your pain ease when you eat something?
+  abd_vomiting:
+    label: Vomiting with tummy pain
+    text: Since this pain started, have you vomited?
+  abd_anorexia:
+    label: Loss of appetite since the pain started
+    text: Since the pain started, have you lost your appetite?
+  abd_no_stool_gas:
+    label: Unable to pass wind or stool
+    text: Since the pain started, have you been completely unable to pass wind or open your bowels?
+  abd_distension:
+    label: Clearly swollen tummy
+    text: Is your tummy clearly swollen or tight?
+  abd_jaundice:
+    label: Yellowing of the eyes or skin
+    text: Have you noticed yellowing of the whites of your eyes or of your skin?
+  abd_dark_urine:
+    label: Dark urine or pale stool
+    text: Has your urine become dark like tea, or has your stool become paler?
+  abd_red_urine:
+    label: Red urine
+    text: Have you seen that your urine is red or pink?
+  abd_diarrhoea:
+    label: Diarrhoea with the pain
+    text: With your pain, do you often have watery stools?
+  abd_vaginal_bleeding:
+    label: Vaginal bleeding outside a period
+    text: In the last few days, have you had bleeding from the vagina apart from your period?
+  abd_period_late:
+    label: Late period
+    text: Is your period later than you expected?
+red_scripts:
+  s_red_abd_ddx: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

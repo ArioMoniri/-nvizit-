@@ -1,0 +1,82 @@
+# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_headache
+language: en
+source_sha256: bae95dbeb950b4529cd983af66db3eff61ef56c3b4f1d17fffe513745b031c39
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  ha_complaint: Headache
+  ha_ddx: Headache
+  ha_ddx_over_50: Headache
+items:
+  headache_present:
+    label: Headache
+    text: Do you have a headache?
+  ha_thunderclap:
+    label: Headache at its worst within a minute
+    text: Did your headache reach its worst in less than a minute?
+    help: For example, a pain that starts all at once, as if something had hit you hard on the head.
+    clarify: Did the pain become its worst all at once, within a few seconds?
+  ha_fever_stiff_neck:
+    label: Headache with fever and a stiff neck
+    text: With your headache, do you have a fever, and is your neck stiff or very painful when you bend your head forward?
+    clarify: With the fever, is it hard or very painful to touch your chin to your chest?
+  ha_fever:
+    label: Headache with fever
+    text: With your headache, have you had a fever?
+  ha_pattern_change:
+    label: Different from earlier headaches
+    text: Is this headache different from the headaches you have known before?
+    help: If you have never had headaches before, you can say Yes.
+  ha_progressive:
+    label: Headache getting worse over weeks
+    text: Over the last few weeks, has your headache become more frequent or stronger?
+  ha_valsalva:
+    label: Pain starting or worse with coughing, straining or bending
+    text: Does your headache start or get worse when you cough, sneeze, strain or bend forward?
+  ha_positional:
+    label: Headache changing with posture
+    text: Does your headache change with your posture?
+    options:
+      ayakta_artar: Worse when I stand up, better when I lie down
+      yatinca_artar: Worse when I lie down
+      degismiyor: It does not change with posture
+  ha_wakes_from_sleep:
+    label: Headache waking from sleep
+    text: Does your headache wake you up at night?
+  ha_head_injury:
+    label: Head injury before the headache
+    text: In the days before the headache started, did you hit your head or take a blow to the head?
+  ha_immuno_cancer:
+    label: Cancer, or an illness or medicine that weakens immunity
+    text: Have you had cancer or an illness that weakens the immune system, or do you take a medicine that suppresses it?
+  ha_duration:
+    label: How long one headache lasts
+    text: When your headache comes, how long does it usually last if you take no medicine?
+    options:
+      dakikalar: From fifteen minutes to three hours
+      saatler_gunler: From four hours to three days
+      surekli: It hardly ever goes away
+      degisken: It is different each time
+  ha_activity_worse:
+    label: Headache worse with daily activity
+    text: Do everyday activities like walking or climbing stairs make your headache worse?
+  ha_sound:
+    label: Bothered by sound during headache
+    text: During your headache, do sounds bother you?
+  ha_pressing_band:
+    label: Band-like, squeezing headache
+    text: Does your pain feel like a band around your head, squeezing or pressing?
+  ha_eye_autonomic:
+    label: Red or watering eye or runny nose on the painful side
+    text: During the pain, does the eye on the painful side go red or water, or does your nose run?
+  ha_jaw_claudication:
+    label: Jaw pain when chewing
+    text: When you chew food, do you get pain or tiredness in your jaw after a while?
+  ha_scalp_tenderness:
+    label: Tender temple or scalp
+    text: Does your temple or scalp feel sore when touched, for example when you comb your hair?
+red_scripts:
+  s_red_ha_ddx: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

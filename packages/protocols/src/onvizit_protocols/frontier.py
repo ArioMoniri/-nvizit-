@@ -141,6 +141,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             or pack.items[i].module in modules
             or i in trigger_items
             or i in planned
+            # Pack revision 11 ("follow the complaint"): a told item that opens red-flag questions is
+            # asked directly even where its own module is closed, so the story's complaint is checked
+            # first and its answer opens the set (P2, P6). A told red flag still waits for its opener.
+            or (i in inp.urgent and not pack.items[i].red_flag)
         )
     )
     covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)

@@ -124,7 +124,12 @@ class SessionMachine(RuleBasedStateMachine):
     @rule(data=st.data())
     def decide(self, data: st.DataObject) -> None:
         fact_id = data.draw(st.sampled_from([f["fact_id"] for f in self.state.pending_confirmations]))
-        fact = self.pending.pop(fact_id)
+        # Pack revision 11: a history list now comes before the yes/no it implies, so the engine's own
+        # implied facts (origin "implied", never the extractor's) reach the end check too.
+        implied = fact_id not in self.pending
+        fact = self.pending.pop(fact_id, None) or next(
+            f for f in self.state.pending_confirmations if f["fact_id"] == fact_id
+        )
         decision = data.draw(st.sampled_from(["confirm", "reject", "edit"]))
         value = data.draw(item_values(self.p.items[fact["item_id"]])) if decision == "edit" else None
         if decision == "confirm":
@@ -138,6 +143,15 @@ class SessionMachine(RuleBasedStateMachine):
         elif decision == "edit":
             self.pending[fact_id] = fact  # invalid edit leaves the fact pending
         self.emit("fact_decided", fact_id=fact_id, decision=decision, value=value)
+        if implied and decision == "reject":
+            # A rejected implied fact takes its condition out of the history answer (R4-C1, P7) and
+            # the follow-up answers it opened (revision 11).
+            for key, old in list(self.oracle.items()):
+                now = self.state.answers.get(key)
+                if now is None:
+                    self.oracle.pop(key)
+                elif isinstance(old, list):
+                    self.oracle[key] = now["value"]
 
     @precondition(lambda self: self.state.screen == "question")
     @rule(data=st.data())

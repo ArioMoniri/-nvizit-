@@ -130,7 +130,8 @@ def test_a13_staff_note_is_on_the_rule_only(repo: PackRegistry) -> None:
     assert all(
         r.staff_note_tr is None
         for r in repo.pack("kardiyoloji").yellow_rules
-        if r.id != "y_cp_exertional_breathless"
+        # Revision 11: the abdominal-pain set's YELLOWs (in every adult department) carry their own notes.
+        if r.id not in {"y_cp_exertional_breathless", "y_abd_obstruction_pattern", "y_abd_possible_pregnancy"}
     )
 
 

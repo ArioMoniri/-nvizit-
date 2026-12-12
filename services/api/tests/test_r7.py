@@ -68,7 +68,9 @@ async def test_r7_m1_none_after_an_unread_not_knowing_implies_nothing(real_app, 
     assert "chronic_conditions" in asked
     implied = [f for f in state.get("pending_confirmations") or [] if f.get("origin") == "implied"]
     assert implied == []
-    assert "diabetes" in asked[asked.index("chronic_conditions") :]
+    # Revision 11 (dahiliye 0.1.3, C12): the signed list covers the diabetes yes/no (not asked again);
+    # the unsure "none" still implies no "no" (P9).
+    assert "diabetes" not in asked[asked.index("chronic_conditions") :]
 
 
 async def test_r7_m1_earlier_words_without_not_knowing_still_imply(real_app, staff_headers, inference):  # noqa: F811

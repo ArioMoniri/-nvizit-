@@ -1,9 +1,9 @@
-# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
+source_sha256: 3961d5148ad468c66aca79534325992ec8535843d29f298048be21eb283e34e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Cardiology
@@ -17,12 +17,8 @@ groups:
 modules:
   chest_pain: Chest pain
   cp_exertion: Chest pain
-  smoking_detail: Smoking
   cp_breathless_detail: Chest pain
 items:
-  chest_pain_present:
-    label: Chest pain
-    text: Do you get pain, pressure or tightness in your chest? Even if you do not have it right now.
   cp_rest_20min:
     label: Chest pain at rest for more than twenty minutes
     text: Did your chest pain start while you were resting and last more than twenty minutes?
@@ -97,20 +93,6 @@ items:
       heart_attack: Heart attack
       rhythm: Heart rhythm problem
       none: None of these
-  smoking:
-    label: Smoking
-    text: Do you smoke?
-    options:
-      current: Yes, I smoke
-      former: I used to smoke
-      never: I have never smoked
-  smoking_years:
-    label: Years smoked
-    text: In total, for how many years have you smoked? If you have stopped, count the years you smoked.
-    unit: years
-  smoking_per_day:
-    label: Cigarettes a day
-    text: About how many cigarettes a day do you smoke? If you have stopped, say how many you used to smoke.
-    unit: cigarettes
+      other_chronic: Another long-term illness
 red_scripts:
   s_red_cardiac: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

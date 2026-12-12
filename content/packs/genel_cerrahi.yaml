@@ -2,9 +2,10 @@
 dsl_version: 2
 kind: department
 pack_id: genel_cerrahi
-version: "0.1.1"
+version: "0.1.2"
 department: {code: genel_cerrahi, name_tr: "Genel Cerrahi"}
-includes: [common]
+# Revision 11 (ddx-depth C11): abdominal pain and its discriminators (ddx_abdominal_pain).
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
@@ -32,11 +33,14 @@ items:
     section: warning_signs
     label_tr: "Kan kusma"
     text_tr: "Kan kustunuz mu, ya da kusmuğunuz kahve telvesi gibi koyu muydu?"
+  # Revision 11 (ddx-depth C11): abdominal pain characterised as in dahiliye (same signed question).
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: severe_pain_rigid_abdomen, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: vomiting_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: abdominal_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: severe_pain_rigid_abdomen, after: abd_faint}
 red_rules:
   - id: r_severe_pain_rigid_abdomen
     when: {item: severe_pain_rigid_abdomen, eq: "yes"}
@@ -53,3 +57,7 @@ yellow_rules:
 red_scripts:
   - id: s_red_genel_cerrahi
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (ddx-depth C4): the declared blood group is required where surgery is likely.
+tier_overrides:
+  - {item: abdominal_pain, tier: T0, ask_always: true}
+  - {item: blood_group, tier: T1}

@@ -56,6 +56,10 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
     "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
+    # Pack revision 11 ("follow the complaint"): abdominal pain told in any department; a fever told
+    # with a headache ("başım çatlıyor, ateşim de var") is the headache set's own fever question.
+    "ha_fever": (("ates",),),
+    "abdominal_pain": (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci")),
     # Where the chest pain spreads (kardiyoloji ``cp_radiation``): "sol koluma vuruyor", "çeneme yayılıyor".
     "cp_radiation": (
         ("vur",),
@@ -160,6 +164,10 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # vuruyor", "sağ elim bardağı tutamadı"). The head or the hand is named: a bare "başladı" or
     # "tutamadım" says too little.
     "headache_present": (("basim", "agri"), ("basim", "catl"), ("kafam", "agri"), ("migren",)),
+    # Pack revision 11 ("follow the complaint"): the abdominal-pain set opens on the told complaint;
+    # the headache set's fever question is the told fever too.
+    "ha_fever": (("ates",),),
+    "abdominal_pain": (("karn", "agri"), ("karn", "sanci"), ("karin", "agri")),
     "fever_present": (("ates",),),
     "child_fever": (("ates",),),
     "cp_radiation": tuple(

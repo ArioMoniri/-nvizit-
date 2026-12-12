@@ -1,9 +1,9 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
+source_sha256: 290d4f0dd4add0021fa2eae4db6c462e93e33b2e899562d6a3c93b628b7c0396
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -21,6 +21,14 @@ modules:
   chronic_detail: Your long-term conditions
   surgery_detail: Your past operations
   obstetric: Pregnancy details
+  ddx_onset_days: When it started
+  ddx_onset_weeks: When it started
+  ddx_onset_months: When it started
+  ddx_pregnancy_detail: Pregnancy
+  ddx_menstrual: Your periods
+  ddx_diabetes_detail: Diabetes
+  ddx_rh_negative: Blood group
+  smoking_detail: Smoking
 items:
   chief_complaint:
     label: Main concern
@@ -229,5 +237,69 @@ items:
       sifir_rh_pozitif: O Rh positive
       sifir_rh_negatif: O Rh negative
       bilmiyorum: I don't know
+  smoking:
+    label: Smoking
+    text: Do you smoke?
+    options:
+      current: Yes, I smoke
+      former: I used to smoke
+      never: I have never smoked
+  smoking_years:
+    label: Years smoked
+    text: In total, for how many years have you smoked? If you have stopped, count the years you smoked.
+    unit: years
+  smoking_per_day:
+    label: Cigarettes a day
+    text: About how many cigarettes a day do you smoke? If you have stopped, say how many you used to smoke.
+    unit: cigarettes
+  onset_days_count:
+    label: Days since it started
+    text: About how many days ago did it start?
+    why: Your doctor records in days when the problem started, so we ask.
+    unit: days
+  onset_weeks_count:
+    label: Weeks since it started
+    text: About how many weeks ago did it start?
+    unit: weeks
+  onset_months_count:
+    label: Months since it started
+    text: About how many months ago did it start? If it is more than a year, you can also say it in years.
+    unit: months
+  pregnancy_confirmed:
+    label: Known pregnancy (test or doctor)
+    text: Has your pregnancy been confirmed by a pregnancy test or by a doctor?
+  periods_stopped:
+    label: Periods stopped completely
+    text: Have your periods stopped completely for more than a year?
+    help: If they stopped because you are pregnant, say No.
+  periods_regular:
+    label: Period pattern
+    text: Do your periods usually come regularly?
+    options:
+      duzenli: Regularly
+      duzensiz: Irregularly
+  diabetes_treatment:
+    label: Used for diabetes
+    text: Which of these do you use for your diabetes? You can choose more than one.
+    options:
+      diyet: Diet only
+      hap: Tablets
+      insulin: Insulin
+      diger_igne: An injection other than insulin
+  high_cholesterol:
+    label: High cholesterol
+    text: Have you ever been told that your cholesterol is high?
+  alcohol_use:
+    label: Alcohol use
+    text: Do you drink alcohol?
+    why: We ask everyone, to understand some complaints correctly. Only the care team sees your answer.
+    options:
+      hic: I never drink
+      ara_sira: Now and then
+      haftada_birkac: A few times a week
+      her_gun: Every day or almost every day
+  anti_d_received:
+    label: Earlier injection for blood group mismatch
+    text: In an earlier pregnancy or after a birth, were you given an injection for blood group mismatch?
 red_scripts:
   s_red_bleeding: Please tell a staff member right away. Don't worry, we will help you straight away.

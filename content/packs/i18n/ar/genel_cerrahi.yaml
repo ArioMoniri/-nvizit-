@@ -1,9 +1,9 @@
-# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: ar
-source_sha256: 01d32d8470d820c4fe4d76279663cffed91ae16b93624fb646a038c475440895
+source_sha256: 3b3085d3b0f93cd749b5c339cfb329e6eb89006e022f055e10ca3a491f732f0d
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الجراحة العامة

@@ -48,7 +48,8 @@ RED_FLAGS = [
     ("goz_hastaliklari", [], "painful_red_eye_vision"),
     ("goz_hastaliklari", [], "chemical_eye_injury"),
     ("beyin_cerrahisi", [], "sudden_one_side_weakness"),
-    ("beyin_cerrahisi", [], "bladder_bowel_change"),
+    # Revision 11 (owner decision "only with back pain"): opened by a back or leg pain.
+    ("beyin_cerrahisi", [("pain_present", "yes"), ("pain_sites", ["bel"])], "bladder_bowel_change"),
     ("kalp_damar_cerrahisi", [], "cold_painful_limb"),
     ("kalp_damar_cerrahisi", [], "tearing_chest_back_pain"),
     ("dermatoloji", [], "rash_with_mouth_eye_sores"),

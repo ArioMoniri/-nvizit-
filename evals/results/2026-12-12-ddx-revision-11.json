@@ -1,0 +1,484 @@
+{
+ "what": "Questions to the stop per department (evals department_lengths: neutral patient, man 58; pregnant woman 30 in kadin_dogum; child defaults in pediatri), plain and with the department's DDx complaint confirmed. static = catalogue order, booth = the booth's deterministic lanes. before = the ddx-depth branch (pack revision 10, scorer off), after = pack revision 11.",
+ "date": "2026-12-12",
+ "before": {
+  "beyin_cerrahisi": {
+   "plain": {
+    "static": 18,
+    "booth": 13,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "dahiliye": {
+   "plain": {
+    "static": 25,
+    "booth": 23,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   },
+   "complaint": {
+    "static": 26,
+    "booth": 24,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "dermatoloji": {
+   "plain": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "dis_hekimligi": {
+   "plain": {
+    "static": 17,
+    "booth": 13,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "endokrinoloji": {
+   "plain": {
+    "static": 21,
+    "booth": 18,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "enfeksiyon_hastaliklari": {
+   "plain": {
+    "static": 17,
+    "booth": 12,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "fiziksel_tip_rehabilitasyon": {
+   "plain": {
+    "static": 19,
+    "booth": 17,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "gastroenteroloji": {
+   "plain": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   },
+   "complaint": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "genel": {
+   "plain": {
+    "static": 19,
+    "booth": 16,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "genel_cerrahi": {
+   "plain": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   },
+   "complaint": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "gogus_hastaliklari": {
+   "plain": {
+    "static": 24,
+    "booth": 20,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "goz_hastaliklari": {
+   "plain": {
+    "static": 19,
+    "booth": 16,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "hematoloji": {
+   "plain": {
+    "static": 19,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "kadin_dogum": {
+   "plain": {
+    "static": 27,
+    "booth": 17,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "kalp_damar_cerrahisi": {
+   "plain": {
+    "static": 18,
+    "booth": 15,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "kardiyoloji": {
+   "plain": {
+    "static": 22,
+    "booth": 20,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   },
+   "complaint": {
+    "static": 29,
+    "booth": 27,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "kulak_burun_bogaz": {
+   "plain": {
+    "static": 18,
+    "booth": 13,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "nefroloji": {
+   "plain": {
+    "static": 19,
+    "booth": 15,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "noroloji": {
+   "plain": {
+    "static": 24,
+    "booth": 21,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   },
+   "complaint": {
+    "static": 29,
+    "booth": 28,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "ortopedi": {
+   "plain": {
+    "static": 21,
+    "booth": 16,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "pediatri": {
+   "plain": {
+    "static": 18,
+    "booth": 17,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "plastik_cerrahi": {
+   "plain": {
+    "static": 19,
+    "booth": 15,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "psikiyatri": {
+   "plain": {
+    "static": 20,
+    "booth": 18,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "romatoloji": {
+   "plain": {
+    "static": 19,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "tibbi_onkoloji": {
+   "plain": {
+    "static": 17,
+    "booth": 12,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  },
+  "uroloji": {
+   "plain": {
+    "static": 18,
+    "booth": 14,
+    "stop": [
+     "summary",
+     "summary"
+    ]
+   }
+  }
+ },
+ "after": {
+  "beyin_cerrahisi": {
+   "plain": {
+    "static": 21,
+    "booth": 17
+   }
+  },
+  "dahiliye": {
+   "plain": {
+    "static": 26,
+    "booth": 25
+   },
+   "complaint": {
+    "static": 30,
+    "booth": 32
+   }
+  },
+  "dermatoloji": {
+   "plain": {
+    "static": 22,
+    "booth": 19
+   }
+  },
+  "dis_hekimligi": {
+   "plain": {
+    "static": 21,
+    "booth": 18
+   }
+  },
+  "endokrinoloji": {
+   "plain": {
+    "static": 24,
+    "booth": 22
+   }
+  },
+  "enfeksiyon_hastaliklari": {
+   "plain": {
+    "static": 21,
+    "booth": 18
+   }
+  },
+  "fiziksel_tip_rehabilitasyon": {
+   "plain": {
+    "static": 22,
+    "booth": 20
+   }
+  },
+  "gastroenteroloji": {
+   "plain": {
+    "static": 23,
+    "booth": 20
+   },
+   "complaint": {
+    "static": 30,
+    "booth": 30
+   }
+  },
+  "genel": {
+   "plain": {
+    "static": 22,
+    "booth": 20
+   }
+  },
+  "genel_cerrahi": {
+   "plain": {
+    "static": 23,
+    "booth": 19
+   },
+   "complaint": {
+    "static": 30,
+    "booth": 28
+   }
+  },
+  "gogus_hastaliklari": {
+   "plain": {
+    "static": 27,
+    "booth": 25
+   }
+  },
+  "goz_hastaliklari": {
+   "plain": {
+    "static": 23,
+    "booth": 20
+   }
+  },
+  "hematoloji": {
+   "plain": {
+    "static": 22,
+    "booth": 20
+   }
+  },
+  "kadin_dogum": {
+   "plain": {
+    "static": 35,
+    "booth": 33
+   }
+  },
+  "kalp_damar_cerrahisi": {
+   "plain": {
+    "static": 22,
+    "booth": 18
+   }
+  },
+  "kardiyoloji": {
+   "plain": {
+    "static": 23,
+    "booth": 22
+   },
+   "complaint": {
+    "static": 34,
+    "booth": 33
+   }
+  },
+  "kulak_burun_bogaz": {
+   "plain": {
+    "static": 22,
+    "booth": 19
+   }
+  },
+  "nefroloji": {
+   "plain": {
+    "static": 22,
+    "booth": 20
+   }
+  },
+  "noroloji": {
+   "plain": {
+    "static": 27,
+    "booth": 25
+   },
+   "complaint": {
+    "static": 38,
+    "booth": 38
+   }
+  },
+  "ortopedi": {
+   "plain": {
+    "static": 25,
+    "booth": 21
+   }
+  },
+  "pediatri": {
+   "plain": {
+    "static": 18,
+    "booth": 17
+   }
+  },
+  "plastik_cerrahi": {
+   "plain": {
+    "static": 23,
+    "booth": 19
+   }
+  },
+  "psikiyatri": {
+   "plain": {
+    "static": 23,
+    "booth": 21
+   }
+  },
+  "romatoloji": {
+   "plain": {
+    "static": 22,
+    "booth": 20
+   }
+  },
+  "tibbi_onkoloji": {
+   "plain": {
+    "static": 21,
+    "booth": 18
+   }
+  },
+  "uroloji": {
+   "plain": {
+    "static": 22,
+    "booth": 18
+   }
+  }
+ }
+}

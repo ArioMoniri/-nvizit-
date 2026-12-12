@@ -1,9 +1,9 @@
-# Translation (ru) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: ru
-source_sha256: eda01e5e293d9314f0df4d9b54f42668550fa300ed1268d25809f62a8acc1367
+source_sha256: 0c43d7b2b3e7345aa999be760e9b689b9c7ab63fe324e3a0632d6b206c70a80e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Медицинская онкология

@@ -1,9 +1,9 @@
-# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: en
-source_sha256: 05d6a61f7f5430cae8fe2999ac456b6fb3041b33900d3724abbcdab5ca08f0c4
+source_sha256: 14a257914bfe4f578ac2105b27beeb73c0f61c52aeb094a19085e56c6056a0f0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Chest Diseases
@@ -43,13 +43,6 @@ items:
   exertional_dyspnea:
     label: Breathlessness on effort
     text: Do you get short of breath when you walk or climb stairs?
-  smoking:
-    label: Smoking
-    text: Do you smoke?
-    options:
-      current: Yes, I smoke
-      former: I used to smoke
-      never: I have never smoked
   night_sweats:
     label: Night sweats
     text: Do you ever wake up at night soaked in sweat?

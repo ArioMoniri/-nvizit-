@@ -322,6 +322,21 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     groups_l = [g for p in parts for g in p.groups]
     modules_l = [m for p in parts for m in p.modules]
     items_l = [i for p in parts for i in p.items]
+    overrides = {o.item: o for o in spec.tier_overrides or ()}
+    if len(overrides) != len(spec.tier_overrides or ()):
+        raise PackCompileError(f"{pid}: duplicate tier_overrides item")
+    known = {i.id for i in items_l}
+    for item_id in sorted(overrides):
+        if item_id not in known:
+            raise PackCompileError(f"{pid}: tier_overrides names unknown item '{item_id}'")
+    items_l = [
+        i.model_copy(
+            update={"tier": overrides[i.id].tier, **({"module": None} if overrides[i.id].ask_always else {})}
+        )
+        if i.id in overrides
+        else i
+        for i in items_l
+    ]
     triggers = [t for p in parts for t in p.triggers]
     red_rules = [r for p in parts for r in p.red_rules]
     yellow_rules = [r for p in parts for r in p.yellow_rules]

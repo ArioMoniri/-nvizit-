@@ -1,9 +1,9 @@
-# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: ar
-source_sha256: 501dfb82d38c8cfddf3d1995e287aa306a7349d61e86123c9c890c0dd2af51c8
+source_sha256: f3952380ab507a23c10b5f17a04aec4764d988b40b9b9e99fbe9c1465d9869ef
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب الأعصاب
@@ -25,9 +25,6 @@ items:
   sudden_speech_difficulty:
     label: صعوبة مفاجئة في الكلام
     text: هل وجدتم فجأة صعوبة في الكلام أو في فهم ما يُقال لكم؟
-  headache_present:
-    label: الصداع
-    text: هل تشعرون بصداع؟
   worst_headache:
     label: صداع مفاجئ هو الأشد في الحياة
     text: هل بدأ هذا الصداع فجأة، وهل هو أشد صداع مررتم به في حياتكم؟

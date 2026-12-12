@@ -1,9 +1,9 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
+source_sha256: 290d4f0dd4add0021fa2eae4db6c462e93e33b2e899562d6a3c93b628b7c0396
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -21,6 +21,14 @@ modules:
   chronic_detail: Ваши хронические заболевания
   surgery_detail: Перенесённые Вами операции
   obstetric: Сведения о беременностях
+  ddx_onset_days: Начало жалобы
+  ddx_onset_weeks: Начало жалобы
+  ddx_onset_months: Начало жалобы
+  ddx_pregnancy_detail: Беременность
+  ddx_menstrual: Менструации
+  ddx_diabetes_detail: Сахарный диабет
+  ddx_rh_negative: Группа крови
+  smoking_detail: Курение
 items:
   chief_complaint:
     label: Основная жалоба
@@ -229,5 +237,69 @@ items:
       sifir_rh_pozitif: Первая (ноль) резус-положительная
       sifir_rh_negatif: Первая (ноль) резус-отрицательная
       bilmiyorum: Не знаю
+  smoking:
+    label: Курение
+    text: Вы курите?
+    options:
+      current: Да, курю
+      former: Раньше курил(а)
+      never: Никогда не курил(а)
+  smoking_years:
+    label: Сколько лет курит
+    text: Сколько лет в общей сложности Вы курите? Если бросили, посчитайте годы, когда курили.
+    unit: лет
+  smoking_per_day:
+    label: Сигарет в день
+    text: Сколько сигарет в день Вы примерно курите? Если бросили, назовите, сколько курили тогда.
+    unit: сигарет
+  onset_days_count:
+    label: Дней с начала
+    text: Примерно сколько дней назад это началось?
+    why: Врач записывает начало жалобы в днях, поэтому мы спрашиваем.
+    unit: дней
+  onset_weeks_count:
+    label: Недель с начала
+    text: Примерно сколько недель назад это началось?
+    unit: недель
+  onset_months_count:
+    label: Месяцев с начала
+    text: Примерно сколько месяцев назад это началось? Если больше года, можно назвать срок в годах.
+    unit: месяцев
+  pregnancy_confirmed:
+    label: Подтверждённая беременность (тест или врач)
+    text: Ваша беременность подтверждена тестом на беременность или осмотром врача?
+  periods_stopped:
+    label: Полное прекращение менструаций
+    text: Ваши менструации полностью прекратились больше года назад?
+    help: Если они прекратились из-за беременности, ответьте «Нет».
+  periods_regular:
+    label: Регулярность менструаций
+    text: Ваши менструации обычно приходят регулярно?
+    options:
+      duzenli: Регулярно
+      duzensiz: Нерегулярно
+  diabetes_treatment:
+    label: Что используется при диабете
+    text: Что из этого Вы используете при диабете? Можно выбрать несколько вариантов.
+    options:
+      diyet: Только диета
+      hap: Таблетки
+      insulin: Инсулин
+      diger_igne: Уколы, но не инсулин
+  high_cholesterol:
+    label: Повышенный холестерин
+    text: Вам когда-нибудь говорили, что у Вас повышен холестерин?
+  alcohol_use:
+    label: Употребление алкоголя
+    text: Вы употребляете алкоголь?
+    why: Мы спрашиваем всех, чтобы правильно понять некоторые жалобы. Ваш ответ видит только медицинская команда.
+    options:
+      hic: Совсем не употребляю
+      ara_sira: Иногда
+      haftada_birkac: Несколько раз в неделю
+      her_gun: Каждый день или почти каждый день
+  anti_d_received:
+    label: Укол при резус-конфликте ранее
+    text: Во время прежней беременности или после родов Вам делали укол против резус-конфликта?
 red_scripts:
   s_red_bleeding: Пожалуйста, сразу сообщите сотруднику. Не волнуйтесь, мы сразу Вам поможем.

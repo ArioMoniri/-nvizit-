@@ -20,6 +20,7 @@ from .dsl import Predicate
 from .frontier import (
     Frontier,
     FrontierInput,
+    active_modules,
     apply_plan,
     apply_rank,
     compute_frontier,
@@ -724,6 +725,26 @@ class SessionEngine:
             acc.answers[source] = {"value": kept, "source": answer["source"], "evidence": evidence}
         else:
             del acc.answers[source]
+        self._drop_orphaned_follow_ups(acc, {source, fact.item_id})
+
+    def _drop_orphaned_follow_ups(self, acc: _Acc, changed: set[str]) -> None:
+        """Pack revision 11: a follow-up module opened by the condition the patient just took back (e.g.
+        "Şeker hastalığı için kullanılan" after rejecting diabetes) no longer applies; its answers are
+        removed so the summary never holds both (P7). Only modules whose opening trigger reads one of
+        ``changed`` and that no confirmed answer opens any more. From the log only (P15)."""
+        if acc.department is None:
+            return
+        pack = self.registry.pack(acc.department)
+        opened_by_changed = {
+            m for t in pack.triggers if _predicate_items(t.when) & changed for m in t.activate_modules
+        }
+        if not opened_by_changed:
+            return
+        modules, items = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        for item_id in [i for i in acc.answers if i in pack.items]:
+            module = pack.items[item_id].module
+            if module in opened_by_changed and module not in modules and item_id not in items:
+                del acc.answers[item_id]
 
     def _known(self, acc: _Acc, item_id: str) -> bool:
         """The patient answered the item with a definite value, or told it (a pending fact)."""
@@ -950,8 +971,10 @@ class SessionEngine:
 
     def _related(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items in the same section or module as a described fact, or in a module a trigger on a
-        described item would open."""
-        ids = {f.item_id for f in self._described(acc)}
+        described item would open. An implied fact (``origin: implied``: the booth's own derivation
+        from another answer, never the patient's words) relates nothing (pack revision 11): it would
+        otherwise pull a whole section of optional questions ahead of required ones (P8)."""
+        ids = {f.item_id for f in self._described(acc) if f.origin != "implied"}
         if not ids:
             return frozenset()
         sections = {pack.items[i].section for i in ids}

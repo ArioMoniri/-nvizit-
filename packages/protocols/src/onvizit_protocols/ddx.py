@@ -1,39 +1,50 @@
-"""Deterministic DDx scorer prototype (``ddx.v0``): a hidden weighted differential per chief complaint.
+"""Deterministic DDx scorer (``ddx.v0``): a hidden weighted differential per chief complaint that only
+chooses the next targeted question.
 
-PROTOTYPE, OFF BY DEFAULT. Nothing in the booth imports this module; :func:`enabled` reads
-``ONVIZIT_DDX_SCORER`` and is ``False`` unless it is exactly ``on``. The weights it reads are a draft
-(``content/proposals/ddx-depth/ddx_weights.yaml``, ``status: draft``) that :func:`load_model` refuses
-unless the caller passes ``allow_draft=True`` (tests only). See docs/proposals/ddx-depth.md.
+Signed and on (pack revision 11, content/packs/SIGNOFF.md; owner decision of 2026-12-12). The weights are
+``content/ddx/weights.yaml`` (``status: signed``); :func:`load_model` refuses a draft file unless the caller
+passes ``allow_draft=True`` (tests only). ``ONVIZIT_DDX_SCORER`` defaults to on (:func:`enabled`); only
+the exact value ``off`` switches it off. See docs/proposals/ddx-depth.md.
 
-What it does. For each complaint set whose ``applies_when`` holds (for example chest pain = yes), a
-small differential has a prior (natural-log prevalence) and features. A feature is a positive-form
-predicate over confirmed answers with a signed weight (natural-log likelihood ratio) per diagnosis.
-The score of a diagnosis is its prior plus the weights of every feature that holds. The next question
-is the unasked candidate item whose features best split the currently likely diagnoses
-(:func:`discrimination`), with can't-miss diagnoses weighted up.
+What it does. For each complaint set whose ``applies_when`` holds on the confirmed answers (for example
+chest pain = yes), a small differential has a prior (natural-log prevalence) and features. A feature is
+a positive-form predicate over confirmed answers with a signed weight (natural-log likelihood ratio)
+per diagnosis. The score of a diagnosis is its prior plus the weights of every feature that holds,
+recomputed from the confirmed answers at every step. The next question is the unasked candidate item
+whose features best split the currently likely diagnoses (:func:`discrimination`), with can't-miss
+diagnoses weighted up. That pick is the only output.
+
+Never shown (owner decision of 2026-12-12, "no names"): the differential, its scores and the fired
+features never reach the patient, the staff view, an API response, a log line or a metric. There is no
+staff-label path: a weights file with ``staff_label_tr`` is refused. :func:`choose` returns an item id
+or ``None``, nothing else.
 
 Safety (docs/contracts/safety-properties.md):
 
-* **P2 / P9.** Only confirmed answers count, and an unasked or "unknown" item can never count as a
-  negative: a feature predicate may use only ``eq``/``in``/``contains`` and the numeric comparisons,
-  never ``not``, ``ne``, ``answered`` or the value "unknown" (:func:`parse_model` rejects them); an
-  absent item makes every such predicate false. A pertinent negative needs an explicit confirmed "no".
-* **P6 / red flags first.** :func:`rank` and :func:`pick` never move a priority item (red flag, RED-rule
-  input, urgent mention) behind another item: priority items keep their incoming order at the head.
-* **P3.** :func:`pick` returns a member of the candidate slice or ``None`` (caller falls back).
-* **P1.** The differential never reaches triage, the patient or logs. :func:`relevant_features` gives
-  staff only neutral feature labels (what the patient confirmed), never a diagnosis name or score.
+* **P2 / P9.** Only confirmed answers count (a told fact still waiting for the patient's check does
+  not move the differential), and an unasked or "unknown" item never counts as a negative: a feature
+  predicate may use only ``eq``/``in``/``contains`` and the numeric comparisons (and ``all``/``any`` of
+  those), never ``not``, ``ne``, ``answered`` or the value "unknown" (:func:`parse_model` rejects them);
+  an absent item makes every such predicate false. A pertinent negative needs an explicit confirmed "no".
+* **P6 / red flags first.** :func:`choose` yields (``None``) while any red flag, RED-rule input that
+  must come first or unchecked story fact is eligible, so the existing lanes put those first; :func:`rank` and
+  :func:`pick` keep priority items at the head in their incoming order.
+* **P3.** :func:`pick` and :func:`choose` return a member of the candidate slice or ``None``.
+* **P8.** The signed items are a question bank (owner decision 2026-12-12): :func:`choose` picks from
+  every eligible item whatever its tier, but drops optional (T2) items from its pool once the required
+  questions already fill the fatigue budget, and never drops a required item.
 * **P15.** Pure and deterministic: no clock, no randomness, no I/O except :func:`load_model`; results
-  do not depend on dict insertion order. A pick, once wired, must be recorded in the event log like the
-  decision model's (``question_presented``) so replay never recomputes it.
+  do not depend on dict insertion order. The booth records each pick in ``question_presented`` with the
+  model and the weights file's sha256 (:attr:`DdxModel.sha256`), so replay never recomputes it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +66,10 @@ __all__ = [
     "Feature",
     "Ranking",
     "active_sets",
+    "choose",
+    "complaint_active",
     "confirmed_values",
+    "default_weights_path",
     "discrimination",
     "enabled",
     "fired_features",
@@ -63,13 +77,13 @@ __all__ = [
     "parse_model",
     "pick",
     "rank",
-    "relevant_features",
     "scores",
+    "sets_for",
     "validate_model",
 ]
 
 MODEL = "ddx.v0"
-#: Environment flag of the prototype. Default off; only the exact value ``on`` enables it.
+#: Environment flag. Default on (signed weights, revision 11); only the exact value ``off`` disables it.
 ENV_FLAG = "ONVIZIT_DDX_SCORER"
 #: Where a weight comes from (see the weights file header).
 BASES = frozenset({"lr", "points", "expert", "exclusion"})
@@ -78,8 +92,9 @@ _SIGNOFF_FIELDS = ("by", "role", "at")
 #: Values that never count as an answer (P9): the item stays "not known", never negative.
 _NO_VALUE = frozenset({"unknown", "not_understood"})
 _IDENT = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-#: Staff labels describe what the patient said; they must not read as a diagnosis or a suspicion.
-_DIAGNOSTIC_WORDS = re.compile(r"\b(tanı\w*|teşhis\w*|şüphe\w*|olası|muhtemel|ön tanı|ayırıcı)\b", re.I)
+#: Keys a feature may not carry: nothing derived from the differential is ever shown (owner decision of
+#: 2026-12-12), so there is no staff-label path.
+_FORBIDDEN_FEATURE_KEYS = ("staff_label_tr", "label_tr", "staff_label")
 
 
 class DdxError(ValueError):
@@ -97,7 +112,6 @@ class Differential:
 @dataclass(frozen=True)
 class Feature:
     id: str
-    staff_label_tr: str
     when: Predicate
     weights: Mapping[str, float]
     basis: str
@@ -128,6 +142,8 @@ class DdxModel:
     min_score: float
     max_abs_weight: float
     sets: tuple[ComplaintSet, ...]
+    #: sha256 of the weights file's bytes (recorded with every pick, P15); empty when parsed from data.
+    sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -138,22 +154,18 @@ class Ranking:
     scores: Mapping[str, float]
     priority: tuple[str, ...]
 
-    def trace(self) -> dict[str, Any]:
-        """Item ids and numbers only (no diagnosis ids): safe for an ops trace."""
-        return {
-            "model": MODEL,
-            "order": list(self.order),
-            "priority": list(self.priority),
-            "scores": {k: self.scores[k] for k in sorted(self.scores)},
-        }
-
 
 # --------------------------------------------------------------------------- flag
 
 
 def enabled(environ: Mapping[str, str]) -> bool:
-    """Whether the prototype is switched on (``ONVIZIT_DDX_SCORER=on``). Default off."""
-    return environ.get(ENV_FLAG, "").strip().lower() == "on"
+    """Whether the scorer is on. Default on; only ``ONVIZIT_DDX_SCORER=off`` switches it off."""
+    return environ.get(ENV_FLAG, "").strip().lower() != "off"
+
+
+def default_weights_path(content_dir: Path) -> Path:
+    """``<content>/ddx/weights.yaml``: the signed weights."""
+    return content_dir / "ddx" / "weights.yaml"
 
 
 # --------------------------------------------------------------------------- parsing
@@ -222,14 +234,9 @@ def _feature(where: str, raw: Any, dx: Sequence[Differential], max_abs: float) -
         raise _err(where, "expected a mapping")
     fid = _ident(f"{where}.id", raw.get("id"))
     where = f"{where}[{fid}]"
-    label = _text(f"{where}.staff_label_tr", raw.get("staff_label_tr"))
-    if _DIAGNOSTIC_WORDS.search(label):
-        raise _err(where, "staff_label_tr must describe what the patient said, not a diagnosis")
-    folded = label.casefold()
-    for d in dx:
-        for term in (d.name.casefold(), d.id.replace("_", " ")):
-            if re.search(rf"\b{re.escape(term)}\b", folded):
-                raise _err(where, f"staff_label_tr names the differential '{d.id}' (never shown)")
+    for key in _FORBIDDEN_FEATURE_KEYS:
+        if key in raw:
+            raise _err(where, f"'{key}' is not allowed: nothing derived from the differential is shown")
     when = _predicate(f"{where}.when", raw.get("when"))
     items = _positive_only(f"{where}.when", when)
     weights_raw = raw.get("weights")
@@ -251,7 +258,6 @@ def _feature(where: str, raw: Any, dx: Sequence[Differential], max_abs: float) -
         raise _err(where, "only an 'exclusion' feature may carry a weight above 3 in magnitude")
     return Feature(
         id=fid,
-        staff_label_tr=label,
         when=when,
         weights=dict(sorted(weights.items())),
         basis=str(basis),
@@ -323,6 +329,16 @@ def parse_model(data: Any, *, allow_draft: bool = False) -> DdxModel:
     sets = tuple(_complaint_set(f"complaint_sets[{n}]", s, max_abs) for n, s in enumerate(raw_sets))
     if len({s.id for s in sets}) != len(sets):
         raise DdxError("duplicate complaint set id")
+    if status == "signed":
+        for cs in sets:
+            preds = [(f"{cs.id}.applies_when", cs.applies_when)]
+            preds += [(f"{cs.id}.{f.id}", f.when) for f in cs.features]
+            for owner, pred in preds:
+                for p, path in _walk_predicate(pred, owner):
+                    for op in ("gte", "gt", "lte", "lt"):
+                        signed = getattr(p, op)
+                        if signed is not None and not signed.signed:
+                            raise DdxError(f"{path}.{op}: a signed weights file has an unsigned number")
     return DdxModel(
         version=str(data.get("version", "")),
         status=str(status),
@@ -335,25 +351,57 @@ def parse_model(data: Any, *, allow_draft: bool = False) -> DdxModel:
 
 
 def load_model(path: Path, *, allow_draft: bool = False) -> DdxModel:
-    return parse_model(yaml.safe_load(path.read_text(encoding="utf-8")), allow_draft=allow_draft)
+    raw = path.read_bytes()
+    model = parse_model(yaml.safe_load(raw.decode("utf-8")), allow_draft=allow_draft)
+    return replace(model, sha256=hashlib.sha256(raw).hexdigest())
 
 
-def validate_model(model: DdxModel, pack: CompiledPack, set_ids: Sequence[str] | None = None) -> list[str]:
-    """Problems of the named complaint sets (default: those listing the pack's department) against a
-    compiled pack: unknown items, option codes, or comparisons of the wrong kind."""
+def validate_model(
+    model: DdxModel, pack: CompiledPack, set_ids: Sequence[str] | None = None, *, strict: bool = True
+) -> list[str]:
+    """Problems of the named complaint sets (default: those the pack holds the complaint of) against a
+    compiled pack: unknown items, option codes, or comparisons of the wrong kind. With
+    ``strict=False`` a feature that reads an item this department does not ask is not a problem (it
+    can never fire or be asked there); its other items must still fit. ``applies_when`` is always
+    strict."""
     problems: list[str] = []
+    held = {cs.id for cs in sets_for(model, pack).sets}
     for cs in model.sets:
-        wanted = cs.id in set_ids if set_ids is not None else pack.department_code in cs.departments
+        wanted = cs.id in set_ids if set_ids is not None else cs.id in held
         if not wanted:
             continue
-        owners = [(f"{cs.id}.applies_when", cs.applies_when)]
-        owners += [(f"{cs.id}.{f.id}", f.when) for f in cs.features]
-        for owner, pred in owners:
+        owners = [(f"{cs.id}.applies_when", cs.applies_when, True)]
+        owners += [(f"{cs.id}.{f.id}", f.when, strict) for f in cs.features]
+        for owner, pred, must in owners:
+            if not must:
+                reads = {p.item for p, _ in _walk_predicate(pred, owner) if p.item is not None}
+                if reads - set(pack.items):
+                    continue
             try:
                 _check_predicate(pack.pack_id, owner, pred, pack.items)
             except PackCompileError as exc:
                 problems.append(str(exc))
     return problems
+
+
+def sets_for(model: DdxModel, department: str | CompiledPack | None) -> DdxModel:
+    """The model restricted to the complaint sets that apply in a department.
+
+    Given a compiled pack: every set whose opening complaint item the pack holds (owner decision
+    2026-12-12, "follow the complaint": the chest-pain, headache and abdominal-pain sets open on the
+    complaint the patient tells in any department). Given a department code: the sets written for it
+    (``departments``, the department each set is validated against in full)."""
+    if isinstance(department, CompiledPack):
+        items = set(department.items)
+        return replace(
+            model,
+            sets=tuple(cs for cs in model.sets if _predicate_ids(cs.applies_when, cs.id) <= items),
+        )
+    return replace(model, sets=tuple(cs for cs in model.sets if department in cs.departments))
+
+
+def _predicate_ids(pred: Predicate, where: str) -> set[str]:
+    return {p.item for p, _ in _walk_predicate(pred, where) if p.item is not None}
 
 
 # --------------------------------------------------------------------------- scoring
@@ -478,21 +526,77 @@ def pick(
     return best if ranking.scores[best] >= model.min_score and ranking.scores[best] > 0 else None
 
 
-def relevant_features(model: DdxModel, answers: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Staff view proposal: "features relevant to the differential". Each fired feature as its neutral
-    staff label, the items it read and whether it came from a confirmed "no" (a pertinent negative).
-    Never a diagnosis id, name, score or rank (recommended safe option, proposal section 3.5)."""
-    values = confirmed_values(answers)
-    out: list[dict[str, Any]] = []
-    for set_id, f in fired_features(model, values):
-        negative = any(values.get(i) == "no" for i in f.items)
-        out.append(
-            {
-                "complaint_set": set_id,
-                "feature_id": f.id,
-                "label_tr": f.staff_label_tr,
-                "item_ids": list(f.items),
-                "pertinent_negative": negative,
-            }
-        )
-    return out
+def _red_rule_items(pack: CompiledPack, answers: Mapping[str, Any] | None = None) -> frozenset[str]:
+    """Items a RED rule reads. With ``answers``: only the ones that must come before a targeted
+    question: a T0 input, or an input of a rule another input of which already has a definite,
+    confirmed answer other than "no" (the rule is half armed; P6, P10)."""
+    values = confirmed_values(answers) if answers is not None else None
+    out: set[str] = set()
+    for rule in pack.red_rules:
+        reads = {p.item for p, _ in _walk_predicate(rule.when, rule.id) if p.item is not None}
+        if values is None:
+            out |= reads
+            continue
+        armed = any(values.get(i) not in (None, "no") for i in reads)
+        out |= {i for i in reads if i in pack.items and (armed or pack.items[i].tier == "T0")}
+    return frozenset(out)
+
+
+def _get(state: Any, name: str) -> Any:
+    return state.get(name) if isinstance(state, Mapping) else getattr(state, name, None)
+
+
+def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
+    """The scorer's next question on an engine state, or ``None`` (the decision model, the rank planner,
+    the live ranker and static order then decide as before).
+
+    The signed items are a question bank, not a sequence (owner decision 2026-12-12): ``None`` unless
+    the screen is a question, a complaint set the pack holds applies on the confirmed answers and no red
+    flag, RED-rule input that must come first (T0, or its rule half armed) or story fact waiting for its
+    check is eligible (P6: those keep the existing order, first). Otherwise the most discriminating of
+    all eligible items, whatever its tier (tiers set the budget, P8, not the order; P3: always an
+    eligible item). Only ``state.answers`` (confirmed) is read; pending told facts never move the
+    differential (P2)."""
+    if _get(state, "screen") != "question":
+        return None
+    local = sets_for(model, pack)
+    answers = _get(state, "answers") or {}
+    if not local.sets or not active_sets(local, answers):
+        return None
+    eligible = [i for i in _get(state, "eligible") or [] if i in pack.items]
+    pending = {
+        str(f.get("item_id")) for f in _get(state, "pending_confirmations") or [] if isinstance(f, Mapping)
+    }
+    red_inputs = _red_rule_items(pack, answers)
+    if any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible):
+        return None
+    if _no_room_for_optional(pack, state):
+        eligible = [i for i in eligible if pack.items[i].tier != "T2"]
+    return pick(local, eligible, answers)
+
+
+def _no_room_for_optional(pack: CompiledPack, state: Any) -> bool:
+    """Whether the questions answered plus the required (T0/T1) questions still open already reach the
+    signed fatigue cap: an optional (T2) question would then only lengthen the session (P8)."""
+    answers = _get(state, "answers") or {}
+    skipped = set(_get(state, "skipped") or [])
+    waived = set(_get(state, "waived") or {})
+    provisional = set(_get(state, "provisional_items") or [])
+    open_required = [
+        i
+        for i in _get(state, "active_items") or []
+        if i in pack.items
+        and pack.items[i].tier != "T2"
+        and i not in answers
+        and i not in skipped
+        and i not in waived
+        and i not in provisional
+    ]
+    answered = int(_get(state, "questions_answered") or 0)
+    return answered + len(open_required) >= pack.budget.fatigue_max_questions.value
+
+
+def complaint_active(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
+    """Whether a complaint set the pack holds applies on the confirmed answers."""
+    local = sets_for(model, pack)
+    return bool(local.sets and active_sets(local, _get(state, "answers") or {}))

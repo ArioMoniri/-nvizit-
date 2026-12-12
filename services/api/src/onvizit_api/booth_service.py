@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols import ddx
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
@@ -389,9 +390,15 @@ class BoothService:
         decision = await self.decision_choice(db, loaded)
         if decision is not None and decision.item_id is None:
             return  # the decision model settled the optional questions (finish_early_requested)
-        allowed = decision is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+        targeted = self.ddx_choice(loaded)
+        allowed = (
+            decision is None and targeted is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+        )
         planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
-        if decision is not None:
+        if targeted is not None:
+            # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
+            via, ranked = "ddx", targeted
+        elif decision is not None:
             # Deterministic EIG pick over the hidden differential, inside the engine's slice (P3, P4).
             via, ranked = "decision_model", decision.item_id
         elif planned is not None:
@@ -422,6 +429,10 @@ class BoothService:
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
         payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
+        if chosen_by == "ddx" and self.s.ddx.model is not None:
+            # Replay (P15) needs only the pick; the model and the signed weights' hash say which scorer
+            # made it. Never the differential, a score or a feature (owner decision 2026-12-12).
+            payload["ddx"] = {"model": ddx.MODEL, "weights_sha256": self.s.ddx.model.sha256}
         if chosen_by == "decision_model" and decision is not None:
             # Top hypotheses and the EIG of each candidate: staff/ops review only. The engine ignores
             # the field (P15); never logged, measured, summarised or shown to the patient.
@@ -512,6 +523,25 @@ class BoothService:
             if isinstance(fact, dict) and fact.get("item_id") == item_id and fact.get("fact_id"):
                 return f"fact:{fact['fact_id']}"  # told, not yet confirmed
         return f"item:{item_id}"
+
+    def _ddx_pack(self, loaded: Loaded) -> Any:
+        if self.s.ddx.model is None:
+            return None
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def ddx_choice(self, loaded: Loaded) -> str | None:
+        """The DDx scorer's targeted question (``ONVIZIT_DDX_SCORER``, signed weights), recomputed from
+        the confirmed answers at every step: any eligible item, whatever its tier (the signed items are a
+        question bank, not a sequence), never while a red flag, RED-rule input or unchecked story fact is
+        eligible (P2, P3, P6). Only the item comes back."""
+        pack = self._ddx_pack(loaded)
+        if pack is None or self.s.ddx.model is None:
+            return None
+        return ddx.choose(self.s.ddx.model, pack, loaded.state)
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and

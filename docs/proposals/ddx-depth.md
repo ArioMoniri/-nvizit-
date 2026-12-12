@@ -1,12 +1,18 @@
 # Question depth, DDx-driven interviewing and EHR coverage (gap report and design)
 
-**Status: proposal. Nothing here is live and nothing here is signed off.** No file under `content/packs/`,
-`content/decision/` or `content/lexicon/` was changed. The drafted items, edits and weights live in
-[`content/proposals/ddx-depth/`](../../content/proposals/ddx-depth/), which the booth never loads; every
-file there says "DRAFT, NOT SIGNED OFF" on its first line. The code prototype
-(`packages/protocols/src/onvizit_protocols/ddx.py`) is behind `ONVIZIT_DDX_SCORER`, default off, and no
-service imports it. Every new item, wording, tier, rule, weight and staff text needs clinician sign-off
-(pharmacist where marked) before any of it can move into the signed packs (section 5).
+**Status: signed and live (pack revision 11, 2026-12-12).** On the clinical owner's explicit instruction
+the drafted items, edits, decision-table changes and weights were signed (clinician, pharmacist and Vivax
+Teknoloji, roles only; see `content/packs/SIGNOFF.md`, revision 11) and moved into `content/packs/`
+(`ddx_chest_pain`, `ddx_headache`, `ddx_abdominal_pain`, `ddx_obgyn`, the EHR core in `common.yaml`),
+`content/decision/` and `content/ddx/` (`weights.yaml`, `ehr_map.yaml`); `content/proposals/ddx-depth/` was
+removed. The scorer (`ONVIZIT_DDX_SCORER`, default on) runs hidden: it never proposes a differential to
+anyone; it asks targeted questions from the signed question bank after red flags and changes its hidden
+differential with each confirmed answer. Owner decisions recorded with revision 11 that change this
+design: the complaint sets "follow the complaint" into every adult department; the signed items are a
+question bank, not a sequence (the scorer chooses across tiers, section 3's head-tier rule is replaced);
+`bladder_bowel_change` is asked in beyin_cerrahisi and ortopedi only with back or leg pain; the staff
+view and option C display of section 4 are not built (nothing of the differential is shown). The text
+below is the original proposal, kept for its reasoning and references.
 
 **Owner feedback this answers.** The questions feel shallow; there is no visible theory behind them that
 uses what the patient already said to ask the next question and help the doctor's differential later; and

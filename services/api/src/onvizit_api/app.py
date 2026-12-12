@@ -19,7 +19,7 @@ from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
-from onvizit_api.decision import DecisionTables
+from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
@@ -132,6 +132,7 @@ def create_app(
             typical_eta_s=settings.ai_typical_eta_s,
         ),
         decision=DecisionTables.build(settings, registry),
+        ddx=DdxWeights.build(settings, registry),
     )
 
     @asynccontextmanager

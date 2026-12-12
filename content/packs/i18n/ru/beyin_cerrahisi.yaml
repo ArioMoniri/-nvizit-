@@ -1,9 +1,9 @@
-# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: ru
-source_sha256: 0ba5a4b718171d8e8aff270395d4eedf7ff451b6557c0e8c36251b1e304eaffa
+source_sha256: ced97070bfdddca933fefd5978953107c17cb79b7dea45789657f5f5ffa25c35
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Нейрохирургия
@@ -11,6 +11,8 @@ triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  back_pain_screen: Боль в пояснице
 items:
   sudden_one_side_weakness:
     label: Внезапная слабость или онемение с одной стороны

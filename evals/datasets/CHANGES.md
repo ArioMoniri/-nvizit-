@@ -3,6 +3,20 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — pack revision 11 (ddx-depth signed, hidden DDx scorer)
+
+The chest-pain, headache, abdominal-pain and obstetric complaint sets are signed and the DDx scorer picks
+targeted questions from the signed question bank after red flags (owner decision 2026-12-12). The decision
+harness's booth order now runs the scorer before the decision model, across tiers, and
+`department_lengths` measures questions to the stop per department (before/after in
+`evals/results/2026-12-12-ddx-revision-11.json`).
+
+### Changed cases
+
+- `evals/decision/cases.yaml` `kardiyo_owner_follow_ups`: the answered red flags now include
+  `cp_abrupt_tearing: "no"` (the new signed red flag of revision 11 is answered like the others before the
+  follow-ups are scored). The gold label (the expected follow-ups) is unchanged.
+
 ## 2026-12-12 — rules-only stories (live simulation round 8: F1, F7, F8, F9, F10, F13, F14)
 
 The GPU warmed all round, so every story was read by the rules alone. The rules fill now tells exertional

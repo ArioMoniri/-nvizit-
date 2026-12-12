@@ -1,9 +1,9 @@
-# Translation (ru) of noroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of noroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: ru
-source_sha256: 501dfb82d38c8cfddf3d1995e287aa306a7349d61e86123c9c890c0dd2af51c8
+source_sha256: f3952380ab507a23c10b5f17a04aec4764d988b40b9b9e99fbe9c1465d9869ef
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Неврология
@@ -25,9 +25,6 @@ items:
   sudden_speech_difficulty:
     label: Внезапные трудности с речью
     text: Было ли так, что Вам вдруг стало трудно говорить или понимать, что Вам говорят?
-  headache_present:
-    label: Головная боль
-    text: У Вас болит голова?
   worst_headache:
     label: Внезапная, самая сильная в жизни головная боль
     text: Эта головная боль началась внезапно и она самая сильная из всех, что у Вас были?

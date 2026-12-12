@@ -2,9 +2,10 @@
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.2"
+version: "0.1.3"
 department: {code: noroloji, name_tr: "Nöroloji"}
-includes: [common]
+# Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -40,12 +41,6 @@ items:
     section: warning_signs
     label_tr: "Ani konuşma güçlüğü"
     text_tr: "Birden konuşmakta ya da size söyleneni anlamakta zorlandığınız oldu mu?"
-  - id: headache_present
-    kind: yes_no
-    tier: T0
-    section: complaint
-    label_tr: "Baş ağrısı"
-    text_tr: "Başınız ağrıyor mu?"
   - id: worst_headache
     kind: yes_no
     tier: T0
@@ -138,13 +133,16 @@ items:
     text_tr: "Yakın zamanda kasılma nöbeti geçirdiğiniz oldu mu?"
   - id: dizziness
     kind: yes_no
-    tier: T1
+    # Revision 11 (C12, core shortened): optional; no rule, trigger or headache feature reads it.
+    tier: T2
     section: complaint
     label_tr: "Baş dönmesi"
     text_tr: "Başınız dönüyor mu, ya da dengenizi kaybettiğiniz oluyor mu?"
   - id: headache_features
     kind: multi_choice
-    tier: T2
+    # Revision 11 (ddx-depth C9): required; sound and band-like pressure are the separate
+    # ddx_headache items (the option the change row offered), so the options are unchanged.
+    tier: T1
     module: headache
     group_id: g_headache_features
     section: details
@@ -181,6 +179,8 @@ triggers:
         - {item: aura_present, eq: "yes"}
     activate_modules: [aura_contraception]
 precedence:
+  # Revision 11: the headache set's order next to this pack's worst_headache.
+  - {before: worst_headache, after: ha_thunderclap}
   - {before: worst_headache, after: headache_frequency}
   - {before: headache_frequency, after: headache_features}
   - {before: aura_present, after: aura_type}
@@ -231,3 +231,7 @@ yellow_rules:
 red_scripts:
   - id: s_red_neuro
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (owner decision 2026-12-12, "follow the complaint"): the complaint item lives in its
+# ddx set and is asked here always; elsewhere it is recorded from the story.
+tier_overrides:
+  - {item: headache_present, tier: T0, ask_always: true}

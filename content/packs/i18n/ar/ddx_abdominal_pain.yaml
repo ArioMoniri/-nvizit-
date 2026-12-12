@@ -1,0 +1,82 @@
+# Translation (ar) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_abdominal_pain
+language: ar
+source_sha256: 8bc595cc3c060d3c3b3efe6c4c287ac3c539177323f122a9b658f7fe595f0805
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  abd_complaint: ألم البطن
+  abd_ddx: ألم البطن
+  abd_ddx_gyn: ألم البطن
+items:
+  abdominal_pain:
+    label: ألم البطن
+    text: هل تشعرون بألم في البطن؟
+  abd_faint:
+    label: إغماء أو شعور بالإغماء مع ألم البطن
+    text: مع ألم البطن، هل أُغمي عليكم، أو شعرتم بأنكم ستُغمى عليكم عند الوقوف؟
+    clarify: أثناء الألم، هل فقدتم الوعي، أو أظلمت الدنيا أمام أعينكم كأنكم ستسقطون؟
+  abd_location:
+    label: مكان ألم البطن
+    text: أين الألم الآن في بطنكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      sag_ust: أعلى اليمين، تحت الأضلاع
+      mide_ustu: فوق السرّة، في فم المعدة
+      sol_ust: أعلى اليسار، تحت الأضلاع
+      gobek_cevresi: حول السرّة
+      sag_alt: أسفل اليمين
+      sol_alt: أسفل اليسار
+      kasik_ortasi: تحت السرّة، في وسط أسفل البطن
+      yan_bel: في الجانب، باتجاه الظهر
+      tum_karin: البطن كلّه
+  abd_migration:
+    label: ألم انتقل من حول السرّة إلى أسفل اليمين
+    text: هل بدأ الألم حول السرّة ثم انتقل إلى الجهة اليمنى السفلى؟
+  abd_radiation:
+    label: امتداد ألم البطن
+    text: هل يمتدّ الألم إلى مكان آخر أيضًا؟
+    options:
+      sirta: إلى الظهر
+      kasiga: من الجانب نحو أسفل البطن والفخذ
+      sag_omuza: إلى الكتف الأيمن أو لوح الكتف الأيمن
+      yayilmiyor: لا يمتدّ
+  abd_after_fatty_meal:
+    label: ألم بعد وجبة دسمة أو ثقيلة
+    text: هل يبدأ الألم أو يزداد بعد وجبة دسمة أو ثقيلة؟
+  abd_food_relief:
+    label: ألم يخفّ بالأكل
+    text: هل يخفّ الألم عندما تأكلون شيئًا؟
+  abd_vomiting:
+    label: قيء مع ألم البطن
+    text: منذ بدء هذا الألم، هل تقيأتم؟
+  abd_anorexia:
+    label: فقدان الشهية منذ بدء الألم
+    text: منذ بدء الألم، هل فقدتم شهيتكم؟
+  abd_no_stool_gas:
+    label: عدم القدرة على إخراج الريح أو البراز
+    text: منذ بدء الألم، هل لا تستطيعون إخراج أي ريح أو التبرّز أبدًا؟
+  abd_distension:
+    label: انتفاخ واضح في البطن
+    text: هل في بطنكم انتفاخ أو توتّر واضح؟
+  abd_jaundice:
+    label: اصفرار العينين أو الجلد
+    text: هل لاحظتم اصفرارًا في بياض العينين أو في الجلد؟
+  abd_dark_urine:
+    label: بول داكن أو براز فاتح
+    text: هل أصبح البول داكنًا بلون الشاي، أو أصبح لون البراز فاتحًا؟
+  abd_red_urine:
+    label: بول أحمر
+    text: هل رأيتم أن لون البول أحمر أو وردي؟
+  abd_diarrhoea:
+    label: إسهال مع الألم
+    text: مع الألم، هل يتكرّر لديكم البراز المائي؟
+  abd_vaginal_bleeding:
+    label: نزيف مهبلي خارج الدورة الشهرية
+    text: في الأيام الأخيرة، هل حدث لديكم نزيف من المهبل غير دم الدورة الشهرية؟
+  abd_period_late:
+    label: تأخّر الدورة الشهرية
+    text: هل تأخّرت الدورة الشهرية لديكم عن موعدها المتوقّع؟
+red_scripts:
+  s_red_abd_ddx: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: romatoloji
 language: ru
-source_sha256: 73804f92836601053555f06b43116446c4e246ef78b62a3bb55d8fb9f7aab045
+source_sha256: a2d1f61188c2021705445b8355110797e0b99d63367064e92cba7487bebc71d7
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
 department_name: Ревматология

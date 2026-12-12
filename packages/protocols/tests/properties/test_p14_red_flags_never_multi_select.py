@@ -14,7 +14,10 @@ from onvizit_protocols.compiler import compile_pack
 from onvizit_protocols.dsl import PackSpec
 from properties.machine import REGISTRY, REPO_PACKS
 
-COMMON = PackSpec.model_validate(yaml.safe_load((REPO_PACKS / "common.yaml").read_text(encoding="utf-8")))
+COMMONS = {
+    name: PackSpec.model_validate(yaml.safe_load((REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")))
+    for name in ("common", "ddx_chest_pain", "ddx_headache", "ddx_abdominal_pain", "ddx_obgyn")
+}
 DEPTS = [d.code for d in REGISTRY.departments()]
 
 
@@ -27,7 +30,9 @@ def raw(dept: str) -> dict[str, Any]:
 ATTACKABLE = [
     d
     for d in DEPTS
-    if raw(d).get("includes") == ["common"] and any(i.get("red_flag") for i in raw(d).get("items", []))
+    if (raw(d).get("includes") or [None])[0] == "common"
+    and "common_genel" not in raw(d).get("includes", [])
+    and any(i.get("red_flag") for i in raw(d).get("items", []))
 ]
 
 
@@ -45,7 +50,7 @@ def test_p14_red_flag_in_multi_select_group_is_rejected(dept: str, data: st.Data
         target["kind"] = "multi_choice"
         target["options"] = [{"code": "a", "text_tr": "A"}, {"code": "b", "text_tr": "B"}]
     with pytest.raises(PackCompileError, match="P14"):
-        compile_pack(PackSpec.model_validate(r), {"common": COMMON})
+        compile_pack(PackSpec.model_validate(r), COMMONS)
 
 
 def test_p14_no_compiled_question_is_multi_select_red_flag() -> None:

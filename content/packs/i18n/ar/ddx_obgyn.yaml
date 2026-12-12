@@ -1,0 +1,76 @@
+# Translation (ar) of ddx_obgyn.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_obgyn
+language: ar
+source_sha256: 857189c047916ad2d7c93f4248e8936929896f88249c565c1c418f8c58622883
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  gyn_bleeding: النزيف
+  gyn_not_pregnant: صحة المرأة
+  obs_pregnant: الحمل
+items:
+  gyn_visit_reason:
+    label: سبب مراجعة قسم النساء والتوليد
+    text: بخصوص أيّ أمر جئتم اليوم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      kanama: عدم انتظام الدورة أو نزيف غير متوقّع
+      agri: ألم في أسفل البطن أو منطقة الحوض
+      akinti: إفرازات أو حكّة أو رائحة
+      gebelik_istegi: الرغبة في الحمل أو صعوبة الحمل
+      korunma: منع الحمل
+      kontrol: فحص دوري أو كشف مبكر
+      diger: أمر آخر
+  gyn_bleeding_pattern:
+    label: طبيعة النزيف
+    text: أيٌّ من هذه ينطبق على النزيف لديكم؟ يمكنكم اختيار أكثر من واحد.
+    options:
+      cok_fazla: دورتي غزيرة جدًا أو فيها جلطات
+      uzun: دورتي تستمر أكثر من سبعة أيام
+      arada: يحدث نزيف بين دورتين
+      iliski_sonrasi: يحدث نزيف بعد الجماع
+      menopoz_sonrasi: حدث نزيف بعد انقطاع الدورة
+  gyn_pads_per_day:
+    label: عدد الفوط في أغزر يوم
+    text: في أغزر الأيام، كم فوطة أو سدادة تغيّرون في اليوم تقريبًا؟
+    unit: فوطة أو سدادة
+  gyn_dizzy_tired:
+    label: دوخة أو تعب شديد مع النزيف
+    text: مع هذا النزيف، هل تشعرون بدوخة أو بتعب شديد؟
+  gyn_pain_with_periods:
+    label: ألم في أسفل البطن يزداد مع الدورة
+    text: هل يزداد ألم أسفل البطن لديكم في أيام الدورة الشهرية؟
+  gyn_pain_intercourse:
+    label: ألم أثناء الجماع
+    text: هل تشعرون بألم أثناء الجماع؟
+  gyn_discharge_fever:
+    label: ألم في أسفل البطن مع حمّى أو إفرازات كريهة الرائحة
+    text: مع ألم أسفل البطن، هل لديكم حمّى أو إفرازات كريهة الرائحة؟
+  gyn_contraception:
+    label: وسيلة منع الحمل
+    text: هل تستعملون حاليًا وسيلة لمنع الحمل؟
+    options:
+      yok: لا أستعمل
+      hap: حبوب منع الحمل
+      spiral: اللولب
+      kondom: الواقي الذكري
+      igne_cubuk: حقنة أو غرسة في الذراع
+      diger: وسيلة أخرى
+  gyn_last_smear_years:
+    label: آخر فحص لعنق الرحم (قبل كم سنة)
+    text: قبل كم سنة أُجري لكم آخر فحص لعنق الرحم، أي مسحة عنق الرحم؟
+    help: إذا لم يُجرَ لكم أبدًا أو كنتم لا تتذكرون، يمكنكم الإجابة بلا أعرف.
+    unit: سنة
+  obs_severe_headache_vision:
+    label: صداع شديد أو تغيّر في الرؤية أثناء الحمل
+    text: هل لديكم صداع شديد، أو تغيّر في الرؤية مثل ومضات ضوء أمام العينين أو تشوّش الرؤية؟
+  obs_upper_abdominal_pain:
+    label: ألم في فم المعدة أو أعلى اليمين أثناء الحمل
+    text: هل لديكم ألم في فم المعدة أو في الجهة اليمنى العليا من البطن؟
+  obs_sudden_swelling:
+    label: تورّم مفاجئ في الوجه أو اليدين أو القدمين أثناء الحمل
+    text: في الأيام الأخيرة، هل ازداد تورّم الوجه أو اليدين أو القدمين فجأة؟
+  obs_previous_caesarean:
+    label: ولادة قيصرية سابقة
+    text: هل سبق أن كانت لديكم ولادة بعملية قيصرية؟

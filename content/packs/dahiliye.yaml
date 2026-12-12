@@ -2,9 +2,10 @@
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.2"
+version: "0.1.3"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
-includes: [common]
+# Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -61,12 +62,6 @@ items:
     unit: {code: gun, text_tr: "gün"}
     min: 0
     max: 365
-  - id: abdominal_pain
-    kind: yes_no
-    tier: T0
-    section: complaint
-    label_tr: "Karın ağrısı"
-    text_tr: "Karnınızda ağrı var mı?"
   - id: abd_sudden_severe
     kind: yes_no
     tier: T0
@@ -197,6 +192,7 @@ items:
       - {code: hypertension, text_tr: "Yüksek tansiyon"}
       - {code: kidney, text_tr: "Böbrek hastalığı"}
       - {code: liver, text_tr: "Karaciğer hastalığı"}
+      - {code: other_chronic, text_tr: "Başka uzun süreli bir hastalık"}
       - {code: none, text_tr: "Hiçbiri"}
 triggers:
   - id: t_fever
@@ -205,6 +201,14 @@ triggers:
   - id: t_abdominal
     when: {item: abdominal_pain, eq: "yes"}
     activate_modules: [abdominal]
+  # Revision 11 (C12): the past-history list is the one past-history question here; "Başka uzun süreli
+  # bir hastalık" opens the open list, and diabetes its treatment question.
+  - id: t_chronic_conditions_other
+    when: {item: chronic_conditions, contains: other_chronic}
+    activate_modules: [chronic_detail]
+  - id: t_chronic_conditions_diabetes
+    when: {item: chronic_conditions, contains: diabetes}
+    activate_modules: [ddx_diabetes_detail]
   - id: t_weight_loss_detail
     when: {item: weight_loss, eq: "yes"}
     activate_modules: [weight_loss_detail]
@@ -222,6 +226,12 @@ precedence:
   - {before: blood_vomit_stool, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: abdominal_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: abd_sudden_severe, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Revision 11 (ddx-depth): the existing abdominal red flag, then the collapse question.
+  - {before: abd_sudden_severe, after: abd_faint}
+  # Revision 11 (C12): the past-history list before the three yes/no questions it covers.
+  - {before: chronic_conditions, after: chronic_illness}
+  - {before: chronic_conditions, after: diabetes}
+  - {before: chronic_conditions, after: hypertension}
   - {before: rapid_breathing, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: drowsy_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
@@ -272,3 +282,7 @@ yellow_rules:
 red_scripts:
   - id: s_red_internal
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (owner decision 2026-12-12, "follow the complaint"): the complaint item lives in its
+# ddx set and is asked here always; elsewhere it is recorded from the story.
+tier_overrides:
+  - {item: abdominal_pain, tier: T0, ask_always: true}

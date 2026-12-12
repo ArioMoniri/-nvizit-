@@ -1,0 +1,76 @@
+# Translation (en) of ddx_obgyn.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_obgyn
+language: en
+source_sha256: 857189c047916ad2d7c93f4248e8936929896f88249c565c1c418f8c58622883
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  gyn_bleeding: Bleeding
+  gyn_not_pregnant: Women's health
+  obs_pregnant: Pregnancy
+items:
+  gyn_visit_reason:
+    label: Reason for the gynaecology visit
+    text: What have you come about today? You can choose more than one.
+    options:
+      kanama: Irregular periods or unexpected bleeding
+      agri: Pain in the groin or lower tummy
+      akinti: Discharge, itching or odour
+      gebelik_istegi: Wanting a pregnancy or not getting pregnant
+      korunma: Birth control
+      kontrol: A check-up or screening
+      diger: Something else
+  gyn_bleeding_pattern:
+    label: What the bleeding is like
+    text: Which of these are true for your bleeding? You can choose more than one.
+    options:
+      cok_fazla: My periods are very heavy or have clots
+      uzun: My periods last longer than seven days
+      arada: I bleed between periods
+      iliski_sonrasi: I bleed after sex
+      menopoz_sonrasi: I bled after my periods had stopped
+  gyn_pads_per_day:
+    label: Pads on the heaviest day
+    text: On your heaviest day, about how many pads or tampons do you change a day?
+    unit: pads or tampons
+  gyn_dizzy_tired:
+    label: Dizziness or great tiredness with the bleeding
+    text: With this bleeding, do you feel dizzy or very tired?
+  gyn_pain_with_periods:
+    label: Groin pain worse with periods
+    text: Does your groin pain get worse during your periods?
+  gyn_pain_intercourse:
+    label: Pain during sex
+    text: Do you have pain during sex?
+  gyn_discharge_fever:
+    label: Groin pain with fever or bad-smelling discharge
+    text: With your groin pain, do you have a fever or a bad-smelling discharge?
+  gyn_contraception:
+    label: Birth control method
+    text: Are you using a method of birth control at the moment?
+    options:
+      yok: I do not use one
+      hap: The pill
+      spiral: A coil (IUD)
+      kondom: Condoms
+      igne_cubuk: An injection or an implant in the arm
+      diger: Another method
+  gyn_last_smear_years:
+    label: Last cervical screening (years ago)
+    text: How many years ago did you last have cervical screening, that is a smear test?
+    help: If you have never had one or do not remember, you can answer I don't know.
+    unit: years
+  obs_severe_headache_vision:
+    label: Severe headache or vision change in pregnancy
+    text: Do you have a severe headache, or a change in your sight such as flashing lights or blurred vision?
+  obs_upper_abdominal_pain:
+    label: Pain in the pit of the stomach or upper right in pregnancy
+    text: Do you have pain in the pit of your stomach or in the upper right side of your tummy?
+  obs_sudden_swelling:
+    label: Sudden swelling of the face, hands or feet in pregnancy
+    text: In the last few days, has swelling of your face, hands or feet suddenly increased?
+  obs_previous_caesarean:
+    label: Earlier caesarean
+    text: Have you given birth by caesarean section before?

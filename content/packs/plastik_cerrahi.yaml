@@ -2,9 +2,9 @@
 dsl_version: 2
 kind: department
 pack_id: plastik_cerrahi
-version: "0.1.0"
+version: "0.1.1"
 department: {code: plastik_cerrahi, name_tr: "Plastik Rekonstrüktif ve Estetik Cerrahi"}
-includes: [common, common_genel]
+includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
@@ -17,3 +17,6 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+# Revision 11 (ddx-depth C4): the declared blood group is required where surgery is likely.
+tier_overrides:
+  - {item: blood_group, tier: T1}

@@ -2,9 +2,9 @@
 dsl_version: 2
 kind: department
 pack_id: genel
-version: "0.1.0"
+version: "0.1.1"
 department: {code: genel, name_tr: "Genel"}
-includes: [common, common_genel]
+includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}

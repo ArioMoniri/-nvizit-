@@ -206,8 +206,16 @@ async def test_narrative_and_reply_facts_are_checked_once_at_the_end(real_app, s
         assert "diabetes" not in asked and "chief_complaint" not in asked
         # The single batched check, at the end, for both.
         assert state["screen"] == "confirm"
-        assert {f["item_id"] for f in state["pending_confirmations"]} == {"chief_complaint", "diabetes"}
-        state = await decide(client, sid, {"chief_complaint": "reject", "diabetes": "confirm"}, state)
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        # Revision 11: the safe answer to the heart-history list (its first option, high blood
+        # pressure) adds that history's implied facts; they wait at the same single check.
+        assert {i for i, f in pending.items() if f.get("origin") != "implied"} == {
+            "chief_complaint",
+            "diabetes",
+        }
+        others = {i: "confirm" for i in pending if i not in {"chief_complaint", "diabetes"}}
+        decisions = {"chief_complaint": "reject", "diabetes": "confirm", **others}
+        state = await decide(client, sid, decisions, state)
         # The rejected complaint is asked once more; a reply there is not extracted (no new check).
         assert state["screen"] == "question" and state["question"]["item_id"] == "chief_complaint"
         extractions = len([p for p in inference.paths() if p == "/internal/extract"])
@@ -240,7 +248,11 @@ async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="  basim catliyo ")).json()
-        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint"]
+        # Revision 11 ("follow the complaint"): the headache is noted in every adult department too.
+        assert [c["item_id"] for c in state["narrative"]["covered"]] == [
+            "chief_complaint",
+            "headache_present",
+        ]
         state = (await say(client, sid, done=True)).json()
         # Straight to the questions, and not the complaint question.
         assert state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint"

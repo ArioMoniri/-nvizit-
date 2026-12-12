@@ -2,9 +2,9 @@
 dsl_version: 2
 kind: department
 pack_id: romatoloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: romatoloji, name_tr: "Romatoloji"}
-includes: [common, common_genel]
+includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}

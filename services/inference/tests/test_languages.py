@@ -107,7 +107,7 @@ def test_clipbuild_collects_translations_with_language_keys():
     langs = {lang for lang, _ in texts}
     assert langs == {"en", "ar"}
     assert ("en", "Hello, welcome.") in texts and ("ar", "يعني") in texts
-    doc = yaml.safe_load((packs / "i18n" / "en" / "kardiyoloji.yaml").read_text(encoding="utf-8"))
+    doc = yaml.safe_load((packs / "i18n" / "en" / "ddx_chest_pain.yaml").read_text(encoding="utf-8"))
     assert ("en", doc["items"]["chest_pain_present"]["text"]) in texts
     assert clipbuild.collect_localized(packs, ["tr"]) == {}
 

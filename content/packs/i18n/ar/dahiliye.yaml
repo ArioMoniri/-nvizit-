@@ -1,9 +1,9 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: 38bdde885a6860499f7a86795055b2042f5cc0d1c7019d0c66cb0f4006600005
+source_sha256: 291ab8c9f95f7189e2228f5ccf38ea0ea7d930d69c7468ea33e65fd5b917c1df
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الأمراض الباطنية
@@ -35,9 +35,6 @@ items:
     label: مدة الحمّى
     text: منذ كم يومًا لديكم الحمّى؟
     unit: يوم
-  abdominal_pain:
-    label: ألم البطن
-    text: هل تشعرون بألم في البطن؟
   abd_sudden_severe:
     label: ألم بطن مفاجئ وشديد جدًا
     text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟
@@ -100,5 +97,6 @@ items:
       kidney: مرض الكلى
       liver: مرض الكبد
       none: لا شيء مما سبق
+      other_chronic: مرض آخر طويل الأمد
 red_scripts:
   s_red_internal: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

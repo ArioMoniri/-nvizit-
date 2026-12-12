@@ -1,9 +1,9 @@
-# Translation (ru) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: ru
-source_sha256: 7abfd211620007260d84dbdd3fba5eb53c1f39ace383991d60e19394575887d0
+source_sha256: 3ff638dc98ee7e012f76c82619c477b2e1ae99140faa6e3270baa57601758b9a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Инфекционные болезни

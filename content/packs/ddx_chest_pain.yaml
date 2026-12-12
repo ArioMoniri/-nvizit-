@@ -1,24 +1,29 @@
-# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
-# Proposal docs/proposals/ddx-depth.md, section 3.1 (chest pain). Every item, wording, option, tier,
-# red rule and number below needs clinician sign-off (a new pack revision in content/packs/SIGNOFF.md)
-# before it may move into content/packs. Turkish wording is an AI draft for clinician review.
-#
-# Discriminating features for the chest-pain differential that kardiyoloji does not ask today
-# (onset speed, pleuritic, positional, palpation, reflux, PE risk, infection). Written as a common pack
-# included by kardiyoloji next to `common`; it reads kardiyoloji's `chest_pain_present`. The weights
-# that tie each answer to the differential are in ddx_weights.yaml. The patient never sees any
-# differential: the questions only ask what the patient feels.
-#
-# One proposed new red flag (cp_abrupt_tearing, aortic dissection) changes triage and needs explicit
-# sign-off of the rule, the script and the YELLOW unknown rule.
+# Chest-pain discriminators (pack revision 11, docs/proposals/ddx-depth.md section 3.1), included by
+# every adult department next to `common` ("follow the complaint"); owns `chest_pain_present`. Signed by
+# the clinician and Vivax Teknoloji on 2026-12-12 on the clinical owner's instruction (content/packs/SIGNOFF.md, revision 11).
+# The patient is asked only what they feel; the hidden differential that orders these questions
+# (content/ddx/weights.yaml) is never shown to anyone. New red flag: cp_abrupt_tearing (RED, script,
+# unknown-answer YELLOW).
 dsl_version: 2
 kind: common
 pack_id: ddx_chest_pain
-version: "0.0.1"
+version: "0.1.0"
 modules:
+  # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
+  # in any department. The complaint item is asked in kardiyoloji (tier_overrides ask_always) and only
+  # recorded from the story elsewhere: its own module opens when the story told it (a pending fact
+  # plans; triage reads confirmed answers only).
+  - {id: cp_complaint, title_tr: "Göğüs ağrısı"}
   - {id: cp_ddx, title_tr: "Göğüs ağrısı"}
   - {id: cp_ddx_prior_mi, title_tr: "Göğüs ağrısı"}
 items:
+  - id: chest_pain_present
+    kind: yes_no
+    tier: T0
+    module: cp_complaint
+    section: complaint
+    label_tr: "Göğüs ağrısı"
+    text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
   - id: cp_onset_speed
     kind: single_choice
     tier: T1
@@ -30,7 +35,7 @@ items:
       - {code: birden_en_siddetli, text_tr: "Birden, saniyeler içinde en şiddetli hâline ulaştı"}
       - {code: dakikalar_icinde, text_tr: "Birkaç dakika içinde arttı"}
       - {code: yavas_yavas, text_tr: "Yavaş yavaş, saatler ya da günler içinde"}
-  # Proposed red flag (aortic dissection: abrupt, severe, tearing pain; ESC aortic guidelines, ADD-RS).
+  # Red flag (aortic dissection: abrupt, severe, tearing pain; ESC aortic guidelines, ADD-RS).
   - id: cp_abrupt_tearing
     kind: yes_no
     tier: T0
@@ -138,15 +143,12 @@ items:
     label_tr: "Son haftalarda grip benzeri hastalık"
     text_tr: "Son birkaç hafta içinde grip ya da ishal gibi bir hastalık geçirdiniz mi?"
 triggers:
+  - id: t_cp_complaint
+    when: {item: chest_pain_present, eq: "yes"}
+    activate_modules: [cp_complaint]
   - id: t_cp_ddx
     when: {item: chest_pain_present, eq: "yes"}
     activate_modules: [cp_ddx]
-  - id: t_cp_ddx_prior_mi
-    when:
-      all:
-        - {item: chest_pain_present, eq: "yes"}
-        - {item: heart_history, contains: heart_attack}
-    activate_modules: [cp_ddx_prior_mi]
 precedence:
   # The red-flag question first; the onset question right after it.
   - {before: cp_abrupt_tearing, after: cp_onset_speed}

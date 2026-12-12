@@ -739,7 +739,15 @@ only. `lexicon_version`: `medicines_tr@<v>+conditions_tr@<v>` (null when `entrie
 
 ### Question order (decision model)
 Each question is chosen, in this precedence: (1) red flags, RED-rule items and urgent mentions (the engine's
-candidate slice, P3); (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
+candidate slice, P3); (1b) the DDx scorer (`ONVIZIT_DDX_SCORER=on|off`, default `on`; signed weights
+`content/ddx/weights.yaml`, path `ONVIZIT_DDX_WEIGHTS`, pack revision 11): when a complaint set applies on
+the confirmed answers (chest pain, headache, abdominal pain, obstetric/gynaecological, in every adult
+department whose patient tells that complaint) and no red flag, RED-rule input or unchecked story fact is
+eligible, it keeps a hidden differential and picks the most discriminating eligible item from the signed
+question bank, whatever its tier (tiers set the budget, not the order). Recorded as `question_presented`
+`chosen_by: "ddx"` with `ddx: { "model": "ddx.v0", "weights_sha256": "<hex>" }` only: the differential,
+scores and features are never stored, returned, shown, logged or measured (owner decision 2026-12-12); the
+patient still sees only the brief and the read step; (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
 compose stack and the tests): a deterministic Bayesian selector over the department's signed table
 (`content/decision/<dept>.yaml`, path `ONVIZIT_DECISION_DIR`, default beside `ONVIZIT_PACKS_DIR`) that picks
 the slice item with the highest expected information gain over the hidden differential, after a cost and

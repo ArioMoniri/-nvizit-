@@ -241,10 +241,13 @@ def test_a_generic_quality_answer_covers_the_chest_pain_character(engine, tables
 # --------------------------------------------------------------------------- m2
 
 
-@pytest.mark.parametrize("listed", [["none"], ["diabetes"]], ids=["hicbiri", "diyabet"])
+@pytest.mark.parametrize(
+    "listed", [["other_chronic"], ["diabetes", "other_chronic"]], ids=["baska", "diyabet_baska"]
+)
 def test_an_illness_outside_the_history_list_is_still_recorded(engine, tables, listed) -> None:
-    """E8: the history list names four illnesses; any other one ("guatr") is only told through the
-    open question after the yes/no. The list never covers the yes/no (P2: nothing is lost)."""
+    """E8, revision 11 (C12): the history list covers the long-term-illness yes/no, and its "Başka uzun
+    süreli bir hastalık" option opens the same open question, so an illness outside the list ("guatr")
+    is still told (P2: nothing is lost)."""
     table = tables["dahiliye"]
     log = _story("dahiliye")
     log.answer("chronic_conditions", listed)
@@ -253,37 +256,45 @@ def test_an_illness_outside_the_history_list_is_still_recorded(engine, tables, l
         table,
         log,
         "cok su iciyorum, 6 kilo verdim",
-        {"chronic_illness": "yes", "chronic_illness_list": "guatr"},
+        {"chronic_illness_list": "guatr"},
         use_model=False,
     )
     asked = _asked(log)
-    assert "chronic_illness" in asked
+    assert "chronic_illness" not in asked
     assert "chronic_illness_list" in asked
-    assert asked.index("chronic_illness") < asked.index("chronic_illness_list")
-    assert not [e for e in log.events if e["type"] == "item_covered" and e["item_id"] == "chronic_illness"]
+    assert [e for e in log.events if e["type"] == "item_covered" and e["item_id"] == "chronic_illness"]
     assert state.answers["chronic_illness_list"]["value"] == "guatr"
     assert state.answers["chronic_conditions"]["value"] == listed
     # deterministic replay (P15): the same log gives the same answers
     assert engine.replay(log.events).answers == state.answers
 
 
-def test_the_history_list_is_asked_before_the_long_term_illness_question(engine, tables) -> None:
-    """m2 ordering (kept): the department list comes before the general yes/no."""
+def test_none_of_the_list_asks_no_open_question(engine, tables) -> None:
     table = tables["dahiliye"]
     log = _story("dahiliye")
-    _run(engine, table, log, "cok su iciyorum, 6 kilo verdim", {}, use_model=True)
+    log.answer("chronic_conditions", ["none"])
+    _run(engine, table, log, "cok su iciyorum, 6 kilo verdim", {}, use_model=False)
     asked = _asked(log)
-    assert asked.index("chronic_conditions") < asked.index("chronic_illness")
+    assert "chronic_illness" not in asked and "chronic_illness_list" not in asked
 
 
 def test_no_cover_rule_drops_free_text_history(engine, tables) -> None:
-    """E8: no table covers a history question whose follow-up is free text (illnesses, medicines,
-    allergies, surgeries): the open question is the only place an unlisted entry is told."""
+    """E8: no table covers a free-text history question (illnesses, medicines, allergies, surgeries).
+    Revision 11 (C12): a covered history yes/no is covered only by a list with an "other" option that
+    opens the same free-text follow-up."""
     for dept, table in tables.items():
         pack = engine.registry.pack(dept)
         for c in table.covers:
             item = pack.items[c.item]
-            assert item.section != "history" and item.kind != "free_text", (dept, c.item)
+            assert item.kind != "free_text", (dept, c.item)
+            if item.section == "history":
+                assert c.item in {"chronic_illness", "diabetes", "hypertension"}, (dept, c.item)
+                for by in c.by:
+                    assert "other_chronic" in {o.code for o in pack.items[by].options}, (dept, by)
+                opener = [
+                    t for t in pack.triggers if t.when.item in c.by and t.when.contains == "other_chronic"
+                ]
+                assert opener and "chronic_detail" in opener[0].activate_modules, (dept, c.item)
 
 
 # --------------------------------------------------------------------------- m1

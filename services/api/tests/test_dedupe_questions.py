@@ -91,7 +91,7 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert ("pain_score", ["severity"]) in [(e["item_id"], e["by"]) for e in covered]
         # one of the two identical "Ağrınızı en iyi hangileri anlatıyor?" questions only
         assert not {"pain_qualities", "cp_character"} <= set(asked)
-        assert covered[0]["rule"].startswith("kardiyoloji@0.1.2:")
+        assert covered[0]["rule"].startswith("kardiyoloji@0.1.3:")
         implied = await events(app, sid, "facts_extracted")
         implied = [e for e in implied if e.get("origin") == "implied"]
         implied_items = [f["item_id"] for e in implied for f in e["facts"]]
@@ -160,32 +160,33 @@ async def test_p5_child_fever_told_in_the_story_is_a_check(make_app, staff_heade
         assert asked.count("child_fever") == 1
 
 
-@pytest.mark.parametrize("listed", [["none"], ["diabetes"]], ids=["hicbiri", "diyabet"])
+@pytest.mark.parametrize(
+    "listed", [["other_chronic"], ["diabetes", "other_chronic"]], ids=["baska", "diyabet_baska"]
+)
 async def test_e8_an_illness_outside_the_history_list_is_still_recorded(
     make_app,  # noqa: F811
     staff_headers,
     inference,
     listed,
 ):
-    """E8 (dahiliye): the history list ("Hiçbiri" or "Şeker hastalığı"), then an illness it does not
-    list ("guatr"). The list never covers the yes/no, so the open question is asked and recorded."""
+    """E8 (dahiliye), revision 11 (C12): the history list covers the long-term-illness yes/no, and its
+    "Başka uzun süreli bir hastalık" option opens the same open question, so an illness the list does
+    not name ("guatr") is still asked and recorded (P2: nothing is lost)."""
     app = make_app(decision_model=True)
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = []
         state = await say(client, sid, text="cok su iciyorum, 6 kilo verdim", done=True)
-        values = {"chronic_conditions": listed, "chronic_illness": "yes", "chronic_illness_list": "guatr"}
+        values = {"chronic_conditions": listed, "chronic_illness_list": "guatr"}
         state, asked = await answer_through(client, sid, state, values, "a")
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
         state, more = await answer_through(client, sid, r.json(), values, "b")
         asked += more
-        # the department list first (m2 ordering), then the yes/no and its open follow-up
-        assert asked.index("chronic_conditions") < asked.index("chronic_illness")
-        assert asked.index("chronic_illness") < asked.index("chronic_illness_list")
+        assert "chronic_illness" not in asked
+        assert asked.index("chronic_conditions") < asked.index("chronic_illness_list")
         covered = await events(app, sid, "item_covered")
-        assert "chronic_illness" not in [e["item_id"] for e in covered]
+        assert "chronic_illness" in [e["item_id"] for e in covered]
         items = await summary_items(client, sid)
         guatr = items["chronic_illness_list"]
         assert (guatr["value_tr"], guatr["status"], guatr["confirmed"]) == ("guatr", "answered", True)
-        assert items["chronic_illness"]["value_tr"] == "Evet"
