@@ -1,0 +1,196 @@
+# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
+# Proposal docs/proposals/ddx-depth.md, section 3.3 (abdominal pain). Every item, wording, option,
+# tier, red rule and number below needs clinician sign-off (a new pack revision in
+# content/packs/SIGNOFF.md) before it may move into content/packs. Turkish wording is an AI draft.
+#
+# Discriminating features for the abdominal-pain differential: where the pain is and where it went
+# (appendicitis migration), radiation (back: pancreatitis, aorta; groin: renal colic), food relation
+# (biliary, ulcer), vomiting, anorexia, obstruction signs, jaundice, urine, and, for a woman of
+# reproductive age, vaginal bleeding (ectopic pregnancy). Included by dahiliye next to `common`; reads
+# dahiliye's `abdominal_pain`. gastroenteroloji and genel_cerrahi would need the same trigger item
+# (changes.yaml). Weights: ddx_weights.yaml. The patient never sees any differential.
+#
+# One proposed new red flag (abd_faint, collapse with abdominal pain: ruptured aneurysm, ectopic
+# pregnancy, perforation) changes triage and needs explicit sign-off.
+dsl_version: 2
+kind: common
+pack_id: ddx_abdominal_pain
+version: "0.0.1"
+modules:
+  - {id: abd_ddx, title_tr: "Karın ağrısı"}
+  - {id: abd_ddx_gyn, title_tr: "Karın ağrısı"}
+items:
+  - id: abd_faint
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: abd_ddx
+    section: warning_signs
+    label_tr: "Karın ağrısıyla bayılma ya da bayılacak gibi olma"
+    text_tr: "Karın ağrınızla birlikte bayıldınız mı, ya da ayağa kalkınca bayılacak gibi oldunuz mu?"
+  - id: abd_location
+    kind: multi_choice
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Karın ağrısının yeri"
+    text_tr: "Ağrınız şu anda karnınızın neresinde? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: sag_ust, text_tr: "Sağ üst, kaburgaların altı"}
+      - {code: mide_ustu, text_tr: "Göbeğin üstü, mide çukuru"}
+      - {code: sol_ust, text_tr: "Sol üst, kaburgaların altı"}
+      - {code: gobek_cevresi, text_tr: "Göbeğin çevresi"}
+      - {code: sag_alt, text_tr: "Sağ alt"}
+      - {code: sol_alt, text_tr: "Sol alt"}
+      - {code: kasik_ortasi, text_tr: "Göbeğin altı, kasığın ortası"}
+      - {code: yan_bel, text_tr: "Yan taraf, bele doğru"}
+      - {code: tum_karin, text_tr: "Bütün karın"}
+  - id: abd_migration
+    kind: yes_no
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Göbek çevresinden sağ alta geçen ağrı"
+    text_tr: "Ağrınız önce göbeğinizin çevresinde başlayıp sonra sağ alt tarafa mı geçti?"
+  - id: abd_radiation
+    kind: single_choice
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Karın ağrısının yayılması"
+    text_tr: "Ağrınız başka bir yere de vuruyor mu?"
+    options:
+      - {code: sirta, text_tr: "Sırta"}
+      - {code: kasiga, text_tr: "Yandan kasığa doğru"}
+      - {code: sag_omuza, text_tr: "Sağ omza ya da sağ kürek kemiğine"}
+      - {code: yayilmiyor, text_tr: "Yayılmıyor"}
+  - id: abd_after_fatty_meal
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "Yağlı ya da ağır yemekten sonra gelen ağrı"
+    text_tr: "Ağrınız yağlı ya da ağır bir yemekten sonra mı başlıyor ya da artıyor?"
+  - id: abd_food_relief
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "Yemek yiyince azalan ağrı"
+    text_tr: "Bir şey yiyince ağrınız azalıyor mu?"
+  - id: abd_vomiting
+    kind: yes_no
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Karın ağrısıyla kusma"
+    text_tr: "Bu ağrı başladığından beri kustunuz mu?"
+  - id: abd_anorexia
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "Ağrı başladığından beri iştahsızlık"
+    text_tr: "Ağrı başladığından beri iştahınız kesildi mi?"
+  - id: abd_no_stool_gas
+    kind: yes_no
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Gaz ya da dışkı çıkaramama"
+    text_tr: "Ağrı başladığından beri hiç gaz çıkaramıyor ya da hiç dışkılayamıyor musunuz?"
+  - id: abd_distension
+    kind: yes_no
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Karında belirgin şişlik"
+    text_tr: "Karnınızda belirgin bir şişlik ya da gerginlik var mı?"
+  - id: abd_jaundice
+    kind: yes_no
+    tier: T1
+    module: abd_ddx
+    section: details
+    label_tr: "Gözde ya da tende sararma"
+    text_tr: "Gözlerinizin beyazında ya da teninizde sararma fark ettiniz mi?"
+  - id: abd_dark_urine
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "Koyu idrar ya da açık renkli dışkı"
+    text_tr: "İdrarınız çay rengi gibi koyulaştı mı, ya da dışkınızın rengi açıldı mı?"
+  - id: abd_red_urine
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "İdrarda kırmızı renk"
+    text_tr: "İdrarınızın renginin kırmızı ya da pembe olduğunu gördünüz mü?"
+  - id: abd_diarrhoea
+    kind: yes_no
+    tier: T2
+    module: abd_ddx
+    section: details
+    label_tr: "Ağrıyla birlikte ishal"
+    text_tr: "Ağrınızla birlikte sık sık sulu dışkılama oluyor mu?"
+  - id: abd_vaginal_bleeding
+    kind: yes_no
+    tier: T1
+    module: abd_ddx_gyn
+    section: details
+    label_tr: "Adet dışı vajinal kanama"
+    text_tr: "Son günlerde adet kanamanız dışında vajinanızdan kanama oldu mu?"
+  - id: abd_period_late
+    kind: yes_no
+    tier: T1
+    module: abd_ddx_gyn
+    section: details
+    label_tr: "Geciken adet"
+    text_tr: "Adetiniz beklediğiniz zamandan gecikti mi?"
+triggers:
+  - id: t_abd_ddx
+    when: {item: abdominal_pain, eq: "yes"}
+    activate_modules: [abd_ddx]
+  - id: t_abd_ddx_gyn
+    when:
+      all:
+        - {item: abdominal_pain, eq: "yes"}
+        - {item: sex, in: [kadin, belirtmek_istemiyorum]}
+        - {item: age_years, gte: {value: 12, signoff: "draft, not signed off: requires clinical sign-off"}}
+        - {item: age_years, lte: {value: 55, signoff: "draft, not signed off: requires clinical sign-off"}}
+    activate_modules: [abd_ddx_gyn]
+precedence:
+  - {before: abd_sudden_severe, after: abd_faint}
+  - {before: abd_faint, after: abd_location}
+  - {before: abd_location, after: abd_migration}
+  - {before: abd_faint, after: severe_bleeding, unless_told: [severe_bleeding]}
+clarify_templates:
+  - item_id: abd_faint
+    text_tr: "Ağrı sırasında kendinizi kaybettiniz mi, ya da gözünüz kararıp düşecek gibi oldunuz mu?"
+red_rules:
+  - id: r_abd_faint
+    when: {item: abd_faint, eq: "yes"}
+    script_id: s_red_abd_ddx
+yellow_rules:
+  - id: y_abd_ddx_red_flag_unknown
+    when: {item: abd_faint, eq: "unknown"}
+  # Proposed: obstruction pattern (vomiting with no stool or gas) for staff review.
+  - id: y_abd_obstruction_pattern
+    when:
+      all:
+        - {item: abd_vomiting, eq: "yes"}
+        - {item: abd_no_stool_gas, eq: "yes"}
+    staff_note_tr: "Kusma ve gaz-dışkı çıkaramama birlikte: hekim değerlendirmesi"
+  # Proposed: possible early pregnancy with abdominal pain (ectopic pregnancy is a can't-miss).
+  - id: y_abd_possible_pregnancy
+    when:
+      all:
+        - {item: abd_period_late, eq: "yes"}
+        - any:
+            - {item: abd_vaginal_bleeding, eq: "yes"}
+            - {item: pregnancy, in: ["yes", "unknown"]}
+    staff_note_tr: "Karın ağrısı ve geciken adet: hekime bildirin"
+red_scripts:
+  - id: s_red_abd_ddx
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

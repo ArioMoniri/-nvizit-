@@ -1,0 +1,130 @@
+# DRAFT, NOT SIGNED OFF. Proposed edits to EXISTING signed items, rules and budgets (content/packs is
+# not edited here). Proposal docs/proposals/ddx-depth.md, sections 1, 2 and 5. Each row needs the
+# clinical owner's decision and, if accepted, an edit in content/packs in a separate PR, new pack
+# hashes, re-signed translations and a new revision in content/packs/SIGNOFF.md.
+#
+# Row fields: id, pack(s), target (item / trigger / budget), field, current, proposed, why, evidence
+# (what the gap report measured), signoff (who must sign: clinician, pharmacist, both; never filled in
+# here).
+status: draft
+signoff: null
+changes:
+  # ---- EHR fields that the patient can report but the budget drops today (gap report section 1) ----
+  - id: C1
+    packs: [common]
+    target: {item: fall_risk}
+    field: tier
+    current: T2
+    proposed: T1
+    why: "EHR 'Düşme riski var mı?' is a required field; as T2 it falls to the T2 coverage target and the fatigue cap."
+    evidence: "Simulation (gap report 2.3): unasked in kardiyoloji and noroloji sessions that reach the 30-question cap."
+    signoff: clinician
+  - id: C2
+    packs: [common]
+    target: {item: height_cm}
+    field: tier
+    current: T2
+    proposed: T1
+    why: "EHR 'Boy' and BMI; patient-declared, staff can still measure."
+    evidence: "Unasked in kardiyoloji, noroloji and genel_cerrahi simulations."
+    signoff: clinician
+  - id: C3
+    packs: [common]
+    target: {item: weight_kg}
+    field: tier
+    current: T2
+    proposed: T1
+    why: "EHR 'Kilo' and BMI; weight also matters for dosing."
+    evidence: "As C2."
+    signoff: [clinician, pharmacist]
+  - id: C4
+    packs: [kadin_dogum, genel_cerrahi, kalp_damar_cerrahisi, beyin_cerrahisi, ortopedi, plastik_cerrahi, uroloji]
+    target: {item: blood_group}
+    field: tier
+    current: T2
+    proposed: "T1 in these departments only (by a department-level copy rule or a pack option the clinician chooses)"
+    why: "EHR 'Beyan edilen kan grubu'; most useful where surgery or obstetrics is likely. Stays T2 elsewhere."
+    evidence: "Unasked in kardiyoloji and noroloji simulations; asked in kadin_dogum only because few items compete."
+    signoff: clinician
+  - id: C5
+    packs: [common]
+    target: {items: [gravida, parite, abortus, dc_count, ectopic_count, living_children, father_blood_group]}
+    field: tier
+    current: T2
+    proposed: "T1 when the department is kadin_dogum, T2 elsewhere (needs a DSL option: tier per department, or kadin_dogum-owned copies)"
+    why: "EHR 'Geçmiş gebelik bilgileri' is one block; today it is cut half way."
+    evidence: "kadin_dogum simulation: dc_count, ectopic_count, living_children and father_blood_group unasked every time (T2 coverage target 0.6)."
+    signoff: clinician
+  - id: C6
+    packs: [common]
+    target: {item: smoking}
+    field: move
+    current: "kardiyoloji and gogus_hastaliklari only (T2 / T1)"
+    proposed: "common, T1 for adults (with smoking_years and smoking_per_day as T2), removed from the two department packs"
+    why: "Özgeçmiş; a risk factor for chest pain, headache, abdominal, lung and vascular differentials."
+    evidence: "Unasked in the kardiyoloji simulation; not asked at all in 24 departments."
+    signoff: clinician
+  - id: C7
+    packs: [common]
+    target: {item: pregnancy}
+    field: label_tr
+    current: "Gebelik olasılığı"
+    proposed: "unchanged question; staff view maps 'yes' to EHR 'Aktif gebelik' only together with pregnancy_confirmed = yes (ddx_ehr_core)"
+    why: "EHR 'Aktif gebelik var mı?' is a fact; the booth asks a possibility."
+    evidence: "Gap report 1, row 'Aktif gebelik'."
+    signoff: clinician
+  # ---- Depth: detail items that carry the discriminating features (gap report section 2) ----
+  - id: C8
+    packs: [kardiyoloji]
+    target: {items: [cp_character, cp_radiation]}
+    field: tier
+    current: T2
+    proposed: T1
+    why: "Quality and radiation carry the strongest published history LRs for ACS (JAMA2005-CPHx)."
+    evidence: "Asked in the simulation only because the narrative related them; with no related story they compete with the T2 core."
+    signoff: clinician
+  - id: C9
+    packs: [noroloji]
+    target: {item: headache_features}
+    field: tier
+    current: T2
+    proposed: "T1; add options 'Ses beni rahatsız ediyor' and 'Bant gibi sıkıştırıyor' (or keep the separate ddx_headache items)"
+    why: "ICHD-3 migraine vs tension-type criteria."
+    evidence: "Gap report 2.2."
+    signoff: clinician
+  - id: C10
+    packs: [dahiliye]
+    target: {item: digestive_symptoms}
+    field: tier
+    current: T2
+    proposed: T1 inside the abdominal module (or replaced by the ddx_abdominal_pain items)
+    why: "Vomiting, diarrhoea and constipation separate obstruction, gastroenteritis and functional pain."
+    evidence: "Last item asked in the dahiliye simulation, at question 30."
+    signoff: clinician
+  - id: C11
+    packs: [gastroenteroloji, genel_cerrahi]
+    target: {trigger: "abdominal_pain (dahiliye item) and ddx_abdominal_pain"}
+    field: add
+    current: "two red-flag items only"
+    proposed: "include the dahiliye abdominal_pain item and ddx_abdominal_pain"
+    why: "Abdominal pain is the main reason for these visits; today there are no characterising questions."
+    evidence: "Gap report 2.1: 2 department-specific items each."
+    signoff: clinician
+  - id: C12
+    packs: [all department packs]
+    target: {budget: fatigue_max_questions}
+    field: value
+    current: 30
+    proposed: "unchanged number; the core is shortened instead (merge chronic_illness / diabetes / hypertension into one multi-choice where a department has chronic_conditions or heart_history; ask pain_score only when severity was not about pain)"
+    why: "In kardiyoloji, noroloji and dahiliye the cap is reached before risk factors and EHR items are asked; 15 to 18 of the 30 questions are the generic core."
+    evidence: "Gap report 2.3."
+    signoff: clinician
+  - id: C13
+    packs: [all department packs]
+    target: {budget: t2_coverage_target}
+    field: value
+    current: 0.6
+    proposed: "review together with C1-C5; once the EHR items are T1 the target only governs optional detail"
+    why: "The target drops EHR items today."
+    evidence: "Gap report 2.3."
+    signoff: clinician

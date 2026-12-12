@@ -1,0 +1,837 @@
+# DRAFT, NOT SIGNED OFF. Weights for the deterministic DDx scorer prototype
+# (packages/protocols/src/onvizit_protocols/ddx.py, flag ONVIZIT_DDX_SCORER, default off). Proposal
+# docs/proposals/ddx-depth.md, section 3. Not read by the booth. The loader refuses this file unless
+# the caller passes allow_draft=True (tests only); production would need `status: signed` and a
+# `signoff` record after clinician review of every prior, weight, source and staff label.
+#
+# Meaning. Per complaint set: a hidden differential (ids and English names for reviewers only, never
+# shown to the patient, and by recommendation never to the clinician either) and features. A feature
+# is a positive-form predicate over CONFIRMED answers (eq/in/contains/gte/gt/lte/lt only; `not`, `ne`,
+# `answered` and "unknown" are rejected, so an unasked or unknown item can never count as negative).
+# A weight is a signed log-likelihood ratio (natural log) added to a differential's score when the
+# feature holds; a missing weight is 0. `prior` is the natural log of an approximate prevalence in the
+# complaint population (relative values only matter).
+#
+# basis: lr          = ln(LR) taken from the cited table (verify against the primary source);
+#        points      = clinical prediction-rule points scaled by 0.4 (draft convention; TH2000-PE PE rule);
+#        expert      = drafted from the guideline's description, no published LR: clinician to set;
+#        exclusion   = physiologically impossible differential (for example sex): large negative.
+# staff_label_tr: what staff would see as "features relevant to the differential": the patient's
+# statement in neutral words, never a diagnosis name (validated by ddx.validate_model).
+model: ddx.v0
+version: "0.0.1"
+status: draft
+signoff: null
+settings:
+  cant_miss_boost: 3.0
+  min_score: 0.01
+  max_abs_weight: 6.0
+complaint_sets:
+  # ------------------------------------------------------------------------------------------------
+  - id: chest_pain
+    departments: [kardiyoloji]
+    applies_when: {item: chest_pain_present, eq: "yes"}
+    sources:
+      - "AHA/ACC 2021 Guideline for the Evaluation and Diagnosis of Chest Pain. Circulation 2021;144:e368-e454"
+      - "ESC 2023 Guidelines for the management of acute coronary syndromes. Eur Heart J 2023;44:3720-3826"
+      - "ESC 2024 Guidelines for the management of chronic coronary syndromes. Eur Heart J 2024;45:3415-3537"
+      - "[JAMA2005-CPHx] Value and limitations of chest pain history in the evaluation of patients with suspected acute coronary syndromes. JAMA 2005;294:2623-9 (PMID 16304077)"
+      - "[JAMA1998-MI] Is this patient having a myocardial infarction? JAMA 1998;280:1256-63 (PMID 9786377)"
+      - "[JAMA2015-ACS] Does this patient with chest pain have acute coronary syndrome? JAMA 2015;314:1955-65 (PMID 26547467)"
+      - "[JAMA2002-AD] Does this patient have an acute thoracic aortic dissection? JAMA 2002;287:2262-72"
+      - "[Circ2011-ADDRS] Sensitivity of the aortic dissection detection risk score. Circulation 2011;123:2213-8"
+      - "ESC 2024 Guidelines for the management of peripheral arterial and aortic diseases. Eur Heart J 2024"
+      - "ESC 2019 Guidelines for the diagnosis and management of acute pulmonary embolism Eur Heart J 2020;41:543-603"
+      - "[TH2000-PE] Derivation of a simple clinical model to categorize patients' probability of pulmonary embolism. Thromb Haemost 2000;83:416-20"
+      - "ESC 2015 Guidelines for the diagnosis and management of pericardial diseases Eur Heart J 2015;36:2921-64"
+      - "BTS Guideline for pleural disease 2023 Thorax 2023;78 Suppl 3"
+      - "ACG Clinical Guideline for the Diagnosis and Management of GERD Am J Gastroenterol 2022;117:27-56"
+      - "[SMW2008-CP] Chest pain in daily practice: occurrence, causes and management. Swiss Med Wkly 2008;138:340-7 (priors)"
+      - "[EJGP2009-CP] Chest pain in primary care: epidemiology and pre-work-up probabilities. Eur J Gen Pract 2009;15:141-6 (priors)"
+    differentials:
+      - {id: acs, name: "acute coronary syndrome", cant_miss: true, prior: -3.0}
+      - {id: stable_angina, name: "stable angina / chronic coronary syndrome", cant_miss: false, prior: -2.0}
+      - {id: aortic_dissection, name: "acute aortic syndrome", cant_miss: true, prior: -6.2}
+      - {id: pe, name: "pulmonary embolism", cant_miss: true, prior: -4.6}
+      - {id: pneumothorax, name: "pneumothorax", cant_miss: true, prior: -4.6}
+      - {id: pericarditis, name: "pericarditis", cant_miss: false, prior: -4.6}
+      - {id: pneumonia, name: "pneumonia / pleurisy", cant_miss: false, prior: -2.3}
+      - {id: gerd, name: "gastro-oesophageal reflux", cant_miss: false, prior: -2.3}
+      - {id: msk, name: "chest wall / musculoskeletal pain", cant_miss: false, prior: -0.8}
+    features:
+      - id: cp_f_exertion
+        staff_label_tr: "Ağrı eforla geliyor"
+        when: {item: cp_trigger, in: [exertion, both]}
+        weights: {acs: 0.88, stable_angina: 1.5, msk: -0.5, gerd: -0.5}
+        basis: lr
+        source: "JAMA2005-CPHx: associated with exertion LR 2.4 (acs); ESC 2024 CCS typical angina (stable_angina, expert)"
+      - id: cp_f_rest_relief
+        staff_label_tr: "Ağrı dinlenince birkaç dakikada geçiyor"
+        when: {item: cp_relief_rest, eq: "yes"}
+        weights: {stable_angina: 1.0}
+        basis: expert
+        source: "ESC 2024 CCS: relieved by rest within minutes (typical angina criterion)"
+      - id: cp_f_rest_20
+        staff_label_tr: "Dinlenirken başlayan, 20 dakikadan uzun ağrı"
+        when: {item: cp_rest_20min, eq: "yes"}
+        weights: {acs: 1.5}
+        basis: expert
+        source: "ESC 2023 ACS: prolonged (>20 min) rest angina"
+      - id: cp_f_crescendo
+        staff_label_tr: "Son haftalarda sıklaşan ya da daha az eforla gelen ağrı"
+        when: {item: cp_crescendo, eq: "yes"}
+        weights: {acs: 1.2}
+        basis: expert
+        source: "ESC 2023 ACS: crescendo angina"
+      - id: cp_f_diaphoresis
+        staff_label_tr: "Ağrıyla soğuk terleme"
+        when: {item: cp_cold_sweat, eq: "yes"}
+        weights: {acs: 0.69, pe: 0.3, aortic_dissection: 0.3}
+        basis: lr
+        source: "JAMA2005-CPHx: diaphoresis LR 2.0 (acs); others expert"
+      - id: cp_f_nausea
+        staff_label_tr: "Ağrıyla bulantı ya da kusma"
+        when: {item: cp_nausea, eq: "yes"}
+        weights: {acs: 0.64, gerd: 0.2}
+        basis: lr
+        source: "JAMA2005-CPHx: nausea or vomiting LR 1.9"
+      - id: cp_f_rad_right_arm
+        staff_label_tr: "Ağrı sağ kola yayılıyor"
+        when: {item: cp_radiation, eq: right_arm}
+        weights: {acs: 1.55}
+        basis: lr
+        source: "JAMA2005-CPHx: radiation to right arm or shoulder LR 4.7"
+      - id: cp_f_rad_both_arms
+        staff_label_tr: "Ağrı iki kola yayılıyor"
+        when: {item: cp_radiation, eq: both_arms}
+        weights: {acs: 1.41}
+        basis: lr
+        source: "JAMA2005-CPHx: radiation to both arms or shoulders LR 4.1"
+      - id: cp_f_rad_left_arm
+        staff_label_tr: "Ağrı sol kola yayılıyor"
+        when: {item: cp_radiation, eq: left_arm}
+        weights: {acs: 0.83}
+        basis: lr
+        source: "JAMA2005-CPHx: radiation to left arm LR 2.3"
+      - id: cp_f_rad_back
+        staff_label_tr: "Ağrı sırta yayılıyor"
+        when: {item: cp_radiation, eq: back}
+        weights: {aortic_dissection: 1.06}
+        basis: lr
+        source: "JAMA2002-AD: migrating / back pain LR 1.1-7.6 (geometric mean used; verify)"
+      - id: cp_f_pressure
+        staff_label_tr: "Baskı ya da sıkışma tarzında ağrı"
+        when: {item: cp_character, contains: pressure}
+        weights: {acs: 0.26, stable_angina: 0.3}
+        basis: lr
+        source: "JAMA2005-CPHx: described as pressure LR 1.3"
+      - id: cp_f_stabbing
+        staff_label_tr: "Batıcı ağrı"
+        when: {item: cp_character, contains: stabbing}
+        weights: {acs: -1.2, msk: 0.5, pericarditis: 0.5, pneumothorax: 0.4}
+        basis: lr
+        source: "JAMA2005-CPHx: sharp or stabbing LR 0.3 (acs); others expert"
+      - id: cp_f_burning
+        staff_label_tr: "Yanma tarzında ağrı"
+        when: {item: cp_character, contains: burning}
+        weights: {gerd: 0.7}
+        basis: expert
+        source: "ACG 2022 GERD: heartburn as a typical symptom"
+      - id: cp_f_pleuritic
+        staff_label_tr: "Derin nefes ya da öksürükle artan ağrı"
+        when: {item: cp_pleuritic, eq: "yes"}
+        weights: {acs: -1.61, pericarditis: 1.0, pe: 0.7, pneumothorax: 1.0, pneumonia: 0.7, msk: 0.3}
+        basis: lr
+        source: "JAMA2005-CPHx: pleuritic LR 0.2 (acs); ESC 2015 pericardial, ESC 2019 PE, BTS 2023 (others expert)"
+      - id: cp_f_not_pleuritic
+        staff_label_tr: "Nefesle artmıyor (hasta Hayır dedi)"
+        when: {item: cp_pleuritic, eq: "no"}
+        weights: {pericarditis: -0.7, pneumothorax: -0.7}
+        basis: expert
+        source: "ESC 2015 pericardial; BTS 2023: pleuritic pain is the usual presentation"
+      - id: cp_f_positional
+        staff_label_tr: "Yatınca artan, öne eğilince azalan ağrı"
+        when: {item: cp_positional, eq: "yes"}
+        weights: {acs: -1.2, pericarditis: 1.6}
+        basis: lr
+        source: "JAMA2005-CPHx: positional LR 0.3 (acs); ESC 2015 pericardial: improves sitting up and leaning forward (expert)"
+      - id: cp_f_palpation
+        staff_label_tr: "Bastırınca artan ağrı (hasta beyanı)"
+        when: {item: cp_palpation, eq: "yes"}
+        weights: {acs: -1.2, msk: 1.4}
+        basis: lr
+        source: "JAMA2005-CPHx: reproducible by palpation LR 0.3 (acs); msk expert. Patient-reported, not an examination finding"
+      - id: cp_f_movement
+        staff_label_tr: "Gövde ya da kol hareketiyle artan ağrı"
+        when: {item: cp_movement, eq: "yes"}
+        weights: {msk: 0.8, acs: -0.5}
+        basis: expert
+        source: "AHA/ACC 2021 chest pain: musculoskeletal features"
+      - id: cp_f_reflux
+        staff_label_tr: "Ağza ekşi ya da acı su geliyor"
+        when: {item: cp_reflux, eq: "yes"}
+        weights: {gerd: 1.2}
+        basis: expert
+        source: "ACG 2022 GERD: regurgitation as a typical symptom"
+      - id: cp_f_meal
+        staff_label_tr: "Yemekten sonra ya da yemekten sonra uzanınca gelen ağrı"
+        when: {item: cp_meal_related, eq: "yes"}
+        weights: {gerd: 0.8}
+        basis: expert
+        source: "ACG 2022 GERD"
+      - id: cp_f_similar_prior_mi
+        staff_label_tr: "Önceki kalp krizindeki ağrıya benziyor"
+        when: {item: cp_similar_prior_mi, eq: "yes"}
+        weights: {acs: 0.59}
+        basis: lr
+        source: "JAMA2005-CPHx: similar to prior MI or worse than prior angina LR 1.8"
+      - id: cp_f_onset_abrupt
+        staff_label_tr: "Ağrı birden, saniyeler içinde en şiddetli başladı"
+        when: {item: cp_onset_speed, eq: birden_en_siddetli}
+        weights: {aortic_dissection: 0.47, pe: 0.4, pneumothorax: 0.7}
+        basis: lr
+        source: "JAMA2002-AD: sudden onset LR 1.6 (dissection); others expert"
+      - id: cp_f_onset_gradual
+        staff_label_tr: "Ağrı yavaş yavaş başladı"
+        when: {item: cp_onset_speed, eq: yavas_yavas}
+        weights: {aortic_dissection: -1.2, pneumothorax: -0.5}
+        basis: lr
+        source: "JAMA2002-AD: absence of sudden onset LR 0.3 (dissection); pneumothorax expert"
+      - id: cp_f_tearing
+        staff_label_tr: "Birden başlayan, yırtılır gibi ağrı"
+        when: {item: cp_abrupt_tearing, eq: "yes"}
+        weights: {aortic_dissection: 1.28}
+        basis: lr
+        source: "JAMA2002-AD: tearing or ripping LR 1.2-10.8 (geometric mean used; verify); ADD-RS high-risk pain"
+      - id: cp_f_one_leg
+        staff_label_tr: "Tek bacakta yeni şişlik ya da ağrı"
+        when: {item: cp_one_leg_swelling, eq: "yes"}
+        weights: {pe: 1.2}
+        basis: points
+        source: "TH2000-PE: clinical signs of DVT 3 points (patient-reported proxy)"
+      - id: cp_f_immobility
+        staff_label_tr: "Son dört haftada ameliyat ya da üç günden uzun yatak istirahati"
+        when: {item: cp_recent_immobility, eq: "yes"}
+        weights: {pe: 0.6}
+        basis: points
+        source: "TH2000-PE: immobilisation or surgery in previous 4 weeks 1.5 points"
+      - id: cp_f_prior_clot
+        staff_label_tr: "Daha önce bacakta ya da akciğerde pıhtı"
+        when: {item: cp_prior_clot, eq: "yes"}
+        weights: {pe: 0.6}
+        basis: points
+        source: "TH2000-PE: previous DVT or PE 1.5 points"
+      - id: cp_f_haemoptysis
+        staff_label_tr: "Öksürükle kan"
+        when: {item: cp_haemoptysis, eq: "yes"}
+        weights: {pe: 0.4, pneumonia: 0.3}
+        basis: points
+        source: "TH2000-PE: haemoptysis 1 point; pneumonia expert"
+      - id: cp_f_fever_cough
+        staff_label_tr: "Ateş ya da balgamlı öksürük"
+        when: {item: cp_fever_cough, eq: "yes"}
+        weights: {pneumonia: 1.3, pericarditis: 0.3}
+        basis: expert
+        source: "AHA/ACC 2021 chest pain: pulmonary causes"
+      - id: cp_f_recent_viral
+        staff_label_tr: "Son haftalarda grip ya da ishal benzeri hastalık"
+        when: {item: cp_recent_viral, eq: "yes"}
+        weights: {pericarditis: 0.6}
+        basis: expert
+        source: "ESC 2015 pericardial: preceding viral infection"
+      - id: cp_f_breathless
+        staff_label_tr: "Ağrıyla nefes darlığı"
+        when: {item: cp_breathless, eq: "yes"}
+        weights: {pe: 0.5, pneumothorax: 0.6, acs: 0.3, pneumonia: 0.3}
+        basis: expert
+        source: "ESC 2019 PE; BTS 2023; JAMA2005-CPHx (dyspnoea LR about 1.2)"
+      - id: cp_f_short_duration
+        staff_label_tr: "Ağrı birkaç saniye ya da bir dakikadan kısa sürüyor"
+        when: {item: cp_duration, lt: {value: 2, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {acs: -0.7, stable_angina: -0.7, msk: 0.5}
+        basis: expert
+        source: "AHA/ACC 2021 chest pain: fleeting pain of seconds is unlikely ischaemic"
+      - id: cp_f_hypertension
+        staff_label_tr: "Yüksek tansiyon öyküsü"
+        when: {item: hypertension, eq: "yes"}
+        weights: {acs: 0.3, stable_angina: 0.3, aortic_dissection: 0.5}
+        basis: expert
+        source: "ESC 2024 CCS risk factors; ESC 2024 aortic: hypertension is the main risk factor"
+      - id: cp_f_diabetes
+        staff_label_tr: "Şeker hastalığı öyküsü"
+        when: {item: diabetes, eq: "yes"}
+        weights: {acs: 0.3, stable_angina: 0.3}
+        basis: expert
+        source: "ESC 2024 CCS risk factors"
+      - id: cp_f_smoker
+        staff_label_tr: "Sigara içiyor"
+        when: {item: smoking, eq: current}
+        weights: {acs: 0.3, stable_angina: 0.3, pneumothorax: 0.5}
+        basis: expert
+        source: "ESC 2024 CCS risk factors; BTS 2023 pneumothorax risk"
+      - id: cp_f_cholesterol
+        staff_label_tr: "Yüksek kolesterol öyküsü"
+        when: {item: high_cholesterol, eq: "yes"}
+        weights: {acs: 0.2, stable_angina: 0.2}
+        basis: expert
+        source: "ESC 2024 CCS risk factors"
+      - id: cp_f_family_early_heart
+        staff_label_tr: "Birinci derece yakında erken yaşta kalp krizi"
+        when: {item: family_history, contains: early_heart}
+        weights: {acs: 0.3, stable_angina: 0.3}
+        basis: expert
+        source: "ESC 2024 CCS risk factors"
+      - id: cp_f_prior_mi
+        staff_label_tr: "Daha önce kalp krizi"
+        when: {item: heart_history, contains: heart_attack}
+        weights: {acs: 0.5, stable_angina: 0.5}
+        basis: expert
+        source: "JAMA2015-ACS: prior coronary disease raises ACS probability"
+      - id: cp_f_age_65
+        staff_label_tr: "Yaş 65 ve üstü"
+        when: {item: age_years, gte: {value: 65, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {acs: 0.5, stable_angina: 0.5, aortic_dissection: 0.5, msk: -0.3}
+        basis: expert
+        source: "ESC 2024 CCS pre-test probability tables (age)"
+      - id: cp_f_age_under_40
+        staff_label_tr: "Yaş 40'ın altında"
+        when: {item: age_years, lt: {value: 40, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {acs: -1.0, stable_angina: -1.0, pneumothorax: 0.5}
+        basis: expert
+        source: "ESC 2024 CCS pre-test probability tables (age); BTS 2023"
+      - id: cp_f_male
+        staff_label_tr: "Erkek"
+        when: {item: sex, eq: erkek}
+        weights: {acs: 0.2, stable_angina: 0.2, pneumothorax: 0.5}
+        basis: expert
+        source: "ESC 2024 CCS pre-test probability tables (sex); BTS 2023"
+  # ------------------------------------------------------------------------------------------------
+  - id: headache
+    departments: [noroloji]
+    applies_when: {item: headache_present, eq: "yes"}
+    sources:
+      - "[Neurology2019-SNNOOP10] Red and orange flags for secondary headaches in clinical practice: SNNOOP10 list. Neurology 2019;92:134-144"
+      - "International Headache Society. The International Classification of Headache Disorders, 3rd edition (ICHD-3). Cephalalgia 2018;38:1-211"
+      - "NICE CG150. Headaches in over 12s: diagnosis and management (2012, last updated 2021)"
+      - "ACEP Clinical Policy: critical issues in the evaluation and management of adult patients presenting with acute headache Ann Emerg Med 2019;74:e41-e74"
+      - "[CMAJ2017-SAH] Validation of the Ottawa Subarachnoid Hemorrhage Rule in patients with acute headache. CMAJ 2017;189:E1379-85"
+      - "[JAMA2006-HA] Does this patient with headache have a migraine or need neuroimaging? JAMA 2006;296:1274-83"
+      - "[JAMA1999-MEN] Does this adult patient have acute meningitis? JAMA 1999;282:175-81"
+      - "[JAMA2002-GCA] Does this patient have temporal arteritis? JAMA 2002;287:92-101"
+      - "[ARD2022-GCA] 2022 ACR/EULAR classification criteria for giant cell arteritis. Ann Rheum Dis 2022;81:1647-53"
+    differentials:
+      - {id: migraine, name: "migraine", cant_miss: false, prior: -0.9}
+      - {id: tension_type, name: "tension-type headache", cant_miss: false, prior: -0.7}
+      - {id: cluster, name: "cluster headache / TAC", cant_miss: false, prior: -4.0}
+      - {id: medication_overuse, name: "medication-overuse headache", cant_miss: false, prior: -2.5}
+      - {id: sah, name: "subarachnoid haemorrhage / thunderclap causes", cant_miss: true, prior: -5.5}
+      - {id: cns_infection, name: "meningitis / encephalitis", cant_miss: true, prior: -5.5}
+      - {id: mass_raised_icp, name: "space-occupying lesion / raised intracranial pressure", cant_miss: true, prior: -5.0}
+      - {id: gca, name: "giant cell arteritis", cant_miss: true, prior: -5.0}
+      - {id: low_csf_pressure, name: "intracranial hypotension", cant_miss: false, prior: -6.0}
+      - {id: post_traumatic, name: "post-traumatic headache / subdural haematoma", cant_miss: true, prior: -4.0}
+    features:
+      - id: ha_f_thunderclap
+        staff_label_tr: "Bir dakikadan kısa sürede en şiddetli hâle ulaşan ağrı"
+        when: {item: ha_thunderclap, eq: "yes"}
+        weights: {sah: 2.0, migraine: -0.5, tension_type: -0.7}
+        basis: expert
+        source: "SNNOOP10 onset sudden; ACEP 2019; ICHD-3 thunderclap"
+      - id: ha_f_worst
+        staff_label_tr: "Birden başlayan, hayatının en şiddetli baş ağrısı"
+        when: {item: worst_headache, eq: "yes"}
+        weights: {sah: 1.5}
+        basis: expert
+        source: "Ottawa SAH rule; ACEP 2019"
+      - id: ha_f_fever
+        staff_label_tr: "Baş ağrısıyla ateş"
+        when: {item: ha_fever, eq: "yes"}
+        weights: {cns_infection: 1.5}
+        basis: expert
+        source: "JAMA1999-MEN (fever is the most sensitive single feature); SNNOOP10 systemic symptoms"
+      - id: ha_f_fever_neck
+        staff_label_tr: "Ateşle birlikte ense sertliği ya da ağrısı"
+        when: {item: ha_fever_stiff_neck, eq: "yes"}
+        weights: {cns_infection: 2.0, sah: 1.0}
+        basis: expert
+        source: "JAMA1999-MEN; Ottawa SAH rule (neck pain or stiffness)"
+      - id: ha_f_pattern_change
+        staff_label_tr: "Önceki baş ağrılarından farklı"
+        when: {item: ha_pattern_change, eq: "yes"}
+        weights: {mass_raised_icp: 0.7, sah: 0.3, migraine: -0.3, tension_type: -0.3}
+        basis: expert
+        source: "SNNOOP10 pattern change"
+      - id: ha_f_progressive
+        staff_label_tr: "Haftalar içinde artan baş ağrısı"
+        when: {item: ha_progressive, eq: "yes"}
+        weights: {mass_raised_icp: 1.0, medication_overuse: 0.5}
+        basis: expert
+        source: "SNNOOP10 progressive headache"
+      - id: ha_f_valsalva
+        staff_label_tr: "Öksürme, ıkınma ya da eğilmeyle başlayan veya artan ağrı"
+        when: {item: ha_valsalva, eq: "yes"}
+        weights: {mass_raised_icp: 0.8, sah: 0.3}
+        basis: expert
+        source: "SNNOOP10 precipitated by sneezing, coughing or exercise"
+      - id: ha_f_orthostatic
+        staff_label_tr: "Ayağa kalkınca artan, uzanınca azalan ağrı"
+        when: {item: ha_positional, eq: ayakta_artar}
+        weights: {low_csf_pressure: 2.0}
+        basis: expert
+        source: "ICHD-3 7.2 headache attributed to low CSF pressure (orthostatic)"
+      - id: ha_f_worse_lying
+        staff_label_tr: "Uzanınca artan ağrı"
+        when: {item: ha_positional, eq: yatinca_artar}
+        weights: {mass_raised_icp: 0.7}
+        basis: expert
+        source: "SNNOOP10 positional headache"
+      - id: ha_f_wakes
+        staff_label_tr: "Uykudan uyandıran ağrı"
+        when: {item: ha_wakes_from_sleep, eq: "yes"}
+        weights: {mass_raised_icp: 0.4, cluster: 0.8}
+        basis: expert
+        source: "SNNOOP10; ICHD-3 3.1 (nocturnal attacks)"
+      - id: ha_f_head_injury
+        staff_label_tr: "Ağrıdan önce başa darbe"
+        when: {item: ha_head_injury, eq: "yes"}
+        weights: {post_traumatic: 2.0}
+        basis: expert
+        source: "ICHD-3 5; NICE CG150"
+      - id: ha_f_immuno_cancer
+        staff_label_tr: "Kanser ya da bağışıklığı baskılayan hastalık veya ilaç"
+        when: {item: ha_immuno_cancer, eq: "yes"}
+        weights: {mass_raised_icp: 1.2, cns_infection: 0.8}
+        basis: expert
+        source: "SNNOOP10 neoplasm history, immunosuppression"
+      - id: ha_f_short_attacks
+        staff_label_tr: "Ataklar 15 dakika ile 3 saat sürüyor"
+        when: {item: ha_duration, eq: dakikalar}
+        weights: {cluster: 1.5, migraine: -1.0}
+        basis: expert
+        source: "ICHD-3 3.1 cluster (15-180 min); ICHD-3 1.1 migraine (4-72 h)"
+      - id: ha_f_hours_days
+        staff_label_tr: "Ataklar 4 saat ile 3 gün sürüyor"
+        when: {item: ha_duration, eq: saatler_gunler}
+        weights: {migraine: 1.0, cluster: -1.5}
+        basis: expert
+        source: "ICHD-3 1.1; JAMA2006-HA (POUND: one-day duration)"
+      - id: ha_f_continuous
+        staff_label_tr: "Neredeyse hiç geçmeyen ağrı"
+        when: {item: ha_duration, eq: surekli}
+        weights: {medication_overuse: 0.5, mass_raised_icp: 0.5, tension_type: 0.3, migraine: -0.5}
+        basis: expert
+        source: "ICHD-3 8.2, 2.3; SNNOOP10"
+      - id: ha_f_activity
+        staff_label_tr: "Günlük hareketle artan ağrı"
+        when: {item: ha_activity_worse, eq: "yes"}
+        weights: {migraine: 0.7, tension_type: -0.7}
+        basis: expert
+        source: "ICHD-3 1.1 C4 (aggravated by routine activity); ICHD-3 2 (not aggravated)"
+      - id: ha_f_throbbing
+        staff_label_tr: "Zonklayıcı ağrı"
+        when: {item: headache_features, contains: throbbing}
+        weights: {migraine: 0.5, tension_type: -0.3}
+        basis: expert
+        source: "ICHD-3 1.1 C2; JAMA2006-HA (POUND: pulsatile)"
+      - id: ha_f_nausea
+        staff_label_tr: "Ağrıyla bulantı"
+        when: {item: headache_features, contains: nausea}
+        weights: {migraine: 1.0, tension_type: -1.0}
+        basis: expert
+        source: "ICHD-3 1.1 D1; ICHD-3 2 (no nausea); JAMA2006-HA (POUND: nausea)"
+      - id: ha_f_light
+        staff_label_tr: "Işıktan rahatsızlık"
+        when: {item: headache_features, contains: light}
+        weights: {migraine: 0.7, cns_infection: 0.3}
+        basis: expert
+        source: "ICHD-3 1.1 D2"
+      - id: ha_f_sound
+        staff_label_tr: "Sesten rahatsızlık"
+        when: {item: ha_sound, eq: "yes"}
+        weights: {migraine: 0.5}
+        basis: expert
+        source: "ICHD-3 1.1 D2"
+      - id: ha_f_band
+        staff_label_tr: "Bant gibi saran, sıkıştıran ağrı"
+        when: {item: ha_pressing_band, eq: "yes"}
+        weights: {tension_type: 1.0, migraine: -0.5}
+        basis: expert
+        source: "ICHD-3 2 C (pressing or tightening, non-pulsating)"
+      - id: ha_f_one_sided
+        staff_label_tr: "Tek taraflı ağrı"
+        when: {item: headache_side, eq: "yes"}
+        weights: {migraine: 0.5, cluster: 1.0, tension_type: -0.7, gca: 0.2}
+        basis: expert
+        source: "ICHD-3 1.1 C1, 3.1 B, 2 C1; JAMA2006-HA (POUND: unilateral)"
+      - id: ha_f_autonomic
+        staff_label_tr: "Ağrıyan tarafta göz kızarıklığı, yaşarma ya da burun akıntısı"
+        when: {item: ha_eye_autonomic, eq: "yes"}
+        weights: {cluster: 2.0}
+        basis: expert
+        source: "ICHD-3 3.1 C1 (ipsilateral cranial autonomic features)"
+      - id: ha_f_aura
+        staff_label_tr: "Ağrıdan önce ya da sırasında geçici görme veya his belirtisi"
+        when: {item: aura_present, eq: "yes"}
+        weights: {migraine: 1.0}
+        basis: expert
+        source: "ICHD-3 1.2 migraine with aura"
+      - id: ha_f_analgesic_15
+        staff_label_tr: "Ayda 15 gün ya da daha fazla ağrı kesici"
+        when: {item: analgesic_days_month, gte: {value: 15, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {medication_overuse: 2.0}
+        basis: expert
+        source: "ICHD-3 8.2 (simple analgesics on 15 or more days a month)"
+      - id: ha_f_jaw
+        staff_label_tr: "Çiğnerken çenede ağrı ya da yorgunluk"
+        when: {item: ha_jaw_claudication, eq: "yes"}
+        weights: {gca: 1.44}
+        basis: lr
+        source: "JAMA2002-GCA: jaw claudication LR 4.2"
+      - id: ha_f_scalp
+        staff_label_tr: "Şakakta ya da saçlı deride hassasiyet"
+        when: {item: ha_scalp_tenderness, eq: "yes"}
+        weights: {gca: 0.47}
+        basis: lr
+        source: "JAMA2002-GCA: scalp tenderness LR 1.6"
+      - id: ha_f_new_after_50
+        staff_label_tr: "50 yaşından sonra ilk kez başlayan baş ağrısı"
+        when:
+          all:
+            - {item: age_years, gte: {value: 50, signoff: "draft, not signed off: requires clinical sign-off"}}
+            - {item: headache_frequency, eq: first_time}
+        weights: {mass_raised_icp: 1.0, gca: 1.0}
+        basis: expert
+        source: "SNNOOP10 older age (onset after 50)"
+      - id: ha_f_age_50
+        staff_label_tr: "Yaş 50 ve üstü"
+        when: {item: age_years, gte: {value: 50, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {gca: 1.0, migraine: -0.5}
+        basis: expert
+        source: "ACR/EULAR 2022 GCA (entry criterion age 50 or more)"
+      - id: ha_f_age_under_50
+        staff_label_tr: "Yaş 50'nin altında"
+        when: {item: age_years, lt: {value: 50, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {gca: -3.0}
+        basis: expert
+        source: "ACR/EULAR 2022 GCA (entry criterion age 50 or more)"
+      - id: ha_f_first_time
+        staff_label_tr: "İlk kez olan baş ağrısı"
+        when: {item: headache_frequency, eq: first_time}
+        weights: {sah: 0.5, cns_infection: 0.5, mass_raised_icp: 0.3}
+        basis: expert
+        source: "SNNOOP10; NICE CG150"
+      - id: ha_f_daily
+        staff_label_tr: "Her gün olan baş ağrısı"
+        when: {item: headache_frequency, eq: daily}
+        weights: {medication_overuse: 0.7, tension_type: 0.3}
+        basis: expert
+        source: "ICHD-3 2.3, 8.2"
+      - id: ha_f_vision
+        staff_label_tr: "Yeni görme değişikliği"
+        when: {item: vision_change, eq: "yes"}
+        weights: {gca: 0.7, mass_raised_icp: 0.5}
+        basis: expert
+        source: "SNNOOP10 papilloedema / visual symptoms; ACR/EULAR 2022 GCA (visual loss)"
+      - id: ha_f_seizure
+        staff_label_tr: "Yakın zamanda nöbet"
+        when: {item: seizure, eq: "yes"}
+        weights: {mass_raised_icp: 0.8, cns_infection: 0.5}
+        basis: expert
+        source: "SNNOOP10 neurological deficit or dysfunction"
+      - id: ha_f_focal
+        staff_label_tr: "Tek tarafta ani güçsüzlük ya da uyuşma"
+        when: {item: sudden_one_side_weakness, eq: "yes"}
+        weights: {mass_raised_icp: 0.5, sah: 0.5}
+        basis: expert
+        source: "SNNOOP10 neurological deficit"
+      - id: ha_f_female
+        staff_label_tr: "Kadın"
+        when: {item: sex, eq: kadin}
+        weights: {migraine: 0.4, cluster: -1.0}
+        basis: expert
+        source: "ICHD-3 epidemiology notes (migraine female predominance, cluster male predominance)"
+  # ------------------------------------------------------------------------------------------------
+  - id: abdominal_pain
+    departments: [dahiliye]
+    applies_when: {item: abdominal_pain, eq: "yes"}
+    sources:
+      - "ACR Appropriateness Criteria: Acute Nonlocalized Abdominal Pain (2018) and Right Lower Quadrant Pain (2022)"
+      - "Diagnosis and treatment of acute appendicitis: 2020 update of the WSES Jerusalem guidelines. World J Emerg Surg 2020;15:27"
+      - "[JAMA1996-APP] Does this patient have appendicitis? JAMA 1996;276:1589-94"
+      - "[JAMA2003-CHOL] Does this patient have acute cholecystitis? JAMA 2003;289:80-6"
+      - "Tokyo Guidelines 2018 (TG18): diagnostic criteria and severity grading of acute cholecystitis and of acute cholangitis. J Hepatobiliary Pancreat Sci 2018;25:41-54 and 17-30"
+      - "American College of Gastroenterology Guidelines: Management of Acute Pancreatitis. Am J Gastroenterol 2024;119:419-37"
+      - "[AEM2013-SBO] Adult small bowel obstruction. Acad Emerg Med 2013;20:528-44"
+      - "EAU Guidelines on Urolithiasis (2024)"
+      - "[JAMA2002-UTI] Does this woman have an acute uncomplicated urinary tract infection? JAMA 2002;287:2701-10"
+      - "NICE NG126. Ectopic pregnancy and miscarriage: diagnosis and initial management (2019, updated 2023)"
+      - "ESVS 2024 Clinical Practice Guidelines on the Management of Abdominal Aorto-Iliac Artery Aneurysms. Eur J Vasc Endovasc Surg 2024;67:192-331"
+      - "2020 update of the WSES guidelines for the management of acute colonic diverticulitis. World J Emerg Surg 2020;15:32"
+      - "ESVS 2017 guidelines on the management of diseases of mesenteric arteries and veins. Eur J Vasc Endovasc Surg 2017;53:460-510"
+    differentials:
+      - {id: appendicitis, name: "acute appendicitis", cant_miss: true, prior: -2.5}
+      - {id: biliary, name: "biliary colic / cholecystitis / cholangitis", cant_miss: false, prior: -2.0}
+      - {id: pancreatitis, name: "acute pancreatitis", cant_miss: true, prior: -3.5}
+      - {id: peptic, name: "peptic ulcer / gastritis / dyspepsia", cant_miss: false, prior: -1.2}
+      - {id: obstruction, name: "bowel obstruction", cant_miss: true, prior: -3.5}
+      - {id: renal_colic, name: "renal colic", cant_miss: false, prior: -2.3}
+      - {id: uti, name: "cystitis / pyelonephritis", cant_miss: false, prior: -2.3}
+      - {id: gastroenteritis, name: "gastroenteritis", cant_miss: false, prior: -1.2}
+      - {id: constipation_ibs, name: "constipation / functional pain", cant_miss: false, prior: -1.0}
+      - {id: diverticulitis, name: "diverticulitis", cant_miss: false, prior: -3.0}
+      - {id: ectopic, name: "ectopic pregnancy", cant_miss: true, prior: -4.5}
+      - {id: aaa, name: "symptomatic / ruptured abdominal aortic aneurysm", cant_miss: true, prior: -6.0}
+      - {id: mesenteric, name: "acute mesenteric ischaemia", cant_miss: true, prior: -6.0}
+    features:
+      - id: abd_f_rlq
+        staff_label_tr: "Ağrı sağ altta"
+        when: {item: abd_location, contains: sag_alt}
+        weights: {appendicitis: 2.0, ectopic: 0.5, renal_colic: 0.3}
+        basis: lr
+        source: "JAMA1996-APP: RLQ pain LR 7.3-8.5 (appendicitis); others expert"
+      - id: abd_f_ruq
+        staff_label_tr: "Ağrı sağ üstte"
+        when: {item: abd_location, contains: sag_ust}
+        weights: {biliary: 0.4}
+        basis: lr
+        source: "JAMA2003-CHOL: RUQ pain LR about 1.5"
+      - id: abd_f_epigastric
+        staff_label_tr: "Ağrı mide çukurunda"
+        when: {item: abd_location, contains: mide_ustu}
+        weights: {peptic: 0.8, pancreatitis: 1.0, biliary: 0.3}
+        basis: expert
+        source: "ACG 2024 pancreatitis (epigastric pain); dyspepsia definition"
+      - id: abd_f_llq
+        staff_label_tr: "Ağrı sol altta"
+        when: {item: abd_location, contains: sol_alt}
+        weights: {diverticulitis: 1.5, ectopic: 0.3}
+        basis: expert
+        source: "WSES 2020 diverticulitis"
+      - id: abd_f_suprapubic
+        staff_label_tr: "Ağrı göbek altında, kasığın ortasında"
+        when: {item: abd_location, contains: kasik_ortasi}
+        weights: {uti: 1.0, ectopic: 0.3}
+        basis: expert
+        source: "JAMA2002-UTI; NICE NG126"
+      - id: abd_f_flank
+        staff_label_tr: "Ağrı yan tarafta, bele doğru"
+        when: {item: abd_location, contains: yan_bel}
+        weights: {renal_colic: 1.3, uti: 0.7}
+        basis: expert
+        source: "EAU urolithiasis 2024 (loin pain); JAMA2002-UTI (back pain LR 1.6)"
+      - id: abd_f_periumbilical
+        staff_label_tr: "Ağrı göbek çevresinde"
+        when: {item: abd_location, contains: gobek_cevresi}
+        weights: {appendicitis: 0.3, obstruction: 0.5, mesenteric: 0.5, gastroenteritis: 0.3}
+        basis: expert
+        source: "WSES 2020 appendicitis; ESVS 2017 mesenteric"
+      - id: abd_f_diffuse
+        staff_label_tr: "Ağrı bütün karında"
+        when: {item: abd_location, contains: tum_karin}
+        weights: {obstruction: 0.5, gastroenteritis: 0.5, aaa: 0.3, mesenteric: 0.5}
+        basis: expert
+        source: "ACR nonlocalized abdominal pain"
+      - id: abd_f_migration
+        staff_label_tr: "Göbek çevresinden sağ alta geçen ağrı"
+        when: {item: abd_migration, eq: "yes"}
+        weights: {appendicitis: 1.16}
+        basis: lr
+        source: "JAMA1996-APP: migration LR 3.2"
+      - id: abd_f_no_migration
+        staff_label_tr: "Ağrı yer değiştirmedi (hasta Hayır dedi)"
+        when: {item: abd_migration, eq: "no"}
+        weights: {appendicitis: -0.5}
+        basis: expert
+        source: "JAMA1996-APP (negative LR of migration about 0.5; verify)"
+      - id: abd_f_back
+        staff_label_tr: "Ağrı sırta vuruyor"
+        when: {item: abd_radiation, eq: sirta}
+        weights: {pancreatitis: 1.2, aaa: 1.0, biliary: 0.3}
+        basis: expert
+        source: "ACG 2024 pancreatitis; ESVS 2024 AAA"
+      - id: abd_f_groin
+        staff_label_tr: "Ağrı yandan kasığa vuruyor"
+        when: {item: abd_radiation, eq: kasiga}
+        weights: {renal_colic: 1.5}
+        basis: expert
+        source: "EAU urolithiasis 2024 (loin-to-groin pain)"
+      - id: abd_f_right_shoulder
+        staff_label_tr: "Ağrı sağ omza vuruyor"
+        when: {item: abd_radiation, eq: sag_omuza}
+        weights: {biliary: 0.8}
+        basis: expert
+        source: "TG18 cholecystitis"
+      - id: abd_f_fatty_meal
+        staff_label_tr: "Yağlı ya da ağır yemekten sonra gelen ağrı"
+        when: {item: abd_after_fatty_meal, eq: "yes"}
+        weights: {biliary: 1.0, pancreatitis: 0.3, peptic: 0.2}
+        basis: expert
+        source: "TG18 cholecystitis"
+      - id: abd_f_food_relief
+        staff_label_tr: "Yemekle azalan ağrı"
+        when: {item: abd_food_relief, eq: "yes"}
+        weights: {peptic: 0.8}
+        basis: expert
+        source: "Dyspepsia / duodenal ulcer pattern (expert)"
+      - id: abd_f_vomiting
+        staff_label_tr: "Ağrı başladığından beri kusma"
+        when: {item: abd_vomiting, eq: "yes"}
+        weights: {obstruction: 1.0, pancreatitis: 0.7, gastroenteritis: 0.5, appendicitis: 0.4, biliary: 0.4, renal_colic: 0.3}
+        basis: expert
+        source: "AEM2013-SBO; ACG 2024; JAMA2003-CHOL (vomiting LR about 1.5)"
+      - id: abd_f_no_vomiting
+        staff_label_tr: "Kusma yok (hasta Hayır dedi)"
+        when: {item: abd_vomiting, eq: "no"}
+        weights: {obstruction: -0.7, pancreatitis: -0.3}
+        basis: expert
+        source: "AEM2013-SBO (expert reading)"
+      - id: abd_f_anorexia
+        staff_label_tr: "Ağrı başladığından beri iştahsızlık"
+        when: {item: abd_anorexia, eq: "yes"}
+        weights: {appendicitis: 0.26}
+        basis: lr
+        source: "JAMA1996-APP: anorexia LR about 1.3"
+      - id: abd_f_obstipation
+        staff_label_tr: "Gaz ya da dışkı çıkaramıyor"
+        when: {item: abd_no_stool_gas, eq: "yes"}
+        weights: {obstruction: 1.5, constipation_ibs: 0.5}
+        basis: expert
+        source: "AEM2013-SBO (obstipation); verify the LR"
+      - id: abd_f_distension
+        staff_label_tr: "Karında belirgin şişlik"
+        when: {item: abd_distension, eq: "yes"}
+        weights: {obstruction: 1.2, constipation_ibs: 0.5}
+        basis: expert
+        source: "AEM2013-SBO (distension); verify the LR"
+      - id: abd_f_prior_surgery
+        staff_label_tr: "Daha önce ameliyat"
+        when: {item: previous_surgery, eq: "yes"}
+        weights: {obstruction: 0.7}
+        basis: expert
+        source: "AEM2013-SBO (prior abdominal surgery); the booth item asks about any operation"
+      - id: abd_f_jaundice
+        staff_label_tr: "Gözde ya da tende sararma"
+        when: {item: abd_jaundice, eq: "yes"}
+        weights: {biliary: 1.5, pancreatitis: 0.5}
+        basis: expert
+        source: "TG18 cholangitis (jaundice)"
+      - id: abd_f_dark_urine
+        staff_label_tr: "Koyu idrar ya da açık renkli dışkı"
+        when: {item: abd_dark_urine, eq: "yes"}
+        weights: {biliary: 0.8}
+        basis: expert
+        source: "TG18 cholangitis (cholestasis)"
+      - id: abd_f_red_urine
+        staff_label_tr: "İdrarda kırmızı ya da pembe renk"
+        when: {item: abd_red_urine, eq: "yes"}
+        weights: {renal_colic: 1.2, uti: 0.5}
+        basis: expert
+        source: "EAU urolithiasis 2024; JAMA2002-UTI (haematuria LR 2.0)"
+      - id: abd_f_dysuria
+        staff_label_tr: "İdrar yaparken yanma"
+        when: {item: urination_change, eq: "yes"}
+        weights: {uti: 0.4}
+        basis: lr
+        source: "JAMA2002-UTI: dysuria LR 1.5"
+      - id: abd_f_frequency
+        staff_label_tr: "Çok sık idrara çıkma"
+        when: {item: polyuria, eq: "yes"}
+        weights: {uti: 0.6}
+        basis: lr
+        source: "JAMA2002-UTI: frequency LR 1.8"
+      - id: abd_f_fever
+        staff_label_tr: "Ateş"
+        when: {item: fever_present, eq: "yes"}
+        weights: {appendicitis: 0.3, biliary: 0.4, uti: 0.8, gastroenteritis: 0.4, diverticulitis: 0.5}
+        basis: expert
+        source: "JAMA1996-APP; JAMA2003-CHOL (fever LR about 1.5); JAMA2002-UTI; WSES 2020"
+      - id: abd_f_diarrhoea
+        staff_label_tr: "Sık sulu dışkılama"
+        when: {item: abd_diarrhoea, eq: "yes"}
+        weights: {gastroenteritis: 1.3, appendicitis: -0.3, obstruction: -0.5}
+        basis: expert
+        source: "ACR nonlocalized abdominal pain (expert)"
+      - id: abd_f_constipation
+        staff_label_tr: "Kabızlık"
+        when: {item: digestive_symptoms, contains: constipation}
+        weights: {constipation_ibs: 1.0, obstruction: 0.3}
+        basis: expert
+        source: "Expert"
+      - id: abd_f_vaginal_bleeding
+        staff_label_tr: "Adet dışı vajinal kanama"
+        when: {item: abd_vaginal_bleeding, eq: "yes"}
+        weights: {ectopic: 1.5}
+        basis: expert
+        source: "NICE NG126 (pain with vaginal bleeding)"
+      - id: abd_f_period_late
+        staff_label_tr: "Geciken adet"
+        when: {item: abd_period_late, eq: "yes"}
+        weights: {ectopic: 1.5}
+        basis: expert
+        source: "NICE NG126 (missed period)"
+      - id: abd_f_pregnant
+        staff_label_tr: "Hamile olabileceğini ya da hamile olduğunu söyledi"
+        when: {item: pregnancy, eq: "yes"}
+        weights: {ectopic: 1.5}
+        basis: expert
+        source: "NICE NG126"
+      - id: abd_f_not_pregnant
+        staff_label_tr: "Hamilelik ihtimali yok (hasta Hayır dedi)"
+        when: {item: pregnancy, eq: "no"}
+        weights: {ectopic: -0.7}
+        basis: expert
+        source: "NICE NG126 (a negative history does not exclude pregnancy; small weight only)"
+      - id: abd_f_sudden_severe
+        staff_label_tr: "Birden başlayan çok şiddetli ağrı"
+        when: {item: abd_sudden_severe, eq: "yes"}
+        weights: {aaa: 1.0, mesenteric: 0.8, renal_colic: 0.5, ectopic: 0.5, pancreatitis: 0.3}
+        basis: expert
+        source: "ESVS 2024 AAA; ESVS 2017 mesenteric; EAU 2024"
+      - id: abd_f_faint
+        staff_label_tr: "Ağrıyla bayılma ya da bayılacak gibi olma"
+        when: {item: abd_faint, eq: "yes"}
+        weights: {aaa: 1.5, ectopic: 1.5}
+        basis: expert
+        source: "ESVS 2024 AAA (rupture); NICE NG126 (collapse)"
+      - id: abd_f_age_65
+        staff_label_tr: "Yaş 65 ve üstü"
+        when: {item: age_years, gte: {value: 65, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {aaa: 1.5, mesenteric: 1.0, diverticulitis: 0.5, appendicitis: -0.3, biliary: 0.3, obstruction: 0.3}
+        basis: expert
+        source: "ESVS 2024 AAA; ESVS 2017 mesenteric; WSES 2020"
+      - id: abd_f_age_over_55
+        staff_label_tr: "Yaş 55'in üstünde"
+        when: {item: age_years, gt: {value: 55, signoff: "draft, not signed off: requires clinical sign-off"}}
+        weights: {ectopic: -6.0}
+        basis: exclusion
+        source: "Reproductive age (same gate as the signed pregnancy trigger)"
+      - id: abd_f_male
+        staff_label_tr: "Erkek"
+        when: {item: sex, eq: erkek}
+        weights: {aaa: 0.7, renal_colic: 0.3, ectopic: -6.0}
+        basis: exclusion
+        source: "ESVS 2024 AAA (male predominance, expert); ectopic impossible (exclusion)"
+      - id: abd_f_alcohol_daily
+        staff_label_tr: "Her gün ya da hemen her gün alkol"
+        when: {item: alcohol_use, eq: her_gun}
+        weights: {pancreatitis: 1.0, peptic: 0.3}
+        basis: expert
+        source: "ACG 2024 pancreatitis (alcohol)"
+      - id: abd_f_colicky
+        staff_label_tr: "Gelip giden ağrı"
+        when: {item: pain_frequency, eq: aralikli}
+        weights: {renal_colic: 0.5, biliary: 0.5, obstruction: 0.3}
+        basis: expert
+        source: "EAU 2024; TG18; AEM2013-SBO"
+      - id: abd_f_constant
+        staff_label_tr: "Sürekli ağrı"
+        when: {item: pain_frequency, eq: surekli}
+        weights: {appendicitis: 0.3, pancreatitis: 0.5, mesenteric: 0.3}
+        basis: expert
+        source: "WSES 2020; ACG 2024; ESVS 2017"
+      - id: abd_f_gi_bleeding
+        staff_label_tr: "Kusmukta ya da dışkıda kan veya siyah dışkı"
+        when: {item: blood_vomit_stool, eq: "yes"}
+        weights: {peptic: 1.0, mesenteric: 0.5}
+        basis: expert
+        source: "Expert"

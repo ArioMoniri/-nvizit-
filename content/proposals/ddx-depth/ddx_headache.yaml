@@ -1,0 +1,192 @@
+# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
+# Proposal docs/proposals/ddx-depth.md, section 3.2 (headache). Every item, wording, option, tier,
+# red rule and number below needs clinician sign-off (a new pack revision in content/packs/SIGNOFF.md)
+# before it may move into content/packs. Turkish wording is an AI draft for clinician review.
+#
+# Discriminating features for the headache differential that noroloji does not ask today: the
+# SNNOOP10 secondary-headache flags (thunderclap, systemic signs, new after 50, pattern change,
+# positional / Valsalva, progressive, immunosuppression or cancer, head injury, pregnancy), and the
+# ICHD-3 features that separate migraine, tension-type and cluster headache (duration, activity,
+# phonophobia, pressing quality, autonomic eye signs). Included by noroloji next to `common`; reads
+# noroloji's `headache_present`. Weights: ddx_weights.yaml. The patient never sees any differential.
+#
+# Two proposed new red flags (ha_thunderclap, ha_fever_stiff_neck) change triage and need explicit
+# sign-off of the rules, the script and the YELLOW unknown rule. The existing worst_headache stays.
+dsl_version: 2
+kind: common
+pack_id: ddx_headache
+version: "0.0.1"
+modules:
+  - {id: ha_ddx, title_tr: "Baş ağrısı"}
+  - {id: ha_ddx_over_50, title_tr: "Baş ağrısı"}
+items:
+  # SNNOOP10 "Onset sudden" (thunderclap: peak within a minute), on its own, not only with "worst".
+  - id: ha_thunderclap
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: ha_ddx
+    section: warning_signs
+    label_tr: "Bir dakika içinde en şiddetli hâline ulaşan baş ağrısı"
+    text_tr: "Baş ağrınız bir dakikadan kısa sürede en şiddetli hâline ulaştı mı?"
+    help_tr: "Örneğin bir anda, başınıza sert bir şey vurulmuş gibi başlayan bir ağrı."
+  - id: ha_fever_stiff_neck
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: ha_ddx
+    section: warning_signs
+    label_tr: "Baş ağrısıyla ateş ve ense sertliği"
+    text_tr: "Baş ağrınızla birlikte ateşiniz var ve başınızı öne eğerken enseniz sert ya da çok ağrılı mı?"
+  - id: ha_fever
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısıyla ateş"
+    text_tr: "Baş ağrınızla birlikte ateşiniz oldu mu?"
+  - id: ha_pattern_change
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Önceki baş ağrılarından farklı"
+    text_tr: "Bu baş ağrısı, daha önce bildiğiniz baş ağrılarınızdan farklı mı?"
+    help_tr: "Daha önce hiç baş ağrınız olmadıysa Evet diyebilirsiniz."
+  - id: ha_progressive
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Haftalar içinde artan baş ağrısı"
+    text_tr: "Baş ağrınız son haftalarda giderek daha sık ya da daha şiddetli hâle geldi mi?"
+  - id: ha_valsalva
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Öksürme, ıkınma ya da eğilmeyle başlayan veya artan ağrı"
+    text_tr: "Öksürünce, hapşırınca, ıkınınca ya da öne eğilince baş ağrınız başlıyor ya da artıyor mu?"
+  - id: ha_positional
+    kind: single_choice
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Duruşla değişen baş ağrısı"
+    text_tr: "Baş ağrınız duruşunuzla değişiyor mu?"
+    options:
+      - {code: ayakta_artar, text_tr: "Ayağa kalkınca artıyor, uzanınca azalıyor"}
+      - {code: yatinca_artar, text_tr: "Uzanınca artıyor"}
+      - {code: degismiyor, text_tr: "Duruşla değişmiyor"}
+  - id: ha_wakes_from_sleep
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Uykudan uyandıran baş ağrısı"
+    text_tr: "Baş ağrınız sizi gece uykudan uyandırıyor mu?"
+  - id: ha_head_injury
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısından önce başa darbe"
+    text_tr: "Baş ağrınız başlamadan önceki günlerde başınızı bir yere çarptınız ya da başınıza bir darbe aldınız mı?"
+  - id: ha_immuno_cancer
+    kind: yes_no
+    tier: T1
+    module: ha_ddx
+    section: details
+    label_tr: "Kanser ya da bağışıklığı zayıflatan hastalık veya ilaç"
+    text_tr: "Kanser ya da bağışıklığı zayıflatan bir hastalık geçirdiniz mi, ya da bağışıklığı baskılayan bir ilaç kullanıyor musunuz?"
+  - id: ha_duration
+    kind: single_choice
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Bir baş ağrısı atağının süresi"
+    text_tr: "Baş ağrınız geldiğinde, ilaç almazsanız genellikle ne kadar sürüyor?"
+    options:
+      - {code: dakikalar, text_tr: "On beş dakikadan üç saate kadar"}
+      - {code: saatler_gunler, text_tr: "Dört saatten üç güne kadar"}
+      - {code: surekli, text_tr: "Neredeyse hiç geçmiyor"}
+      - {code: degisken, text_tr: "Her seferinde farklı"}
+  - id: ha_activity_worse
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Günlük hareketle artan baş ağrısı"
+    text_tr: "Yürümek ya da merdiven çıkmak gibi günlük hareketler baş ağrınızı artırıyor mu?"
+  - id: ha_sound
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısı sırasında sesten rahatsızlık"
+    text_tr: "Baş ağrınız sırasında sesler sizi rahatsız ediyor mu?"
+  - id: ha_pressing_band
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Bant gibi saran, sıkıştıran baş ağrısı"
+    text_tr: "Ağrınız başınızı bir bant gibi saran, sıkıştıran ya da bastıran bir ağrı mı?"
+  - id: ha_eye_autonomic
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Ağrıyan taraftaki gözde kızarıklık, yaşarma ya da burun akıntısı"
+    text_tr: "Ağrı sırasında ağrıyan taraftaki gözünüz kızarıyor ya da yaşarıyor, veya burnunuz akıyor mu?"
+  - id: ha_jaw_claudication
+    kind: yes_no
+    tier: T1
+    module: ha_ddx_over_50
+    section: details
+    label_tr: "Çiğnerken çenede ağrı"
+    text_tr: "Yemek çiğnerken bir süre sonra çenenizde ağrı ya da yorgunluk oluyor mu?"
+  - id: ha_scalp_tenderness
+    kind: yes_no
+    tier: T2
+    module: ha_ddx_over_50
+    section: details
+    label_tr: "Şakakta ya da saçlı deride hassasiyet"
+    text_tr: "Şakağınıza ya da saçlı derinize dokununca, örneğin saç tararken, acıma oluyor mu?"
+triggers:
+  - id: t_ha_ddx
+    when: {item: headache_present, eq: "yes"}
+    activate_modules: [ha_ddx]
+  - id: t_ha_ddx_over_50
+    when:
+      all:
+        - {item: headache_present, eq: "yes"}
+        - {item: age_years, gte: {value: 50, signoff: "draft, not signed off: requires clinical sign-off"}}
+    activate_modules: [ha_ddx_over_50]
+precedence:
+  - {before: worst_headache, after: ha_thunderclap}
+  - {before: ha_thunderclap, after: ha_fever_stiff_neck}
+  - {before: ha_fever_stiff_neck, after: ha_fever}
+  - {before: ha_thunderclap, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: ha_fever_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
+clarify_templates:
+  - item_id: ha_thunderclap
+    text_tr: "Ağrı bir anda, birkaç saniye içinde en kötü hâline mi geldi?"
+  - item_id: ha_fever_stiff_neck
+    text_tr: "Ateşle birlikte, çenenizi göğsünüze değdirmek zor ya da çok ağrılı mı?"
+red_rules:
+  - id: r_ha_thunderclap
+    when: {item: ha_thunderclap, eq: "yes"}
+    script_id: s_red_ha_ddx
+  - id: r_ha_fever_stiff_neck
+    when: {item: ha_fever_stiff_neck, eq: "yes"}
+    script_id: s_red_ha_ddx
+yellow_rules:
+  - id: y_ha_ddx_red_flag_unknown
+    when:
+      any:
+        - {item: ha_thunderclap, eq: "unknown"}
+        - {item: ha_fever_stiff_neck, eq: "unknown"}
+red_scripts:
+  - id: s_red_ha_ddx
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
