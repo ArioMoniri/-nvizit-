@@ -25,9 +25,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   - Left open (each Decision line of the proposal names the missing choice): A1 (the clinician's likelihood
     numbers for the two split items), A2–A13, A16, B1, B3–B22 (B20: the favoured `headache_side` item has
     no label in any language), C1, C3, C3a–C3c, C5, C6, D1, E1, E2, P1–P5, S1–S6, U1–U3.
-  - TTS clips **not rendered** (needs a separate spend approval): four new Turkish texts, 77 characters
-    ("Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" 55, "dakika" 6, "Sağ ayak" 8, "Sol ayak" 8).
-    Until they are rendered, `services/inference/scripts/verify_manifest.py` fails on those four texts.
+  - TTS clips for the four new Turkish texts rendered (77 characters, owner-approved spend:
+    "Göğüs ağrınız geldiğinde genellikle kaç dakika sürüyor?" 55, "dakika" 6, "Sağ ayak" 8, "Sol ayak" 8)
+    and recorded in `content/clips/manifest.json`; no prune. A14's prompt shows on any RED in a dahiliye or
+    gastroenteroloji session, as the clinical owner confirmed on 2026-12-12.
 - **Pack revision 7: round-3 clinical sign-off** (content/packs/SIGNOFF.md; signed by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction, with clinician review). The rows of
   `docs/review/clinical-signoff-r3-2026-12-11.md` that make a single proposal are built as proposed, with
