@@ -245,7 +245,8 @@ async def test_an_unreadable_edit_holds_only_its_fact(make_app, staff_headers, i
         state = r.json()
         r = await confirm(client, sid, confirm_all(state, onset={"text": "dünden beri"}))
         assert r.status_code == 200, r.text
-        assert r.json()["edit_results"][0]["status"] == "applied"
+        # "few_days" as told: the value is unchanged, so ``noted`` (sim review r7, R7-M6).
+        assert r.json()["edit_results"][0]["status"] == "noted"
 
 
 # ------------------------------------------------------------------ C5

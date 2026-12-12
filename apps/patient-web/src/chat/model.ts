@@ -326,7 +326,8 @@ function editReadBack(st: ChatState, state: SessionState, copy: Copy): ChatState
   let s: ChatState = st;
   for (const r of results) {
     const label = st.facts.list.find((f) => f.fact_id === r.fact_id)?.label_tr ?? r.item_id;
-    s = say(s, r.status === "applied" ? t.booth2.editRead(label, r.value_tr ?? "", r.unmatched, r.noted) : t.booth2.editUnclear(label));
+    const read = r.status === "applied" || r.status === "noted";
+    s = say(s, read ? t.booth2.editRead(label, r.value_tr ?? "", r.unmatched, r.noted) : t.booth2.editUnclear(label));
   }
   if (state.screen !== "confirm") return { ...s, facts: null };
   const list = factsToConfirm(state.pending_confirmations);

@@ -158,10 +158,19 @@ class InterpretResult(BaseModel):
     # described beside "şu an yok", "dedim ya" with content, "şimdi yok" to a past-event question): no
     # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
     # explicit choices. Also a relative's history ("babam şeker var": ``other_person``) and a negated or
-    # untold option ("şeker hastalığı yok", "bana söylenmedi": ``negated_option``), sim review r4 R4-C1.
+    # untold option ("şeker hastalığı yok", "bana söylenmedi": ``negated_option``), sim review r4 R4-C1;
+    # a red flag only asked about or feared ("felç mi bu?": ``question``), sim review r7 R7-C1.
     # None otherwise (and on older servers).
     abstain: (
-        Literal["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"]
+        Literal[
+            "symptom_negation",
+            "episodic",
+            "said_before",
+            "past_event",
+            "other_person",
+            "negated_option",
+            "question",
+        ]
         | None
     ) = None
     # The reply restates the answer to an item answered before, not the current one ("ne ateşi? ateş yok
@@ -289,13 +298,15 @@ class SessionState(BaseModel):
 
 class EditResult(BaseModel):
     """One end-check edit as the booth read it (sim review round 2, R2-M1): ``applied`` with the
-    value read (``value_tr`` for "Şöyle anladım: …"), or ``needs_clarification`` (nothing recorded
-    for that fact, it stays pending). ``unmatched``: the patient's words no option explains;
-    ``noted``: the words were kept with the answer as a note."""
+    value read (``value_tr`` for "Şöyle anladım: …"), ``noted`` when the words read as the value the
+    fact already held (the value is unchanged; the words are kept, sim review r7 R7-M6), or
+    ``needs_clarification`` (nothing recorded for that fact, it stays pending). ``unmatched``: the
+    patient's words no option explains; ``noted`` (the flag): the words were kept with the answer as a
+    note."""
 
     fact_id: str
     item_id: str
-    status: Literal["applied", "needs_clarification"]
+    status: Literal["applied", "noted", "needs_clarification"]
     value: Any = None
     value_tr: str | None = None
     unmatched: list[str] = []
@@ -371,6 +382,10 @@ class AnswerBody(Strict):
     # List items only: the entries as the patient confirmed, corrected or typed them (staff view; the
     # value stays the confirmed text). Without them the server keeps its own reading, "unconfirmed".
     entries: list[ConfirmedEntry] | None = Field(default=None, max_length=30)
+    # The patient's words in earlier replies to this same question that the reader could not read (the
+    # booth asked again, sim review r7 R7-M1): read only for not knowing ("ben bilmemek", then a bare
+    # "hiçbiri" implies no "no"), never stored and never used to fill other items.
+    earlier_text: str | None = Field(default=None, min_length=1, max_length=2000)
 
 
 class CorrectAnswerBody(Strict):

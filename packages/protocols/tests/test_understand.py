@@ -544,10 +544,7 @@ def test_a_hedged_or_contradicted_scale_number_is_checked():
     ("item", "text"),
     [
         (NIGHT, "bazen"),
-        (MEDS, "agri kesici iciyom arada"),
-        (MEDS, "ara sıra içiyorum"),
-        (MEDS, "arada bir"),
-        (MEDS, "ihtiyaç olunca içiyorum"),
+        # (the regular-use question reads occasional use as a checked no: sim review r7, R7-m5)
         (HTN, "biraz yuksek diyolar"),
         (HTN, "yüksek diyorlar"),
         (HTN, "doktor yüksek söylediler"),
@@ -556,6 +553,15 @@ def test_a_hedged_or_contradicted_scale_number_is_checked():
 )
 def test_colloquial_frequency_and_hearsay_are_a_checked_yes(item, text):
     assert read(item, text) == [("yes", N)]
+
+
+# Sim review r7 (R7-m5): to the regular-use question ("Her gün ya da düzenli kullandığınız bir ilaç var
+# mı?") occasional use is a checked no, with or without a "yok" (a checked yes before r7).
+@pytest.mark.parametrize(
+    "text", ["agri kesici iciyom arada", "ara sıra içiyorum", "arada bir", "ihtiyaç olunca içiyorum"]
+)
+def test_occasional_use_is_a_checked_no_to_the_regular_use_question(text):
+    assert read(MEDS, text) == [("no", N)]
 
 
 def test_frequency_with_a_no_is_not_a_confident_answer():

@@ -89,6 +89,7 @@ __all__ = [
     "parse_duration",
     "reported_speech",
     "says_not_known",
+    "strip_said_words",
     "tokens",
     "understand",
     "yes_no_reply",
@@ -797,9 +798,19 @@ _UNKNOWN_PHRASES = tuple(
         "bilmiyorum|bilmiyom|bilmiyorm|bilmem|bilemiyorum|bilemedim|emin degilim|emin degil|"
         "hatirlamiyorum|hatirlamiyom|fikrim yok|dont know|do not know|not sure|"
         "unsure|no idea|не знаю|не уверен|не уверена|"
-        "не помню|لا اعرف|لا ادري|مش عارف|غير متاكد"
+        "не помню|لا اعرف|لا ادري|مش عارف|غير متاكد|"
+        "bilmemek|bilmiyor|bilmez|bilmeyrum"
     ).split("|")
 )
+# Not knowing in limited Turkish (sim review r7, R7-M1: "bilmemek", "ben bilmemek"): an unknown the patient
+# checks, never a confident one, and never the "-me-" denial it looks like.
+_UNKNOWN_LOOSE = frozenset({("bilmemek",), ("bilmiyor",), ("bilmez",), ("bilmeyrum",)})
+# Never tested (R7-M1): to a diagnosis question ("Şeker hastalığınız var mı?") "hiç test olmamak", "hiç
+# tahlil yaptırmadım", "hiç doktora gitmedim" say the patient does not know, not that there is none.
+_DIAGNOSIS_ITEMS = frozenset({"diabetes", "hypertension"})
+_TEST_WORDS = ("test", "tahlil", "tetkik", "kontrol", "doktor", "hekim", "hastane", "olcum", "olctur")
+_UNTESTED_VERB = re.compile(r"^(?:ol|git|yaptir|yap|baktir|gor|gorun|olc|olctur)m[aeiu]\w*$")
+_UNTESTED_REACH = 3
 # Hedges (sim-review r3, M8): they lower the confidence of a stated yes/no ("biraz öyle … herhalde" is a
 # checked yes); alone they are "unknown". The negative hedges ("sanmıyorum": I don't think so) are a
 # checked no on their own.
@@ -853,7 +864,14 @@ _SAID_WORDS = frozenset(
 )
 # Frequency ("bazen", "arada bir") and hearsay ("diyorlar"): a yes, checked with the patient.
 _SOMETIMES_WORDS = frozenset("bazen arada arasira nadiren".split())
-_SOMETIMES_PHRASES = (("ara", "sira"), ("ara", "ara"), ("zaman", "zaman"), ("ihtiyac", "olunca"))
+_SOMETIMES_PHRASES = (
+    ("ara", "sira"),
+    ("ara", "ara"),
+    ("zaman", "zaman"),
+    ("ihtiyac", "olunca"),
+    ("lazim", "olunca"),  # sim review r7, R7-m5
+    ("lazim", "oldukca"),
+)
 _HEARSAY = re.compile(
     r"^(di(yor|yo)(lar|lardi)?|dediler|demisler|soyle(diler|yorlar|yolar|mislerdi|misler)|soyluyo(r)?lar)$"
 )
@@ -867,6 +885,9 @@ _GLUE_PHRASES = (
     ("oyle", "bisi"),
     ("boyle", "bir", "sey"),
     ("boyle", "bisey"),
+    # "aynı soru" (the same question again, sim review r7 R7-M4): a complaint about the asking.
+    ("ayni", "soru"),
+    ("ayni", "soruyu"),
 )
 # Words that carry no content of their own beside an answer.
 _GLUE = frozenset(
@@ -975,8 +996,9 @@ def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[
 # Why the reader gives no answer on purpose (``Understanding.abstain``). The booth then asks again or
 # offers the explicit choices; it never asks the model lane or the keyword reader instead, which would
 # read a bare "yok" in the reply as an absolute no (sim-review r2, R2-C1).
+# "question" (sim review r7, R7-C1): the reply only asks whether it is the flag ("felç mi bu?").
 Abstain = Literal[
-    "symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"
+    "symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option", "question"
 ]
 
 # Affirmative Turkish verb forms (``answer_support.TR_AFFIRM_VERB``, shared with the keyword reader); a
@@ -1118,11 +1140,14 @@ def _read_whole(
     now = _phrase_spans(toks, _NOW_PHRASES)
     sometimes = _phrase_spans(toks, _SOMETIMES_PHRASES)
     glue = _phrase_spans(toks, _GLUE_PHRASES)
-    hearsay = False
+    hearsay = just_said = False
     leading_hi = text.lstrip().lower().startswith(("hı ", "hı,", "hı."))
     for k, w in enumerate(toks):
         if k in glue:
-            used.add(k)  # "öyle bir şey": no yes word, no content (R6-M6)
+            used.add(k)  # "öyle bir şey", "aynı soru": no yes word, no content (R6-M6, R7-M4)
+        elif w in _NOW_WORDS and k + 1 < len(toks) and toks[k + 1] in _SAID_WORDS:
+            used.add(k)  # "şimdi söyledim": just said, no time cue (R7-M4); checked, like "dedim ya"
+            just_said = True
         elif w in _NOW_WORDS:
             now.add(k)
         elif w in _SOMETIMES_WORDS:
@@ -1172,7 +1197,7 @@ def _read_whole(
         and not w.isdigit()
         and not _label_word(w, labels)
     ]
-    check = typo or bool(said and content) or bool(lead_sound and content)
+    check = typo or just_said or bool(said and content) or bool(lead_sound and content)
     # The words that describe an event: not the item itself ("göğsüm ağrımıyor şu an" describes none).
     described = [w for w in content if not (item_id and _term_word(item_id, labels, w))]
 
@@ -1241,7 +1266,13 @@ def _read_yes_no(
       bulanık"), always checked; "bazen" about the item itself still abstains (r3, M7)."""
     if _DOTLESS_HI.match(text):
         return _YesNo("yes")
-    unknown = [f for f in (_find_phrase(toks, p, True) for p in _UNKNOWN_PHRASES) if f is not None]
+    unknown = [
+        (f[0], f[1], f[2] or p in _UNKNOWN_LOOSE)
+        for p in _UNKNOWN_PHRASES
+        if (f := _find_phrase(toks, p, True)) is not None
+    ]
+    if _diagnosis_item(item_id):
+        unknown += _untested(toks)
     if unknown:
         # "alerji yok bilmiyorum, hiç olmadı" (sim review r4, R4-m1): the explicit no the rest of the
         # reply says, checked; never a confident unknown. A yes, an abstention or nothing: unknown.
@@ -1383,16 +1414,65 @@ _NO_VISIT = frozenset(
 )
 
 
+def _diagnosis_item(item_id: str) -> bool:
+    return item_id in _DIAGNOSIS_ITEMS or item_id.startswith("chronic_")
+
+
+def _untested(toks: Sequence[str]) -> list[tuple[int, int, bool]]:
+    """(start, end, True) of each "never tested" phrase (R7-M1): a test or doctor word, then within three
+    words a negated "ol-/git-/yaptır-/bak-/gör-/ölç-" ("hiç test olmamak", "tahlil olmadı", "doktora hiç
+    gitmedim"), with a "hiç" just before it. Always checked."""
+    out: list[tuple[int, int, bool]] = []
+    for k, w in enumerate(toks):
+        if not w.startswith(_TEST_WORDS):
+            continue
+        for j in range(k + 1, min(len(toks), k + 1 + _UNTESTED_REACH)):
+            if _UNTESTED_VERB.match(toks[j]):
+                start = k - 1 if k and toks[k - 1] in _PAST_DENIAL_LOOSE else k
+                out.append((start, j + 1, True))
+                break
+    return out
+
+
 def says_not_known(text: str) -> bool:
-    """Do the words say the patient does not know ("bilmiyorum", ``_UNKNOWN_PHRASES``) or never saw a
-    doctor ("hiç doktor yok", "doktora gitmedim")? A "Hiçbiri" said so is no evidence of a negative: the
-    engine implies no "no" from it (``AnswerRecorded.unsure``, sim review r6 R6-M5)."""
+    """Do the words say the patient does not know ("bilmiyorum", ``_UNKNOWN_PHRASES``), never saw a
+    doctor ("hiç doktor yok", "doktora gitmedim") or was never tested ("hiç test olmamak", R7-M1)? A
+    "Hiçbiri" said so is no evidence of a negative: the engine implies no "no" from it
+    (``AnswerRecorded.unsure``, sim review r6 R6-M5)."""
     toks = [t for t in tokens(text) if t != "?"]
-    if any(_find_phrase(toks, p, True) is not None for p in _UNKNOWN_PHRASES):
+    if any(_find_phrase(toks, p, True) is not None for p in _UNKNOWN_PHRASES) or _untested(toks):
         return True
     return any(
         w.startswith(_DOCTOR) and any(v in _NO_VISIT for v in toks[k + 1 : k + 3]) for k, w in enumerate(toks)
     )
+
+
+_WORD_SPAN = re.compile(r"[^\W\d_]+")
+_GAP_BEFORE_MARK = re.compile(r"\s+([.,;:!?])")
+
+
+def strip_said_words(text: str) -> str:
+    """A list's free text without the patient's said-words (sim review r7, R7-m6): "ağrı kesici dedim.
+    adını bilmem" → "ağrı kesici. adını bilmem"; "dedim ya aspirin" → "aspirin". A "ya" right after the
+    said-word goes with it. ``text`` unchanged when no other word would be left."""
+    words = list(_WORD_SPAN.finditer(text))
+    out: list[str] = []
+    pos = k = 0
+    while k < len(words):
+        m = words[k]
+        if fold(m.group()) in _SAID_WORDS:
+            end = m.end()
+            nxt = words[k + 1] if k + 1 < len(words) else None
+            if nxt is not None and fold(nxt.group()) == "ya" and not text[end : nxt.start()].strip():
+                k, end = k + 1, nxt.end()
+            out.append(text[pos : m.start()])
+            pos = end
+        k += 1
+    if pos == 0:
+        return text
+    out.append(text[pos:])
+    kept = _GAP_BEFORE_MARK.sub(r"\1", " ".join("".join(out).split())).lstrip(" .,;:").rstrip(" ,;:")
+    return kept if _WORD_SPAN.search(kept) else text
 
 
 def _yes_no(toks: Sequence[str], text: str = "", labels: Sequence[str] = ()) -> tuple[str, bool] | None:
@@ -1907,8 +1987,25 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     if kin and not toks:
         return [], "other_person"
     cues = _flag_cues(item)
-    if cues and any(_cue_affirmed(cl, cues, item.labels) for cl in clauses):
-        return [Understood("yes", c.text.strip(), "needs_check")], None
+    if cues:
+        asked_segments = _question_segments(c.text)
+        readings = [_cue_reading(cl, cues, item.labels, _ends_asked(cl, asked_segments)) for cl in clauses]
+        if any(affirmed for affirmed, _ in readings):
+            return [Understood("yes", c.text.strip(), "needs_check")], None
+        if any(asked is not None for _, asked in readings):
+            # R7-C1: "hayır yok. bu felç mi?": the question is no affirmation; what else is said decides,
+            # a "no" only, checked; anything else is an abstention, never a yes.
+            rest = [
+                cl[:asked] if asked is not None else cl
+                for cl, (_, asked) in zip(clauses, readings, strict=True)
+            ]
+            rest = [cl for cl in rest if cl]
+            flat = [w for cl in rest for w in cl]
+            said = ". ".join(" ".join(cl) for cl in rest)
+            read = _read_yes_no(flat, said, item.labels, item.item_id, item.past_event, item.red_flag)
+            if flat and read.value == "no":
+                return [Understood("no", c.text.strip(), "needs_check")], None
+            return [], "question"
     read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag)
     if read.value == "no" and item.red_flag and not cues and _red_flag_mixed(clauses, item):
         return [], "episodic"
@@ -1952,26 +2049,89 @@ def _cue_spans(clause: Sequence[str], stems: Sequence[str], ordered: bool) -> li
     return [span] if -1 not in span else []
 
 
-def _cue_affirmed(
-    clause: Sequence[str], cues: Sequence[tuple[tuple[str, ...], bool]], labels: Sequence[str]
-) -> bool:
-    """The clause says a red-flag cue and does not deny it (R5-C1): no cue word negated by its suffix,
-    no "ne … ne" before it and no negation after it in the clause ("siyah dışkı yok", "kömür gibi
-    değildi"). A denial before the cue is another statement ("kan görmedim dışkım kömür gibiydi")."""
-    for stems, ordered in cues:
-        for span in _cue_spans(clause, stems, ordered):
-            if any(_CUE_NEG_REST.match(clause[k][len(s) :]) for k, s in zip(span, stems, strict=True)):
+# A question particle, bare or personal (folded): "felç *mi*", "felç olur *muyum*", "inme *midir*".
+_ASKED_PARTICLE = re.compile(r"^m[iu](?:yim|yum|sin|sun|yiz|yuz|siniz|sunuz|dir|dur|ydi|ydu|ymis|ymus)?$")
+_ASK_REACH = 2  # a particle at most this many words after the cue asks about it
+_ABLATIVE = ("dan", "den", "tan", "ten")  # "felç-ten korkuyorum": afraid of it
+_WORRY = ("endise", "kaygi", "tedirgin")  # a worry word asks about what it follows, without "diye"
+
+
+def _question_segments(text: str) -> list[tuple[str, ...]]:
+    """The words of each piece of ``text`` that ends in "?" (``_CLAUSE_BREAK`` pieces)."""
+    parts = re.split(f"({_CLAUSE_BREAK.pattern})", text)
+    out: list[tuple[str, ...]] = []
+    for k in range(0, len(parts), 2):
+        words = tuple(t for t in tokens(parts[k]) if t != "?")
+        if words and k + 1 < len(parts) and "?" in parts[k + 1]:
+            out.append(words)
+    return out
+
+
+def _ends_asked(clause: Sequence[str], segments: Sequence[tuple[str, ...]]) -> bool:
+    """The clause is the end of a piece that ends in "?" ("yok. *bu felç mi yoksa??*")."""
+    n = len(clause)
+    return any(len(seg) >= n and seg[-n:] == tuple(clause) for seg in segments)
+
+
+def _cue_reading(
+    clause: Sequence[str],
+    cues: Sequence[tuple[tuple[str, ...], bool]],
+    labels: Sequence[str],
+    ends_asked: bool = False,
+) -> tuple[bool, int | None]:
+    """(affirmed, asked) for one clause. ``affirmed``: the clause says a red-flag cue and does not deny
+    it (R5-C1): no cue word negated by its suffix, no "ne … ne" before it and no negation after it in
+    the clause ("siyah dışkı yok", "kömür gibi değildi"). A denial before the cue is another statement
+    ("kan görmedim dışkım kömür gibiydi").
+
+    A cue the patient asks about or fears is no affirmation (R7-C1): a question particle at most two
+    words after it, owned by the nearest cue before it ("bu *felç mi*", "*felç* olur *muyum*", not the
+    "elim tutmadı" of "elim tutmadı felç mi"); the last cue of a clause ending in "?"; a cue before
+    "diye … kork-/endişe-" or a worry word, or said in the ablative before a fear word ("felçten
+    korkuyorum"). ``asked``: where the first such cue starts (the question runs from there to the
+    clause end), None when there is none."""
+    from .narrative_fill import _FEAR  # local: narrative_fill imports this module
+
+    spans = [(span, stems) for stems, ordered in cues for span in _cue_spans(clause, stems, ordered)]
+    if not spans:
+        return False, None
+    ends = [max(span) for span, _ in spans]
+
+    def owner(at: int) -> int | None:
+        before = [i for i, end in enumerate(ends) if end < at]
+        return max(before, key=lambda i: ends[i]) if before else None
+
+    asked: set[int] = set()
+    for k, w in enumerate(clause):
+        if _ASKED_PARTICLE.match(w):
+            i = owner(k)
+            if i is not None and k - ends[i] <= _ASK_REACH:
+                asked.add(i)
+        elif _FEAR.match(w):
+            diye = [d for d in range(k) if clause[d] == "diye"]
+            i = owner(diye[-1]) if diye else owner(k)
+            if i is None:
                 continue
-            start = min(span)
-            if start > 0 and clause[start - 1] == "ne":
-                continue
-            rest = [clause[k] for k in range(start, len(clause)) if k not in span]
-            if any(_is_negation(w, labels) or _CUE_DENIAL.match(w) for w in rest) or _phrase_spans(
-                rest, _NO_PHRASES
-            ):
-                continue
-            return True
-    return False
+            if diye or w.startswith(_WORRY) or clause[ends[i]].endswith(_ABLATIVE):
+                asked.add(i)
+    if ends_asked:
+        asked.add(max(range(len(spans)), key=lambda i: ends[i]))
+    affirmed = False
+    for i, (span, stems) in enumerate(spans):
+        if i in asked:
+            continue
+        if any(_CUE_NEG_REST.match(clause[k][len(s) :]) for k, s in zip(span, stems, strict=True)):
+            continue
+        start = min(span)
+        if start > 0 and clause[start - 1] == "ne":
+            continue
+        rest = [clause[k] for k in range(start, len(clause)) if k not in span]
+        if any(_is_negation(w, labels) or _CUE_DENIAL.match(w) for w in rest) or _phrase_spans(
+            rest, _NO_PHRASES
+        ):
+            continue
+        affirmed = True
+    return affirmed, (min(min(spans[i][0]) for i in asked) if asked else None)
 
 
 def _red_flag_mixed(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:
@@ -2041,24 +2201,33 @@ _REGULAR_WORDS = frozenset("duzenli surekli devamli hergun gunluk sabahlari aksa
 _REGULAR_PHRASES = (("her", "gun"), ("her", "sabah"), ("her", "aksam"), ("her", "gece"))
 
 
+def _occasional(clause: Sequence[str]) -> bool:
+    """Occasional use in the clause ("ara sıra", "arada", "bazen", "lazım olunca"); "bu arada" (by the
+    way) is none."""
+    return any(
+        w in _SOMETIMES_WORDS and not (w == "arada" and k and clause[k - 1] == "bu")
+        for k, w in enumerate(clause)
+    ) or bool(_phrase_spans(clause, _SOMETIMES_PHRASES))
+
+
 def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesNo | None:
     """The reading of a reply to a regular-use question: a regular-use word in a clause with no negation
     is a checked yes ("neredeyse hergun parol majezik", "her gün … içiyorum, başka yok"); a regular-use
-    word denied in its clause, or a no with "ara sıra/bazen", is a checked no ("düzenli yok, sadece …",
-    "yok. agri kesici iciyom ara sira"). None when there is neither, or both."""
-    affirmed = denied = False
-    any_no = bool(_negations(toks, labels))
+    word denied in its clause is a checked no ("düzenli yok, sadece …"). With no regular-use word,
+    occasional use ("ara sıra", "arada", "bazen", "lazım olunca", "nadiren") is a checked no, with or
+    without a "yok" ("yok. agri kesici iciyom ara sira", "agri kesici iciyom ara sira", sim review r7
+    R7-m5). None when there is neither, or both."""
+    affirmed = denied = occasional = False
     for clause in _clauses(_marked(toks, text)):
         negated = bool(_negations(clause, labels))
         regular = any(w in _REGULAR_WORDS for w in clause) or bool(_phrase_spans(clause, _REGULAR_PHRASES))
-        sometimes = any(w in _SOMETIMES_WORDS for w in clause) or bool(
-            _phrase_spans(clause, _SOMETIMES_PHRASES)
-        )
+        occasional |= _occasional(clause)
         affirmed |= regular and not negated
         denied |= regular and negated
-        denied |= sometimes and any_no
     if affirmed != denied:
         return _YesNo("yes" if affirmed else "no", True)
+    if occasional and not affirmed:
+        return _YesNo("no", True)
     return None
 
 
@@ -2080,7 +2249,7 @@ def _medicine_use(clauses: Sequence[Sequence[str]], labels: Sequence[str]) -> bo
     for clause in clauses:
         if _negations(clause, labels) or _other_voice(clause):
             continue
-        if any(w in _SOMETIMES_WORDS for w in clause) or _phrase_spans(clause, _SOMETIMES_PHRASES):
+        if _occasional(clause):
             continue
         if not any(_USE_VERB.match(w) for w in clause):
             continue

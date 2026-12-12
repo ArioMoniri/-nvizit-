@@ -175,6 +175,40 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Critical, safety (sim review r7, R7-C1):** a frightened question that named a red flag's disease was
+  read as the flag affirmed. "hayir yok. bu felc mi yoksa?? korkutmayin beni" to the sudden one-sided
+  weakness question gave a checked yes and a false RED. In the reply reader (`understand._cue_reading`) a
+  cue the patient asks about or fears is no affirmation: a question particle up to two words after it
+  ("felç mi", "felç olur muyum"), the last cue of a clause ending in "?", or "diye kork-/endişe-". Beside a
+  denial the reply is a checked no; alone it is the new abstention `question` (asked again), never a yes. An
+  affirmed symptom cue beside the fear stays a checked yes ("sağ elim tutmadı, felç mi bu?"), and every
+  R5-C1 melena case is unchanged. P6 now also covers every red flag whose cue is a disease name (felç,
+  inme, havale, nöbet) with a denial plus "X mi?". `abstain: "question"` is in the API and patient-web
+  schemas.
+- **Major (sim review r7, R7-M1):** limited-Turkish not knowing ("bilmemek", "ben bilmemek", "bilmiyor",
+  "bilmez") read as a confident no, and so did "hiç test olmamak". Both are now a checked unknown; for the
+  diagnosis items (diabetes, hypertension, chronic_*) "hiç test/tahlil/doktor … olmamak/gitmemek/olmadı" is
+  an unknown too, also in an end-check edit (P7's "bilmemek, hiç test olmamak. babam şeker hastası" no
+  longer confirms "Diyabet: Hayır"). A "Hiçbiri" after an earlier unread reply to the same question that
+  said not knowing ("ben bilmemek") implies no negatives: patient-web sends those words once as the new
+  optional `earlier_text` of `POST /answers`, read only for not knowing and recorded as
+  `answer_recorded.unsure` (never stored). Old logs replay unchanged (P15).
+- **Major (sim review r7, R7-M3):** the normaliser reads the Karadeniz "-ayi/-eyi" ("daralayi" →
+  "daralıyor"), the negative "-mayi/-meyi" at a clause end ("olmayi" → "olmuyor", was "olmayı") and
+  "-erum/-arum" ("icerum" → "içiyorum"), each on a known verb root; "aydir", "tırda", "yokuşta", "artık".
+  Display only: P1's two abstentions stay (open pending r4 A1/A2), they did not come from the dialect.
+- **Major (sim review r7, R7-M4):** "yok, şimdi söyledim. aynı soru" abstained (`episodic`): a now word
+  right before a said-word ("şimdi söyledim") is no time cue, and "aynı soru" is glue. Now a checked no.
+- **Major (sim review r7, R7-M6):** an end-check edit whose words read as the value the fact already held
+  returned `applied`. It now returns `noted` (value unchanged, words kept); patient-web reads it back with
+  the existing "Şöyle anladım" text.
+- **Minor (sim review r7, R7-m5):** to the regular-use medicine question "ara sıra" read yes and "arada"
+  no. One occasional-use list ("ara sıra", "arada", "bazen", "lazım olunca", "nadiren"; not "bu arada")
+  is now a checked no with or without a "yok"; regular use said beside it still wins. Gold change
+  `answers_tr.yaml` `sim-14`.
+- **Minor (sim review r7, R7-m6):** a list item's free text kept the said-words ("ağrı kesici dedim. adını
+  bilmem"). The stored value, the end-check edit and the interpret `display` of a list item drop "dedim",
+  "söyledim", "dedim ya" (`understand.strip_said_words`); the verbatim quote is unchanged.
 - **Live simulation round 7 (R7-M2, C2 code part): the rules story fill keeps medicines, history and
   age; a warming GPU after the wait is no longer masked** (`docs/review/sim-review-r7-2026-12-12.md`).
   - R7-M2: the GPU never became ready, so every story ran rules-only and lost what the patient said. The

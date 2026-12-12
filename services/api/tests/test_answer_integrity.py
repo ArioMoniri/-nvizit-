@@ -171,7 +171,9 @@ async def test_an_edit_with_more_than_the_code_keeps_the_words(
         if item_id == "headache_frequency":
             story.append(fact("headache_present", "yes"))
         body, res = await check_with_edit(client, sid, inference, story, item_id, words)
-        assert res["status"] == "applied" and res["value"] == code and res["noted"] is True
+        # The same code as told: ``noted`` (value unchanged, the words kept), sim review r7 R7-M6.
+        assert res["status"] == ("noted" if told == code else "applied")
+        assert res["value"] == code and res["noted"] is True
         await redflag.answer_all(client, sid, body, "b")
         items = await summary_items(client, sid)
         assert "note" in [e["kind"] for e in items[item_id]["evidence"]]

@@ -123,7 +123,8 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
         r = await confirm(client, sid, decision)
         assert r.status_code == 200, r.text
         res = result_for(r.json(), "pain_present")
-        assert res["status"] == "applied" and res["value"] == "yes" and res["noted"] is True
+        # "yes" as told: the value is unchanged, so ``noted`` (sim review r7, R7-M6).
+        assert res["status"] == "noted" and res["value"] == "yes" and res["noted"] is True
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
         assert items["pain_present"]["value_tr"] == "Evet"
