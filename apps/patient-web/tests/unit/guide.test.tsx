@@ -396,6 +396,19 @@ describe("the guide on the page", () => {
     expect(document.querySelector(".chatx-answers")).toBeNull();
   });
 
+  it("a 'Not aldım: …' receipt after a story turn is shown but never spoken; the question still is", async () => {
+    const n = (await stateFixture("narrative")) as unknown as SessionState;
+    const after = {
+      ...structuredClone(n),
+      narrative: { ...n.narrative!, open: true, turns: 1, max_turns: 4, covered: [{ item_id: "chief_complaint", label_tr: "Ana şikâyet", status: "pending" }] },
+    } as SessionState;
+    const st = shown(run([{ type: "server", state: n, copy }, { type: "wait" }, { type: "server", state: after, copy }]));
+    const noted = st.msgs.find((m) => m.text === tr.booth2.narrativeNoted("Ana şikâyet"));
+    const more = st.msgs.find((m) => m.text === tr.booth2.narrativeMore);
+    expect(noted).toMatchObject({ from: "assistant", silent: true });
+    expect(more && "silent" in more ? more.silent : undefined).toBeFalsy();
+  });
+
   it("#32 multi-turn narrative: covered labels as '✓' chips, the composer stays open, 'Bu kadar, başka yok' sends done: true", async () => {
     const n = await stateFixture("narrative");
     const c = await stateFixture("confirm");

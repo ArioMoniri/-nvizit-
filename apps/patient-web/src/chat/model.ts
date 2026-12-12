@@ -29,7 +29,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -315,7 +315,8 @@ function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatStat
   const n = state.narrative;
   // #32: the covered items' signed labels (shown as chips); an api without them: the pending facts' labels.
   const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
-  let s = covered.length ? say(st, b.narrativeNoted(covered.join(", "))) : say(st, copy.p.ack_short_1);
+  // A "Not aldım: …" receipt is shown, never spoken: the voice goes straight to the next question.
+  let s = covered.length ? say(st, { text: b.narrativeNoted(covered.join(", ")), silent: true }) : say(st, copy.p.ack_short_1);
   s = say(s, b.narrativeMore);
   const left = n && n.max_turns > 1 ? Math.max(0, n.max_turns - n.turns) : null;
   return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore", covered, left } };
@@ -327,7 +328,7 @@ function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
   const seenFacts = [...st.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id).filter((id) => !st.seenFacts.includes(id))];
   const labels = [...new Set(fresh.map((f) => f.label_tr.trim()).filter(Boolean))];
   const s = { ...st, seenFacts };
-  return labels.length ? say(s, copy.t.booth2.replyNoted(labels.join(", "))) : s;
+  return labels.length ? say(s, { text: copy.t.booth2.replyNoted(labels.join(", ")), silent: true }) : s;
 }
 
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */

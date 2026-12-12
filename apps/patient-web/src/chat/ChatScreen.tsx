@@ -107,7 +107,8 @@ export default function ChatScreen({
       if (m.from === "patient") turn += 1;
       if (m.id <= spoken.current) continue;
       spoken.current = m.id;
-      if (m.from === "assistant") say({ ...spokenOf(m), turn });
+      // A receipt ("Not aldım: …") is only shown; the voice says the question, not what was noted.
+      if (m.from === "assistant" && !m.silent) say({ ...spokenOf(m), turn });
     }
   }, [chat.msgs, say, holding]);
 
@@ -871,7 +872,7 @@ function AssistantTurn({
           aria-label={t.chat.replay}
           aria-pressed={speaking != null && own.has(speaking)}
           aria-describedby={ids.join(" ")}
-          onClick={() => onReplay(msgs.map(spokenOf))}
+          onClick={() => onReplay(msgs.filter((m) => !m.silent).map(spokenOf))}
         >
           <Icon name="speaker" size={22} />
         </button>
