@@ -34,6 +34,8 @@ export interface Scenario {
   mode?: "voice" | "typed";
   /** Booth has research switched on (enables intake audio recording). */
   research?: boolean;
+  /** Skip the interview after consent (the full-flow test covers it): the next state is this one. */
+  afterConsent?: StateName;
   /** Booth has fewer confirmation taps switched on (ONVIZIT_LEAN_CONFIRM). */
   lean?: boolean;
   /** Session language of a resumed session (a started one takes the start-session body's). */
@@ -148,6 +150,11 @@ export class FixtureApi {
   language: Lang;
   /** Items with an answer (a correction needs one: `409 not_answered`). */
   readonly answered = new Set<string>();
+  /**
+   * Like services/api: the consent's `research_interest`, while research is on, makes the session go to
+   * the research screen after signing instead of straight to done.
+   */
+  researchAsked = false;
   /** The latest `POST /staff-call` (one per minute, else `429 rate_limited`). */
   staffCall: { at: string; reason: string } | null = null;
 
@@ -329,7 +336,8 @@ export class FixtureApi {
         }
         return this.json(route, this.state());
       case "POST consent":
-        this.current = "department";
+        this.researchAsked = b.research_interest === true && this.scenario.research === true;
+        this.current = this.scenario.afterConsent ?? "department";
         return this.json(route, this.state());
       case "POST department":
         this.current = "narrative";
@@ -380,7 +388,7 @@ export class FixtureApi {
         this.current = "done";
         return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
       case "POST signature":
-        this.current = "done";
+        this.current = this.researchAsked ? "research" : "done";
         return this.json(route, load("signature.json"));
       case "GET done":
         return this.json(route, load("done.json"));
