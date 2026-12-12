@@ -27,6 +27,41 @@ only, P2): a told migraine aura in a woman plans the hormonal-contraception ques
   s9-54 (exertional chest pain easing in 5 minutes, 40 years of smoking). Their `facts` are pinned by
   `evals/tests/test_decision.py::test_r9_script_facts_are_what_the_rules_tell`; the told details are not
   asked and s9-51 plans `hormonal_contraception` (`test_r9_told_items_plan_their_modules_and_are_not_asked`).
+## 2026-12-12 — reply reader safety (live simulation round 9: C1, C2, C3, M2, M3, M4, M6, M8)
+
+The rules read a symptom-negative verb with a typo ("tuttamadı") as the symptom, never a "no"; a no
+followed by reassurance ("yok ama uyanıyor", "yok sadece normal görüyorum") is a checked no, never a yes;
+a no followed by "ama" about plainly another complaint ("hayır. ama ağız çok kurumak") is a checked no;
+relief with rest ("durunca geçiyor", "bir iki dakkada geciyi") is a no to the "did not go with rest"
+flags; a dialect reply is read again in standard spelling ("daralayi"); "bir şey" is no number; "şimdi
+… yok" is a 0 for the "now" scale; an exact option blocks a fuzzy one ("otururken" is never "yürürken");
+"olmuyor" negates an option; a quoted question ("kusma sordun ya") is no answer; "adını bilmiyorum" is
+about a name; a stopped medicine is no current use; a relative's illness that no option names is "Başka
+bir hastalık".
+
+### Changed gold label
+
+- `r7-36` ("yok. otururken olmayi, durunca birkac dakkada geciyi" to `cp_rest_20min`): was an abstention
+  (episodic), now a checked no. The reply says the pain does not come at rest and passes in a few minutes
+  when the patient stops: the round-9 review (M8) found the same reply from P1 asked again for nothing.
+  The reading is still checked with the patient, and a long time ("yarım saat", "20 dakika", a number of
+  20 or more), a failed relief ("geçmedi") or a yes word keeps the reader from it.
+
+### New cases
+
+- `s9-01` to `s9-06` (C1): "tuttamadı", "tutamadi", "tutamıyodum", "bardağı tutamadım geçti" to
+  `sudden_one_side_weakness` are a checked yes or an abstention, never a no.
+- `s9-07` to `s9-10` (C2): reassurance after a no to `child_lethargy` and `vision_change` is a checked no.
+- `s9-11`, `s9-12` (C3): "annemde migren var" to `family_history` is `other` (never `early_heart` from
+  "anne"); "babamda şeker var" is `diabetes`.
+- `s9-13` (M2): "biraz daralayi merdivende. sigaradandur herhal" to `cp_breathless` is a checked yes.
+- `s9-14` to `s9-16` (M2): relief with rest to `cp_breathless_rest` is a checked no.
+- `s9-17`, `s9-18` (M3): the severity said for now first ("bir şey yok" is 0, "tuttuğu zaman" a peak).
+- `s9-19` to `s9-23` (M4): "otururken" is `sitting` only; "uyuşma olmuyor" negates `his`; "kusma şimdi
+  sordun ya" leaves `none`.
+- `s9-24`, `s9-25` (M6, round-8 open bug): "adını bilmiyorum" beside a medicine is a yes; "içiyordum
+  eskiden ama bıraktım" is a no.
+- `s9-26`, `s9-27` (M8): a no with another complaint after "ama", and the Karadeniz "olmayi", are a no.
 
 ## 2026-12-12 — rules-only stories (live simulation round 8: F1, F7, F8, F9, F10, F13, F14)
 

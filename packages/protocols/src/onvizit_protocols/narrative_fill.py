@@ -59,6 +59,7 @@ from .understand import (
     onset_buckets,
     parse_duration,
     reported_speech,
+    symptom_negative,
     tokens,
     yes_no_reply,
 )
@@ -653,7 +654,10 @@ def _denied(words: list[str]) -> bool:
     """A clause that denies: a negation word or verb (``_DENY``), or a no word or phrase of the reply
     reader (``understand``: one definition of "mafi", "yoktur", "ma fi" …). "tutamadı" (could not hold)
     is the symptom itself, never a denial."""
-    if any((_DENY.match(w) or w in _NO_WORDS) and not w.startswith(_SYMPTOM_NEGATIVES) for w in words):
+    if any(
+        (_DENY.match(w) or w in _NO_WORDS) and not (w.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(w))
+        for w in words
+    ):
         return True
     return any(tuple(words[i : i + len(p)]) == p for p in _NO_PHRASES for i in range(len(words)))
 
