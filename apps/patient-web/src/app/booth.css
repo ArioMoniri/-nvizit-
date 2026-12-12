@@ -319,6 +319,25 @@ textarea,
   line-height: 1.5;
   color: var(--c-text);
 }
+/* Read-along: the sentence "Dinle" is reading now (aria-current), kept in view by ReadbackScreen. */
+.pw-readalong {
+  border-radius: 6px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.pw-readalong--current {
+  background: var(--c-blue-bg);
+  box-shadow: 0 0 0 3px var(--c-blue-bg);
+  color: var(--c-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pw-readalong {
+    transition: background-color 200ms ease, box-shadow 200ms ease;
+  }
+}
+@media (forced-colors: active) {
+  .pw-readalong--current { background: Mark; color: MarkText; box-shadow: none; outline: 2px solid MarkText; }
+}
 .pw-dl {
   margin: var(--s-4) 0 0;
   display: flex;

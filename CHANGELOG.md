@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Read-along on the readback's "Dinle" (live request).** While the booth reads the brief aloud, the sentence
+  being read is highlighted (`aria-current="true"`, `.pw-readalong--current`, Mark/MarkText under forced
+  colours) and kept in view (`scrollIntoView` `block: nearest`; a jump instead of a glide under reduced
+  motion). `POST /tts` returns no timings, so each sentence gets a share of the clip's duration by its spoken
+  length (digits count extra, a pause per full stop), followed on `timeupdate`. The highlight ends on
+  "Durdur", at the end of the clip and when recording starts. The text itself is unchanged.
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
@@ -49,6 +55,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **The research question never appeared after signing (live bug).** The real engine routes to
+  `screen = research` only for a consent that carries the research wish, but the booth dropped the consent
+  screen's research tick and the api accepted no such field, so every session went from the signature
+  straight to done (the engine test double always showed research, hiding it). `POST /consent` now takes
+  `research_interest` (optional, default false): a wish, not a consent, so nothing enters the ledger; while
+  research is available it makes the research screen follow the signature, where the research consent is
+  asked with its own text and withdrawal code as before. Research stays off unless a deployment sets
+  `ONVIZIT_RESEARCH_ENABLED=true` and `ONVIZIT_ETHICS_APPROVAL_REF` (unchanged: off until ethics approval).
 - **The booth takes a correction instead of insisting (live booth).** "Bel ağrınızla birlikte idrarınızı ya
   da dışkınızı tutmakta yeni bir sorun başladı mı?" answered "basim agriyo dedim belim degil" no longer gets
   "Sizi tam anlayamadım" and the same question. The rules read a denial of what the question presupposes

@@ -313,8 +313,12 @@ patient or a model.
 ```json
 { "terms_version": "string",
   "scopes": ["health_data_processing", "ai_processing_cross_border", "voice_recording"],
-  "text_sha256": { "<scope>": "sha256 hex of the consent text shown for that scope" } }
+  "text_sha256": { "<scope>": "sha256 hex of the consent text shown for that scope" },
+  "research_interest": false }
 ```
+`research_interest` (optional, default false) is the patient's "ask me about research" tick. It is a wish, not a
+consent: nothing enters the ledger. While research is available it makes the session go to `screen = research`
+after signing, where the research consent is asked with its own text (`POST /research`); otherwise it is ignored.
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.

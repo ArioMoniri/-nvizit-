@@ -388,3 +388,51 @@ async def test_sign_requires_full_approval(real_app, staff_headers, inference):
         )
         assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen", r.text
         await sign_from_summary(client, sid)
+
+
+async def signed_session(client, staff_headers, inference, research_interest: bool | None) -> str:
+    inference.rank_status = 500
+    sid = await start(client, staff_headers)
+    await give_consent(client, sid, research_interest=research_interest)
+    await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "kardiyoloji"})
+    state = (
+        await client.post(
+            f"/api/v1/sessions/{sid}/narrative",
+            json={"text": "Göğsüm ağrıyor", "source": "typed", "done": True},
+        )
+    ).json()
+    state = await drive(client, sid, state)
+    assert state["screen"] == "summary", state
+    await sign_from_summary(client, sid)
+    return sid
+
+
+async def screen_of(client, sid: str) -> str:
+    return str((await client.get(f"/api/v1/sessions/{sid}/state")).json()["screen"])
+
+
+async def test_research_screen_follows_signing_when_the_patient_asked(real_app, staff_headers, inference):
+    """Live bug: the research question never showed. The real engine routes to it only for a
+    consent that carries the research wish; the booth's tick must reach the engine."""
+    services = real_app.state.services
+    services.settings = services.settings.model_copy(
+        update={"research_enabled": True, "ethics_approval_ref": "ETK-1"}
+    )
+    async with client_for(real_app) as client:
+        sid = await signed_session(client, staff_headers, inference, research_interest=True)
+        assert await screen_of(client, sid) == "research"
+        r = await client.post(f"/api/v1/sessions/{sid}/research", json={"consent": False})
+        assert r.status_code == 200, r.text
+        assert await screen_of(client, sid) == "done"
+        # No tick on the consent screen: no research question.
+        sid = await signed_session(client, staff_headers, inference, research_interest=False)
+        assert await screen_of(client, sid) == "done"
+        # The tick is a wish, not a consent: the ledger holds no research grant.
+        r = await client.get(f"/api/v1/sessions/{sid}/state")
+        assert "research" not in r.json()["consents"]
+
+
+async def test_research_wish_is_ignored_while_research_is_off(real_app, staff_headers, inference):
+    async with client_for(real_app) as client:
+        sid = await signed_session(client, staff_headers, inference, research_interest=True)
+        assert await screen_of(client, sid) == "done"
