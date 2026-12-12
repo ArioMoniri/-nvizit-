@@ -63,3 +63,22 @@ def test_0004_session_language_round_trip(db_url, raw_dsn):
     assert not wanted & asyncio.run(_language_columns(raw_dsn))
     command.upgrade(cfg, "head")
     assert wanted <= asyncio.run(_language_columns(raw_dsn))
+
+
+async def _scope_check(dsn: str) -> str:
+    conn = await asyncpg.connect(dsn)
+    try:
+        return await conn.fetchval(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'consent_ledger_scope_check'"
+        )
+    finally:
+        await conn.close()
+
+
+def test_0005_research_passage_scope_round_trip(db_url, raw_dsn):
+    cfg = alembic_config(db_url)
+    assert "research_passage" in asyncio.run(_scope_check(raw_dsn))
+    command.downgrade(cfg, "0004")
+    assert "research_passage" not in asyncio.run(_scope_check(raw_dsn))
+    command.upgrade(cfg, "head")
+    assert "research_passage" in asyncio.run(_scope_check(raw_dsn))

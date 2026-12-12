@@ -3,6 +3,10 @@
 A research record is never linked to a session: random research id, no session id, no names or
 protocol number, date only. The withdrawal code (domain-separated hash) is the only way back to it.
 Raw intake audio never enters ``research/``; only voice-converted audio from services/inference does.
+
+The row is created with the research answer (no objects yet) and filled by the background job, so the
+read-aloud passage, which the booth records after the answer, always finds its record by the code.
+The passage's raw audio is held in memory only, never stored before it is voice-converted.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from onvizit_api import audit, consent
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.engine_adapter import department_code, get, to_plain, triage_of
-from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_RECORDS
+from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_PASSAGES, RESEARCH_RECORDS
 from onvizit_api.models import IntakeRecording, ResearchRecord
 from onvizit_api.storage import ObjectStorage
 from onvizit_api.vault import has_text_ref, parse_text_ref
@@ -36,6 +40,7 @@ AUDIO_TYPES = ("audio/webm", "audio/ogg")
 # onvizit_protocols.dsl.PackSpec accepts dsl_version 2 only.
 DSL_VERSION = 2
 RECORD_SCHEMA = "onvizit.research_record.v1"
+PASSAGE_SCHEMA = "onvizit.research_passage.v1"
 
 
 def record_code_hash(code: str) -> str:
@@ -173,10 +178,15 @@ async def process(booth: BoothService, job: ResearchJob) -> None:
     services = booth.s
     try:
         if job.agree and job.research_id is not None and job.code_hash is not None:
-            await _store(booth, job, job.research_id, job.code_hash)
+            await _store(booth, job, job.research_id)
     except Exception as exc:  # noqa: BLE001 - background job: log without PHI, never raise
         RESEARCH_RECORDS.labels(outcome="failed").inc()
         logger.warning("research_record_failed error=%s", type(exc).__name__)
+        if job.research_id is not None:
+            try:
+                await _discard(services, job.research_id)
+            except Exception as exc2:  # noqa: BLE001
+                logger.warning("research_discard_failed error=%s", type(exc2).__name__)
     try:
         async with services.sessionmaker() as db, db.begin():
             await delete_session_intake(db, services.storage, job.session_id)
@@ -184,36 +194,34 @@ async def process(booth: BoothService, job: ResearchJob) -> None:
         logger.warning("intake_delete_failed error=%s", type(exc).__name__)
 
 
-async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, code_hash: str) -> None:
+async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID) -> None:
     services = booth.s
+    record_key = f"research/{research_id}/record.json"
     async with services.sessionmaker() as db, db.begin():
-        if await db.get(ResearchRecord, research_id) is not None:
-            return
+        row = await db.get(ResearchRecord, research_id)
+        if row is None or record_key in row.object_keys:
+            return  # withdrawn (or never answered here), or already built
         loaded = await booth.load(db, job.session_id)
         record = await build_record(booth, db, loaded, job)
         language = record["language"]
         clips = [(r.object_key, r.content_type) for r in await intake_for_session(db, job.session_id)]
     audio, reason = await _convert_audio(booth, research_id, clips)
     record["audio"] = audio if reason is None else {"omitted": reason}
-    record_key = f"research/{research_id}/record.json"
     keys = [*audio, record_key]
     await services.storage.put(
         record_key, json.dumps(record, ensure_ascii=False, sort_keys=True).encode(), "application/json"
     )
     async with services.sessionmaker() as db, db.begin():
-        if consent.RESEARCH not in await consent.current_scopes(db, job.session_id):
-            for key in keys:  # withdrawn while the record was being built
+        row = await db.get(ResearchRecord, research_id, with_for_update=True)
+        withdrawn = consent.RESEARCH not in await consent.current_scopes(db, job.session_id)
+        if row is None or withdrawn:
+            # withdrawn while the record was being built: nothing of it stays
+            for key in [*keys, *(row.object_keys if row is not None else [])]:
                 await services.storage.delete(key)
+            if row is not None:
+                await db.delete(row)
             return
-        db.add(
-            ResearchRecord(
-                research_id=research_id,
-                withdrawal_code_sha256=code_hash,
-                object_keys=keys,
-                created_at=utcnow().date(),
-                language=language,
-            )
-        )
+        row.object_keys = [*row.object_keys, *keys]
         await audit.write(
             db,
             audit.DATA_ACCESS,
@@ -225,6 +233,140 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID, 
             details={"audio_clips": len(audio), "audio_omitted": reason, "language": language},
         )
     RESEARCH_RECORDS.labels(outcome="stored" if audio else "omitted_audio").inc()
+
+
+async def _discard(services: Any, research_id: uuid.UUID) -> None:
+    """A record that could not be built is removed with every object stored for it."""
+    async with services.sessionmaker() as db, db.begin():
+        row = await db.get(ResearchRecord, research_id, with_for_update=True)
+        if row is None:
+            return
+        for key in row.object_keys:
+            await services.storage.delete(key)
+        await db.delete(row)
+
+
+def placeholder(research_id: uuid.UUID, code_hash: str, language: str) -> ResearchRecord:
+    """The record's row, written with the research answer; the background job adds its objects."""
+    return ResearchRecord(
+        research_id=research_id,
+        withdrawal_code_sha256=code_hash,
+        object_keys=[],
+        created_at=utcnow().date(),
+        language=language,
+    )
+
+
+# ---------------------------------------------------------------- read-aloud passage
+
+
+@dataclass(frozen=True)
+class PassageJob:
+    session_id: uuid.UUID
+    research_id: uuid.UUID
+    passage_id: str
+    passage_version: str
+    language: str
+    terms_version: str | None
+    duration_ms: int | None
+    audio: bytes
+    content_type: str
+
+
+def passage_keys(research_id: uuid.UUID) -> tuple[str, str]:
+    """(converted audio, metadata) keys of a record's passage."""
+    base = f"research/{research_id}/passage"
+    return f"{base}/audio.mp3", f"{base}/passage.json"
+
+
+async def reserve_passage(db: AsyncSession, code: str) -> uuid.UUID | None:
+    """Claims the passage slot of the record behind ``code`` (one passage per record).
+
+    Returns the research id, or None when the record is gone. The metadata key goes into the row
+    at once, so a withdrawal before the job ends deletes whatever the job writes."""
+    query = (
+        select(ResearchRecord)
+        .where(ResearchRecord.withdrawal_code_sha256 == record_code_hash(code))
+        .with_for_update()
+    )
+    row = (await db.execute(query)).scalar_one_or_none()
+    if row is None:
+        return None
+    _, meta_key = passage_keys(row.research_id)
+    if meta_key in row.object_keys:
+        raise PassageTaken
+    row.object_keys = [*row.object_keys, meta_key]
+    return row.research_id
+
+
+class PassageTaken(Exception):
+    """The record already has its passage."""
+
+
+async def process_passage(booth: BoothService, job: PassageJob) -> None:
+    """Runs after the upload is answered: voice conversion, then storage under the research id."""
+    services = booth.s
+    audio_key, meta_key = passage_keys(job.research_id)
+    try:
+        mp3, reason = await services.inference.anonymise_voice(job.audio, job.content_type)
+        if mp3 is not None:
+            await services.storage.put(audio_key, mp3, "audio/mpeg")
+        meta = {
+            "schema": PASSAGE_SCHEMA,
+            "kind": "passage",
+            "research_id": str(job.research_id),
+            "created_at": utcnow().date().isoformat(),
+            "passage_id": job.passage_id,
+            "passage_version": job.passage_version,
+            "language": job.language,
+            "terms_version": job.terms_version,
+            "duration_ms": job.duration_ms,
+            "audio": audio_key if mp3 is not None else {"omitted": reason},
+        }
+        await services.storage.put(
+            meta_key, json.dumps(meta, ensure_ascii=False, sort_keys=True).encode(), "application/json"
+        )
+        async with services.sessionmaker() as db, db.begin():
+            row = await db.get(ResearchRecord, job.research_id, with_for_update=True)
+            scopes = await consent.current_scopes(db, job.session_id)
+            if row is None or not {consent.RESEARCH, consent.RESEARCH_PASSAGE} <= scopes:
+                # withdrawn while the passage was converted: nothing of it stays
+                for key in (audio_key, meta_key):
+                    await services.storage.delete(key)
+                if row is not None:
+                    row.object_keys = [k for k in row.object_keys if k not in (audio_key, meta_key)]
+                RESEARCH_PASSAGES.labels(outcome="withdrawn").inc()
+                return
+            if mp3 is not None:
+                row.object_keys = [*row.object_keys, audio_key]
+            await audit.write(
+                db,
+                audit.DATA_ACCESS,
+                actor_sub="api",
+                actor_realm="system",
+                action="research.passage_stored",
+                target_type="research_record",
+                target_id=str(job.research_id),
+                details={
+                    "passage_id": job.passage_id,
+                    "passage_version": job.passage_version,
+                    "audio_omitted": None if mp3 is not None else reason,
+                    "language": job.language,
+                },
+            )
+        RESEARCH_PASSAGES.labels(outcome="stored" if mp3 is not None else "omitted_audio").inc()
+    except Exception as exc:  # noqa: BLE001 - background job: log without PHI, never raise
+        RESEARCH_PASSAGES.labels(outcome="failed").inc()
+        logger.warning("research_passage_failed error=%s", type(exc).__name__)
+        try:
+            for key in (audio_key, meta_key):
+                await services.storage.delete(key)
+            async with services.sessionmaker() as db, db.begin():
+                row = await db.get(ResearchRecord, job.research_id, with_for_update=True)
+                if row is not None:  # free the slot: the booth may send the passage again
+                    row.object_keys = [k for k in row.object_keys if k not in (audio_key, meta_key)]
+        except Exception as exc2:  # noqa: BLE001
+            logger.warning("research_passage_cleanup_failed error=%s", type(exc2).__name__)
 
 
 async def withdraw_record(db: AsyncSession, storage: ObjectStorage, code: str) -> bool:

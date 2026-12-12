@@ -755,6 +755,9 @@ class ResearchBody(Strict):
     consent: bool
     terms_version: str | None = Field(default=None, max_length=64)
     text_sha256: str | None = Field(default=None, max_length=64)
+    #: The research screen's own, unticked line for the read-aloud passage recording (needs ``consent``).
+    passage_consent: bool = False
+    passage_text_sha256: str | None = Field(default=None, max_length=64)
 
 
 class IntakeRecordingResult(BaseModel):
@@ -763,6 +766,10 @@ class IntakeRecordingResult(BaseModel):
 
 class ResearchResult(BaseModel):
     withdrawal_code: str | None
+
+
+class ResearchPassageResult(BaseModel):
+    accepted: bool
 
 
 class ResearchWithdrawBody(Strict):

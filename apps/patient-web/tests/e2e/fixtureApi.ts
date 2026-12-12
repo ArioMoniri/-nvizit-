@@ -249,6 +249,8 @@ export class FixtureApi {
     let body: unknown = null;
     const ct = req.headers()["content-type"] ?? "";
     if ((method === "POST" || method === "PUT") && ct.includes("application/json")) body = req.postDataJSON();
+    // Multipart uploads (read-back, research passage): the raw form, to check its fields.
+    else if (method === "POST" && ct.includes("multipart/form-data")) body = { multipart: req.postDataBuffer()?.toString("latin1") ?? "" };
     this.calls.push({ method, path, body });
 
     if (path === "/bff/context") {
@@ -387,6 +389,9 @@ export class FixtureApi {
       case "POST research":
         this.current = "done";
         return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
+      case "POST research/passage":
+        // Like services/api: accepted, voice-converted and stored in the background.
+        return this.json(route, { accepted: true }, 202);
       case "POST signature":
         this.current = this.researchAsked ? "research" : "done";
         return this.json(route, load("signature.json"));

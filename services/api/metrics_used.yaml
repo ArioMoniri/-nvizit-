@@ -150,6 +150,11 @@ metrics:
     help: "Anonymised research records by outcome"
     labels: [outcome]
     service: api
+  - name: onvizit_api_research_passages_total
+    type: counter
+    help: "Read-aloud passage recordings for research by outcome"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_sessions_started_total
     type: counter
     help: "Booth sessions started"
