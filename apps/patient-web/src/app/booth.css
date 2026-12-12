@@ -55,26 +55,29 @@ textarea,
   gap: var(--s-4);
   padding: var(--s-4) var(--s-6);
 }
-/* Floating glass capsule for the platform mark (not a control). */
+/* The platform mark: a squircle logo and the wordmark, quiet and unboxed (not a control). */
 .pw-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: 12px;
   min-height: 56px;
-  padding: 0 var(--s-5) 0 var(--s-3);
-  font: var(--t-card);
-  font-size: 20px;
-  letter-spacing: -0.01em;
-  color: var(--c-indigo-fg);
+  padding-inline-end: var(--s-2);
+  font: 700 22px/1 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--c-text);
 }
 .pw-brand__mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background:
-    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.55) 0%, transparent 42%),
-    linear-gradient(135deg, var(--c-indigo), var(--accent) 60%, var(--c-teal));
-  box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.16), 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+  flex: none;
+  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+.pw-brand__name {
+  background: linear-gradient(120deg, var(--c-indigo-fg) 0%, var(--c-text) 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@media (forced-colors: active) {
+  .pw-brand__name { color: CanvasText; background: none; }
 }
 .pw-top__right {
   display: flex;

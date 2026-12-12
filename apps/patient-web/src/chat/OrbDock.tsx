@@ -38,13 +38,21 @@ export function OrbDock({ store, voice, playback, onStop }: { store: PresenceSto
   const { t } = useI18n();
   const x = t.chatx;
   const { state, level } = useOrb(store, voice, playback);
+  // Only while the booth speaks or listens: idle ("Hazır") and thinking (the typing bubble shows it)
+  // leave no orb, so one living orb at most is on screen. The live region stays for announcements.
+  const active = state === "speaking" || state === "listening";
   return (
-    <div className="pw-orbdock" data-state={state}>
-      <VoiceOrb state={state} level={level} size={60} showLabel={false} labels={x.orb} onInterrupt={state === "speaking" ? onStop : undefined} stopLabel={x.orbStop} />
-      <p className="pw-orbdock__label" aria-live="polite">
-        <span className="pw-orbdock__state">{x.orb[state]}</span>
-        {state === "speaking" ? <span className="pw-orbdock__hint">{x.orbHint}</span> : null}
-      </p>
+    <div className="pw-orbdock" data-state={state} data-active={active ? "" : undefined}>
+      {active ? (
+        <span className="pw-orbdock__pill glass-pill">
+          <VoiceOrb state={state} level={level} size={30} showLabel={false} labels={x.orb} onInterrupt={state === "speaking" ? onStop : undefined} stopLabel={x.orbStop} />
+          <span className="pw-orbdock__state">{x.orb[state]}</span>
+          {state === "speaking" ? <span className="pw-orbdock__hint">{x.orbHint}</span> : null}
+        </span>
+      ) : null}
+      <span className="pw-sr-only" aria-live="polite">
+        {active ? x.orb[state] : ""}
+      </span>
     </div>
   );
 }

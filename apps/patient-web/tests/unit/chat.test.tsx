@@ -370,7 +370,7 @@ describe("conversation page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yok{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no" })]));
     expect(posts(calls, "/interpret")).toHaveLength(0);
-    const receipt = await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" });
+    const receipt = await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value .pw-sr-only" });
     expect(receipt.closest(".pw-receipt")!.querySelector(".pw-factcard__fix")).toHaveTextContent("Düzelt");
     expect(screen.queryByText(/Yani hayır/)).toBeNull();
   });
@@ -458,7 +458,7 @@ describe("conversation page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "kolumda ağrı olmadı{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ value: "no" })]));
     expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
-    expect(await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
+    expect(await screen.findByText(tr.chat.noted("Hayır"), { selector: ".pw-factcard__value .pw-sr-only" })).toBeInTheDocument();
   });
 
   it("no candidates on a choice question: the guide names it and offers the chips (never 'Biraz daha anlatır mısınız?')", async () => {
@@ -481,7 +481,7 @@ describe("conversation page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
     await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "med_aspirin_dose", value: 100 })]));
     expect(screen.queryByText(/Yani 100 miligram/)).toBeNull();
-    expect(await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value" })).toBeInTheDocument();
+    expect(await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value .pw-sr-only" })).toBeInTheDocument();
   });
 
   it("“Düzelt” on a receipt asks again inline, then PUTs the correction", async () => {
@@ -491,7 +491,7 @@ describe("conversation page", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/aspirin/);
     await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "yüz{Enter}");
-    await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value" });
+    await screen.findByText(tr.chat.noted("100 miligram"), { selector: ".pw-factcard__value .pw-sr-only" });
     await userEvent.click(screen.getByRole("button", { name: /düzelt$/ }));
     expect(await bubble(/^Tabii, bu cevabı birlikte düzeltelim\.$/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Vazgeç" })).toBeInTheDocument();

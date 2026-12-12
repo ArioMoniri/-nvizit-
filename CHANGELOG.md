@@ -175,6 +175,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **Live booth feedback (owner, 2026-12-12): a calmer, less repetitive conversation.**
+  - The lead-in "<konu> hakkında birkaç şey daha soracağım." is said once per topic, not before every
+    follow-up about the same item (`chat/model.ts` `leadIns`).
+  - "Not aldım" no longer repeats on every turn: the receipt under the patient's reply is a check mark
+    (the words stay for screen readers) and shows only the value when the booth read the reply as
+    something else; "Not aldım." left the rotating acknowledgements (all four languages).
+  - The "Hazır" voice orb is gone: the voice state shows as a small pill only while the booth speaks or
+    listens (thinking is the typing bubble), so at most one living orb is on screen.
+  - A new Önvizit mark (a squircle with a speech bubble and check) replaces the sphere in the header
+    and beside each booth message; the header wordmark is unboxed.
+  - Objections and refusals ("başım ağrıyor diyorum, karın ağrımı soruyorsun", "kadına yaşı
+    sorulmaz", "söylemem", "sizi ilgilendirmez") read as `why_asked` (the booth says why it asks and
+    asks again), not "Sizi tam anlayamadım" (`understand._INTENT_PHRASES`).
+  - Each question now carries its signed label (`question.label_tr`), so "not understood" names what
+    is being asked instead of the bare "Sizi tam anlayamadım …".
 - **Critical, safety (sim review r7, R7-C1):** a frightened question that named a red flag's disease was
   read as the flag affirmed. "hayir yok. bu felc mi yoksa?? korkutmayin beni" to the sudden one-sided
   weakness question gave a checked yes and a false RED. In the reply reader (`understand._cue_reading`) a
