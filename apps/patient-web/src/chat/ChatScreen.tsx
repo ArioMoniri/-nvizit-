@@ -230,10 +230,17 @@ export default function ChatScreen({
    * server reads them again, records what they tell (checked at the end) and passes the question over or
    * keeps it (a red flag it may not skip). A fresh client_ts: the per-item one stays for a real answer.
    */
-  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[] }) => {
+  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[]; restated?: boolean; site_label?: string | null }) => {
     if (!copy) return;
-    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy });
+    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy, restated: read.restated, siteLabel: read.site_label });
     const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: null, mode, client_ts: new Date().toISOString(), skipped: false, premise: true, text: text.trim().slice(0, 2000) }));
+    if (!ok) dispatch({ type: "settled" });
+  };
+
+  /** The booth's "where" question answered (ONVIZIT_SITE_ASK): the server records the told site and goes on. */
+  const answerSite = async (ask: string, keys: string[]) => {
+    dispatch({ type: "wait" });
+    const ok = await act((a) => a.site(sessionId, ask, keys));
     if (!ok) dispatch({ type: "settled" });
   };
 
@@ -492,6 +499,9 @@ export default function ChatScreen({
         void interpret(a.q, m.text, mode, m.words);
         return;
       }
+      case "site":
+        // Words instead of a tap: the options stay (a tap answers; the next question's reply is read too).
+        return;
       case "entries":
       case "listReply":
         // New words while the list is being checked: read as the answer again.
@@ -636,6 +646,34 @@ export default function ChatScreen({
             <ChipButton quiet onClick={tap(c.confirmNo, () => dispatch({ type: "retry", q: a.q, copy }))}>{c.confirmNo}</ChipButton>
           </ChipGroup>
         );
+      case "site": {
+        const sa = t.siteAsk;
+        const q = sa.questions[a.site.ask as keyof typeof sa.questions];
+        if (!q) return null;
+        const label = (k: string) => (q.options as Record<string, string>)[k] ?? k;
+        if (!a.site.multiple)
+          return (
+            <ChipGroup label={q.text}>
+              {a.site.options.map((k) => (
+                <ChipButton key={k} onClick={tap(label(k), () => void answerSite(a.site.ask, [k]))}>
+                  {label(k)}
+                </ChipButton>
+              ))}
+            </ChipGroup>
+          );
+        return (
+          <ChipGroup label={q.text}>
+            {a.site.options.map((k) => (
+              <ChipButton key={k} pressed={a.picked.includes(k)} onClick={() => dispatch({ type: "siteToggle", key: k })}>
+                {label(k)}
+              </ChipButton>
+            ))}
+            {a.picked.length ? (
+              <ChipButton onClick={tap(a.picked.map(label).join(", "), () => void answerSite(a.site.ask, a.picked))}>{sa.done}</ChipButton>
+            ) : null}
+          </ChipGroup>
+        );
+      }
       case "question":
         return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onRecall={(words) => composer.current?.insert(words)} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
       default:

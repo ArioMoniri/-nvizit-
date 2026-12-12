@@ -51,6 +51,7 @@ from onvizit_api.schemas import (
     SessionState,
     SignatureBody,
     SignatureResult,
+    SiteAskBody,
     StaffCallAccepted,
     StaffCallBody,
     StaffSummary,
@@ -321,6 +322,14 @@ async def post_finish_early(session_id: uuid.UUID, body: FinishEarlyBody, reques
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).finish_early(db, session_id, body.reason)
+
+
+@router.post("/sessions/{session_id}/site", response_model=SessionState)
+async def post_site(session_id: uuid.UUID, body: SiteAskBody, request: Request) -> dict[str, Any]:
+    """The booth's site question answered (ONVIZIT_SITE_ASK, default off: 404): pending told facts."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).site_answer(db, session_id, body.ask, body.keys)
 
 
 @router.post("/sessions/{session_id}/mode", response_model=SessionState)

@@ -288,6 +288,25 @@ export const ar: Dict = {
     body: "يجب أن يهتم بك أحد العاملين الصحيين فورًا. يُرجى عدم مغادرة مكانك.",
     replay: "استمع مرة أخرى",
   },
+  /** مسودة غير معتمدة (live bug 2026-12-12): see tr.ts `siteAsk`. Behind ONVIZIT_SITE_ASK (default off). */
+  siteAsk: {
+    questions: {
+      where: { text: "في أي مكان من جسمك هذه الشكوى؟ يمكنك اختيار أكثر من مكان.", options: { bas_yuz: "الرأس أو الوجه", agiz_bogaz: "الفم أو الأسنان أو الحلق", boyun: "الرقبة", gogus: "الصدر", karin: "البطن", sirt_bel: "الظهر أو أسفل الظهر", kol: "الذراع أو الكتف أو اليد", bacak: "الساق أو الركبة أو القدم", kasik: "أعلى الفخذ (المنطقة الإربية)", makat: "منطقة الشرج", cinsel_idrar: "المنطقة التناسلية أو المسالك البولية", tum_vucut: "الجسم كله", diger: "مكان آخر" } },
+      epigastrium: { text: "أين بالضبط؟", options: { gogus_kemigi_arkasi: "خلف عظم الصدر", karin_ust_orta: "أعلى وسط البطن", karin_baska: "مكان آخر في البطن" } },
+      chest_flank: { text: "هل هو في مقدمة الصدر أم في الجانب؟", options: { gogus_onu: "في مقدمة الصدر", yan_taraf: "في الجانب" } },
+      back: { text: "في أي مكان من ظهرك؟", options: { sirtim: "أعلى الظهر", belim: "أسفل الظهر", oturak: "منطقة الجلوس", makat: "منطقة الشرج" } },
+      hip: { text: "في أي مكان من الورك؟", options: { kalca_eklem: "مفصل الورك، في الجانب", oturak: "منطقة الجلوس" } },
+      groin: { text: "في أي مكان من المنطقة الإربية؟", options: { kasik_yani: "بين البطن والساق", karin_alti: "أسفل البطن", cinsel: "المنطقة التناسلية" } },
+      lower: { text: "في أي مكان من الجزء السفلي من جسمك؟ يمكنك اختيار أكثر من مكان.", options: { karin_alti: "أسفل البطن", kasik: "المنطقة الإربية", idrar_yolu: "المسالك البولية", cinsel: "المنطقة التناسلية", makat: "منطقة الشرج", soylemek_istemiyorum: "أفضّل ألا أقول" } },
+      wrist: { text: "أي رسغ؟", options: { el_bilegi: "رسغ اليد", ayak_bilegi: "الكاحل" } },
+      side: { text: "في أي جانب؟", options: { sag: "اليمين", sol: "اليسار", iki_taraf: "الجانبان" } },
+    },
+    help: "إذا كان من الصعب قوله، يكفي أن تختار من القائمة.",
+    done: "تم",
+    restateNoted: "نعم، سجّلت {said}.",
+    restateReturn: "والآن أسأل هذا السؤال:",
+    restatePlain: "فهمت، شكرًا لك.",
+  },
   redCore: {
     banner: "أحد الموظفين في الطريق إليك، وفي الأثناء بعض الأسئلة القصيرة",
     bannerSub: "إذا كنت تفضّل انتظار الموظف، يمكنك إيقاف الأسئلة.",

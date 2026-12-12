@@ -167,6 +167,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** The next step of clarifying one medicine of a list answer (names to pick, a question, or the end). */
     clarify: (id: string, item_id: string, b: { entry: ListEntry; mode: "dig" | "verify"; history: readonly ClarifyTap[] }) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}/clarify`, ClarifyStep, post({ ...b, entry: clarifyEntry(b.entry) })),
+    /** The booth's "where" question answered (ONVIZIT_SITE_ASK): the tapped option keys. */
+    site: (id: string, ask: string, keys: string[]) => request(fetcher, `${s(id)}/site`, SessionState, post({ ask, keys })),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),

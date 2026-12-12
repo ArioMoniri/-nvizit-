@@ -95,10 +95,12 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         implied = await events(app, sid, "facts_extracted")
         implied = [e for e in implied if e.get("origin") == "implied"]
         implied_items = [f["item_id"] for e in implied for f in e["facts"]]
-        assert "pain_sites" in implied_items and len(implied_items) == len(set(implied_items))
+        assert len(implied_items) == len(set(implied_items))
         assert state["screen"] == "confirm"
+        # Sim round 10 (M1): "sıkışıyor" is a pain word, so the story itself told the chest as the pain
+        # site (before: implied by the decision table from the chest pain).
         sites = next(f for f in state["pending_confirmations"] if f["item_id"] == "pain_sites")
-        assert sites["value"] == ["gogus"] and sites["origin"] == "implied"
+        assert sites["value"] == ["gogus"] and sites["origin"] in {"narrative", "implied"}
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
         await answer_all(client, sid, r.json(), "b")

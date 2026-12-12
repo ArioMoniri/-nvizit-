@@ -31,7 +31,12 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from onvizit_protocols.answer_support import supports
-from onvizit_protocols.narrative_fill import is_medicine_item, medicine_clauses, merge_medicine_text
+from onvizit_protocols.narrative_fill import (
+    is_medicine_item,
+    medicine_clauses,
+    merge_medicine_text,
+    site_unsupported,
+)
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
@@ -255,6 +260,10 @@ def _guard_reason(
             return "unknown_without_item_term"
     elif item.kind == "yes_no" and value == "yes" and named and term_score(item, tokens(quote)) == 0:
         return "yes_without_item_term"
+    if site_unsupported(item.item_id, value, quote):
+        # Live bug 2026-12-12: "ağrım var" read as a throbbing headache, a back pain or "Göğüs": a site
+        # item needs the site in the quoted words (body-site table), never a generic symptom word.
+        return "site_not_named"
     if height_tail(item, value, scrubbed.text, *found):
         return "number_in_height"
     if weight_change(item, value, scrubbed.text, *found):
