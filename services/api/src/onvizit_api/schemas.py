@@ -324,6 +324,11 @@ class InterpretResult(BaseModel):
     # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
     # end-check edit); the reply then has no candidates for the current item. None otherwise.
     correction: InterpretCorrection | None = None
+    # Sim review r10 M7: "dedim ya terliyorum" (``abstain: "said_before"``) where the story or an earlier
+    # reply already names the item: the signed told-confirm text ("Anlattığınıza göre: …: Evet. Doğru
+    # mu?") put instead of the same question again; the one candidate ("yes", quoting those words) is
+    # taken only on an explicit "Evet, doğru". None otherwise.
+    told_check: str | None = None
     # With ``intent: "premise_denied"``: skip or ask again, and what is noted. None otherwise.
     premise: InterpretPremise | None = None
     # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,

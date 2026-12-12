@@ -719,3 +719,22 @@ cases:
       - {code: contrast, category: drug_class, status: ok}
       - {ingredient: amoksisilin + klavulanik asit, category: drug_class, status: ok}
     tags: [allergy, allergen, brand, multi]
+  # Sim review round 10 (C1): the allergy yes/no reply that names an allergen with its reaction tells the list.
+  - id: r10-m01
+    list: allergies
+    text: "pamador yiyince ağzım kaşınıyo"
+    expected:
+      - {code: tomato, category: food, status: ok}
+    tags: [allergy, allergen, dialect, reaction]
+  - id: r10-m02
+    list: allergies
+    text: "pamidor yiyince dudağım şişiyor"
+    expected:
+      - {code: tomato, category: food, status: ok}
+    tags: [allergy, allergen, dialect, reaction]
+  - id: r10-m03
+    list: allergies
+    text: "nikel küpe takınca kızarıyor"
+    expected:
+      - {code: nickel, category: contact, status: ok}
+    tags: [allergy, allergen, contact, reaction]

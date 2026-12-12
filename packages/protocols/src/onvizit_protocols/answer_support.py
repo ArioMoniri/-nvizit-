@@ -16,6 +16,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from .spoken import int_to_words_tr
@@ -25,11 +26,15 @@ __all__ = [
     "Candidate",
     "ItemTerms",
     "Support",
+    "TR_NEG_VERB",
     "asks_past_event",
     "fold",
     "interpret_answer",
     "item_terms",
+    "lexicon_words",
+    "count_follows",
     "supports",
+    "tr_negative_verb",
 ]
 
 _TR_UPPER = str.maketrans({"I": "ı", "İ": "i"})
@@ -70,11 +75,66 @@ _STOP = frozenset(
         "و او في من على عن مع قبل منذ بعض عده لديكم هل ان او ما"
     ).split()
 )
-_NEGATION = re.compile(
+#: A Turkish negative verb (folded): a stem, the negative -ma/-me (-mı/-mi/-mu before -yor), then a real
+#: verb ending: past bayıl-ma-dım, progressive ağrı-mı-yor (spoken -mıyo, -mıyom; dialect -mıyı), aorist
+#: ol-maz / iç-mez (first person kullan-mam, a stem of 3+ letters), reported iç-me-miş, future
+#: ol-ma-yacak. Sim review r10 C1: "pamador" (a tomato, pa-ma-d-or), "kırmızı" (red), "temiz", "tamam",
+#: "simit" end in no verb ending and are never a denial. Shared by the reply reader (``understand``) and
+#: the story reader (``narrative_fill._DENY``).
+TR_NEG_VERB = re.compile(
+    r"^(?:\w{2,}?(?:"
+    r"m[ae]d[iu](?:m|n|k|n[iu]z|lar|ler)?"
+    r"|m[iu]yo(?:r)?(?:[iu]?m|uz|z|s[iu]n|sunuz|n[iu]z|n|lar|du|dum|duk|di|dim|mus|mis)?"
+    r"|m[iu]y[iu]m?"
+    r"|m[ae]z(?:s[iu]n|s[iu]n[iu]z|lar|ler|d[iu]|d[iu]m|m[iu]s|sa|se)?"
+    r"|m[ae]m[iu]s(?:t[iu]m?|t[iu]k|[iu]m|s[iu]n|lar|ler)?"
+    r"|m[ae]y[ae]c[ae]k\w{0,4}"
+    r"|m[ae]y[iu]z"
+    r")|\w{3,}m[ae]m)(?:ki|ya)?$"
+)
+
+
+@lru_cache(maxsize=1)
+def lexicon_words() -> frozenset[str]:
+    """The folded one-word names and aliases of the signed allergen and medicine lexicons
+    (``content/lexicon`` of this checkout): never a negation, whatever their shape (sim review r10 C1:
+    "pamador"). Empty when the lexicons cannot be read (the verb endings alone then decide)."""
+    try:
+        from .medicines import load_lexicons
+
+        lex = load_lexicons()
+    except Exception:  # noqa: BLE001 - a missing or invalid lexicon leaves only the regex
+        return frozenset()
+    out: set[str] = set()
+    for name in lex.medicines.names:
+        if len(name.words) == 1:
+            out.add(name.words[0])
+    if lex.allergens is not None:
+        for allergen in lex.allergens.allergens:
+            out.update(w[0] for w in allergen.words if len(w) == 1)
+    return frozenset(w for w in out if len(w) >= 4)
+
+
+def tr_negative_verb(word: str) -> bool:
+    """A folded word that is a Turkish negative verb (``TR_NEG_VERB``) and no lexicon name."""
+    return bool(TR_NEG_VERB.match(word)) and word not in lexicon_words()
+
+
+_NEGATION_WORDS = re.compile(
     r"^(yok|yoktur|mafi|mafis|degil|hayir|olmad\w*|olmuyor|hic|asla|no|not|never|none|nope|dont|didnt|doesnt|havent|hasnt|isnt|"
     r"нет|не|ни|никогда|لا|ليس|ليست|لم|لن|ما)$"
-    r"|^\w{2,}m[ai](d|y|z|yor)\w*$"  # Turkish negative verb: bayıl-ma-dım, ağrı-mı-yor
 )
+
+
+class _Negation:
+    """A negation word or a Turkish negative verb (``tr_negative_verb``); ``match`` like a pattern."""
+
+    @staticmethod
+    def match(word: str) -> bool:
+        return bool(_NEGATION_WORDS.match(word)) or tr_negative_verb(word)
+
+
+_NEGATION = _Negation()
 _UNCERTAIN = re.compile(
     r"^(bilmiyorum|bilmem|emin|sanmiyorum|galiba|belki|herhalde|sanirim|unsure|maybe|perhaps|"
     r"possibly|probably|знаю|наверное|может|возможно|ربما|اعرف|متاكد)$"
@@ -172,8 +232,8 @@ def _token_match(term: str, word: str) -> bool:
     # Turkish softens a final k before a vowel ending (ayak → ayağım, folded "ayagim"): the same word.
     if term.endswith("k") and word.startswith(term[:-1] + "g") and word[len(term) :] in _SUFFIXES:
         return True
-    if len(word) >= 4 and word[:4] == term[:4]:
-        return True
+    if len(word) >= 5 and word[:4] == term[:4]:
+        return True  # sim review r10 M9: never a 4-letter word ("yani" is not "Yanıcı")
     if len(word) >= 3 and term.startswith(word) and term[len(word) :] in _DERIVED:
         return True  # the root of the term: "kan" for "kanlı"
     # Turkish drops a vowel before a suffix (göğüs → göğsüm, omuz → omzum): same start, same consonants.
@@ -302,7 +362,12 @@ def _supports_number(value: Any, kind: str, unit: str | None, words: Sequence[st
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     whole = int(value)
-    said = {n for _, _, n in _numbers_in(words)}
+    found = _numbers_in(words)
+    if kind == "scale":
+        # Sim review r10 M11: "5 gündür ağrı var" counts days, never a score of 5; a number before a
+        # unit or counting word ("3 kere", "2 yaşında", "5 üzerinden") is no score.
+        found = [f for f in found if not count_follows(words, f[1])]
+    said = {n for _, _, n in found}
     if kind == "scale":
         said = _scale_scores(said, words)
     if value != whole and kind != "number":
@@ -326,6 +391,59 @@ def _supports_number(value: Any, kind: str, unit: str | None, words: Sequence[st
 
 
 # "seven out of ten", "ondan yedi", "7/10": the ten is the scale, not the score.
+#: Folded word starts after a number that make it a count or a measure, never a scale score (r10 M11).
+_COUNT_STEMS = (
+    "gun",
+    "hafta",
+    "yil",
+    "sene",
+    "saat",
+    "dakika",
+    "saniye",
+    "kere",
+    "kez",
+    "defa",
+    "sefer",
+    "tane",
+    "yas",
+    "kilo",
+    "kg",
+    "derece",
+    "adet",
+    "bardak",
+    "uzerinden",
+    "day",
+    "week",
+    "month",
+    "year",
+    "hour",
+    "minute",
+    "time",
+    "дн",
+    "недел",
+    "месяц",
+    "год",
+    "лет",
+    "час",
+    "раз",
+    "يوم",
+    "ايام",
+    "اسبوع",
+    "شهر",
+    "ساع",
+)
+#: Exact folded month words ("ay" starts "ayak", so never a prefix).
+_COUNT_EXACT = frozenset("ay aydir aydan ayi aylik aylar aylardir".split())
+
+
+def count_follows(words: Sequence[str], end: int) -> bool:
+    """True when the word after a number (ending at ``end``) makes it a count or a measure."""
+    if end >= len(words):
+        return False
+    nxt = words[end]
+    return nxt in _COUNT_EXACT or nxt.startswith(_COUNT_STEMS)
+
+
 _OUT_OF_TEN = re.compile(r"(\d+ 10$|^10 \d+|out of ten|ondan|on uzerinden|из десяти|من عشره)")
 
 
@@ -352,7 +470,12 @@ def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
     return [t for t in terms if t]
 
 
+#: Spoken fillers (sim review r10 M9): "yani", "işte", "şey", "falan", "hani" never name an option.
+FILLER_WORDS = frozenset("yani iste sey seyi falan filan hani isde".split())
+
+
 def _option_supported(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
+    words = [w for w in words if w not in FILLER_WORDS]
     return any(_has(term, words) for term in _option_terms(item, code))
 
 
@@ -427,6 +550,8 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
     if item.kind in {"number", "scale"}:
         top = 10 if item.kind == "scale" else _TOP
         found = _numbers_in(words)
+        if item.kind == "scale":  # r10 M11: "5 gündür" is no score
+            found = [f for f in found if not count_follows(words, f[1])]
         allowed = {n for _, _, n in found}
         if item.kind == "scale":
             allowed = _scale_scores(allowed, words)

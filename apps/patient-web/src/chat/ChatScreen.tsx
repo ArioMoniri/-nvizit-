@@ -314,6 +314,12 @@ export default function ChatScreen({
           if (intent === "why_asked" && only && r.candidates.length === 1) return dispatch({ type: "whyCheck", q, candidate: candidateOf(only), copy });
           return onIntent(q, intent);
         }
+        // "dedim ya …" about what the story told (r10 M7): the told-check, never the same question again.
+        const [told] = r.candidates;
+        if (r.told_check && told && r.candidates.length === 1) {
+          dispatch({ type: "settled" });
+          return dispatch({ type: "toldCheck", q, candidate: candidateOf(told), text: r.told_check });
+        }
         found = r.candidates.map(candidateOf);
         read = true;
         // "metoklioprit" to the medicine question: yes plus that name, checked on a card first (never taken

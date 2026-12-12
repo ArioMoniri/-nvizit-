@@ -24,8 +24,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
 # Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
 # the diabetes and blood-pressure "Hayır", confirmed at the end).
-GOLDEN_SUMMARY_SHA256 = "2a10f994b0d6b1a2793ef3a768c07ec6930f88781db2100cc189cf98db969561"
-GOLDEN_DOCUMENT_HASH = "22c7881f288a0b6affde62f29ce56602fc4c58170a35b1fbf9606a08aca6b3cf"
+# Regenerated for sim review r10 m3: the implied diabetes and blood-pressure "Hayır" show source "implied".
+GOLDEN_SUMMARY_SHA256 = "589ad0624d88d8c6b527310e6e39b5a42cbe4879f51617d6d96469d77ec1498a"
+GOLDEN_DOCUMENT_HASH = "461fe7203774b19c727ce7a7784eb206762b82e815802aecafb0c6c8780316cf"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

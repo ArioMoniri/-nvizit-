@@ -226,7 +226,9 @@ def test_every_gold_change_is_documented():
 
     ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()} | {c.id for c in load_answers()}
     ids |= {c.id for c in load_medicine_clarify()}
-    listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc)-[a-z0-9-]+)`", changes))
+    listed = set(
+        re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc|r10)-[a-z0-9-]+)`", changes)
+    )
     assert listed and listed <= ids, listed - ids
     for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04", "kar-02", "hard-17", "sim-05"):
         assert case_id in listed, case_id
