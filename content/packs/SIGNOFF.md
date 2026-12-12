@@ -491,10 +491,7 @@ artıran durumlar" and its options, and the English, Arabic and Russian texts of
 questions without them); F19 the told text span in the handoff; F10 storing facts volunteered in any reply
 (only the two new questions are built).
 
-**Clips (Turkish, not rendered).** The 9 new Turkish texts below (347 characters) need clips; rendering
-needs separate approval (ElevenLabs). Until they are rendered, `services/inference/scripts/verify_manifest.py`
-fails only with "no clip for" lines for exactly these texts; this is expected. The unit `kilogram` and the
-option `Hiçbiri` already have clips; `why_tr` texts and staff notes are not spoken from clips.
+**Clips (Turkish, rendered 2026-12-12).** The 9 new Turkish texts below (347 characters) were rendered with the pinned voice on the owner's approval and added to `content/clips/manifest.json` (no prune); `services/inference/scripts/verify_manifest.py` passes.
 
 | Pack | Item / option | Text |
 | --- | --- | --- |
