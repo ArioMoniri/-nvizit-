@@ -125,6 +125,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Conversational question bank (proposal only, nothing signed; no content, code or tests changed): `docs/review/conversational-bank-proposal-2026-12-12.md`. Warm Turkish variants for all 142 pack items (138 asked, 45 red flags): V1 "first ask" (67 changed, 71 kept as today), V2 "already mentioned" told checks (58 items), V3 short follow-ups (28 items, never on a red flag), 13 transition lines replacing "X hakkında birkaç şey daha soracağım.", a deterministic replay-stable selection rule, en/ar/ru V1 drafts (`draft: true`) and the clip estimate (158 new Turkish texts, about 10,000 characters).
 - Proposed defaults for the 59 open round-4 sign-off rows plus 4 round-7 items (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-defaults-2026-12-12.md`, one concrete choice per row (7 RED, 6 YELLOW, 47 no rule, 3 keep as today; A1, B3, B5, B9, B18 need the clinician's numbers).
 - Simulation review round 7 (deployed 6a19a3a: #70, #71, #72; doc only, no code or content changed):
   `docs/review/sim-review-r7-2026-12-12.md`. No red flag missed; melena and the TIA went RED on the first
@@ -198,6 +199,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
     the joined value (`normalise_tr.dedupe_fragments`, applied where the api resolves joined vault
     references); every fragment stays verbatim in the vault and the event log. The normaliser maps the
     clipped progressive "-iy" on a known verb root ("catliy" → "çatlıyor").
+- **Live booth feedback (owner, 2026-12-12): a calmer, less repetitive conversation.**
+  - The lead-in "<konu> hakkında birkaç şey daha soracağım." is said once per topic, not before every
+    follow-up about the same item (`chat/model.ts` `leadIns`).
+  - "Not aldım" no longer repeats on every turn: the receipt under the patient's reply is a check mark
+    (the words stay for screen readers) and shows only the value when the booth read the reply as
+    something else; "Not aldım." left the rotating acknowledgements (all four languages).
+  - The "Hazır" voice orb is gone: the voice state shows as a small pill only while the booth speaks or
+    listens (thinking is the typing bubble), so at most one living orb is on screen.
+  - A new Önvizit mark (a squircle with a speech bubble and check) replaces the sphere in the header
+    and beside each booth message; the header wordmark is unboxed.
+  - Objections and refusals ("başım ağrıyor diyorum, karın ağrımı soruyorsun", "kadına yaşı
+    sorulmaz", "söylemem", "sizi ilgilendirmez") read as `why_asked` (the booth says why it asks and
+    asks again), not "Sizi tam anlayamadım" (`understand._INTENT_PHRASES`).
+  - Each question now carries its signed label (`question.label_tr`), so "not understood" names what
+    is being asked instead of the bare "Sizi tam anlayamadım …".
 - **Critical, safety (sim review r7, R7-C1):** a frightened question that named a red flag's disease was
   read as the flag affirmed. "hayir yok. bu felc mi yoksa?? korkutmayin beni" to the sudden one-sided
   weakness question gave a checked yes and a false RED. In the reply reader (`understand._cue_reading`) a
