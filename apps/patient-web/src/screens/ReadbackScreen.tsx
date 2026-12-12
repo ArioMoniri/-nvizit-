@@ -356,8 +356,15 @@ export function ListenButton({ text, disabled }: { text: string; disabled?: bool
   const busy = state === "loading" || state === "playing";
   return (
     <div className="pw-listen">
-      <Button variant="secondary" size="booth" disabled={disabled} aria-pressed={busy} onClick={() => (busy ? stop() : void play())}>
-        <Icon name="speaker" size={22} aria-hidden="true" />
+      <Button
+        variant="secondary"
+        size="booth"
+        className="pw-listen__btn"
+        disabled={disabled}
+        aria-pressed={busy}
+        icon={<Icon name={busy ? "stop" : "speaker"} size={22} aria-hidden="true" />}
+        onClick={() => (busy ? stop() : void play())}
+      >
         {busy ? t.readback.listenStop : t.readback.listen}
       </Button>
       <p className="pw-listen__hint" aria-live="polite">
