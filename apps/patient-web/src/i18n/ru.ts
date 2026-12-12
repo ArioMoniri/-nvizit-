@@ -339,6 +339,10 @@ export const ru: Dict = {
     noVoiceBody: "Внимательно прочитайте текст, затем отметьте поля ниже.",
     attestContent: "Сведения в сводке верны.",
     attestKvkk: "Я прочитал(а) и понял(а) информационное уведомление.",
+    // Signed 2026-12-12 (ONVIZIT_LEAN_CONFIRM, default on; content/packs/SIGNOFF.md): the one-tap read-back confirmation and signature.
+    leanAttestIntro: "Подписывая, я подтверждаю:",
+    leanSign: "Подтверждаю и подписываю",
+    leanBody: "Внимательно прочитайте текст, затем подпишите ниже.",
     signLabel: "Ваша подпись",
     signHint: "Распишитесь пальцем внутри рамки.",
     typedSignatureHint: "Напишите Ваше имя и фамилию.",

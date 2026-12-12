@@ -547,10 +547,24 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
   await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
   const current = page.locator('.pw-readback-text [aria-current="true"]');
   await expect(current).toHaveCount(0);
+  // Record every sentence that is highlighted: a five-sentence walk of a 2 s clip is too quick to poll.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __readAlong: string[] }).__readAlong = seen;
+    const root = document.querySelector(".pw-readback-text")!;
+    new MutationObserver(() => {
+      const el = root.querySelector('[aria-current="true"]');
+      const text = el?.textContent?.trim() ?? "";
+      if (text && seen[seen.length - 1] !== text) seen.push(text);
+    }).observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
+  });
   await page.getByRole("button", { name: "Dinle" }).click();
   await expect(current).toHaveText("İki gündür göğsümde baskı gibi bir ağrı var.");
-  await expect(current).toHaveText("Ağrıyla birlikte terleme oluyor.", { timeout: 5000 });
   await expect(current).toHaveCount(0, { timeout: 5000 });
+  const seen = await page.evaluate(() => (window as unknown as { __readAlong: string[] }).__readAlong);
+  expect(seen[0]).toBe("İki gündür göğsümde baskı gibi bir ağrı var.");
+  expect(seen[seen.length - 1]).toBe("Ağrıyla birlikte terleme oluyor.");
+  expect(seen).toHaveLength(5);
   await expect(page.getByRole("button", { name: "Dinle" })).toBeVisible();
   expect(api.posts("/tts")).toHaveLength(1);
 });

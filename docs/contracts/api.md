@@ -205,8 +205,9 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "age": StaffEntry | null, "sex": StaffEntry | null,
   "told": [StaffEntry],
   "core": [StaffEntry], "core_status": "asking|done|patient_stop|staff_arrived|time_limit|null",
-  "narrative_alert": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
-  "story_red_flags": [ { "item_id": "string", "label_tr": "string", "said_tr": "string (optional)" } ],
+  "narrative_alert": [ StaffAlert ],
+  "story_red_flags": [ StaffAlert ],
+  "priority": "high|null",
   "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
                    "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
   "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ],
@@ -230,8 +231,11 @@ noroloji and beyin_cerrahisi sudden weakness and speech rules).
 "said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",
 "decision_tr": "hasta onayladı|hasta düzeltti|hasta yazdı|hasta adını bilmiyor|doğrulanmadı" } ] } ]`: the structured
 list of the latest answer of each list item (names read from the vault). An answer posted without `entries`
-shows the server's own reading as `unconfirmed`; a later correction (`PUT /answers`) drops the list until it
-is answered with entries again. Staff only, never in the patient summary or the signed document.
+shows the server's own reading as `unconfirmed`. Sim review r10 C3: an end-check decision on a told list
+(`confirm`, or `edit` with `value.text` and optional `value.entries` as on `POST /answers`), a summary edit
+(`POST /summary/edits` with optional `entries`) and a correction (`PUT /answers`) are read with the same
+lexicon, so the list and its "Doktor dikkatine" checks follow them (an exact server reading counts, marked
+"(doğrulanmadı)"); a rejected told list has none. Staff only, never in the patient summary or the signed document.
 `core` (absent on older servers): one row per RED core item of the session pack whose gate is met, in core
 order: the answer as shown, or `value_tr` "Sorulmadı, lütfen hastaya sorun" with `status: "not_asked"`.
 `core_status`: `asking` while the core runs, `done` when it finished, else the `red_core_ended` reason; null
@@ -249,7 +253,19 @@ answer instead). `narrative_alert`: the red-flag items whose mention closed the 
 Rows of `narrative_alert` and `story_red_flags` for a neurological red flag (`sudden_one_side_weakness`,
 `sudden_speech_difficulty`, `sudden_vision_loss`, `worst_headache`) may carry `said_tr` (r8 F19): the
 patient's own story sentences behind it plus every sentence of that turn with a time word ("bu sabah …, 15
-dakika sürdü"), in standard written form, at most 300 characters, never model text; absent when none. On a
+dakika sürdü"), in standard written form, at most 300 characters, never model text; absent when none.
+`StaffAlert`: `{ "item_id", "label_tr", "said_tr"?, "quote_tr"?, "episode_tr"?, "side_tr"?, "priority"? }`.
+Sim review r10 M4 (any red-flag row, absent when the story has none; the patient's own words in standard
+written form, never model text): `quote_tr` the clause(s) holding the red flag ("Hastanın kendi sözleri":
+the span the story reader recorded, else the clauses a decision-table alert matches), `episode_tr` the
+episode's time, duration and course from that sentence and the sentences right after it that only add time
+("bu sabah · 15 dakika sürdü · geçti"), `side_tr` a side with its body part ("sağ elim"). r10 M3:
+`priority: "high"` on a possible stroke (`sudden_one_side_weakness`, `sudden_speech_difficulty`,
+`sudden_vision_loss`), told as a "yes" or alerted in the words; `story_red_flags` also lists such an alert.
+It shows at once, before the patient confirms it; the patient's triage still follows the answer (P2). The
+handoff's `priority` is `high` when any row is. `red.staff_text_tr` (r10 m9) is built from the fired rule's
+items and values, `Hastanın kendi sözleri: “…”` of its row and the rule's `red_note`; it is never a copy of
+the patient's script (the script when there is no trigger). On a
 RED, `bleeding_risk` also reads the told, unconfirmed medicine text (r8 F3): antiplatelet, anticoagulant and
 NSAID names of the signed lexicon and the class word "ağrı kesici" (an NSAID is possible).
 `conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
@@ -869,7 +885,9 @@ it is not sent to a doctor, the hospital (HIS) or anywhere else.
 ### `POST /sessions/{id}/summary/edits`
 `{ "item_id": "string", "value": any }` → `PatientSummary`. `value` is the typed value for the item's kind, or
 `{ "value": … }` / `{ "text": … }` as for confirmation edits; a plain string is mapped the same way. Only
-`free_text` items are vaulted (`txt_<uuid>`); other kinds are stored typed.
+`free_text` items are vaulted (`txt_<uuid>`); other kinds are stored typed. List items (`medicine_list`,
+`allergy_list`, `chronic_illness_list`) may add `"entries": [ConfirmedEntry]` as on `POST /answers` (r10
+C3); without them the server keeps its own lexicon reading of the words, `unconfirmed`, for staff.
 
 ### `POST /sessions/{id}/red/acknowledge`
 Staff confirms they have taken over a RED session. Staff JWT in `X-Staff-Authorization` (realm `staff`, role

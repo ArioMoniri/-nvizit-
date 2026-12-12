@@ -744,3 +744,33 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* ── Quiet "Düzelt" (fewer approvals) ── */
+/* Older answers keep their "Düzelt" button, shown on hover or keyboard focus; the latest answer's is always
+   shown, and a tap on any answer (bubble or receipt) opens it for fixing. */
+.pw-receipt[data-quiet-fix] .pw-factcard__fix {
+  opacity: 0;
+  transition: opacity var(--dur-2, 160ms) var(--ease-out, ease-out);
+}
+.pw-chat__item--patient:hover .pw-receipt[data-quiet-fix] .pw-factcard__fix,
+.pw-receipt[data-quiet-fix]:focus-within .pw-factcard__fix {
+  opacity: 1;
+}
+.pw-chat__item--patient[data-fixable] .ov-bubble,
+.pw-chat__item--patient[data-fixable] .pw-receipt {
+  cursor: pointer;
+}
+.chatx-facts__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.chatx-facts__tick {
+  flex: none;
+  color: var(--c-green-fg, var(--accent-fg));
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-receipt[data-quiet-fix] .pw-factcard__fix {
+    transition: none;
+  }
+}
