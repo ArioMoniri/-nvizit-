@@ -35,10 +35,14 @@ from typing import Any, Literal
 
 import yaml
 
+from .icd10 import condition_of, valid_code
 from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
+    "DIAGNOSIS_ITEMS",
+    "LIST_OPENERS",
     "LOW_STT",
+    "NEAR_SCORE",
     "MIN_SCORE",
     "OK_SCORE",
     "SIGNOFF_FIELDS",
@@ -47,6 +51,7 @@ __all__ = [
     "Entry",
     "LexiconError",
     "Lexicons",
+    "ListReply",
     "MedicineLexicon",
     "apply_stt",
     "default_lexicon_dir",
@@ -55,13 +60,20 @@ __all__ = [
     "fold",
     "frequency_tr",
     "list_kind",
+    "list_opener",
+    "list_reply",
     "load_lexicons",
     "low_words",
+    "model_entry",
+    "near_start_distance",
+    "nearest_names",
     "numbers_unsure",
     "parse_conditions",
     "parse_list",
     "parse_medicines",
     "phonetic",
+    "plausible_name",
+    "unknown_words",
 ]
 
 Match = Literal["exact", "fuzzy", "unknown"]
@@ -124,6 +136,8 @@ def phonetic(word: str) -> str:
         w = w.replace(a, b)
     w = re.sub(r"y(?![aeiou])", "i", w)
     w = re.sub(r"c(?=[ei])", "s", w).replace("c", "k")
+    # Turkish final devoicing, as speech-to-text writes it ("metoklopramit", "Glucophage" → "glukofaj").
+    w = re.sub(r"g$", "k", re.sub(r"d$", "t", re.sub(r"b$", "p", w)))
     return re.sub(r"(.)\1+", r"\1", w)
 
 
@@ -617,13 +631,16 @@ class Entry:
     match: Match = "unknown"
     score: float = 0.0
     status: Status = "unknown"
-    reason: str | None = None  # fuzzy | ambiguous | stt | class_only | no_name | not_in_lexicon | relative
+    # fuzzy | ambiguous | stt | class_only | no_name | not_in_lexicon | relative | icd | icd_unmapped
+    # | model | unverified
+    reason: str | None = None
     drug_class: str | None = None
     suggestions: tuple[str, ...] = ()
     start: int = 0
     end: int = 0
     heard: str = ""  # the words of the name itself ("metformil", "tansiyon hapı")
     tokens: tuple[str, ...] = field(default=(), repr=False)
+    icd: str | None = None  # an ICD-10 code the patient typed or said ("E11"), conditions only
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -643,6 +660,7 @@ class Entry:
             "suggestions": list(self.suggestions),
             "start": self.start,
             "end": self.end,
+            "icd": self.icd,
         }
 
 
@@ -658,6 +676,7 @@ class _Anchor:
     reason: str | None = None
     suggestions: tuple[str, ...] = ()
     code: str | None = None
+    icd: str | None = None
 
 
 # Words never taken for a name (folded word starts): verbs, fillers, medicine words, frequency words.
@@ -692,9 +711,22 @@ def _candidate(key: str) -> bool:
         return False
     if key in _ONES or key in _TENS or key in {"yuz", "bin", "bucuk", "yarim", "ceyrek"}:
         return False
-    if key.startswith(_NOT_NAME) or KIN.match(key):
+    if key.startswith(_NOT_NAME) or KIN.match(key) or key in _FUZZY_STOP:
         return False
     return key not in _common_words()
+
+
+# Everyday words that sit within the edit limit of a lexicon name ("demirci" ~ demir, "kayseri" ~
+# kanser, "fıstık" ~ fıtık, "merhem" ~ verem): never read as a name, nor offered as one.
+_FUZZY_STOP = frozenset(
+    (
+        "bahce bahcede bahceden bahceye bahcem demirci demirciler kayseri merhem merhemi fistik fistigi "
+        "fistiga kalemlik kalorifer parmak "
+        "parmagim paragraf parazit parapet parasut metotlar metodik lavanta lavabo leblebi levrek lahana "
+        "lokanta lokum losyon melisa menekse mercan mermer asistan aspirator metropol paranoya "
+        "parlamento televizyon telefon bilgisayar otobus minibus merdiven asansor"
+    ).split()
+)
 
 
 def _limit(n: int) -> int:
@@ -730,6 +762,55 @@ def _fuzzy(
             best = max(best, s)
     close = [n for s, n in sorted(hits, key=lambda h: (-h[0], h[1][1])) if s >= best - 0.02]
     return best, close
+
+
+#: The second, suggestion-only lane: a word and a name of at least this many letters (phonetic key)
+#: that start with the same :data:`NEAR_START` letters may be further apart than the edit limit.
+NEAR_MIN_LEN = 8
+NEAR_START = 5
+#: Its score: always below :data:`OK_SCORE` (the patient picks the name, it is never taken).
+NEAR_SCORE = 0.75
+
+
+def _common_start(a: str, b: str) -> int:
+    n = 0
+    for x, y in zip(a, b, strict=False):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def near_start_distance(word: str, name: str) -> int | None:
+    """The edit distance of a long word to a long name that starts the same way ("metoklioprit" and
+    "metoklopramid": 3 with final devoicing, the same first 6 letters), or None when the pair is not
+    that close: both at least :data:`NEAR_MIN_LEN` letters, the first :data:`NEAR_START` the same, the
+    lengths at most 3 apart and at most 40% of the name's letters different."""
+    a, b = phonetic(word), phonetic(name)
+    if len(a) < NEAR_MIN_LEN or len(b) < NEAR_MIN_LEN or abs(len(a) - len(b)) > 3:
+        return None
+    if _common_start(a, b) < NEAR_START:
+        return None
+    d = edit_distance(a, b)
+    return d if d <= int(0.4 * len(b)) else None
+
+
+def _near_start(
+    key: str, names: Iterable[tuple[str, str, str | None, str | None]]
+) -> tuple[float, list[tuple[str, str, str | None, str | None]]]:
+    """Names a long misspelled word may be (``near_start_distance``), closest first: a suggestion with
+    score :data:`NEAR_SCORE` (always ``check``), never a silent correction."""
+    if key in _FUZZY_STOP:
+        return 0.0, []
+    hits: list[tuple[int, tuple[str, str, str | None, str | None]]] = []
+    for n in names:
+        d = min((near_start_distance(w, n[0]) for w in _stems(key)), key=lambda x: 99 if x is None else x)
+        if d is not None:
+            hits.append((d, n))
+    if not hits:
+        return 0.0, []
+    best = min(d for d, _ in hits)
+    return NEAR_SCORE, [n for d, n in sorted(hits, key=lambda h: (h[0], h[1][1])) if d <= best + 1]
 
 
 _DONT_KNOW_NAME = re.compile(
@@ -790,7 +871,7 @@ def _entries_from(text: str, toks: Sequence[_Tok], anchors: list[_Anchor], with_
             taken |= mark
         lo, hi = min(span), max(span)
         start, end = toks[lo].start, toks[hi].end
-        if a.reason == "relative":
+        if a.reason in ("relative", "icd", "icd_unmapped"):
             status: Status = "check"
         elif a.match == "exact" or (a.match == "fuzzy" and a.score >= OK_SCORE and a.reason is None):
             status = "ok"
@@ -817,6 +898,7 @@ def _entries_from(text: str, toks: Sequence[_Tok], anchors: list[_Anchor], with_
                 start=start,
                 end=end,
                 tokens=tuple(keys[k] for k in sorted(span)),
+                icd=a.icd,
             )
         )
     return _merge(out)
@@ -842,6 +924,7 @@ def _merge(entries: list[Entry]) -> list[Entry]:
             start=min(o.start, e.start),
             end=max(o.end, e.end),
             tokens=o.tokens + e.tokens,
+            icd=o.icd or e.icd,
         )
     return out
 
@@ -888,6 +971,14 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
                 j += 1
             anchors.append(_Anchor(i, j, None, None, h.cls, "unknown", 0.0, "class_only"))
             used.update(range(i, j))
+    # A long one-word class name heard a little differently ("ensülin" for insülin).
+    for h in lex.hints:
+        if len(h.words) != 1 or h.cue or len(h.words[0]) < 6:
+            continue
+        for i in range(len(toks)):
+            if i not in used and _candidate(keys[i]) and _score(keys[i], h.words[0]) >= 0.85:
+                anchors.append(_Anchor(i, i + 1, None, None, h.cls, "unknown", 0.0, "class_only"))
+                used.add(i)
     # A class phrase typed as one word ("agrikesici", "kansulandırıcı"; sim review r6, R6-M4).
     for h in lex.hints:
         if len(h.words) < 2 or h.cue:
@@ -919,6 +1010,9 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if i in used or not _candidate(k):
             continue
         score, close = _fuzzy(k, singles)
+        if not close:
+            # A long name misspelled past the edit limit ("metoklioprit"): offered, never taken.
+            score, close = _near_start(k, singles)
         if not close:
             continue
         ingredients = list(dict.fromkeys(c[2] for c in close))
@@ -1058,6 +1152,19 @@ def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
             if all(fits(keys[i + q], syn[q]) for q in range(m)):
                 anchors.append(_Anchor(i, i + m, cond.display, None, None, "exact", 1.0, code=cond.code))
                 used.update(range(i, i + m))
+    # ICD-10 codes ("E11", "e on bir", "ı on"): mapped to a lexicon condition, or kept as said.
+    by_code = {c.code: c for c in lex.conditions}
+    for i, j, icd in _icd_codes(toks):
+        if any(k in used for k in range(i, j)):
+            continue
+        cond = by_code.get(condition_of(icd) or "")
+        if cond is not None:
+            anchors.append(
+                _Anchor(i, j, cond.display, None, None, "exact", 1.0, "icd", code=cond.code, icd=icd)
+            )
+        else:
+            anchors.append(_Anchor(i, j, None, None, None, "unknown", 0.0, "icd_unmapped", icd=icd))
+        used.update(range(i, j))
     singles = [(s[0], c.display, None, c.code) for c in lex.conditions for s in c.words if len(s) == 1]
     for i, k in enumerate(keys):
         if i in used or len(k) < 6 or not _candidate(k):
@@ -1099,10 +1206,88 @@ def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     for a in anchors:
         c0, c1 = next(c for c in clauses if c[0] <= a.i < c[1])
         after = keys[a.j : min(a.j + 2, c1)]
-        if a.match != "unknown" and any(w in _NEGATED for w in after):
+        if (a.match != "unknown" or a.icd) and any(w in _NEGATED for w in after):
             continue
         kept.append(a)
     return _entries_from(text, toks, _not_someone_elses(keys, toks, kept), with_dose=False)
+
+
+# --------------------------------------------------------------------------- ICD-10 codes
+
+# Letter names as said in Turkish ("je kırk beş", "ne on sekiz"); a single letter is itself.
+_LETTER_NAMES = {
+    "be": "B", "ce": "C", "de": "D", "fe": "F", "ge": "G", "he": "H", "je": "J", "ke": "K", "le": "L",
+    "me": "M", "ne": "N", "pe": "P", "re": "R", "se": "S", "te": "T", "ve": "V", "ye": "Y", "ze": "Z",
+}  # fmt: skip
+# Words before a code that say it is one ("kodu E11", "tanım I10", "ICD J45").
+_CODE_WORDS = frozenset("kod kodu kodum tani tanim tanisi teshis teshisim icd".split())
+# A number followed by one of these is a time or an amount ("e 10 yıldır"), never a code.
+_NOT_CODE_AFTER = (
+    "yil",
+    "sene",
+    "gun",
+    "ay",
+    "hafta",
+    "saat",
+    "dakika",
+    "kere",
+    "kez",
+    "defa",
+    "tane",
+    "yas",
+)
+
+
+def _letter(key: str) -> str | None:
+    if len(key) == 1 and key.isalpha() and key.isascii() and key != "u":
+        return key.upper()
+    return _LETTER_NAMES.get(key)
+
+
+def _icd_codes(toks: Sequence[_Tok]) -> list[tuple[int, int, str]]:
+    """ICD-10 codes in ``toks`` as (first token, end token, "E11.9"). Typed ("E11", "e11.9", "I10"):
+    any code of valid form. Said ("e on bir", "ı on", "je kırk beş", "E 11"): only a code the table maps
+    (``icd10.condition_of``), at the start of a clause or after "kodu"/"tanı", and never a number
+    followed by a time or amount word ("e 10 yıldır")."""
+    keys = [t.key for t in toks]
+    out: list[tuple[int, int, str]] = []
+    i = 0
+    while i < len(toks) - 1:
+        letter = _letter(keys[i])
+        nxt = toks[i + 1]
+        if letter is None:
+            i += 1
+            continue
+        glued = len(keys[i]) == 1 and toks[i].end == nxt.start and nxt.key[:1].isdigit()
+        if glued:
+            m = re.fullmatch(r"(\d{2})(?:[.,](\d{1,2}))?", nxt.key)
+            if m:
+                code = f"{letter}{m.group(1)}" + (f".{m.group(2)}" if m.group(2) else "")
+                if valid_code(code):
+                    out.append((i, i + 2, code))
+                    i += 2
+                    continue
+            i += 1
+            continue
+        placed = toks[i].brk or (i and keys[i - 1] in _CODE_WORDS) or bool(out and out[-1][1] == i)
+        got = _number(keys, i + 1) if placed else None
+        if got is None or got[0] != int(got[0]) or not 0 <= got[0] <= 99:
+            i += 1
+            continue
+        j = got[1]
+        code = f"{letter}{int(got[0]):02d}"
+        if j + 1 < len(keys) and keys[j] == "nokta" and keys[j + 1] in _ONES:
+            code += f".{_ONES[keys[j + 1]]}"
+            j += 2
+        if j < len(keys) and keys[j].startswith(_NOT_CODE_AFTER):
+            i += 1
+            continue
+        if condition_of(code) is not None:
+            out.append((i, j, code))
+            i = j
+            continue
+        i += 1
+    return out
 
 
 ListKind = Literal["medicines", "allergies", "conditions"]
@@ -1122,6 +1307,262 @@ def list_kind(item_id: str) -> ListKind | None:
 def parse_list(kind: ListKind, text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     """Medicines and drug allergies against the medicine lexicon, conditions against theirs."""
     return parse_conditions(text, lexicon) if kind == "conditions" else parse_medicines(text, lexicon)
+
+
+# --------------------------------------------------------------------------- a name as the yes/no reply
+
+#: The yes/no items that open a list when answered "yes" (the packs' triggers and precedence:
+#: ``allergies`` → ``allergy_list``, ``current_medicines`` → ``medicine_list``, ``chronic_illness`` →
+#: ``chronic_illness_list``; ``packages/protocols/tests/test_list_reply.py`` checks them against the packs).
+LIST_OPENERS: dict[str, str] = {
+    "allergies": "allergy_list",
+    "current_medicines": "medicine_list",
+    "chronic_illness": "chronic_illness_list",
+}
+#: Single-diagnosis yes/no items ("Size daha önce şeker hastalığı olduğu söylendi mi?") and the lexicon
+#: condition each asks about: "diyabet", "E11", "e on bir" as the reply is yes plus that condition.
+DIAGNOSIS_ITEMS: dict[str, str] = {"diabetes": "diabetes", "hypertension": "hypertension"}
+#: A reply longer than this (words) is a sentence, never a bare name.
+REPLY_MAX_WORDS = 14
+#: Model-lane words: at most this many unknown words in an otherwise bare reply.
+UNKNOWN_MAX_WORDS = 2
+
+# Words a bare name may come with ("evet metformin", "parol kullanıyorum", "şekerim var", "penisilin
+# alerjim var"): folded; a word starting with one of _FILLER_STARTS counts too.
+_FILLER = frozenset(
+    (
+        "sey seyi seyy hani yani iste efendim valla vallahi abi abla hocam ee eee ii hmm "
+        "evet var vardi bir bi de da ve ile bide birde bunu sunu sadece tek her gun hergun gunluk duzenli "
+        "surekli devamli sabah aksam ogle gece sabahlari aksamlari geceleri ilac ilaci ilacim ilaclar "
+        "ilaclarim hap hapi hapim tablet olarak icin yani su o bu ben benim bende hastaligi hastaligim "
+        "hastasiyim hastayim rahatsizligi rahatsizligim kullaniyorum iciyorum aliyorum"
+    ).split()
+)
+_FILLER_STARTS = ("ilac", "hap", "alerj", "hastalig", "hastasi")
+
+
+@dataclass(frozen=True)
+class ListReply:
+    """A yes/no reply that is only list entries ("metoklioprit" to "Düzenli kullandığınız bir ilaç var
+    mı?"): the list item it opens, its kind and the entries read. Offered to the patient as "yes plus
+    these"; nothing counts until they confirm (P2)."""
+
+    item_id: str
+    #: The list item the "yes" opens; None for a single-diagnosis item (``diabetes``: the reply names it).
+    list_item_id: str | None
+    kind: ListKind
+    entries: tuple[Entry, ...]
+
+
+def list_opener(item_id: str) -> tuple[str, ListKind] | None:
+    """The list item a yes/no item opens and its kind (``current_medicines`` → ``medicine_list``,
+    medicines), or None."""
+    target = LIST_OPENERS.get(item_id)
+    kind = list_kind(target) if target else None
+    return (target, kind) if target and kind else None
+
+
+# Stopped or used to ("bıraktım", "eskiden", "kestiler"): not a current medicine, never this path.
+_STOPPED = ("birak", "eskiden", "kestim", "kestil", "kesti", "artik")
+
+
+def _guarded(text: str, names: frozenset[str] = frozenset()) -> bool:
+    """Words that keep the reply out of this path whatever names it holds: a negation ("yok",
+    "kullanmıyorum", "değil"), occasional use ("ara sıra", "bazen", "lazım olunca": a no to the
+    regular-use question, R7-m5), not knowing or a hedge ("bilmiyorum", "galiba"), someone else's
+    medicine ("annem"), reported speech, or a question ("metformin mi?")."""
+    from .understand import (
+        _HEDGE_PHRASES,
+        _NEG_HEDGES,
+        _UNKNOWN_PHRASES,
+        _find_phrase,
+        _negations,
+        _occasional,
+        _other_voice,
+        says_not_known,
+        tokens,
+    )
+
+    if "?" in text:
+        return True
+    toks = [t for t in tokens(text) if t != "?"]
+    if not toks or _occasional(toks) or _other_voice(toks) or says_not_known(text):
+        return True
+    # A name is never a negated verb ("kumadin" reads like "-madı"): the names' own words are skipped.
+    if _negations([w for w in toks if w not in names]):
+        return True
+    if any(w in _NEG_HEDGES or _USE_DENIAL.match(w) or w.startswith(_STOPPED) for w in toks):
+        return True
+    return any(_find_phrase(toks, p) for p in (*_UNKNOWN_PHRASES, *_HEDGE_PHRASES))
+
+
+def _filler(key: str) -> bool:
+    from .understand import _USE_VERB
+
+    return (
+        key in _FILLER
+        or key in _CODE_WORDS
+        or key.startswith(_FILLER_STARTS)
+        or bool(_USE_VERB.match(key))
+        or key.isdigit()
+    )
+
+
+def list_reply(
+    item_id: str, text: str, lexicon: Lexicons | None = None, language: str = "tr"
+) -> ListReply | None:
+    """``text`` as the reply to a list-opening yes/no item (:data:`LIST_OPENERS`) when it is only list
+    entries, optionally with a dose, a frequency or a use verb ("metoklioprit", "parol 500 günde 2",
+    "aspirin ve metformin kullanıyorum", "şekerim var"), else None.
+
+    Never for a reply with a negation, occasional use, not knowing, a hedge, a relative, reported speech
+    or a question (``_guarded``): "ilaç yok", "hiç kullanmıyorum", "ara sıra ağrı kesici" keep their
+    reading. Every word must belong to an entry or be one a bare name comes with (``_FILLER``), and at
+    least one entry must carry a lexicon name. Conditions are read in Turkish sessions only."""
+    opener: tuple[str | None, ListKind] | None = list_opener(item_id)
+    if opener is None and item_id in DIAGNOSIS_ITEMS:
+        opener = (None, "conditions")
+    if opener is None or not text.strip():
+        return None
+    list_item_id, kind = opener
+    if kind == "conditions" and language != "tr":
+        return None
+    toks = _tokens(text)
+    if not toks or len(toks) > REPLY_MAX_WORDS:
+        return None
+    entries = parse_list(kind, text, lexicon)
+    if list_item_id is None and any(e.code != DIAGNOSIS_ITEMS[item_id] for e in entries):
+        return None  # "E11" to the blood-pressure question names another condition: not this path
+    names = frozenset(fold(w) for e in entries if e.name for w in e.heard.split())
+    if _guarded(text, names):
+        return None
+    # A short name alone ("Yaz", "Etol") is too easily an everyday word: at least one name of 4+ letters.
+    if not any(
+        e.icd or e.drug_class == "insulin" or (e.name and len(fold(e.heard).replace(" ", "")) >= 4)
+        for e in entries
+    ):
+        return None
+    if any(e.reason == "relative" for e in entries):
+        return None
+    for t in toks:
+        inside = any(e.start <= t.start and t.end <= e.end for e in entries)
+        if not inside and not _filler(t.key):
+            return None
+    return ListReply(item_id, list_item_id, kind, tuple(entries))
+
+
+# A Turkish verb form (folded): "geldim", "gidiyorum", "çalışıyom", "bekliyorum" is never a name.
+_VERB_FORM = re.compile(r"(?:[iu]yo|[iu]yor|yorum|[dt][iu]m|[dt][iu]k|m[iu]s|[ae]cak|[ae]cek|m[ae]k)\w{0,4}$")
+
+
+def unknown_words(
+    item_id: str, text: str, lexicon: Lexicons | None = None, language: str = "tr"
+) -> list[str]:
+    """The words of a bare reply to a list-opening yes/no item that the lexicon does not know
+    ("xyzolex", "dolorex"): what the model lane may try to name, at most :data:`UNKNOWN_MAX_WORDS`.
+    Empty when the reply is guarded (``_guarded``), names something already, has any other word than
+    fillers (a sentence is never sent), or has a verb form. Conditions in Turkish sessions only."""
+    opener = list_opener(item_id)
+    if opener is None or (opener[1] == "conditions" and language != "tr"):
+        return []
+    toks = _tokens(text)
+    if not toks or len(toks) > REPLY_MAX_WORDS or _guarded(text):
+        return []
+    if parse_list(opener[1], text, lexicon):
+        return []
+    words: list[str] = []
+    for t in toks:
+        if _filler(t.key):
+            continue
+        if len(t.key) < 5 or not _candidate(t.key) or _VERB_FORM.search(t.key):
+            return []
+        words.append(text[t.start : t.end])
+    return words if 0 < len(words) <= UNKNOWN_MAX_WORDS else []
+
+
+def _choices(kind: ListKind, lexicon: Lexicons | None) -> dict[str, list[str]]:
+    """Display name → the phonetic keys it may be heard as (medicine: the name; condition: its
+    one-word synonyms and its name)."""
+    lex = lexicon or load_lexicons()
+    if kind == "conditions":
+        return {
+            c.display: [phonetic(c.display)] + [phonetic(" ".join(w)) for w in c.words]
+            for c in lex.conditions.conditions
+        }
+    return {n.display: [phonetic(" ".join(n.words))] for n in lex.medicines.names if len(n.words) == 1}
+
+
+def nearest_names(
+    word: str, lexicon: Lexicons | None = None, limit: int = 20, kind: ListKind = "medicines"
+) -> list[str]:
+    """The lexicon's names closest to ``word`` (phonetic edit distance, then the name): the only names
+    the model lane may choose from."""
+    key = phonetic(word)
+    ranked = sorted(
+        _choices(kind, lexicon).items(), key=lambda kv: (min(edit_distance(key, k) for k in kv[1]), kv[0])
+    )
+    return [display for display, _ in ranked[:limit]]
+
+
+def plausible_name(word: str, name: str) -> bool:
+    """Could ``name`` be how the patient meant ``word``? The same first two sounds and at most 45% of
+    the letters different (the model lane's guard: "metoklioprit" is never offered as "metformin")."""
+    a, b = phonetic(word), phonetic(name)
+    if len(a) < 2 or len(b) < 2 or a[:2] != b[:2]:
+        return False
+    return edit_distance(a, b) <= 0.45 * max(len(a), len(b))
+
+
+def model_entry(
+    word: str, name: str | None, lexicon: Lexicons | None = None, kind: ListKind = "medicines"
+) -> Entry:
+    """The entry of words the model lane named: the lexicon's name when ``name`` is one and
+    ``plausible_name`` for it (or, for a condition, one of its synonyms) — ``check``, reason ``model``;
+    else the patient's own words, unverified (``check``, reason ``unverified``, no name): the model
+    never adds a name of its own."""
+    lex = lexicon or load_lexicons()
+    base = Entry(
+        said=word,
+        heard=word,
+        name=None,
+        match="unknown",
+        status="check",
+        reason="unverified",
+        end=len(word),
+        tokens=tuple(fold(w) for w in word.split()),
+    )
+    if not name:
+        return base
+    if kind == "conditions":
+        code = lex.conditions.code_of(name)
+        cond = next((c for c in lex.conditions.conditions if c.code == code), None)
+        if cond is None:
+            return base
+        heard_as = [cond.display, *(" ".join(w) for w in cond.words)]
+        if not any(plausible_name(word, h) for h in heard_as):
+            return base
+        return replace(
+            base,
+            name=cond.display,
+            code=cond.code,
+            match="fuzzy",
+            score=NEAR_SCORE,
+            reason="model",
+            suggestions=(cond.display,),
+        )
+    ingredient = lex.medicines.ingredient_of(name)
+    if not ingredient or not plausible_name(word, name):
+        return base
+    display = next(n.display for n in lex.medicines.names if " ".join(n.words) == fold(name).strip())
+    return replace(
+        base,
+        name=display,
+        ingredient=ingredient,
+        match="fuzzy",
+        score=NEAR_SCORE,
+        reason="model",
+        suggestions=(display,),
+    )
 
 
 # --------------------------------------------------------------------------- speech confidence
@@ -1225,5 +1666,7 @@ def entry_line_tr(entry: Mapping[str, Any]) -> str:
     if isinstance(dose, int | float) and not isinstance(dose, bool):
         unit = UNIT_TR.get(str(entry.get("unit")), "") if entry.get("unit") else ""
         text += f" {_num_tr(dose)}{' ' + unit if unit else ''}"
+    if entry.get("icd"):
+        text += f" (ICD-10 {entry['icd']})"
     freq = frequency_tr(entry.get("frequency"))
     return f"{text} · {freq}" if freq else text

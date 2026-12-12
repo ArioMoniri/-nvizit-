@@ -445,6 +445,16 @@ export const en: Dict = {
     },
   },
   // Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
+  /** A name given as the yes/no answer; not yet signed, needs native-speaker review. */
+  listReply: {
+    one: (name: string) => `Did you mean ${name}?`,
+    many: "Did you mean these?",
+    yes: "Yes, that's it",
+    yesMany: "Yes, these",
+    fix: "No, let me fix it",
+    ownWords: "As you wrote it",
+    carried: (done: string) => `I've noted this. If there is anything else, you can type it; otherwise tap “${done}”.`,
+  },
   meds: {
     checkIntro: "This is what I noted. Please have a look.",
     voicePrompt: "I could not hear some names clearly. Could you type them?",

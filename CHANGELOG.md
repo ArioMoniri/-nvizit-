@@ -94,6 +94,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   longer say "AI draft translation") and the Turkish staff RED handoff strings (no longer "pending clinical review").
 
 ### Added
+- **A medicine, allergy or condition named as the yes/no answer** (owner report from the live booth: "metoklioprit"
+  to "Her gün ya da düzenli kullandığınız bir ilaç var mı?" got "Sizi tam anlayamadım"). A bare or near-bare
+  name (optionally with a dose, a frequency, a use verb or fillers such as "şey", "hani") given to a
+  list-opening yes/no item (`current_medicines` → `medicine_list`, `allergies` → `allergy_list`,
+  `chronic_illness` → `chronic_illness_list`) or to a single-diagnosis item (`diabetes`, `hypertension`) is
+  read as **yes plus those entries**: `POST /interpret` returns `list_reply` (entries, list item, lexicon
+  version, `source` rules | llm) and records nothing. The booth shows "Metoklopramid mi?" over the same entry
+  chips with "Evet, bu" / "Hayır, düzelteyim"; only "Evet, bu" posts the yes (as a tapped "Evet", with the
+  patient's words), and the list step then shows the confirmed entry instead of asking again ("Tamam, devam"
+  posts it as `confirmed`, exactly like a typed list answer). P2: nothing counts until the patient taps.
+  - Deterministic first (`onvizit_protocols.medicines.list_reply`): a reply with a negation, a stopped
+    medicine, occasional use (R7-m5: "ara sıra ağrı kesici" stays a checked no), not knowing, a hedge, a
+    relative, reported speech or a question never takes this path; every word must belong to an entry or be a
+    filler. Property tests check that no denial is ever turned into yes (medicines and conditions).
+  - Fuzzy matching: a second, suggestion-only lane for long misspellings past the edit limit (both 8+
+    letters, the same first 5 sounds, at most 40% different; score 0.75, always `check`), which reads
+    "metoklioprit" as metoklopramid; Turkish final devoicing in the phonetic key ("metoklopramit",
+    "glukofaj"); a long one-word class name heard differently ("ensülin"); an everyday-word stop list
+    ("demirci", "kayseri", "fıstık", "merhem", "bahçede", …) tested against a synthetic list of everyday words.
+    A name never matches a negated verb ("kumadin" no longer reads as "-madı").
+  - ICD-10 codes, typed or said ("E11", "e11.9", "e on bir", "ı on", "je kırk beş"), in condition lists:
+    a fixed category table (`onvizit_protocols.icd10`, categories checked against ICD-10-CM FY2027) maps
+    them to lexicon conditions (`check`, reason `icd`); a typed code the table does not map is kept as the
+    patient's words with the code (`icd_unmapped`), never guessed into a condition; a spoken unmapped code
+    is not read. The code rides with the confirmed entry (`icd`) and staff see "… (ICD-10 K58)".
+  - Model lane when warm: a new inference lane `POST /internal/list-name` (prompt `list_name.v1`, MEDLOG lane
+    extraction) may pick one of the lexicon's 20 nearest names for unmatched words (JSON-schema enum); the
+    api accepts it only when it is a lexicon name close to the words (`medicines.model_entry`), else the
+    patient's own words are shown, unverified ("Yazdığınız gibi"). Asked only when the rules read nothing,
+    the GPU is ready and the patient consented; cold, everything is rules-only. The model writes no text.
+  - New UI strings (group `listReply`, tr/en/ar/ru: "{ad} mi/mı/mu/mü?", "Bunları mı demek istediniz?",
+    "Evet, bu", "Evet, bunlar", "Hayır, düzelteyim", "Yazdığınız gibi", "Bunu not aldım. Başka eklemek
+    istediğiniz varsa yazabilirsiniz; yoksa “Tamam, devam” deyin."). **Not signed: they need native-speaker
+    review** (Turkish wording and the en/ar/ru translations) before a sign-off revision lists them.
+  - Metric `onvizit_api_list_replies_total{kind,source}`. Eval cases `lr-01` … `lr-24` in
+    `evals/datasets/medicines_tr.yaml` (new optional field `reply_to`).
+  - No signed pack, decision table or lexicon entry changed.
+
 - Medicine and condition capture. Draft lexicons `content/lexicon/medicines_tr.yaml` (220 ingredients, ~227
   brands, class words) and `conditions_tr.yaml` (50 chronic conditions), `status: draft`, awaiting pharmacist
   review. `onvizit_protocols.medicines` reads a list answer deterministically (no model): names exact or

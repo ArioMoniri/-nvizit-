@@ -2,7 +2,8 @@ import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
-import type { Department, ExtractedFact, ListEntry, Mode, Question, Screen, SessionState } from "@/lib/schemas";
+import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState } from "@/lib/schemas";
+import { replyName, type EntryDraft } from "./entries";
 
 /**
  * The conversation as a pure state machine. Server states and patient turns go in; the transcript, the
@@ -73,7 +74,15 @@ export type Ask =
   | { kind: "question"; q: Question; picked: string[]; more: boolean }
   | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean; heard?: boolean }
   /** A list answer's medicines/allergies/conditions to confirm, correct or type (medicine capture). */
-  | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode };
+  | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode; settled?: EntryDraft[] }
+  /** A yes/no reply that named list entries ("metoklioprit"): "Metoklopramid mi?" with "Evet, bu" / "Hayır, düzelteyim". */
+  | { kind: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; fixing: boolean };
+
+/** Entries the patient confirmed on a yes/no question's card, waiting for their list step (shown there, not asked again). */
+export interface Carry {
+  said: string;
+  drafts: EntryDraft[];
+}
 
 /** Narrative facts checked together in one card; `decisions` is set once the patient confirms the card. */
 export interface FactsCheck {
@@ -107,9 +116,11 @@ export interface ChatState {
   /** The last question asked (for context lead-ins). */
   asked: Question | null;
   next: number;
+  /** List item id → entries confirmed on its yes/no question's card (e.g. medicine_list ← current_medicines). */
+  carry?: Record<string, Carry>;
 }
 
-export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1 };
+export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
 
 export type ChatEvent =
   | { type: "server"; state: SessionState; copy: Copy }
@@ -132,6 +143,9 @@ export type ChatEvent =
   | { type: "whyCheck"; q: Question; candidate: Candidate; copy: Copy }
   | { type: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; mode: Mode; copy: Copy }
   | { type: "heardCheck"; q: Question; candidate: Candidate; copy: Copy }
+  | { type: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; copy: Copy }
+  | { type: "listFix" }
+  | { type: "carry"; itemId: string; said: string; drafts: EntryDraft[] }
   | { type: "typeAnswer"; q: Question; copy: Copy }
   | { type: "retry"; q: Question; copy: Copy }
   | { type: "toggle"; code: string }
@@ -402,6 +416,12 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         const acks = t.booth2.guide.acks;
         s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);
       }
+      const carried = s.carry?.[q.item_id];
+      if (carried && carried.drafts.length) {
+        // The list step after "Evet, bu" on the yes/no card: what was confirmed there is shown, not asked again.
+        s = say(leadIns(s, prevQ, q, copy), copy.t.listReply.carried(copy.t.meds.done));
+        return { ...s, asked: q, cheer: level, ask: { kind: "entries", q, said: carried.said, display: carried.said, entries: [], voice: false, mode: "typed", settled: carried.drafts } };
+      }
       s = questionBubble(leadIns(s, prevQ, q, copy), q);
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
@@ -464,12 +484,14 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       };
     case "noted": {
       // The answer itself, not the "Evet, doğru" that confirmed it: it gets the receipt.
+      // A list step's carried entries are spent once its answer is taken.
+      const carry = e.q && st.carry?.[e.q.item_id] ? Object.fromEntries(Object.entries(st.carry).filter(([k]) => k !== e.q!.item_id)) : st.carry;
       const i = lastAnswer(st.msgs);
       const m = st.msgs[i];
-      if (!m || m.from !== "patient") return st;
+      if (!m || m.from !== "patient") return { ...st, carry };
       const msgs = [...st.msgs];
       msgs[i] = { ...m, noted: e.label ?? "", card: e.q && e.label ? { label: e.q.text_tr, value: e.label, q: e.q } : m.card };
-      return { ...st, msgs };
+      return { ...st, msgs, carry };
     }
     case "fixLater": {
       const msgs = st.msgs.map((m) => (m.id === e.id && m.from === "patient" && m.card ? { ...m, card: { ...m.card, fix: true } } : m));
@@ -523,8 +545,24 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       const voice = e.mode === "voice";
       const unsure = e.entries.some((x) => x.status !== "ok");
       const s = say(st, voice && unsure ? e.copy.t.meds.voicePrompt : e.copy.t.meds.checkIntro);
-      return { ...s, waiting: false, held: null, ask: { kind: "entries", q: e.q, said: e.said, display: e.display, entries: e.entries, voice, mode: e.mode } };
+      // More words at a list step that already holds entries from the yes/no card: added, the card's kept.
+      const carried = st.carry?.[e.q.item_id];
+      const said = carried ? [carried.said, e.said].filter(Boolean).join(", ") : e.said;
+      const display = carried ? [carried.said, e.display].filter(Boolean).join(", ") : e.display;
+      return { ...s, waiting: false, held: null, ask: { kind: "entries", q: e.q, said, display, entries: e.entries, voice, mode: e.mode, ...(carried ? { settled: carried.drafts } : {}) } };
     }
+    case "listReply": {
+      // "metoklioprit" to the medicine question: "Metoklopramid mi?" (one name) or "Bunları mı demek istediniz?".
+      const m = e.copy.t.listReply;
+      const [only] = e.reply.entries;
+      const text = e.reply.entries.length === 1 && only ? m.one(replyName(only, e.copy.lang)) : m.many;
+      const s = say(st, text);
+      return { ...s, waiting: false, held: null, ask: { kind: "listReply", q: e.q, said: e.said, reply: e.reply, mode: e.mode, fixing: false } };
+    }
+    case "listFix":
+      return st.ask?.kind === "listReply" ? { ...st, ask: { ...st.ask, fixing: true } } : st;
+    case "carry":
+      return { ...st, carry: { ...st.carry, [e.itemId]: { said: e.said, drafts: e.drafts } } };
     case "heardCheck": {
       // A number heard with low speech-to-text confidence: read back, taken only on "Evet".
       const s = say(st, e.copy.t.meds.numberCheck(e.candidate.label));

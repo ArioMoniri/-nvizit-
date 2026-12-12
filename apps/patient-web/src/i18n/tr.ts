@@ -6,6 +6,12 @@ import type { Widen } from "./widen";
  * Scripted clinical questions and RED scripts are NOT here: they come verbatim from the server.
  * Staff-only groups (STAFF_KEYS) stay Turkish in every session; the rest is translated in en/ar/ru.
  */
+/** Turkish question particle by the name's last vowel ("Parol mu?", "Astım mı?", "Aspirin mi?"). */
+function particleTr(name: string): string {
+  const last = name.toLocaleLowerCase("tr").match(/[aeıioöuü]/g)?.at(-1);
+  return last === "a" || last === "ı" ? "mı" : last === "o" || last === "u" ? "mu" : last === "ö" || last === "ü" ? "mü" : "mi";
+}
+
 export const tr = {
   platform: "Önvizit",
   common: {
@@ -511,6 +517,19 @@ export const tr = {
    * one asks "Bunu doğru mu duydum?", a nameless one asks the patient to type it. Fixed copy only.
    * Signed with its tr/en/ar/ru translations: content/packs/SIGNOFF.md, revision 7.
    */
+  /**
+   * A name given as the yes/no answer ("metoklioprit" → "Metoklopramid mi?"). Not yet signed: needs
+   * native-speaker review (CHANGELOG).
+   */
+  listReply: {
+    one: (name: string) => `${name} ${particleTr(name)}?`,
+    many: "Bunları mı demek istediniz?",
+    yes: "Evet, bu",
+    yesMany: "Evet, bunlar",
+    fix: "Hayır, düzelteyim",
+    ownWords: "Yazdığınız gibi",
+    carried: (done: string) => `Bunu not aldım. Başka eklemek istediğiniz varsa yazabilirsiniz; yoksa “${done}” deyin.`,
+  },
   meds: {
     checkIntro: "Şunları not aldım. Lütfen bir bakın.",
     voicePrompt: "Bazı isimleri tam duyamadım. Yazabilir misiniz?",

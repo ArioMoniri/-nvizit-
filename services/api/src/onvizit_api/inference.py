@@ -254,6 +254,34 @@ class InferenceClient:
             {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
         )
 
+    async def list_name(
+        self,
+        session_id: uuid.UUID,
+        words: str,
+        kind: str,
+        names: list[str],
+        language: str,
+        identifiers: list[str],
+    ) -> LaneResult:
+        """Unmatched words of a bare list reply → one of ``names`` (the lexicon's nearest) or none
+        (``words`` already anonymised)."""
+        body = {
+            "session_id": str(session_id),
+            "words": words,
+            "kind": kind,
+            "names": names,
+            "language": language,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "extraction",
+            "/internal/list-name",
+            body,
+            self.lane_timeout_ms,
+            {"text_sha256": hash_obj(words), "kind": kind, "language": language},
+        )
+
     async def summarise(
         self, session_id: uuid.UUID, facts: list[dict[str, str]], department: str | None
     ) -> LaneResult:

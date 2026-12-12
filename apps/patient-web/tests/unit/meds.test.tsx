@@ -369,3 +369,163 @@ describe("collected panel: confirmed medicine entries", () => {
     expect(CollectedEntry.parse({ name: "x", unit: "kg", status: "maybe" })).toMatchObject({ name: "x", unit: null, status: undefined });
   });
 });
+
+// --- a medicine named as the yes/no answer ("metoklioprit") ------------------------------------
+
+const metoklopramid = entry({
+  said: "metoklioprit",
+  heard: "metoklioprit",
+  name: "metoklopramid",
+  ingredient: "metoklopramid",
+  match: "fuzzy",
+  score: 0.75,
+  status: "check",
+  reason: "fuzzy",
+  suggestions: ["metoklopramid"],
+});
+const reply = (entries: ListEntry[], list_item_id: string | null = "medicine_list") => ({ list_item_id, kind: "medicines", entries, lexicon_version: "x", source: "rules" });
+
+describe("reply card (a name as the yes/no answer)", () => {
+  const copy: Copy = { t: tr, p: tr.chat.phrases, lang: "tr", departments: booth.departments, voice: true };
+  const shown = (st: ChatState) => {
+    let s = st;
+    while (s.queue.length) s = chatReducer(s, { type: "reveal" });
+    return s;
+  };
+  const yn = { item_id: "current_medicines", kind: "yes_no", text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?", options: [] } as unknown as Question;
+
+  it("asks with the lexicon name and the right Turkish particle", () => {
+    expect(tr.listReply.one("Metoklopramid")).toBe("Metoklopramid mi?");
+    expect(tr.listReply.one("Parol")).toBe("Parol mu?");
+    expect(tr.listReply.one("Astım")).toBe("Astım mı?");
+    expect(tr.listReply.one("KOAH")).toBe("KOAH mı?");
+    expect(tr.listReply.one("Lantus")).toBe("Lantus mu?");
+    expect(tr.listReply.one("Glifor")).toBe("Glifor mu?");
+    expect(tr.listReply.one("Ötiroks")).toBe("Ötiroks mu?");
+    expect(tr.listReply.one("Gölge")).toBe("Gölge mi?");
+    const st = shown(chatReducer(initialChat, { type: "listReply", q: yn, said: "metoklioprit", reply: reply([metoklopramid]) as never, mode: "typed", copy }));
+    expect(st.msgs.at(-1)!.text).toBe("Metoklopramid mi?");
+    expect(st.ask).toMatchObject({ kind: "listReply", fixing: false });
+    const many = shown(chatReducer(initialChat, { type: "listReply", q: yn, said: "parol, metformin", reply: reply([metformin, metoklopramid]) as never, mode: "typed", copy }));
+    expect(many.msgs.at(-1)!.text).toBe(tr.listReply.many);
+  });
+
+  it("the list step shows the carried entry instead of asking again, and spends it once answered", () => {
+    const drafts: EntryDraft[] = [{ entry: metoklopramid, decision: "confirmed", name: "metoklopramid" }];
+    const carried = chatReducer(initialChat, { type: "carry", itemId: "medicine_list", said: "metoklioprit", drafts });
+    const list = { item_id: "medicine_list", kind: "free_text", text_tr: "Hangi ilaçları kullanıyorsunuz?", options: [] } as unknown as Question;
+    const fake = { screen: "question", question: list, pending_confirmations: [], progress: { answered: 4, estimated_total: 12, fraction: 0.3 }, deferred: [] } as unknown as SessionState;
+    const st = shown(chatReducer({ ...carried, key: "x", screen: "question", asked: yn }, { type: "server", state: fake, copy }));
+    expect(st.msgs.at(-1)!.text).toBe(tr.listReply.carried(tr.meds.done));
+    expect(st.msgs.some((m) => m.text === list.text_tr)).toBe(false);
+    expect(st.ask).toMatchObject({ kind: "entries", entries: [], settled: drafts });
+    const after = chatReducer(st, { type: "noted", label: "metoklioprit", q: list });
+    expect(after.carry?.medicine_list).toBeUndefined();
+  });
+
+  it("every language has the reply copy", () => {
+    for (const d of [tr, en, ar, ru]) {
+      for (const k of ["many", "yes", "yesMany", "fix", "ownWords"] as const) expect(d.listReply[k].trim().length).toBeGreaterThan(0);
+      expect(d.listReply.one("X")).toContain("X");
+      expect(d.listReply.carried(d.meds.done)).toContain(d.meds.done);
+    }
+  });
+
+  it("an ICD-10 code goes with the condition on its chip", () => {
+    const [d] = initialDrafts([entry({ said: "E11", heard: "E11", name: "Diyabet", code: "diabetes", icd: "E11", status: "check", reason: "icd", match: "exact", score: 1 })]);
+    expect(entryLabel(d!, tr, "tr")).toBe("Diyabet · E11");
+    const [u] = initialDrafts([entry({ said: "K58", heard: "K58", icd: "K58", status: "check", reason: "icd_unmapped" })]);
+    expect(entryLabel(u!, tr, "tr")).toBe("K58");
+  });
+});
+
+describe("conversation page (a medicine named as the yes/no answer)", () => {
+  async function atMedicineQuestion() {
+    const q1 = await stateFixture("question_1");
+    q1.question = { ...(q1.question as object), item_id: "current_medicines", kind: "yes_no", text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?", options: [] };
+    const q2 = await stateFixture("question_1");
+    q2.question = { ...(q2.question as object), item_id: "medicine_list", kind: "free_text", text_tr: "Hangi ilaçları kullanıyorsunuz?", options: [], allow_skip: true };
+    q2.progress = { answered: 4, estimated_total: 12, fraction: 0.33 };
+    const q3 = await stateFixture("question_2");
+    return { q1, q2, q3 };
+  }
+  const interpretBody = (extra: Record<string, unknown>) => ({ candidates: [], display: "metoklioprit", yes_no: null, needs_confirmation: true, entries: null, stt_unsure: false, ...extra });
+
+  it("'metoklioprit': the card asks 'Metoklopramid mi?'; Evet, bu posts yes, then the list step shows it and posts it confirmed", async () => {
+    const { q1, q2, q3 } = await atMedicineQuestion();
+    let answered = 0;
+    const calls = mockApi(q1, {
+      "/interpret": () => json(interpretBody({ list_reply: reply([metoklopramid]) })),
+      "/answers": () => json(++answered === 1 ? q2 : q3),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/düzenli kullandığınız/, { selector: ".pw-bubble__text" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "metoklioprit{Enter}");
+    await screen.findByText("Metoklopramid mi?", { selector: ".pw-bubble__text" });
+    expect(screen.getByText(tr.meds.heard)).toBeInTheDocument();
+    expect(screen.queryByText(/anlayamadım/)).toBeNull();
+    expect(posts(calls, "/answers")).toHaveLength(0); // never confirmed unseen
+    await userEvent.click(screen.getByRole("button", { name: tr.listReply.yes }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "current_medicines", value: "yes", text: "metoklioprit" });
+    // the list step: the entry is shown, settled; "Tamam, devam" sends it as the list answer
+    await screen.findByText(tr.listReply.carried(tr.meds.done), { selector: ".pw-bubble__text" });
+    expect(screen.queryByText("Hangi ilaçları kullanıyorsunuz?", { selector: ".pw-bubble__text" })).toBeNull();
+    const done = await screen.findByRole("button", { name: tr.meds.done });
+    expect(done).toBeEnabled();
+    await userEvent.click(done);
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(2));
+    const body = posts(calls, "/answers")[1] as { item_id: string; value: string; entries: { name: string; ingredient: string; decision: string }[] };
+    expect(body.item_id).toBe("medicine_list");
+    expect(body.value).toBe("metoklioprit");
+    expect(body.entries).toEqual([expect.objectContaining({ name: "metoklopramid", ingredient: "metoklopramid", decision: "confirmed" })]);
+  });
+
+  it("'Hayır, düzelteyim' opens the chips for correcting; nothing is posted before", async () => {
+    const { q1, q2 } = await atMedicineQuestion();
+    const calls = mockApi(q1, {
+      "/interpret": () => json(interpretBody({ list_reply: reply([metoklopramid]) })),
+      "/answers": () => json(q2),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/düzenli kullandığınız/, { selector: ".pw-bubble__text" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "metoklioprit{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: tr.listReply.fix }));
+    await userEvent.click(await screen.findByRole("button", { name: tr.meds.fix }));
+    const field = screen.getByRole("textbox", { name: tr.meds.medicineName });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Metpamid");
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.save }));
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: tr.meds.done }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "current_medicines", value: "yes" });
+  });
+
+  it("a denial keeps its reading: no card, the no is taken", async () => {
+    const { q1, q3 } = await atMedicineQuestion();
+    const calls = mockApi(q1, {
+      "/interpret": () => json(interpretBody({ candidates: [{ code: "no", label: "Hayır", quote: "yok", confirm_explicitly: false, confidence: "needs_check" }], list_reply: null })),
+      "/answers": () => json(q3),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/düzenli kullandığınız/, { selector: ".pw-bubble__text" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "parol yok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "current_medicines", value: "no" });
+    expect(screen.queryByRole("button", { name: tr.listReply.yes })).toBeNull();
+  });
+
+  it("a card is never shown against a 'no' reading, even if the server sent entries", async () => {
+    const { q1, q3 } = await atMedicineQuestion();
+    const calls = mockApi(q1, {
+      "/interpret": () => json(interpretBody({ candidates: [{ code: "no", label: "Hayır", quote: "x", confirm_explicitly: false, confidence: "needs_check" }], list_reply: reply([metoklopramid]) })),
+      "/answers": () => json(q3),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByText(/düzenli kullandığınız/, { selector: ".pw-bubble__text" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Mesajınız" }), "metoklioprit yok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ value: "no" });
+  });
+});

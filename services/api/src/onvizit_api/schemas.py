@@ -89,10 +89,26 @@ class ListEntry(BaseModel):
     # in the lexicon). A relative's own entry ("şeker babam var") is never returned.
     status: Literal["ok", "check", "unknown"]
     reason: (
-        Literal["fuzzy", "ambiguous", "stt", "class_only", "no_name", "not_in_lexicon", "relative"] | None
+        Literal[
+            "fuzzy",
+            "ambiguous",
+            "stt",
+            "class_only",
+            "no_name",
+            "not_in_lexicon",
+            "relative",
+            # an ICD-10 code mapped to a lexicon condition (checked) / a valid code the table does not map
+            "icd",
+            "icd_unmapped",
+            # the list-name lane's lexicon name (checked) / the patient's own words, not verified
+            "model",
+            "unverified",
+        ]
+        | None
     ) = None
     drug_class: str | None = None
     suggestions: list[str] = Field(default_factory=list)  # lexicon spellings to tap
+    icd: str | None = None  # an ICD-10 code the patient typed or said ("E11"), conditions only
 
 
 class ConfirmedEntry(Strict):
@@ -107,6 +123,7 @@ class ConfirmedEntry(Strict):
     frequency: EntryFrequency | None = None
     match: Literal["exact", "fuzzy", "unknown"] = "unknown"
     score: float = Field(default=0.0, ge=0.0, le=1.0)
+    icd: str | None = Field(default=None, max_length=8)  # an ICD-10 code as the patient gave it
     # confirmed: the patient tapped "Evet" on the shown entry (a matched one too: the booth never
     # confirms an entry by default; staff read it as "hasta onayladı"); corrected: a suggestion tapped
     # or the heard name edited; typed: the patient typed a name the booth did not know; dont_know:
@@ -131,6 +148,20 @@ class InterpretCandidate(BaseModel):
     # Values of other items the same words state ("6 gündür" → onset_unit gun, onset_amount 6):
     # candidates too, applied only through POST /answers.
     related: list[RelatedValue] = Field(default_factory=list)
+
+
+class ListReply(BaseModel):
+    """A reply to a list-opening yes/no item (``current_medicines``, ``allergies``, ``chronic_illness``)
+    or a single-diagnosis item (``diabetes``, ``hypertension``) that is only entries ("metoklioprit",
+    "parol 500", "E11"): offered as "yes plus these" ("Metoklopramid mi?"). Nothing is recorded until
+    the patient confirms; the booth then posts the yes and carries the entries to the list step."""
+
+    list_item_id: str | None  # the list item the yes opens; None for a single-diagnosis item
+    kind: Literal["medicines", "allergies", "conditions"]
+    entries: list[ListEntry]
+    lexicon_version: str
+    # rules: the lexicon reader; llm: the list-name lane (a lexicon name, or the words unverified)
+    source: Literal["rules", "llm"]
 
 
 class InterpretCorrection(BaseModel):
@@ -184,6 +215,8 @@ class InterpretResult(BaseModel):
     # A number item whose number was heard with low STT confidence: ask "Bunu doğru mu duydum?" and
     # offer typing. Candidates are then all needs_check.
     stt_unsure: bool = False
+    # Yes/no items only: the reply named list entries (``ListReply``). None otherwise and on older servers.
+    list_reply: ListReply | None = None
 
 
 class Progress(BaseModel):
@@ -432,6 +465,7 @@ class StaffListEntry(BaseModel):
     dose: float | None = None
     unit: str | None = None
     frequency_tr: str | None = None
+    icd: str | None = None  # an ICD-10 code as the patient gave it ("E11", or one the table does not map)
     decision: str
     decision_tr: str  # "hasta yazdı", "hasta düzeltti", "hasta onayladı", "doğrulanmadı"
 
