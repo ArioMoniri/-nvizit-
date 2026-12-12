@@ -125,6 +125,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   screenshots `chat-collected.png`, `chat-collected-narrow.png`.
 
 ### Docs
+- Proposed defaults for the 59 open round-4 sign-off rows plus 4 round-7 items (proposal only, nothing signed; no content, code or tests changed): `docs/review/clinical-signoff-r4-defaults-2026-12-12.md`, one concrete choice per row (7 RED, 6 YELLOW, 47 no rule, 3 keep as today; A1, B3, B5, B9, B18 need the clinician's numbers).
 - Simulation review round 7 (deployed 6a19a3a: #70, #71, #72; doc only, no code or content changed):
   `docs/review/sim-review-r7-2026-12-12.md`. No red flag missed; melena and the TIA went RED on the first
   question. New critical: a frightened question with a red-flag cue ("hayır yok. bu felç mi yoksa??") read
