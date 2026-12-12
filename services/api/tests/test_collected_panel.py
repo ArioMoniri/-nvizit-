@@ -25,8 +25,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
 # the diabetes and blood-pressure "Hayır", confirmed at the end).
 # Regenerated for the story brief (2026-12-12, onvizit_protocols.story; templates signed in
-# content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of "<label>: <value>."
-# lines); sections, statuses, values and evidence are byte-identical, and the new hashes repeat run to run.
+# content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of
+# "<label>: <value>." lines); sections, statuses, values and evidence are byte-identical,
+# and the new hashes repeat run to run.
 GOLDEN_SUMMARY_SHA256 = "63f3a4162722111200adb9f8c41b688ce84064e75e2927ab1d69debe825e9c66"
 GOLDEN_DOCUMENT_HASH = "b5fa4b2c5ac88516dc4cf76afe0cc73a9aa2e164912ab621d2895d4c8a49d7f2"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}

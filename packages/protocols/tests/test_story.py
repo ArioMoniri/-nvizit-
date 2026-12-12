@@ -337,6 +337,8 @@ def test_every_template_is_signed_verbatim() -> None:
         (None, "knee", "Ağrının yeri olarak şunları gösterdiniz: diz."),
     ],
 )
-def test_pain_sites_and_location_read_in_one_sentence(sites: list[str] | None, location: str, said: str) -> None:
+def test_pain_sites_and_location_read_in_one_sentence(
+    sites: list[str] | None, location: str, said: str
+) -> None:
     answers = {"pain_location": a(location), **({"pain_sites": a(sites)} if sites else {})}
     assert brief("ortopedi", answers) == said
