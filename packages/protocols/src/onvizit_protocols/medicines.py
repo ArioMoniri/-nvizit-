@@ -39,6 +39,7 @@ from .icd10 import condition_of, valid_code
 from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
+    "DIABETES_CLASSES",
     "DIAGNOSIS_ITEMS",
     "LIST_OPENERS",
     "LOW_STT",
@@ -64,6 +65,8 @@ __all__ = [
     "list_reply",
     "load_lexicons",
     "low_words",
+    "medicine_classes",
+    "medicine_note_names",
     "model_entry",
     "near_start_distance",
     "nearest_names",
@@ -1675,3 +1678,33 @@ def entry_line_tr(entry: Mapping[str, Any]) -> str:
         text += f" (ICD-10 {entry['icd']})"
     freq = frequency_tr(entry.get("frequency"))
     return f"{text} · {freq}" if freq else text
+
+
+# --------------------------------------------------------------------------- told derivations (r9)
+
+#: Drug classes of the signed lexicon that are treatment for diabetes (sim review r9 M10: "şekerim var
+#: … metformin" left diabetes "Sorulmadı"). A told medicine of these classes tells diabetes "yes",
+#: pending like every told fact (P2), checked by the patient at the end.
+DIABETES_CLASSES = frozenset({"antidiabetic", "insulin"})
+
+
+def _named_entries(text: str, lexicon: Lexicons | None) -> list[Entry]:
+    """The entries of ``text`` named for sure: a lexicon name said exactly or a class phrase ("tansiyon
+    hapı", "ağrı kesici"); never a fuzzy guess or an unknown word."""
+    return [e for e in parse_medicines(text, lexicon) if e.match == "exact" or e.reason == "class_only"]
+
+
+def medicine_classes(text: str, lexicon: Lexicons | None = None) -> frozenset[str]:
+    """The drug classes of the medicines ``text`` names for sure (``_named_entries``)."""
+    return frozenset(e.drug_class for e in _named_entries(text, lexicon) if e.drug_class)
+
+
+def medicine_note_names(text: str, lexicon: Lexicons | None = None) -> list[str]:
+    """What ``text`` names, for a staff note ("Ara sıra: ağrı kesici", sim review r9 M7): the lexicon
+    name of an exact match, the words of a class phrase as said; in the order said, once each."""
+    out: list[str] = []
+    for e in _named_entries(text, lexicon):
+        name = e.name if e.match == "exact" and e.name else (e.heard or e.said).strip()
+        if name and name.casefold() not in {n.casefold() for n in out}:
+            out.append(name)
+    return out

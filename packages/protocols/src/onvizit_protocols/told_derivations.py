@@ -11,17 +11,23 @@ skipped, told, covered or ever asked; never during the end check or after RED. P
 
 ``pain_location`` is implied, not waived: its "Bel" answer opens the back-pain module (and its red
 flags), so a waiver would close them; the implied pending fact opens them provisionally, like a told
-answer. ``chronic_conditions = none ⇒ chronic_illness = no`` is not here: the clinical owner kept the
-general long-term-illness question asked after the department list (decision table E8, 2026-12-11);
-it needs a clinical sign-off.
+answer.
+
+Sim review r9 (m1, M10): a told vomiting in the last days states "Kusma" among the digestive
+complaints, and a told or answered antidiabetic or insulin (``medicines.DIABETES_CLASSES``, the
+classes the API passes from the signed lexicon) states a diabetes. Each is a pending implied fact the
+patient checks at the end (P2). ``chronic_conditions ⇒ chronic_illness`` (the review's m1) is not
+here: the clinical owner kept the general long-term-illness question asked after the department list
+(decision table E8, 2026-12-11); it needs a clinical sign-off.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from .compiler import CompiledPack
+from .medicines import DIABETES_CLASSES
 
 __all__ = ["FEVER_FROM_C", "told_derivations"]
 
@@ -41,10 +47,14 @@ def _field(state: Any, name: str) -> Any:
     return state.get(name) if isinstance(state, Mapping) else getattr(state, name, None)
 
 
-def told_derivations(pack: CompiledPack, state: Any) -> list[tuple[str, Any, str]]:
+def told_derivations(
+    pack: CompiledPack, state: Any, medicine_classes: Mapping[str, Collection[str]] | None = None
+) -> list[tuple[str, Any, str]]:
     """``[(item, value, source item)]`` the API writes as pending implied facts. ``state`` is an
     :class:`~onvizit_protocols.engine.EngineState` (or its plain form). A free-text value is the
-    signed label of the item it names (the API vaults it like any free text)."""
+    signed label of the item it names (the API vaults it like any free text). ``medicine_classes``:
+    ``{medicine item: drug classes}`` of the medicines the patient told or answered (the API reads
+    them with the signed lexicon; the log stays the record, P15)."""
     if (
         _field(state, "red") is not None
         or _field(state, "final_check")
@@ -110,4 +120,13 @@ def told_derivations(pack: CompiledPack, state: Any) -> list[tuple[str, Any, str
         imply("chronic_illness", "yes", "hypertension")
         if "hypertension" in pack.items:
             imply("chronic_illness_list", pack.items["hypertension"].label_tr, "hypertension")
+    # The department's list of conditions never states the general question (decision table E8,
+    # clinical owner): "Hiçbiri" lists none of the department's, not none at all, so it stays asked.
+    # r9 m1: a vomiting told for the last days is "Kusma" among the digestive complaints.
+    if said("dka_vomiting") == "yes":
+        imply("digestive_symptoms", ["vomiting"], "dka_vomiting")
+    # r9 M10: an antidiabetic or insulin told or answered is a diabetes (checked at the end).
+    for source, classes in sorted((medicine_classes or {}).items()):
+        if set(classes) & DIABETES_CLASSES and said("diabetes") != "no":
+            imply("diabetes", "yes", source)
     return out
