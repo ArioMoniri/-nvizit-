@@ -126,8 +126,40 @@ export const ListEntry = z.object({
   suggestions: z.array(z.string()).catch([]).optional().default([]),
   /** An ICD-10 code the patient typed or said ("E11"); conditions only. */
   icd: z.string().nullable().catch(null).optional().default(null),
+  /**
+   * Medicine clarification (newer api, ONVIZIT_MED_CLARIFY): "dig" (anything but an exact, unambiguous hit:
+   * lexicon names to pick, then "what is it for?"), "verify" (an exact hit: "what is it for?" after "Evet").
+   */
+  clarify: z.enum(["dig", "verify"]).nullable().catch(null).optional().default(null),
 });
 export type ListEntry = z.infer<typeof ListEntry>;
+
+export const CLARIFY_QUESTIONS = ["indication", "prescriber", "times", "timing", "dose", "appearance", "duration"] as const;
+export type ClarifyQuestion = (typeof CLARIFY_QUESTIONS)[number];
+/** One tap of a medicine's clarification (sent back with every step and with the answer). */
+export type ClarifyTap =
+  | { step: "options"; offered: string[]; answer: string }
+  | { step: "question"; id: ClarifyQuestion; answer: string | Record<string, unknown> };
+/** The next step of a medicine's clarification: names to pick, a question (codes per row) or the end. */
+export const ClarifyStep = z.object({
+  kind: z.enum(["options", "question", "done"]),
+  options: z.array(z.object({ name: z.string(), ingredient: z.string() })).catch([]).default([]),
+  question: z.enum(CLARIFY_QUESTIONS).nullable().catch(null).default(null),
+  choices: z.record(z.string(), z.array(z.string())).catch({}).default({}),
+  outcome: z.enum(["picked", "dont_know", "mismatch", "cap", "exhausted"]).nullable().catch(null).default(null),
+  turn: z.number().catch(0).default(0),
+  max_turns: z.number().catch(5).default(5),
+  result: z
+    .object({
+      outcome: z.enum(["picked", "dont_know", "mismatch", "cap", "exhausted"]),
+      name: z.string().nullable().default(null),
+      ingredient: z.string().nullable().default(null),
+    })
+    .nullable()
+    .catch(null)
+    .default(null),
+});
+export type ClarifyStep = z.infer<typeof ClarifyStep>;
 /**
  * A yes/no reply that is only list entries ("metoklioprit" to "Düzenli kullandığınız bir ilaç var mı?",
  * "E11" to the long-term illness question): offered as "Metoklopramid mi?". Nothing counts until the
@@ -162,7 +194,10 @@ export interface ConfirmedEntry {
   match: ListEntry["match"];
   score: number;
   icd?: string | null;
-  decision: "confirmed" | "corrected" | "typed" | "dont_know";
+  /** picked: a lexicon name tapped on a clarification card that fits what the patient said it is for. */
+  decision: "confirmed" | "corrected" | "typed" | "dont_know" | "picked";
+  /** The clarification's taps: the api recomputes the result from them (never takes it from the booth). */
+  clarify?: { mode: "dig" | "verify"; heard: string | null; status: ListEntry["status"]; reason: string | null; drug_class: string | null; history: ClarifyTap[] };
 }
 /** A heard word and its speech-to-text probability (0..1; absent from older relays). */
 export interface SttWord {
@@ -432,7 +467,7 @@ export const CollectedEntry = z.object({
   dose: z.union([z.number(), z.string()]).nullable().optional(),
   unit: EntryUnit.nullable().catch(null).optional(),
   frequency: z.union([EntryFrequency, z.string()]).nullable().catch(null).optional(),
-  status: z.enum(["confirmed", "corrected", "typed"]).optional().catch(undefined),
+  status: z.enum(["confirmed", "corrected", "typed", "picked"]).optional().catch(undefined),
 });
 export type CollectedEntry = z.infer<typeof CollectedEntry>;
 

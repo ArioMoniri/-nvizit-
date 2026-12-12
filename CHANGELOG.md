@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
+  unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
+  to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
+  tappable questions (what it is for, who prescribed it, times a day, time and food, dose, look,
+  how long), at most 5 taps, skipping what the patient already said. A pick is stored as the lexicon
+  name with the patient's word ("Glifor (glif)"); a pick that does not fit the answers (use,
+  department, times, form; `content/lexicon/medicine_checks_tr.yaml`) is never confirmed and reaches
+  staff as unconfirmed with a "doğrulayınız" note; an unidentified medicine keeps every detail for staff
+  ("Tanımlanamayan ilaç: “beyaz küçük hap” — tansiyon için, ..."). Unconfirmed entries never reach
+  triage (P2); the server recomputes every step from the taps (P15). Staff-only "Doktor dikkatine"
+  lines flag a medicine against a told drug-allergy group or chronic condition. New `medClarify` UI
+  strings in tr/en/ar/ru; eval set `medicine_clarify_tr.yaml` (`mc-01`–`mc-15`).
 - **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
   typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
   needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If

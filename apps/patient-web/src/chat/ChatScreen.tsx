@@ -380,7 +380,7 @@ export default function ChatScreen({
   const submitEntries = (a: Extract<NonNullable<typeof chat.ask>, { kind: "entries" }>, drafts: EntryDraft[]) => {
     composer.current?.cancelRecording();
     hush();
-    const value = applyToText(a.display, drafts);
+    const value = applyToText(a.display, drafts, t);
     // The list step held only what the yes/no card carried: the patient's tap gets its own bubble (and receipt).
     if (a.settled?.length && !a.entries.length) dispatch({ type: "patient", text: value, via: "chip" });
     void submit(a.q, value, value, a.mode, false, a.said, toConfirmed(drafts));
@@ -565,7 +565,17 @@ export default function ChatScreen({
           />
         ) : null;
       case "entries":
-        return <EntryChips key={`${a.q.item_id}:${a.said}`} entries={a.entries} settled={a.settled} kind={listKind(a.q.item_id) ?? "medicines"} voice={a.voice} onDone={(drafts) => submitEntries(a, drafts)} />;
+        return (
+          <EntryChips
+            key={`${a.q.item_id}:${a.said}`}
+            entries={a.entries}
+            settled={a.settled}
+            kind={listKind(a.q.item_id) ?? "medicines"}
+            voice={a.voice}
+            onDone={(drafts) => submitEntries(a, drafts)}
+            clarify={(entry, mode, history) => api.clarify(sessionId, a.q.item_id, { entry, mode, history })}
+          />
+        );
       case "listReply":
         return a.fixing ? (
           <EntryChips key={`fix:${a.q.item_id}:${a.said}`} entries={forFixing(a.reply.entries)} kind={a.reply.kind} voice={false} onDone={(drafts) => listYes(a, drafts.filter((d) => d.decision !== "dont_know"))} />

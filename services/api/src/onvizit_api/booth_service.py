@@ -238,6 +238,15 @@ class BoothService:
         self.lexicons = list_capture.lexicons_for(
             getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
         )
+        # Medicine clarification (ONVIZIT_MED_CLARIFY): the signed checks beside the lexicons; None when
+        # off or missing (medicine entries are then confirmed, corrected or typed as before).
+        self.med_checks = (
+            list_capture.checks_for(
+                getattr(settings, "lexicon_dir", ""), getattr(settings, "packs_dir", "content/packs")
+            )
+            if getattr(settings, "med_clarify", False)
+            else None
+        )
 
     # ------------------------------------------------------------------ core helpers
 
@@ -2479,7 +2488,7 @@ class BoothService:
             return {}
         if entries is not None:
             try:
-                kept = list_capture.confirmed_entries(self.lexicons, item_id, entries)
+                kept = list_capture.confirmed_entries(self.lexicons, item_id, entries, self.med_checks)
             except ValueError:
                 raise invalid("invalid_answer") from None
         else:
@@ -2829,7 +2838,35 @@ class BoothService:
     ) -> list[dict[str, Any]] | None:
         if spec.get("kind") != "free_text":
             return None
-        return list_capture.interpret_entries(self.lexicons, item_id, language, text, words)
+        found = list_capture.interpret_entries(self.lexicons, item_id, language, text, words)
+        if self.med_checks is not None:
+            found = list_capture.mark_clarify(item_id, text, found)
+        return found
+
+    async def clarify(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        item_id: str,
+        entry: dict[str, Any],
+        history: list[Any],
+        mode: str,
+    ) -> dict[str, Any]:
+        """The next step of the clarification of one medicine of the list answer being given
+        (``list_capture.clarify_step``): lexicon names to pick, a narrowing question or the end.
+        Records nothing (P2): the taps come back with ``POST /answers`` and are recomputed there."""
+        loaded = await self.load_open(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        if self.med_checks is None or self.lexicons is None:
+            raise SafeError("not_found", "Bulunamadı.", status_code=404)
+        if list_capture.list_kind(item_id) != "medicines":
+            raise invalid("invalid_answer")
+        if get(loaded.state, "screen") != "question" or item_id not in {
+            loaded.current_question(),
+            loaded.outstanding_question(),
+        }:
+            raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+        return list_capture.clarify_step(self.lexicons, self.med_checks, entry, history, mode)
 
     def answered_terms(self, loaded: Loaded, current: str) -> list[ItemTerms]:
         """Reader terms of the yes/no items answered so far, other than ``current``: what a reply may

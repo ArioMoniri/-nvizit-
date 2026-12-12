@@ -18,6 +18,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import medicines as med
 from onvizit_protocols.icd10 import normalise_code, valid_code
 from onvizit_protocols.medicines import (
@@ -40,6 +41,10 @@ from onvizit_api.metrics import LIST_ENTRIES, LIST_ENTRY_DECISIONS, LIST_REPLIES
 __all__ = [
     "DECISION_TR",
     "MAX_ENTRIES",
+    "checks_for",
+    "clarify_notes",
+    "clarify_step",
+    "mark_clarify",
     "confirmed_entries",
     "event_meta",
     "interpret_entries",
@@ -60,6 +65,7 @@ DECISION_TR = {
     "corrected": "hasta düzeltti",
     "typed": "hasta yazdı",
     "dont_know": "hasta adını bilmiyor",
+    "picked": "hasta seçeneklerden seçti",
     "unconfirmed": "doğrulanmadı",
 }
 _DECISIONS = tuple(DECISION_TR)
@@ -167,11 +173,15 @@ def _number(v: Any) -> int | float | None:
 
 
 def confirmed_entries(
-    lex: Lexicons | None, item_id: str, raw: Iterable[Mapping[str, Any]]
+    lex: Lexicons | None,
+    item_id: str,
+    raw: Iterable[Mapping[str, Any]],
+    checks: mc.Checks | None = None,
 ) -> list[dict[str, Any]]:
     """The patient-confirmed entries sent with ``POST /answers``, checked against the lexicon: an
     ingredient or condition code the lexicon does not know is dropped (the name the patient typed
-    stays). Raises ``ValueError`` for a malformed entry."""
+    stays). A medicine the booth clarified (``clarify``, with ``checks``) is recomputed from the
+    patient's taps (:func:`_clarified`). Raises ``ValueError`` for a malformed entry."""
     kind = list_kind(item_id)
     out: list[dict[str, Any]] = []
     for e in list(raw)[:MAX_ENTRIES]:
@@ -202,22 +212,23 @@ def confirmed_entries(
         score = _number(e.get("score"))
         icd = e.get("icd") if kind == "conditions" else None
         icd = normalise_code(icd) if isinstance(icd, str) and valid_code(icd) else None
-        out.append(
-            {
-                "said": (said or "").strip()[:200],
-                "name": (name or "").strip()[:120] or None,
-                "ingredient": ingredient if isinstance(ingredient, str) else None,
-                "code": code if isinstance(code, str) else None,
-                "dose": _number(e.get("dose")),
-                "unit": unit,
-                "frequency": dict(freq) if freq else None,
-                "match": match,
-                "score": round(float(score), 3) if score is not None else 0.0,
-                "icd": icd,
-                "decision": decision,
-            }
-        )
-        LIST_ENTRY_DECISIONS.labels(kind=kind or "none", outcome=decision).inc()
+        row = {
+            "said": (said or "").strip()[:200],
+            "name": (name or "").strip()[:120] or None,
+            "ingredient": ingredient if isinstance(ingredient, str) else None,
+            "code": code if isinstance(code, str) else None,
+            "dose": _number(e.get("dose")),
+            "unit": unit,
+            "frequency": dict(freq) if freq else None,
+            "match": match,
+            "score": round(float(score), 3) if score is not None else 0.0,
+            "icd": icd,
+            "decision": decision,
+        }
+        if decision == "picked" or e.get("clarify") is not None:
+            row = _clarified(lex, checks, kind, row, e.get("clarify"))
+        out.append(row)
+        LIST_ENTRY_DECISIONS.labels(kind=kind or "none", outcome=row["decision"]).inc()
     return out
 
 
@@ -249,10 +260,16 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
 
 
 def event_meta(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """What the event itself records per entry (no names): the match, its score and the decision."""
-    return [
-        {"match": e.get("match"), "score": e.get("score"), "decision": e.get("decision")} for e in entries
-    ]
+    """What the event itself records per entry (no names): the match, its score and the decision (and,
+    for a clarified medicine, how the clarification ended and its number of taps)."""
+    out = []
+    for e in entries:
+        meta = {"match": e.get("match"), "score": e.get("score"), "decision": e.get("decision")}
+        c = e.get("clarify")
+        if isinstance(c, Mapping):
+            meta["clarify"] = {"outcome": c.get("outcome"), "turns": c.get("turns")}
+        out.append(meta)
+    return out
 
 
 def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -262,7 +279,7 @@ def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         decision = str(e.get("decision") or "unconfirmed")
         out.append(
             {
-                "line_tr": entry_line_tr(e),
+                "line_tr": clarified_line_tr(e) or entry_line_tr(e),
                 "said": e.get("said"),
                 "name": e.get("name"),
                 "ingredient": e.get("ingredient"),
@@ -276,3 +293,153 @@ def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# --------------------------------------------------------------------------- medicine clarification
+# Kept apart from the list reading above (medicines only; the allergy and condition lists are untouched).
+
+#: Clarification modes of an entry on the interpret response (``medicine_clarify.eligible``).
+CLARIFY_MODES = ("dig", "verify")
+
+
+@cache
+def checks_for(lexicon_dir: str, packs_dir: str) -> mc.Checks | None:
+    """The signed medicine checks (``medicine_checks_tr.yaml`` beside the lexicons), or None when the
+    lexicons or the checks are missing or invalid: the booth then works without clarification."""
+    lex = lexicons_for(lexicon_dir, packs_dir)
+    if lex is None:
+        return None
+    root = Path(lexicon_dir) if lexicon_dir else Path(packs_dir).parent / "lexicon"
+    try:
+        return mc.load_checks(lex, root)
+    except (OSError, LexiconError) as exc:
+        logger.warning("medicine_checks_unavailable", extra={"reason": type(exc).__name__})
+        return None
+
+
+def mark_clarify(
+    item_id: str, text: str, entries: list[dict[str, Any]] | None
+) -> list[dict[str, Any]] | None:
+    """A medicine list's entries with each one's clarification mode (``clarify``: ``dig`` for anything
+    but an exact, unambiguous hit, ``verify`` for an exact hit while the list is short); a reply the
+    reader found nothing in that still names a medicine ("beyaz küçük hap", "glif") becomes one
+    nameless entry to dig. Any other list is returned as it is."""
+    if entries is None or list_kind(item_id) != "medicines":
+        return entries
+    out = [dict(e) for e in entries]
+    if not out:
+        found = mc.described_entry(text)
+        out = [found] if found is not None else []
+    for e, mode in zip(out, mc.clarify_modes(out), strict=True):
+        e["clarify"] = mode
+    return out
+
+
+def _clarify_entry(raw: Mapping[str, Any], lex: Lexicons) -> dict[str, Any]:
+    """The list reader's entry as the booth sends it back, kept to what the clarification reads."""
+    cls = raw.get("drug_class")
+    ingredient = raw.get("ingredient")
+    freq = raw.get("frequency")
+    return {
+        "said": str(raw.get("said") or "")[:200],
+        "heard": str(raw.get("heard") or raw.get("said") or "")[:200],
+        "status": raw.get("status") if raw.get("status") in ("ok", "check", "unknown") else "unknown",
+        "match": raw.get("match") if raw.get("match") in ("exact", "fuzzy", "unknown") else "unknown",
+        "reason": raw.get("reason") if isinstance(raw.get("reason"), str) else None,
+        "ingredient": ingredient
+        if isinstance(ingredient, str) and ingredient in lex.medicines.ingredients
+        else None,
+        "drug_class": cls if isinstance(cls, str) and cls in lex.medicines.classes else None,
+        "frequency": dict(freq) if isinstance(freq, Mapping) else None,
+        "dose": _number(raw.get("dose")),
+    }
+
+
+def clarify_step(
+    lex: Lexicons, checks: mc.Checks, raw_entry: Mapping[str, Any], history: Sequence[Any], mode: str
+) -> dict[str, Any]:
+    """The next step of a medicine's clarification (``medicine_clarify.next_step``) and, at the end,
+    what it leaves (``result``: outcome, lexicon name and ingredient of a fitting pick). Records
+    nothing; the booth sends the taps back with the answer."""
+    mode = mode if mode in CLARIFY_MODES else "dig"
+    entry = _clarify_entry(raw_entry, lex)
+    step = mc.next_step(entry, history, lex, checks, mode)
+    out = step.as_dict()
+    if step.kind == "done":
+        res = mc.result(entry, history, lex, checks, mode)
+        out["result"] = {"outcome": res["outcome"], "name": res["name"], "ingredient": res["ingredient"]}
+        LIST_ENTRY_DECISIONS.labels(kind="medicines", outcome=f"clarify_{res['outcome']}").inc()
+    return out
+
+
+def _clarified(
+    lex: Lexicons | None, checks: mc.Checks | None, kind: str | None, row: dict[str, Any], raw: Any
+) -> dict[str, Any]:
+    """A clarified medicine as kept: recomputed from the patient's taps, never taken from the booth. A
+    fitting pick keeps the lexicon name (the one shown, when it is the ingredient's) and ingredient
+    (``picked``; ``confirmed`` for a verified exact hit); anything else is nameless (``dont_know``) with
+    the details gathered and every pick that did not fit, for staff only (P2). Raises ``ValueError``
+    for ``picked`` without a clarification the server can recompute."""
+    if lex is None or checks is None or kind != "medicines" or not isinstance(raw, Mapping):
+        if row["decision"] == "picked":
+            raise ValueError("decision")
+        return row
+    history = raw.get("history")
+    if not isinstance(history, list):
+        raise ValueError("clarify")
+    mode = raw.get("mode") if raw.get("mode") in CLARIFY_MODES else "dig"
+    entry = _clarify_entry({**raw, **{k: row[k] for k in ("said", "frequency", "dose")}}, lex)
+    if mode == "verify":
+        entry["ingredient"] = row["ingredient"]
+    res = mc.result(entry, history, lex, checks, mode, row["name"])
+    picked = res["outcome"] == "picked" and res["name"] is not None
+    return {
+        **row,
+        "said": row["said"] or entry["heard"],
+        "name": res["name"] if picked else None,
+        "ingredient": res["ingredient"] if picked else None,
+        "decision": ("confirmed" if mode == "verify" else "picked") if picked else "dont_know",
+        "clarify": {
+            "mode": mode,
+            "outcome": res["outcome"],
+            "details": res["details"],
+            "conflicts": res["conflicts"],
+            "turns": res["turns"],
+            "offered": res["offered"],
+        },
+    }
+
+
+def clarified_line_tr(e: Mapping[str, Any]) -> str | None:
+    """Staff line of a clarified medicine: a pick as the lexicon name with the patient's words
+    ("Glifor (glif) · metformin · şeker için"), an unidentified one with everything gathered
+    ("Tanımlanamayan ilaç: “beyaz küçük hap” — tansiyon için, …"); None for any other entry."""
+    c = e.get("clarify")
+    if not isinstance(c, Mapping):
+        return None
+    d = c.get("details") if isinstance(c.get("details"), Mapping) else {}
+    said = str(e.get("said") or "").strip()
+    name = e.get("name")
+    if not name:
+        return mc.unidentified_line_tr(said, d)
+    head = f"{name} ({said})" if said and med.fold(said) != med.fold(str(name)) else str(name)
+    ing = e.get("ingredient")
+    parts = [
+        head,
+        *([str(ing)] if ing and med.fold(str(ing)) != med.fold(str(name)) else []),
+        *mc.details_tr(d),
+    ]
+    return " · ".join(parts)
+
+
+def clarify_notes(entries: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The "doğrulayınız" note of each unidentified medicine whose pick did not fit what the patient
+    said (staff only)."""
+    out: list[str] = []
+    for e in entries:
+        c = e.get("clarify")
+        if not isinstance(c, Mapping) or e.get("name"):
+            continue
+        d = c.get("details") if isinstance(c.get("details"), Mapping) else {}
+        out += [mc.mismatch_note_tr(x, d) for x in c.get("conflicts") or [] if isinstance(x, Mapping)]
+    return list(dict.fromkeys(out))

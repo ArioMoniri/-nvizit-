@@ -26,6 +26,8 @@ from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
     ApproveBody,
+    ClarifyBody,
+    ClarifyStep,
     ConfirmationsBody,
     ConfirmationsState,
     ConsentBody,
@@ -283,6 +285,24 @@ async def interpret_answer(
     async with tx(request) as db:
         return await booth(request).interpret(
             db, session_id, item_id, body.text, [w.model_dump() for w in body.stt_words]
+        )
+
+
+@router.post("/sessions/{session_id}/answers/{item_id}/clarify", response_model=ClarifyStep)
+async def clarify_medicine(
+    session_id: uuid.UUID, item_id: str, body: ClarifyBody, request: Request
+) -> dict[str, Any]:
+    """The next step of clarifying one medicine of a list answer (ONVIZIT_MED_CLARIFY): lexicon names
+    to pick, a narrowing question or the end. Nothing is recorded here."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).clarify(
+            db,
+            session_id,
+            item_id,
+            body.entry.model_dump(),
+            [t.model_dump(exclude_none=True) for t in body.history],
+            body.mode,
         )
 
 
