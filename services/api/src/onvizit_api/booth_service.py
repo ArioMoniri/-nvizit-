@@ -21,6 +21,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
+    alert_cues,
     decide,
     dedupe_actions,
     match_alerts,
@@ -29,6 +30,7 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
+from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     COMPLAINT_ITEM,
@@ -36,6 +38,7 @@ from onvizit_protocols.narrative_fill import (
     SEVERITY_ITEM,
     SEVERITY_PEAK_ITEM,
     age_from_narrative,
+    alert_fact_from_narrative,
     complaint_from_narrative,
     covered_by_items,
     cue_facts_from_narrative,
@@ -48,10 +51,12 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.rank_plan import plan_pick
+from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
+    bounded_number,
     says_not_known,
     strip_said_words,
     understand,
@@ -842,6 +847,10 @@ class BoothService:
             "max": q.get("max"),
             "context": render_context(q.get("context")),
             "told": render_told(q.get("told")),
+            # Pack revision 10 (round-8 F7): the question as a check of what the story told, from the
+            # signed template (null: ask ``text_tr``). "Evet" answers with ``told.value``; "Hayır"
+            # asks ``text_tr`` as usual (the answer supersedes the told fact).
+            "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1275,6 +1284,8 @@ class BoothService:
                     continue
                 if callable(validate) and not validate(state, item_id, f.get("value")):
                     continue
+                if _cue_missing(f, text):
+                    continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
                 seen.add(item_id)
                 kept.append(f)
             facts = kept
@@ -1376,6 +1387,10 @@ class BoothService:
         facts += self._child_sex_fill(loaded, text, specs, facts, ref)
         facts += await self._medicine_fill(db, loaded, dept, text, specs, facts, ref)
         facts += self._age_fill(loaded, dept, text, specs, facts, ref)
+        # Sim review r8, F6: a "yes" whose item needs a real cue ("uyku mafi" is no drowsiness,
+        # ``item_vocab.YES_CUES``) is dropped, whoever offered it, before the turn's event (P15): the
+        # story closes on a red flag only from facts that survived the guards.
+        facts = [f for f in facts if not _cue_missing(f, text)]
         await self.append(
             db,
             loaded,
@@ -1514,6 +1529,18 @@ class BoothService:
         (one-sided weakness) stays urgent: asked directly and first, with the told fact shown
         (P6/P9). Only the department's pack items; no model run (sim review r2 M4)."""
         taken = {f.get("item_id") for f in facts}
+        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        found = cue_facts_from_narrative(text, specs, pediatric, before)
+        # Pack revision 10 (round-8 F18): the universal bleeding red flag said in the words of the
+        # department table's alert ("kanama durmuyor") is a told fact, so its question is asked first
+        # (its precedence rows hold only while the story told no bleeding).
+        entry = self.s.decision.get(dept)
+        if entry is not None and any(c.get("item_id") == BLEEDING_ITEM for c in specs):
+            told = alert_fact_from_narrative(
+                text, BLEEDING_ITEM, alert_cues(entry[0], BLEEDING_ITEM), pediatric
+            )
+            if told is not None:
+                found = [*found, told]
         return [
             {
                 "fact_id": str(uuid7()),
@@ -1524,9 +1551,7 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in cue_facts_from_narrative(
-                text, specs, bool(_PEDIATRIC.search(fold(dept))), before
-            )
+            for item_id, value, start, end in found
             if item_id not in taken
         ]
 
@@ -2112,11 +2137,26 @@ class BoothService:
         note = text if reading.noted else None
         # Sim review r7 (R7-M6): words that read as the value the fact already held change nothing; the
         # words are kept (``noted``), the status says so.
-        unchanged = reading.value == fact.get("value")
+        told_related = {
+            (str(r.get("item_id")), repr(r.get("value")))
+            for r in fact.get("related") or []
+            if isinstance(r, dict)
+        }
+        unchanged = reading.value == fact.get("value") and all(
+            (str(r["item_id"]), repr(r["value"])) in told_related for r in related
+        )
+        # Sim review r8 F16: the result reads as the summary will ("3 gün önce", not the bucket "Birkaç
+        # gün önce"); an edit whose words state derived values (the amount) changed the record.
+        shown = self.shown(spec, reading.value)
+        if shown is not None and related:
+            stated = {str(item_id): {"value": value}} | {
+                str(r["item_id"]): {"value": r["value"]} for r in related
+            }
+            shown = composed_value(str(item_id), shown, stated, "tr")
         result |= {
             "status": "noted" if unchanged else "applied",
             "value": reading.value,
-            "value_tr": self.shown(spec, reading.value),
+            "value_tr": shown,
             "noted": note is not None,
         }
         return FactEdit(value, related, note, result)
@@ -2246,6 +2286,16 @@ class BoothService:
         }
         if isinstance(verbatim, str) and verbatim != value:
             payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
+        if (
+            not skipped
+            and question.get("kind") in {"number", "scale"}
+            and isinstance(stored, int | float)
+            and isinstance(text, str)
+            and bounded_number(text)
+        ):
+            # Sim review r8 F17: "20 günden fazla, neredeyse her gün" is not exactly 20: the words go
+            # with the answer as a note (staff see "Hastanın sözleri: …"), the value stays as confirmed.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             payload |= await self._list_payload(db, loaded, item_id, value, entries)
         before = triage_of(loaded.state), get(loaded.state, "screen")
@@ -2494,6 +2544,10 @@ class BoothService:
             ]
             if rules:
                 candidates, source = rules, "rules"
+        if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
+            # Sim review r8 F11: a list is one answer, never alternatives ("tansiyon hapı … bi de ağrı
+            # kesici içiyom arada" keeps both): one joined value, the entries carry the names.
+            candidates = self.one_list_candidate(candidates, text)
         words = stt_words or []
         stt_unsure = list_capture.unsure_numbers(spec.get("kind"), text, words)
         out = []
@@ -2551,6 +2605,38 @@ class BoothService:
             # Yes plus the entries the reply named (``list_capture.list_reply``); None for any other reply.
             "list_reply": reply,
         }
+
+    def one_list_candidate(self, candidates: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+        """The candidates of a free-text medicine list as one value: every reading's words joined in
+        the order given (a reading inside another dropped), plus every other medicine clause of the
+        reply (``merge_medicine_text``). Checked with the patient when it joined anything."""
+        values = [c for c in candidates if isinstance(c.get("value"), str) and str(c["value"]).strip()]
+        if not values:
+            return candidates
+        parts: list[str] = []
+        for c in values:
+            v = str(c["value"]).strip()
+            if fold(v) not in fold(", ".join(parts)):
+                parts = [p for p in parts if fold(p) not in fold(v)] + [v]
+        covered = []
+        for c in values:
+            quote = str(c.get("quote") or c["value"])
+            at = text.find(quote)
+            if at >= 0:
+                covered.append((at, at + len(quote)))
+        merged, added = merge_medicine_text(", ".join(parts), text, covered, lexicon=self.lexicons)
+        first = values[0]
+        joined = len(values) > 1 or bool(added)
+        return [
+            {
+                **first,
+                "value": merged,
+                "quote": text.strip() if joined else first.get("quote"),
+                "confirm_explicitly": any(bool(c.get("confirm_explicitly")) for c in values),
+                "confidence": "needs_check" if joined else first.get("confidence"),
+                "related": [],
+            }
+        ]
 
     async def list_reply(
         self,
@@ -3228,6 +3314,8 @@ _PEDIATRIC = re.compile(r"pediatri|cocuk")
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"
+#: The universal bleeding red flag (``common.yaml``, ``common_cocuk.yaml``): its story alert is a told fact.
+BLEEDING_ITEM = "severe_bleeding"
 # "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
 # Turkish letters.
 _SON = re.compile(r"(?<!\w)o[gğ]l[uü]m\w{0,4}(?!\w)", re.IGNORECASE)
@@ -3243,6 +3331,17 @@ def child_sex_from_story(text: str) -> tuple[str, int, int] | None:
         return None
     m = (sons or daughters)[0]
     return ("erkek" if sons else "kadin"), m.start(), m.end()
+
+
+def _cue_missing(fact: dict[str, Any], text: str) -> bool:
+    """A story fact whose "yes" needs a real cue its clause lacks (sim review r8, F6:
+    ``item_vocab.yes_cue_missing``): "uyku mafi" read as ``drowsy_confused``."""
+    spans = [
+        (int(s["start"]), int(s["end"]))
+        for s in fact.get("spans") or []
+        if isinstance(s, dict) and isinstance(s.get("start"), int) and isinstance(s.get("end"), int)
+    ]
+    return yes_cue_missing(str(fact.get("item_id") or ""), fact.get("value"), text, spans)
 
 
 def not_positive(value: Any) -> bool:
@@ -3412,16 +3511,20 @@ def render_context(raw: Any) -> dict[str, str] | None:
     return {"about_item": str(raw["about_item"]), "about_label": str(raw["about_label"])}
 
 
-def render_told(raw: Any) -> dict[str, str] | None:
+def render_told(raw: Any) -> dict[str, Any] | None:
     """What the patient already told for an item that is still asked directly (sim review r3 M6):
-    the item's signed label and the rendered value, never the patient's words."""
+    the item's signed label and the rendered value, never the patient's words; with the told value
+    (an option code, "yes" or a number) and its fact id (pack revision 10, F7)."""
     if not isinstance(raw, dict) or not raw.get("label_tr") or not raw.get("value_tr"):
         return None
-    return {
+    out: dict[str, Any] = {
         "label_tr": str(raw["label_tr"]),
         "value_tr": str(raw["value_tr"]),
         "origin": str(raw.get("origin") or "narrative"),
     }
+    if raw.get("fact_id") is not None and raw.get("value") is not None:
+        out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
+    return out
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:
@@ -3544,13 +3647,15 @@ def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:
-    """Patient-view paragraph from answered items only (used when the summary lane is unavailable)."""
-    parts: list[str] = []
-    for section in summary.get("sections") or []:
-        for item in section.get("items") or []:
-            if item.get("status") == "answered" and item.get("label_tr") and item.get("value_tr"):
-                parts.append(f"{item['label_tr']}: {item['value_tr']}.")
-    return " ".join(parts)
+    """Patient-view paragraph from answered items only (used when the summary lane is unavailable),
+    without the lines another line already says (``readback_text``, sim review r8 F15)."""
+    rows = [
+        item
+        for section in summary.get("sections") or []
+        for item in section.get("items") or []
+        if isinstance(item, dict) and item.get("status") == "answered"
+    ]
+    return readback_text(rows)
 
 
 def anonymise_obj(obj: Any, idents: list[str]) -> Any:

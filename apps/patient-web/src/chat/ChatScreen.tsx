@@ -11,9 +11,9 @@ import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
-import { candidateOf, confidentLocal, exampleChips, intentOf, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, valueLabel, type Chip, type Intent } from "./answer";
+import { candidateOf, confidentLocal, exampleChips, intentOf, isStepper, isZeroToTen, localCandidates, readNumber, replyYesNo, toldConfirm, valueLabel, type Chip, type Intent } from "./answer";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
-import { chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
+import { asksConfirm, chatReducer, deptName, factDecisions, factValue, factsReady, initialChat, type Candidate, type Copy, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { EntryChips } from "./EntryChips";
 import { ListReplyCard } from "./ListReplyCard";
@@ -481,9 +481,15 @@ export default function ChatScreen({
         // New words while the list is being checked: read as the answer again.
         void interpret(a.q, m.text, mode, m.words);
         return;
-      case "question":
+      case "question": {
+        // Pack revision 10 (F7): a told-confirm question. "Evet" takes the told value, "Hayır" asks the
+        // question itself; any other words are read as the answer to the question.
+        const check = asksConfirm(a, a.q) && !intent ? toldConfirm(a.q) : null;
+        if (check && local === "yes") return void submit(a.q, check.value, check.label, mode, false, m.text);
+        if (check && local === "no") return dispatch({ type: "confirmNo", q: a.q });
         void interpret(a.q, m.text, mode, m.words);
         return;
+      }
     }
   };
 
@@ -605,7 +611,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
       default:
         return null;
     }
@@ -1091,8 +1097,9 @@ function QuestionChips({
   onMore,
   onDone,
   onOther,
+  onConfirmNo,
 }: {
-  ask: { q: Question; picked: string[]; more: boolean };
+  ask: { q: Question; picked: string[]; more: boolean; plain?: boolean };
   /** Correcting an earlier answer: a way back ("Vazgeç"). Skipping lives in the composer's "+". */
   fixing?: boolean;
   onCancel?: () => void;
@@ -1102,9 +1109,28 @@ function QuestionChips({
   onDone: (labels: string) => void;
   /** "Başka bir şey": the patient's own words instead (focuses the composer). */
   onOther: () => void;
+  /** "Hayır" to a told-confirm question (F7): the question itself is asked next. */
+  onConfirmNo?: () => void;
 }) {
   const { t, lang } = useI18n();
   const { q, picked } = ask;
+  // Pack revision 10 (F7): "Anlattığınıza göre: …. Doğru mu?" is answered yes or no; "Evet" is the told value.
+  const check = ask.plain ? null : toldConfirm(q);
+  if (check && onConfirmNo) {
+    const label = q.confirm_tr ?? q.text_tr;
+    return (
+      <ChipGroup
+        label={label}
+        hint={null}
+        widget={<YesNoCells label={label} onPick={(v) => (v === "yes" ? onPick({ key: "yes", label: check.label, value: check.value }) : onConfirmNo())} />}
+      >
+        <ChipButton quiet i={0} onClick={onOther}>
+          <Icon name="keyboard" size={22} />
+          {t.chatx.somethingElse}
+        </ChipButton>
+      </ChipGroup>
+    );
+  }
   const { chips, hasMore } = exampleChips(q, t, lang, ask.more);
   const multi = q.kind === "multi_choice";
   const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : null;

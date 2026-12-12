@@ -32,7 +32,23 @@ export const Question = z.object({
   /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
   context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
   /** What the patient already told for an item still asked directly (newer api, sim r3 M6): signed label and value. */
-  told: z.object({ label_tr: z.string(), value_tr: z.string() }).passthrough().nullable().optional(),
+  told: z
+    .object({
+      label_tr: z.string(),
+      value_tr: z.string(),
+      /** The told value (an option code, "yes", a number) and its fact (pack revision 10, F7). */
+      value: z.unknown().optional(),
+      fact_id: z.string().optional(),
+    })
+    .passthrough()
+    .nullable()
+    .optional(),
+  /**
+   * Pack revision 10 (F7): the question as a check of what the story told, from the signed template
+   * ("Anlattığınıza göre: {label}: {value}. Doğru mu?"); null or absent: ask `text_tr`. "Evet" answers
+   * with `told.value`; "Hayır" asks `text_tr` as usual. No clip (`clip_url` is the question's own).
+   */
+  confirm_tr: z.string().nullable().optional(),
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),
@@ -286,6 +302,17 @@ export const StaffEntry = z.object({
 export type StaffEntry = z.infer<typeof StaffEntry>;
 
 /**
+ * A red flag said in the story, for staff. `said_tr` (sim review r8 F19, neurological red flags): the patient's own
+ * sentences with their time words ("bu sabah … 15 dakika sürdü"), standard spelling, never model text.
+ */
+export const StaffAlert = z.object({
+  item_id: z.string(),
+  label_tr: z.string().nullable().optional().default(null),
+  said_tr: z.string().nullable().optional().default(null),
+});
+export type StaffAlert = z.infer<typeof StaffAlert>;
+
+/**
  * Staff-only handoff on RED (always Turkish, never patient-facing, never signed): the RED rule and its items,
  * the complaint, medicines, age/sex, every told but unconfirmed fact, the red-flag mention that closed the story,
  * story/answer conflicts and the patient's stated fears. Absent on an older api; an unreadable block is dropped (the RED screen stays up).
@@ -298,7 +325,9 @@ export const StaffHandoff = z.object({
   age: StaffEntry.nullable().optional().default(null),
   sex: StaffEntry.nullable().optional().default(null),
   told: z.array(StaffEntry).default([]),
-  narrative_alert: z.array(z.object({ item_id: z.string(), label_tr: z.string().nullable().optional().default(null) })).default([]),
+  narrative_alert: z.array(StaffAlert).default([]),
+  /** Sim review r8 F2: every red flag the story told as "yes" (not answered "no"), one row each. */
+  story_red_flags: z.array(StaffAlert).default([]),
   conflicts: z
     .array(
       z.object({
@@ -501,7 +530,9 @@ export const StartSessionResponse = z.object({
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 
-export const SummaryItemStatus = z.enum(["answered", "not_asked", "unknown", "skipped"]);
+/** `told_unconfirmed` (sim review r8 F2): told in the story or a reply, never confirmed; `value_tr` carries the
+ * api's "Anlattınız, kontrol edilmedi: <value>" in the session language. Never an answer. */
+export const SummaryItemStatus = z.enum(["answered", "not_asked", "unknown", "skipped", "told_unconfirmed"]);
 export type SummaryItemStatus = z.infer<typeof SummaryItemStatus>;
 
 export const SummaryItem = z.object({

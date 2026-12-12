@@ -22,6 +22,33 @@ high blood pressure the illness and its list). No existing gold label changed.
   not asked again (`test_r8_told_details_are_not_asked_again`). The replies of F10 ("ben yok. ama baba şeker
   hasta", "nefes normal. ama ben kilo gitmek", "su an 3 ama agri tutunca 8 9") and the complaint trim of
   F14 are covered by `packages/protocols/tests/test_r8_story.py` and `services/api/tests/test_r8_story.py`.
+## 2026-12-12 — pack revision 10 (round-8 F1: chest-pain breathlessness)
+
+`cp_breathless` is no longer a red flag by itself; it opens the red flag `cp_breathless_rest` and keeps the
+careful (red-flag) reading, so `r7-35` still abstains (gold label unchanged). No existing gold label changed.
+
+### New cases
+
+- `r10-01` (P1 transcript): "yok pek. merdivende biraz soluk soluga kaliyrum o kadar" to `cp_breathless`
+  abstains (episodic), so the new clarify text is shown, never the question verbatim.
+- `r10-02`: "biraz evet, merdivende" to `cp_breathless` is yes, needs check (it opens the follow-up, no RED by
+  itself).
+- `r10-03`: "evet dinlensem de gecmedi" to `cp_breathless_rest` is yes, needs check.
+
+## 2026-12-12 — clear answers the reader rejected, as-needed use, drowsiness cues (live simulation round 8: F4, F5, F6)
+
+The reply reader shortens stretched letters ("evettt", "yokkk"), reads the item said to be fine after a
+denial or alone ("hayır. kafa iyi", "nefes normal") as a checked no, a bare no to a "… var mı?" choice with
+a "Hiçbiri" option as that option (checked), keeps an answer said with "ne alakası var" on a choice item, reads
+a bare medicine class ("tansiyon hapi") to the regular-use question as a checked yes (the class entry is
+offered with it), "bilmiyorum. hiç ölçmek yok" as a checked unknown, and as-needed use ("ateş çıkınca",
+"gerektikçe") as no regular use (F5). A drowsiness "yes" needs a real cue (F6): "uyku mafi. hep yorgun ben" is
+a checked no. No existing gold label changed.
+
+### New cases
+
+- `answers_tr.yaml`: `s8-01` … `s8-13` (each was nothing, an abstention, or an intent only before; `s8-11`,
+  `s8-12` were no reading of regular use; `s8-13` an `episodic` abstention).
 
 ## 2026-12-12 — a name as the yes/no answer, STT spellings, ICD-10 codes (owner report: "metoklioprit")
 

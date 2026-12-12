@@ -487,6 +487,9 @@ class StaffTrigger(BaseModel):
 class StaffAlert(BaseModel):
     item_id: str
     label_tr: str | None = None
+    #: Sim review r8 F19: a neurological red flag's own story sentences with their time words, in
+    #: standard written form (the patient's words, never model text). Absent when none.
+    said_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StaffConflict(BaseModel):
@@ -505,10 +508,11 @@ class StaffConcern(BaseModel):
 
 
 class StaffPrompt(BaseModel):
-    """A static prompt for staff (round-4 sign-off A14, revision 8; A13, B4, B9, S4, revision 9):
+    """A static prompt for staff (round-4 sign-off A14, revision 8; A13, B4, B9, S4, revision 9; F19 red_note,
+    revision 10):
     Turkish, never patient-facing."""
 
-    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk"]
+    code: Literal["orthostatic", "yellow_note", "glucose", "pack_years", "bleeding_risk", "red_note"]
     text_tr: str
 
 
@@ -523,6 +527,8 @@ class StaffHandoff(BaseModel):
     sex: StaffEntry | None
     told: list[StaffEntry]
     narrative_alert: list[StaffAlert]
+    #: Sim review r8 F2: every red flag the story told as "yes" and not answered "no", one row each.
+    story_red_flags: list[StaffAlert] = []
     conflicts: list[StaffConflict]
     concerns: list[StaffConcern] = []
     lists: list[StaffList] = []

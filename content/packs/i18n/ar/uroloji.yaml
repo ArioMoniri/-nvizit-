@@ -1,11 +1,11 @@
-# Translation (ar) of uroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of uroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ar
-source_sha256: 4465720108454c91fdb74b7376942a6cba58a9734c123b160e97022d942774a9
+source_sha256: 295e13c1cecf91560a609511e99e140b38b80d67ece79ae90ba841ceba1c324a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: المسالك البولية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

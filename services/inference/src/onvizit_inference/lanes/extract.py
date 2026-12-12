@@ -38,6 +38,8 @@ from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.guards import (
+    ago_unanchored,
+    as_needed_not_regular,
     has_terms,
     head_is_dizziness,
     height_tail,
@@ -51,6 +53,7 @@ from onvizit_inference.lanes.guards import (
     turkish_free_text,
     uncertain_term_score,
     weight_change,
+    yes_cue_missing,
 )
 from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
 from onvizit_inference.llm import LlmError, parse_json_object
@@ -233,6 +236,12 @@ def _guard_reason(
     pediatric: bool,
 ) -> str | None:
     """Drop reason from ``lanes.guards`` (C7/C8 of the 2026-12-11 simulation review), else None."""
+    if yes_cue_missing(item.item_id, value, scrubbed.text, [found]):
+        return "cue_missing"  # round 8, F6: "uyku mafi" is no drowsiness
+    if ago_unanchored(item, value, scrubbed.text, *found):
+        return "ago_unanchored"  # round 8, F5: "4-5 saat sonra yine çıkıyo" is no last dose
+    if as_needed_not_regular(item, value, scrubbed.text, *found):
+        return "as_needed_not_regular"  # round 8, F5: "ateş çıkınca şurup veriyorum"
     named = has_terms(item, language)
     if is_negative(item, value):
         if item.red_flag:

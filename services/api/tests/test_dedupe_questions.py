@@ -73,11 +73,15 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert pending["cp_radiation"]["value"] == "left_arm"  # told: "sol kolum da ağırlaşıyor"
         # chest pain told: asked directly first (it opens red-flag questions), as a check
         assert state["question"]["item_id"] == "chest_pain_present"
-        assert state["question"]["told"] == {
+        told = state["question"]["told"]
+        assert {k: told[k] for k in ("label_tr", "value_tr", "origin")} == {
             "label_tr": "Göğüs ağrısı",
             "value_tr": "Evet",
             "origin": "narrative",
         }
+        # Pack revision 10 (F7): the told value and fact, and the check from the signed template.
+        assert told["value"] == "yes" and told["fact_id"] == pending["chest_pain_present"]["fact_id"]
+        assert state["question"]["confirm_tr"] == "Anlattığınıza göre: Göğüs ağrısı: Evet. Doğru mu?"
         values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
         state, asked = await answer_through(client, sid, state, values, "a")
         assert "severity" in asked

@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
-version: "0.1.1"
+version: "0.1.2"
 department: {code: endokrinoloji, name_tr: "Endokrinoloji ve Metabolizma"}
 includes: [common, common_genel]
 budget:
@@ -65,6 +65,11 @@ triggers:
         - {item: polyuria, eq: "yes"}
         - {item: polydipsia, eq: "yes"}
     activate_modules: [hyperglycaemia]
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: rapid_breathing, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: drowsy_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_rapid_breathing
     when: {item: rapid_breathing, eq: "yes"}

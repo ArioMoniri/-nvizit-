@@ -1,9 +1,9 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: acab576c3dfc098e94643718987bb18ef8373e5590796c00c2336c82921e79f5
+source_sha256: a53bbe37f23651f01717715e2ed6029e9d86a543a80417de1fd54c862775060f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Orthopaedics and Traumatology
@@ -65,6 +65,15 @@ items:
     label: Cancer in the past
     text: Have you ever been told that you have or had cancer?
     help: Only the care team looking after you will see your answer.
+  back_pain_aggravating:
+    label: What makes the back pain worse
+    text: When is your back pain at its worst? You can choose more than one.
+    options:
+      sitting: When sitting
+      standing: When standing
+      walking: When walking
+      bending: When bending forward
+      none: None of these
   hot_swollen_joint:
     label: Hot, swollen joint
     text: Is the painful area swollen, red and warm to the touch?

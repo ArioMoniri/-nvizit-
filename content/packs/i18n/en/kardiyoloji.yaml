@@ -1,9 +1,9 @@
-# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 26a5c4debfb5e2be94584036d99086d05911390c139361310a2390775cd0b8a8
+source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Cardiology
@@ -18,6 +18,7 @@ modules:
   chest_pain: Chest pain
   cp_exertion: Chest pain
   smoking_detail: Smoking
+  cp_breathless_detail: Chest pain
 items:
   chest_pain_present:
     label: Chest pain
@@ -30,9 +31,14 @@ items:
   cp_cold_sweat:
     label: Cold sweat with chest pain
     text: Along with the chest pain, have you broken out in a cold sweat?
+    clarify: Did this sweating come with the pain, as a cold sweat that did not stop when you rested?
   cp_breathless:
     label: Breathlessness with chest pain
     text: Along with the chest pain, did you feel short of breath, or as if your breath was cut off?
+    clarify: During the pain, did your breathing become so tight that it did not ease even when you rested?
+  cp_breathless_rest:
+    label: Breathlessness that does not go with rest
+    text: Did this breathlessness go on even when you stopped and rested?
   cp_crescendo:
     label: Chest pain getting worse in recent weeks
     text: In recent weeks, has your chest pain started coming more often, or with less effort than before?

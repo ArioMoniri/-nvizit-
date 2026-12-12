@@ -4,9 +4,12 @@ import { Icon } from "@onvizit/ui";
 import type { Dict } from "@/i18n";
 import type { PatientSummary, SummaryItem } from "@/lib/schemas";
 
-/** What the patient sees for an item: the answer, "Atlandı" for a skip, else the summary status text. */
+/**
+ * What the patient sees for an item: the answer, "Atlandı" for a skip, else the summary status text. A told but
+ * unconfirmed fact shows the api's text as it is ("Anlattınız, kontrol edilmedi: Evet"), never a bare value.
+ */
 export function answerText(it: SummaryItem, t: Dict): string {
-  if (it.status === "answered") return it.value_tr;
+  if (it.status === "answered" || it.status === "told_unconfirmed") return it.value_tr;
   if (it.status === "skipped") return t.finish.skipped;
   return t.summary.status[it.status];
 }

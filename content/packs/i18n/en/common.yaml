@@ -1,9 +1,9 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (en) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -149,12 +149,14 @@ items:
   previous_surgery:
     label: Past operations
     text: Have you had an operation before?
+    why: Operations you have had help us understand your complaint, so we ask about them.
   surgery_list:
     label: Operations you had
     text: Which operations have you had? Just tell us the ones you remember.
   family_history:
     label: Illness in the family
     text: Does your mother, father, a brother or a sister have any of these? You can choose more than one.
+    why: Some illnesses are more common in families, so we ask about this.
     options:
       diabetes: Diabetes
       early_heart: A heart attack, a stent or a bypass at an early age in your mother, father, a brother, a sister or one of your children, before fifty-five in men or sixty-five in women
@@ -163,6 +165,7 @@ items:
   fall_risk:
     label: Risk of falling
     text: Do any of these apply to you? You can choose more than one.
+    why: We ask for your safety in the hospital. If needed, we can help you while you walk.
     options:
       yurume_guclugu: I have difficulty walking
       gorme_guclugu: I have difficulty seeing
@@ -172,6 +175,7 @@ items:
   blood_group:
     label: Blood group
     text: Do you know your blood group? If you do, you can choose it from the list.
+    why: We ask because it may be useful if needed. It is fine if you do not know.
     options:
       a_rh_pozitif: A Rh positive
       a_rh_negatif: A Rh negative

@@ -29,6 +29,9 @@ class Phrase:
     text: str
     # Wording not yet clinically reviewed (Turkish ``review: pending``); no pre-rendered clip expected.
     pending_review: bool
+    # A template with ``{label}``/``{value}`` slots filled from signed pack texts (Turkish
+    # ``template: true``, pack revision 10): spoken by on-demand TTS, never pre-rendered.
+    template: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,7 +66,8 @@ def load_phrases(directory: Path, language: str) -> PhraseSet:
         raise PhraseFileError("ui_phrases_tr.yaml: duplicate ids")
     if language == "tr":
         phrases = tuple(
-            Phrase(p["id"], p["kind"], p["text_tr"], p.get("review") == "pending") for p in turkish
+            Phrase(p["id"], p["kind"], p["text_tr"], p.get("review") == "pending", p.get("template") is True)
+            for p in turkish
         )
         return PhraseSet("tr", False, phrases)
     doc = _read(directory / f"ui_phrases_{language}.yaml")
@@ -77,7 +81,10 @@ def load_phrases(directory: Path, language: str) -> PhraseSet:
     texts = {p["id"]: p["text"] for p in doc["phrases"]}
     if sorted(texts) != sorted(ids):
         raise PhraseFileError(f"{name}: ids do not match ui_phrases_tr.yaml")
-    phrases = tuple(Phrase(p["id"], p["kind"], texts[p["id"]], p.get("review") == "pending") for p in turkish)
+    phrases = tuple(
+        Phrase(p["id"], p["kind"], texts[p["id"]], p.get("review") == "pending", p.get("template") is True)
+        for p in turkish
+    )
     return PhraseSet(language, bool(doc["draft"]), phrases)
 
 
@@ -89,3 +96,22 @@ def cached_phrases(directory: Path, language: str) -> PhraseSet:
 def phrases_dir_for(packs_dir: Path) -> Path:
     """content/phrases beside content/packs."""
     return packs_dir.parent / "phrases"
+
+
+#: The signed told-confirm template (pack revision 10, round-8 F7).
+TOLD_CONFIRM = "told_confirm"
+
+
+def told_confirm_text(directory: Path, language: str, label: str, value: str) -> str | None:
+    """The question put as a check of a told fact: "Anlattığınıza göre: {label}: {value}. Doğru mu?" in
+    ``language`` (Turkish when that language's phrases cannot be used), filled only with the item's
+    signed label and the signed text of the told value. None when no phrase file has the template."""
+    for lang in dict.fromkeys((language, "tr")):
+        try:
+            found = cached_phrases(directory, lang)
+        except PhraseFileError:
+            continue
+        template = next((p.text for p in found.phrases if p.id == TOLD_CONFIRM), None)
+        if template is not None:
+            return template.replace("{label}", label).replace("{value}", value)
+    return None

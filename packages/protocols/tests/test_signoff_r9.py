@@ -4,6 +4,7 @@ answer, not on the opposite answer, and an unknown red-flag answer raises the un
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -41,7 +42,7 @@ def fired(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> tuple[str, 
 
 RED = [
     ("kardiyoloji", "cp_cold_sweat", "r_cp_cold_sweat", "y_red_flag_unknown"),
-    ("kardiyoloji", "cp_breathless", "r_cp_breathless", "y_red_flag_unknown"),
+    # cp_breathless: scoped in pack revision 10 (round-8 F1), see test_signoff_r10.py.
     ("kardiyoloji", "cp_crescendo", "r_cp_crescendo", "y_red_flag_unknown"),
     ("ortopedi", "saddle_anaesthesia", "r_saddle_anaesthesia", "y_red_flag_unknown"),
     ("ortopedi", "weakness_progressive", "r_weakness_progressive", "y_red_flag_unknown"),
@@ -125,7 +126,12 @@ def test_a13_staff_note_is_on_the_rule_only(repo: PackRegistry) -> None:
     for dept in ("dahiliye", "endokrinoloji"):
         rule = next(r for r in repo.pack(dept).yellow_rules if r.id == "y_hyperglycaemia_pattern")
         assert rule.staff_note_tr == "Kapiller kan şekeri"
-    assert all(r.staff_note_tr is None for r in repo.pack("kardiyoloji").yellow_rules)
+    # Pack revision 10 (round-8 F1) adds y_cp_exertional_breathless's note (test_signoff_r10.py).
+    assert all(
+        r.staff_note_tr is None
+        for r in repo.pack("kardiyoloji").yellow_rules
+        if r.id != "y_cp_exertional_breathless"
+    )
 
 
 # --------------------------------------------------------------------------- B18: infant fever 39
@@ -359,7 +365,7 @@ def test_revision_9_is_recorded(repo: PackRegistry) -> None:
     row = next(line for line in signoff.splitlines() if line.startswith("| 9 |"))
     assert "docs/review/clinical-signoff-r4-defaults-2026-12-12.md" in row
     assert "`Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction" in row
-    assert "**Signed (revision 9).**" in signoff
+    assert re.search(r"\*\*Signed \(revision (9|1\d)\)\.\*\*", signoff)  # or a later revision
     assert "## Lexicons, decision tables, staff text and UI strings — revision 9" in signoff
     for pmid in ("9786377", "16304077", "20036454", "26547467", "39052901"):
         assert pmid in signoff, pmid

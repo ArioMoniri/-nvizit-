@@ -21,8 +21,9 @@ __all__ = [
     "canonical_json",
 ]
 
-#: ``told_unconfirmed``: staff/clinician view only, a fact the patient told (story or reply) that is still
-#: awaiting their confirmation; shown marked unverified, never in the patient's signed read-back.
+#: ``told_unconfirmed``: a fact the patient told (story or reply) that is still awaiting their
+#: confirmation; shown marked unverified ("Hasta anlattı (doğrulanmadı)" for staff, "Anlattınız, kontrol
+#: edilmedi" on the patient's summary, sim review r8 F2), never in the read-back, never an answer.
 ItemStatus = Literal["answered", "not_asked", "unknown", "skipped", "told_unconfirmed"]
 TriageLevel = Literal["GREEN", "YELLOW", "RED"]
 

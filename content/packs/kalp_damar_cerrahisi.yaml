@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kalp_damar_cerrahisi
-version: "0.1.0"
+version: "0.1.1"
 department: {code: kalp_damar_cerrahisi, name_tr: "Kalp ve Damar Cerrahisi"}
 includes: [common]
 budget:
@@ -32,6 +32,11 @@ items:
     section: warning_signs
     label_tr: "Göğüste veya sırtta ani yırtılır gibi ağrı"
     text_tr: "Göğsünüzde ya da sırtınızda aniden başlayan, yırtılır gibi çok şiddetli bir ağrı var mı?"
+precedence:
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: cold_painful_limb, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: tearing_chest_back_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_cold_painful_limb
     when: {item: cold_painful_limb, eq: "yes"}

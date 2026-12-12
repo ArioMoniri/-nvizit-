@@ -3,7 +3,7 @@
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.1"
+version: "0.1.2"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -242,6 +242,15 @@ precedence:
   - {before: current_medicines, after: medicine_list}
   - {before: child_fever, after: child_stiff_neck}
   - {before: child_fever, after: child_non_fading_rash}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: child_fever, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_lethargy, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_breathing_difficulty, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_dehydration, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_seizure, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_non_fading_rash, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda çocuğunuzun kanayan ve kanaması durmayan bir yeri var mı?"

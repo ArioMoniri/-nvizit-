@@ -27,6 +27,13 @@ later by the scripted questions. Precision first: a dropped fact costs one quest
   gitti" is an amount lost (or gained), never the body weight (``weight_kg``, whose BMI staff read).
 * **Dizziness** (round 5, R5-m12). "başım dönüyo" is dizziness, never the head as a pain site
   (``narrative_fill.dizziness_not_head_pain``, one definition with the story cue fill).
+* **Hours ago** (round 8, F5). A ``*_ago`` number ("En son kaç saat önce verdiniz?") needs "önce",
+  "oldu", "verdim", "içtim" near it and is never one next to "sonra" or "saatte bir": "4-5 saat sonra
+  yine çıkıyo" (the fever comes back) is no last dose (``ago_unanchored``).
+* **As needed** (round 8, F5). "ateş çıkınca şurup veriyorum", "gerektikçe" is never regular use
+  (``current_medicines`` "yes"; ``understand.occasional_use``, one definition with the reply reader).
+* **A cue for a yes** (round 8, F6). ``drowsy_confused`` "yes" needs a real cue ("uykulu", "kafam
+  karışık"); "uyku mafi", "uykusuz", "yorgun" are none (``item_vocab.yes_cue_missing``).
 * **Medicines in every clause** (round 3, m3). A medicine list taken from one clause ("aspirin bi de
   ağrı kesici içiyorum") gets every other medicine clause of the text added ("şeker hastasıyım
   metformin kullanıyom"), normalised (``narrative_fill.merge_medicine_text``).
@@ -43,8 +50,11 @@ from onvizit_protocols import item_vocab as _vocab
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.item_mentions import CLAUSE, UNKNOWN_CODES
 from onvizit_protocols.item_vocab import ITEM_SYNONYMS
+from onvizit_protocols.item_vocab import yes_cue_missing as yes_cue_missing
 from onvizit_protocols.narrative_fill import HEAD_WORDS, dizziness_not_head_pain
 from onvizit_protocols.normalise_tr import normalise_tr
+from onvizit_protocols.understand import number_spans, occasional_use
+from onvizit_protocols.understand import tokens as reader_tokens
 
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.polarity import has_negation, has_uncertainty
@@ -171,12 +181,12 @@ _KILO = ("kilo", "kg")
 _CHANGE_LABEL = ("kayb", "degis", "artis", "azal")
 
 
-def _clause_words(text: str, start: int, end: int) -> list[str]:
-    """Folded words of the clause(s) of ``text`` around ``text[start:end]`` (the quote's own words
-    when folding changes lengths)."""
+def _clause_text(text: str, start: int, end: int) -> str:
+    """The folded clause(s) of ``text`` around ``text[start:end]`` (the quote's own folded words when
+    folding changes lengths)."""
     folded = fold(text)
     if len(folded) != len(text):
-        return tokens(fold(text[start:end]))
+        return fold(text[start:end])
     a, b = 0, len(folded)
     for m in _CLAUSE.finditer(folded):
         if m.end() <= start:
@@ -184,7 +194,59 @@ def _clause_words(text: str, start: int, end: int) -> list[str]:
         elif m.start() >= end:
             b = m.start()
             break
-    return tokens(folded[a:b])
+    return folded[a:b]
+
+
+def _clause_words(text: str, start: int, end: int) -> list[str]:
+    """Folded words of the clause(s) of ``text`` around ``text[start:end]``."""
+    return tokens(_clause_text(text, start, end))
+
+
+# Round 8, F5: what makes a number a time since ("3 saat önce verdim", "vereli 2 saat oldu"), and what
+# makes it none ("4-5 saat sonra yine çıkıyo": after; "4 saatte bir": every). Folded word starts.
+_AGO_ANCHORS = (
+    "once", "oldu", "olmus", "verd", "veril", "vereli", "ict", "iceli", "icird", "aldi", "alali", "gecti",
+)  # fmt: skip
+_AGO_BLOCKERS = ("sonra", "arayla", "aralikla")
+_AGO_AFTER = 4  # words after the number an anchor may be
+_AGO_BEFORE = 3
+_AGO_BLOCK_REACH = 3
+
+
+def ago_unanchored(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:
+    """Is a ``*_ago`` number (``antipyretic_hours_ago``, ``lmp_days_ago``) at ``text[start:end]`` said
+    with no time-since anchor near it in its clause ("önce", "oldu", "verdim", "içtim" up to four words
+    after or three before), or next to "sonra" or "saatte bir" (up to three words after)? A number
+    equal to the value is looked at first, else any number of the clause ("2 hafta önce" for 14 days);
+    no number at all is unanchored too."""
+    if item.kind != "number" or not item.item_id.endswith("_ago"):
+        return False
+    toks = [t for t in reader_tokens(_clause_text(text, start, end)) if t != "?"]
+    nums = number_spans(toks)
+    same = [n for n in nums if isinstance(value, int | float) and n[0] == value] or nums
+    for _v, a, b in same:
+        after = toks[b : b + _AGO_AFTER]
+        near = after[:_AGO_BLOCK_REACH]
+        if any(w.startswith(_AGO_BLOCKERS) for w in near) or any(
+            w == "saatte" and near[i + 1 : i + 2] == ["bir"] for i, w in enumerate(near)
+        ):
+            continue
+        if any(w.startswith(_AGO_ANCHORS) for w in [*toks[max(0, a - _AGO_BEFORE) : a], *after]):
+            return False
+    return True
+
+
+# Items that ask about regular use (``understand._REGULAR_USE_ITEMS``): as-needed use is never a "yes".
+_REGULAR_USE_ITEMS = frozenset({"current_medicines"})
+
+
+def as_needed_not_regular(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:
+    """Is a regular-use "yes" said with occasional or as-needed use in its clause ("ateş çıkınca şurup
+    veriyorum", "gerektikçe", "ara sıra"; round 8, F5)?"""
+    if item.item_id not in _REGULAR_USE_ITEMS or value != "yes":
+        return False
+    clause = _clause_text(text, start, end)
+    return occasional_use(clause) or occasional_use(fold(text[start:end]))
 
 
 def weight_change(item: CatalogueItem, value: object, text: str, start: int, end: int) -> bool:

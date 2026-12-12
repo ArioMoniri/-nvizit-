@@ -1,11 +1,11 @@
-# Translation (en) of goz_hastaliklari.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of goz_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: en
-source_sha256: 5a8f0f7a5c3a78061cebc90509a2fcfc9e2a21bd8fc094b5c59ea20fb86aacd7
+source_sha256: 99b61ca49c7b1aa113cb2dd52c5e00a25710200bfe84faf5f07079b70d50db8e
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Eye Clinic (Ophthalmology)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

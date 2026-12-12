@@ -485,9 +485,38 @@ def _affirmed_after_contrast(item: ItemTerms, words: Sequence[str], first_negati
     return False
 
 
+def _read_items(p: Any) -> set[str]:
+    """Item ids a predicate reads."""
+    out = {p.item} if getattr(p, "item", None) else set()
+    for sub in [*(getattr(p, "all_", None) or []), *(getattr(p, "any_", None) or [])]:
+        out |= _read_items(sub)
+    if getattr(p, "not_", None) is not None:
+        out |= _read_items(p.not_)
+    return out
+
+
+def _guards_red_flag(pack: Any, item_id: str) -> bool:
+    """Pack revision 10 (F1): an item a RED rule reads whose "yes" opens a red-flag question
+    (``cp_breathless`` opens ``cp_breathless_rest``). A misread "no" would close that red-flag path, so
+    its answer is read as carefully as a red flag's (mixed or episodic replies abstain)."""
+    if not any(item_id in _read_items(r.when) for r in getattr(pack, "red_rules", None) or ()):
+        return False
+    for trigger in getattr(pack, "triggers", None) or ():
+        if item_id not in _read_items(trigger.when):
+            continue
+        modules = set(trigger.activate_modules or ())
+        opened = set(trigger.activate_items or ()) | {
+            i for i, it in pack.items.items() if getattr(it, "module", None) in modules
+        }
+        if any(getattr(pack.items.get(i), "red_flag", False) for i in opened):
+            return True
+    return False
+
+
 def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
+    careful = bool(getattr(item, "red_flag", False)) or _guards_red_flag(pack, item_id)
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
     options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}
@@ -503,9 +532,9 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         labels=tuple(dict.fromkeys(labels)),
         options={k: tuple(dict.fromkeys(v)) for k, v in options.items()},
         unit=unit,
-        red_flag=bool(getattr(item, "red_flag", False)),
+        red_flag=careful,
         min=getattr(item, "min", None),
         max=getattr(item, "max", None),
         question=str(getattr(item, "text_tr", "") or ""),
-        past_event=asks_past_event(getattr(item, "text_tr", None), bool(getattr(item, "red_flag", False))),
+        past_event=asks_past_event(getattr(item, "text_tr", None), careful),
     )
