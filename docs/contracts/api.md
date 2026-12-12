@@ -239,7 +239,8 @@ order: the answer as shown, or `value_tr` "Sorulmadı, lütfen hastaya sorun" wi
 when the session never entered the core.
 `doctor_completes` (pack revision 11, "shorten the core"; absent on older servers): the session pack's
 examination-page items the booth never asks (DSL `doctor_completes`; a module item only when its module is
-open), each with its answer if one exists, else `value_tr` "Doktor tamamlar" and `status: "doctor_completes"`.
+open), each with its answer if one exists (a value the patient volunteers in the story or a reply is kept
+and confirmed at the end check, never asked), else `value_tr` "Doktor tamamlar" and `status: "doctor_completes"`.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),

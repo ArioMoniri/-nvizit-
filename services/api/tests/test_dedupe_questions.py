@@ -40,9 +40,16 @@ async def events(app, sid: str, type_: str) -> list[dict[str, Any]]:
 
 
 async def answer_through(
-    client, sid: str, state: dict[str, Any], values: dict[str, Any], tag: str
+    client,
+    sid: str,
+    state: dict[str, Any],
+    values: dict[str, Any],
+    tag: str,
+    checks: list[str] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Answer every question (``values`` by item, else a safe value); returns the asked items."""
+    """Answer every question (``values`` by item, else a safe value; a told check with its told value);
+    returns the presented items. ``checks`` collects the told items put as a check ("Anlattığınıza göre:
+    …. Doğru mu?"), which confirm what was told rather than ask it again."""
     asked: list[str] = []
     n = 0
     while state["screen"] == "question":
@@ -50,7 +57,12 @@ async def answer_through(
         assert n < 80
         q = state["question"]
         asked.append(q["item_id"])
-        value = values.get(q["item_id"], safe_value(q))
+        if q.get("told"):
+            if checks is not None:
+                checks.append(q["item_id"])
+            value = values.get(q["item_id"], q["told"]["value"])
+        else:
+            value = values.get(q["item_id"], safe_value(q))
         body = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"{tag}{n}"}
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
         assert r.status_code == 200, r.text
@@ -83,10 +95,14 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert told["value"] == "yes" and told["fact_id"] == pending["chest_pain_present"]["fact_id"]
         assert state["question"]["confirm_tr"] == "Anlattığınıza göre: Göğüs ağrısı: Evet. Doğru mu?"
         values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
-        state, asked = await answer_through(client, sid, state, values, "a")
+        checks: list[str] = []
+        state, asked = await answer_through(client, sid, state, values, "a", checks)
         assert "severity" in asked
-        for repeated in ("pain_score", "cp_radiation", "pain_sites"):
+        for repeated in ("pain_score", "pain_sites"):
             assert repeated not in asked, repeated
+        # Pack revision 11: the hidden DDx may put the told radiation to the patient as a check (its told
+        # value confirmed), never as the question again.
+        assert "cp_radiation" not in asked or "cp_radiation" in checks
         covered = await events(app, sid, "item_covered")
         assert ("pain_score", ["severity"]) in [(e["item_id"], e["by"]) for e in covered]
         # one of the two identical "Ağrınızı en iyi hangileri anlatıyor?" questions only

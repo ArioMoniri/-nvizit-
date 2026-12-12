@@ -25,8 +25,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
 # the diabetes and blood-pressure "Hayır", confirmed at the end).
 # Regenerated for pack revision 11 (ddx-depth signed: new kardiyoloji/common items and hash, shorter core).
-GOLDEN_SUMMARY_SHA256 = "e53b74f3b20c7cb213a5512ce18c0b9293e1c5a15578bb7924515b3e7ffc650c"
-GOLDEN_DOCUMENT_HASH = "9739283bd8d0142233e665eaffae944e835a93b84489f574dce317bfa7fd70fc"
+# Regenerated for pack revision 11 "shorten the core" (doctor-completed items no longer asked, discriminators
+# optional, the question budget).
+GOLDEN_SUMMARY_SHA256 = "f6eb30992f3d55f300d154aac77ba9dc73915ee97192e4eb1db17b21a78fece9"
+GOLDEN_DOCUMENT_HASH = "654087d6d141cdfa4cec5b5a138c659ce9c87c5b47dd2d7a0d2bfb0fce903949"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

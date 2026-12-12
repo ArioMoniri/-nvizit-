@@ -596,8 +596,10 @@ async def handoff(
     # Pack revision 11 ("shorten the core"): the examination-page items the doctor or nurse fills at the
     # visit, named for staff; a module item only when its module was open in this session.
     doctor_rows: list[dict[str, Any]] = []
-    if pack is not None:
-        open_modules, _ = active_modules(pack, {k: (v or {}).get("value") for k, v in answers.items()})
+    if pack is not None and hasattr(pack, "triggers") and isinstance(getattr(pack, "items", None), dict):
+        open_modules, _ = active_modules(
+            pack, {k: v.get("value") if isinstance(v, dict) else v for k, v in answers.items()}
+        )
         for item_id, item in pack.items.items():
             if not item.doctor_completes or (item.module is not None and item.module not in open_modules):
                 continue

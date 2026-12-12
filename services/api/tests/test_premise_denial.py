@@ -22,6 +22,10 @@ from tests.test_decision_gate import events
 from tests.test_interpret import app_and_inference, interpret  # noqa: F401 (fixture)
 from tests.test_languages import answer, consent, safe_value
 
+#: Pack revision 11 ("only with back pain"): beyin_cerrahisi asks the bladder/bowel red flag only after a
+#: back or leg pain, so the screenshot's flow needs the back pain answered too.
+BACK = {"pain_present": "yes", "pain_sites": ["bas", "bel"]}
+
 pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
 
@@ -70,14 +74,14 @@ async def test_the_live_screenshot_is_a_correction_and_the_red_flag_is_asked_aga
     app, inference = app_and_inference
     async with client_for(app) as client:
         sid, _ = await to_item(
-            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo"
+            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo", BACK
         )
         inference.calls.clear()
         body = await interpret(client, sid, "bladder_bowel_change", "basim agriyo dedim belim degil")
         assert "/internal/interpret" not in inference.paths()  # the rules decided
         assert body["intent"] == "premise_denied" and body["source"] == "rules"
         assert body["candidates"] == [] and body["abstain"] is None
-        # Today's pack opens this red flag for everyone: it is never passed over (P6), it is asked again
+        # The answered back pain opened this red flag: it is never passed over (P6), it is asked again
         # after the apology (the story already told the headache: nothing new is noted).
         assert body["premise"] == {"skip": False, "noted": []}
         r = await correct(client, sid, "bladder_bowel_change", "basim agriyo dedim belim degil")
@@ -132,7 +136,7 @@ async def test_a_real_yes_is_still_read_as_yes(app_and_inference, staff_headers)
     app, _ = app_and_inference
     async with client_for(app) as client:
         sid, _ = await to_item(
-            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "belim ağrıyor"
+            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "belim ağrıyor", BACK
         )
         body = await interpret(
             client, sid, "bladder_bowel_change", "evet belim ağrıyor ve idrarımı tutamıyorum"
@@ -145,7 +149,7 @@ async def test_words_that_are_no_correction_are_refused(app_and_inference, staff
     app, _ = app_and_inference
     async with client_for(app) as client:
         sid, _ = await to_item(
-            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo"
+            client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo", BACK
         )
         r = await correct(client, sid, "bladder_bowel_change", "yok dedim ya")
         assert r.status_code == 422 and r.json()["error"]["code"] == "premise_not_read"

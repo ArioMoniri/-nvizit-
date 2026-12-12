@@ -28,7 +28,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   exempt. Examination-page items are never asked and are listed for staff as "Doktor tamamlar" (new DSL
   field `doctor_completes`, staff handoff `doctor_completes`): fall risk, height, weight, blood groups,
   family history, smoking outside kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, and obstetric
-  details. The complaint discriminators are optional (T2). The DDx scorer stops the optional questions
+  details (a value the patient volunteers is still kept and confirmed at the end check). The complaint
+  discriminators are optional (T2). The DDx scorer stops the optional questions
   once its differential is separated (`stop_margin`, `stop_min_answers` in `content/ddx/weights.yaml`;
   `finish_early_requested` reason `ddx`), asks a follow-up an answer opened before its discriminators, and
   may check a told fact it needs at once (`told_check_requested`; counted only once confirmed, P2).

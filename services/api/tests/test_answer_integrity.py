@@ -77,8 +77,8 @@ async def test_the_medicine_reply_never_fills_the_blood_group(make_app, staff_he
 
 async def test_a_reply_that_names_the_blood_group_still_fills_it(make_app, staff_headers, inference):
     """The control: the blood group is in the reply-fact catalogue; named, its "Bilmiyorum" is kept.
-    (Asked at an earlier question: since revision 9 the booth reaches the blood group before the
-    medicine list, so the reply is to an earlier question.)"""
+    (Pack revision 11: a "Doktor tamamlar" item, never asked, but a value the patient volunteers is
+    still kept for the end check.)"""
     async with client_for(make_app()) as client:
         sid, state = await to_question(client, staff_headers, inference, "fever")
         inference.extract_facts = [fact("blood_group", "bilmiyorum")]
@@ -96,23 +96,8 @@ async def test_the_allergy_reply_never_fills_the_blood_group(make_app, staff_hea
         assert "blood_group" not in pending(state) and "diabetes" not in pending(state)
 
 
-async def test_the_height_reply_never_fills_the_weight(make_app, staff_headers, inference):
-    """P7: "bir yetmiş beş" (the height question) created "Kilo (beyan): 75 kilogram"."""
-    async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "height_cm")
-        inference.extract_facts = [fact("weight_kg", 75)]
-        state = await reply(client, sid, "height_cm", 175, "bir yetmiş beş", "m1")
-        assert "weight_kg" not in pending(state)
-        # The next question is the weight, asked: nothing was filled for it.
-        assert state["question"]["item_id"] == "weight_kg"
-
-
-async def test_a_weight_said_with_its_word_in_the_height_reply_is_kept(make_app, staff_headers, inference):
-    async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "height_cm")
-        inference.extract_facts = [fact("weight_kg", 80)]
-        state = await reply(client, sid, "height_cm", 175, "boyum 175, kilom 80", "m1")
-        assert pending(state)["weight_kg"]["value"] == 80
+# The height/weight reply tests (P7, "bir yetmiş beş") are retired with pack revision 11: height and
+# weight are "Doktor tamamlar" items, never asked (test_ddx_hidden checks they are not presented).
 
 
 # ------------------------------------------------------------------ m3: medicines of every clause

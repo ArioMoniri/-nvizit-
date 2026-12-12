@@ -45,16 +45,26 @@ def hidden_words() -> set[str]:
     return out | decision_hypotheses()
 
 
+def ordinary_text() -> str:
+    """Words the booth uses for its own reasons (item ids and pack texts, the server's fixed strings,
+    UI phrases): a hypothesis id or alias that is also one of these ("hypertension", "kontrol") cannot
+    tell a leak apart."""
+    parts = [p.read_text(encoding="utf-8") for p in (ROOT / "content" / "packs").glob("*.yaml")]
+    parts += [p.read_text(encoding="utf-8") for p in (ROOT / "content" / "lexicon").glob("*.yaml")]
+    parts += [p.read_text(encoding="utf-8") for p in (ROOT / "content" / "phrases").glob("*.yaml")]
+    parts += [p.read_text(encoding="utf-8") for p in (ROOT / "services" / "api" / "src").rglob("*.py")]
+    return "\n".join(parts).lower()
+
+
 def decision_hypotheses() -> set[str]:
-    """The kardiyoloji decision table's hypotheses: ids long enough not to occur by chance, and aliases
-    (diagnosis names)."""
+    """The kardiyoloji decision table's hypotheses: ids and aliases (diagnosis names) long enough not to
+    occur by chance and not words the booth uses for its own reasons."""
     table = load_tables(TABLES)["kardiyoloji"]
     out: set[str] = set()
     for h in table.hypotheses:
-        if len(h.id) >= 6:
-            out.add(h.id)
-        out.update(a for a in h.aliases if len(a) >= 6)
-    return out
+        out.update(w for w in (h.id, *h.aliases) if len(w) >= 6)
+    ordinary = ordinary_text()
+    return {w for w in out if w.lower() not in ordinary}
 
 
 async def walk(client, sid: str, state: dict[str, Any], seen: list[str]) -> dict[str, Any]:
@@ -109,7 +119,11 @@ async def test_ddx_picks_are_recorded_with_the_weights_hash_and_nothing_else(
     assert "weights_sha256" not in "\n".join(seen)  # the hash is in the record only, never returned
     # The scorer's own steps carry an item id or a reason only (no differential).
     for _, p in await events(app, sid, "told_check_requested"):
-        assert set(p) == {"item_id"}
+        assert set(p) <= {"item_id", "ddx"}
+        assert p.get("ddx", {"model": ddx.MODEL, "weights_sha256": sha}) == {
+            "model": ddx.MODEL,
+            "weights_sha256": sha,
+        }
     stops = [p for _, p in await events(app, sid, "finish_early_requested")]
     assert all(p.get("reason") in {"ddx", "decision_model"} for p in stops)
 

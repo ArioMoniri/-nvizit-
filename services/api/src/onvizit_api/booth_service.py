@@ -2039,6 +2039,9 @@ class BoothService:
         skipped = set(to_plain(get(loaded.state, "skipped")) or [])
         waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
         active = set(to_plain(get(loaded.state, "active_items")) or eligible_ids(loaded.state))
+        # Pack revision 11 ("shorten the core"): a "Doktor tamamlar" item is never asked, but a value
+        # the patient volunteers ("babam şeker hastası") is still kept for the end check.
+        active |= doctor_completes_items(self.s.registry, dept)
         outstanding = loaded.outstanding_question()
         specs = [
             c
@@ -3944,6 +3947,24 @@ def narrative_limits(settings: Any) -> dict[str, int] | None:
 
 
 _REASONING_MAX = 16000
+
+
+def doctor_completes_items(registry: Any, dept: str) -> set[str]:
+    """The pack's "Doktor tamamlar" items outside a module (DSL ``doctor_completes``): never asked, but
+    a value the patient volunteers in a reply is kept for the end check."""
+    fn = getattr(registry, "pack", None)
+    try:
+        pack = fn(dept) if callable(fn) else None
+    except Exception:  # noqa: BLE001 - a stub registry or an unknown department
+        return set()
+    items = getattr(pack, "items", None)
+    if not isinstance(items, Mapping):
+        return set()
+    return {
+        i
+        for i, it in items.items()
+        if getattr(it, "doctor_completes", None) and getattr(it, "module", None) is None
+    }
 
 
 def bounded_reasoning(raw: Any) -> Any:
