@@ -3,12 +3,54 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — fear questions, not knowing, dialect (live simulation round 7: R7-C1, R7-M1, R7-M3, R7-M4, R7-m5)
+
+The reply reader no longer reads a red-flag cue inside a question or a fear ("bu felç mi?", "felç olur
+muyum diye korkuyorum") as the flag affirmed (R7-C1). Beside a denial the reply is a checked no; alone it
+is the new abstention `question`, never a yes. An affirmed cue beside the fear ("sağ elim tutmadı, felç
+mi bu?") is still a checked yes. Limited-Turkish not knowing ("bilmemek", "bilmiyor", "bilmez") and, for
+a diagnosis item, "never tested" ("hiç test olmamak") are a checked unknown, never a confident no (R7-M1).
+"şimdi söyledim" is no time cue and "aynı soru" is glue (R7-M4). To the regular-use medicine question,
+occasional use is a checked no with or without a "yok" (R7-m5). The normaliser gains the Karadeniz
+"-ayi/-eyi", clause-final "-mayi/-meyi" and "-erum/-arum" forms and "aydir", "tırda", "yokuşta", "artık"
+(R7-M3). The cross-turn not-knowing (R7-M1), the edit status `noted` (R7-M6) and the list text without
+said-words (R7-m6) are in the API and the booth, covered by `packages/protocols/tests/test_r7.py` and
+`services/api/tests/test_r7.py`.
+
+### New cases
+
+- `answers_tr.yaml`: `r7-21` … `r7-36` (`r7-01` … `r7-11` are older cases). P2's "hayir yok. bu felc mi yoksa?? korkutmayin beni" (a checked
+  yes before, the false RED; now a checked no) and the review's probes `r7-22` … `r7-24` (each a checked yes
+  before, now a checked no); "hayir yok. korkutmayin beni" (already a checked no, pinned); "felç mi bu?" (a
+  checked yes before, now the abstention `question`); "sağ elim tutmadı, felç mi bu?" (a checked yes, pinned).
+  P7's "bilmemek", "ben bilmemek", "hiç test olmamak" (each a confident no before) and the end-check edit
+  "bilmemek, hiç test olmamak. babam şeker hastası" (a checked no before), now each a checked unknown. P7's
+  "yok, şimdi söyledim. aynı soru" (the abstention `episodic` before, now a checked no). P3's "agri kesici
+  iciyom ara sira" (a checked yes before, now a checked no) and "lazım olunca ağrı kesici içiyorum" (a
+  checked yes before, now a checked no). P1's "biraz nefesim daralayi merdivende. ter yok" and "yok.
+  otururken olmayi, durunca birkac dakkada geciyi" (the abstention `episodic`, pinned: open pending r4 A1
+  and A2, not caused by the dialect).
+- `normalise_tr.yaml`: `r7-n01` … `r7-n09`. P1's three lines ("daralayi" kept, "olmayi" → "olmayı" and
+  "icerum" kept before; now "daralıyor", "olmuyor", "içiyorum"), "iki aydir", "tirda", "yokusta" and
+  "artik yok" (unchanged before), and two keep rows: an accusative verbal noun before its verb ("içmeyi
+  bıraktım") and "olayı anlattım".
+
+`medicines_tr.yaml` and `extraction_hard.yaml` gained nothing: the list reader and the model lane's guards
+did not change.
+
+### Gold changes
+
+- `answers_tr.yaml` `sim-14` ("agri kesici iciyom arada", `current_medicines`): `yes` → `no` (checked).
+  The item asks about regular use ("Her gün ya da düzenli kullandığınız bir ilaç var mı?"); "yok. agri
+  kesici iciyom arada" (`r6-05`) and "… ara sira" (`r4-a01`) were already a checked no, so the reply
+  without "yok" now reads the same (R7-m5: one occasional-use word list, read consistently).
+
 ## 2026-12-12 — the rules story fill (live simulation round 7: R7-M2)
 
 The GPU never became ready in round 7, so every story ran rules-only and lost medicines, history and age.
 The rules story fill (`narrative_fill.medicine_facts_from_narrative`, `age_from_narrative` and three new
 `item_vocab.CUE_STEMS` entries) has no eval set of its own (no extraction case runs it); it is covered by
-`packages/protocols/tests/test_narrative_fill_r7.py` and `services/api/tests/test_r7.py`. Its medicine
+`packages/protocols/tests/test_narrative_fill_r7.py` and `services/api/tests/test_r7_rules_fill.py`. Its medicine
 gate is the list reader: only exact names and class phrases make a told medicine.
 
 ### New cases

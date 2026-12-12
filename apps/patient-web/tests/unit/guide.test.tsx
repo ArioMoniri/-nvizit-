@@ -278,6 +278,24 @@ describe("the guide on the page", () => {
     expect(ts).not.toContain(last.client_ts);
   });
 
+  it("sim review r7 (R7-M1): the words of unread replies go once with that question's answer as earlier_text", async () => {
+    const q1 = await stateFixture("question_1");
+    const calls = mockApi(q1, {
+      "/interpret": () => json({ candidates: [], intent: null, source: "rules", abstain: "question" }),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.type(composer(), "ben bilmemek{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect((posts(calls, "/answers")[0] as { earlier_text?: string }).earlier_text).toBeUndefined();
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(2));
+    const last = posts(calls, "/answers").at(-1) as { value: unknown; earlier_text?: string; text?: string };
+    expect(last.value).toBe("no");
+    expect(last.earlier_text).toBe("ben bilmemek");
+    expect(last.text).toBeUndefined();
+  });
+
   it("R4-M1: offline (no interpret) an unread reply is asked again locally; nothing is sent", async () => {
     const calls = mockApi(await stateFixture("question_1"), {
       "/interpret": () => json({ error: { code: "unavailable", message_tr: "Yok", retryable: true } }, 503),

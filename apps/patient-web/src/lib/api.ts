@@ -143,7 +143,7 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     ) => request(fetcher, `${s(id)}/confirmations`, SessionState, post({ decisions })),
     /** `text`: the patient's own words for this reply (typed or the STT transcript), so it can fill other items. */
     /** `entries` (list items): the medicines/allergies/conditions as the patient confirmed, corrected or typed them. */
-    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null; entries?: ConfirmedEntry[] }) =>
+    answer: (id: string, b: { item_id: string; value: unknown; mode: Mode; client_ts: string; skipped: boolean; text?: string | null; entries?: ConfirmedEntry[]; earlier_text?: string }) =>
       request(fetcher, `${s(id)}/answers`, SessionState, post(b)),
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>

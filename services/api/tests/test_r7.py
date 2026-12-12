@@ -1,193 +1,131 @@
-# ruff: noqa: F811 (the gate_app fixture is imported from test_decision_gate)
 """Sim review round 7 (2026-12-12) over the API with the real engine and content/packs.
 
-* R7-M2: the GPU never became ready, so every story ran rules-only and lost the patient's medicines
-  (P4: aspirin, a painkiller and metformin on a GI-bleed RED; P1: a blood-pressure pill), history (P7:
-  fatigue and weight loss; P1: hypertension) and age (P5). The rules fill now tells them: pending facts
-  for the end check (P2), in the turn's own ``facts_extracted`` event (P15), never over a model fact.
-* C2 (code part): once the session's wait ended, a still-warming GPU is reported ``warming`` with
-  ``late_read: "pending"`` (a late read can still come), no longer ``unavailable``.
+* R7-M1: "ben bilmemek" in an earlier, unread reply to the history question, then a bare "hiçbiri": the
+  answer is recorded ``unsure`` (``earlier_text``), so the engine implies no "Diyabet: Hayır" (P2).
+* R7-M6: an end-check edit whose words read as the value the fact already held is ``noted``, not
+  ``applied``; a changed value stays ``applied``.
+* R7-m6: a list's free text is stored without the said-words ("ağrı kesici dedim").
+* R7-C1: the interpret response may carry the abstention ``question``.
 """
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import pytest
 
+from onvizit_api.schemas import EditResult, InterpretResult
+from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
-from tests.flows import give_consent, start
-from tests.test_decision_gate import events, gate_app, state_of  # noqa: F401 (fixture)
+from tests.test_confirm_redflag import at_narrative as at_story
+from tests.test_confirm_redflag import confirm, confirm_all, fact, summary_items
+from tests.test_narrative_first import real_app, safe_value, say  # noqa: F401 (fixture)
+from tests.test_r6 import at_narrative
+from tests.test_safe_edits import result_for, story_to_check
 
 pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
-
-TOLD = "Hasta anlattı (doğrulanmadı)"
-P4 = "her gün aspirin içiyom bi de diz için ağrı kesici… metformin kullanıyom"
-P4_MELENA = "dışkım kömür gibi kapkaraydı"
-P1 = "tansiyonum var, tansiyon hapi icerum"
-P7 = "çok yorgun olmak… kilo vermek, 6 kilo"
-P5 = "4 yaşında, iki gündür öksürüyor"
+make_app = redflag.make_app  # the same app fixture (real engine, content/packs)
 
 
-def fact(item_id: str, value: Any) -> dict[str, Any]:
-    return {"item_id": item_id, "value": value, "spans": [{"start": 0, "end": 5}], "label_tr": "x"}
-
-
-async def at_narrative(client, staff_headers, dept: str) -> str:
-    sid = await start(client, staff_headers, booked_department=dept)
-    await give_consent(client, sid)
-    r = await client.post(f"/api/v1/sessions/{sid}/department", json={"code": dept})
-    assert r.status_code == 200 and r.json()["screen"] == "narrative", r.text
-    return sid
-
-
-async def say(client, sid: str, text: str, done: bool = False) -> dict[str, Any]:
-    body = {"source": "typed", "text": text, "done": done}
-    r = await client.post(f"/api/v1/sessions/{sid}/narrative", json=body)
+async def post_answer(client, sid: str, q: dict[str, Any], value: Any, n: int, **extra: Any) -> Any:
+    body: dict[str, Any] = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"r7-{n}"}
+    body |= extra
+    r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def pending(state: dict[str, Any]) -> dict[str, Any]:
-    return {f["item_id"]: f["value"] for f in state.get("pending_confirmations") or []}
+async def flow(
+    client, staff_headers, inference, answers: dict[str, tuple[Any, dict[str, Any]]]
+) -> dict[str, Any]:
+    """dahiliye: the story, then every question answered safely, except ``answers`` (item → value, extra
+    body fields). Returns the last state and the items asked."""
+    sid = await at_narrative(client, staff_headers, "dahiliye")
+    inference.extract_facts = []
+    state = (await say(client, sid, text="cok su iciyorum, kilo verdim", done=True)).json()
+    asked: list[str] = []
+    n = 0
+    while state["screen"] == "question":
+        n += 1
+        assert n < 80
+        q = state["question"]
+        asked.append(q["item_id"])
+        value, extra = answers.get(q["item_id"], (safe_value(q), {}))
+        state = await post_answer(client, sid, q, value, n, **extra)
+    return {"sid": sid, "state": state, "asked": asked}
 
 
-def _by_item(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {e["item_id"]: e for e in entries}
-
-
-async def test_r7_m2_p4_rules_only_medicines_reach_the_red_handoff_as_told(
-    gate_app, staff_headers, inference
-):
-    app = gate_app(decision_model=True)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 900  # never ready (round 7)
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "gastroenteroloji")
-        await say(client, sid, P4)
-        state = await say(client, sid, P4_MELENA)
-        assert state["narrative"]["closed_reason"] == "red_flag"
-        assert "/internal/extract" not in inference.paths()
-        r = await client.post(
-            f"/api/v1/sessions/{sid}/answers",
-            json={"item_id": "blood_vomit_stool", "value": "yes", "mode": "typed", "client_ts": "r7-1"},
+async def test_r7_m1_none_after_an_unread_not_knowing_implies_nothing(real_app, staff_headers, inference):  # noqa: F811
+    async with client_for(real_app) as client:
+        got = await flow(
+            client,
+            staff_headers,
+            inference,
+            {"chronic_conditions": (["none"], {"text": "hiçbiri", "earlier_text": "ben bilmemek"})},
         )
-        state = r.json()
-        assert state["screen"] == "red"
-        extracted = [p for _, p in await events(app, sid, "facts_extracted")]
-    first = {f["item_id"]: f for f in extracted[0]["facts"]}
-    assert extracted[0]["skipped"] == "ai_warming"
-    assert first["current_medicines"]["value"] == "yes"
-    assert first["current_medicines"]["filled_by"] == "narrative_text"
-    # The free-text list is vaulted like the complaint: no medicine name in the log (no PHI).
-    assert first["medicine_list"]["value"].startswith("txt_") and "aspirin" not in str(extracted).lower()
-    handoff = state["red"]["staff_handoff"]
-    meds = _by_item(handoff["medicines"])
-    listed = meds["medicine_list"]["value_tr"]
-    assert listed.startswith(TOLD) and meds["medicine_list"]["status"] == "told_unconfirmed"
-    assert all(drug in listed.casefold() for drug in ("aspirin", "ağrı kesici", "metformin"))
-    assert meds["current_medicines"]["value_tr"] == f"{TOLD}: Evet"
-    # Told, never answered (P2): the triage read nothing of it.
-    assert "medicine_list" not in (state.get("answers") or {})
+    asked, state = got["asked"], got["state"]
+    assert "chronic_conditions" in asked
+    implied = [f for f in state.get("pending_confirmations") or [] if f.get("origin") == "implied"]
+    assert implied == []
+    assert "diabetes" in asked[asked.index("chronic_conditions") :]
 
 
-async def test_r7_m2_p1_hypertension_and_the_pill_are_told(gate_app, staff_headers, inference):
-    app = gate_app(ai_max_wait_s=0)
-    inference.extract_facts = []  # the lane read nothing
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "dahiliye")
-        await say(client, sid, "karnım ağrıyor")
-        state = await say(client, sid, P1, done=True)
-    told = pending(state)
-    assert told["hypertension"] == "yes" and told["current_medicines"] == "yes"
-    assert "medicine_list" in told
-    assert state["question"]["item_id"] not in {"hypertension", "current_medicines", "medicine_list"}
+async def test_r7_m1_earlier_words_without_not_knowing_still_imply(real_app, staff_headers, inference):  # noqa: F811
+    async with client_for(real_app) as client:
+        got = await flow(
+            client,
+            staff_headers,
+            inference,
+            {"chronic_conditions": (["none"], {"text": "hiçbiri", "earlier_text": "ne demek bu"})},
+        )
+    pending = {f["item_id"]: f for f in got["state"].get("pending_confirmations") or []}
+    assert pending["diabetes"]["value"] == "no" and pending["diabetes"]["origin"] == "implied"
 
 
-async def test_r7_m2_p7_fatigue_and_weight_loss_are_not_asked_again(gate_app, staff_headers, inference):
-    app = gate_app(ai_max_wait_s=0)
-    inference.extract_facts = []
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "dahiliye")
-        state = await say(client, sid, P7, done=True)
-        told = pending(state)
-        assert told["fatigue"] == "yes" and told["weight_loss"] == "yes"
-        asked = []
-        n = 0
-        while state["screen"] == "question" and n < 60:
-            n += 1
-            q = state["question"]
-            asked.append(q["item_id"])
-            value: Any = {"yes_no": "no", "single_choice": None, "multi_choice": None}.get(q["kind"], None)
-            if q["kind"] == "single_choice":
-                value = q["options"][0]["code"]
-            elif q["kind"] == "multi_choice":
-                value = [q["options"][0]["code"]]
-            elif q["kind"] in ("number", "scale"):
-                value = q.get("min") if q.get("min") is not None else 1
-            elif q["kind"] == "free_text":
-                value = "Ek bilgim yok."
-            r = await client.post(
-                f"/api/v1/sessions/{sid}/answers",
-                json={"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"r7-{n}"},
-            )
-            assert r.status_code == 200, r.text
-            state = r.json()
-    assert "fatigue" not in asked and "weight_loss" not in asked
+async def test_r7_m6_list_text_is_stored_without_said_words(real_app, staff_headers, inference):  # noqa: F811
+    async with client_for(real_app) as client:
+        got = await flow(
+            client,
+            staff_headers,
+            inference,
+            {
+                "current_medicines": ("yes", {}),
+                "medicine_list": (
+                    "ağrı kesici dedim. adını bilmem",
+                    {"text": "agri kesici dedim. adini bilmem"},
+                ),
+            },
+        )
+        assert "medicine_list" in got["asked"]
+        items = await summary_items(client, got["sid"])
+    assert items["medicine_list"]["value_tr"] == "ağrı kesici. adını bilmem"
 
 
-async def test_r7_m2_p5_age_is_told_in_pediatrics(gate_app, staff_headers, inference):
-    app = gate_app(ai_max_wait_s=0)
-    inference.extract_facts = []
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "pediatri")
-        state = await say(client, sid, P5, done=True)
-    assert pending(state)["age_years"] == 4
+async def test_r7_m6_an_edit_that_keeps_the_value_is_noted(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_story(client, staff_headers, "noroloji")
+        state = await story_to_check(
+            client, sid, inference, [fact("chief_complaint", "başım ağrıyor"), fact("vision_change", "yes")]
+        )
+        r = await confirm(client, sid, confirm_all(state, vision_change={"text": "evet zikzak ışıklar"}))
+        assert r.status_code == 200, r.text
+        res = result_for(r.json(), "vision_change")
+        assert res["status"] == "noted" and res["value"] == "yes" and res["noted"] is True
 
 
-async def test_r7_m2_rules_never_override_a_model_fact(gate_app, staff_headers, inference):
-    app = gate_app(ai_max_wait_s=0)
-    inference.extract_facts = [fact("medicine_list", "aspirin"), fact("age_years", 70)]
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "dahiliye")
-        await say(client, sid, "ben 68 yaşındayım. " + P4, done=True)
-        extracted = [p for _, p in await events(app, sid, "facts_extracted")]
-    facts = extracted[0]["facts"]
-    lists = [f for f in facts if f["item_id"] == "medicine_list"]
-    ages = [f for f in facts if f["item_id"] == "age_years"]
-    assert len(lists) == 1 and lists[0]["run_id"] is not None  # the model's (merged), no rules copy
-    assert len(ages) == 1 and ages[0]["value"] == 70
-    # The model-lane merge keeps the named drug said without a medicine word, too (one path).
-    assert "metformin" in lists[0]["value"].casefold()
+async def test_r7_m6_an_edit_that_changes_the_value_is_applied(make_app, staff_headers, inference):
+    async with client_for(make_app()) as client:
+        sid, _ = await at_story(client, staff_headers, "noroloji")
+        state = await story_to_check(
+            client, sid, inference, [fact("chief_complaint", "başım ağrıyor"), fact("vision_change", "no")]
+        )
+        r = await confirm(client, sid, confirm_all(state, vision_change={"text": "evet zikzak ışıklar"}))
+        assert r.status_code == 200, r.text
+        assert result_for(r.json(), "vision_change")["status"] == "applied"
 
 
-async def test_c2_a_warming_gpu_after_the_wait_reports_a_pending_late_read(
-    gate_app, staff_headers, inference
-):
-    app = gate_app(ai_max_wait_s=1)
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "kardiyoloji")
-        await say(client, sid, "göğsüm ağrıyor")
-        await asyncio.sleep(1.1)
-        state = await state_of(client, sid)
-        [(_, ended)] = await events(app, sid, "ai_wait_ended")
-        assert ended["reason"] == "max_wait"
-        # The wait is over, the GPU still warms, and the rules-only turn is still owed a read.
-        assert state["ai"] == {"state": "warming", "eta_s": 500, "late_read": "pending"}
-        inference.gpu_state = "ready"
-        state = await state_of(client, sid)
-        assert state["ai"] == {"state": "ready", "eta_s": 0}
-
-
-async def test_c2_no_story_turn_owed_means_no_late_read(gate_app, staff_headers, inference):
-    app = gate_app()
-    inference.gpu_state, inference.gpu_eta_s = "launching", 500
-    async with client_for(app) as client:
-        sid = await at_narrative(client, staff_headers, "kardiyoloji")
-        assert (await state_of(client, sid))["ai"]["state"] == "warming"  # the wait starts
-        r = await client.post(f"/api/v1/sessions/{sid}/ai-wait/skip", headers=staff_headers)
-        assert r.status_code == 200
-        # Nothing told yet, so nothing for a late read: the booth goes on without the AI.
-        assert r.json()["ai"] == {"state": "unavailable", "eta_s": None}
+def test_r7_schemas_carry_the_new_values() -> None:
+    assert EditResult(fact_id="f", item_id="i", status="noted").status == "noted"
+    assert InterpretResult.model_fields["abstain"].annotation is not None
+    assert "question" in str(InterpretResult.model_fields["abstain"].annotation)

@@ -160,7 +160,7 @@ export const Interpretation = z.object({
    * keyword reading was tried. The booth asks again; missing on older servers.
    */
   abstain: z
-    .enum(["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option"])
+    .enum(["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option", "question"])
     .nullable()
     .catch(null)
     .optional(),
@@ -356,7 +356,8 @@ export type AiState = z.infer<typeof AiState>;
 export const EditResult = z.object({
   fact_id: z.string(),
   item_id: z.string(),
-  status: z.enum(["applied", "needs_clarification"]),
+  /** `noted` (sim review r7, R7-M6): the words read as the value the fact already held; kept, value unchanged. */
+  status: z.enum(["applied", "noted", "needs_clarification"]),
   value: z.unknown().optional(),
   /** The value read, for "Şöyle anladım: …" (Turkish option texts). */
   value_tr: z.string().nullable().optional().default(null),
