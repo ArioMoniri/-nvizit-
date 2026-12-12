@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **"Dinle" on the signing screen.** The booth reads the summary aloud to every patient before signing,
+  typed sessions included (TTS in the session language). Nothing is recorded, so no extra consent is
+  needed; it stops on "Durdur", when the patient starts their own recorded read-back, or on leaving. If
+  the audio cannot play, a quiet line says the text can be read instead. New UI strings in tr/en/ar/ru
+  (wording needs the usual review).
+
 ### Fixed
 - **Reply reader safety (sim review round 9: C1, C2, C3, M2, M3, M4, M6, M8).** A symptom-negative verb
   with a typo ("tuttamadı", "tuamadı") is the symptom, never a "no" on one-sided weakness; a red flag the
