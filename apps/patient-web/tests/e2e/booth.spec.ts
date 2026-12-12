@@ -531,7 +531,7 @@ for (const ticked of [true, false]) {
     await expect(research).toBeVisible();
     // Its own consent, unchecked; what is kept is anonymised.
     await expect(page.getByText("Ses kaydınız, tanınmamanız için yapay bir sese dönüştürülür.")).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: /araştırma için saklanmasını kabul ediyorum/ })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /^Kimliğim gizlenmiş bir kopyanın araştırma için saklanmasını kabul ediyorum/ })).not.toBeChecked();
     await expect(page.getByRole("button", { name: "Katılıyorum" })).toBeDisabled();
     await page.getByRole("button", { name: "Katılmak istemiyorum" }).click();
     await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();

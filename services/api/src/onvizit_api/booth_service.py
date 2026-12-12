@@ -1200,6 +1200,9 @@ class BoothService:
                 raise invalid("unknown_scope")
             if scope in current:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        if consent.RESEARCH in scopes and consent.RESEARCH_PASSAGE in current:
+            # the passage line hangs on the research consent
+            await consent.record(db, session_id, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient")
         if consent.VOICE in scopes or consent.HEALTH_DATA in scopes:
             await research.delete_session_intake(db, self.s.storage, session_id)
         if consent.HEALTH_DATA in scopes:
@@ -3604,8 +3607,13 @@ class BoothService:
         agree: bool,
         terms_version: str | None,
         text_sha256: str | None,
+        passage_consent: bool = False,
+        passage_text_sha256: str | None = None,
     ) -> tuple[dict[str, Any], research.ResearchJob]:
-        """Records the answer; the caller runs the returned job after commit (research.process)."""
+        """Records the answer; the caller runs the returned job after commit (research.process).
+
+        ``passage_consent`` is the screen's own line for the read-aloud passage recording: a separate
+        ledger scope with its own text hash, only together with the research consent."""
         if not self.s.settings.research_available:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
@@ -3613,10 +3621,14 @@ class BoothService:
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")
+        if passage_consent and not agree:
+            raise invalid("passage_needs_research_consent")
         code: str | None = None
         job = research.ResearchJob(session_id=session_id, agree=False)
         if agree:
             if not text_sha256 or not _HEX64.match(text_sha256):
+                raise invalid("consent_text_hash_required")
+            if passage_consent and (not passage_text_sha256 or not _HEX64.match(passage_text_sha256)):
                 raise invalid("consent_text_hash_required")
             self.require_terms_language(loaded, terms_version)
             code = consent.new_withdrawal_code()
@@ -3630,13 +3642,25 @@ class BoothService:
                 text_sha256=text_sha256,
                 withdrawal_code=code,
             )
+            if passage_consent:
+                await consent.record(
+                    db,
+                    session_id,
+                    consent.RESEARCH_PASSAGE,
+                    "granted",
+                    actor="patient",
+                    terms_version=terms_version,
+                    text_sha256=passage_text_sha256,
+                )
+            research_id, record_hash = uuid.uuid4(), research.record_code_hash(code)
             job = research.ResearchJob(
                 session_id=session_id,
                 agree=True,
-                research_id=uuid.uuid4(),
-                code_hash=research.record_code_hash(code),
+                research_id=research_id,
+                code_hash=record_hash,
                 terms_version=terms_version,
             )
+            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded)))
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
@@ -3646,6 +3670,53 @@ class BoothService:
         )
         await self.finish(db, loaded, *before)
         return {"withdrawal_code": code}, job
+
+    async def research_passage(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        withdrawal_code: str,
+        passage_id: str,
+        passage_version: str,
+        duration_ms: int | None,
+        audio: bytes,
+        content_type: str,
+    ) -> research.PassageJob:
+        """The read-aloud passage, after the research answer. The booth proves the record with the
+        withdrawal code it was just shown (the session never stores the research id). The caller runs
+        the returned job after commit (research.process_passage); raw audio is never stored."""
+        if not self.s.settings.research_available:
+            raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        if await consent.session_for_withdrawal_code(db, withdrawal_code) != session_id:
+            raise SafeError("withdrawal_code_unknown", "Kod bulunamadı.", status_code=404)
+        scopes = await self.scopes(db, session_id)
+        for scope in (consent.RESEARCH, consent.RESEARCH_PASSAGE):
+            if scope not in scopes:
+                raise consent_required(scope)
+        if len(audio) == 0 or len(audio) > self.s.settings.max_audio_bytes:
+            raise invalid("invalid_audio")
+        media = content_type.split(";")[0].strip().lower()
+        if media not in research.AUDIO_TYPES:
+            raise SafeError("unsupported_media_type", "Ses kaydı biçimi desteklenmiyor.", status_code=415)
+        try:
+            research_id = await research.reserve_passage(db, withdrawal_code)
+        except research.PassageTaken:
+            raise conflict("passage_already_recorded") from None
+        if research_id is None:
+            raise conflict("research_record_unavailable")
+        grant = await consent.latest(db, session_id, consent.RESEARCH_PASSAGE)
+        return research.PassageJob(
+            session_id=session_id,
+            research_id=research_id,
+            passage_id=passage_id,
+            passage_version=passage_version,
+            language=self.language_of(loaded),
+            terms_version=grant.terms_version if grant is not None else None,
+            duration_ms=duration_ms,
+            audio=audio,
+            content_type=media,
+        )
 
     async def staff_summary(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff/clinician view (R2-C2): the summary with every told but unconfirmed fact marked

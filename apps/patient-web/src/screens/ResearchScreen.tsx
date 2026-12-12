@@ -1,33 +1,45 @@
 "use client";
-import { useState } from "react";
-import { Button, Card, Checkbox, InlineError } from "@onvizit/ui";
+import { useEffect, useMemo, useState } from "react";
+import { Button, Card, Checkbox, InlineError, VoiceOrb } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
-import { researchText, sha256Hex } from "@/lib/consentText";
+import { passageConsentText, researchText, sha256Hex } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
+import { PASSAGE_ID, PASSAGE_VERSION, passageLineAt, passageLines } from "@/lib/researchPassage";
 import { ScreenHead } from "@/components/Shell";
+import { ReadAlongText } from "@/components/ReadAlongText";
+import { useRecorder } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
 
 /**
  * P9 Araştırma — only reached when the server returns screen=research (flag on + ethics approval).
  * Separate consent (what is kept: anonymised transcript + voice-anonymised audio), withdrawal code.
+ * An optional second line (unticked, its own text hash) adds the read-aloud passage step before the code.
  */
 export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProps) {
   const { t, lang } = useI18n();
   const [agree, setAgree] = useState(false);
+  const [passage, setPassage] = useState(false);
   const [busy, setBusy] = useState<"join" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  /** The passage step runs between the answer and the code; done when sent or skipped. */
+  const [passageDone, setPassageDone] = useState(false);
 
   const send = async (join: boolean) => {
     setBusy(join ? "join" : "decline");
     setError(null);
     try {
-      const res = await api.research(
-        sessionId,
-        join ? { consent: true, terms_version: termsVersionFor(booth.terms_version, lang), text_sha256: await sha256Hex(researchText(t)) } : { consent: false },
-      );
+      const body = join
+        ? {
+            consent: true,
+            terms_version: termsVersionFor(booth.terms_version, lang),
+            text_sha256: await sha256Hex(researchText(t)),
+            ...(passage ? { passage_consent: true, passage_text_sha256: await sha256Hex(passageConsentText(t)) } : {}),
+          }
+        : { consent: false };
+      const res = await api.research(sessionId, body);
       if (join && res.withdrawal_code) setCode(res.withdrawal_code);
       else await refresh();
     } catch (e) {
@@ -36,6 +48,10 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
       setBusy(null);
     }
   };
+
+  if (code && passage && !passageDone) {
+    return <PassageStep sessionId={sessionId} code={code} onDone={() => setPassageDone(true)} />;
+  }
 
   if (code) {
     return (
@@ -64,7 +80,24 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
           ))}
         </ul>
       </Card>
-      <Checkbox className="pw-choice glass" checked={agree} onChange={(e) => setAgree(e.target.checked)} label={t.research.consent} />
+      <Checkbox
+        className="pw-choice glass"
+        checked={agree}
+        onChange={(e) => {
+          setAgree(e.target.checked);
+          // The passage line hangs on the research consent.
+          if (!e.target.checked) setPassage(false);
+        }}
+        label={t.research.consent}
+      />
+      <Checkbox
+        className="pw-choice glass"
+        checked={passage}
+        disabled={!agree}
+        onChange={(e) => setPassage(e.target.checked)}
+        label={t.research.passageConsent}
+        description={t.research.passageConsentHint}
+      />
       {error ? <InlineError title={error} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
         <Button variant="ghost" size="lg" loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
@@ -73,6 +106,113 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
         <Button variant="primary" size="booth" loading={busy === "join"} disabled={!agree || busy !== null} onClick={() => void send(true)}>
           {t.research.join}
         </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * "Bu kısa metni sesli okur musunuz?": the fixed passage in large type, highlighted line by line while
+ * recording (a pace guide only). Start → Stop → Send or Re-record; Skip is always there and changes
+ * nothing in care. Only the final take is sent; the api voice-converts it before anything is stored.
+ */
+function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: string; onDone: () => void }) {
+  const { t, lang } = useI18n();
+  const p = t.research.passage;
+  const lines = passageLines(t);
+  const text = useMemo(() => lines.join(" "), [lines]);
+  const rec = useRecorder();
+  const [line, setLine] = useState(0);
+  const [upload, setUpload] = useState<{ state: "idle" | "sending" | "error"; error?: string }>({ state: "idle" });
+  const recording = rec.status === "recording";
+
+  useEffect(() => {
+    if (!recording) return;
+    const started = performance.now();
+    const id = window.setInterval(() => setLine(passageLineAt(performance.now() - started, lines)), 250);
+    return () => window.clearInterval(id);
+  }, [recording, lines]);
+
+  const start = () => {
+    setLine(0);
+    setUpload({ state: "idle" });
+    void rec.start();
+  };
+
+  const sendTake = async () => {
+    const take = rec.result;
+    if (!take) return;
+    setUpload({ state: "sending" });
+    try {
+      await api.researchPassage(sessionId, take.blob, {
+        withdrawal_code: code,
+        passage_id: PASSAGE_ID,
+        passage_version: PASSAGE_VERSION,
+        duration_ms: take.durationMs,
+      });
+      onDone();
+    } catch (e) {
+      setUpload({ state: "error", error: errorText(e, t) });
+    }
+  };
+
+  const skip = async () => {
+    if (recording) await rec.stop();
+    rec.discard();
+    onDone();
+  };
+
+  const status = recording
+    ? p.recording
+    : upload.state === "sending"
+      ? p.uploading
+      : rec.status === "denied" || rec.status === "error"
+        ? p.micDenied
+        : rec.result
+          ? p.recorded
+          : "";
+
+  return (
+    <section className="pw-panel pw-panel--wide" aria-labelledby="res-passage">
+      <ScreenHead meta={t.research.meta} title={p.title} body={p.body} id="res-passage" />
+      <Card variant="focal" padding="lg" className="glass-thick" role="region" aria-label={p.textLabel}>
+        <ReadAlongText text={text} current={recording ? line : null} lang={lang} className="pw-passage" />
+      </Card>
+      <div className="pw-call pw-call--compact">
+        <VoiceOrb
+          size={88}
+          showLabel={false}
+          level={rec.level}
+          state={recording ? "listening" : "idle"}
+          labels={{ listening: p.recording, idle: p.start }}
+        />
+        <p className="pw-call__status" aria-live="polite">
+          {status}
+        </p>
+        {upload.state === "error" ? <InlineError title={upload.error ?? ""} onRetry={() => void sendTake()} retryLabel={t.common.retry} /> : null}
+      </div>
+      <div className="pw-actions pw-actionbar glass-pill">
+        <Button variant="ghost" size="lg" disabled={upload.state === "sending"} onClick={() => void skip()}>
+          {p.skip}
+        </Button>
+        {recording ? (
+          <Button variant="primary" size="booth" onClick={() => void rec.stop()}>
+            {p.stop}
+          </Button>
+        ) : rec.result ? (
+          <>
+            <Button variant="secondary" size="lg" disabled={upload.state === "sending"} onClick={start}>
+              {p.redo}
+            </Button>
+            <Button variant="primary" size="booth" loading={upload.state === "sending"} disabled={upload.state === "sending"} onClick={() => void sendTake()}>
+              {p.send}
+            </Button>
+          </>
+        ) : (
+          <Button variant="primary" size="booth" onClick={start}>
+            {p.start}
+          </Button>
+        )}
       </div>
     </section>
   );

@@ -16,7 +16,9 @@ HEALTH_DATA = "health_data_processing"
 AI_CROSS_BORDER = "ai_processing_cross_border"
 VOICE = "voice_recording"
 RESEARCH = "research"
-SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE, RESEARCH)
+#: The research screen's own line for the read-aloud passage recording; only granted with RESEARCH.
+RESEARCH_PASSAGE = "research_passage"
+SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE, RESEARCH, RESEARCH_PASSAGE)
 BOOTH_SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE)
 REQUIRED_SCOPES = (HEALTH_DATA,)
 _CODE_ALPHABET = "ABCDEFGHJKLMNPRSTUVYZ23456789"
@@ -69,6 +71,18 @@ async def current_scopes(db: AsyncSession, session_id: uuid.UUID) -> set[str]:
     for r in rows:
         state[r.scope] = r.action
     return {scope for scope, action in state.items() if action == "granted"}
+
+
+async def latest(db: AsyncSession, session_id: uuid.UUID, scope: str) -> ConsentRecord | None:
+    """The scope's last ledger entry for the session (grant or withdrawal), or None."""
+    return (
+        await db.execute(
+            select(ConsentRecord)
+            .where(ConsentRecord.session_id == session_id, ConsentRecord.scope == scope)
+            .order_by(ConsentRecord.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
 
 
 async def session_for_withdrawal_code(db: AsyncSession, code: str) -> uuid.UUID | None:
