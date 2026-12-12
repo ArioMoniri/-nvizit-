@@ -18,10 +18,18 @@ export interface Outgoing {
   words?: SttWord[];
 }
 
-/** What the conversation may do to the composer: focus the text box, or drop a recording in progress. */
+/** What the conversation may do to the composer: focus the text box, drop a recording in progress, or add words. */
 export interface ComposerHandle {
   focus: () => void;
   cancelRecording: () => void;
+  /** Adds words to what is being written or said ("…, Yumuşatıcı"), never sends: the patient still sends or edits. */
+  insert: (words: string) => void;
+}
+
+/** "deterjan" + "Yumuşatıcı" → "deterjan, Yumuşatıcı"; an empty text takes the words alone. */
+export function appendWords(text: string, words: string): string {
+  const head = text.trim().replace(/[,;\s]+$/u, "");
+  return head ? `${head}, ${words}` : words;
 }
 
 /** A single recording ends on its own after this long. */
@@ -158,6 +166,16 @@ export function Composer({
       focus: () => field.current?.focus(),
       cancelRecording: () => {
         if (liveRef.current) cancelRef.current();
+      },
+      insert: (words: string) => {
+        if (liveRef.current) {
+          setBase((b) => appendWords(b, words));
+          return;
+        }
+        setLate(null);
+        setTyped(true);
+        setText((t) => appendWords(t, words));
+        field.current?.focus();
       },
     }),
     [],

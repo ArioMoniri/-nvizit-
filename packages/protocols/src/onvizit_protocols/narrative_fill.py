@@ -69,6 +69,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AGE_ITEM",
+    "ALLERGY_ITEM",
+    "ALLERGY_LIST_ITEM",
+    "allergy_facts_from_narrative",
+    "reaction_link",
     "ALMOST_EVERY_DAY",
     "ANTIPYRETIC_ITEM",
     "DIABETES_ITEM",
@@ -358,6 +362,8 @@ def medicine_clauses(
             continue
         if any(w.startswith(_ALLERGY) for w in words) or any(_STOPPED.match(w) for w in words):
             continue
+        if reaction_link(words):
+            continue  # "penisilin iğnesi olunca kaşındım": an allergy, never a medicine taken
         if not pediatric and any(_CHILD.match(w) for w in words):
             continue
         after = parts[n + 1][2] if n + 1 < len(parts) else []
@@ -521,6 +527,73 @@ def medicine_facts_from_narrative(
         ]
         if treated:
             out.append((DIABETES_ITEM, "yes", [treated[0]]))
+    return out
+
+
+# --------------------------------------------------------------------------- told allergies
+
+#: The yes/no item "any allergy" and the free-text allergy list of ``common.yaml`` / ``common_cocuk.yaml``.
+ALLERGY_ITEM = "allergies"
+ALLERGY_LIST_ITEM = "allergy_list"
+_ALLERGY_LIST_MAX = 200
+# A reaction (folded): itching, a rash, redness (never "kızartma", frying), swelling, hives, eczema,
+# sneezing, "dokunuyor" (it disagrees with me; never "dokununca", touching).
+_REACTION = re.compile(
+    r"^(?:kasin\w*|kasint\w*|dokuntu\w*|kizar(?!t)\w*|sis(?:iy|ti|ip|er|lik|kin|ik|me|iyo)\w*|kurdesen\w*"
+    r"|urtiker\w*|egzama\w*|kabar\w*|hapsir\w*|dokunuy\w*|dokundu\w*|dokunur\w*|alerj\w*)$"
+)
+# What links an exposure to the reaction: "kullanınca", "takınca", "yiyince", "sokunca", "sürünce", "sonra",
+# "yüzünden", "dolayı", "karşı" (and an allergy word itself, ``_REACTION``).
+_LINK = re.compile(r"^(?!(?:bence|sence)$)(?:\w{2,}(?:nca|nce)|sonra|yuzunden|dolayi|karsi)$")
+
+
+def reaction_link(words: Iterable[str]) -> bool:
+    """A clause (folded words) that links something to a reaction ("yeni deterjan kullanınca
+    kaşınıyorum", "yumuşatıcıdan sonra döküntü", "polene alerjim var"); "kaşıntı için krem
+    kullanıyorum" is none (a medicine taken)."""
+    ws = list(words)
+    if not any(_REACTION.match(w) for w in ws):
+        return False
+    return any(w.startswith("alerj") or _LINK.match(w) for w in ws)
+
+
+def allergy_facts_from_narrative(
+    text: str, specs: Iterable[Mapping[str, Any]], lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """An exposure the patient links to a reaction in a story or any reply ("yeni deterjan kullanınca
+    kaşınıyorum", "yumuşatıcıdan sonra döküntü", "nikel küpe takınca kızarıyor", "arı sokunca
+    şişiyorum"): a told ``allergies`` "yes" and the told ``allergy_list`` (the patient's clauses, in
+    standard written form). Only a clause with a reaction and a link (``reaction_link``) whose exposure
+    the signed lexicons name exactly (an allergen or a medicine); never denied ("kaşınmıyorum"), never
+    someone else's ("annem"), never reported speech. Only items of ``specs``. Pending told facts: the
+    allergy question then checks what was told instead of asking blind, and nothing reaches triage
+    before the patient confirms it (P2)."""
+    from .medicines import parse_allergies
+
+    if lexicon is None or lexicon.allergens is None:
+        return []
+    allowed = {str(c["item_id"]): c for c in specs if not c.get("red_flag") and not c.get("derived_from")}
+    if ALLERGY_ITEM not in allowed and ALLERGY_LIST_ITEM not in allowed:
+        return []
+    clauses: list[tuple[int, int]] = []
+    for start, end, words in _clauses(text):
+        if not reaction_link(words):
+            continue
+        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if any(
+            e.match == "exact" and (e.code or e.ingredient) for e in parse_allergies(text[start:end], lexicon)
+        ):
+            clauses.append((start, end))
+    if not clauses:
+        return []
+    out: list[tuple[str, Any, list[tuple[int, int]]]] = []
+    if (allowed.get(ALLERGY_ITEM) or {}).get("kind") == "yes_no":
+        out.append((ALLERGY_ITEM, "yes", [clauses[0]]))
+    if (allowed.get(ALLERGY_LIST_ITEM) or {}).get("kind") == "free_text":
+        value, added = _join_clauses("", text, clauses, [], _ALLERGY_LIST_MAX)
+        if value:
+            out.append((ALLERGY_LIST_ITEM, value, added))
     return out
 
 
@@ -1259,6 +1332,9 @@ def reply_facts_from_text(
             out[item_id] = (item_id, value, [(start, end)])
     if answered != MEDICINES_ITEM and not is_medicine_item(answered):
         for item_id, value, spans in medicine_facts_from_narrative(text, specs, pediatric, lexicon):
+            out.setdefault(item_id, (item_id, value, spans))
+    if answered not in (ALLERGY_ITEM, ALLERGY_LIST_ITEM):
+        for item_id, value, spans in allergy_facts_from_narrative(text, specs, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
     return list(out.values())
 

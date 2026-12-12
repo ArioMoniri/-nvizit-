@@ -613,7 +613,7 @@ export default function ChatScreen({
           </ChipGroup>
         );
       case "question":
-        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onRecall={(words) => composer.current?.insert(words)} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
       default:
         return null;
     }
@@ -1101,6 +1101,7 @@ function QuestionChips({
   onMore,
   onDone,
   onOther,
+  onRecall,
   onConfirmNo,
 }: {
   ask: { q: Question; picked: string[]; more: boolean; plain?: boolean };
@@ -1113,6 +1114,8 @@ function QuestionChips({
   onDone: (labels: string) => void;
   /** "Başka bir şey": the patient's own words instead (focuses the composer). */
   onOther: () => void;
+  /** A recall chip (allergy list, `recall_tr`): its words are added to the patient's answer, never sent. */
+  onRecall?: (words: string) => void;
   /** "Hayır" to a told-confirm question (F7): the question itself is asked next. */
   onConfirmNo?: () => void;
 }) {
@@ -1137,7 +1140,8 @@ function QuestionChips({
   }
   const { chips, hasMore } = exampleChips(q, t, lang, ask.more);
   const multi = q.kind === "multi_choice";
-  const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : null;
+  const recall = q.kind === "free_text" && onRecall ? (q.recall_tr ?? []) : [];
+  const hint = multi ? t.chat.chooseAll : q.kind === "number" && !isStepper(q) ? t.chat.numberHint : recall.length ? (q.recall_hint_tr ?? null) : null;
   const labels = chips.filter((c) => picked.includes(String(c.value))).map((c) => c.label).join(", ");
   const answer = (value: unknown) => onPick({ key: "w", label: valueLabel(q, value, t, lang), value });
   let n = 0;
@@ -1158,6 +1162,11 @@ function QuestionChips({
   const shown = onset || yn ? chips.filter((c) => c.quiet) : chips;
   return (
     <ChipGroup label={q.text_tr} hint={hint} widget={widget}>
+      {recall.map((words) => (
+        <ChipButton key={`recall:${words}`} i={n++} onClick={() => onRecall?.(words)}>
+          {words}
+        </ChipButton>
+      ))}
       {shown.map((c) =>
         multi && c.value !== "unknown" ? (
           <ChipButton key={c.key} i={n++} pressed={picked.includes(String(c.value))} onClick={() => onToggle(String(c.value))}>
