@@ -170,6 +170,27 @@ async def test_audit_rows_cannot_be_deleted(sm, raw_dsn):
                 await db.execute(text("DELETE FROM audit_log"))
 
 
+async def test_joined_fragments_show_a_repeat_once_and_keep_it_in_the_vault(sm):
+    """Story fragments of one item joined by the engine ("txt_a, txt_b"): a fragment repeating an
+    earlier one (case, Turkish letters, spoken form) is left out of the joined display text with its
+    separator; every fragment stays in the vault verbatim."""
+    vault = PiiVault(LocalKeyProvider(b"k" * 32))
+    sid = uuid.uuid4()
+    async with sm() as db, db.begin():
+        a = await vault.put_text(db, sid, "answer_text", "başım çatlıyor")
+        b = await vault.put_text(db, sid, "answer_text", "Basim catliy")
+        c = await vault.put_text(db, sid, "answer_text", "midem bulanıyor.")
+        d = await vault.put_text(db, sid, "answer_text", "başım çatlıyor ve kusuyorum")
+    async with sm() as db:
+        assert await vault.resolve_refs(db, f"{a}, {b}") == "başım çatlıyor"
+        assert await vault.resolve_refs(db, f"{a}, {b}, {c}") == "başım çatlıyor, midem bulanıyor."
+        assert await vault.resolve_refs(db, f"{c} {a}, {b}") == "midem bulanıyor. başım çatlıyor"
+        # Saying more is not a repeat; a literal (not a separator) before a fragment keeps it.
+        assert await vault.resolve_refs(db, f"{a}, {d}") == "başım çatlıyor, başım çatlıyor ve kusuyorum"
+        assert await vault.resolve_refs(db, f"{a} ve {b}") == "başım çatlıyor ve Basim catliy"
+        assert await vault.get(db, parse_text_ref(b)) == "Basim catliy"  # verbatim, untouched
+
+
 async def test_vault_roundtrip_and_aad_binding(sm, raw_dsn):
     vault = PiiVault(LocalKeyProvider(b"k" * 32))
     sid = uuid.uuid4()

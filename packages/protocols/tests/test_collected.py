@@ -14,6 +14,8 @@ from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.summary import COLLECTED_STATUSES
 
 DEPT = "gastroenteroloji"
+#: The panel-only fields of the engine state (display only; they may differ with the preview off).
+PANEL_ONLY = {"panel_upcoming", "panel_before"}
 
 
 @pytest.fixture(scope="module")
@@ -225,3 +227,189 @@ def test_panel_is_display_only_and_deterministic(engine: SessionEngine) -> None:
     assert engine.collected(first) == engine.collected(engine.replay(log.events))
     assert engine.patient_summary(first) == summary
     assert first.triage == triage
+
+
+def _open_story(dept: str, facts: list[dict[str, Any]]) -> Log:
+    """A story still open (no ``narrative_finished``) whose turn left ``facts`` pending."""
+    log = Log()
+    log.add("session_started", department_booked=dept, language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code=dept)
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=4, time_cap_s=600)
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=facts)
+    return log
+
+
+def _upcoming(collected: dict[str, Any] | None) -> set[str]:
+    assert collected is not None
+    return {k for k, v in _items(collected).items() if v["status"] == "upcoming"}
+
+
+@pytest.mark.parametrize(
+    ("dept", "facts", "opened"),
+    [
+        # A fever told in the story brings the fever module's questions into the panel at once.
+        ("dahiliye", [_fact("f1", "fever_present", "yes")], {"fever_max", "fever_days"}),
+        # A headache story (with pain) brings the pain module's questions in.
+        (
+            "noroloji",
+            [_fact("f1", "headache_present", "yes"), _fact("f2", "pain_present", "yes")],
+            {"pain_sites", "pain_score"},
+        ),
+    ],
+)
+def test_open_story_previews_the_plan_its_facts_make(
+    engine: SessionEngine, dept: str, facts: list[dict[str, Any]], opened: set[str]
+) -> None:
+    log = _open_story(dept, [_fact("f0", "chief_complaint", "synthetic complaint"), *facts])
+    state = engine.replay(log.events)
+    assert state.screen == "narrative"
+    assert opened <= set(state.panel_upcoming or [])
+    assert not opened & set(state.askable)  # the plan the booth asks from is unchanged
+    assert opened <= _upcoming(engine.collected(state))
+    told = {f["item_id"] for f in facts}
+    assert not told & _upcoming(engine.collected(state))  # told: to check, not upcoming
+    # Once the story closes, the real plan is the one the preview showed.
+    log.add("narrative_finished", reason="patient_done")
+    closed = engine.replay(log.events)
+    assert set(closed.askable) == set(state.panel_upcoming or [])
+    assert closed.panel_upcoming == closed.askable
+
+
+def test_preview_is_display_only(engine: SessionEngine) -> None:
+    """Triage, the question order, the summary and the staff view are the same with and without the
+    preview; only the panel's upcoming list differs (P2, P15)."""
+
+    class NoPreview(SessionEngine):
+        def _panel_upcoming(self, acc: Any, pack: Any, frontier: Any) -> list[str]:
+            return [] if frontier is None or acc.red is not None else list(frontier.askable)
+
+    plain_engine = NoPreview(engine.registry)
+    log = _open_story("dahiliye", [_fact("f1", "fever_present", "yes"), _fact("f2", "abdominal_pain", "yes")])
+    for extra in ([], [("narrative_finished", {"reason": "patient_done"})]):
+        for type_, fields in extra:
+            log.add(type_, **fields)
+        state, plain = engine.replay(log.events), plain_engine.replay(log.events)
+        assert state.model_dump(exclude=PANEL_ONLY) == plain.model_dump(exclude=PANEL_ONLY)
+        assert engine.patient_summary(state) == engine.patient_summary(plain)
+        assert engine.staff_summary(state) == engine.staff_summary(plain)
+        assert engine.replay(log.events) == state  # P15
+
+
+def test_no_pending_facts_no_preview(engine: SessionEngine) -> None:
+    state = engine.replay(_open_story("dahiliye", []).events)
+    assert state.screen == "narrative"
+    assert state.panel_upcoming == state.askable
+
+
+def test_panel_follows_each_answer(engine: SessionEngine) -> None:
+    """After each answer the panel is rebuilt: the answered item is done and leaves upcoming; a yes that
+    opens a module brings its items in."""
+    log = _open_story("dahiliye", [])
+    log.add("narrative_finished", reason="patient_done")
+    log.answer("fever_present", "yes")
+    after_yes = engine.collected(engine.replay(log.events))
+    assert _items(after_yes)["fever_present"]["status"] == "done"  # type: ignore[arg-type]
+    assert {"fever_max", "fever_days"} <= _upcoming(after_yes)
+    log.answer("fever_max", 38)
+    after_max = engine.collected(engine.replay(log.events))
+    assert "fever_max" not in _upcoming(after_max)
+    assert _items(after_max)["fever_max"]["status"] == "done"  # type: ignore[arg-type]
+
+
+def test_panel_without_panel_upcoming_falls_back_to_askable(engine: SessionEngine) -> None:
+    state = engine.replay(_story().events)
+    legacy = state.model_copy(update={"panel_upcoming": None})
+    assert engine.collected(legacy) == engine.collected(state)
+
+
+# ---- what a turn changed: not needed (struck through), added (tinted), corrected (old value struck)
+
+
+def _closed(dept: str = "dahiliye") -> Log:
+    log = _open_story(dept, [])
+    log.add("narrative_finished", reason="patient_done")
+    return log
+
+
+def test_an_answer_that_opens_a_module_marks_its_rows_added_for_one_state(engine: SessionEngine) -> None:
+    log = _closed()
+    log.answer("fever_present", "yes")
+    items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
+    for i in ("fever_max", "fever_days"):
+        assert items[i]["status"] == "upcoming"
+        assert items[i]["added"] is True and items[i]["added_by_label"] == "Ateş"
+    assert "added" not in items["abdominal_pain"]  # planned before: not new
+    # The next turn clears the mark (the rows stay planned).
+    log.answer("abdominal_pain", "no")
+    items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
+    assert items["fever_max"]["status"] == "upcoming" and "added" not in items["fever_max"]
+
+
+def test_a_story_fact_marks_the_rows_it_opens_added(engine: SessionEngine) -> None:
+    log = _open_story("dahiliye", [])
+    log.add("narrative_submitted", text_ref="t2", source="typed")
+    log.add("facts_extracted", text_ref="t2", source="typed", facts=[_fact("f1", "fever_present", "yes")])
+    items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
+    assert items["fever_present"]["status"] == "to_check"
+    assert items["fever_max"]["added"] is True and items["fever_max"]["added_by_label"] == "Ateş"
+
+
+def test_a_correction_strikes_the_old_value_and_the_rows_it_made_unneeded(engine: SessionEngine) -> None:
+    log = _closed()
+    log.answer("fever_present", "yes")
+    log.answer("fever_max", 38)
+    state = engine.replay(log.events)
+    assert "fever_days" in state.panel_upcoming  # type: ignore[operator]
+    log.add("summary_edited", item_id="fever_present", value="no")
+    state = engine.replay(log.events)
+    items = _items(engine.collected(state))  # type: ignore[arg-type]
+    assert items["fever_present"]["status"] == "done"
+    assert items["fever_present"]["value_tr"] == "Hayır"
+    assert items["fever_present"]["previous_value_tr"] == "Evet"
+    assert items["fever_days"]["status"] == "not_needed"
+    assert items["fever_days"]["reason"] == "out_of_scope" and "by_label" not in items["fever_days"]
+    collected = engine.collected(state)
+    assert collected is not None
+    relevant = sum(i["status"] in {"done", "to_check", "asking", "upcoming"} for i in items.values())
+    assert collected["progress"]["total"] == relevant  # not_needed is outside the count
+    # One state only: the next turn drops the row and the old value.
+    q = state.question["item_id"]  # type: ignore[index]
+    log.answer(q, "no" if state.question["kind"] == "yes_no" else 1)  # type: ignore[index]
+    items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
+    assert "fever_days" not in items
+    assert "previous_value_tr" not in items["fever_present"]
+
+
+def test_a_covered_row_names_the_answer_that_covers_it(engine: SessionEngine) -> None:
+    log = _closed()
+    log.answer("pain_present", "yes")
+    state = engine.replay(log.events)
+    assert "pain_score" in state.panel_upcoming  # type: ignore[operator]
+    log.answer("severity", 3)
+    log.add("item_covered", item_id="pain_score", by=["severity"], rule="test")
+    state = engine.replay(log.events)
+    assert "pain_score" in state.waived
+    items = _items(engine.collected(state))  # type: ignore[arg-type]
+    assert items["pain_score"]["status"] == "not_needed"
+    assert items["pain_score"]["reason"] == "covered_by"
+    pack = engine.registry.pack("dahiliye")
+    assert items["pain_score"]["by_label"] == pack.items["severity"].label_tr
+
+
+def test_a_red_flag_is_never_struck_through(engine: SessionEngine) -> None:
+    """A red flag the previous panel planned and the turn took out of scope just leaves the list."""
+    log = _closed()
+    log.answer("abdominal_pain", "yes")
+    assert "abd_sudden_severe" in engine.replay(log.events).panel_upcoming  # type: ignore[operator]
+    log.add("summary_edited", item_id="abdominal_pain", value="no")
+    items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
+    assert "abd_sudden_severe" not in items
+
+
+def test_upcoming_rows_carry_their_place_in_the_asking_order(engine: SessionEngine) -> None:
+    state = engine.replay(_closed().events)
+    items = _items(engine.collected(state))  # type: ignore[arg-type]
+    ranked = sorted((i for i in items.values() if i["status"] == "upcoming"), key=lambda i: i["rank"])
+    order = [i for i in state.askable if items.get(i, {}).get("status") == "upcoming"]
+    assert [i["item_id"] for i in ranked] == order

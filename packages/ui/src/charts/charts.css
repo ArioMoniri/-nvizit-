@@ -12,7 +12,6 @@
 .ov-chart__axis text, .ov-chart__axis tspan { fill: var(--c-text-3); font: 600 10px var(--font-sans); font-variant-numeric: tabular-nums; }
 .ov-chart__axis line { stroke: var(--c-hairline); }
 .ov-chart__line { fill: none; stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }
-.ov-chart__line--dash { stroke-dasharray: 6 5; }
 .ov-chart__line--dot { stroke-dasharray: 2 4; }
 .ov-chart__point { stroke: var(--c-surface); stroke-width: 2px; }
 .ov-chart__band--neutral { fill: var(--c-text-3); fill-opacity: 0.16; }

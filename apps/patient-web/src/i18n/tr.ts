@@ -35,7 +35,6 @@ export const tr = {
     callStaffBack: "Tamam, devam edelim",
     callStaffSent: "Görevliye haber verdik, birazdan yanınızda olacak.",
     callStaffAlready: "Görevliye zaten haber verdik, birazdan yanınızda olacak.",
-    callStaffCalled: "Görevli çağrıldı",
   },
   language: {
     label: "Dil",
@@ -91,7 +90,6 @@ export const tr = {
     factFixPrompt: "Tabii. Doğrusunu yazabilir ya da söyleyebilirsiniz.",
     factFixConfirm: (text: string) => `Şöyle not alıyorum: “${text}”. Doğru mu?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, doğru mu?`,
-    confirmChoice: (answer: string) => `Emin olmak için soruyorum: cevabınız “${answer}”, doğru mu?`,
     confirmNo: "Hayır, düzelteyim",
     yourWords: (quote: string) => `Sizin sözleriniz: “${quote}”`,
     fix: "Düzelt",
@@ -182,6 +180,18 @@ export const tr = {
     close: "Kapat",
     empty: "Anlattıklarınız burada görünecek.",
     announce: (labels: string) => `Tamamlandı: ${labels}`,
+  },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "Gerek kalmadı",
+    coveredBy: (label: string) => `“${label}” yanıtınız bunu kapsıyor`,
+    addedBecause: "Söyledikleriniz nedeniyle eklendi",
+    previous: "Önceki yanıt",
+    more: (n: number) => `+${n} daha`,
+    fewer: "Daha az göster",
+    announceAdded: (labels: string) => `Listeye eklendi: ${labels}`,
+    announceNotNeeded: (labels: string) => `Gerek kalmadı: ${labels}`,
   },
   /** Chat interview extras: recording capsule, "Başka bir şey" chip, "Neden soruyoruz?", header count. */
   chatx: {

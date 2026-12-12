@@ -16,6 +16,14 @@ import { displayName, freqLabel } from "./entries";
  * that opens the same list in a bottom sheet. A row that turns `done` draws its check once and settles
  * (no motion under reduced motion); new completions are announced politely, debounced, and held while
  * the booth is speaking so the voice turn is never interrupted.
+ *
+ * The list follows the interview: every new session state brings a new panel (story turn, answer, check).
+ * For one state the api marks what the patient's latest turn changed: a row another answer covers or that
+ * left the plan is `not_needed` (struck through, held, then collapsed), a row the patient's words opened is
+ * `added` (a short tint and slide-in), a corrected answer shows its old value struck through. Other rows the
+ * plan gains fade in; a row the question budget drops just fades out (never explained). Each open section
+ * shows the next UPCOMING_SHOWN rows in the asking order, the rest behind "+N daha". No motion under reduced
+ * motion; nothing takes focus; the same polite announcement names what was added or is no longer needed.
  */
 
 /** Kiosk width from which the panel sits beside the chat (below it: pill + bottom sheet). */
@@ -24,6 +32,10 @@ export const WIDE_QUERY = "(min-width: 1100px)";
 export const ANNOUNCE_DEBOUNCE_MS = 1200;
 /** How long a fresh row keeps its "just completed" class (the draw-in + settle). */
 export const FRESH_MS = 1400;
+/** How long a row that joined or left the list keeps its fade (a left row is then gone). */
+export const CHANGE_MS = 600;
+/** Upcoming rows shown per open section (in the asking order); the rest behind "+N daha". */
+export const UPCOMING_SHOWN = 3;
 
 /** Returns the reopen action for a row ("Düzelt"), or null when the item can only be read here. */
 export type FixFor = (item: CollectedItem) => (() => void) | null;
@@ -60,13 +72,44 @@ export function newlyDone(before: Collected | null, after: Collected): Collected
   return items(after).filter((i) => i.status === "done" && was.get(i.item_id) !== "done");
 }
 
+/** A row that left the list: its section and place, kept for the fade-out. */
+export type LeftRow = { section_id: string; index: number; item: CollectedItem };
+
+/**
+ * Rows that joined the list (not already done: those are completions) and rows that left it between two
+ * panels (first render: none). The plan grows when the story or an answer opens questions and shrinks when
+ * another answer covers them.
+ */
+export function listChanges(
+  before: Collected | null,
+  after: Collected,
+): { added: CollectedItem[]; removed: LeftRow[]; struck: CollectedItem[] } {
+  if (!before) return { added: [], removed: [], struck: [] };
+  const was = new Map(items(before).map((i) => [i.item_id, i.status]));
+  const now = new Set(items(after).map((i) => i.item_id));
+  const added = items(after).filter((i) => !was.has(i.item_id) && i.status !== "done" && i.status !== "not_needed");
+  // A struck row already said goodbye (struck, held, collapsed): it leaves without a second fade.
+  const removed = before.sections.flatMap((s) =>
+    s.items.flatMap((item, index) =>
+      now.has(item.item_id) || item.status === "not_needed" ? [] : [{ section_id: s.section_id, index, item }],
+    ),
+  );
+  const struck = items(after).filter((i) => i.status === "not_needed" && was.get(i.item_id) !== "not_needed");
+  return { added, removed, struck };
+}
+
 export function CollectedPanel({ collected, fixFor, quiet = false }: { collected: Collected; fixFor?: FixFor; quiet?: boolean }) {
   const wide = useWide();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const reduced = usePrefersReducedMotion();
   const fresh = useFresh(collected, reduced);
-  const announcement = useAnnouncement(collected, quiet, (labels) => t.collected.announce(labels));
+  const motion = useListMotion(collected, reduced);
+  const announcement = useAnnouncement(collected, quiet, {
+    done: t.collected.announce,
+    added: t.collectedLive.announceAdded,
+    removed: t.collectedLive.announceNotNeeded,
+  });
   const { done, total } = collected.progress;
   const live = (
     <div className="pw-sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -77,7 +120,7 @@ export function CollectedPanel({ collected, fixFor, quiet = false }: { collected
     return (
       <aside className="cp-panel glass-chrome" aria-labelledby="cp-title" data-layout="side">
         <PanelHead done={done} total={total} />
-        <CollectedList collected={collected} fresh={fresh} fixFor={fixFor} />
+        <CollectedList collected={collected} fresh={fresh} motion={motion} fixFor={fixFor} />
         {live}
       </aside>
     );
@@ -94,6 +137,7 @@ export function CollectedPanel({ collected, fixFor, quiet = false }: { collected
         <CollectedList
           collected={collected}
           fresh={fresh}
+          motion={motion}
           fixFor={
             fixFor &&
             ((item) => {
@@ -138,20 +182,52 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
-export function CollectedList({ collected, fresh, fixFor }: { collected: Collected; fresh: ReadonlySet<string>; fixFor?: FixFor }) {
+/** Rows fading in (joined the list) and out (left it); both empty under reduced motion. */
+export type ListMotion = { entered: ReadonlySet<string>; left: readonly LeftRow[] };
+const STILL: ListMotion = { entered: new Set(), left: [] };
+
+export function CollectedList({ collected, fresh, motion = STILL, fixFor }: { collected: Collected; fresh: ReadonlySet<string>; motion?: ListMotion; fixFor?: FixFor }) {
   const { t } = useI18n();
   if (collected.sections.length === 0) return <p className="cp-empty">{t.collected.empty}</p>;
   return (
     <div className="cp-sections">
       {collected.sections.map((s) => (
-        <Section key={s.section_id} section={s} fresh={fresh} fixFor={fixFor} />
+        <Section key={s.section_id} section={s} fresh={fresh} motion={motion} fixFor={fixFor} />
       ))}
     </div>
   );
 }
 
-function Section({ section, fresh, fixFor }: { section: CollectedSection; fresh: ReadonlySet<string>; fixFor?: FixFor }) {
+/** The section's rows with the rows that just left it back at their old places (fading out, aria-hidden). */
+function withLeft(section: CollectedSection, left: readonly LeftRow[]): { item: CollectedItem; gone: boolean }[] {
+  const rows = section.items.map((item) => ({ item, gone: false }));
+  for (const l of left) {
+    if (l.section_id !== section.section_id) continue;
+    rows.splice(Math.min(l.index, rows.length), 0, { item: l.item, gone: true });
+  }
+  return rows;
+}
+
+/**
+ * The section's rows as shown: every row but the upcoming ones in pack order, then the upcoming rows in the
+ * asking order (`rank`), the first UPCOMING_SHOWN of them unless `all`; `more` is how many are folded.
+ */
+export function visibleRows(section: CollectedSection, all: boolean): { rows: CollectedItem[]; more: number } {
+  const fixed = section.items.filter((i) => i.status !== "upcoming");
+  const next = section.items
+    .map((item, n) => ({ item, n }))
+    .filter(({ item }) => item.status === "upcoming")
+    .sort((a, b) => (a.item.rank ?? Number.MAX_SAFE_INTEGER) - (b.item.rank ?? Number.MAX_SAFE_INTEGER) || a.n - b.n)
+    .map(({ item }) => item);
+  const shown = all ? next : next.slice(0, UPCOMING_SHOWN);
+  return { rows: [...fixed, ...shown], more: next.length - shown.length };
+}
+
+function Section({ section, fresh, motion, fixFor }: { section: CollectedSection; fresh: ReadonlySet<string>; motion: ListMotion; fixFor?: FixFor }) {
+  const { t } = useI18n();
   const id = useId();
+  const [all, setAll] = useState(false);
+  const { rows, more } = visibleRows(section, all);
   // Open while something in it is collected or asked; a section that is all "sırada" starts folded.
   const busy = section.items.some((i) => i.status !== "upcoming");
   const [override, setOverride] = useState<boolean | null>(null);
@@ -168,28 +244,77 @@ function Section({ section, fresh, fixFor }: { section: CollectedSection; fresh:
         </button>
       </h3>
       <ul id={id} className="cp-items" hidden={!open}>
-        {section.items.map((item) => (
-          <Row key={item.item_id} item={item} fresh={fresh.has(item.item_id)} fixFor={fixFor} />
-        ))}
+        {withLeft({ ...section, items: rows }, motion.left).map(({ item, gone }) =>
+          gone ? (
+            <LeftRowView key={`left:${item.item_id}`} item={item} />
+          ) : (
+            <Row key={item.item_id} item={item} fresh={fresh.has(item.item_id)} entered={motion.entered.has(item.item_id)} fixFor={fixFor} />
+          ),
+        )}
+        {more > 0 || all ? (
+          <li className="cp-more">
+            <button type="button" className="cp-more__toggle pw-chip pw-chip--quiet" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t.collectedLive.fewer : t.collectedLive.more(more)}
+            </button>
+          </li>
+        ) : null}
       </ul>
     </section>
   );
 }
 
-function Row({ item, fresh, fixFor }: { item: CollectedItem; fresh: boolean; fixFor?: FixFor }) {
+/** A row that just left the list, fading out; hidden from assistive tech (the announcement says it). */
+function LeftRowView({ item }: { item: CollectedItem }) {
+  return (
+    <li className="cp-row cp-row--leave" data-status={item.status} aria-hidden="true">
+      <div className="cp-row__main">
+        <Glyph status={item.status} />
+        <span className="cp-row__text">
+          <span className="cp-row__label">{item.label_tr}</span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Row({ item, fresh, entered = false, fixFor }: { item: CollectedItem; fresh: boolean; entered?: boolean; fixFor?: FixFor }) {
   const { t, lang } = useI18n();
   const detailId = useId();
   const [expanded, setExpanded] = useState(false);
   const tappable = item.status === "done" || item.status === "to_check";
   const chips = item.entries?.length ? item.entries.map((e) => entryText(e, t, lang)) : item.chips;
   const fix = expanded && tappable && fixFor ? fixFor(item) : null;
-  const statusText = t.collected.status[item.status];
-  const cls = ["cp-row", fresh ? "cp-row--fresh" : ""].filter(Boolean).join(" ");
+  const live = t.collectedLive;
+  const struck = item.status === "not_needed";
+  const statusText = item.status === "not_needed" ? live.notNeeded : t.collected.status[item.status];
+  const cls = [
+    "cp-row",
+    fresh ? "cp-row--fresh" : "",
+    entered && !item.added ? "cp-row--enter" : "",
+    item.added ? "cp-row--added" : "",
+    struck ? "cp-row--struck" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // The line under a struck or added row: fixed app text and signed labels only.
+  const note = struck
+    ? item.reason === "covered_by" && item.by_label
+      ? `${live.notNeeded} · ${live.coveredBy(item.by_label)}`
+      : live.notNeeded
+    : item.added
+      ? live.addedBecause
+      : null;
   const body = (
     <>
       <Glyph status={item.status} />
       <span className="cp-row__text">
         <span className="cp-row__label">{item.label_tr}</span>
+        {item.previous_value_tr && item.status === "done" ? (
+          <span className="cp-row__old">
+            <span className="pw-sr-only">{`${live.previous}: `}</span>
+            <s>{item.previous_value_tr}</s>
+          </span>
+        ) : null}
         {chips.length ? (
           <span className="cp-chips">
             {chips.map((c, i) => (
@@ -203,7 +328,13 @@ function Row({ item, fresh, fixFor }: { item: CollectedItem; fresh: boolean; fix
             {item.value_tr}
           </span>
         ) : null}
-        {item.status === "done" ? <span className="pw-sr-only">{statusText}</span> : <span className="cp-row__status">{statusText}</span>}
+        {note ? (
+          <span className="cp-row__status cp-row__note-line">{note}</span>
+        ) : item.status === "done" ? (
+          <span className="pw-sr-only">{statusText}</span>
+        ) : (
+          <span className="cp-row__status">{statusText}</span>
+        )}
       </span>
     </>
   );
@@ -263,32 +394,81 @@ function useFresh(collected: Collected, reduced: boolean): ReadonlySet<string> {
   return fresh;
 }
 
+/** Rows that joined or left the list, for the fade in / out; none under reduced motion. Cleared after CHANGE_MS. */
+function useListMotion(collected: Collected, reduced: boolean): ListMotion {
+  const [motion, setMotion] = useState<ListMotion>(STILL);
+  const [prev, setPrev] = useState<Collected | null>(null);
+  if (prev !== collected) {
+    setPrev(collected);
+    const { added, removed } = listChanges(prev, collected);
+    if (!reduced && (added.length || removed.length)) setMotion({ entered: new Set(added.map((i) => i.item_id)), left: removed });
+    else if (motion !== STILL) setMotion(STILL);
+  }
+  useEffect(() => {
+    if (motion === STILL) return;
+    const id = window.setTimeout(() => setMotion(STILL), CHANGE_MS);
+    return () => window.clearTimeout(id);
+  }, [motion]);
+  return motion;
+}
+
+type Said = { done: string[]; added: string[]; removed: string[] };
+const nothingSaid = (): Said => ({ done: [], added: [], removed: [] });
+const gather = (into: string[], labels: string[]) => [...into, ...labels.filter((l, i) => !into.includes(l) && labels.indexOf(l) === i)];
+
 /**
- * The polite announcement of new completions: labels gathered for ANNOUNCE_DEBOUNCE_MS, then said once;
- * held while `quiet` (the booth is speaking) so it never talks over the voice turn.
+ * The polite announcement of what changed: completions, then rows added to and taken off the list, each
+ * gathered for ANNOUNCE_DEBOUNCE_MS, then said once; held while `quiet` (the booth is speaking) so it never
+ * talks over the voice turn.
  */
-function useAnnouncement(collected: Collected, quiet: boolean, word: (labels: string) => string): string {
+function useAnnouncement(
+  collected: Collected,
+  quiet: boolean,
+  words: { done: (labels: string) => string; added: (labels: string) => string; removed: (labels: string) => string },
+): string {
   const [text, setText] = useState("");
-  const pending = useRef<string[]>([]);
+  const pending = useRef<Said>(nothingSaid());
   const last = useRef<Collected | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const fresh = newlyDone(last.current, collected);
+    const { added, struck } = listChanges(last.current, collected);
     last.current = collected;
-    if (fresh.length) {
-      pending.current = [...pending.current, ...fresh.map((i) => i.label_tr).filter((l) => !pending.current.includes(l))];
+    if (fresh.length || added.length || struck.length) {
+      const p = pending.current;
+      const joined = added.map((i) => i.label_tr);
+      const gone = struck.map((i) => i.label_tr);
+      pending.current = {
+        done: gather(p.done, fresh.map((i) => i.label_tr)),
+        // A row added then taken off (or the reverse) before it was said is not said at all.
+        added: gather(
+          p.added.filter((l) => !gone.includes(l)),
+          joined.filter((l) => !p.removed.includes(l)),
+        ),
+        removed: gather(
+          p.removed.filter((l) => !joined.includes(l)),
+          gone.filter((l) => !p.added.includes(l)),
+        ),
+      };
       setTick((n) => n + 1);
     }
   }, [collected]);
-  const wordRef = useRef(word);
+  const wordsRef = useRef(words);
   useEffect(() => {
-    wordRef.current = word;
+    wordsRef.current = words;
   });
   useEffect(() => {
-    if (quiet || pending.current.length === 0) return;
+    const p = pending.current;
+    if (quiet || !(p.done.length || p.added.length || p.removed.length)) return;
     const id = window.setTimeout(() => {
-      setText(wordRef.current(pending.current.join(", ")));
-      pending.current = [];
+      const w = wordsRef.current;
+      const parts = [
+        p.done.length ? w.done(p.done.join(", ")) : "",
+        p.added.length ? w.added(p.added.join(", ")) : "",
+        p.removed.length ? w.removed(p.removed.join(", ")) : "",
+      ].filter(Boolean);
+      setText(parts.join(". "));
+      pending.current = nothingSaid();
     }, ANNOUNCE_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
   }, [tick, quiet]);

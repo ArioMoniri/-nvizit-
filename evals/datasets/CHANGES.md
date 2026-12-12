@@ -22,6 +22,17 @@ existing gold label changed.
   single-diagnosis items (`diabetes` "e on bir" is yes; `hypertension` "E11" names another condition: not
   that path).
 - `lr-23`, `lr-24` (list items): "KOAH ve J45" and "metoklioprit günde 3".
+## 2026-12-12 — live panel: the clipped progressive "-iy" (booth report on 5da31ce)
+
+The patient typed "başım çatlıyor", then "basim catliy"; the normaliser left "catliy" as typed, so the panel
+showed both. The clipped progressive "-iy/-ıy/-uy" on a known verb root ending in a consonant now reads as
+"-iyor"; words of their own ("duy", "giy", "koy") stay.
+
+### New cases
+
+- `normalise_tr.yaml`: `pl-n01` "basim catliy" → "başım çatlıyor" and `pl-n02` "midem bulaniy" → "midem
+  bulanıyor" (each left partly as typed before); `pl-n03` "bunu giy" and `pl-n04` "sesimi duy" (unchanged,
+  pinned).
 
 ## 2026-12-12 — fear questions, not knowing, dialect (live simulation round 7: R7-C1, R7-M1, R7-M3, R7-M4, R7-m5)
 

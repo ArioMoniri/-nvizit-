@@ -27,7 +27,6 @@ export const en: Dict = {
     callStaffBack: "All right, let us continue",
     callStaffSent: "We have let a staff member know; they will be with you shortly.",
     callStaffAlready: "A staff member has already been told; they will be with you shortly.",
-    callStaffCalled: "Staff called",
   },
   language: {
     label: "Language",
@@ -76,7 +75,6 @@ export const en: Dict = {
     factFixPrompt: "Of course. You can type or say what is right.",
     factFixConfirm: (text: string) => `I am noting it like this: “${text}”. Is that right?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, is that right?`,
-    confirmChoice: (answer: string) => `Just to be sure: your answer is “${answer}”, is that right?`,
     confirmNo: "No, let me correct it",
     yourWords: (quote: string) => `Your words: “${quote}”`,
     fix: "Correct",
@@ -164,6 +162,18 @@ export const en: Dict = {
     close: "Close",
     empty: "What you tell us will appear here.",
     announce: (labels: string) => `Complete: ${labels}`,
+  },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "No longer needed",
+    coveredBy: (label: string) => `Your answer to “${label}” covers this`,
+    addedBecause: "Added because of what you told us",
+    previous: "Previous answer",
+    more: (n: number) => `+${n} more`,
+    fewer: "Show fewer",
+    announceAdded: (labels: string) => `Added to the list: ${labels}`,
+    announceNotNeeded: (labels: string) => `No longer needed: ${labels}`,
   },
   chatx: {
     recording: "Voice recording",

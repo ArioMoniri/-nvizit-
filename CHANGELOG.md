@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Removed
+- **Repository hygiene (dead code, no behaviour change).** Python: `Prometheus.scalar` (metrics),
+  `consent.has_scope`, `ids.new_id` and `config.INTERNAL_ROLES` (api), none called anywhere. patient-web:
+  `isRedFlag` (unused since the one-check-at-the-end chat, #38), i18n keys `common.callStaffCalled` and
+  `chat.confirmChoice` in tr/en/ar/ru (never rendered), and CSS rules for markup that no longer exists
+  (`pw-sections`, `pw-section__head`, `pw-summary-item*`, `pw-chips*`, `pw-staffcall--called`,
+  `pw-factcard__label`, `pw-composer__status`, `pw-live__w.is-last`, `chatx-part`). ops-web: `forecastPoints`,
+  `ops-grid--wide-side`; unused dependencies `zod` and `@testing-library/user-event`. `@onvizit/ui`: unused
+  dependencies `@visx/group` and `@testing-library/user-event`; selectors for the retired orb parts
+  (`ov-orb__core/halo/ring/sheen`), `ov-tray` and `ov-chart__line--dash`.
+
+### Chore
+- patient-web e2e `designShot` copies review screenshots only when `I18N_DESIGN_DIR` is set; the hard-coded
+  default (a leftover per-session scratch path) is gone.
+
 ### Changed
 - **Pack revision 8: round-4 clinical sign-off** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction; the pharmacist, the clinician and Vivax Teknoloji signed every
@@ -214,6 +229,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **The patient panel follows the interview live** (booth report on 5da31ce: after a headache story the side
+  list still showed the department's generic plan and "başım çatlıyor, başım catliy"). Display only: triage
+  (P2), the question order, the summary and the staff view are unchanged, proven field for field by a new
+  P2 property invariant and unit tests; the panel stays a function of the log (P15).
+  - While the opening story is open, the panel's "still to ask" list comes from a preview plan the pending
+    story facts make (`related`, `urgent`, `provisional`, as if the story were closed): a fever told in the
+    story brings "En yüksek ateş" and "Ateşin süresi" in at once. New engine state field `panel_upcoming`
+    (nothing is asked from it). Once the story closes the behaviour is unchanged.
+  - What the patient's latest turn changed is marked for one state (new engine state field `panel_before`,
+    the panel just before the latest patient input event): a row another answer covers or that left the
+    plan's scope is `not_needed` (`reason` `covered_by` with the covering item's signed `by_label`, or
+    `out_of_scope`; never a red flag, never the question budget, outside the progress count); a row the
+    patient's answer or story fact opened is `added` with `added_by_label`; a corrected answer carries
+    `previous_value_tr`. Upcoming rows carry `rank` (asking order). api schema and `docs/contracts/api.md`.
+  - patient-web: struck rows (strike, hold ~2 s, collapse), added rows (tint, slide-in, "Söyledikleriniz
+    nedeniyle eklendi"), the old value struck beside a correction, other new rows fade in and rows the plan
+    drops fade out; each open section shows the next 3 upcoming rows in the asking order plus "+N daha".
+    Static under reduced motion, never moves focus, announced in the existing polite live region. The new
+    strings (`collectedLive`, tr/en/ar/ru) are drafts and need native review and a sign-off before the pilot.
+  - Story fragments of one item that repeat each other (case, Turkish letters, spoken forms) are shown once in
+    the joined value (`normalise_tr.dedupe_fragments`, applied where the api resolves joined vault
+    references); every fragment stays verbatim in the vault and the event log. The normaliser maps the
+    clipped progressive "-iy" on a known verb root ("catliy" → "çatlıyor").
 - **Live booth feedback (owner, 2026-12-12): a calmer, less repetitive conversation.**
   - The lead-in "<konu> hakkında birkaç şey daha soracağım." is said once per topic, not before every
     follow-up about the same item (`chat/model.ts` `leadIns`).

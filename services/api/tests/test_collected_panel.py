@@ -24,7 +24,7 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
 GOLDEN_SUMMARY_SHA256 = "cc324c273a019fd965b23fd1f312faddd9c3b221e5a70c6fcf03102ab7472a09"
 GOLDEN_DOCUMENT_HASH = "07755fd910dd9d45e2a87dfa7b7319ff62954a392e984d06613873142e53168b"
-STATUSES = {"done", "to_check", "asking", "upcoming", "skipped"}
+STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
 
