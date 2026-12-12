@@ -78,6 +78,7 @@ __all__ = [
     "parse_allergies",
     "parse_conditions",
     "parse_list",
+    "unmatched_parts",
     "parse_medicines",
     "phonetic",
     "plausible_name",
@@ -388,6 +389,9 @@ def _conditions(path: Path) -> ConditionLexicon:
     return ConditionLexicon(version, status, hashlib.sha256(raw).hexdigest(), tuple(out), signoff)
 
 
+_ALLERGEN_KEYS = frozenset({"code", "name", "category", "aliases", "medicine"})
+
+
 def _allergens(path: Path, medicines: MedicineLexicon) -> AllergenLexicon:
     raw = path.read_bytes()
     data = yaml.safe_load(raw)
@@ -403,6 +407,9 @@ def _allergens(path: Path, medicines: MedicineLexicon) -> AllergenLexicon:
     seen: dict[tuple[str, ...], str] = {}
     for i, a in enumerate(data.get("allergens") or []):
         _require(isinstance(a, Mapping), f"allergens[{i}]: a mapping")
+        # An unquoted name with a comma in a flow mapping ("Kozmetik (krem, makyaj)") splits into a
+        # cut name and a stray key: refused, never loaded half.
+        _require(set(a) <= _ALLERGEN_KEYS, f"allergens[{i}]: unknown key (quote a name with a comma)")
         code, name, cat = a.get("code"), a.get("name"), a.get("category")
         _require(isinstance(code, str) and bool(code), f"allergens[{i}]: code")
         _require(all(x.code != code for x in out), f"allergens: {code} twice")
@@ -419,7 +426,7 @@ def _allergens(path: Path, medicines: MedicineLexicon) -> AllergenLexicon:
         words: list[tuple[str, ...]] = []
         for alias in [name, *aliases]:
             _require(isinstance(alias, str) and bool(alias.strip()), f"{code}: empty alias")
-            w = _words(re.sub(r"[()]", " ", alias))
+            w = _words(re.sub(r"[(),]", " ", alias))
             if w in words:
                 continue
             _require(w not in medicine_words, f"{alias}: the medicine lexicon already reads it")
@@ -1040,8 +1047,14 @@ def _merge(entries: list[Entry]) -> list[Entry]:
             continue
         o = out[same]
         better = e if o.status != "ok" and e.status == "ok" else o
+        # One allergen named by two of its words ("omo ve ariel"): both words stay with it, so the
+        # entry reads "Çamaşır deterjanı (omo, ariel)", never one of them dropped.
+        heard = better.heard
+        if o.code and o.category and o.heard and e.heard and fold(o.heard) != fold(e.heard):
+            heard = f"{o.heard}, {e.heard}"
         out[same] = replace(
             better,
+            heard=heard,
             dose=o.dose if o.dose is not None else e.dose,
             unit=o.unit if o.dose is not None else e.unit,
             frequency=o.frequency or e.frequency,
@@ -1473,6 +1486,64 @@ def parse_allergies(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         replace(e, display=allergen_display(e.name, e.heard)) if e.code is not None and e.name else e
         for e in _entries_from(text, toks, kept, with_dose=True)
     ]
+
+
+#: Words that join two names in a list answer ("omo ve ariel", "kedi ile köpek"): each side is its own part.
+_JOINERS = frozenset("ve ile veya yada hem ayrica sonra".split())
+
+
+#: Word starts that say how or how long, never what ("iğnesine", "10 yıldır", "kullanıyom"): a part left
+#: with only these beside an entry adds nothing for staff.
+_MINOR_STARTS = ("igne", "surup", "damla", "yil", "sene", "hafta", "aydir", "kullan", "kez", "defa", "kere")
+
+
+def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The parts of a list answer no entry names, exactly as the patient typed them ("yumos ve
+    zırtapoz" with Yumuşatıcı read → ["zırtapoz"]): staff see them as said, never dropped because the
+    lexicon has no match. A part is a clause (punctuation, "ama") or a side of "ve", "ile". A part is left
+    out when every word of it is an entry's (its words, name or ingredient) or filler ("alerjim var",
+    "günde 2"), when it is denied ("yumoşa alerjim yok"), when it says the patient does not know, and
+    when it is about someone else ("annemin çilek alerjisi var"). Deterministic, display only (P2:
+    nothing is filled from it)."""
+    from .understand import says_not_known
+
+    covered: set[str] = set()
+    for e in entries:
+        for field_ in ("said", "heard", "name", "ingredient", "display"):
+            covered.update(t.key for t in _tokens(str(e.get(field_) or "")))
+    parts: list[list[_Tok]] = []
+    for t in _tokens(text):
+        if t.key in _JOINERS:
+            parts.append([])
+            continue
+        if t.brk or not parts:
+            parts.append([])
+        parts[-1].append(t)
+    out: list[str] = []
+    for part in parts:
+        if not part:
+            continue
+        keys = [t.key for t in part]
+        words = text[part[0].start : part[-1].end]
+        if any(k in _NEGATED for k in keys) or _about_someone_else(keys, 0, len(keys)) != "no":
+            continue
+        rest = [
+            k
+            for k in keys
+            if k not in covered
+            and len(k) > 1
+            and not _filler(k)
+            and k not in _SHORT_STOP
+            and _unit(k) is None
+            and k not in _ONES
+            and k not in _TENS
+            and not k.startswith(_MINOR_STARTS)
+            and not any(_with_suffix(k, c) for c in covered if len(c) >= 3)
+        ]
+        if not rest or says_not_known(words):
+            continue
+        out.append(words)
+    return list(dict.fromkeys(out))
 
 
 # --------------------------------------------------------------------------- ICD-10 codes

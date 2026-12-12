@@ -225,13 +225,16 @@ triage. `triage.yellow_review` may carry `red_flag_story_conflict` (revision 9, 
 told was answered "no" (a review code, never the level). Revision 10 (F19) adds `red_note`: on a RED, the
 `staff_note_tr` of a fired RED rule ("Belirtilerin başlama saati / son normal görülme: hastaya sorun" on the
 noroloji and beyin_cerrahisi sudden weakness and speech rules).
-`lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list",
+`lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list|surgery_list|<any free-text item>",
 "label_tr": "string|null", "lexicon_version": "string|null", "entries": [ { "line_tr": "Glifor (metformin) 1000 mg · günde 2 kez",
-"said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",
-"decision_tr": "hasta onayladı|hasta düzeltti|hasta yazdı|hasta adını bilmiyor|doğrulanmadı" } ] } ]`: the structured
+"said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed|as_told",
+"decision_tr": "hasta onayladı|hasta düzeltti|hasta yazdı|hasta adını bilmiyor|doğrulanmadı|hastanın sözleri (sözlükte yok)" } ] } ]`: the structured
 list of the latest answer of each list item (names read from the vault). An answer posted without `entries`
-shows the server's own reading as `unconfirmed`; a later correction (`PUT /answers`) drops the list until it
-is answered with entries again. Staff only, never in the patient summary or the signed document.
+shows the server's own reading as `unconfirmed`. Every answered free-text item but the complaint has a row,
+and every part of its text no entry names is an entry of its own in the patient's words as typed (`as_told`,
+never accepted from the booth): a name the lexicon does not know is never left out of the handoff; after a
+correction (`PUT /answers`) the corrected text's parts are shown this way until it is answered with entries
+again. Staff only, never in the patient summary or the signed document.
 `core` (absent on older servers): one row per RED core item of the session pack whose gate is met, in core
 order: the answer as shown, or `value_tr` "Sorulmadı, lütfen hastaya sorun" with `status: "not_asked"`.
 `core_status`: `asking` while the core runs, `done` when it finished, else the `red_core_ended` reason; null

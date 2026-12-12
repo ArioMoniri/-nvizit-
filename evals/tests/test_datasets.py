@@ -361,6 +361,17 @@ def test_medicine_set_is_read_without_a_model():
     assert score["wrong_ok"] == 0 and score["extra"] == 0, score
     assert score["entry_accuracy"] >= 0.95 and score["name_accuracy"] >= 0.95, score
     assert score["dose_accuracy"] >= 0.95 and score["frequency_accuracy"] >= 0.9, score
+    # Brand and product names (allergen lexicon v1.1.0; live bug "yumos"): every s10a case holds, and
+    # every part no entry names is kept for staff exactly as typed.
+    brands = [c for c in cases if c.id.startswith("s10a-")]
+    assert len(brands) >= 7 and all(re.fullmatch(r"s10a-\d{2}", c.id) for c in brands)
+    assert {"yumos", "vernel", "omo ve ariel", "ace", "domestos", "yumoşa alerjim yok"} <= {
+        c.text for c in brands
+    }
+    assert any(c.as_told and not c.expected for c in brands)  # an unknown brand stays as typed
+    brand_score = score_medicines(run_medicines(brands))
+    assert brand_score["wrong"] == [] and brand_score["as_told_accuracy"] == 1.0, brand_score
+    assert score["as_told_accuracy"] == 1.0, score
 
 
 def test_medicine_clarify_set_holds_without_a_model():
