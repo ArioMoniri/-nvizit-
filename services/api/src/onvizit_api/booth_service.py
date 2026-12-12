@@ -3588,6 +3588,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         question=str(question.get("text_tr") or ""),
         # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
         past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
+        # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
+        told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
     )
 
 

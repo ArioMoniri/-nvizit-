@@ -307,11 +307,13 @@ class SessionEngine:
         if item.kind == "single_choice":
             return isinstance(value, str) and value in codes
         if item.kind == "multi_choice":
+            # Sim review r9 (M4): "Hiçbiri" (none) with any other option is no answer at all.
             return (
                 isinstance(value, list)
                 and bool(value)
                 and len(set(value)) == len(value)
                 and all(isinstance(v, str) and v in codes for v in value)
+                and not (len(value) > 1 and any(v in _NONE_CODES for v in value))
             )
         if item.kind == "free_text":
             return isinstance(value, str) and 0 < len(value.strip()) and len(value) <= _FREE_TEXT_MAX

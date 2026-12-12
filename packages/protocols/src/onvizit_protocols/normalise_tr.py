@@ -349,6 +349,9 @@ _FIXED = {
     "iceyrum": "içiyorum",
     "bilmeyrum": "bilmiyorum",
     "olmadum": "olmadım",
+    # Sim review r9 (M8): the Karadeniz negative "olmuyor" ("otururken olmayu", "olmuyi").
+    "olmayu": "olmuyor",
+    "olmuyi": "olmuyor",
     # Round 3 (sim review r3 m5, M5): "boğrum" (Karadeniz, the chest), "dakka", "-iyrum", "-ecum".
     "bogrum": "göğsüm",
     "bogrumda": "göğsümde",
