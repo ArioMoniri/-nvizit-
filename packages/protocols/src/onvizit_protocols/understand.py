@@ -2145,7 +2145,7 @@ def _deny_supported(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:
     if any(_cue_spans(cl, stems, True) for cl in clauses for stems in item.deny_findings):
         return False
     cues = [(tuple(cue), True) for cue in item.deny_cues if cue]
-    return any(_cue_affirmed(cl, cues, item.labels) for cl in clauses)
+    return any(_cue_reading(cl, cues, item.labels)[0] for cl in clauses)
 
 
 def _red_flag_mixed(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:

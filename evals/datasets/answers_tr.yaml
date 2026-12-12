@@ -423,9 +423,9 @@ cases:
      tags: [regression, frequency, ascii], expected: {values: ["no"], confidence: needs_check}}
   - {id: r7-34, item_id: current_medicines, text: "lazım olunca ağrı kesici içiyorum", layer: rules,
      tags: [frequency], expected: {values: ["no"], confidence: needs_check}}
-  # Pinned, open pending sign-off (r4 A1, A2): the Karadeniz forms are now normalised for display, but these
+  # Pinned (r4 A1, A2; r9 split cp_sweat_breath into cp_cold_sweat and cp_breathless): the Karadeniz forms are normalised for display, but these
   # replies still abstain on the mixed or recurrent content, not on the dialect.
-  - {id: r7-35, department: kardiyoloji, item_id: cp_sweat_breath, layer: rules,
+  - {id: r7-35, department: kardiyoloji, item_id: cp_breathless, layer: rules,
      text: "biraz nefesim daralayi merdivende. ter yok", tags: [dialect, ascii], expected: {abstain: episodic}}
   - {id: r7-36, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
      text: "yok. otururken olmayi, durunca birkac dakkada geciyi", tags: [dialect, ascii], expected: {abstain: episodic}}
