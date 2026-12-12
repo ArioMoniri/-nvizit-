@@ -14,11 +14,17 @@ from collections.abc import Sequence
 from .answer_support import _content, _has, _tokens, fold
 
 __all__ = [
+    "ALARM_STEMS",
     "CUE_STEMS",
     "GENERIC_LABEL_WORDS",
     "ITEM_SYNONYMS",
     "LABEL_TIME_WORDS",
+    "OTHER_TOPIC_STEMS",
+    "OTHER_TOPIC_WORDS",
+    "REASSURE_CUES",
     "RED_FLAG_CUES",
+    "RELIEF_CONTEXT_STEMS",
+    "RELIEF_NO_ITEMS",
     "YES_CUES",
     "term_lists",
     "term_score",
@@ -196,6 +202,47 @@ RED_FLAG_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("kara", "kaka"),
     ),
 }
+
+#: Reassurance an item's question is answered by (sim review r9, C2): stems matched as word starts, all
+#: in one clause and in this order. After a no word, "yok ama uyanıyor" (the child wakes up) or "yok sadece
+#: normal görüyorum" says the item is fine, never that it is there: a checked no, unless the same clause
+#: says one of the flag's own cues ("çok uykulu", "uyanmıyor"). Affirmative forms only: "uyanmıyor" and
+#: "uyandırmak zor" start with none of these.
+REASSURE_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    # Never "normal" as a stem: "normalden çok uyuyor" (sleeps more than usual) is the flag itself.
+    "child_lethargy": (("uyaniy",), ("uyaniyo",), ("oynuy",), ("oyun", "oyn"), ("tepki", "ver")),
+    "vision_change": (("normal", "gor"), ("iyi", "gor"), ("net", "gor"), ("rahat", "gor")),
+    "drowsy_confused": (("kafa", "yerinde"), ("kafam", "yerinde")),
+}
+
+#: Items asked as "… did not go with rest?" (sim review r9, M2/M8): relief said with rest ("durunca
+#: geçiyor", "dinlenince azalıyor", "bir iki dakkada geçiyi") is a checked no, unless the reply also says
+#: a yes word, a relief that fails ("geçmedi"), one of the flag's own findings or a long time ("yarım
+#: saat", "20 dakika", "uzun"). A code guard: the decision tables are not changed.
+RELIEF_NO_ITEMS = frozenset({"cp_breathless_rest", "cp_rest_20min"})
+#: The rest or the short time the relief must be said with ("durunca", "dinlenince", "oturunca", "bir iki
+#: dakkada"): a bare "geçti" says nothing of rest.
+RELIEF_CONTEXT_STEMS: tuple[str, ...] = (
+    "durunca", "durdug", "durup", "durur", "dinlen", "oturunca", "oturdug", "oturup", "dakika", "dakka", "dk",
+)  # fmt: skip
+
+#: Body parts and complaints that are plainly another topic beside a no (sim review r9, M8): "hayır. ama
+#: ağız çok kurumak" to the fast-breathing flag is a checked no about breathing plus another complaint,
+#: not a reason to ask again. Folded word starts (``bel`` exact words only, never "belki"). A word that
+#: shares its first three letters with the item's labels, question or alert cues is never another topic
+#: (the reader checks), so "ağzım kaydı" stays the one-sided weakness cue.
+OTHER_TOPIC_STEMS: tuple[str, ...] = (
+    "agiz", "agz", "bogaz", "mide", "karin", "karn", "sirt", "diz", "kulak", "kulag", "burun", "burn",
+    "cilt", "deri", "istah", "idrar", "kasin", "oksur", "ishal", "kabiz", "hapsir", "uyku", "uykum",
+)  # fmt: skip
+OTHER_TOPIC_WORDS = frozenset({"bel", "belim", "belimde", "belde"})
+#: Alarm words that are never "another topic" beside a no, whatever the item (folded word starts): a
+#: drooping mouth ("ağzım kaydı", "çarpıldı"), numbness, paralysis, a limb that will not hold, speech,
+#: blood, black stool, breath, fainting, fits, a stiff neck, the chest.
+ALARM_STEMS: tuple[str, ...] = (
+    "kay", "carpil", "egril", "uyus", "felc", "inme", "tutm", "tutam", "konus", "pelte", "kan", "siyah",
+    "kara", "nefes", "bayil", "kasil", "havale", "sert", "kaskati", "gogus", "gogs", "sikis", "bulan",
+)  # fmt: skip
 
 #: Items whose "yes" needs one of these cues in the clause it was read from (sim review r8, F6): stems
 #: matched as word starts, all in one clause and in this order. "Aşırı uyku hâli ya da kafa

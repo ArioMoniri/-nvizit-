@@ -428,7 +428,8 @@ cases:
   - {id: r7-35, department: kardiyoloji, item_id: cp_breathless, layer: rules,
      text: "biraz nefesim daralayi merdivende. ter yok", tags: [dialect, ascii], expected: {abstain: episodic}}
   - {id: r7-36, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
-     text: "yok. otururken olmayi, durunca birkac dakkada geciyi", tags: [dialect, ascii], expected: {abstain: episodic}}
+     text: "yok. otururken olmayi, durunca birkac dakkada geciyi", tags: [dialect, ascii, relief],
+     expected: {values: ["no"], confidence: needs_check}}
   # Pack revision 10 (round-8 F1, P1 transcript): cp_breathless is no longer a red flag by itself but
   # guards the red flag cp_breathless_rest, so its answer keeps the careful reading.
   - {id: r10-01, department: kardiyoloji, item_id: cp_breathless, layer: rules,
@@ -465,3 +466,71 @@ cases:
      tags: [frequency, as_needed], expected: {values: ["no"], confidence: needs_check}}
   - {id: s8-13, item_id: drowsy_confused, text: "uyku mafi. hep yorgun ben", layer: rules,
      tags: [regression, red_flag, sleepless], expected: {values: ["no"], confidence: needs_check}}
+  # Sim review r9 (C1, C2, M2, M3, M4, M6, M8): every reply quoted in the review (or a probe next to one),
+  # read with the rules alone; every reading is checked with the patient. C3 (end-check edits) is covered
+  # by packages/protocols/tests/test_r9_reader.py.
+  - {id: s9-01, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "dedim ya, sabah sağ elim tuttamadı bardağı.", tags: [regression, red_flag, typo, symptom_negation],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-02, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "sağ elim tuttamadı", tags: [regression, red_flag, typo], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-03, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "tutamadi", tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-04, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "tutamıyodum", tags: [red_flag, colloquial], expected: {abstain: symptom_negation}}
+  - {id: s9-05, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "bardağı tutamadım geçti", tags: [red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-06, department: noroloji, item_id: sudden_one_side_weakness, layer: rules,
+     text: "dedim ya, sabah sağ elim tuttamadı bardağı. şimdi geçti ama.", tags: [regression, red_flag, typo],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-07, department: pediatri, item_id: child_lethargy, layer: rules, text: "yok ama uyanıyor",
+     tags: [regression, red_flag, contrast, reassure], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-08, department: pediatri, item_id: child_lethargy, layer: rules,
+     text: "yok, ateşliyken biraz halsiz ama uyanıyo, ateş düşünce oynuyo", tags: [regression, red_flag, contrast, reassure],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-09, department: noroloji, item_id: vision_change, layer: rules, text: "yok sadece normal görüyorum",
+     tags: [regression, contrast, reassure], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-10, department: noroloji, item_id: vision_change, layer: rules,
+     text: "yok sadece o simsekler, gecince normal goruyorum", tags: [regression, contrast, reassure, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-11, department: noroloji, item_id: family_history, layer: rules, text: "annemde migren var",
+     tags: [regression, kin], expected: {values: [other], confidence: needs_check}}
+  - {id: s9-12, department: noroloji, item_id: family_history, layer: rules, text: "babamda şeker var",
+     tags: [kin], expected: {values: [diabetes], confidence: needs_check}}
+  - {id: s9-13, department: kardiyoloji, item_id: cp_breathless, layer: rules,
+     text: "biraz daralayi merdivende. sigaradandur herhal", tags: [regression, dialect, ascii, hedge],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-14, department: kardiyoloji, item_id: cp_breathless_rest, layer: rules, text: "yok, durunca geçiyor",
+     tags: [regression, red_flag, relief], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-15, department: kardiyoloji, item_id: cp_breathless_rest, layer: rules, text: "yok durunca geciyi",
+     tags: [red_flag, relief, dialect, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-16, department: kardiyoloji, item_id: cp_breathless_rest, layer: rules, text: "dinlenince geçiyor",
+     tags: [regression, red_flag, relief], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-17, department: kardiyoloji, item_id: severity, layer: rules,
+     text: "simdi bir sey yok. merdivende olunca 5 6", tags: [regression, ascii, now],
+     expected: {values: [0, 6, 5], confidence: needs_check}}
+  - {id: s9-18, department: noroloji, item_id: severity, layer: rules,
+     text: "su an 4 diyim ama agri tuttugu zaman 8 9 oluyo", tags: [regression, ascii, now],
+     expected: {values: [4, 9, 8], confidence: needs_check}}
+  - {id: s9-19, department: ortopedi, item_id: back_pain_aggravating, layer: rules, text: "otururken dedim ya",
+     tags: [regression, choice_fuzzy], expected: {values: [sitting], confidence: confident}}
+  - {id: s9-20, department: ortopedi, item_id: back_pain_aggravating, layer: rules, text: "otururken",
+     tags: [regression, choice_fuzzy], expected: {values: [sitting], confidence: confident}}
+  - {id: s9-21, department: noroloji, item_id: aura_type, layer: rules, text: "uyuşma olmuyor",
+     tags: [regression, negated_option], expected: {abstain: negated_option}}
+  - {id: s9-22, department: noroloji, item_id: aura_type, layer: rules,
+     text: "gozumde isiklar zigzag, demistim bunu. uyusma olmuyo", tags: [regression, negated_option, ascii],
+     expected: {values: [gorme], confidence: needs_check}}
+  - {id: s9-23, department: dahiliye, item_id: digestive_symptoms, layer: rules, text: "hicbiri. kusma simdi sordun ya",
+     tags: [regression, choice_none, ascii], expected: {values: [none], confidence: needs_check}}
+  - {id: s9-24, department: kardiyoloji, item_id: current_medicines, layer: rules,
+     text: "tansiyon hapı içiyorum adını bilmiyorum", tags: [regression, unknown_name],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s9-25, department: dahiliye, item_id: current_medicines, layer: rules,
+     text: "tansiyon hapı içiyordum eskiden ama bıraktım", tags: [regression, stopped],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-26, department: dahiliye, item_id: rapid_breathing, layer: rules, text: "hayır. ama ağız çok kurumak",
+     tags: [regression, red_flag, contrast, other_topic], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s9-27, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok. otururken olmayi. bir iki dakka geciyi dedim", tags: [regression, red_flag, dialect, ascii, relief],
+     expected: {values: ["no"], confidence: needs_check}}
