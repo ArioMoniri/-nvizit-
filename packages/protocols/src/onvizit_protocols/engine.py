@@ -1057,6 +1057,8 @@ class SessionEngine:
             "kind": item.kind,
             "language": loc.language,
             "text_tr": loc.clips[text_key].text,
+            # The item's signed short label: the booth names the question in its guide lines.
+            "label_tr": loc.labels[item.id],
             "help_tr": loc.help.get(item.id),
             # Why a universal red flag is asked (pack revision 7, C1); null: the booth's generic line.
             "why_tr": loc.why.get(item.id),
