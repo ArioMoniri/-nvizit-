@@ -223,6 +223,19 @@ export default function ChatScreen({
     if (!ok) dispatch({ type: "clarify", q, copy });
   };
 
+  /**
+   * The patient corrected the question's premise ("basim agriyo dedim belim degil" to "Bel ağrınızla
+   * birlikte …", live booth 2026-12-12): the apology at once, then the words go with `premise: true`; the
+   * server reads them again, records what they tell (checked at the end) and passes the question over or
+   * keeps it (a red flag it may not skip). A fresh client_ts: the per-item one stays for a real answer.
+   */
+  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[] }) => {
+    if (!copy) return;
+    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy });
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: null, mode, client_ts: new Date().toISOString(), skipped: false, premise: true, text: text.trim().slice(0, 2000) }));
+    if (!ok) dispatch({ type: "settled" });
+  };
+
   /** A tapped answer is the patient's own choice: taken at once (a receipt with "Düzelt" follows). */
   const pick = (q: Question, value: unknown, label: string) => {
     if (copy) void submit(q, value, label, "typed");
@@ -291,6 +304,7 @@ export default function ChatScreen({
       try {
         const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
         heardUnsure = !!r.stt_unsure;
+        if (r.intent === "premise_denied" && r.premise) return void premise(q, text, mode, r.premise);
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });

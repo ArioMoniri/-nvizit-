@@ -154,6 +154,14 @@ class AnswerRecorded(_Base):
     #: bound or an estimate ("20 günden fazla, neredeyse her gün", sim review r8 F17). Kept with the
     #: answer as ``note`` evidence, like an end-check edit's note. Older logs have none.
     note: StrictStr | None = None
+    #: With ``skipped``: the item was passed over as not applicable because the patient denied what its
+    #: question presupposes ("Bel ağrınızla birlikte …" answered "basim agriyo dedim belim degil"). Never
+    #: a negative (P9). ``premise_item``: the pack's yes/no item for the denied symptom ("Bel ağrısı"),
+    #: None when the pack has none. The engine takes it only under ``engine.premise_skip_allowed`` (a
+    #: red flag or RED-rule item only when its opening trigger reads the denied premise, P6). Older logs
+    #: have neither.
+    not_applicable: StrictBool = False
+    premise_item: StrictStr | None = None
 
 
 class ItemCovered(_Base):

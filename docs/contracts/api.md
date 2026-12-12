@@ -593,6 +593,20 @@ A `number` or `scale` answer whose `text` states a bound ("20 günden fazla, ner
 F17) is recorded with `answer_recorded.note`: the vault ref of those words, kept with the answer as `note`
 evidence (staff see "Hastanın sözleri: …"). The value is unchanged. Older logs have no `note`.
 
+Correction of the question's premise (live booth 2026-12-12): `"premise": true` with `text` (interpret said
+`intent: "premise_denied"`). The server reads `text` again itself (422 `premise_not_read` when it is no such
+correction; `value` and `skipped` are ignored) and: (1) records the told facts in one `facts_extracted`
+(`origin: "reply"`, `reply_to` the asked item, `filled_by: "premise_denied"`, words vaulted): the denied
+premise as `"no"` for the pack's yes/no item whose signed label names it ("Bel ağrısı", "Göğüs ağrısı",
+"Şu anda ağrı"; only when not answered, told or a red flag) and what the restated words tell (the reply
+cue fill; else the complaint note when the complaint is not told yet), all pending for the end check (P2);
+(2) passes the asked item over as not applicable, `answer_recorded { skipped: true, not_applicable: true,
+premise_item }`, where `engine.premise_skip_allowed` holds: never once the premise was answered "yes"; a red
+flag or an item a RED rule reads only when a trigger reading the denied premise opens it and the premise is
+answered or told "no" (P6); any other item always, `allow_skip` or not. Otherwise `answer_recorded { value:
+"not_understood" }`: the item is asked again (its clarify text where the pack has one). Never a negative
+(P9): a passed-over item is "skipped" in the summary, and a later "yes" to its premise puts it back.
+
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`
 The patient corrects an answer they already confirmed, mid-interview (screens `narrative`, `confirm`,
@@ -617,10 +631,11 @@ limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) s
 `{ "text": "string (≤ 2000)", "stt_words": [ { "w": "string", "p": 0.0–1.0 } ] | null }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
-"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|null",
+"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|premise_denied|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
+"premise": { "skip": bool, "noted": ["string"] } | null,
 "entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
 "list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
 Maps a free spoken or typed answer to candidate values of the current question; records nothing. A free-text
@@ -673,6 +688,19 @@ current item. Then `candidates: []` (the reply does not answer the current quest
 neither the model lane nor the keyword matcher is asked. **It is never applied to the record**: the recorded
 answer changes only through the end check (`PATCH …/facts`) or `POST /answers`. The booth may ignore it
 (patient-web does, for now) or offer the end-check edit for that item (follow-up).
+
+`intent: "premise_denied"` with `premise` (null otherwise; rules only, live booth 2026-12-12): the reply
+corrects the booth. The signed question presupposes a symptom ("Bel ağrınızla birlikte …", "Göğüs ağrınızla
+…", "Baş ağrınız …"; "Ağrıyan yer …", "Ağrınız …" presuppose pain itself; `understand.presupposition`) and
+the reply denies it ("belim değil", "belim ağrımıyor", "bel ağrım yok", "göğsüm değil") and/or restates
+another complaint said before ("başım ağrıyor dedim", "basim agriyo dedim belim degil"). Not when the reply
+also says a yes word, a relative, reported speech, the item's own term or red-flag cue, or any word the
+denial and the restated words do not explain ("belim ağrımıyor ama idrarımı tutamıyorum" is read as
+before), nor "dedim ya" with only a yes/no ("yok dedim ya" is a no). `candidates: []`; the model lane and
+the keyword matcher are not asked. `premise.skip`: posting it (`POST /answers`, `premise: true`) passes the
+question over as not applicable; false keeps it (a red flag it may not skip, P6). `premise.noted`: signed
+labels (session language; a choice value as "Label: Option") of the items the restated words tell, for the
+booth's `correction_noted` phrase. Same deterministic plan as the answer; nothing recorded here.
 
 `abstain` (null on older servers and when the reader did not abstain): why the deterministic reader gave no
 answer on purpose, with `candidates: []`, `intent: null`, `source: "rules"`; neither the model lane nor the

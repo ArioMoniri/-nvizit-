@@ -171,13 +171,30 @@ class InterpretCorrection(BaseModel):
     value: Literal["yes", "no"]
 
 
+class InterpretPremise(BaseModel):
+    """A correction of the booth (``intent: "premise_denied"``): what posting it with ``premise: true``
+    will do. Computed by the same deterministic code as the answer; nothing is recorded here."""
+
+    # The question is passed over as not applicable (else it is asked again: a red flag whose opening
+    # condition is not the denied symptom, P6).
+    skip: bool
+    # Signed labels (session language) of the items the restated words tell, for "{said} olarak not aldım".
+    noted: list[str]
+
+
 class InterpretResult(BaseModel):
     item_id: str
     language: str
     candidates: list[InterpretCandidate]
     needs_confirmation: Literal[True] = True
     # A meta reply instead of an answer; never an answer and never a confirmation.
-    intent: Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic"] | None = None
+    # ``premise_denied`` (rules only): the patient corrects the booth, the question's premise is denied
+    # or an earlier complaint restated ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …");
+    # ``premise`` says what posting it does. Never an answer to the question.
+    intent: (
+        Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"]
+        | None
+    ) = None
     source: Literal["llm", "rules", "none"]
     # The reply in standard written form ("basim catliyo" → "başım çatlıyor"; Turkish sessions only,
     # else the reply as sent): what the booth shows and reads back instead of the raw typing.
@@ -208,6 +225,8 @@ class InterpretResult(BaseModel):
     # dedim" while cough is asked): surfaced only, never applied to the record (the booth may offer the
     # end-check edit); the reply then has no candidates for the current item. None otherwise.
     correction: InterpretCorrection | None = None
+    # With ``intent: "premise_denied"``: skip or ask again, and what is noted. None otherwise.
+    premise: InterpretPremise | None = None
     # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,
     # with its status. None for other items, older servers, or without the lexicon.
     entries: list[ListEntry] | None = None
@@ -432,6 +451,12 @@ class AnswerBody(Strict):
     # booth asked again, sim review r7 R7-M1): read only for not knowing ("ben bilmemek", then a bare
     # "hiçbiri" implies no "no"), never stored and never used to fill other items.
     earlier_text: str | None = Field(default=None, min_length=1, max_length=2000)
+    # The booth read ``text`` as a correction of the question's premise (interpret ``intent:
+    # "premise_denied"``, live booth 2026-12-12). The server reads ``text`` again itself and decides: the
+    # told facts it states (pending, P2), then the item passed over as not applicable where the engine
+    # allows it (``answer_recorded.not_applicable``), else asked again (``not_understood``). ``value`` and
+    # ``skipped`` are ignored; 422 ``premise_not_read`` when the words are no such correction.
+    premise: bool = False
 
 
 class CorrectAnswerBody(Strict):

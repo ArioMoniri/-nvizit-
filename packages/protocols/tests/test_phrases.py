@@ -33,6 +33,11 @@ UI_KEYS = {
     "summary_intro",
     "fatigue_ok",
     "staff_coming",
+    # Live booth correction (2026-12-12): "Haklısınız, kusura bakmayın. …".
+    "correction_ack",
+    "correction_noted",
+    "correction_skip",
+    "correction_still_ask",
 }
 INFORMAL_RU = re.compile(r"(?<![А-Яа-яЁё])(ты|тебя|тебе|твой|твоя)(?![А-Яа-яЁё])", re.I)
 

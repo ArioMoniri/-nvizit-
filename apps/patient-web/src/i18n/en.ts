@@ -51,6 +51,11 @@ export const en: Dict = {
       summary_intro: "I have summarised our talk for you. Please have a look. If something is wrong, we will correct it together.",
       fatigue_ok: "Of course, we will finish now. Only a few important questions are left.",
       staff_coming: "A staff member will help you shortly.",
+      /** Live booth correction (2026-12-12): the patient says the question's premise is wrong. `{said}`: signed labels only. */
+      correction_ack: "You are right, I am sorry.",
+      correction_noted: "I have noted {said}.",
+      correction_skip: "I will skip this question.",
+      correction_still_ask: "Still, for your safety, please answer this question.",
     },
     typeOnly: "You can type your answers in the box below. Short sentences are enough.",
     resume: "Let us continue where we left off.",

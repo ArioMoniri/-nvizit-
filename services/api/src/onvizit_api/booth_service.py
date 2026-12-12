@@ -29,6 +29,7 @@ from onvizit_protocols.decision_model import (
     table_terms,
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
+from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import medicine_classes
@@ -63,7 +64,10 @@ from onvizit_protocols.told_derivations import told_derivations
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
+    PREMISE_DENIED,
+    Premise,
     bounded_number,
+    premise_label,
     says_not_known,
     strip_said_words,
     understand,
@@ -126,6 +130,25 @@ _BACKGROUND: set[asyncio.Task[Any]] = set()
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
 _LATE_RETRY_S = 60.0
+
+
+@dataclass(frozen=True)
+class PremisePlan:
+    """What a correction of the booth (``understand.PREMISE_DENIED``) does, computed the same way for the
+    interpret dry run and for the answer that records it (deterministic over the log and the words).
+
+    ``skip``: the asked item is passed over as not applicable (``engine.premise_skip_allowed``, P6/P9);
+    else it is asked again. ``premise_item``: the pack's yes/no item for the denied symptom ("Bel
+    ağrısı"), if any. ``facts``: pending told facts (P2): the denied premise as "no" and what the
+    restated words tell (``reply_facts_from_text``; else the complaint note). ``noted``: the items told
+    from the restated words (their signed labels fill ``correction_noted``)."""
+
+    skip: bool
+    premise_item: str | None
+    facts: tuple[tuple[str, Any, tuple[tuple[int, int], ...]], ...]
+    noted: tuple[tuple[str, Any], ...]
+    said: str
+
 
 ENGINE_CARE_ALIAS = "care"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
@@ -2392,6 +2415,7 @@ class BoothService:
         text: str | None = None,
         entries: list[dict[str, Any]] | None = None,
         earlier_text: str | None = None,
+        premise: bool = False,
     ) -> dict[str, Any]:
         """Record the answer to the presented question. ``text`` (the patient's own words, typed or
         transcribed; a free-text answer is its own text) may also fill other items it mentions.
@@ -2416,6 +2440,8 @@ class BoothService:
         }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        if premise:
+            return await self._premise_answer(db, loaded, item_id, question, mode, client_ts, text)
         # A free-text answer is stored in its standard written form (display, read-back, summary); the
         # patient's verbatim words are kept as the quote (evidence).
         verbatim = value
@@ -2458,6 +2484,44 @@ class BoothService:
         said = text if text is not None else verbatim if question.get("kind") == "free_text" else None
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
+        return await self.finish(db, loaded, *before)
+
+    async def _premise_answer(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        question: dict[str, Any],
+        mode: str,
+        client_ts: str,
+        text: str | None,
+    ) -> dict[str, Any]:
+        """A correction of the booth (``AnswerBody.premise``): the words are read again here, never taken
+        from the booth. The told facts first (pending, P2), then the asked item passed over as not
+        applicable where the engine allows it, else ``not_understood`` (asked again, never a "no": P9)."""
+        if question.get("kind") == "free_text" or not isinstance(text, str) or not text.strip():
+            raise invalid("premise_not_read", "Bu cevap bir düzeltme olarak okunamadı.")
+        spec = self.item_spec(loaded, item_id)
+        understood = understand(
+            self.reader_terms(loaded, spec, question), text, self.answered_terms(loaded, item_id)
+        )
+        if understood.intent != PREMISE_DENIED or understood.premise is None:
+            raise invalid("premise_not_read", "Bu cevap bir düzeltme olarak okunamadı.")
+        plan = await self.premise_plan(db, loaded, item_id, understood.premise)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        await self.record_premise(db, loaded, item_id, plan, mode)
+        payload: dict[str, Any] = {"item_id": item_id, "mode": mode, "client_ts": client_ts}
+        if plan.skip:
+            payload |= {"value": None, "skipped": True, "not_applicable": True}
+            if plan.premise_item is not None:
+                payload["premise_item"] = plan.premise_item
+        else:
+            payload |= {"value": "not_understood", "skipped": False}
+        try:
+            await self.append(db, loaded, "answer_recorded", payload)
+        except eventstore.DuplicateAnswer:
+            raise conflict("duplicate_answer") from None
+        ANSWERS.labels(mode=mode, skipped=str(plan.skip).lower()).inc()
         return await self.finish(db, loaded, *before)
 
     @staticmethod
@@ -2637,6 +2701,16 @@ class BoothService:
         understood = understand(terms, text, self.answered_terms(loaded, item_id))
         intent = understood.intent
         abstain = understood.abstain
+        # The patient corrects the booth ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"):
+        # what posting it with ``premise: true`` does (the same plan), never an answer (live booth
+        # 2026-12-12).
+        premise = None
+        if intent == PREMISE_DENIED and understood.premise is not None:
+            plan = await self.premise_plan(db, loaded, item_id, understood.premise)
+            premise = {
+                "skip": plan.skip,
+                "noted": [self.noted_text(loaded, i, v, language) for i, v in plan.noted],
+            }
         # "ateş yok dedim" about an item answered before: surfaced for the booth, never applied (the
         # record changes only through the end check or POST /answers), sim-review r3 C1.
         correction = (
@@ -2738,6 +2812,8 @@ class BoothService:
             "abstain": abstain,
             # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
             "correction": correction,
+            # A correction of the question's premise (``intent: "premise_denied"``): skip or ask again.
+            "premise": premise,
             # The reply in standard written form, to show or read back instead of the raw typing.
             "display": self.list_text(item_id, self.display_text(loaded, text)),
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
@@ -2849,6 +2925,147 @@ class BoothService:
             for spec in catalogue(self.s.registry, dept, [])
             if spec["item_id"] in answered and spec.get("kind") == "yes_no"
         ]
+
+    async def premise_plan(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, premise: Premise
+    ) -> PremisePlan:
+        """The effect of a correction of the booth (live booth 2026-12-12: "basim agriyo dedim belim
+        degil" to "Bel ağrınızla birlikte …"). The denied premise becomes a told "no" for the pack's
+        yes/no item that names it ("Bel ağrısı"), the restated words are read again by the story rules
+        (told facts; else kept as the complaint note when the complaint is not told yet), all pending
+        for the end check (P2). The asked item is passed over as not applicable only where the engine
+        takes it (``premise_skip_allowed``: never a red flag or RED-rule item unless its opening trigger
+        reads the denied premise, P6); it is never recorded as a "no" (P9)."""
+        state = loaded.state
+        dept = department_code(state)
+        try:
+            pack = self.s.registry.pack(dept) if dept else None  # type: ignore[attr-defined]
+        except KeyError:
+            pack = None
+        if not dept or pack is None or not isinstance(getattr(pack, "items", None), Mapping):
+            return PremisePlan(False, None, (), (), premise.said)
+        specs = catalogue(self.s.registry, dept, [])
+        answers = {
+            k: (v.get("value") if isinstance(v, dict) else v)
+            for k, v in (to_plain(get(state, "answers")) or {}).items()
+        }
+        skipped = set(to_plain(get(state, "skipped")) or [])
+        pending = to_plain(get(state, "pending_confirmations")) or []
+        waiting = {str(f.get("item_id")) for f in pending}
+        told = {str(f.get("item_id")): f.get("value") for f in pending}
+        taken = set(answers) | skipped | waiting | {item_id, loaded.outstanding_question()}
+        premise_item = None
+        if premise.denied is not None:
+            premise_item = next(
+                (
+                    c["item_id"]
+                    for c in specs
+                    if c.get("kind") == "yes_no"
+                    and c["item_id"] != item_id
+                    and premise_label(premise.denied, str(c.get("label_tr") or ""))
+                ),
+                None,
+            )
+        facts: list[tuple[str, Any, tuple[tuple[int, int], ...]]] = []
+        validate = getattr(self.s.engine, "validate_answer", None)
+        final = bool(get(state, "final_check"))
+        by_id = {c["item_id"]: c for c in specs}
+        if (
+            premise_item is not None
+            and not final
+            and premise_item not in taken
+            and not by_id[premise_item].get("red_flag")
+        ):
+            facts.append((premise_item, "no", ()))
+            told = {**told, premise_item: "no"}
+        noted: list[tuple[str, Any]] = []
+        if premise.said and not final:
+            active = set(to_plain(get(state, "active_items")) or eligible_ids(state))
+            fill = [
+                c
+                for c in specs
+                if c["item_id"] in active
+                and not c.get("red_flag")
+                and not c.get("derived_from")
+                and c["item_id"] not in taken | {premise_item}
+            ]
+            story = await self.narrative_text(db, loaded)
+            pediatric = bool(_PEDIATRIC.search(fold(dept)))
+            for told_id, value, spans in reply_facts_from_text(
+                premise.said, fill, pediatric, story, self.lexicons, item_id
+            ):
+                if callable(validate) and not validate(state, told_id, value):
+                    continue
+                facts.append((told_id, value, tuple(spans)))
+                noted.append((told_id, value))
+            complaint = by_id.get(COMPLAINT_ITEM)
+            if not noted and complaint is not None and COMPLAINT_ITEM not in taken:
+                note = self.display_text(loaded, premise.said)
+                facts.append((COMPLAINT_ITEM, note, ((0, len(premise.said)),)))
+                noted.append((COMPLAINT_ITEM, None))
+        skip = premise.denied is not None and premise_skip_allowed(pack, item_id, premise_item, answers, told)
+        return PremisePlan(skip, premise_item, tuple(facts), tuple(noted), premise.said)
+
+    def noted_text(self, loaded: Loaded, item_id: str, value: Any, language: str) -> str:
+        """What ``correction_noted`` says was noted, from signed pack texts only (never the patient's
+        words): the item's label in ``language`` (Turkish when that language has none), with the
+        signed option texts of a choice value ("Ağrının yeri: Baş")."""
+        dept = department_code(loaded.state) or ""
+        localized = getattr(self.s.registry, "localized", None)
+        for lang in dict.fromkeys((language, "tr")):
+            try:
+                loc = localized(dept, lang) if callable(localized) else None
+            except (KeyError, ValueError):
+                continue
+            label = loc.labels.get(item_id) if loc is not None else None
+            if not label:
+                continue
+            codes = value if isinstance(value, list) else [value] if isinstance(value, str) else []
+            options = [loc.options.get(item_id, {}).get(str(c)) for c in codes]
+            shown = [o for o in options if o]
+            return f"{label}: {', '.join(shown)}" if shown and len(shown) == len(codes) else str(label)
+        spec = next((c for c in catalogue(self.s.registry, dept, []) if c["item_id"] == item_id), {})
+        return str(spec.get("label_tr") or item_id)
+
+    async def record_premise(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, plan: PremisePlan, mode: str
+    ) -> None:
+        """The told facts of a correction (``premise_plan``), in the reply's own event (P15); the
+        restated words are vaulted (no PHI in the log), free-text values too."""
+        if not plan.facts:
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", plan.said or "-")
+        by_id = {c["item_id"]: c for c in catalogue(self.s.registry, department_code(loaded.state) or "", [])}
+        facts = []
+        for told_id, value, spans in plan.facts:
+            if isinstance(value, str) and (by_id.get(told_id) or {}).get("kind") == "free_text":
+                value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
+            facts.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": told_id,
+                    "value": value,
+                    "spans": [{"start": a, "end": b} for a, b in spans],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "premise_denied",
+                }
+            )
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": None,
+                "facts": facts,
+                "yellow_review": [],
+                "skipped": None,
+                "origin": "reply",
+                "reply_to": item_id,
+                "text_ref": ref,
+                "source": "voice" if mode == "voice" else "typed",
+            },
+        )
 
     @staticmethod
     def list_text(item_id: str, text: str) -> str:

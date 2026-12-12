@@ -109,3 +109,24 @@ phrases:
     kind: confirm
     template: true
     text_tr: "Anlattığınıza göre: {label}: {value}. Doğru mu?"
+  # Live booth correction (2026-12-12): the patient says the question's premise is wrong ("basim agriyo
+  # dedim belim degil" to "Bel ağrınızla birlikte …"). Drafted by the engineering team, not yet clinically
+  # reviewed (review: pending; no pre-rendered clip). correction_noted is a template: {said} is filled only
+  # with the signed labels of the items noted from the patient's words, never with the words themselves.
+  - id: correction_ack
+    kind: acknowledgement
+    review: pending
+    text_tr: "Haklısınız, kusura bakmayın."
+  - id: correction_noted
+    kind: acknowledgement
+    review: pending
+    template: true
+    text_tr: "{said} olarak not aldım."
+  - id: correction_skip
+    kind: transition
+    review: pending
+    text_tr: "Bu soruyu geçiyorum."
+  - id: correction_still_ask
+    kind: clarify
+    review: pending
+    text_tr: "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum."

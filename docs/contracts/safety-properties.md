@@ -98,3 +98,16 @@ question phase, the end check, rejections and the extra pass). How each property
   and the session budget, so waiting never costs the patient questions (**P8**). A red-flag mention during
   the wait ends it and the narrative on that turn; the red-flag questions then come first (**P6/P10**).
   Tested in `tests/test_ai_wait.py`; replay of old logs is unchanged (no wait events, no pauses).
+
+## Correction of the question's premise (2026-12-12)
+
+A reply that denies what the question presupposes ("Bel ağrınızla birlikte …" → "basim agriyo dedim belim
+degil") is the rules-only intent `premise_denied`, never an answer. **P2**: the denied premise and what the
+restated words tell are pending told facts (`facts_extracted` `origin: "reply"`), checked at the end.
+**P9**: the asked item is passed over as not applicable (`answer_recorded.not_applicable`, shown as
+skipped), never recorded as a "no"; a later "yes" to the premise puts it back in the questions. **P6**:
+`engine.premise_skip_allowed` refuses a red flag or RED-rule item unless a trigger reading the denied
+premise opens it and the premise is answered or told "no", and refuses any item once the premise was
+answered "yes"; otherwise the item is asked again (`not_understood`). **P15**: the decision and its premise
+item are in the event; replay reads no words. Tested in `packages/protocols/tests/test_premise_denial.py`
+and `services/api/tests/test_premise_denial.py`.

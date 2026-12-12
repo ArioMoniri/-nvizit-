@@ -128,6 +128,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "yes_no": None,
             "abstain": None,
             "correction": None,
+            "premise": None,
             "entries": None,
             "lexicon_version": None,
             "stt_unsure": False,
