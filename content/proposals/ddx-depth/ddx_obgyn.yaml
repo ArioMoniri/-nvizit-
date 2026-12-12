@@ -1,0 +1,168 @@
+# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
+# Proposal docs/proposals/ddx-depth.md, section 3.8 (obstetric and gynaecology visits). Every item,
+# wording, option, tier, rule and number below needs clinician sign-off (a new pack revision in
+# content/packs/SIGNOFF.md) before it may move into content/packs. Turkish wording is an AI draft.
+#
+# kadin_dogum asks today only the four pregnancy red flags and the common obstetric numbers. This
+# adds the reason for a gynaecology visit and its discriminating features (abnormal bleeding pattern,
+# pelvic pain, discharge, postmenopausal bleeding), contraception, and the pre-eclampsia symptoms
+# for a pregnant patient (NICE NG133). Included by kadin_dogum next to `common`.
+dsl_version: 2
+kind: common
+pack_id: ddx_obgyn
+version: "0.0.1"
+modules:
+  - {id: gyn_bleeding, title_tr: "Kanama"}
+  - {id: gyn_not_pregnant, title_tr: "Kadın sağlığı"}
+  - {id: obs_pregnant, title_tr: "Gebelik"}
+items:
+  - id: gyn_visit_reason
+    kind: multi_choice
+    tier: T1
+    module: gyn_not_pregnant
+    section: complaint
+    label_tr: "Kadın doğum başvuru nedeni"
+    text_tr: "Bugün hangi konuda geldiniz? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: kanama, text_tr: "Adet düzensizliği ya da beklenmeyen kanama"}
+      - {code: agri, text_tr: "Kasık ya da karın altında ağrı"}
+      - {code: akinti, text_tr: "Akıntı, kaşıntı ya da koku"}
+      - {code: gebelik_istegi, text_tr: "Gebelik isteği ya da gebe kalamama"}
+      - {code: korunma, text_tr: "Doğum kontrolü"}
+      - {code: kontrol, text_tr: "Kontrol ya da tarama"}
+      - {code: diger, text_tr: "Başka bir konu"}
+  - id: gyn_bleeding_pattern
+    kind: multi_choice
+    tier: T1
+    module: gyn_bleeding
+    section: details
+    label_tr: "Kanamanın özelliği"
+    text_tr: "Kanamanız için hangileri doğru? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: cok_fazla, text_tr: "Adetlerim çok fazla ya da pıhtılı"}
+      - {code: uzun, text_tr: "Adetlerim yedi günden uzun sürüyor"}
+      - {code: arada, text_tr: "İki adet arasında kanama oluyor"}
+      - {code: iliski_sonrasi, text_tr: "Cinsel ilişkiden sonra kanama oluyor"}
+      - {code: menopoz_sonrasi, text_tr: "Adetlerim kesildikten sonra kanama oldu"}
+  - id: gyn_pads_per_day
+    kind: number
+    tier: T2
+    module: gyn_bleeding
+    section: details
+    label_tr: "En yoğun günde ped sayısı"
+    text_tr: "En yoğun gününüzde günde yaklaşık kaç ped ya da tampon değiştiriyorsunuz?"
+    unit: {code: tane, text_tr: "tane"}
+    min: 0
+    max: 50
+  - id: gyn_dizzy_tired
+    kind: yes_no
+    tier: T1
+    module: gyn_bleeding
+    section: details
+    label_tr: "Kanamayla baş dönmesi ya da aşırı yorgunluk"
+    text_tr: "Bu kanamalarla birlikte baş dönmesi ya da aşırı yorgunluk oluyor mu?"
+  - id: gyn_pain_with_periods
+    kind: yes_no
+    tier: T2
+    module: gyn_not_pregnant
+    section: details
+    label_tr: "Adetle birlikte artan kasık ağrısı"
+    text_tr: "Kasık ağrınız adet dönemlerinizde mi artıyor?"
+  - id: gyn_pain_intercourse
+    kind: yes_no
+    tier: T2
+    module: gyn_not_pregnant
+    section: details
+    label_tr: "Cinsel ilişkide ağrı"
+    text_tr: "Cinsel ilişki sırasında ağrı oluyor mu?"
+  - id: gyn_discharge_fever
+    kind: yes_no
+    tier: T1
+    module: gyn_not_pregnant
+    section: details
+    label_tr: "Kasık ağrısıyla ateş ya da kötü kokulu akıntı"
+    text_tr: "Kasık ağrınızla birlikte ateşiniz ya da kötü kokulu bir akıntınız var mı?"
+  - id: gyn_contraception
+    kind: single_choice
+    tier: T2
+    module: gyn_not_pregnant
+    section: history
+    label_tr: "Doğum kontrol yöntemi"
+    text_tr: "Şu anda bir doğum kontrol yöntemi kullanıyor musunuz?"
+    options:
+      - {code: yok, text_tr: "Kullanmıyorum"}
+      - {code: hap, text_tr: "Hap"}
+      - {code: spiral, text_tr: "Spiral"}
+      - {code: kondom, text_tr: "Prezervatif"}
+      - {code: igne_cubuk, text_tr: "İğne ya da kola takılan çubuk"}
+      - {code: diger, text_tr: "Başka bir yöntem"}
+  - id: gyn_last_smear_years
+    kind: number
+    tier: T2
+    module: gyn_not_pregnant
+    section: history
+    label_tr: "Son rahim ağzı taraması (yıl önce)"
+    text_tr: "Rahim ağzı taraması, yani smear testi, en son kaç yıl önce yapıldı?"
+    help_tr: "Hiç yapılmadıysa ya da hatırlamıyorsanız Bilmiyorum diyebilirsiniz."
+    unit: {code: yil, text_tr: "yıl"}
+    min: 0
+    max: 60
+  # Pregnant patient: pre-eclampsia symptoms (NICE NG133). YELLOW proposals, not new red flags;
+  # the clinician decides at sign-off whether any of them should be RED.
+  - id: obs_severe_headache_vision
+    kind: yes_no
+    tier: T1
+    module: obs_pregnant
+    section: details
+    label_tr: "Gebelikte şiddetli baş ağrısı ya da görme bozukluğu"
+    text_tr: "Şiddetli bir baş ağrınız ya da gözünüzün önünde ışık çakması, bulanık görme gibi bir değişiklik var mı?"
+  - id: obs_upper_abdominal_pain
+    kind: yes_no
+    tier: T1
+    module: obs_pregnant
+    section: details
+    label_tr: "Gebelikte mide üstünde ya da sağ üstte ağrı"
+    text_tr: "Mide çukurunuzda ya da karnınızın sağ üst tarafında ağrı var mı?"
+  - id: obs_sudden_swelling
+    kind: yes_no
+    tier: T1
+    module: obs_pregnant
+    section: details
+    label_tr: "Gebelikte yüzde, elde ya da ayakta ani şişlik"
+    text_tr: "Son günlerde yüzünüzde, ellerinizde ya da ayaklarınızda birden artan bir şişlik oldu mu?"
+  - id: obs_previous_caesarean
+    kind: yes_no
+    tier: T2
+    module: obs_pregnant
+    section: history
+    label_tr: "Önceki sezaryen"
+    text_tr: "Daha önce sezaryenle doğum yaptınız mı?"
+triggers:
+  - id: t_gyn_not_pregnant
+    when:
+      all:
+        - {item: sex, in: [kadin, belirtmek_istemiyorum]}
+        - {not: {item: pregnancy, eq: "yes"}}
+    activate_modules: [gyn_not_pregnant]
+  - id: t_gyn_bleeding
+    when: {item: gyn_visit_reason, contains: kanama}
+    activate_modules: [gyn_bleeding]
+  - id: t_obs_pregnant
+    when: {item: pregnancy, eq: "yes"}
+    activate_modules: [obs_pregnant]
+precedence:
+  - {before: pregnancy, after: gyn_visit_reason}
+  - {before: gyn_visit_reason, after: gyn_bleeding_pattern}
+yellow_rules:
+  - id: y_obs_preeclampsia_symptom
+    when:
+      any:
+        - {item: obs_severe_headache_vision, eq: "yes"}
+        - {item: obs_upper_abdominal_pain, eq: "yes"}
+        - {item: obs_sudden_swelling, eq: "yes"}
+    staff_note_tr: "Gebelikte baş ağrısı, görme, epigastrik ağrı ya da ani ödem: tansiyon ölçümü ve hekime bildirin"
+  - id: y_gyn_postmenopausal_bleeding
+    when: {item: gyn_bleeding_pattern, contains: menopoz_sonrasi}
+    staff_note_tr: "Menopoz sonrası kanama bildirdi"
+  - id: y_gyn_bleeding_symptomatic
+    when: {item: gyn_dizzy_tired, eq: "yes"}

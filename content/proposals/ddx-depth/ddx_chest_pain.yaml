@@ -1,0 +1,168 @@
+# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
+# Proposal docs/proposals/ddx-depth.md, section 3.1 (chest pain). Every item, wording, option, tier,
+# red rule and number below needs clinician sign-off (a new pack revision in content/packs/SIGNOFF.md)
+# before it may move into content/packs. Turkish wording is an AI draft for clinician review.
+#
+# Discriminating features for the chest-pain differential that kardiyoloji does not ask today
+# (onset speed, pleuritic, positional, palpation, reflux, PE risk, infection). Written as a common pack
+# included by kardiyoloji next to `common`; it reads kardiyoloji's `chest_pain_present`. The weights
+# that tie each answer to the differential are in ddx_weights.yaml. The patient never sees any
+# differential: the questions only ask what the patient feels.
+#
+# One proposed new red flag (cp_abrupt_tearing, aortic dissection) changes triage and needs explicit
+# sign-off of the rule, the script and the YELLOW unknown rule.
+dsl_version: 2
+kind: common
+pack_id: ddx_chest_pain
+version: "0.0.1"
+modules:
+  - {id: cp_ddx, title_tr: "Göğüs ağrısı"}
+  - {id: cp_ddx_prior_mi, title_tr: "Göğüs ağrısı"}
+items:
+  - id: cp_onset_speed
+    kind: single_choice
+    tier: T1
+    module: cp_ddx
+    section: details
+    label_tr: "Göğüs ağrısının başlama şekli"
+    text_tr: "Göğüs ağrınız nasıl başladı?"
+    options:
+      - {code: birden_en_siddetli, text_tr: "Birden, saniyeler içinde en şiddetli hâline ulaştı"}
+      - {code: dakikalar_icinde, text_tr: "Birkaç dakika içinde arttı"}
+      - {code: yavas_yavas, text_tr: "Yavaş yavaş, saatler ya da günler içinde"}
+  # Proposed red flag (aortic dissection: abrupt, severe, tearing pain; ESC aortic guidelines, ADD-RS).
+  - id: cp_abrupt_tearing
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: cp_ddx
+    section: warning_signs
+    label_tr: "Birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı"
+    text_tr: "Ağrınız birden ve çok şiddetli başladı, yırtılır ya da parçalanır gibi mi hissettiriyor?"
+  - id: cp_pleuritic
+    kind: yes_no
+    tier: T1
+    module: cp_ddx
+    section: details
+    label_tr: "Derin nefesle artan göğüs ağrısı"
+    text_tr: "Derin nefes aldığınızda ya da öksürdüğünüzde göğüs ağrınız artıyor mu?"
+  - id: cp_positional
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Sırtüstü yatınca artan, öne eğilince azalan ağrı"
+    text_tr: "Ağrınız sırtüstü yatınca artıp, oturup öne eğilince azalıyor mu?"
+  - id: cp_palpation
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Bastırınca artan göğüs ağrısı"
+    text_tr: "Göğsünüzde ağrıyan yere parmağınızla bastırınca ağrı artıyor mu?"
+  - id: cp_movement
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Gövde ya da kol hareketiyle artan ağrı"
+    text_tr: "Gövdenizi çevirince ya da kolunuzu kaldırınca göğüs ağrınız artıyor mu?"
+  - id: cp_reflux
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Ağza ekşi ya da acı su gelmesi"
+    text_tr: "Ağrınızla birlikte ya da ayrı zamanlarda ağzınıza ekşi ya da acı su geliyor mu?"
+  - id: cp_meal_related
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Yemekten sonra ya da yatınca gelen ağrı"
+    text_tr: "Ağrınız daha çok yemekten sonra ya da yemekten hemen sonra uzanınca mı geliyor?"
+  - id: cp_nausea
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Göğüs ağrısıyla bulantı ya da kusma"
+    text_tr: "Göğüs ağrınızla birlikte midenizin bulandığı ya da kustuğunuz oldu mu?"
+  - id: cp_similar_prior_mi
+    kind: yes_no
+    tier: T1
+    module: cp_ddx_prior_mi
+    section: details
+    label_tr: "Önceki kalp krizine benzeyen ağrı"
+    text_tr: "Bu ağrı, daha önce geçirdiğiniz kalp krizindeki ağrıya benziyor mu?"
+  - id: cp_one_leg_swelling
+    kind: yes_no
+    tier: T1
+    module: cp_ddx
+    section: details
+    label_tr: "Tek bacakta yeni şişlik ya da ağrı"
+    text_tr: "Son zamanlarda bacaklarınızdan yalnızca birinde yeni bir şişlik ya da ağrı oldu mu?"
+  - id: cp_recent_immobility
+    kind: yes_no
+    tier: T1
+    module: cp_ddx
+    section: details
+    label_tr: "Son dört haftada ameliyat ya da uzun süre yatma"
+    text_tr: "Son dört hafta içinde ameliyat oldunuz mu, ya da üç günden uzun süre yatağa bağlı kaldınız mı?"
+  - id: cp_prior_clot
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Daha önce bacakta ya da akciğerde pıhtı"
+    text_tr: "Daha önce bacağınızda ya da akciğerinizde pıhtı atması oldu mu?"
+  - id: cp_haemoptysis
+    kind: yes_no
+    tier: T1
+    module: cp_ddx
+    section: details
+    label_tr: "Göğüs ağrısıyla öksürükte kan"
+    text_tr: "Son günlerde öksürürken ağzınızdan kan geldi mi?"
+  - id: cp_fever_cough
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Ateş ya da balgamlı öksürük"
+    text_tr: "Son günlerde ateşiniz ya da balgamlı öksürüğünüz oldu mu?"
+  - id: cp_recent_viral
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Son haftalarda grip benzeri hastalık"
+    text_tr: "Son birkaç hafta içinde grip ya da ishal gibi bir hastalık geçirdiniz mi?"
+triggers:
+  - id: t_cp_ddx
+    when: {item: chest_pain_present, eq: "yes"}
+    activate_modules: [cp_ddx]
+  - id: t_cp_ddx_prior_mi
+    when:
+      all:
+        - {item: chest_pain_present, eq: "yes"}
+        - {item: heart_history, contains: heart_attack}
+    activate_modules: [cp_ddx_prior_mi]
+precedence:
+  # The red-flag question first; the onset question right after it.
+  - {before: cp_abrupt_tearing, after: cp_onset_speed}
+  - {before: cp_onset_speed, after: cp_pleuritic}
+  - {before: cp_pleuritic, after: cp_positional}
+  - {before: cp_abrupt_tearing, after: severe_bleeding, unless_told: [severe_bleeding]}
+clarify_templates:
+  - item_id: cp_abrupt_tearing
+    text_tr: "Ağrı bir anda, çok şiddetli ve içinizde bir şey yırtılıyormuş gibi mi başladı?"
+red_rules:
+  - id: r_cp_abrupt_tearing
+    when: {item: cp_abrupt_tearing, eq: "yes"}
+    script_id: s_red_cp_ddx
+yellow_rules:
+  - id: y_cp_ddx_red_flag_unknown
+    when: {item: cp_abrupt_tearing, eq: "unknown"}
+red_scripts:
+  - id: s_red_cp_ddx
+    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

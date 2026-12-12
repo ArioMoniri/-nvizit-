@@ -1,0 +1,88 @@
+# DRAFT, NOT SIGNED OFF. Proposed mapping from the hospital examination page sections to booth items,
+# for a staff view that staff copy section by section (docs/proposals/ddx-depth.md, section 4). The
+# section titles are the hospital's field names; everything else is ours. Code-only change except the
+# Turkish HPI sentence templates (staff text: needs clinician sign-off, like the existing staff notes).
+#
+# source: patient = asked of the patient; staff = measured or written by staff/clinician, NEVER asked
+# of the patient by the booth. derive: how the value is formed from confirmed answers only; an unasked
+# item is shown as "Sorulmadı", never as "Hayır" (P9); a told but unconfirmed fact keeps
+# "Hasta anlattı (doğrulanmadı)".
+status: draft
+signoff: null
+sections:
+  - ehr: "Yakınma"
+    source: patient
+    items: [chief_complaint]
+    derive: "the patient's confirmed complaint text, as today"
+  - ehr: "Yakınma başlangıç zamanı (N + Gün/Hafta/Ay/Yıl önce)"
+    source: patient
+    items: [onset_amount, onset_unit, onset_days_count, onset_weeks_count, onset_months_count, onset]
+    derive: "number and unit from onset_amount/onset_unit, else from the bucket follow-up (gün/hafta/ay; 12 ay or more shown in years), else the bucket text only; the computed date is the EHR's own"
+  - ehr: "Öykü"
+    source: patient
+    items: [onset, severity, severity_peak, pain_present, pain_score, pain_frequency, pain_sites, pain_qualities, "department complaint modules", "ddx_* items"]
+    derive: "one deterministic Turkish paragraph from confirmed answers (template per item, section 4.2), then 'Eşlik eden yakınmalar', then 'Sorulup olmadığını belirttiği' (confirmed no), then 'Ayırıcı tanı için önemli bulgular' (ddx.relevant_features: neutral labels, no diagnosis names); unasked items are listed under 'Sorulmadı'"
+  - ehr: "Özgeçmiş"
+    source: patient
+    items: [chronic_illness, chronic_illness_list, chronic_conditions, heart_history, hypertension, diabetes, high_cholesterol, previous_surgery, surgery_list, allergies, allergy_list, current_medicines, medicine_list, family_history, smoking, smoking_years, smoking_per_day, alcohol_use]
+    derive: "grouped lines: Hastalıklar / Ameliyatlar / Alerjiler / İlaçlar (parsed lexicon names) / Soy geçmiş / Alışkanlıklar (pack-years as today)"
+  - ehr: "Düşme riski var mı?"
+    source: patient
+    items: [fall_risk]
+    derive: "Evet if any option other than hicbiri, Hayır if hicbiri, Sorulmadı if unasked; the chosen options in brackets"
+  - ehr: "Geçmiş gebelik bilgileri (Gravida, Parite, Abortus, D&C, Ektopik, Yaşayan)"
+    source: patient
+    items: [gravida, parite, abortus, dc_count, ectopic_count, living_children]
+    derive: "six numbers in the EHR order; a staff-only consistency note when gravida < parite + abortus + ectopic (+1 if pregnant now); never corrected by the booth"
+  - ehr: "Son adet tarihi"
+    source: patient
+    items: [periods_stopped, lmp_days_ago, periods_regular]
+    derive: "date = session date minus lmp_days_ago (staff view shows the date and 'X hafta Y gün'); 'Adetler kesilmiş' when periods_stopped = yes"
+  - ehr: "Aktif gebelik var mı?"
+    source: patient
+    items: [pregnancy, pregnancy_confirmed]
+    derive: "Evet only if pregnancy = yes and pregnancy_confirmed = yes; 'Olası (doğrulanmamış)' if pregnancy = yes without confirmation or pregnancy = unknown; Hayır if pregnancy = no"
+  - ehr: "Ağrısı var mı?"
+    source: patient
+    items: [pain_present]
+    derive: "Evet / Hayır / Sorulmadı"
+  - ehr: "Boy, Kilo, BMI"
+    source: patient
+    items: [height_cm, weight_kg]
+    derive: "declared values marked 'beyan'; BMI as today; staff may overwrite with measured values in the EHR"
+  - ehr: "Diyabeti var mı?"
+    source: patient
+    items: [diabetes, diabetes_treatment]
+    derive: "Evet / Hayır / Sorulmadı, with the treatment in brackets"
+  - ehr: "Beyan edilen kan grubu"
+    source: patient
+    items: [blood_group]
+    derive: "as declared; 'Bilmiyor' for bilmiyorum"
+  - ehr: "Baba kan grubu (obstetrik)"
+    source: patient
+    items: [father_blood_group, anti_d_received]
+    derive: "as declared; anti_d_received only for an Rh-negative pregnant patient"
+  - ehr: "İndirekt Coombs testi"
+    source: staff
+    items: []
+    derive: "lab result; not asked"
+  - ehr: "Vital bulgular (ateş ve ölçüm yeri, bel çevresi, SpO2, solunum sayısı, nabız ve ritim, kan basıncı)"
+    source: staff
+    items: []
+    derive: "measured by staff; the booth never asks. A patient's own home readings (fever_max, known_glucose) stay in Öykü as 'hastanın ölçümü'"
+  - ehr: "Muayene notu"
+    source: staff
+    items: []
+    derive: "clinician only"
+  - ehr: "Tanılar (ICD-10, Ön/Kesin)"
+    source: staff
+    items: []
+    derive: "clinician only; the booth proposes no diagnosis or code"
+  - ehr: "Tedavi notu, ameliyat önerisi, sonraki geliş planı, plan notu, onay"
+    source: staff
+    items: []
+    derive: "clinician only"
+  - ehr: "Önceki başvuru"
+    source: staff
+    items: []
+    derive: "from the hospital system, not the booth"

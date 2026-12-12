@@ -16,6 +16,7 @@ Monorepo. Python via a `uv` workspace (root `pyproject.toml`), TypeScript via a 
 | `apps/ops-web` | Next.js 16 | `@onvizit/ops-web` | İzleme merkezi (A1–A9) |
 | `content/packs` | YAML | — | Department packs, `text_tr`, red scripts |
 | `content/clips` | JSON | — | Clip manifest (hash → object key). Audio lives in object storage, not git |
+| `content/proposals` | YAML | — | Drafts for clinical review (pack schema), never loaded by the booth; each file starts with "DRAFT, NOT SIGNED OFF" |
 | `infra/` | — | — | compose, k8s, keycloak realms, observability config, aws/lambda deploy |
 | `scripts/ci` | bash/python | — | CI gates |
 | `tests/` per package | — | — | Tests, fixtures (`tests/fixtures/`), doubles. Never importable from `src/` |
@@ -23,7 +24,7 @@ Monorepo. Python via a `uv` workspace (root `pyproject.toml`), TypeScript via a 
 Rules every contributor follows:
 
 - Source lives in `src/<import_name>/`. Tests in `<package>/tests/`.
-- No `Mock*`, `Fake*`, `Demo*`, `TODO`, `FIXME`, `XXX`, `NotImplementedError`, bare `pass`, lorem, or commented-out code outside `tests/`. The one allowed marker is the literal string `requires clinical sign-off`, only inside `content/packs/**` (see `scripts/ci/no_placeholders.sh`).
+- No `Mock*`, `Fake*`, `Demo*`, `TODO`, `FIXME`, `XXX`, `NotImplementedError`, bare `pass`, lorem, or commented-out code outside `tests/`. The one allowed marker is the literal string `requires clinical sign-off`, only inside `content/packs/**` (see `scripts/ci/no_placeholders.sh`) and in the unloaded drafts under `content/proposals/**` (written there as `"draft, not signed off: requires clinical sign-off"`, never as a `TODO`).
 - No PHI/PII (names, protocol numbers, free text answers, transcripts) in logs, spans, metric labels or error reports. Ids only.
 - Every metric emitted must be listed in `metrics_catalog.yaml` at the repo root.
 - Every service exposes `/healthz`, `/readyz`, `/metrics`, `/version`.

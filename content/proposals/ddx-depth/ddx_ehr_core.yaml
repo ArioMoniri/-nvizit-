@@ -1,0 +1,175 @@
+# DRAFT, NOT SIGNED OFF. Not loaded by the booth: content/proposals is never read by PackRegistry.
+# Proposal docs/proposals/ddx-depth.md, section 1 (EHR field coverage). Every item, wording, option,
+# tier and number below needs clinician sign-off (and a new pack revision in content/packs/SIGNOFF.md)
+# before it may move into content/packs. Turkish wording is an AI draft for clinician review.
+#
+# Adult EHR gaps that the patient can report. Same DSL v2 schema as content/packs; written as a
+# common pack so it can be included by a department pack next to `common` (the tests compile it that
+# way against the signed packs, without changing them). Changes to EXISTING items (tiers, triggers,
+# moving `smoking` into the core) are listed in changes.yaml, not here.
+dsl_version: 2
+kind: common
+pack_id: ddx_ehr_core
+version: "0.0.1"
+modules:
+  - {id: ddx_onset_days, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_onset_weeks, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_onset_months, title_tr: "Şikâyetin başlangıcı"}
+  - {id: ddx_pregnancy_detail, title_tr: "Gebelik"}
+  - {id: ddx_menstrual, title_tr: "Adet bilgileri"}
+  - {id: ddx_diabetes_detail, title_tr: "Şeker hastalığı"}
+  - {id: ddx_rh_negative, title_tr: "Kan grubu"}
+items:
+  # EHR "Yakınma başlangıç zamanı" needs a number and a unit. Today the unit and number are filled
+  # only when the onset answer itself states them (onset_unit/onset_amount, derived). These three ask
+  # the number once, only when the onset answer gave a bucket and no number; the unit comes from the
+  # bucket, so the patient is asked one short question, not a form pair (question-quality review).
+  - id: onset_days_count
+    kind: number
+    tier: T1
+    module: ddx_onset_days
+    section: complaint
+    label_tr: "Başlayalı geçen gün"
+    text_tr: "Yaklaşık kaç gün önce başladı?"
+    why_tr: "Doktorunuz şikâyetin ne zaman başladığını gün olarak kaydeder, bu yüzden soruyoruz."
+    unit: {code: gun, text_tr: "gün"}
+    min: 1
+    max: 13
+  - id: onset_weeks_count
+    kind: number
+    tier: T1
+    module: ddx_onset_weeks
+    section: complaint
+    label_tr: "Başlayalı geçen hafta"
+    text_tr: "Yaklaşık kaç hafta önce başladı?"
+    unit: {code: hafta, text_tr: "hafta"}
+    min: 1
+    max: 8
+  - id: onset_months_count
+    kind: number
+    tier: T1
+    module: ddx_onset_months
+    section: complaint
+    label_tr: "Başlayalı geçen ay"
+    text_tr: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz."
+    unit: {code: ay, text_tr: "ay"}
+    min: 1
+    max: 600
+  # EHR "Aktif gebelik var mı?" is a fact, not a possibility. `pregnancy` asks the possibility
+  # ("ihtimaliniz var mı"); this follow-up separates a known pregnancy from a possible one.
+  - id: pregnancy_confirmed
+    kind: yes_no
+    tier: T1
+    module: ddx_pregnancy_detail
+    section: history
+    label_tr: "Bilinen gebelik (test ya da doktor)"
+    text_tr: "Hamileliğiniz bir gebelik testi ya da doktor muayenesiyle doğrulandı mı?"
+  # EHR "Son adet tarihi": only meaningful while periods continue. Asked before lmp_days_ago.
+  - id: periods_stopped
+    kind: yes_no
+    tier: T1
+    module: ddx_menstrual
+    section: history
+    label_tr: "Adetlerin tamamen kesilmesi"
+    text_tr: "Adetleriniz bir yıldan uzun süredir tamamen kesildi mi?"
+    help_tr: "Hamilelik nedeniyle kesildiyse Hayır deyin."
+  - id: periods_regular
+    kind: single_choice
+    tier: T2
+    module: ddx_menstrual
+    section: history
+    label_tr: "Adet düzeni"
+    text_tr: "Adetleriniz genellikle düzenli mi gelir?"
+    options:
+      - {code: duzenli, text_tr: "Düzenli"}
+      - {code: duzensiz, text_tr: "Düzensiz"}
+  # EHR "Diyabeti var mı?" is covered by `diabetes`; the treatment helps the doctor (record only).
+  - id: diabetes_treatment
+    kind: multi_choice
+    tier: T2
+    module: ddx_diabetes_detail
+    section: history
+    label_tr: "Şeker hastalığı için kullanılan"
+    text_tr: "Şeker hastalığınız için bunlardan hangilerini kullanıyorsunuz? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: diyet, text_tr: "Yalnızca diyet"}
+      - {code: hap, text_tr: "Hap"}
+      - {code: insulin, text_tr: "İnsülin"}
+      - {code: diger_igne, text_tr: "İnsülin dışında bir iğne"}
+  # Özgeçmiş: a cardiovascular risk factor the core does not ask today (chest pain, headache DDx).
+  - id: high_cholesterol
+    kind: yes_no
+    tier: T2
+    section: history
+    label_tr: "Yüksek kolesterol"
+    text_tr: "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?"
+  # Özgeçmiş: alcohol (abdominal pain DDx: pancreatitis, liver; fall risk). Neutral wording.
+  - id: alcohol_use
+    kind: single_choice
+    tier: T2
+    section: history
+    label_tr: "Alkol kullanımı"
+    text_tr: "Alkol kullanıyor musunuz?"
+    why_tr: "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür."
+    options:
+      - {code: hic, text_tr: "Hiç kullanmıyorum"}
+      - {code: ara_sira, text_tr: "Ara sıra"}
+      - {code: haftada_birkac, text_tr: "Haftada birkaç kez"}
+      - {code: her_gun, text_tr: "Her gün ya da hemen her gün"}
+  # Obstetric block: Rh-negative mother. The indirect Coombs test itself is a lab value (staff).
+  - id: anti_d_received
+    kind: yes_no
+    tier: T2
+    module: ddx_rh_negative
+    section: history
+    label_tr: "Daha önce kan uyuşmazlığı iğnesi"
+    text_tr: "Daha önceki bir gebelikte ya da doğumdan sonra size kan uyuşmazlığı iğnesi yapıldı mı?"
+triggers:
+  - id: t_ddx_onset_days
+    when:
+      all:
+        - {item: onset, eq: few_days}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_days]
+  - id: t_ddx_onset_weeks
+    when:
+      all:
+        - {item: onset, eq: weeks}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_weeks]
+  - id: t_ddx_onset_months
+    when:
+      all:
+        - {item: onset, eq: months}
+        - {not: {item: onset_amount, answered: true}}
+    activate_modules: [ddx_onset_months]
+  - id: t_ddx_pregnancy_detail
+    when: {item: pregnancy, eq: "yes"}
+    activate_modules: [ddx_pregnancy_detail]
+  # Menstrual questions for a woman of the pregnancy age gate whose pregnancy is not known.
+  - id: t_ddx_menstrual
+    when:
+      all:
+        - {item: sex, in: [kadin, belirtmek_istemiyorum]}
+        - {item: pregnancy, in: ["no", "unknown"]}
+    activate_modules: [ddx_menstrual]
+  # LMP is asked today only after pregnancy = yes; it is most useful when the patient is unsure.
+  - id: t_ddx_lmp_when_unsure
+    when:
+      all:
+        - {item: pregnancy, eq: "unknown"}
+        - {item: periods_stopped, eq: "no"}
+    activate_items: [lmp_days_ago]
+  - id: t_ddx_diabetes_detail
+    when: {item: diabetes, eq: "yes"}
+    activate_modules: [ddx_diabetes_detail]
+  - id: t_ddx_rh_negative
+    when:
+      all:
+        - {item: pregnancy, eq: "yes"}
+        - {item: blood_group, in: [a_rh_negatif, b_rh_negatif, ab_rh_negatif, sifir_rh_negatif]}
+    activate_modules: [ddx_rh_negative]
+precedence:
+  - {before: pregnancy, after: pregnancy_confirmed}
+  - {before: periods_stopped, after: periods_regular}
+  - {before: periods_stopped, after: lmp_days_ago}
