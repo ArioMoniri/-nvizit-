@@ -709,7 +709,8 @@ export const LanguageList = z.array(LanguageInfo);
 export const BoothContext = z.object({
   staff: z.object({ display_name: z.string() }).nullable(),
   session_id: z.string().nullable(),
-  features: z.object({ research_enabled: z.boolean() }),
+  /** `lean_confirm`: fewer confirmation taps (ONVIZIT_LEAN_CONFIRM, default off; draft strings awaiting sign-off). */
+  features: z.object({ research_enabled: z.boolean(), lean_confirm: z.boolean().optional() }),
   terms_version: z.string(),
   departments: z.array(Department).default([]),
 });

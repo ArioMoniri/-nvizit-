@@ -31,6 +31,8 @@ export const env = {
   internalToken: () => process.env.INTERNAL_TOKEN ?? "",
   // Same rule as the api's research_available: switched on AND an ethics approval reference set.
   researchEnabled: () => process.env.RESEARCH_ENABLED === "true" && (process.env.ETHICS_APPROVAL_REF ?? "").trim() !== "",
+  // Fewer confirmation taps (ONVIZIT_LEAN_CONFIRM=on, default off): needs patient strings not yet signed.
+  leanConfirm: () => ["on", "true", "1"].includes((process.env.ONVIZIT_LEAN_CONFIRM ?? "").trim().toLowerCase()),
   termsVersion: () => process.env.TERMS_VERSION ?? "kvkk-aydinlatma-v1",
   departments: (): Department[] => {
     const raw = process.env.BOOTH_DEPARTMENTS;

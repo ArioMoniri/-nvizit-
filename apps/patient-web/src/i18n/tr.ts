@@ -398,6 +398,10 @@ export const tr = {
     noVoiceBody: "Metni dikkatlice okuyun, sonra aşağıdaki kutuları işaretleyin.",
     attestContent: "Özetteki bilgiler doğrudur.",
     attestKvkk: "Aydınlatma metnini okudum ve anladım.",
+    // DRAFT, NOT SIGNED (ONVIZIT_LEAN_CONFIRM, default off): the one-tap read-back confirmation and signature.
+    leanAttestIntro: "İmzalayarak şunları onaylıyorum:",
+    leanSign: "Onaylıyorum ve imzalıyorum",
+    leanBody: "Metni dikkatlice okuyun, sonra aşağıda imzalayın.",
     signLabel: "İmzanız",
     signHint: "Parmağınızla kutunun içine imzanızı atın.",
     typedSignatureHint: "Adınızı ve soyadınızı yazın.",

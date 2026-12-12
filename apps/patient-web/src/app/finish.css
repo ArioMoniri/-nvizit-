@@ -480,3 +480,31 @@
 [data-motion="reduce"] :is(.fin-staffpill__dot, .pw-dialog.fin-sheet[open]) {
   animation: none !important;
 }
+
+/* ONVIZIT_LEAN_CONFIRM: the read-back's statements, shown (not ticked one by one) above the one sign button. */
+.fin-confirm [hidden],
+.pw-fieldset[hidden] {
+  display: none;
+}
+.pw-lean-attest__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-lean-attest__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  min-height: var(--hit-booth);
+  padding: var(--s-5) var(--s-6);
+  border-radius: 24px;
+  font: 600 var(--pw-fs-min, 18px) / 1.4 var(--font-sans);
+}
+.pw-lean-attest__item svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-fg, var(--c-text));
+}
+.pw-lean-attest[data-disabled] {
+  opacity: 0.55;
+}

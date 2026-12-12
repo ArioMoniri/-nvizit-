@@ -11,7 +11,7 @@ export async function GET() {
     {
       staff: staff ? { display_name: staff.name } : null,
       session_id: booth?.sid ?? null,
-      features: { research_enabled: env.researchEnabled() },
+      features: { research_enabled: env.researchEnabled(), lean_confirm: env.leanConfirm() },
       terms_version: env.termsVersion(),
       departments: depts,
     },

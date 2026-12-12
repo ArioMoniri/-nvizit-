@@ -17,3 +17,20 @@ describe("research flag", () => {
     expect(env.researchEnabled()).toBe(false);
   });
 });
+
+describe("lean confirmation flag (ONVIZIT_LEAN_CONFIRM)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is off by default and on only for an explicit on/true/1", () => {
+    vi.stubEnv("ONVIZIT_LEAN_CONFIRM", "");
+    expect(env.leanConfirm()).toBe(false);
+    for (const off of ["off", "false", "0", "yes please"]) {
+      vi.stubEnv("ONVIZIT_LEAN_CONFIRM", off);
+      expect(env.leanConfirm(), off).toBe(false);
+    }
+    for (const on of ["on", "true", "1", " ON "]) {
+      vi.stubEnv("ONVIZIT_LEAN_CONFIRM", on);
+      expect(env.leanConfirm(), on).toBe(true);
+    }
+  });
+});
