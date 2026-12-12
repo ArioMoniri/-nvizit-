@@ -91,8 +91,11 @@ reaches inference from an API process. Answers the current readiness (below).
   "sections": [ { "section_id": "medications", "title_tr": "İlaçlarınız ve alerjileriniz",
                   "progress": { "done": 1, "total": 3 },
                   "items": [ { "item_id": "current_medicines", "label_tr": "Düzenli kullanılan ilaç",
-                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped",
-                               "chips": ["string"], "entries": [CollectedEntry] | null } ] } ] }
+                               "value_tr": "Evet|null", "status": "done|to_check|asking|upcoming|skipped|not_needed",
+                               "chips": ["string"], "entries": [CollectedEntry] | null,
+                               "rank": 0, "added": true, "added_by_label": "Ateş",
+                               "reason": "covered_by|out_of_scope", "by_label": "string",
+                               "previous_value_tr": "string" } ] } ] }
 ```
 What the booth has written down so far, computed on every state from the engine state with the same section
 and label logic as the patient `/summary`: sections in pack order with their `/summary` ids and titles, signed
@@ -107,6 +110,14 @@ done + to_check + asking + upcoming (skipped counts in neither), per section and
 triage level, red-flag logic, scores or staff-only data; never read by triage (P2) and never part of the
 summary or its `document_hash`, which stay byte-identical; a pure function of the log (P15). `null` before a
 department is set, on RED (the panel is hidden), and from an engine without the panel.
+While the opening story is still open, `upcoming` follows a preview plan the story's pending facts make (as if
+the story were closed; display only, nothing is asked from it). What the latest patient turn changed is marked
+for one state, from the log alone (the engine state's `panel_before`): `not_needed` rows (planned before the
+turn, now covered by another answer, `reason` `covered_by` with the covering item's signed `by_label`, or out
+of the plan's scope, `out_of_scope`; never a red flag, never the question budget, outside `progress`);
+`added: true` with `added_by_label` (the signed label of the patient-told item whose answer or story fact
+opened the row); `previous_value_tr` on a corrected answer. `rank` (upcoming rows): the place in the asking
+order. These keys are absent when not set.
 `entries` (medicine capture; `medicine_list`, `allergy_list`, `chronic_illness_list` when `done`): the names
 the patient confirmed, corrected or typed with the latest answer (`POST /answers` `entries`), read from the
 vault, never logged: `{ "name": "string", "dose": number|null, "unit": "mg|…|null", "frequency":

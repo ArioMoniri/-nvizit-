@@ -243,17 +243,30 @@ class CollectedItem(BaseModel):
     """One row of the patient's "collected information" panel. ``label_tr``/``value_tr`` carry the
     session language's text (signed pack labels, values rendered as ``/summary`` renders them).
     done: answered or confirmed; to_check: told, waiting for the patient's check; asking: the
-    current question; upcoming: still to be asked; skipped: the patient skipped it."""
+    current question; upcoming: still to be asked; skipped: the patient skipped it; not_needed: planned
+    before the latest turn, now covered or out of scope (one state, struck through)."""
 
     item_id: str
     label_tr: str
     value_tr: str | None = None
-    status: Literal["done", "to_check", "asking", "upcoming", "skipped"]
+    status: Literal["done", "to_check", "asking", "upcoming", "skipped", "not_needed"]
     # A multi-choice value's option texts, shown as chips (empty otherwise).
     chips: list[str] = []
     # A list answer's entries as the patient confirmed, corrected or typed them (medicine capture);
     # absent for other items and for a list answer without confirmed entries.
     entries: list[CollectedEntry] | None = None
+    # What the latest patient turn changed, for one state (absent otherwise). ``not_needed``: a row the
+    # previous panel planned that another answer covers (``covered_by``, ``by_label`` its signed label)
+    # or that left the plan's scope (``out_of_scope``); never a red flag, never the question budget.
+    reason: Literal["covered_by", "out_of_scope"] | None = Field(default=None, exclude_if=lambda v: v is None)
+    by_label: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # An upcoming row the turn's answer or story fact opened, with that patient-told item's signed label.
+    added: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+    added_by_label: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # A corrected answer's old value, rendered as ``value_tr`` is.
+    previous_value_tr: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # An upcoming row's place in the asking order (0 first).
+    rank: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class CollectedSection(BaseModel):

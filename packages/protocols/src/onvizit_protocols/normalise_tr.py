@@ -35,7 +35,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ["build_lexicon", "normalise_tr"]
+__all__ = ["build_lexicon", "dedupe_fragments", "fragment_key", "normalise_tr"]
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")
 
@@ -439,8 +439,9 @@ def _high(root: str, key_root: str) -> str:
 
 def _karadeniz(word: str, key: str, final: bool = False) -> str | None:
     """Karadeniz progressive on a known verb root ending in a consonant: "-iyi/-ıyı/-uyi" → "-iyor"
-    ("oluyi" → "oluyor", "gidiyi" → "gidiyor") and "-iyrum/-eyrum" → "-iyorum" ("iciyrum"). Only
-    after a verb root: "kapıyı", "kediyi" (accusative) and "ağrıyı" (a root ending in a vowel) stay.
+    ("oluyi" → "oluyor", "gidiyi" → "gidiyor"), its clipped "-iy" ("catliy" → "çatlıyor") and
+    "-iyrum/-eyrum" → "-iyorum" ("iciyrum"). Only after a verb root: "kapıyı", "kediyi" (accusative)
+    and "ağrıyı" (a root ending in a vowel) stay.
 
     Round 7 (sim review r7, R7-M3), each on a known verb root: "-ayi/-eyi" → "-iyor" ("daralayi" →
     "daralıyor"; a root of three letters or more, never a word of the lexicon, so "olayı" stays);
@@ -451,6 +452,12 @@ def _karadeniz(word: str, key: str, final: bool = False) -> str | None:
     if len(key) >= 5 and key[-2:] == "yi" and key[-3] in "iu":
         root, rest = word[:-3], word[-3:-2]
         if key[:-3] in verbs and key[-4] not in "aeiou":
+            return root + rest + "yor"
+    # The clipped progressive "-iy/-ıy/-uy" ("catliy" → "çatlıyor", a live booth turn): only on a known
+    # verb root ending in a consonant, so a word of its own ("koy", "duy", "giy") is never touched.
+    if len(key) >= 5 and key[-1] == "y" and key[-2] in "iu" and key not in full:
+        root, rest = word[:-2], word[-2:-1]
+        if key[:-2] in verbs and key[-3] not in "aeiou":
             return root + rest + "yor"
     if final and len(key) >= 6 and key[-4:] in ("mayi", "meyi") and key[:-4] in verbs:
         root = word[:-4]
@@ -660,6 +667,34 @@ def normalise_tr(text: str) -> str:
         previous_out = new
     out.append(text[pos:])
     return "".join(out)
+
+
+#: Words and numbers of a fragment ("3 gündür" and "5 gündür" are different fragments).
+_TOKEN = re.compile(r"[^\W_]+")
+
+
+def fragment_key(text: str) -> str:
+    """A comparison key for one story fragment, never shown: the standard written form
+    (``normalise_tr``), lower case, Turkish letters folded to ASCII, words and numbers only
+    ("Başım çatlıyor." and "basim catliy" share "basim catliyor"). Deterministic, no model."""
+    written = normalise_tr(text)
+    return " ".join(_key(m.group()) for m in _TOKEN.finditer(written))
+
+
+def dedupe_fragments(fragments: Iterable[str]) -> list[int]:
+    """Indexes of the fragments to keep when joining one item's story fragments for display: a
+    fragment whose :func:`fragment_key` is empty, or is (word for word) inside the key of a fragment
+    kept before it, is a repeat ("başım çatlıyor" then "basim catliy") and dropped. The first fragment
+    is always kept; order is kept. Display only: the verbatim fragments stay the evidence."""
+    kept: list[int] = []
+    seen: list[str] = []
+    for i, text in enumerate(fragments):
+        key = fragment_key(text)
+        if kept and (not key or any(f" {key} " in f" {earlier} " for earlier in seen)):
+            continue
+        kept.append(i)
+        seen.append(key)
+    return kept
 
 
 if __name__ == "__main__":  # pragma: no cover - maintenance: regenerate the lexicon file

@@ -175,6 +175,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   clinical owner.
 
 ### Fixed
+- **The patient panel follows the interview live** (booth report on 5da31ce: after a headache story the side
+  list still showed the department's generic plan and "başım çatlıyor, başım catliy"). Display only: triage
+  (P2), the question order, the summary and the staff view are unchanged, proven field for field by a new
+  P2 property invariant and unit tests; the panel stays a function of the log (P15).
+  - While the opening story is open, the panel's "still to ask" list comes from a preview plan the pending
+    story facts make (`related`, `urgent`, `provisional`, as if the story were closed): a fever told in the
+    story brings "En yüksek ateş" and "Ateşin süresi" in at once. New engine state field `panel_upcoming`
+    (nothing is asked from it). Once the story closes the behaviour is unchanged.
+  - What the patient's latest turn changed is marked for one state (new engine state field `panel_before`,
+    the panel just before the latest patient input event): a row another answer covers or that left the
+    plan's scope is `not_needed` (`reason` `covered_by` with the covering item's signed `by_label`, or
+    `out_of_scope`; never a red flag, never the question budget, outside the progress count); a row the
+    patient's answer or story fact opened is `added` with `added_by_label`; a corrected answer carries
+    `previous_value_tr`. Upcoming rows carry `rank` (asking order). api schema and `docs/contracts/api.md`.
+  - patient-web: struck rows (strike, hold ~2 s, collapse), added rows (tint, slide-in, "Söyledikleriniz
+    nedeniyle eklendi"), the old value struck beside a correction, other new rows fade in and rows the plan
+    drops fade out; each open section shows the next 3 upcoming rows in the asking order plus "+N daha".
+    Static under reduced motion, never moves focus, announced in the existing polite live region. The new
+    strings (`collectedLive`, tr/en/ar/ru) are drafts and need native review and a sign-off before the pilot.
+  - Story fragments of one item that repeat each other (case, Turkish letters, spoken forms) are shown once in
+    the joined value (`normalise_tr.dedupe_fragments`, applied where the api resolves joined vault
+    references); every fragment stays verbatim in the vault and the event log. The normaliser maps the
+    clipped progressive "-iy" on a known verb root ("catliy" → "çatlıyor").
 - **Critical, safety (sim review r7, R7-C1):** a frightened question that named a red flag's disease was
   read as the flag affirmed. "hayir yok. bu felc mi yoksa?? korkutmayin beni" to the sudden one-sided
   weakness question gave a checked yes and a false RED. In the reply reader (`understand._cue_reading`) a

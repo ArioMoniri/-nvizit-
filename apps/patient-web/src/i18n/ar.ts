@@ -166,6 +166,18 @@ export const ar: Dict = {
     empty: "ستظهر هنا المعلومات التي تخبرنا بها.",
     announce: (labels: string) => `اكتمل: ${labels}`,
   },
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
+   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  collectedLive: {
+    notNeeded: "لم تعد هناك حاجة",
+    coveredBy: (label: string) => `إجابتك عن «${label}» تغطي هذا`,
+    addedBecause: "أضيف بسبب ما أخبرتنا به",
+    previous: "الإجابة السابقة",
+    more: (n: number) => `+${n} أخرى`,
+    fewer: "عرض أقل",
+    announceAdded: (labels: string) => `أضيف إلى القائمة: ${labels}`,
+    announceNotNeeded: (labels: string) => `لم تعد هناك حاجة: ${labels}`,
+  },
   chatx: {
     recording: "تسجيل صوتي",
     cancelRecording: "إلغاء التسجيل",
