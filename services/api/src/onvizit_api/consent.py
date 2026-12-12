@@ -71,10 +71,6 @@ async def current_scopes(db: AsyncSession, session_id: uuid.UUID) -> set[str]:
     return {scope for scope, action in state.items() if action == "granted"}
 
 
-async def has_scope(db: AsyncSession, session_id: uuid.UUID, scope: str) -> bool:
-    return scope in await current_scopes(db, session_id)
-
-
 async def session_for_withdrawal_code(db: AsyncSession, code: str) -> uuid.UUID | None:
     row = (
         await db.execute(

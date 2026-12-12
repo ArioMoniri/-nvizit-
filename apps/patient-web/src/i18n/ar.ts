@@ -28,7 +28,6 @@ export const ar: Dict = {
     callStaffBack: "حسنًا، لنتابع",
     callStaffSent: "لقد أبلغنا أحد الموظفين، وسيكون معك بعد قليل.",
     callStaffAlready: "لقد أبلغنا أحد الموظفين بالفعل، وسيكون معك بعد قليل.",
-    callStaffCalled: "تم استدعاء موظف",
   },
   language: {
     label: "اللغة",
@@ -77,7 +76,6 @@ export const ar: Dict = {
     factFixPrompt: "بالطبع. يمكنك أن تكتب أو تقول الصحيح.",
     factFixConfirm: (text: string) => `سأدوّنه هكذا: «${text}». هل هذا صحيح؟`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}، هل هذا صحيح؟`,
-    confirmChoice: (answer: string) => `للتأكد فقط: إجابتك هي «${answer}»، هل هذا صحيح؟`,
     confirmNo: "لا، دعني أصحّح",
     yourWords: (quote: string) => `كلماتك: «${quote}»`,
     fix: "تصحيح",

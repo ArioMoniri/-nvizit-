@@ -16,7 +16,6 @@ CALLER_ROLES = {
     "metrics": "ops",
     "inference": "inference",
 }
-INTERNAL_ROLES = frozenset(CALLER_ROLES.values())
 
 
 class Settings(BaseSettings):

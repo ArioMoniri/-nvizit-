@@ -16,7 +16,3 @@ def uuid7() -> uuid.UUID:
     value |= 0b10 << 62
     value |= rand & ((1 << 62) - 1)
     return uuid.UUID(int=value)
-
-
-def new_id() -> str:
-    return str(uuid7())

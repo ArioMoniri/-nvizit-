@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Removed
+- **Repository hygiene (dead code, no behaviour change).** Python: `Prometheus.scalar` (metrics),
+  `consent.has_scope`, `ids.new_id` and `config.INTERNAL_ROLES` (api), none called anywhere. patient-web:
+  `isRedFlag` (unused since the one-check-at-the-end chat, #38), i18n keys `common.callStaffCalled` and
+  `chat.confirmChoice` in tr/en/ar/ru (never rendered), and CSS rules for markup that no longer exists
+  (`pw-sections`, `pw-section__head`, `pw-summary-item*`, `pw-chips*`, `pw-staffcall--called`,
+  `pw-factcard__label`, `pw-composer__status`, `pw-live__w.is-last`, `chatx-part`). ops-web: `forecastPoints`,
+  `ops-grid--wide-side`; unused dependencies `zod` and `@testing-library/user-event`. `@onvizit/ui`: unused
+  dependencies `@visx/group` and `@testing-library/user-event`; selectors for the retired orb parts
+  (`ov-orb__core/halo/ring/sheen`), `ov-tray` and `ov-chart__line--dash`.
+
+### Chore
+- patient-web e2e `designShot` copies review screenshots only when `I18N_DESIGN_DIR` is set; the hard-coded
+  default (a leftover per-session scratch path) is gone.
+
 ### Changed
 - **Pack revision 8: round-4 clinical sign-off** (content/packs/SIGNOFF.md; recorded by `Vivax Teknoloji` on
   2026-12-11 on the clinical owner's instruction; the pharmacist, the clinician and Vivax Teknoloji signed every

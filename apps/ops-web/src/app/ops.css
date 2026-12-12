@@ -322,7 +322,6 @@ body {
 }
 @media (max-width: 900px) { .ops-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .ops-row3 { grid-template-columns: minmax(0, 1fr); } }
-.ops-grid--wide-side { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
 
 /* ---------- Tables: hairline rows, quiet sticky header, no zebra ---------- */
 .ops-table { width: 100%; border-collapse: separate; border-spacing: 0; font: 500 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; }
