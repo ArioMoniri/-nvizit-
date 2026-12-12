@@ -31,8 +31,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   details (a value the patient volunteers is still kept and confirmed at the end check). The complaint
   discriminators are optional (T2). The DDx scorer stops the optional questions
   once its differential is separated (`stop_margin`, `stop_min_answers` in `content/ddx/weights.yaml`;
-  `finish_early_requested` reason `ddx`), asks a follow-up an answer opened before its discriminators, and
-  may check a told fact it needs at once (`told_check_requested`; counted only once confirmed, P2).
+  `finish_early_requested` reason `ddx`), asks a follow-up an answer opened before its discriminators, and,
+  with `ONVIZIT_DDX_TOLD_CHECKS=on` (default off, so lean confirm's inline checks stay red-flag only), may
+  check a told fact it needs at once (`told_check_requested`; counted only once confirmed, P2).
 - **The differential is never stored (owner rule).** `question_presented.decision_trace` keeps only
   `{model, table}` (no hypotheses, posteriors or gains); the ranker plan keeps `{source, plan_seq}`; the
   live ranker's reasoning is no longer stored. `test_ddx_hidden.py` covers the decision-model and plan path.

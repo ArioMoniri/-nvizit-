@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # logged or measured; the session records only the model and the weights' sha256 with each pick.
     ddx_scorer: bool = True
     ddx_weights: str = ""
+    # Early told checks (ONVIZIT_DDX_TOLD_CHECKS=on|off, default off): the scorer may put a told fact it
+    # needs to the patient at once instead of at the end check. Off by default since lean confirm (#99):
+    # told facts are checked inline only where they feed a red flag; the rest wait for the end check.
+    ddx_told_checks: bool = False
     # Pharmacist-signed medicine and condition lexicons (content/lexicon, not packs); empty means
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""

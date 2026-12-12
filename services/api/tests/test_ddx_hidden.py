@@ -89,7 +89,7 @@ async def test_ddx_picks_are_recorded_with_the_weights_hash_and_nothing_else(
     caplog,
 ):
     caplog.set_level(logging.DEBUG)
-    app = gate_app()
+    app = gate_app(ddx_told_checks=True)  # the early told checks too (off by default since lean confirm)
     seen: list[str] = []
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)

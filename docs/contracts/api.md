@@ -861,8 +861,9 @@ optional T2 item is eligible only while the answered questions plus the required
 the limit. Red flags, RED-rule inputs, T0/T1 items and the told-fact check are exempt. Examination-page items
 marked `doctor_completes` (height, weight, fall risk, blood group, family history, smoking outside
 kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, obstetric details) are never asked and are listed
-in the staff handoff's `doctor_completes` ("Doktor tamamlar"). The DDx scorer may record
-`told_check_requested { "item_id" }` (a told fact it needs is checked now, with the told-confirm template,
+in the staff handoff's `doctor_completes` ("Doktor tamamlar"). With `ONVIZIT_DDX_TOLD_CHECKS=on` (default
+`off` since lean confirm: told facts are checked inline only where they feed a red flag) the DDx scorer may
+record `told_check_requested { "item_id", "ddx" }` (a told fact it needs is checked now, with the told-confirm template,
 not at the end check; counted only once confirmed, P2) and, once its differential is separated
 (`stop_margin`, `stop_min_answers` in the signed weights), `finish_early_requested { "reason": "ddx" }`
 (optional questions end; required ones are finished; not patient fatigue). Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.

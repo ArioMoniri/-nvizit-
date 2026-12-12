@@ -171,7 +171,16 @@ def oracle_value(pack: Any, item_id: str, answers: dict[str, Any]) -> Any:
 
 
 class Harness:
-    def __init__(self, packs: Path = PACKS, tables: Path = TABLES, weights: Path | None = WEIGHTS) -> None:
+    def __init__(
+        self,
+        packs: Path = PACKS,
+        tables: Path = TABLES,
+        weights: Path | None = WEIGHTS,
+        *,
+        told_checks: bool = False,
+    ) -> None:
+        #: ``ONVIZIT_DDX_TOLD_CHECKS`` (default off, as the booth since lean confirm).
+        self.told_checks = told_checks
         self.registry = PackRegistry.load(packs)
         self.engine = SessionEngine(self.registry)
         self.tables: dict[str, DecisionTable] = load_tables(tables)
@@ -231,7 +240,7 @@ class Harness:
             if decision_model and self.ddx is not None:
                 # The booth's DDx log steps (BoothService.ddx_steps): a told fact the differential
                 # needs now is checked at once; a settled differential ends the optional questions.
-                told = ddx_scorer.told_to_check(self.ddx, pack, state)
+                told = ddx_scorer.told_to_check(self.ddx, pack, state) if self.told_checks else None
                 if told is not None:
                     log.add("told_check_requested", item_id=told)
                     continue

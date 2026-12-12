@@ -630,8 +630,9 @@ the core in every department (2026-12-12, signed in the same roles):
   `stop_min_answers` 3 feature answers, in `content/ddx/weights.yaml`) the optional questions end and only the
   required items are finished (`finish_early_requested`, reason `ddx`, never while a red flag, a RED-rule input or
   a told fact is open). Not patient fatigue.
-- *Told facts early.* A told fact the differential needs is checked as soon as it helps
-  (`told_check_requested`), not at the end check; it counts only once confirmed (P2).
+- *Told facts early.* A told fact the differential needs may be checked as soon as it helps
+  (`told_check_requested`, behind `ONVIZIT_DDX_TOLD_CHECKS`, default off since lean confirm), not at the
+  end check; it counts only once confirmed (P2). Flow switch only: no signed value.
 - *Nothing of the differential is stored.* The decision-model trace keeps the model id and the table reference only
   (no hypotheses), and the ranker plan keeps only its source and sequence (P15); hypotheses and diagnosis names are
   never in an event, a staff or ops view, the API or a log.

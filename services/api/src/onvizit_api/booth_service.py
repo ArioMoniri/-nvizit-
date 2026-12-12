@@ -679,16 +679,17 @@ class BoothService:
 
     async def ddx_steps(self, db: AsyncSession, loaded: Loaded) -> None:
         """The hidden DDx's two log steps (pack revision 11, owner decision 2026-12-12), at most one per
-        question: a told fact it needs now is put to the patient as a check (``told_check_requested``;
-        its value counts only once confirmed, P2), or, once the differential is settled, the optional
-        questions end (``finish_early_requested`` reason ``ddx``; T0/T1, red flags and RED-rule inputs
-        are still asked, P6, P8). Each records only the scorer model and the weights' hash (P15)."""
+        question: a told fact it needs now is put to the patient as a check (``told_check_requested``,
+        only with ``ONVIZIT_DDX_TOLD_CHECKS=on``; its value counts only once confirmed, P2), or, once the
+        differential is settled, the optional questions end (``finish_early_requested`` reason ``ddx``;
+        T0/T1, red flags and RED-rule inputs are still asked, P6, P8). Each records only the scorer
+        model and the weights' hash (P15)."""
         pack = self._ddx_pack(loaded)
         model = self.s.ddx.model
         if pack is None or model is None:
             return
         stamp = {"model": ddx.MODEL, "weights_sha256": model.sha256}
-        told = ddx.told_to_check(model, pack, loaded.state)
+        told = ddx.told_to_check(model, pack, loaded.state) if self.s.settings.ddx_told_checks else None
         if told is not None:
             await self.append(db, loaded, "told_check_requested", {"item_id": told, "ddx": stamp})
             return
