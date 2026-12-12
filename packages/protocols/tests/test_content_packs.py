@@ -68,9 +68,12 @@ def test_department_specific_red_flags(repo: PackRegistry) -> None:
     def flags(code: str) -> set[str]:
         return {i for i, it in repo.pack(code).items.items() if it.red_flag}
 
-    assert {"cp_rest_20min", "cp_cold_sweat", "cp_breathless", "cp_crescendo", "syncope"} <= flags(
+    # Pack revision 10 (round-8 F1): cp_breathless is RED only with another finding; the follow-up
+    # cp_breathless_rest (breathlessness that goes on at rest) is the red flag.
+    assert {"cp_rest_20min", "cp_cold_sweat", "cp_breathless_rest", "cp_crescendo", "syncope"} <= flags(
         "kardiyoloji"
     )
+    assert "cp_breathless" not in flags("kardiyoloji")
     assert {"saddle_anaesthesia", "weakness_progressive", "bladder_bowel_change"} <= flags("ortopedi")
     assert {"rapid_breathing", "drowsy_confused"} <= flags("dahiliye") & flags("endokrinoloji")
     assert {"child_stiff_neck", "child_non_fading_rash"} <= flags("pediatri")

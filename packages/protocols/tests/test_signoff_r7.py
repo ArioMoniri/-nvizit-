@@ -212,6 +212,8 @@ def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
         pack = repo.pack(d.code)
         carried = {i for i, item in pack.items.items() if item.why_tr}
         want = set(CHILD_RED_FLAGS) if d.code == "pediatri" else {"severe_bleeding"}
+        if d.code != "pediatri":  # pack revision 10 (round-8 F12): four common history items
+            want |= {"previous_surgery", "family_history", "fall_risk", "blood_group"}
         if "self_harm_thoughts" in pack.items and d.code != "pediatri":
             want.add("self_harm_thoughts")
         assert carried == want, d.code

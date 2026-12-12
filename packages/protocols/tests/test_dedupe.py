@@ -221,6 +221,8 @@ def test_an_implied_site_joins_the_sites_the_story_told(engine, tables) -> None:
     table = tables["kardiyoloji"]
     log = _story("kardiyoloji", {"pain_present": "yes", "pain_sites": ["sol_kol"]})
     log.answer("chest_pain_present", "yes")
+    # Pack revision 10 (F1): r_cp_breathless reads pain_present, so a told pain is asked directly first.
+    log.answer("pain_present", "yes")
     state = _booth(engine, table, log, P1_STORY)
     sites = [f for f in state.pending_confirmations if f["item_id"] == "pain_sites"]
     assert len(sites) == 1 and sites[0]["value"] == ["sol_kol", "gogus"]
@@ -294,21 +296,26 @@ def test_the_universal_bleeding_screen_comes_after_the_department_red_flags(engi
     log.answer("abdominal_pain", "yes")
     state = engine.replay(log.events)
     order: list[str] = []
-    for _ in range(4):
+    for _ in range(12):
         pick = decide(table, pack, state, text="karnim agriyor").item_id
         assert pick is not None
         if pack.items[pick].red_flag:
             order.append(pick)
-        log.answer(pick, "no")
+        log.answer(pick, "no" if pack.items[pick].kind == "yes_no" else _default(engine, "dahiliye", pick))
         state = engine.replay(log.events)
+        if "severe_bleeding" in order:
+            break
     assert order.index("severe_bleeding") > order.index("blood_vomit_stool")
     assert order.index("severe_bleeding") > order.index("abd_sudden_severe")
 
 
 def test_a_bleeding_alert_still_puts_the_bleeding_screen_first(engine, tables) -> None:
+    """Pack revision 10 (F18): the bleeding told in the story (the API's rules fill writes the alert as a
+    told fact) lifts the precedence rows, so the bleeding screen is asked first."""
     table = tables["dahiliye"]
     pack = engine.registry.pack("dahiliye")
-    state = engine.replay(_story("dahiliye").events)
+    state = engine.replay(_story("dahiliye", {"severe_bleeding": "yes"}).events)
+    assert state.eligible[0] == "severe_bleeding"
     assert decide(table, pack, state, text="kanama durmuyor").item_id == "severe_bleeding"
 
 
@@ -453,7 +460,13 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
         "label_tr": "Tek tarafta ani güçsüzlük veya uyuşma",
         "value_tr": "Evet",
         "origin": "narrative",
+        "value": "yes",
+        "fact_id": "s0",
     }
+    # Pack revision 10 (F7): put as a check from the signed template; the signed question is unchanged.
+    assert state.question["confirm_tr"] == (
+        "Anlattığınıza göre: Tek tarafta ani güçsüzlük veya uyuşma: Evet. Doğru mu?"
+    )
     assert state.triage["level"] != "RED"  # told only: triage waits for the answer (P2)
     log.answer("sudden_one_side_weakness", "yes")
     assert engine.replay(log.events).screen == "red"

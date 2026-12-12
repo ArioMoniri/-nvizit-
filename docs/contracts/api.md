@@ -194,7 +194,9 @@ yanıtlarından): {value}") and, on a RED, `bleeding_risk` ("Kanama riskini art�
 `age`/`sex` not asked carry `value_tr` "Sorulmadı, lütfen hastaya sorun" and `status: "not_asked"`. Staff
 only, Turkish only, never shown or spoken to the patient, never in the patient summary, and they never change
 triage. `triage.yellow_review` may carry `red_flag_story_conflict` (revision 9, E1): a red flag the story
-told was answered "no" (a review code, never the level).
+told was answered "no" (a review code, never the level). Revision 10 (F19) adds `red_note`: on a RED, the
+`staff_note_tr` of a fired RED rule ("Belirtilerin başlama saati / son normal görülme: hastaya sorun" on the
+noroloji and beyin_cerrahisi sudden weakness and speech rules).
 `lists` (medicine capture; absent on older servers): `[ { "item_id": "medicine_list|current_medications|allergy_list|chronic_illness_list",
 "label_tr": "string|null", "lexicon_version": "string|null", "entries": [ { "line_tr": "Glifor (metformin) 1000 mg · günde 2 kez",
 "said", "name", "ingredient", "code", "dose", "unit", "frequency_tr", "decision": "confirmed|corrected|typed|dont_know|unconfirmed",
@@ -246,7 +248,9 @@ round-3 sign-off, F1: the owner has not chosen between its options): the engine'
   "language": "tr|en|ar|ru",
   "group_id": "string|null",
   "context": { "about_item": "pain_present", "about_label": "Ağrı" } | null,
-  "told": { "label_tr": "Göğüs ağrısı", "value_tr": "Evet", "origin": "narrative|reply|implied" } | null
+  "told": { "label_tr": "Göğüs ağrısı", "value_tr": "Evet", "origin": "narrative|reply|implied",
+            "value": "yes", "fact_id": "uuid" } | null,
+  "confirm_tr": "Anlattığınıza göre: Göğüs ağrısı: Evet. Doğru mu?" | null
 }
 ```
 `why_tr` (pack revision 7, C1): the signed reason the booth says when the patient asks why the question is
@@ -258,6 +262,13 @@ then puts the question as a check of what was said ("Anlattıklarınızdan not a
 olduğu için bir kez daha soruyorum."; a booth catalogue line, the question text stays the signed pack text).
 Signed label and rendered value only, never the patient's words (free-text items never carry it). The answer
 still decides triage (P2).
+`confirm_tr` (pack revision 10, round-8 F7; absent on older servers) is the signed told-confirm phrase
+`told_confirm` ("Anlattığınıza göre: {label}: {value}. Doğru mu?", English, Arabic and Russian in
+`content/phrases`) filled with `told.label_tr` and `told.value_tr`, in the session language. It is set
+whenever `told` carries `value` and `fact_id`, except for a yes/no item told other than "yes" and on a clarify re-ask. The booth asks it instead of
+`text_tr`: "Evet" answers the question with `told.value` (a normal `POST /answers`); "Hayır" or other words ask
+or read `text_tr` as usual. Never model text; no pre-rendered clip (`clip_url` stays the question's own; the
+booth speaks the filled text on demand).
 `context` is set on a follow-up related to something the patient described (same module, the module a described
 answer opened, or the same section): `about_label` is the signed label of that fact in the session language, so
 the booth can say a templated lead-in ("Ağrı hakkında birkaç şey soracağım"). It never carries free text from the

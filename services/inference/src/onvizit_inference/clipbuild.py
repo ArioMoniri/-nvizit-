@@ -63,6 +63,10 @@ UI_PHRASES = repo_root() / "content" / "phrases" / "ui_phrases_tr.yaml"
 
 def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
     if isinstance(node, dict):
+        if node.get("template") is True:
+            # A template phrase (``{label}`` slots, e.g. told_confirm) is filled in per session and
+            # spoken with on-demand TTS; it is never pre-rendered as a clip.
+            return
         for key, value in node.items():
             here = f"{path}.{key}" if path else str(key)
             if key == "text_tr" and isinstance(value, str) and value.strip():
@@ -109,6 +113,8 @@ def collect_localized(packs_dir: Path, languages: Iterable[str]) -> dict[TextKey
                 yaml.safe_load(path.read_text(encoding="utf-8")), f"{lang}/{path.name}", out, lang
             )
         for phrase in load_phrases(phrases_dir_for(packs_dir), lang).phrases:
+            if phrase.template:
+                continue
             out.setdefault((lang, phrase.text), []).append(f"ui_phrases_{lang}.yaml:{phrase.id}")
     return out
 

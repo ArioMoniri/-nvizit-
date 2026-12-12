@@ -101,3 +101,11 @@ phrases:
   - id: few_more
     kind: transition
     text_tr: "Birkaç önemli soru daha kaldı."
+  # Pack revision 10 (round-8 F7, signed by Vivax Teknoloji on the clinical owner's instruction): the
+  # question put as a check of what the story already told, built only from the item's signed label and
+  # the signed text of the told value ({label}, {value}). A template: shown and spoken by on-demand TTS,
+  # never pre-rendered, never LLM text.
+  - id: told_confirm
+    kind: confirm
+    template: true
+    text_tr: "Anlattığınıza göre: {label}: {value}. Doğru mu?"

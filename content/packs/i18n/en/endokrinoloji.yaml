@@ -1,9 +1,9 @@
-# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: en
-source_sha256: ff6ae43b6d58ff819ae4b402b42a070c4ac728eccbde91c58fbce0562195574d
+source_sha256: f5d0919dae2a0481280b66f5b35db8603aac638586e98237fd8560f6c9c2f592
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Endocrinology and Metabolism

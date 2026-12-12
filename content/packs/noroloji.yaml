@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.1"
+version: "0.1.2"
 department: {code: noroloji, name_tr: "Nöroloji"}
 includes: [common]
 budget:
@@ -185,6 +185,12 @@ precedence:
   - {before: headache_frequency, after: headache_features}
   - {before: aura_present, after: aura_type}
   - {before: aura_type, after: aura_minutes}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: sudden_one_side_weakness, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: sudden_speech_difficulty, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: headache_present, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: worst_headache, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: sudden_one_side_weakness
     text_tr: "Vücudunuzun bir tarafında, örneğin bir kolunuzda, birden güç kaybı veya his kaybı oldu mu?"
@@ -194,9 +200,13 @@ red_rules:
   - id: r_sudden_weakness
     when: {item: sudden_one_side_weakness, eq: "yes"}
     script_id: s_red_neuro
+    # Revision 10 (round-8 F19): staff-only prompt (Turkish, never shown or spoken to the patient).
+    staff_note_tr: "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
   - id: r_speech_difficulty
     when: {item: sudden_speech_difficulty, eq: "yes"}
     script_id: s_red_neuro
+    # Revision 10 (round-8 F19): staff-only prompt (Turkish, never shown or spoken to the patient).
+    staff_note_tr: "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
   - id: r_worst_headache
     when: {item: worst_headache, eq: "yes"}
     script_id: s_red_neuro

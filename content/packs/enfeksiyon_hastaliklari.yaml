@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: enfeksiyon_hastaliklari
-version: "0.1.0"
+version: "0.1.1"
 department: {code: enfeksiyon_hastaliklari, name_tr: "Enfeksiyon Hastalıkları"}
 includes: [common]
 budget:
@@ -49,6 +49,11 @@ triggers:
 precedence:
   - {before: fever_present, after: fever_stiff_neck}
   - {before: fever_present, after: fever_non_fading_rash}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: fever_present, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: fever_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: fever_non_fading_rash, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_fever_stiff_neck
     when: {item: fever_stiff_neck, eq: "yes"}

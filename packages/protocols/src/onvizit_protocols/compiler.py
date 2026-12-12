@@ -91,6 +91,9 @@ class CompiledPack:
     clips: Mapping[str, ClipText]
     #: Pack ids this department pack is built from (includes first, then itself).
     source_pack_ids: tuple[str, ...] = ()
+    #: ``(before, after)`` → the yes/no items whose "yes" (answered or told) lifts that precedence row
+    #: (``Precedence.unless_told``, pack revision 10).
+    precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -364,6 +367,14 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     _check_derived(pid, items, triggers, edges)
     order = tuple(i.id for i in items_l)
     predecessors = _predecessors(pid, edges, items, order)
+    waivers: dict[tuple[str, str], tuple[str, ...]] = {}
+    for part in parts:
+        for e in part.precedence:
+            for told in e.unless_told or ():
+                if told not in items or items[told].kind != "yes_no":
+                    raise PackCompileError(f"{pid}: precedence unless_told names '{told}' (a yes/no item)")
+            if e.unless_told:
+                waivers[(e.before, e.after)] = tuple(e.unless_told)
 
     clips: dict[str, ClipText] = {}
     for item in items_l:
@@ -394,6 +405,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         item_order=order,
         triggers=tuple(triggers),
         predecessors=predecessors,
+        precedence_waivers=waivers,
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),

@@ -1,11 +1,11 @@
-# Translation (en) of gastroenteroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of gastroenteroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gastroenteroloji
 language: en
-source_sha256: 7867b8542ec22158869a4d5be68d740c3546af17448caa13f5d75c7e64f4d024
+source_sha256: 0df1a93441aa58de6fc7e0537d6846bd528d7b1564ed39a60cb1fd6913f5d350
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Gastroenterology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

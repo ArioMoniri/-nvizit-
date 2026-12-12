@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.2"
+version: "0.1.3"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 includes: [common]
 budget:
@@ -27,6 +27,9 @@ modules:
   - {id: cp_exertion, title_tr: "Göğüs ağrısı"}
   # Revision 9 (round-4 B4): opened for a current or former smoker; the title reuses the signed label.
   - {id: smoking_detail, title_tr: "Sigara"}
+  # Revision 10 (round-8 F1): opened when the chest pain comes with breathlessness; the title reuses the
+  # signed chest-pain module title.
+  - {id: cp_breathless_detail, title_tr: "Göğüs ağrısı"}
 items:
   - id: chest_pain_present
     kind: yes_no
@@ -52,14 +55,27 @@ items:
     section: warning_signs
     label_tr: "Göğüs ağrısıyla soğuk ter"
     text_tr: "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?"
+  # Revision 10 (round-8 F1): no longer a red flag on its own. Still T0 and asked directly (a RED rule
+  # reads it): RED only with rest pain, pain now, a crescendo pattern or breathlessness that does not
+  # ease with rest (r_cp_breathless, r_cp_breathless_rest); breathlessness that eases with rest is
+  # YELLOW (y_cp_exertional_breathless); unknown stays the unknown-answer YELLOW.
   - id: cp_breathless
     kind: yes_no
     tier: T0
-    red_flag: true
     module: chest_pain
     section: warning_signs
     label_tr: "Göğüs ağrısıyla nefes darlığı"
     text_tr: "Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi?"
+  # Revision 10 (round-8 F1): asked only after a "yes" to cp_breathless; "yes" (it goes on although the
+  # patient rests) is RED. Wording drafted by Vivax Teknoloji (clinician review welcome).
+  - id: cp_breathless_rest
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: cp_breathless_detail
+    section: warning_signs
+    label_tr: "Dinlenince geçmeyen nefes darlığı"
+    text_tr: "Bu nefes darlığı, durup dinlendiğiniz halde devam etti mi?"
   # Revision 9 (round-4 A12): a crescendo pattern is RED (was YELLOW only through y_chest_pain_exertion).
   - id: cp_crescendo
     kind: yes_no
@@ -210,19 +226,41 @@ triggers:
   - id: t_smoking_detail
     when: {item: smoking, in: [current, former]}
     activate_modules: [smoking_detail]
+  - id: t_cp_breathless_detail
+    when: {item: cp_breathless, eq: "yes"}
+    activate_modules: [cp_breathless_detail]
 precedence:
   - {before: cp_rest_20min, after: cp_trigger}
   - {before: cp_cold_sweat, after: cp_trigger}
   - {before: cp_breathless, after: cp_trigger}
+  # Revision 10 (round-8 F1): the crescendo question, the higher-yield discriminator, comes before the
+  # breathlessness question; the follow-up comes right after a "yes".
+  - {before: cp_crescendo, after: cp_breathless}
+  - {before: cp_breathless_rest, after: cp_trigger}
   - {before: cp_trigger, after: cp_character}
   - {before: cp_trigger, after: cp_duration}
   - {before: smoking, after: smoking_years}
   - {before: smoking_years, after: smoking_per_day}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: chest_pain_present, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: cp_rest_20min, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: cp_cold_sweat, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: cp_breathless, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: cp_breathless_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: cp_crescendo, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: syncope, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: cp_rest_20min
     text_tr: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"
   - item_id: syncope
     text_tr: "Son günlerde birden yere düşüp kendinizi kaybettiğiniz oldu mu?"
+  # Revision 10 (round-8 F1): an abstention never repeats the question verbatim. cp_breathless as the
+  # owner approved; cp_cold_sweat drafted by Vivax Teknoloji in the same style (clinician review welcome).
+  - item_id: cp_breathless
+    text_tr: "Ağrı sırasında nefesiniz o kadar daraldı mı ki, dinlendiğiniz halde geçmedi?"
+  - item_id: cp_cold_sweat
+    text_tr: "Bu terleme ağrıyla birlikte, soğuk soğuk ve dinlenince geçmeden mi oldu?"
 red_rules:
   - id: r_cp_rest_20min
     when: {item: cp_rest_20min, eq: "yes"}
@@ -230,8 +268,20 @@ red_rules:
   - id: r_cp_cold_sweat
     when: {item: cp_cold_sweat, eq: "yes"}
     script_id: s_red_cardiac
+  # Revision 10 (round-8 F1): breathlessness with the chest pain is RED together with rest pain, pain
+  # now or a crescendo pattern (each of the first and last is RED on its own as well), or when it goes
+  # on at rest (r_cp_breathless_rest).
   - id: r_cp_breathless
-    when: {item: cp_breathless, eq: "yes"}
+    when:
+      all:
+        - {item: cp_breathless, eq: "yes"}
+        - any:
+            - {item: cp_rest_20min, eq: "yes"}
+            - {item: pain_present, eq: "yes"}
+            - {item: cp_crescendo, eq: "yes"}
+    script_id: s_red_cardiac
+  - id: r_cp_breathless_rest
+    when: {item: cp_breathless_rest, eq: "yes"}
     script_id: s_red_cardiac
   - id: r_syncope
     when: {item: syncope, eq: "yes"}
@@ -247,6 +297,13 @@ yellow_rules:
         - {item: exertional_dyspnea, eq: "yes"}
   - id: y_chest_pain_exertion
     when: {item: cp_trigger, in: [exertion, both]}
+  # Revision 10 (round-8 F1): exertional breathlessness that clears with rest (staff note, Turkish only).
+  - id: y_cp_exertional_breathless
+    when:
+      all:
+        - {item: cp_breathless, eq: "yes"}
+        - {item: cp_breathless_rest, eq: "no"}
+    staff_note_tr: "Efor dispnesi, istirahatle geçiyor: acil kardiyoloji değerlendirmesi önerilir"
   - id: y_red_flag_unknown
     when:
       any:
@@ -255,6 +312,7 @@ yellow_rules:
         - {item: cp_breathless, eq: "unknown"}
         - {item: syncope, eq: "unknown"}
         - {item: cp_crescendo, eq: "unknown"}
+        - {item: cp_breathless_rest, eq: "unknown"}
 red_scripts:
   - id: s_red_cardiac
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

@@ -47,6 +47,8 @@ class PackRegistry:
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
         self._status = {lang: self._check_language(lang) for lang in LANGUAGES}
         self._localized: dict[tuple[str, str], LocalizedPack] = {}
+        #: Where the signed booth phrases live (``PackRegistry.load``: content/phrases); None: none.
+        self.phrases_dir: Path | None = None
 
     @classmethod
     def load(cls, directory: Path) -> PackRegistry:
@@ -72,7 +74,10 @@ class PackRegistry:
             packs[compiled.department_code] = compiled
         if not packs:
             raise PackCompileError(f"{directory}: no department packs found")
-        return cls(packs, specs, _load_translations(directory / "i18n"))
+        registry = cls(packs, specs, _load_translations(directory / "i18n"))
+        # content/phrases beside content/packs: the signed booth phrases (the told-confirm template).
+        registry.phrases_dir = directory.parent / "phrases"
+        return registry
 
     def departments(self) -> list[DepartmentInfo]:
         return [DepartmentInfo(code=p.department_code, name_tr=p.name_tr) for p in self._packs.values()]

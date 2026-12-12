@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.0"
+version: "0.1.1"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 includes: [common]
 budget:
@@ -65,6 +65,13 @@ precedence:
   - {before: pregnancy, after: preg_severe_abdominal_pain}
   - {before: pregnancy, after: preg_reduced_movements}
   - {before: pregnancy, after: preg_fluid_leak}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: pregnancy, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: preg_vaginal_bleeding, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: preg_severe_abdominal_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: preg_reduced_movements, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: preg_fluid_leak, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_preg_vaginal_bleeding
     when: {item: preg_vaginal_bleeding, eq: "yes"}

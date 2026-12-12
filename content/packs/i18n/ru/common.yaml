@@ -1,9 +1,9 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: ce8ab1ee514748285c345241f4850065693d97fc0200de98742fe141f90e1b60
+source_sha256: 6c56a90a794fcdd68a1d8fb5312adaf48fd0d88b07cb2c9a3688bef855637696
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 sections:
@@ -149,12 +149,14 @@ items:
   previous_surgery:
     label: Перенесённые операции
     text: Вам раньше делали операцию?
+    why: Перенесённые операции помогают нам понять Вашу жалобу, поэтому мы спрашиваем о них.
   surgery_list:
     label: Какие были операции
     text: Какие операции Вам делали? Достаточно назвать те, что помните.
   family_history:
     label: Болезни в семье
     text: Есть ли что-то из этого у Вашей матери, отца, брата или сестры? Можно выбрать несколько вариантов.
+    why: Некоторые болезни чаще встречаются в семьях, поэтому мы спрашиваем об этом.
     options:
       diabetes: Сахарный диабет
       early_heart: 'Инфаркт, стент или шунтирование в раннем возрасте у матери, отца, брата, сестры или одного из Ваших детей: у мужчин до пятидесяти пяти лет, у женщин до шестидесяти пяти'
@@ -163,6 +165,7 @@ items:
   fall_risk:
     label: Риск падения
     text: Относится ли к Вам что-нибудь из этого? Можно выбрать несколько вариантов.
+    why: Мы спрашиваем ради Вашей безопасности в больнице. При необходимости мы поможем Вам при ходьбе.
     options:
       yurume_guclugu: Мне трудно ходить
       gorme_guclugu: Мне трудно видеть
@@ -172,6 +175,7 @@ items:
   blood_group:
     label: Группа крови
     text: Знаете ли Вы свою группу крови? Если знаете, выберите её из списка.
+    why: Мы спрашиваем, потому что это может пригодиться. Ничего страшного, если Вы не знаете.
     options:
       a_rh_pozitif: A резус-положительная
       a_rh_negatif: A резус-отрицательная

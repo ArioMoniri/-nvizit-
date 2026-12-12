@@ -32,7 +32,23 @@ export const Question = z.object({
   /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
   context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
   /** What the patient already told for an item still asked directly (newer api, sim r3 M6): signed label and value. */
-  told: z.object({ label_tr: z.string(), value_tr: z.string() }).passthrough().nullable().optional(),
+  told: z
+    .object({
+      label_tr: z.string(),
+      value_tr: z.string(),
+      /** The told value (an option code, "yes", a number) and its fact (pack revision 10, F7). */
+      value: z.unknown().optional(),
+      fact_id: z.string().optional(),
+    })
+    .passthrough()
+    .nullable()
+    .optional(),
+  /**
+   * Pack revision 10 (F7): the question as a check of what the story told, from the signed template
+   * ("Anlattığınıza göre: {label}: {value}. Doğru mu?"); null or absent: ask `text_tr`. "Evet" answers
+   * with `told.value`; "Hayır" asks `text_tr` as usual. No clip (`clip_url` is the question's own).
+   */
+  confirm_tr: z.string().nullable().optional(),
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),

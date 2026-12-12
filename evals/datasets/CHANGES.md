@@ -3,6 +3,19 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — pack revision 10 (round-8 F1: chest-pain breathlessness)
+
+`cp_breathless` is no longer a red flag by itself; it opens the red flag `cp_breathless_rest` and keeps the
+careful (red-flag) reading, so `r7-35` still abstains (gold label unchanged). No existing gold label changed.
+
+### New cases
+
+- `r10-01` (P1 transcript): "yok pek. merdivende biraz soluk soluga kaliyrum o kadar" to `cp_breathless`
+  abstains (episodic), so the new clarify text is shown, never the question verbatim.
+- `r10-02`: "biraz evet, merdivende" to `cp_breathless` is yes, needs check (it opens the follow-up, no RED by
+  itself).
+- `r10-03`: "evet dinlensem de gecmedi" to `cp_breathless_rest` is yes, needs check.
+
 ## 2026-12-12 — clear answers the reader rejected, as-needed use, drowsiness cues (live simulation round 8: F4, F5, F6)
 
 The reply reader shortens stretched letters ("evettt", "yokkk"), reads the item said to be fine after a

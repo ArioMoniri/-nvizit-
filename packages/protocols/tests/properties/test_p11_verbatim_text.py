@@ -21,6 +21,14 @@ class P11Machine(SessionMachine):
             assert q["help_tr"] == item.help_tr
             assert q["why_tr"] == item.why_tr
             assert q["options"] == [{"code": o.code, "text_tr": o.text_tr} for o in item.options]
+            # Pack revision 10 (F7): the told check is the signed template filled with the signed label
+            # and the told value's signed text, never other words.
+            told = q.get("told")
+            if q.get("confirm_tr") is not None:
+                assert told is not None and not q["clarified"]
+                assert (
+                    q["confirm_tr"] == f"Anlattığınıza göre: {item.label_tr}: {told['value_tr']}. Doğru mu?"
+                )
         red = self.state.red
         if red is not None:
             assert red["text_tr"] == self.p.red_scripts[red["script_id"]]

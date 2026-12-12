@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SessionRunner } from "@/booth/BoothApp";
+import { tr } from "@/i18n/tr";
+import { SessionState, type BoothContext } from "@/lib/schemas";
+import { chatReducer, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
+import { toldConfirm } from "@/chat/answer";
+import ctx from "../fixtures/context_session.json";
+
+/**
+ * Pack revision 10 (round-8 F7): a question whose item the story already told is asked as a check with
+ * the signed template ("Anlattığınıza göre: {label}: {value}. Doğru mu?", `question.confirm_tr`). "Evet"
+ * answers with the told value; "Hayır" asks the question itself, answered as usual. No model text.
+ */
+
+const booth = ctx as BoothContext;
+const sid = booth.session_id ?? "";
+const copy: Copy = { t: tr, p: tr.chat.phrases, lang: "tr", departments: booth.departments, voice: true };
+const CONFIRM = "Anlattığınıza göre: Göğüs ağrısının yayıldığı yer: Sol kola. Doğru mu?";
+
+async function confirmState(extra: Record<string, unknown> = {}) {
+  const s = structuredClone((await import("../fixtures/states/question_1.json")).default) as Record<string, unknown>;
+  s.question = {
+    ...(s.question as object),
+    item_id: "cp_radiation",
+    kind: "single_choice",
+    text_tr: "Ağrınız bir yere yayılıyor mu?",
+    label_tr: "Göğüs ağrısının yayıldığı yer",
+    options: [
+      { code: "left_arm", text_tr: "Sol kola" },
+      { code: "jaw", text_tr: "Çeneye" },
+    ],
+    told: { label_tr: "Göğüs ağrısının yayıldığı yer", value_tr: "Sol kola", origin: "narrative", value: "left_arm", fact_id: "f-1" },
+    confirm_tr: CONFIRM,
+    clip_url: "https://clips.example/q.mp3",
+    ...extra,
+  };
+  return SessionState.parse(s);
+}
+const run = (events: ChatEvent[], from: ChatState = initialChat) => events.reduce(chatReducer, from);
+const shown = (st: ChatState) => {
+  let s = st;
+  while (s.queue.length) s = chatReducer(s, { type: "reveal" });
+  return s;
+};
+
+type Call = { url: string; body: unknown; method: string };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+function mockApi(state: SessionState) {
+  const calls: Call[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+    calls.push({ url, body, method: init?.method ?? "GET" });
+    if (url.includes("/booth/phrases") || url.endsWith("/tts")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+    return json(state);
+  });
+  return calls;
+}
+const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body as Record<string, unknown>);
+const bubble = (re: RegExp | string) => screen.findByText(re, { selector: ".pw-bubble__text" });
+const composer = () => screen.getByRole("textbox", { name: "Mesajınız" });
+
+describe("told-confirm (reducer)", () => {
+  it("asks the signed check text instead of the told lead-in and the question, without the question's clip", async () => {
+    const st = shown(run([{ type: "server", state: await confirmState(), copy }]));
+    const last = st.msgs.at(-1)!;
+    expect(last.text).toBe(CONFIRM);
+    expect(last.from === "assistant" && last.clip).toBeFalsy();
+    expect(st.msgs.map((m) => m.text)).not.toContain(tr.booth2.guide.told("Göğüs ağrısının yayıldığı yer", "Sol kola"));
+  });
+
+  it("'Hayır' asks the question itself, with its clip; a repeat then stays the question", async () => {
+    const s = await confirmState();
+    let st = run([{ type: "server", state: s, copy }, { type: "confirmNo", q: s.question! }]);
+    expect(shown(st).msgs.at(-1)!.text).toBe("Ağrınız bir yere yayılıyor mu?");
+    expect(st.ask?.kind === "question" && st.ask.plain).toBe(true);
+    st = run([{ type: "guide", q: s.question!, guide: "repeat", copy }], st);
+    expect(shown(st).msgs.at(-1)!.text).toBe("Ağrınız bir yere yayılıyor mu?");
+  });
+
+  it("no check without a told value or template (an older api keeps the told lead-in)", async () => {
+    expect(toldConfirm((await confirmState({ confirm_tr: null })).question!)).toBeNull();
+    const old = await confirmState({ confirm_tr: undefined, told: { label_tr: "Göğüs ağrısının yayıldığı yer", value_tr: "Sol kola" } });
+    expect(toldConfirm(old.question!)).toBeNull();
+    const st = shown(run([{ type: "server", state: old, copy }]));
+    expect(st.msgs.slice(-2).map((m) => m.text)).toEqual([tr.booth2.guide.told("Göğüs ağrısının yayıldığı yer", "Sol kola"), "Ağrınız bir yere yayılıyor mu?"]);
+  });
+});
+
+describe("told-confirm on the page", () => {
+  it("'Evet' (tapped) answers with the told value", async () => {
+    const calls = mockApi(await confirmState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Anlattığınıza göre/);
+    await userEvent.click(await screen.findByRole("button", { name: /Evet/ }));
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation", value: "left_arm" });
+  });
+
+  it("'evet' (typed) answers with the told value", async () => {
+    const calls = mockApi(await confirmState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Anlattığınıza göre/);
+    await userEvent.type(composer(), "evet{Enter}");
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation", value: "left_arm" });
+  });
+
+  it("'Hayır' asks the question with its options; nothing is sent", async () => {
+    const calls = mockApi(await confirmState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Anlattığınıza göre/);
+    await userEvent.click(await screen.findByRole("button", { name: /Hayır/ }));
+    expect(await bubble("Ağrınız bir yere yayılıyor mu?")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Çeneye" })).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+    expect(posts(calls, "/confirmations")).toHaveLength(0);
+  });
+});

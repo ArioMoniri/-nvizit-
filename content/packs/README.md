@@ -42,7 +42,13 @@ The file name must equal `pack_id`. Department packs list the common packs they 
 - **Modules and triggers.** Items with `module:` are asked only after a trigger activates the module
   (for example, chest-pain details after "Göğsünüzde ağrı ... var mı?" = Evet).
 - **Precedence.** `{before: a, after: b}` means `b` waits until `a` is answered or can no longer be
-  asked. Cycles are rejected.
+  asked. Cycles are rejected. Optional `unless_told: [c, …]` (yes/no items only; pack revision 10,
+  F18) lifts the hold as soon as any listed item was told in the story or answered "yes": the universal
+  bleeding screen waits behind a department's own red flags unless the story told bleeding (or, in
+  ortopedi, an injury). A held item is still asked (P6).
+- **Staff notes.** `staff_note_tr` on a `red_rules` or `yellow_rules` entry is a Turkish staff-only line
+  on the handoff when that rule fired (a RED rule's only on a RED). Never shown or spoken to the patient,
+  never changes triage.
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the

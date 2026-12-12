@@ -3,6 +3,7 @@ import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
 import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState } from "@/lib/schemas";
+import { toldConfirm } from "./answer";
 import { replyName, type EntryDraft } from "./entries";
 
 /**
@@ -71,7 +72,8 @@ export type Ask =
   | { kind: "narrativeMore"; covered: string[]; left: number | null }
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
-  | { kind: "question"; q: Question; picked: string[]; more: boolean }
+  /** `plain`: a told-confirm question the patient answered "Hayır" to, now asked as itself (F7). */
+  | { kind: "question"; q: Question; picked: string[]; more: boolean; plain?: boolean }
   | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean; heard?: boolean }
   /** A list answer's medicines/allergies/conditions to confirm, correct or type (medicine capture). */
   | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode; settled?: EntryDraft[] }
@@ -156,7 +158,9 @@ export type ChatEvent =
   | { type: "factsEditText"; text: string; copy: Copy }
   | { type: "factsEditCancel" }
   | { type: "factsHint"; copy: Copy }
-  | { type: "factsConfirm" };
+  | { type: "factsConfirm" }
+  /** "Hayır" to a told-confirm question (pack revision 10, F7): the question itself is asked. */
+  | { type: "confirmNo"; q: Question };
 
 /** Screens shown as the conversation. */
 export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question"]);
@@ -201,8 +205,13 @@ function say(st: ChatState, ...items: (string | Partial<Extract<Msg, { from: "as
   return { ...s, queue: [...s.queue, ...out] };
 }
 
-function questionAsk(q: Question): Ask {
-  return { kind: "question", q, picked: [], more: false };
+function questionAsk(q: Question, plain = false): Ask {
+  return plain ? { kind: "question", q, picked: [], more: false, plain } : { kind: "question", q, picked: [], more: false };
+}
+
+/** The question is asked as a check of what the story told (F7), not answered "Hayır" to yet. */
+export function asksConfirm(ask: Ask | null, q: Question): boolean {
+  return !!toldConfirm(q) && !(ask?.kind === "question" && ask.q.item_id === q.item_id && ask.plain);
 }
 
 function askDepartment(st: ChatState, state: SessionState, copy: Copy): ChatState {
@@ -215,8 +224,13 @@ function askDepartment(st: ChatState, state: SessionState, copy: Copy): ChatStat
 /** Department name in the session language (`names`), Turkish otherwise. */
 export const deptName = departmentName;
 
-/** The question asked as a bubble (with its help and spoken clip). */
-function questionBubble(st: ChatState, q: Question): ChatState {
+/**
+ * The question asked as a bubble (with its help and spoken clip). A told-confirm question (pack revision
+ * 10, F7) is asked with its signed check text instead, without the question's clip (spoken on demand).
+ */
+function questionBubble(st: ChatState, q: Question, plain = false): ChatState {
+  const check = !plain && toldConfirm(q) ? q.confirm_tr!.trim() : null;
+  if (check) return { ...say(st, { text: check, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) }), asked: q };
   return { ...say(st, { text: q.text_tr, help: q.help_tr, clip: q.clip_url, question: true, ...(q.why_tr ? { why: q.why_tr } : {}) }), asked: q };
 }
 
@@ -239,30 +253,31 @@ export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): Ch
   const { t, p, lang } = copy;
   const gd = t.booth2.guide;
   const label = subject(q, copy);
+  const plain = !asksConfirm(st.ask ?? st.held, q) && !!toldConfirm(q);
   let s = st;
   switch (g) {
     case "why":
-      s = questionBubble(say(s, q.why_tr?.trim() || gd.why), q);
+      s = questionBubble(say(s, q.why_tr?.trim() || gd.why), q, plain);
       break;
     case "explain": {
       const help = q.help_tr?.trim() || null;
       const text = label ? gd.explain(lowerFirst(label, lang), help) : help;
-      s = text ? say(s, text) : questionBubble(s, q);
+      s = text ? say(s, text) : questionBubble(s, q, plain);
       break;
     }
     case "repeat":
-      s = questionBubble(s, q);
+      s = questionBubble(s, q, plain);
       break;
     case "unclear": {
       // "Biraz daha anlatır mısınız?" only where the patient's own words are the answer.
       s = say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
       // Sim review r4 (R4-M1): a new wording (the signed clarify text) is asked; the same question word
       // for word never is: it is still on screen, and the line above offers its choices or typing.
-      if (!sameQuestion(st.asked, q)) s = questionBubble(s, q);
+      if (!sameQuestion(st.asked, q)) s = questionBubble(s, q, plain);
       break;
     }
   }
-  return { ...s, waiting: false, held: null, ask: questionAsk(q) };
+  return { ...s, waiting: false, held: null, ask: questionAsk(q, plain) };
 }
 
 /** The index of the patient's latest answer (not a "Evet, doğru" reply), or -1. */
@@ -290,7 +305,7 @@ function applyFix(st: ChatState, f: Fixing, sent: NonNullable<Fixing["sent"]>, c
 function resumeAfterFix(st: ChatState, resume: Ask | null, fallback: Ask | null, copy: Copy): ChatState {
   const ask = resume ?? fallback;
   let s = say(st, copy.t.chat.fixBack);
-  if (ask?.kind === "question") s = questionBubble(s, ask.q);
+  if (ask?.kind === "question") s = questionBubble(s, ask.q, !!ask.plain);
   return { ...s, waiting: false, held: null, ask };
 }
 
@@ -321,6 +336,8 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   let s = st;
   const about = q.context?.about_label?.trim();
   const told = q.told;
+  // Pack revision 10 (F7): the told-confirm text is the check itself; no lead-in before it.
+  if (toldConfirm(q)) return s;
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
   // Once per topic: a run of follow-ups about the same item gets the lead-in on its first question only.
@@ -503,8 +520,8 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       if (st.waiting || st.fixing || !card || card.from !== "patient" || !card.card) return st;
       if (!card.card.q) return chatReducer(st, { type: "fixLater", id: e.id, copy: e.copy });
       const q = card.card.q;
-      const s = questionBubble(say(flush(st), e.copy.t.chat.fixReopen), q);
-      return { ...s, ask: questionAsk(q), fixing: { id: e.id, q, resume: st.ask, sent: null } };
+      const s = questionBubble(say(flush(st), e.copy.t.chat.fixReopen), q, true);
+      return { ...s, ask: questionAsk(q, !!toldConfirm(q)), fixing: { id: e.id, q, resume: st.ask, sent: null } };
     }
     case "fixCancel": {
       const f = st.fixing;
@@ -530,6 +547,9 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       return e.text ? { ...say(st, e.text), waiting: false, held: null, ask: questionAsk(e.q) } : guideReply(st, e.q, "unclear", e.copy);
     case "guide":
       return guideReply(st, e.q, e.guide, e.copy);
+    case "confirmNo":
+      // The told value is not confirmed: the question as itself, answered like any other (F7).
+      return { ...questionBubble(st, e.q, true), waiting: false, held: null, ask: questionAsk(e.q, true) };
     case "whyCheck": {
       // "yok. ne alakası var": the reason, then the answer read back ("Yani hayır, doğru mu?") instead
       // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".

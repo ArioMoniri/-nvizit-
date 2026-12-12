@@ -1,11 +1,11 @@
-# Translation (en) of kalp_damar_cerrahisi.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of kalp_damar_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: en
-source_sha256: 5a32dea96d160a66fbacf3bc91519636baef3944795871a2e55cec220e5d430a
+source_sha256: 461f3ccdc52c2004c64842b9190d1f0ac310758e8db07e6ac1af5bbce0da673b
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Cardiovascular Surgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

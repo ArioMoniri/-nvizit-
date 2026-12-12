@@ -394,3 +394,13 @@ def test_make_store_s3(monkeypatch):
 def test_repo_manifest_is_valid_json(path):
     root = clipbuild.repo_root()
     assert isinstance(json.loads((root / path).read_text()), dict)
+
+
+def test_template_phrases_are_never_clips():
+    """Pack revision 10 (F7): ``told_confirm`` has ``{label}``/``{value}`` slots filled per session; it is
+    spoken on demand and never collected for pre-rendering, in Turkish or in a translation."""
+    root = clipbuild.repo_root()
+    texts = clipbuild.collect_texts(root / "content" / "packs", [clipbuild.UI_PHRASES])
+    assert not any("{label}" in t for t in texts)
+    localized = clipbuild.collect_localized(root / "content" / "packs", ["en", "ar", "ru"])
+    assert not any("{label}" in text for _, text in localized)

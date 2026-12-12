@@ -1,9 +1,10 @@
-# Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 on the
-# instruction of the clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
+# Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
+# 2026-12-12, pack revision 10) on the instruction of the clinical owner. source_sha256 is the hash of the
+# Turkish phrases it translates.
 language: en
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
-source_sha256: "66c21eddf4b8e16f2aa784d1340c66b6f191c51a8370fc4874fef437154198e5"
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+source_sha256: "3f81d3b6345f0473b6921ec83d4565d5fefe6f13989f56e01e2dfced019f1863"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -61,3 +62,6 @@ phrases:
     text: "If you are tired, you can take a break or finish."
   - id: few_more
     text: "There are a few more important questions."
+  # Pack revision 10 (round-8 F7): a template; {label} and {value} are signed pack texts.
+  - id: told_confirm
+    text: "From what you told me: {label}: {value}. Is that right?"

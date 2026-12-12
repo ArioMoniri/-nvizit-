@@ -21,6 +21,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
     Choice,
+    alert_cues,
     decide,
     dedupe_actions,
     match_alerts,
@@ -35,6 +36,7 @@ from onvizit_protocols.narrative_fill import (
     COMPLAINT_ITEM,
     ONSET_ITEM,
     age_from_narrative,
+    alert_fact_from_narrative,
     complaint_from_narrative,
     covered_by_items,
     cue_facts_from_narrative,
@@ -807,6 +809,10 @@ class BoothService:
             "max": q.get("max"),
             "context": render_context(q.get("context")),
             "told": render_told(q.get("told")),
+            # Pack revision 10 (round-8 F7): the question as a check of what the story told, from the
+            # signed template (null: ask ``text_tr``). "Evet" answers with ``told.value``; "Hayır"
+            # asks ``text_tr`` as usual (the answer supersedes the told fact).
+            "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
         }
 
     def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
@@ -1485,6 +1491,18 @@ class BoothService:
         (one-sided weakness) stays urgent: asked directly and first, with the told fact shown
         (P6/P9). Only the department's pack items; no model run (sim review r2 M4)."""
         taken = {f.get("item_id") for f in facts}
+        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        found = cue_facts_from_narrative(text, specs, pediatric, before)
+        # Pack revision 10 (round-8 F18): the universal bleeding red flag said in the words of the
+        # department table's alert ("kanama durmuyor") is a told fact, so its question is asked first
+        # (its precedence rows hold only while the story told no bleeding).
+        entry = self.s.decision.get(dept)
+        if entry is not None and any(c.get("item_id") == BLEEDING_ITEM for c in specs):
+            told = alert_fact_from_narrative(
+                text, BLEEDING_ITEM, alert_cues(entry[0], BLEEDING_ITEM), pediatric
+            )
+            if told is not None:
+                found = [*found, told]
         return [
             {
                 "fact_id": str(uuid7()),
@@ -1495,9 +1513,7 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in cue_facts_from_narrative(
-                text, specs, bool(_PEDIATRIC.search(fold(dept))), before
-            )
+            for item_id, value, start, end in found
             if item_id not in taken
         ]
 
@@ -3199,6 +3215,8 @@ _PEDIATRIC = re.compile(r"pediatri|cocuk")
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"
+#: The universal bleeding red flag (``common.yaml``, ``common_cocuk.yaml``): its story alert is a told fact.
+BLEEDING_ITEM = "severe_bleeding"
 # "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
 # Turkish letters.
 _SON = re.compile(r"(?<!\w)o[gğ]l[uü]m\w{0,4}(?!\w)", re.IGNORECASE)
@@ -3394,16 +3412,20 @@ def render_context(raw: Any) -> dict[str, str] | None:
     return {"about_item": str(raw["about_item"]), "about_label": str(raw["about_label"])}
 
 
-def render_told(raw: Any) -> dict[str, str] | None:
+def render_told(raw: Any) -> dict[str, Any] | None:
     """What the patient already told for an item that is still asked directly (sim review r3 M6):
-    the item's signed label and the rendered value, never the patient's words."""
+    the item's signed label and the rendered value, never the patient's words; with the told value
+    (an option code, "yes" or a number) and its fact id (pack revision 10, F7)."""
     if not isinstance(raw, dict) or not raw.get("label_tr") or not raw.get("value_tr"):
         return None
-    return {
+    out: dict[str, Any] = {
         "label_tr": str(raw["label_tr"]),
         "value_tr": str(raw["value_tr"]),
         "origin": str(raw.get("origin") or "narrative"),
     }
+    if raw.get("fact_id") is not None and raw.get("value") is not None:
+        out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
+    return out
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:

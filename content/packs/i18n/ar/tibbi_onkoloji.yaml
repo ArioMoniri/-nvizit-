@@ -1,11 +1,11 @@
-# Translation (ar) of tibbi_onkoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: ar
-source_sha256: 9f6d62e4443c2c46dbbad79ab1db3dcc68290da92602435ab52267efae919d89
+source_sha256: eda01e5e293d9314f0df4d9b54f42668550fa300ed1268d25809f62a8acc1367
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الأورام الطبية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

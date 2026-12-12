@@ -1,9 +1,9 @@
-# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: b9410679f923dd26ecdbab7016c5bdaa30eda8aba7e8e689b4c48242f9d86814
+source_sha256: 38bdde885a6860499f7a86795055b2042f5cc0d1c7019d0c66cb0f4006600005
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Терапия (внутренние болезни)
@@ -18,6 +18,7 @@ modules:
   fever: Температура
   abdominal: Боль в животе
   hyperglycaemia: Признаки, связанные с сахаром
+  weight_loss_detail: Потеря веса без причины
 items:
   blood_vomit_stool:
     label: Кровь в рвоте или стуле
@@ -52,6 +53,10 @@ items:
   weight_loss:
     label: Потеря веса без причины
     text: За последние несколько месяцев Вы похудели, не стараясь этого?
+  weight_loss_kg:
+    label: Потерянный вес
+    text: Примерно на сколько килограммов Вы похудели?
+    unit: кг
   fatigue:
     label: Слабость
     text: В последнее время Вы чувствуете себя более уставшим, чем обычно?

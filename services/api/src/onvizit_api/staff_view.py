@@ -243,11 +243,18 @@ def staff_notes(
     level: str | None,
     bleeding_names: list[str] | None = None,
 ) -> list[dict[str, str]]:
-    """Static staff lines of pack revision 9, from confirmed answers, the rules that fired and the
-    level only (never triage): A13 the staff note of a fired YELLOW rule, B9 a home glucose reading
+    """Static staff lines of pack revisions 9 and 10, from confirmed answers, the rules that fired and
+    the level only (never triage): F19 the staff prompt of a fired RED rule, A13 the staff note of a
+    fired YELLOW rule, B9 a home glucose reading
     below 70 or at 300 and above, B4 pack-years, S4 bleeding-risk medicines on a RED."""
     out: list[dict[str, str]] = []
     fired = set(rules_fired or ())
+    # Pack revision 10 (round-8 F19): the staff prompt of a fired RED rule (the time of onset / last
+    # seen well on a neuro RED), on a RED only.
+    for rule in get(pack, "red_rules") or ():
+        note = get(rule, "staff_note_tr")
+        if note and level == "RED" and get(rule, "id") in fired:
+            out.append({"code": "red_note", "text_tr": str(note)})
     for rule in get(pack, "yellow_rules") or ():
         note = get(rule, "staff_note_tr")
         if note and get(rule, "id") in fired:

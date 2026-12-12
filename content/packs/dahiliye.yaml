@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.1"
+version: "0.1.2"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 includes: [common]
 budget:
@@ -25,6 +25,8 @@ modules:
   - {id: abdominal, title_tr: "Karın ağrısı"}
   # Revision 9 (round-4 B8, A5): opened by polyuria or polydipsia; the title is the signed B8 label.
   - {id: hyperglycaemia, title_tr: "Şekerle ilgili belirtiler"}
+  # Revision 10 (round-8 F10): opened by weight_loss = yes; the title reuses the signed label.
+  - {id: weight_loss_detail, title_tr: "İstemeden kilo kaybı"}
 items:
   - id: blood_vomit_stool
     kind: yes_no
@@ -92,6 +94,18 @@ items:
     section: details
     label_tr: "İstemeden kilo kaybı"
     text_tr: "Son birkaç ayda, uğraşmadığınız halde kilo verdiniz mi?"
+  # Revision 10 (round-8 F10): how much weight, asked only after weight_loss = yes; record only, no rule
+  # reads it. Label and wording drafted by Vivax Teknoloji (clinician review welcome).
+  - id: weight_loss_kg
+    kind: number
+    tier: T2
+    module: weight_loss_detail
+    section: details
+    label_tr: "Verilen kilo"
+    text_tr: "Yaklaşık kaç kilo verdiniz?"
+    unit: {code: kg, text_tr: "kilogram"}
+    min: 0
+    max: 50
   - id: fatigue
     kind: yes_no
     tier: T2
@@ -191,6 +205,9 @@ triggers:
   - id: t_abdominal
     when: {item: abdominal_pain, eq: "yes"}
     activate_modules: [abdominal]
+  - id: t_weight_loss_detail
+    when: {item: weight_loss, eq: "yes"}
+    activate_modules: [weight_loss_detail]
   - id: t_hyperglycaemia
     when:
       any:
@@ -200,6 +217,13 @@ triggers:
 precedence:
   - {before: fever_max, after: fever_days}
   - {before: hyperglycaemia_symptoms, after: known_glucose}
+  # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
+  # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
+  - {before: blood_vomit_stool, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: abdominal_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: abd_sudden_severe, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: rapid_breathing, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: drowsy_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: blood_vomit_stool
     text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"

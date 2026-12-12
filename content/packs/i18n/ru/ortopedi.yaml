@@ -1,9 +1,9 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: acab576c3dfc098e94643718987bb18ef8373e5590796c00c2336c82921e79f5
+source_sha256: a53bbe37f23651f01717715e2ed6029e9d86a543a80417de1fd54c862775060f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Ортопедия и травматология
@@ -65,6 +65,15 @@ items:
     label: Рак в прошлом
     text: Говорили ли Вам когда-нибудь, что у Вас есть или был рак?
     help: Ваш ответ увидит только медицинская команда, которая будет Вами заниматься.
+  back_pain_aggravating:
+    label: Что усиливает боль в пояснице
+    text: Когда боль в пояснице у Вас сильнее всего? Можно выбрать несколько вариантов.
+    options:
+      sitting: Сидя
+      standing: Стоя
+      walking: При ходьбе
+      bending: При наклоне вперёд
+      none: Ничего из этого
   hot_swollen_joint:
     label: Горячий и опухший сустав
     text: Больное место опухшее, красное и горячее на ощупь?

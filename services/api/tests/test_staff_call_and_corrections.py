@@ -92,10 +92,11 @@ async def test_staff_call_needs_the_booth_cookie(app, staff_headers):
 async def test_correcting_a_confirmed_answer_reruns_triage(app, staff_headers):
     async with client_for(app) as client:
         sid, state = await to_questions(client, staff_headers)
-        assert state["question"]["item_id"] == "severe_bleeding"
-        state = (await answer(client, sid, "severe_bleeding", "no", "a1")).json()
+        # Pack revision 10 (F18): the department's own red flag before the bleeding screen.
+        assert state["question"]["item_id"] == "syncope"
+        state = (await answer(client, sid, "syncope", "no", "a1")).json()
         assert state["screen"] == "question"
-        url = f"/api/v1/sessions/{sid}/answers/severe_bleeding"
+        url = f"/api/v1/sessions/{sid}/answers/syncope"
         r = await client.put(url, json={"value": "yes", "mode": "typed", "client_ts": "c1"})
         assert r.status_code == 200, r.text
         assert r.json()["screen"] == "red"  # a correction that adds a red flag raises RED
@@ -107,9 +108,9 @@ async def test_correcting_a_confirmed_answer_reruns_triage(app, staff_headers):
 async def test_correction_removing_a_red_flag_keeps_red_until_staff_acknowledge(app, staff_headers, issuer):
     async with client_for(app) as client:
         sid, _ = await to_questions(client, staff_headers)
-        red = (await answer(client, sid, "severe_bleeding", "yes", "a1")).json()
+        red = (await answer(client, sid, "syncope", "yes", "a1")).json()
         assert red["screen"] == "red"
-        url = f"/api/v1/sessions/{sid}/answers/severe_bleeding"
+        url = f"/api/v1/sessions/{sid}/answers/syncope"
         r = await client.put(url, json={"value": "no", "mode": "typed", "client_ts": "c1"})
         assert r.status_code == 200, r.text
         state = r.json()

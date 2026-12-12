@@ -136,6 +136,16 @@ export function localCandidates(q: Question, text: string, t: Dict, lang: Lang, 
 const YES_NO: Question = { item_id: "_", kind: "yes_no", text_tr: "", help_tr: null, options: [], unit: null, allow_skip: false, allow_unknown: false, tier: "T2", clip_url: null, group_id: null, min: null, max: null };
 
 /** Yes/no reading of a reply to a read-back ("evet", "yok, öyle değil"); null when it is anything else. */
+/**
+ * Pack revision 10 (F7): the told value a question checks ("Anlattığınıza göre: …. Doğru mu?"), or null
+ * when the question is asked as itself. "Evet" answers with this value; "Hayır" asks the question.
+ */
+export function toldConfirm(q: Question): { value: unknown; label: string } | null {
+  const told = q.told;
+  if (!q.confirm_tr?.trim() || !told || told.value === undefined || told.value === null) return null;
+  return { value: told.value, label: told.value_tr };
+}
+
 export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | null {
   // "Evet ama …" is not a plain yes: it is left to the hint (or the api's reading).
   if (hasBut(text, lang)) return null;

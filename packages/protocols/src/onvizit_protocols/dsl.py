@@ -188,10 +188,16 @@ class Trigger(_Strict):
 
 
 class Precedence(_Strict):
-    """``after`` may only be asked once ``before`` is covered or can no longer be asked."""
+    """``after`` may only be asked once ``before`` is covered or can no longer be asked.
+
+    ``unless_told`` (pack revision 10, round-8 F18): the row does not hold while any listed yes/no
+    item has a "yes", answered or told in the patient's words and still waiting for the check (the
+    universal bleeding screen comes after the department's red flags unless the story spoke of
+    bleeding or an injury). Absent (None) when there is none, so a pack without it keeps its hash."""
 
     before: Ident
     after: Ident
+    unless_told: list[Ident] | None = None
 
 
 class ClarifyTemplate(_Strict):
@@ -205,6 +211,10 @@ class RedRule(_Strict):
     id: Ident
     when: Predicate
     script_id: Ident
+    #: Staff-only prompt shown with the rule in the staff handoff when it fires (pack revision 10,
+    #: round-8 F19). Turkish only, never shown or spoken to the patient, never translated. Absent
+    #: (None) when there is none, so a pack without one keeps its hash.
+    staff_note_tr: TextTr | None = None
 
 
 class YellowRule(_Strict):
