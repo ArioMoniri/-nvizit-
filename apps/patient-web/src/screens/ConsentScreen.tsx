@@ -41,6 +41,9 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         terms_version: termsVersionFor(booth.terms_version, lang),
         scopes: processing,
         text_sha256: await consentHashes(processing, t),
+        // The research tick is not a consent (that is asked on its own screen after signing, P9);
+        // it only tells the engine to ask. Sent only when ticked, so the body is unchanged otherwise.
+        ...(scopes.includes("research") ? { research_interest: true } : {}),
       });
       // A short "✓ Hazırız" beat in place; never before RED.
       if (next.screen !== "red") {

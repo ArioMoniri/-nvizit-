@@ -496,3 +496,75 @@ test("research: separate opt-in, anonymised copy, withdrawal code; no recording 
   await page.getByRole("button", { name: "Devam" }).click();
   await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
 });
+
+for (const ticked of [true, false]) {
+  test(`research: the consent tick ${ticked ? "brings" : "without it, no"} research question after signing`, async ({ page }) => {
+    // Live bug: the tick never reached the api, so the research screen never followed the signature.
+    const api = new FixtureApi({ resumeAt: "consent", research: true, afterConsent: "summary" });
+    await api.install(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Hemen başla" }).click();
+    await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+    const tick = page.getByRole("checkbox", { name: /bilimsel araştırmada kullanılmasına/ });
+    await expect(tick).not.toBeChecked(); // opt-in: never pre-checked
+    await page.getByRole("checkbox", { name: /Sağlık bilgilerimin/ }).check();
+    if (ticked) await tick.check();
+    await page.getByRole("button", { name: "Devam et" }).click();
+    await expect.poll(() => api.posts("/consent")[0]).toMatchObject({ scopes: ["health_data_processing"] });
+    // A wish, never a research consent in the ledger: the research scope is not sent.
+    expect((api.posts("/consent")[0] as Record<string, unknown>).research_interest).toBe(ticked ? true : undefined);
+
+    await expect(page.getByRole("heading", { name: "Ön görüşme özetiniz" })).toBeVisible();
+    await page.getByRole("button", { name: "Hepsi doğru, onaylıyorum" }).click();
+    await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
+    await attestAndSign(page);
+    await expect(page.getByRole("heading", { name: "Özetiniz imzalandı" })).toBeVisible();
+    await page.getByRole("button", { name: "Devam" }).click();
+
+    const research = page.getByRole("heading", { name: "Bilimsel araştırmaya katılmak ister misiniz?" });
+    if (!ticked) {
+      await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
+      await expect(research).toHaveCount(0);
+      expect(api.posts("/research")).toHaveLength(0);
+      return;
+    }
+    await expect(research).toBeVisible();
+    // Its own consent, unchecked; what is kept is anonymised.
+    await expect(page.getByText("Ses kaydınız, tanınmamanız için yapay bir sese dönüştürülür.")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /araştırma için saklanmasını kabul ediyorum/ })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Katılıyorum" })).toBeDisabled();
+    await page.getByRole("button", { name: "Katılmak istemiyorum" }).click();
+    await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
+    expect(api.posts("/research")).toEqual([{ consent: false }]);
+  });
+}
+
+test("readback 'Dinle': the sentence being read is highlighted, followed, and cleared at the end", async ({ page }) => {
+  // The fixture clip is 2 s of silence: the read-along walks the five sentences by the clip's own clock.
+  const api = new FixtureApi({ resumeAt: "readback", clips: true });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
+  const current = page.locator('.pw-readback-text [aria-current="true"]');
+  await expect(current).toHaveCount(0);
+  // Record every sentence that is highlighted: a five-sentence walk of a 2 s clip is too quick to poll.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __readAlong: string[] }).__readAlong = seen;
+    const root = document.querySelector(".pw-readback-text")!;
+    new MutationObserver(() => {
+      const el = root.querySelector('[aria-current="true"]');
+      const text = el?.textContent?.trim() ?? "";
+      if (text && seen[seen.length - 1] !== text) seen.push(text);
+    }).observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
+  });
+  await page.getByRole("button", { name: "Dinle" }).click();
+  await expect(current).toHaveText("İki gündür göğsümde baskı gibi bir ağrı var.");
+  await expect(current).toHaveCount(0, { timeout: 5000 });
+  const seen = await page.evaluate(() => (window as unknown as { __readAlong: string[] }).__readAlong);
+  expect(seen[0]).toBe("İki gündür göğsümde baskı gibi bir ağrı var.");
+  expect(seen[seen.length - 1]).toBe("Ağrıyla birlikte terleme oluyor.");
+  expect(seen).toHaveLength(5);
+  await expect(page.getByRole("button", { name: "Dinle" })).toBeVisible();
+  expect(api.posts("/tts")).toHaveLength(1);
+});

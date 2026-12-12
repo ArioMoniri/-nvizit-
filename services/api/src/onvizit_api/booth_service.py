@@ -159,6 +159,8 @@ class PremisePlan:
 
 
 ENGINE_CARE_ALIAS = "care"
+#: Engine-only scope: route to the research screen after signing (no ledger entry).
+ENGINE_RESEARCH_ASK = "research"
 REQUIRED_ATTESTATIONS = frozenset({"read_aloud", "content_correct", "kvkk_ack"})
 YES_NO = frozenset({"yes", "no", "unknown", "not_understood"})
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -1151,6 +1153,7 @@ class BoothService:
         terms_version: str,
         scopes: list[str],
         text_sha256: dict[str, str],
+        research_interest: bool = False,
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "consent")
@@ -1179,13 +1182,16 @@ class BoothService:
                 terms_version=terms_version,
                 text_sha256=text_sha256[scope],
             )
+        # The engine asks the research question after signing only for this marker. It is routing
+        # only: the research consent itself is recorded at POST /research with its own text hash.
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and self.s.settings.research_available else []
         await self.append(
             db,
             loaded,
             "consent_given",
             {
                 "terms_version": terms_version,
-                "scopes": [*wanted, ENGINE_CARE_ALIAS],
+                "scopes": [*wanted, ENGINE_CARE_ALIAS, *ask],
                 "text_sha256": {s: text_sha256[s] for s in wanted},
             },
         )

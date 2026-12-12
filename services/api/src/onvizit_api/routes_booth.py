@@ -200,7 +200,12 @@ async def post_consent(session_id: uuid.UUID, body: ConsentBody, request: Reques
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).give_consent(
-            db, session_id, body.terms_version, list(body.scopes), body.text_sha256
+            db,
+            session_id,
+            body.terms_version,
+            list(body.scopes),
+            body.text_sha256,
+            research_interest=body.research_interest,
         )
 
 

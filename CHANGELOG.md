@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Read-along on the readback's "Dinle" (live request).** While the booth reads the brief aloud, the sentence
+  being read is highlighted (`aria-current="true"`, `.pw-readalong--current`, Mark/MarkText under forced
+  colours) and kept in view (`scrollIntoView` `block: nearest`; a jump instead of a glide under reduced
+  motion). `POST /tts` returns no timings, so each sentence gets a share of the clip's duration by its spoken
+  length (digits count extra, a pause per full stop), followed on `timeupdate`. The highlight ends on
+  "Durdur", at the end of the clip and when recording starts. The text itself is unchanged.
 - **RED handoff detail and staff priority (sim review r10 M4, m9, M3).** Each story red-flag row of the
   staff handoff (`red.staff_handoff`, `GET /staff-summary`) now carries the patient's own clause behind it
   (`quote_tr`, "Hastanın kendi sözleri"), the episode's time, duration and course from that sentence and the
@@ -76,6 +82,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **The research question never appeared after signing (live bug).** The real engine routes to
+  `screen = research` only for a consent that carries the research wish, but the booth dropped the consent
+  screen's research tick and the api accepted no such field, so every session went from the signature
+  straight to done (the engine test double always showed research, hiding it). `POST /consent` now takes
+  `research_interest` (optional, default false): a wish, not a consent, so nothing enters the ledger; while
+  research is available it makes the research screen follow the signature, where the research consent is
+  asked with its own text and withdrawal code as before. Research stays off unless a deployment sets
+  `ONVIZIT_RESEARCH_ENABLED=true` and `ONVIZIT_ETHICS_APPROVAL_REF` (unchanged: off until ethics approval).
 - **Penicillin allergy plus Largopen gave no staff flag (sim review r10 C3).** A told medicine, allergy or
   condition list confirmed or edited at the end check, a summary edit and a correction are now read with the
   same lexicon as an answer (`entries_ref` on `fact_decided` and `summary_edited`; an edit may carry
