@@ -1,12 +1,11 @@
-# Translation (en) of common_genel.yaml, drafted by an AI for pack revision 9 (2026-12-12). Draft until a
-# native-speaker review and sign-off are recorded in content/packs/SIGNOFF.md; a draft language is not
-# offered in production (ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS aside).
+# Translation (en) of common_genel.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_genel
 language: en
 source_sha256: 1ec50cb68764dfd6b498f52e89137534c444d66e8c2ccaf2e28e0ae4ea7c9138
-draft: true
-signoff: null
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 groups:
   g_general_symptoms: General complaints
 items:

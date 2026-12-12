@@ -27,11 +27,6 @@ GENERIC_ONLY = {
     "fiziksel_tip_rehabilitasyon", "hematoloji",
 }  # fmt: skip
 EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY
-#: Translations of the packs pack revision 9 changed: AI drafts until a native-speaker review is recorded.
-R9_DRAFT_TRANSLATIONS = {
-    "common", "common_cocuk", "common_genel", "dahiliye", "endokrinoloji", "kardiyoloji", "noroloji",
-    "ortopedi", "pediatri",
-}  # fmt: skip
 # Patient copy must not diagnose or prescribe.
 FORBIDDEN = re.compile(
     r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)"
@@ -247,19 +242,14 @@ def test_translation_is_complete_and_current(repo: PackRegistry, lang: str) -> N
 
 @pytest.mark.parametrize("lang", TRANSLATED)
 def test_translations_are_signed_and_say_who_signed(lang: str) -> None:
-    """The shipped translations carry the revision-5 sign-off (SIGNOFF.md) and a header naming it, or are
-    one of the revision-9 AI drafts (pack revision 9 changed their Turkish pack): draft, unsigned, with a
-    header saying so, and listed in SIGNOFF.md as awaiting native review."""
+    """The shipped translations carry a sign-off (SIGNOFF.md revisions 5 and 9) and a header naming it."""
     signoff = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     for path in sorted((REPO_PACKS / "i18n" / lang).glob("*.yaml")):
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
         assert raw.startswith(f"# Translation ({lang})"), path
-        if path.stem in R9_DRAFT_TRANSLATIONS:
-            assert doc["draft"] is True and doc["signoff"] is None, path
-            assert "drafted by an AI for pack revision 9" in raw.splitlines()[0], path
+        if doc["signoff"]["at"] == "2026-12-12":  # revision 9 (pack revision 9 changed its Turkish pack)
             assert f"`i18n/{lang}/{path.name}`" in signoff, path
-            continue
         assert doc["draft"] is False and doc["signoff"]["by"], path
         assert "signed off by" in raw.splitlines()[0], path
 

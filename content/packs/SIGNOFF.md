@@ -16,8 +16,9 @@ pharmacist, the clinician and Vivax Teknoloji, see
 [docs/review/clinical-signoff-r4-2026-12-11.md](../../docs/review/clinical-signoff-r4-2026-12-11.md)), revision 9 on
 2026-12-12 (the owner approved every proposed default of
 [docs/review/clinical-signoff-r4-defaults-2026-12-12.md](../../docs/review/clinical-signoff-r4-defaults-2026-12-12.md)).
-The English, Arabic and Russian translations of the nine packs revision 9 changed are AI drafts awaiting
-native review (see "Lexicons, decision tables, staff text and UI strings — revision 9" below). This covers the warm Turkish wording (revision 3), the
+The English, Arabic and Russian translations of the nine packs revision 9 changed were signed off by Vivax
+Teknoloji on 2026-12-12 on the clinical owner's instruction (see "Lexicons, decision tables, staff text and UI
+strings — revision 9" below). This covers the warm Turkish wording (revision 3), the
 full department list and new questions with their numbers (revision 4), the English, Arabic and Russian
 translations of the packs and UI phrases (revision 5), the single onset question (revision 6), and the
 round-3 sign-off rows built as proposed (revision 7, see
@@ -306,8 +307,8 @@ who is not under three months; the under-three-months RED is unchanged); A2 ESC 
 - E1 the triage review code `red_flag_story_conflict` when a red flag the story told ("yes" extracted from
   the narrative) is answered "no" (a review code: never the level).
 
-**Pack translations (AI drafts, awaiting native review).** Every English, Arabic and Russian file of the nine
-packs revision 9 changed is `draft: true`, `signoff: null`, with the new `source_sha256`:
+**Pack translations (signed).** Every English, Arabic and Russian file of the nine
+packs revision 9 changed was drafted by an AI with the new `source_sha256` and is signed: `draft: false`, `signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}`, recorded on the clinical owner's instruction of 2026-12-12 (as in revisions 5, 7 and 8):
 `i18n/en/common.yaml`, `i18n/en/common_cocuk.yaml`, `i18n/en/common_genel.yaml`, `i18n/en/dahiliye.yaml`,
 `i18n/en/endokrinoloji.yaml`, `i18n/en/kardiyoloji.yaml`, `i18n/en/noroloji.yaml`, `i18n/en/ortopedi.yaml`,
 `i18n/en/pediatri.yaml`, `i18n/ar/common.yaml`, `i18n/ar/common_cocuk.yaml`, `i18n/ar/common_genel.yaml`,
@@ -317,7 +318,7 @@ packs revision 9 changed is `draft: true`, `signoff: null`, with the new `source
 `i18n/ru/kardiyoloji.yaml`, `i18n/ru/noroloji.yaml`, `i18n/ru/ortopedi.yaml`, `i18n/ru/pediatri.yaml`.
 Texts are the round-4 rows' drafts; new wording is drafted (B20 label, R7-4, the labels of
 `smoking_years`, `smoking_per_day`, `dka_vomiting`, `antipyretic_hours_ago`, the `hyperglycaemia` module).
-Until a native review is recorded here, English, Arabic and Russian are not offered in production.
+A native-speaker review is still welcome and would be recorded here; no person's name is recorded on anyone's behalf.
 
 **Recorded, not built (keep as today).** C5 (the general "no" stays a "no"), E2 (a correction intent keeps
 today's record), S6 (not needed: A1 split the combined item).
@@ -328,10 +329,9 @@ U1 (it replaces the pack question by a confirmation, a booth-flow change), U2 (t
 list, not a per-fact line), U3 (the API has no concern signal to the patient UI), and for B9 the HI/LO answers
 (a number item has no non-numeric answers in DSL v2) and the read-back of a value below 40.
 
-**Clips to render (Turkish; not rendered here).** `content/clips/manifest.json` is unchanged: no tooling adds
-an entry without rendering. `services/inference/scripts/verify_manifest.py` fails only with "no clip for"
-on these 64 new or changed Turkish texts (it passes with `--allow-missing`); translations are not
-gated. The `s_red_endokrinoloji` script and the `cancer_history` help reuse texts that already have clips.
+**Clips (Turkish, rendered 2026-12-12).** The 64 new or changed Turkish texts below were rendered with the
+pinned voice and added to `content/clips/manifest.json` (no prune); `services/inference/scripts/verify_manifest.py`
+passes. Translations are not gated. The `s_red_endokrinoloji` script and the `cancer_history` help reuse texts that already have clips.
 
 | Pack | Item / option | Text |
 | --- | --- | --- |
