@@ -74,7 +74,7 @@ async def test_the_live_yumos_allergy_reaches_the_summary_readback_and_handoff(
         assert r.status_code == 200, r.text
         got = await outputs(client, sid, staff_headers, "allergy_list")
         assert got["summary"] == got["staff"] == "Yumuşatıcı (yumos)"
-        assert "Alerjiler: Yumuşatıcı (yumos)." in got["readback"]
+        assert "Yumuşatıcı (yumos)." in got["readback"]
         assert got["handoff"] == ["Yumuşatıcı (yumos) · temas / ev ürünü"]
 
 
@@ -95,7 +95,7 @@ async def test_an_unknown_allergy_without_entries_is_in_the_handoff_as_typed(
         assert r.status_code == 200, r.text
         got = await outputs(client, sid, staff_headers, "allergy_list")
         assert got["summary"] == got["staff"] == "zırtapoz"
-        assert "Alerjiler: zırtapoz." in got["readback"]
+        assert ": zırtapoz." in got["readback"]
         assert got["handoff"] == ["zırtapoz"] and got["decisions"] == ["as_told"]
 
 
@@ -112,7 +112,7 @@ async def test_every_free_text_item_reaches_all_three_outputs(
             await reply(client, sid, item_id, words, words, f"f{n}")
             got = await outputs(client, sid, staff_headers, item_id)
             assert got["summary"] == got["staff"] == words, got
-            assert f": {words}." in got["readback"], got
+            assert words in got["readback"], got  # the story brief words the line; the text is kept
             assert line in got["handoff"], got
             if n:
                 assert unmatched in got["handoff"], got  # the unmatched part, as typed

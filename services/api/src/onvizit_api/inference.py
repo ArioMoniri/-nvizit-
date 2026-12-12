@@ -282,17 +282,6 @@ class InferenceClient:
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
         )
 
-    async def summarise(
-        self, session_id: uuid.UUID, facts: list[dict[str, str]], department: str | None
-    ) -> LaneResult:
-        body = {
-            "session_id": str(session_id),
-            "facts": facts,
-            "department": department,
-            "ai_processing_cross_border": True,
-        }
-        return await self.call("summary", "/internal/summarise", body, self.lane_timeout_ms, facts)
-
     async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
         """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
         is sent: research audio must not be linkable to a visit."""

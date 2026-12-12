@@ -35,7 +35,7 @@ REPLY_FACTS_DROPPED = Counter(
 )
 READBACK_DROPPED = Counter(
     "onvizit_api_readback_dropped_words",
-    "Model read-backs not used because they left out the patient's own list or free-text words",
+    "Story read-backs replaced by the row read-back because they left out the patient's own words",
 )
 # Medicine / allergy / condition capture: counts and reasons only, never a name or a dose.
 LIST_ENTRIES = Counter(

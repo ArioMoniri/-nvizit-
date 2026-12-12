@@ -513,8 +513,14 @@ Staff/clinician view (staff JWT as for `POST /booth/sessions`; no booth cookie n
 after the session closed.
 ```json
 { "session_id": "uuid", "language": "tr", "sections": [PatientSummary sections],
-  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [] }, "handoff": StaffHandoff }
+  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [] }, "handoff": StaffHandoff,
+  "story_text_tr": "Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: … Hasta ayrıca şunları anlattı (doğrulanmadı): …" }
 ```
+`story_text_tr` (2026-12-12): the patient's story brief in the third person (`onvizit_protocols.story`, staff voice),
+the facts told but not confirmed read last in one sentence marked "doğrulanmadı". Staff only, never signed.
+In both briefs an answered medicine list reads from the entries recorded with it (read from the vault): each
+medicine's name, then in brackets the medicine clarification's answers and the patient's own words ("Metpamid
+(mide için)", "Beloc (sabah bir tane)").
 `sections` are the patient summary's sections in Turkish, except that an item with no confirmed answer that
 the patient told has `status: "told_unconfirmed"` and `value_tr` "Hasta anlattı (doğrulanmadı): <value>".
 An item whose decision kept the patient's extra words (evidence `note`) has `note_tr` with them, appended to
@@ -858,7 +864,7 @@ questions and drops optional T2 ones. Tables are signed by the clinician (SIGNOF
         { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span|audio_segment|note", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
-  "readback_text_tr": "plain patient-view paragraph to be read aloud, in the session language",
+  "readback_text_tr": "the story brief: an anamnez-style paragraph to be read aloud, in the session language",
   "triage": { "level": "GREEN|YELLOW|RED", "patient_text_tr": "string" },
   "language": "tr|en|ar|ru",
   "unconfirmed": ["item_id"],
@@ -867,8 +873,14 @@ questions and drops optional T2 ones. Tables are signed by the clinician (SIGNOF
 ```
 Answered and `unknown` items also carry `"source": "narrative|answer"` and `"confirmed": true` (data integrity;
 `unconfirmed` lists facts still awaiting the patient's confirmation). All of it is inside `document_hash`.
-Explicit "Hayır" answers are read back ("Göğüs ağrısı: Hayır."). Sections run complaint, pain, past history,
-medicines and allergies, then the remaining answers. Composite values read as the patient would say them
+`readback_text_tr` is the story brief (2026-12-12, `onvizit_protocols.story`): fixed second-person sentence
+templates ("Şikâyetiniz 3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz.") filled only
+with confirmed answers, in anamnez order: complaint (onset, severity, site, character), accompanying symptoms,
+pertinent negatives grouped in one sentence ("Ateş ve durmayan kanama olmadığını belirttiniz."; only items asked
+and answered "Hayır"), "Bilmiyorum" answers, past history, medicines, allergies, family history, social history,
+then the remaining answers ("<label>: <value>."). Free text and list entries keep the patient's own words;
+child packs say "çocuğunuz". No model writes it; the same answers always give the same text and hash.
+Sections run complaint, pain, past history, medicines and allergies, then the remaining answers. Composite values read as the patient would say them
 ("3 gün önce", "6 hafta, 2 gün önce", weight with BMI marked "beyan"). There is no separate clinician or Turkish
 copy: a non-Turkish patient reads and signs the read-back in their own language.
 Unasked T2 items render with status `not_asked`, never as negatives. `told_unconfirmed` (sim review r8 F2): a
@@ -878,10 +890,11 @@ Teknoloji on 2026-12-12 on the clinical owner's instruction, SIGNOFF.md),
 `evidence` is empty, it carries no `source`/`confirmed` and it is never in `readback_text_tr`. Told facts are
 pending, so they appear only before the end check is done (on a RED, where there is no end check, they stay):
 the summary screen, approval and signature never show one, and a session with no told facts has the same
-summary and `document_hash` as before. The read-back leaves out lines another line already says (r8 F15,
-display only, every item stays in its section): `onset_unit`/`onset_amount` once the onset line reads "3 gün
-önce", `onset_unit` once the amount line does, and `pain_location` folded into the `pain_sites` line; a red
-flag's line is never folded. A number answer sent with words that state a bound ("20 günden fazla, neredeyse her
+summary and `document_hash` as before. The read-back leaves out what another sentence already says (r8 F15,
+display only, every item stays in its section): `onset_unit`/`onset_amount` once the onset sentence reads "3 gün
+önce", `onset_unit` once the amount does, `pain_location` folded into the pain-site sentence, and the "Evet" of
+`allergies`/`current_medicines`/`chronic_illness`/`previous_surgery` when its list is answered; a red flag is
+never folded. A number answer sent with words that state a bound ("20 günden fazla, neredeyse her
 gün", r8 F17) keeps those words as `note` evidence (staff see "Hastanın sözleri: …"); the value is the one the
 patient confirmed, and the interpret candidates for such words are always `needs_check`. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
@@ -1107,6 +1120,8 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
+    The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
+    is the deterministic story brief only.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
     "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and

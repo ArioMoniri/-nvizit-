@@ -317,7 +317,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_readback_dropped_words_total
     type: counter
-    help: Model read-backs not used (the deterministic read-back is shown) because they left out the words of a list or free-text answer or of an "other" choice. Counts only, never patient text.
+    help: Story read-backs replaced by the row read-back because they left out the patient's own words (a list or free-text answer the lexicon does not know, an "other" choice). Counts only, never patient text.
     labels: []
     emitted_by: [api]
   - name: onvizit_api_reply_facts_dropped_total

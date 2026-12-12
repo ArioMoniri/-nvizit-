@@ -48,6 +48,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   three checkboxes for one "Onaylıyorum ve imzalıyorum" under the full text and the three statements it makes
   (all three attestations sent, as before; "Düzeltmek istiyorum" kept). New draft strings, not signed:
   `readback.leanAttestIntro`, `readback.leanSign`, `readback.leanBody` in tr/en/ar/ru.
+- **Story brief: the read-back reads like a doctor's history note (owner request, 2026-12-12).** The brief
+  the patient reads, hears through "Dinle" and signs is now an anamnez in the second person ("3 gün önce
+  başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. … Durmayan kanama ve kendine zarar
+  verme düşüncesi olmadığını belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz: …") instead of
+  "<label>: <value>." lines. Fixed sentence templates (`onvizit_protocols.story`) filled only with confirmed
+  answers, signed pack text and the patient's own words; no model writes it, and the same answers give the
+  same text and document hash. Order: complaint (onset, severity, site, character), accompanying symptoms,
+  pertinent negatives grouped in one sentence (only questions asked and answered "Hayır", P9), "bilmiyorum"
+  answers, past history, medicines, allergies, family, social, other; every answered item appears
+  (a test walks every item of every pack in all four languages). Child packs say "çocuğunuz". The staff
+  summary gets the same story in the third person (`story_text_tr`, "Hasta … tarif ediyor"), with told facts
+  last, marked "doğrulanmadı"; the patient's brief never carries one. Templates in tr/en/ar/ru signed
+  (clinician; recorded by Vivax Teknoloji on the clinical owner's instruction, `content/phrases/SIGNOFF.md`).
+  The spoken form still spells every number (P12). Eval set `story_brief.yaml` (noroloji, kardiyoloji,
+  dahiliye; before/after). Medicines read from the structured list entries, never the display text:
+  the name the patient confirmed, corrected, typed or picked (otherwise their own words), then in brackets
+  what the medicine clarification recorded and the patient's own words ("Metpamid (mide için)", "Beloc
+  (sabah bir tane)", "Glifor (şeker için; günde 2; endokrinoloji yazdı)"). Sex, smoking (with years and
+  cigarettes a day), chest-pain trigger and character, highest fever and its duration, painkiller days and
+  the obstetric numbers read as story sentences instead of "<label>: <value>.".
 - **Medicine clarification (`ONVIZIT_MED_CLARIFY`).** A medicine the lexicon does not hit exactly and
   unambiguously (misspelt, partial, a class word, a described pill) is offered as up to 4 lexicon names
   to tap ("Bunu mu kastettiniz?", "Hiçbiri", "Bilmiyorum"), then checked and narrowed with short
@@ -99,9 +119,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   name where it matched, and every part no entry names in the patient's words as typed (decision `as_told`,
   "hastanın sözleri (sözlükte yok)"; `medicines.unmatched_parts`; denied, someone else's, "bilmiyorum" and
   filler parts left out). The words of an "other" choice ("Diğer", "Başka bir hastalık") go with the answer as
-  a note and read in the summary, the read-back and the staff view ("Diğer (karıncalanır gibi)"). A model
-  read-back that leaves out a list or free-text answer's words is not used (the deterministic text is;
-  metric `onvizit_api_readback_dropped_words`). One allergen named by two of its words keeps both ("Çamaşır
+  a note and read in the summary, the read-back and the staff view ("Diğer (karıncalanır gibi)"). A story
+  read-back that leaves out any of these words (a list or free-text answer the lexicon does not know, the
+  words of an "other" choice) is replaced by the row read-back, which carries every word
+  (metric `onvizit_api_readback_dropped_words`). One allergen named by two of its words keeps both ("Çamaşır
   deterjanı (omo, ariel)").
 - **Allergen names with a comma.** "Kozmetik (krem, makyaj)" and "Katkı maddesi (koruyucu, renklendirici)"
   were cut at the comma by the YAML flow mapping; quoted now, and the loader refuses a stray key.
@@ -223,6 +244,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `facts_extracted` (P15), so the story closes on a red flag only from facts that survived (P6 kept).
 
 ### Changed
+- **No model-written text in the signed brief (owner rule: the LLM never writes patient-facing text).** The
+  API no longer asks the inference service for a summary (`/internal/summarise`, `booth_service._readback_text`
+  and `InferenceClient.summarise` removed): the read-back is always the deterministic story brief, or, from an
+  engine without one, the deterministic read-back of the answered rows. A test holds that no model text can
+  reach the read-back.
 - **Pack revision 10: round-8 review items F1, F7, F10, F12, F18, F19** (content/packs/SIGNOFF.md; signed by
   `Vivax Teknoloji` on 2026-12-12 on the clinical owner's instruction). F1: `r_cp_breathless` is RED only with
   rest pain over 20 minutes, pain now or a crescendo pattern; new T0 red flag `cp_breathless_rest` ("Bu nefes
