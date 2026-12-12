@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **RED handoff detail and staff priority (sim review r10 M4, m9, M3).** Each story red-flag row of the
+  staff handoff (`red.staff_handoff`, `GET /staff-summary`) now carries the patient's own clause behind it
+  (`quote_tr`, "Hastanın kendi sözleri"), the episode's time, duration and course from that sentence and the
+  time-only sentences after it (`episode_tr`, "bu sabah · 15 dakika sürdü · geçti") and the side with its
+  body part (`side_tr`, "sağ elim"), read deterministically from the span the story reader recorded
+  (`onvizit_protocols.red_detail`); staff only, never in the patient's views, never triage. `red.staff_text_tr`
+  is now built from the fired rule's items, that clause and the rule's staff note instead of copying the
+  patient's script. A possible stroke told or alerted in the story (one-sided weakness, speech, vision loss)
+  is a `priority: "high"` staff row at once, before the patient confirms it; the patient's triage still
+  follows the answer (P2).
+- **Premise note for a re-asked red flag, draft for sign-off (sim review r10 M2,
+  `ONVIZIT_PREMISE_NOTE`, off).** A red flag asked again after the patient denied its premise keeps the
+  denied premise in its `answer_recorded` event (`premise_denied`, P15). With the flag on, its answer reads
+  "Hayır (hasta bel ağrısı olmadığını belirtti)" on the Turkish summary and the staff summary.
 - **Fewer approval taps (owner: "too many steps and clicking for approving").** Typical sessions, approval
   taps (inline told checks, list confirm chips, end check, summary, read-back "Evet, doğru", attestation
   checkboxes, sign button): kardiyoloji 8 → 4, ortopedi 7 → 3, dermatoloji 8 → 3 (all taps 44 → 40,
@@ -82,6 +96,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **Penicillin allergy plus Largopen gave no staff flag (sim review r10 C3).** A told medicine, allergy or
+  condition list confirmed or edited at the end check, a summary edit and a correction are now read with the
+  same lexicon as an answer (`entries_ref` on `fact_decided` and `summary_edited`; an edit may carry
+  `entries` as on `POST /answers`), so staff get the structured list and the "Doktor dikkatine: penisilin
+  grubu …" line, marked "(doğrulanmadı)" when only the server's reading backs it. Before, a confirmed told list
+  dropped out of the checks entirely. Staff only, never the patient's views. The allergen code `amoxicillin`
+  already resolves to "amoksisilin" through the allergen lexicon; no lexicon change.
 - **The booth takes a correction instead of insisting (live booth).** "Bel ağrınızla birlikte idrarınızı ya
   da dışkınızı tutmakta yeni bir sorun başladı mı?" answered "basim agriyo dedim belim degil" no longer gets
   "Sizi tam anlayamadım" and the same question. The rules read a denial of what the question presupposes
