@@ -104,6 +104,19 @@
   font: 500 21px/1.5 var(--font-sans);
   color: var(--c-text);
 }
+.chatx-who__mark {
+  flex: none;
+  transition: transform 300ms ease;
+}
+.chatx-who[data-speaking] .chatx-who__mark {
+  animation: chatx-who-speak 1.4s ease-in-out infinite;
+}
+@keyframes chatx-who-speak {
+  50% { transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatx-who[data-speaking] .chatx-who__mark { animation: none; }
+}
 .chatx-who {
   display: flex;
   align-items: center;
@@ -249,30 +262,43 @@
 /* ── The voice orb beside the composer: state in words, a tap stops it while it speaks ── */
 .pw-orbdock {
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: var(--s-3);
-  padding: var(--s-1) var(--s-6) 0;
+  min-block-size: 0;
+  padding: 0 var(--s-6);
+}
+.pw-orbdock[data-active] {
+  padding-block-start: var(--s-1);
+}
+.pw-orbdock__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 44px;
+  padding: 4px var(--s-4) 4px 6px;
+  border-radius: 999px;
+  animation: pw-orbdock-in 220ms var(--ease-out, ease-out) both;
 }
 .pw-orbdock .ov-orb {
   gap: 0;
 }
-.pw-orbdock__label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 12ch;
-  margin: 0;
-  font: 700 18px/1.25 var(--font-sans);
-  color: var(--c-text-2);
-}
-.pw-orbdock[data-state="speaking"] .pw-orbdock__state,
-.pw-orbdock[data-state="listening"] .pw-orbdock__state {
+.pw-orbdock__state {
+  font: 700 16px/1.2 var(--font-sans);
   color: var(--c-text);
 }
 .pw-orbdock__hint {
-  font: 600 16px/1.25 var(--font-sans);
+  font: 600 15px/1.2 var(--font-sans);
   color: var(--c-text-2);
+}
+.pw-orbdock__hint::before {
+  content: "·";
+  margin-inline: 6px;
+}
+@keyframes pw-orbdock-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-orbdock__pill { animation: none; }
 }
 
 /* ── The composer: a floating glass capsule ("Write to Advisor") with mic and send ── */
@@ -486,7 +512,7 @@
     outline: none;
   }
   .chatx-who,
-  .pw-orbdock__label,
+  .pw-orbdock__state,
   .pw-orbdock__hint,
   .pw-hold__body,
   .pw-progress .pw-legend--header li {

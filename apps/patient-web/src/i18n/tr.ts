@@ -484,7 +484,7 @@ export const tr = {
       unclear: (label: string) => `Sizi tam anlayamadım. ${label} hakkında soruyorum; aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.`,
       unclearPlain: "Sizi tam anlayamadım. Aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.",
       onsetContext: "Şikâyetinizin başlangıcı hakkında:",
-      acks: ["Anladım.", "Teşekkürler.", "Not aldım."],
+      acks: ["Anladım.", "Teşekkürler."],
       intents: {
         why: ["neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "ne alakası var", "ne alaka", "bunun ne ilgisi var"],
         notUnderstood: ["ne demek", "ne demek bu", "ne demek istiyorsunuz", "anlamadım", "nasıl yani"],

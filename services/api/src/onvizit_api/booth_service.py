@@ -788,6 +788,7 @@ class BoothService:
             "language": q.get("language") or language,
             "kind": q.get("kind"),
             "text_tr": q.get("text_tr"),
+            "label_tr": q.get("label_tr"),
             "help_tr": q.get("help_tr"),
             # Why the item is asked (signed pack text, pack revision 7, C1); null: the booth's line.
             "why_tr": q.get("why_tr"),

@@ -2,6 +2,7 @@
 import { useRef, type ReactNode } from "react";
 import { useI18n } from "@/i18n/context";
 import { useLargeText } from "@/lib/textSize";
+import { BrandMark } from "./BrandMark";
 
 export type Wash = "ambient" | "calm";
 
@@ -38,9 +39,9 @@ export function Shell({
         <span className="pw-wash__blob pw-wash__blob--c" />
       </div>
       <header className={layout === "chat" ? "pw-top pw-top--chat glass-chrome" : "pw-top"}>
-        <span className="pw-brand glass-pill">
-          <span className="pw-brand__mark" aria-hidden="true" />
-          {t.platform}
+        <span className="pw-brand">
+          <BrandMark className="pw-brand__mark" size={layout === "chat" ? 38 : 44} />
+          <span className="pw-brand__name">{t.platform}</span>
         </span>
         {center ? <div className="pw-top__center">{center}</div> : null}
         {right || textToggle ? (
