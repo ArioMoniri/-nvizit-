@@ -24,6 +24,7 @@ logs.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -287,13 +288,34 @@ class Lexicons:
         return out + (f"+allergens_tr@{self.allergens.version}" if self.allergens is not None else "")
 
 
-def default_lexicon_dir() -> Path:
-    """``content/lexicon`` of this checkout (tests, evals and the dev server)."""
+def _checkout_lexicon_dir() -> Path | None:
+    """``content/lexicon`` of the checkout this file sits in, or None when installed elsewhere."""
     here = Path(__file__).resolve()
     for parent in here.parents:
         if (parent / "content" / "lexicon").is_dir():
             return parent / "content" / "lexicon"
-    return Path("content/lexicon")
+    return None
+
+
+def default_lexicon_dir() -> Path:
+    """The lexicon folder, never relative to the working directory.
+
+    ``ONVIZIT_LEXICON_DIR`` when set; else ``content/lexicon`` beside ``ONVIZIT_PACKS_DIR`` (the image
+    sets ``/app/content/packs`` and copies the lexicons beside it); else this checkout's
+    ``content/lexicon`` (tests, evals, the dev server); else ``content/lexicon`` beside the default packs
+    folder, made absolute against the working directory once, at the call."""
+    explicit = os.environ.get("ONVIZIT_LEXICON_DIR", "").strip()
+    if explicit:
+        return Path(explicit).resolve()
+    packs = os.environ.get("ONVIZIT_PACKS_DIR", "").strip()
+    if packs:
+        beside = Path(packs).resolve().parent / "lexicon"
+        if beside.is_dir():
+            return beside
+    checkout = _checkout_lexicon_dir()
+    if checkout is not None:
+        return checkout
+    return Path("content/lexicon").resolve()
 
 
 def _words(text: str) -> tuple[str, ...]:

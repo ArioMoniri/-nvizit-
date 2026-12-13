@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+
+- **Story turns no longer crash outside `/app`, and the DDx weights ship in the image.** The body-site table (localisation) was found through a relative `content/lexicon`, so any process not started in `/app` (the simulation server) failed every story turn with a 500; `default_lexicon_dir()` now follows `ONVIZIT_LEXICON_DIR`, then `content/lexicon` beside `ONVIZIT_PACKS_DIR`, then the checkout, never the working directory. `content/ddx` was never copied into the API image, so the revision-11 hidden differential stayed off in production behind `ddx_weights_unavailable`; the Dockerfile now copies it and `test_image_content.py` requires `lexicon` and `ddx`. Found by sim round 11 (all 8 sessions stuck at turn 0).
 - **CI reported Python test failures as passes.** `scripts/ci/coverage_gates.sh` calls `run_one "$k" || …`,
   and bash turns errexit off inside a function called that way, so a failing pytest run (and the triage
   coverage report) never failed the job: each step now returns its own failure. The `python` job also

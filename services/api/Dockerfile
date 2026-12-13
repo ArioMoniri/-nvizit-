@@ -30,6 +30,8 @@ COPY --chown=root:root content/decision /app/content/decision
 COPY --chown=root:root content/lexicon /app/content/lexicon
 # Signed narrative limits (4 turns / 180 s); without them the story is a single turn.
 COPY --chown=root:root content/interview /app/content/interview
+# Signed DDx weights (hidden differential, pack revision 11); without them the scorer stays off.
+COPY --chown=root:root content/ddx /app/content/ddx
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000
