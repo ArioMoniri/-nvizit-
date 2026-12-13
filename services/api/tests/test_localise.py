@@ -139,12 +139,13 @@ async def test_dizim_in_the_same_sentence_fills_knee_pain(app_and_inference, sta
         assert told(state).get("pain_location") == "knee", told(state)
 
 
-@pytest.mark.parametrize("item", ["polyuria", "hypertension"])
+@pytest.mark.parametrize("item", ["polyuria", "polydipsia"])
 async def test_the_restatement_to_the_diabetes_question_is_never_not_understood(
     app_and_inference, staff_headers, item
 ):
-    """The screenshot's reply to a sugar question ("Sık idrara çıkma", here also the blood pressure
-    question; the safe walk answers the conditions list first, which waives ``diabetes`` itself)."""
+    """The screenshot's reply to a sugar question ("Sık idrara çıkma", here also the thirst question;
+    the safe walk answers the conditions list first, which waives ``diabetes`` and, since pack revision
+    11, ``hypertension`` in dahiliye)."""
     app, _ = app_and_inference
     async with client_for(app) as client:
         sid, _ = await to_item(client, staff_headers, "dahiliye", item, "gotum agriyor")
