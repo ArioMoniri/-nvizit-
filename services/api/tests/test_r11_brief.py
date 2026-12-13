@@ -263,7 +263,7 @@ async def test_m2_a_listed_high_cholesterol_states_the_item(make_app, staff_head
 # ------------------------------------------------------------------ m1
 
 
-@pytest.mark.parametrize(("site_ask", "label"), [(True, "Diğer: Sağ diz"), (False, "Diğer")])
+@pytest.mark.parametrize(("site_ask", "label"), [(True, "Diğer: Sağ kulak"), (False, "Diğer")])
 async def test_m1_other_site_shows_the_neutral_label_with_its_side(
     make_app, staff_headers, inference, site_ask: bool, label: str
 ):
@@ -273,9 +273,20 @@ async def test_m1_other_site_shows_the_neutral_label_with_its_side(
         state = await say(client, sid, text="ağrım var", done=True)
         state = await answer_until(client, sid, state, {}, stop="pain_sites")
         assert state["question"]["item_id"] == "pain_sites"
-        read = await interpret(client, sid, "pain_sites", "sag dizim dedim ya")
+        read = await interpret(client, sid, "pain_sites", "sag kulagim dedim ya")
         labels = [c["label"] for c in read["candidates"]]
         assert label in labels, labels
+
+
+@pytest.mark.parametrize("site_ask", [True, False])
+async def test_r12_sided_knee_is_its_own_option(make_app, staff_headers, inference, site_ask: bool):
+    app = make_app(site_ask=site_ask)
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        state = await say(client, sid, text="ağrım var", done=True)
+        state = await answer_until(client, sid, state, {}, stop="pain_sites")
+        read = await interpret(client, sid, "pain_sites", "sag dizim dedim ya")
+        assert [c["label"] for c in read["candidates"]] == ["Sağ diz"]
 
 
 # ------------------------------------------------------------------ M3
