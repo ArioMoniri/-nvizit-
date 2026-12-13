@@ -553,3 +553,41 @@ cases:
      tags: [regression, said_before], expected: {values: ["yes"], confidence: confident}}
   - {id: s9c-08, department: ortopedi, item_id: hot_swollen_joint, layer: rules, text: "ağrım yok ki",
      tags: [premise], expected: {intent: premise_denied}}
+  # Sim review round 10 (CHANGES.md): answer reading and story facts.
+  - {id: r10-21, department: dahiliye, item_id: allergies, layer: rules, text: "pamador yiyince ağzım kaşınıyo",
+     tags: [regression, allergen, dialect], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-22, department: dahiliye, item_id: allergies, layer: rules, text: "pamidor yiyince dudağım şişiyor",
+     tags: [regression, allergen, dialect], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-23, department: dahiliye, item_id: allergies, layer: rules, text: "pomidor yiyince kaşınıyorum",
+     tags: [regression, allergen, dialect], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-24, department: dahiliye, item_id: allergies, layer: rules, text: "nikel küpe takınca kızarıyor",
+     tags: [regression, allergen, contact], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-25, department: dahiliye, item_id: allergies, layer: rules, text: "yok, pamador yiyince bişey olmuyor",
+     tags: [regression, allergen, negative], expected: {values: ["no"], confidence: confident}}
+  - {id: r10-26, department: gastroenteroloji, item_id: blood_vomit_stool, layer: rules,
+     text: "dışkımda kırmızı kan gördüm", tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-27, department: gastroenteroloji, item_id: blood_vomit_stool, layer: rules, text: "kirmizi kan vardi",
+     tags: [regression, red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-28, department: kardiyoloji, item_id: cp_rest_20min, layer: rules,
+     text: "yok simdi yok, merdivende oluyor sadece", tags: [regression, red_flag, exertion, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r10-29, department: dahiliye, item_id: abdominal_pain, layer: rules, text: "yok, sadece bulantı var",
+     tags: [regression, contrast, other_topic], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r10-30, department: dahiliye, item_id: pain_qualities, layer: rules, text: "dolgun gibi yani",
+     tags: [regression, filler, choice_fuzzy], expected: {values: [dolgunluk], confidence: needs_check}}
+  - {id: r10-31, department: kardiyoloji, item_id: cp_cold_sweat, layer: rules, text: "dedim ya terleyirum o zaman",
+     tags: [regression, red_flag, said_before, dialect, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r10-32, department: noroloji, item_id: sudden_one_side_weakness, layer: rules, text: "yok, geçti",
+     tags: [regression, red_flag, past_event], expected: {abstain: past_event}}
+  - {id: r10-33, department: noroloji, item_id: sudden_speech_difficulty, layer: rules,
+     text: "15 dakika sürdü geçti", tags: [regression, red_flag, past_event], expected: {abstain: past_event}}
+  - {id: r10-34, department: noroloji, item_id: sudden_one_side_weakness, layer: rules, text: "yok artık, geçti",
+     tags: [regression, red_flag, past_event], expected: {abstain: past_event}}
+  - {id: r10-35, department: dahiliye, item_id: onset, layer: rules, text: "bi aydır kaşıntı var, 2 gündür kızarıklık",
+     tags: [regression, duration, two_starts], expected: {values: [months], confidence: needs_check}}
+  - {id: r10-36, department: gogus_hastaliklari, item_id: cough_weeks, layer: rules, text: "bi ay oldu galiba",
+     tags: [regression, duration, unit_convert], expected: {values: [4], confidence: needs_check}}
+  - {id: r10-37, department: gogus_hastaliklari, item_id: cough_weeks, layer: rules, text: "iki aydır",
+     tags: [regression, duration, unit_convert], expected: {values: [8], confidence: needs_check}}
+  - {id: r10-38, department: dahiliye, item_id: pain_score, layer: rules, text: "ağrım 5",
+     tags: [regression, scale], expected: {values: [5], confidence: confident}}

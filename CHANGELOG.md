@@ -193,6 +193,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **Sim review round 10: answer reading and story facts.**
+  - C1: "pamador"/"pamidor" was read as a negated verb, so the allergy answer became "no". The negated-verb
+    reader now needs real verb endings, and exact allergen and medicine names are exempt. The same bug
+    made "kırmızı kan" a denial of blood and "tamamdır" a no. An allergy reply that links an exact allergen
+    to a reaction is a checked yes. A yes to the allergy question tells `allergy_list` (pending, P2).
+  - M6: "yok şimdi yok, merdivende oluyor sadece" to `cp_rest_20min` is a checked no. So is "yok, sadece X"
+    (another symptom) to a non-red-flag item. A "now" denial of a red flag still abstains.
+  - M7: Karadeniz "-yirum"/"-iyi" ("terleyirum", "terleyi") are normalised, and `cp_cold_sweat` knows
+    "terl-". Interpret reads a "dedim ya …" abstention against the story and earlier replies. When a word
+    names only this item there, it returns the signed told-check text (`told_check`, "Anlattığınıza göre:
+    …: Evet. Doğru mu?") and one candidate. The booth shows the told-check instead of the same question,
+    and the answer is taken only on "Evet, doğru".
+  - M8: the story reader picks up a known illness ("astımım var": chronic illness yes plus its list),
+    thirst ("çok su içmek") and the kilos lost.
+  - M9: fillers (yani, işte, şey, falan, hani) never match an option. The 4-letter prefix match needs a
+    word of 5 letters or more.
+  - M10: a vocative (kızım, yavrum, oğlum, evladım, canım, hocam) at the edges of a story turn is never the
+    complaint outside pediatrics.
+  - M11: a number before a counting word ("5 gündür", "3 kere") is never a pain or severity score, in the
+    reader or as model-lane support.
+  - m3: implied facts show the evidence kind `implied`.
+  - m4: "said before" and frustration phrases ("az önce söyledim ya", "kaç kere diyeceğim") are dropped
+    from free-text values.
+  - m5: "bi aydır … 2 gündür" is two starts: the first is taken, checked, and the two are never summed to
+    32 days.
+  - m7: months to a weeks item are 4 weeks each ("bi ay oldu galiba" is 4, checked).
+  - Eval cases: `r10-21`–`r10-38` (answers), r10-m01–m03 (allergy list), r10-n01–n02 (normalise).
 - **Nothing the patient says is dropped (live bug: "yumos" to "Neye alerjiniz var?").** The summary and
   read-back kept "Alerjiler: yumos", but the staff handoff did not: its `lists` came only from lexicon
   entries, the allergen lexicon read none, and the handoff has no other allergy row. Now every answered list

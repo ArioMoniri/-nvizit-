@@ -30,6 +30,7 @@ __all__ = [
     "is_unknown_value",
     "reply_fact_drop",
     "term_score",
+    "told_own",
     "told_positive",
     "tokens",
 ]
@@ -65,6 +66,20 @@ def told_positive(item: ItemTerms, text: str) -> bool:
             continue
         return True
     return False
+
+
+def told_own(item: ItemTerms, text: str, others: Sequence[ItemTerms] = ()) -> bool:
+    """Sim review r10 M7: ``told_positive``, with a word that names this item and none of ``others``
+    (the department's other yes/no items): "göğsüm sıkışıyor" names chest pain, never the cold sweat
+    whose label also says "göğüs"; "soğuk soğuk terliyorum" names the cold sweat."""
+    if not told_positive(item, text):
+        return False
+    words = tokens(text)
+    return any(
+        _vocab.term_word(item.item_id, item.labels, w)
+        and not any(_vocab.term_word(o.item_id, o.labels, w) for o in others)
+        for w in words
+    )
 
 
 #: Option codes that mean "I do not know" (``content/packs``: ``blood_group`` has ``bilmiyorum``).

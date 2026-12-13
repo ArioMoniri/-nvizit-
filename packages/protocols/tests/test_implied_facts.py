@@ -85,7 +85,9 @@ def test_heart_history_hypertension_is_a_pending_yes_not_asked_again(engine: Ses
         e["seq"] for e in log.events if e["type"] == "answer_recorded" and e["item_id"] == "heart_history"
     )
     assert state.answers["hypertension"]["value"] == "yes"
-    assert state.answers["hypertension"]["evidence"] == [{"kind": "answer", "ref": f"event:{seq}"}]
+    assert state.answers["hypertension"]["evidence"] == [
+        {"kind": "implied", "ref": f"event:{seq}"}
+    ]  # r10 m3: shown as implied
     assert engine.replay(log.events) == state  # P15
 
 

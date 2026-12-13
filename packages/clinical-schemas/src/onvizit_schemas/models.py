@@ -45,10 +45,11 @@ class _Model(BaseModel):
 
 
 class Evidence(_Model):
-    """Link from a documented value to its source: an answer event, a narrative span or audio, or a
-    ``note`` (vaulted words of an end-check edit the deterministic reader did not map)."""
+    """Link from a documented value to its source: an answer event, a narrative span or audio, a
+    ``note`` (vaulted words of an end-check edit the deterministic reader did not map), or ``implied``
+    (sim review r10 m3: the answer that stated it through an implication, the patient confirmed it)."""
 
-    kind: Literal["answer", "narrative_span", "audio_segment", "note"]
+    kind: Literal["answer", "narrative_span", "audio_segment", "note", "implied"]
     ref: str
 
 

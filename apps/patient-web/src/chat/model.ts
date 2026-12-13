@@ -149,6 +149,7 @@ export type ChatEvent =
   | { type: "clarify"; q: Question; copy: Copy; text?: string }
   | { type: "guide"; q: Question; guide: Guide; copy: Copy }
   | { type: "whyCheck"; q: Question; candidate: Candidate; copy: Copy }
+  | { type: "toldCheck"; q: Question; candidate: Candidate; text: string }
   | { type: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; mode: Mode; copy: Copy }
   | { type: "heardCheck"; q: Question; candidate: Candidate; copy: Copy }
   | { type: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; copy: Copy }
@@ -612,6 +613,12 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
       const { t, p, lang } = e.copy;
       const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, lowerFirst(e.candidate.label, lang)));
+      return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
+    }
+    case "toldCheck": {
+      // "dedim ya terliyorum" (r10 M7): the signed told-confirm text from the server, then the answer
+      // taken only on an explicit "Evet, doğru" (P2); never the same question again.
+      const s = say(st, e.text);
       return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
     }
     case "retry":

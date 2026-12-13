@@ -492,6 +492,22 @@ def _karadeniz(word: str, key: str, final: bool = False) -> str | None:
         if stem in verbs and stem[-1] not in "aeiou":
             root = word[:-4]
             return root + _high(root, stem) + "yorum"
+    # Sim review r10 M7: "-iyirum/-uyirum/-eyirum" → "-iyorum" ("terleyirum" → "terliyorum", "geliyirum"
+    # → "geliyorum", "ağrıyırum" → "ağrıyorum"), on a known verb root.
+    if len(key) >= 7 and key[-5:] in ("yirum", "yurum"):
+        base = key[:-5]
+        if base in verbs and base[-1] in "ea" and len(base) >= 3:
+            stem = base[:-1]
+            return word[: len(stem)] + _high(word[: len(stem)], stem) + "yorum"
+        if (base in verbs and base[-1] in "iu") or (
+            base[-1] in "iu" and base[:-1] in verbs and base[-2] not in "aeiou"
+        ):
+            return word[:-5] + "yorum"
+    # "-eyi/-ayi" after a root ending in that vowel, at the end of a clause ("terleyi" → "terliyor").
+    if final and len(key) >= 6 and key[-3:] in ("eyi", "ayi") and key[:-2] in verbs and key not in full:
+        stem = key[:-3]
+        if len(stem) >= 3 and stem[-1] not in "aeiou":
+            return word[:-3] + _high(word[:-3], stem) + "yor"
     if len(key) >= 6 and key.endswith("yrum") and key[-5] in "iue":
         root = word[:-5]
         if key[:-5] in verbs and key[-6] not in "aeiou":

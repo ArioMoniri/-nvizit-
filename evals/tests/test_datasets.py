@@ -230,7 +230,7 @@ def test_every_gold_change_is_documented():
 
     ids |= {c.id for c in load_localise()}
     listed = set(
-        re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc|loc)-[a-z0-9-]+)`", changes)
+        re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc|r10|loc)-[a-z0-9-]+)`", changes)
     )
     assert listed and listed <= ids, listed - ids
     for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04", "kar-02", "hard-17", "sim-05"):

@@ -153,3 +153,6 @@ cases:
   - {id: pl-n02, text: "midem bulaniy", expected: "midem bulanıyor", tags: [deascii, colloquial]}
   - {id: pl-n03, text: "bunu giy", expected: "bunu giy", tags: [keep, ambiguous]}
   - {id: pl-n04, text: "sesimi duy", expected: "sesimi duy", tags: [keep, ambiguous]}
+  # Sim review round 10 (M7): the Karadeniz -(i)yirum / -iyi progressive.
+  - {id: r10-n01, text: "dedim ya terleyirum o zaman", expected: "dedim ya terliyorum o zaman", tags: [dialect, colloquial]}
+  - {id: r10-n02, text: "çok terleyi", expected: "çok terliyor", tags: [dialect, colloquial]}

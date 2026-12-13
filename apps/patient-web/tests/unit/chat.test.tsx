@@ -47,6 +47,16 @@ describe("chat reducer", () => {
     expect(st.ask).toEqual({ kind: "narrative" });
   });
 
+  it("r10 M7: \"dedim ya terliyorum\" told before is put as the told-check, answered only on a tap", async () => {
+    const q1 = SessionState.parse(await stateFixture("question_1"));
+    const q = q1.question!;
+    const text = "Anlattığınıza göre: Soğuk terleme: Evet. Doğru mu?";
+    const candidate = { value: "yes", label: "Evet" };
+    const st = run([{ type: "server", state: q1, copy }, { type: "toldCheck", q, candidate, text }]);
+    expect(texts(st).at(-1)).toBe(text);
+    expect(st.ask).toEqual({ kind: "choose", q, candidates: [candidate], check: true });
+  });
+
   it("without voice consent the onboarding talks about typing only", async () => {
     const st = run([{ type: "server", state: SessionState.parse(await stateFixture("narrative")), copy: { ...copy, voice: false } }]);
     expect(texts(st)).toContain(tr.chat.typeOnly);
