@@ -1104,8 +1104,9 @@ def brief_text(
     signed labels and value texts: today's complaint first (its presence answers in the ``complaint``
     section, else where the pain is, else that there is pain now), when it started (once), the other told
     findings (red flags first, at most :data:`BRIEF_FINDINGS_MAX`), the regular medicines and the
-    allergies. No signed template joins the complaint and its onset in one sentence, so they are two. Never the chief complaint's free text (the patient's raw story, which may name other
-    people), never a negative, an "I don't know" or past history: every answer stays in the summary rows,
+    allergies. No signed template joins the complaint and its onset in one sentence, so they are two.
+    Never the chief complaint's free text (the patient's raw story, which may name other people), never
+    a negative, an "I don't know" or past history: every answer stays in the summary rows,
     each checkable and editable on its own. The same answers always give the same text (P15)."""
     lang = language if language in TEMPLATES["patient"] else "tr"
     t = dict(TEMPLATES["patient"][lang])
