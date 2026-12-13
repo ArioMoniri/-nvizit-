@@ -164,6 +164,8 @@ test("P2: onset strip (pack codes only), arrow keys move, tap answers; no presel
 });
 
 test("P9: severity 0–10 in the tray with anchor words of 18 px or more; axe clean", async ({ page }) => {
+  // Geometry is read box by box: with motion on, the tray is still scaling in between reads (CI caught it mid-way).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: { kind: "scale", text_tr: "Ağrınız şu anda ne kadar şiddetli?", min: 0, max: 10, options: [] } });
   await api.install(page);
   await page.goto("/");
