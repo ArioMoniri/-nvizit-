@@ -67,6 +67,9 @@ question phase, the end check, rejections and the extra pass). How each property
   told-fact check are exempt. The DDx adaptive stop ends T2 questions only, never while a red flag, a
   RED-rule input or a told fact is open. A `doctor_completes` item is never a red flag or a rule input
   (the compiler refuses one).
+  Pack revision 12: items a pack's `protected` row names, while its condition holds on confirmed answers,
+  are required like T0/T1 (never cut by the budget, the time cap, fatigue or an adaptive stop). A told
+  check (an item whose story fact is pending, asked as a check) is not counted against the budget.
 - **P10**: a RED rule satisfied by an answer, or by a fact confirmed in the end check, fires on that event.
 - **P13**: items waiting for the check count as done for progress; the fraction stays latched (a rejected
   fact can lower the raw fraction, never the shown one).

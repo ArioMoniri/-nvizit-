@@ -1,11 +1,11 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 260e175c8228b8431e5685573b56eb4c22a550411dfce81eaeb8248e3d2aaf22
+source_sha256: 2b71cfe1b0b403051216813ffa52f341d3c1252cd7b51c7744efdd2a09899173
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Internal Medicine
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

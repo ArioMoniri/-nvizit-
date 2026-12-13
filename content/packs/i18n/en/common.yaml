@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 4f52680e1ef5da95ff89ac86a6d8b7b2273bfc7c94a92e3a79ba5e9d4c3cd29c
+source_sha256: 37ae1127dc1b8d5c8dadab7ffadc90e606864aafffed8707974596bd0497d5f5
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -117,8 +117,16 @@ items:
       gogus: Chest
       bel: Lower back
       karin: Tummy
+      sag_omuz: Right shoulder
+      sol_omuz: Left shoulder
       sag_kol: Right arm
       sol_kol: Left arm
+      sag_el: Right hand or wrist
+      sol_el: Left hand or wrist
+      sag_kalca: Right hip
+      sol_kalca: Left hip
+      sag_diz: Right knee
+      sol_diz: Left knee
       sag_bacak: Right leg
       sol_bacak: Left leg
       sag_ayak: Right foot

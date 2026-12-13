@@ -151,6 +151,8 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
+    # Pack revision 12 (sim review r11b M6): itch said in the story ("kaşıntı var", "kaşınıyor").
+    "skin_itch": (("kasin",),),
 }
 
 #: The stricter subset of :data:`ITEM_SYNONYMS` the API's story cue fill uses
@@ -159,6 +161,9 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
 #: Every entry is an :data:`ITEM_SYNONYMS` stem of the same item, alone or with a second word that
 #: pins the reading: a bare "sıkışıyor", "uyuşuyor" (leg) or "tuvalet" says too little to fill a fact.
 CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
+    # Pack revision 12 (sim review r11b M6): the dermatology itch item ("kaşıntı var", "kaşınıyor";
+    # "geceleri kaşınıyor" is the night itch). Only dermatoloji has the item.
+    "skin_itch": (("kasin",),),
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",)),
     "smoking": (("sigara",),),
     "leg_weakness": tuple((limb, "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")),

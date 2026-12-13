@@ -45,7 +45,11 @@ def test_owner_story_asks_the_exertional_chest_pain_follow_ups(result: dict) -> 
     assert not STROKE_SCREEN & set(asked), "no unrelated stroke screening in a cardiology story"
     # Pack revision 11 ("shorten the core"): the signed complaint budget (25) now caps both orders; the
     # booth spends its optional questions on the discriminators instead of generic items.
-    assert owner["after"] <= owner["before"] <= 25
+    # Pack revision 12: a told check is not a new question against the budget, so the screens are at most
+    # 25 plus the told checks.
+    assert owner["after"] <= owner["before"]
+    assert owner["before"] - len(owner["before_checked"]) <= 25
+    assert owner["after"] - len(owner["after_checked"]) <= 25
     assert {"cp_character", "cp_radiation"} & set(asked)
 
 

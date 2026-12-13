@@ -1,11 +1,11 @@
-# Translation (en) of dermatoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dermatoloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: 1a93404385ecbe58bd17fae42099462990d22fe98419d01412470ff88587f47e
+source_sha256: 7dce7172c32ba7b30bab004c5f8a4652d870f785cd526a9827c1cc847b1e40a9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Dermatology (Skin)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -18,5 +18,68 @@ items:
   sudden_face_swelling:
     label: Sudden swelling of the face, lips or tongue
     text: Do you have swelling of your face, lips or tongue that started suddenly?
+  rash_fever_widespread:
+    label: Fever with a widespread rash
+    text: Do you have a fever together with a rash that has spread over many parts of your body?
+    clarify: Do you have both a rash in many places on your body and a fever?
+  skin_sites:
+    label: Where the skin problem is
+    text: Where on your body is the skin problem? You can choose more than one.
+    options:
+      yuz: Face
+      sacli_deri: Scalp
+      boyun: Neck
+      govde: Chest, tummy or back
+      sag_kol: Right arm
+      sol_kol: Left arm
+      sag_el: Right hand
+      sol_el: Left hand
+      sag_bacak: Right leg
+      sol_bacak: Left leg
+      sag_ayak: Right foot
+      sol_ayak: Left foot
+      cinsel_bolge: Private parts
+      tum_vucut: Whole body
+      diger: Somewhere else
+  skin_appearance:
+    label: What the skin change looks like
+    text: What does the change on your skin look like? You can choose more than one.
+    options:
+      kuru_catlak: Dry or cracked
+      su_toplamis: Blisters or weeping
+      pullu: Flaking or scaly
+      kirmizi_kabarik: Red and raised
+      duz_leke: A flat patch
+      yara_kabuk: A sore or a crust
+      diger: Something else
+  skin_spreading:
+    label: Skin change getting bigger or spreading
+    text: Is this change getting bigger or spreading to other parts of your body?
+  skin_itch:
+    label: Itching
+    text: Does this change on your skin itch?
+    options:
+      yok: No itching
+      var: It itches
+      gece_artar: It itches, and it is worse at night
+  skin_new_contact:
+    label: Something new touched before it started
+    text: Before the problem started, did you have contact with anything new from this list? You can choose more than one.
+    options:
+      deterjan: Detergent or a cleaning product
+      krem_kozmetik: Cream, lotion or make-up
+      metal_taki: A metal object or jewellery
+      eldiven: Gloves
+      bitki: A plant
+      diger: Something else
+      hicbiri: None of these
+  skin_wet_work:
+    label: Washing hands often or wet work
+    text: Does your job or your daily work mean you wash your hands often, or work with water or cleaning products often?
+    help: For example cleaning, kitchen work, hairdressing or hospital work.
+  atopy_history:
+    label: Eczema, asthma or hay fever in yourself or the family
+    text: Do you or anyone in your family have eczema, asthma or hay fever?
+    help: Hay fever is also called a spring allergy.
 red_scripts:
   s_red_dermatoloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

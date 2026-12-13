@@ -894,7 +894,8 @@ questions and drops optional T2 ones. **Question budget and adaptive stop (pack 
 core").** Every department pack signs `budget.max_questions_plain` (20, an empty story) and
 `budget.max_questions_complaint` (25, a complaint set open); every chooser above works inside it: an
 optional T2 item is eligible only while the answered questions plus the required ones still open stay under
-the limit. Red flags, RED-rule inputs, T0/T1 items and the told-fact check are exempt. Examination-page items
+the limit. Red flags, RED-rule inputs, T0/T1 items, items a pack's `protected` row names while its condition
+holds on confirmed answers (pack revision 12), and the told-fact check are exempt. Examination-page items
 marked `doctor_completes` (height, weight, fall risk, blood group, family history, smoking outside
 kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, obstetric details) are never asked and are listed
 in the staff handoff's `doctor_completes` ("Doktor tamamlar"). With `ONVIZIT_DDX_TOLD_CHECKS=on` (default

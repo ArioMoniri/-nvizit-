@@ -732,3 +732,20 @@ def test_cue_stems_are_a_stricter_subset_of_the_one_item_vocabulary() -> None:
     for item_id, entries in CUE_STEMS.items():
         own = {stems[0] for stems in ITEM_SYNONYMS[item_id]}
         assert all(any(s in own for s in entry) for entry in entries), item_id
+
+
+def test_a_told_check_is_not_a_question_against_the_budget(engine: SessionEngine) -> None:
+    """Pack revision 12 (sim review r11b M1/C3): an item put to the patient as a check of what the story
+    already told counts as a check, not a new question, so it does not use up the question budget or the
+    fatigue cap; the answer is recorded as usual and decides triage once given (P2, P10)."""
+    log = _opened()
+    log.add("facts_extracted", facts=[_fact("c", "chest_pain_present", "yes")])
+    log.add("narrative_finished")
+    state = engine.replay(log.events)
+    assert state.question is not None and state.question["item_id"] == "chest_pain_present"
+    log.answer("chest_pain_present", "yes")
+    state = engine.replay(log.events)
+    assert state.answers["chest_pain_present"]["value"] == "yes"
+    assert state.questions_answered == 0
+    log.answer("cp_rest_20", "no")
+    assert engine.replay(log.events).questions_answered == 1

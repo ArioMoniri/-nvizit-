@@ -1,11 +1,11 @@
-# Translation (ar) of ddx_headache.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ddx_headache.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: ar
-source_sha256: c61c2cabff620adc0121ea3a7ee5f70aa490b983c0df6451343268df02df71ee
+source_sha256: 4cf2a8c693ed04c45baa45834d811cd8c33df840b82bc1dd61f5483157fd90ce
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 modules:
   ha_complaint: الصداع
   ha_ddx: الصداع

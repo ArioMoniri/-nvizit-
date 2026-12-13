@@ -46,6 +46,11 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   F18) lifts the hold as soon as any listed item was told in the story or answered "yes": the universal
   bleeding screen waits behind a department's own red flags unless the story told bleeding (or, in
   ortopedi, an injury). A held item is still asked (P6).
+- **Protected items.** `protected: [{id, items, when}]` (any pack; pack revision 12). While `when` holds on
+  confirmed answers (a told value never protects, P2), the listed items count as required: the question
+  budget, the time cap, fatigue and the adaptive stops never cut them (P8). An item still needs its own module
+  open to be asked. Row ids are unique; the items must exist and be askable (not derived, not
+  `doctor_completes`); a number in `when` is a signed value.
 - **Staff notes.** `staff_note_tr` on a `red_rules` or `yellow_rules` entry is a Turkish staff-only line
   on the handoff when that rule fired (a RED rule's only on a RED). Never shown or spoken to the patient,
   never changes triage.

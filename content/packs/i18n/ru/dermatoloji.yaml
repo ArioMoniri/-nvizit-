@@ -1,11 +1,11 @@
-# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: ru
-source_sha256: 1a93404385ecbe58bd17fae42099462990d22fe98419d01412470ff88587f47e
+source_sha256: 7dce7172c32ba7b30bab004c5f8a4652d870f785cd526a9827c1cc847b1e40a9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Дерматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -18,5 +18,68 @@ items:
   sudden_face_swelling:
     label: Внезапный отёк лица, губ или языка
     text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
+  rash_fever_widespread:
+    label: Температура и сыпь по всему телу
+    text: Есть ли у Вас температура вместе с сыпью, которая распространилась по многим частям тела?
+    clarify: Есть ли у Вас одновременно сыпь во многих местах на теле и температура?
+  skin_sites:
+    label: Где проблема с кожей
+    text: В каком месте тела проблема с кожей? Можно выбрать несколько вариантов.
+    options:
+      yuz: Лицо
+      sacli_deri: Кожа головы
+      boyun: Шея
+      govde: Грудь, живот или спина
+      sag_kol: Правая рука
+      sol_kol: Левая рука
+      sag_el: Правая кисть
+      sol_el: Левая кисть
+      sag_bacak: Правая нога
+      sol_bacak: Левая нога
+      sag_ayak: Правая стопа
+      sol_ayak: Левая стопа
+      cinsel_bolge: Интимная область
+      tum_vucut: Всё тело
+      diger: Другое место
+  skin_appearance:
+    label: Как выглядит изменение кожи
+    text: Как выглядит изменение на Вашей коже? Можно выбрать несколько вариантов.
+    options:
+      kuru_catlak: Сухая или потрескавшаяся
+      su_toplamis: Пузырьки или мокнет
+      pullu: Шелушится
+      kirmizi_kabarik: Красная и припухшая
+      duz_leke: Плоское пятно
+      yara_kabuk: Ранка или корочка
+      diger: По-другому
+  skin_spreading:
+    label: Изменение кожи растёт или распространяется
+    text: Это изменение увеличивается или распространяется на другие части тела?
+  skin_itch:
+    label: Зуд
+    text: Чешется ли это изменение на коже?
+    options:
+      yok: Не чешется
+      var: Чешется
+      gece_artar: Чешется, ночью сильнее
+  skin_new_contact:
+    label: Контакт с чем-то новым до начала
+    text: До того как это началось, был ли у Вас контакт с чем-то новым из этого списка? Можно выбрать несколько вариантов.
+    options:
+      deterjan: Моющее или чистящее средство
+      krem_kozmetik: Крем, лосьон или косметика
+      metal_taki: Металлический предмет или украшение
+      eldiven: Перчатки
+      bitki: Растение
+      diger: Что-то другое
+      hicbiri: Ничего из этого
+  skin_wet_work:
+    label: Частое мытьё рук или работа с водой
+    text: Нужно ли Вам на работе или в повседневных делах часто мыть руки или часто работать с водой или чистящими средствами?
+    help: Например, уборка, работа на кухне, работа парикмахером или в больнице.
+  atopy_history:
+    label: Экзема, астма или сенная лихорадка у Вас или в семье
+    text: Есть ли у Вас или у кого-то в семье экзема, астма или сенная лихорадка?
+    help: Сенную лихорадку также называют весенней аллергией.
 red_scripts:
   s_red_dermatoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

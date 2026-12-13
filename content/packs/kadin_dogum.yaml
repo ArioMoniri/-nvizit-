@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.2"
+version: "0.1.3"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 # Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
@@ -104,3 +104,7 @@ red_scripts:
 # Revision 11, shorten the core (owner decision 2026-12-12): gravida, parity and abortions are optional
 # here (asked inside the question budget); the blood groups, D&C, ectopic and living-children counts are
 # filled at the visit (doctor_completes in common).
+# Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
+# is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
+tier_overrides:
+  - {item: periods_stopped, tier: T1}

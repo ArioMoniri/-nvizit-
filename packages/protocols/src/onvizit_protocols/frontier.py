@@ -28,6 +28,7 @@ __all__ = [
     "compute_frontier",
     "follow_up_group",
     "follow_up_order",
+    "protected_items",
     "question_budget",
     "red_rule_inputs",
     "rank_with_deadline",
@@ -63,6 +64,17 @@ def red_rule_inputs(pack: CompiledPack) -> frozenset[str]:
         cached = frozenset(i for i in found if i in pack.items)
         _RED_INPUTS[pack.hash] = cached
     return cached
+
+
+def protected_items(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset[str]:
+    """Items a ``protected`` row (pack revision 12) makes required on these confirmed answers: never cut
+    by the budget, the caps or an adaptive stop while the row's condition holds (P8). Only confirmed
+    answers are read (P2)."""
+    if not pack.protections:
+        return frozenset()
+    return frozenset(
+        i for row in pack.protections if evaluate_predicate(row.when, answers) for i in row.items
+    )
 
 
 def question_budget(pack: CompiledPack, complaint: bool) -> int:
@@ -199,9 +211,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     t2_cov = _ratio(sum(i in covered for i in t2), len(t2))
     deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
     exempt = red_rule_inputs(pack)
+    # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
+    protected = protected_items(pack, inp.answers)
 
     def never_cut(i: str) -> bool:
-        return items[i].tier != "T2" or items[i].red_flag or i in exempt
+        return items[i].tier != "T2" or items[i].red_flag or i in exempt or i in protected
 
     # Pack revision 11, "shorten the core": the hard question budget covers every chooser. An optional
     # question is offered only while the questions asked plus the required ones still open stay under
@@ -235,7 +249,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         return p in askable and not said_yes.intersection(waivers.get((p, i), ()))
 
     eligible = [i for i in askable if not any(held(i, p) for p in pack.predecessors.get(i, ()))]
-    required = [i for i in active if items[i].tier != "T2" or items[i].red_flag]
+    required = [i for i in active if items[i].tier != "T2" or items[i].red_flag or i in protected]
     coverage = {
         "t0": _ratio(*_count(of_kind(lambda i: items[i].tier == "T0"), covered)),
         "t1": _ratio(*_count(of_kind(lambda i: items[i].tier == "T1"), covered)),

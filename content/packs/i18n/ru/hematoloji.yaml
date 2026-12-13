@@ -1,11 +1,11 @@
-# Translation (ru) of hematoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
-# on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of hematoloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: hematoloji
 language: ru
-source_sha256: a87acf651554e6dff1cc6da5b6ec1e336f9251474c6d5a005c1494cd68333e5d
+source_sha256: 6d045bb000771fd06ad3cbbbb52c86726b9fcddd0d25c50ffd7713eb55cdcc9f
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Гематология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

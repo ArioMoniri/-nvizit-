@@ -1,8 +1,11 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 12 (sim review r11b M6; owner decision 2026-12-13, signed by the clinician and Vivax
+# Teknoloji): where the skin problem is (by side), how it looks, whether it spreads, itch, a new contact,
+# wet work, eczema or atopy, and the red flag fever with a widespread rash.
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.2"
+version: "0.1.3"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -36,11 +39,107 @@ items:
     section: warning_signs
     label_tr: "Yüzde, dudakta veya dilde ani şişlik"
     text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+  # Pack revision 12 (sim review r11b M6): fever with a widespread rash is RED (conservative: a widespread
+  # rash with fever can be a rapidly serious illness, so it is not left to the waiting room).
+  - id: rash_fever_widespread
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Yaygın döküntüyle birlikte ateş"
+    text_tr: "Vücudunuzun birçok yerine yayılan bir döküntüyle birlikte ateşiniz var mı?"
+  # Pack revision 12 (sim review r11b M6): the skin history. Optional (T2): asked inside the question
+  # budget; never read by a triage rule.
+  - id: skin_sites
+    kind: multi_choice
+    tier: T2
+    section: complaint
+    label_tr: "Deri sorununun yeri"
+    text_tr: "Derinizdeki sorun vücudunuzun neresinde? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: yuz, text_tr: "Yüz"}
+      - {code: sacli_deri, text_tr: "Saçlı deri"}
+      - {code: boyun, text_tr: "Boyun"}
+      - {code: govde, text_tr: "Göğüs, karın ya da sırt"}
+      - {code: sag_kol, text_tr: "Sağ kol"}
+      - {code: sol_kol, text_tr: "Sol kol"}
+      - {code: sag_el, text_tr: "Sağ el"}
+      - {code: sol_el, text_tr: "Sol el"}
+      - {code: sag_bacak, text_tr: "Sağ bacak"}
+      - {code: sol_bacak, text_tr: "Sol bacak"}
+      - {code: sag_ayak, text_tr: "Sağ ayak"}
+      - {code: sol_ayak, text_tr: "Sol ayak"}
+      - {code: cinsel_bolge, text_tr: "Cinsel bölge"}
+      - {code: tum_vucut, text_tr: "Tüm vücut"}
+      - {code: diger, text_tr: "Diğer"}
+  - id: skin_appearance
+    kind: multi_choice
+    tier: T2
+    section: complaint
+    label_tr: "Deri değişikliğinin görünümü"
+    text_tr: "Derinizdeki değişiklik nasıl görünüyor? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: kuru_catlak, text_tr: "Kuru ya da çatlak"}
+      - {code: su_toplamis, text_tr: "Su toplamış ya da sulanıyor"}
+      - {code: pullu, text_tr: "Pul pul dökülüyor"}
+      - {code: kirmizi_kabarik, text_tr: "Kırmızı ve kabarık"}
+      - {code: duz_leke, text_tr: "Düz bir leke"}
+      - {code: yara_kabuk, text_tr: "Yara ya da kabuk"}
+      - {code: diger, text_tr: "Başka türlü"}
+  - id: skin_spreading
+    kind: yes_no
+    tier: T2
+    section: complaint
+    label_tr: "Büyüyen ya da yayılan deri değişikliği"
+    text_tr: "Bu değişiklik büyüyor ya da vücudunuzun başka yerlerine yayılıyor mu?"
+  - id: skin_itch
+    kind: single_choice
+    tier: T2
+    section: complaint
+    label_tr: "Kaşıntı"
+    text_tr: "Derinizdeki bu değişiklik kaşıntı yapıyor mu?"
+    options:
+      - {code: yok, text_tr: "Kaşıntı yok"}
+      - {code: var, text_tr: "Kaşıntı var"}
+      - {code: gece_artar, text_tr: "Kaşıntı var, geceleri artıyor"}
+  - id: skin_new_contact
+    kind: multi_choice
+    tier: T2
+    section: details
+    label_tr: "Başlamadan önce yeni temas"
+    text_tr: "Sorun başlamadan önce bunlardan yeni bir şeyle temasınız oldu mu? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: deterjan, text_tr: "Deterjan ya da temizlik ürünü"}
+      - {code: krem_kozmetik, text_tr: "Krem, losyon ya da makyaj malzemesi"}
+      - {code: metal_taki, text_tr: "Metal eşya ya da takı"}
+      - {code: eldiven, text_tr: "Eldiven"}
+      - {code: bitki, text_tr: "Bitki"}
+      - {code: diger, text_tr: "Başka bir şey"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
+  - id: skin_wet_work
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Sık el yıkama ya da ıslak iş"
+    text_tr: "İşiniz ya da günlük işleriniz, ellerinizi sık sık yıkamanızı ya da suyla veya temizlik ürünleriyle çalışmanızı gerektiriyor mu?"
+    help_tr: "Örneğin temizlik, mutfak, kuaförlük ya da hastane işi."
+  - id: atopy_history
+    kind: yes_no
+    tier: T2
+    section: history
+    label_tr: "Kendinde ya da ailede egzama, astım ya da saman nezlesi"
+    text_tr: "Sizde ya da ailenizde egzama, astım ya da saman nezlesi var mı?"
+    help_tr: "Saman nezlesine bahar alerjisi de denir."
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: rash_with_mouth_eye_sores, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: sudden_face_swelling, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 12 (sim review r11b m4): the new red flag also comes before the bleeding screen, so a
+  # rash patient hears the skin's own warning questions first.
+  - {before: rash_fever_widespread, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Where it is, then how it looks.
+  - {before: skin_sites, after: skin_appearance}
 red_rules:
   - id: r_rash_with_mouth_eye_sores
     when: {item: rash_with_mouth_eye_sores, eq: "yes"}
@@ -48,12 +147,27 @@ red_rules:
   - id: r_sudden_face_swelling
     when: {item: sudden_face_swelling, eq: "yes"}
     script_id: s_red_dermatoloji
+  - id: r_rash_fever_widespread
+    when: {item: rash_fever_widespread, eq: "yes"}
+    script_id: s_red_dermatoloji
 yellow_rules:
   - id: y_red_flag_unknown
     when:
       any:
         - {item: rash_with_mouth_eye_sores, eq: "unknown"}
         - {item: sudden_face_swelling, eq: "unknown"}
+        - {item: rash_fever_widespread, eq: "unknown"}
+# Pack revision 12 (sim review r11b M6): the core skin history (where, how it looks, a new contact) is
+# not dropped by the adaptive stop: the decision table holds no likelihoods for the new skin items, so
+# its stop would end the visit before them. They still count against the question budget (20 empty
+# story, 25 complaint); the other skin items stay optional.
+protected:
+  - id: p_skin_core
+    items: [skin_sites, skin_appearance, skin_new_contact]
+    when: {item: chief_complaint, answered: true}
+clarify_templates:
+  - item_id: rash_fever_widespread
+    text_tr: "Hem vücudunuzda yaygın bir döküntü hem de ateşiniz var mı?"
 red_scripts:
   - id: s_red_dermatoloji
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

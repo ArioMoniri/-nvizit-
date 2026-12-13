@@ -311,6 +311,7 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
                 "before_stop": before.stopped_by,
                 "after_stop": after.stopped_by,
                 "after_asked": after.asked,
+                "before_checked": before.checked,
                 "after_checked": after.checked,
                 "same_triage": before.triage == after.triage and before.red == after.red,
             }

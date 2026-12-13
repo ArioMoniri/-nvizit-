@@ -20,6 +20,7 @@ from .dsl import (
     Module,
     PackSpec,
     Predicate,
+    Protection,
     RedRule,
     Section,
     Signed,
@@ -95,6 +96,8 @@ class CompiledPack:
     #: ``(before, after)`` → the yes/no items whose "yes" (answered or told) lifts that precedence row
     #: (``Precedence.unless_told``, pack revision 10).
     precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
+    #: Conditionally required items (``protected`` rows of every part, pack revision 12).
+    protections: tuple[Protection, ...] = ()
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -289,6 +292,7 @@ def _collect_unsigned(dept: PackSpec, parts: list[PackSpec]) -> tuple[UnsignedVa
         owners: list[tuple[str, Predicate]] = [(f"triggers.{t.id}.when", t.when) for t in part.triggers]
         owners += [(f"red_rules.{r.id}.when", r.when) for r in part.red_rules]
         owners += [(f"yellow_rules.{r.id}.when", r.when) for r in part.yellow_rules]
+        owners += [(f"protected.{r.id}.when", r.when) for r in part.protected or ()]
         for owner, pred in owners:
             for p, path in _walk_predicate(pred, owner):
                 for op in ("gte", "gt", "lte", "lt"):
@@ -347,6 +351,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     scripts = [s for p in parts for s in p.red_scripts]
     clarify_l = [c for p in parts for c in p.clarify_templates]
     edges = [(e.before, e.after) for p in parts for e in p.precedence]
+    protections = [r for p in parts for r in p.protected or ()]
 
     _unique(pid, "section", (s.id for s in sections))
     _unique(pid, "group", (g.id for g in groups_l))
@@ -355,6 +360,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     _unique(pid, "trigger", (t.id for t in triggers))
     _unique(pid, "rule", [r.id for r in red_rules] + [r.id for r in yellow_rules])
     _unique(pid, "red script", (s.id for s in scripts))
+    _unique(pid, "protected row", (r.id for r in protections))
     _unique(pid, "clarify template", (c.item_id for c in clarify_l))
 
     groups = {g.id: g for g in groups_l}
@@ -390,6 +396,13 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             raise PackCompileError(
                 f"{pid}: item '{item.id}' is a red flag or a triage-rule input and cannot be doctor_completes"
             )
+    for r in protections:
+        _check_predicate(pid, f"protected row '{r.id}'", r.when, items)
+        for i in r.items:
+            if i not in items:
+                raise PackCompileError(f"{pid}: protected row '{r.id}' protects unknown item '{i}'")
+            if items[i].derived_from is not None or items[i].doctor_completes:
+                raise PackCompileError(f"{pid}: protected row '{r.id}' names '{i}', which is never asked")
     for c in clarify_l:
         if c.item_id not in items:
             raise PackCompileError(f"{pid}: clarify template for unknown item '{c.item_id}'")
@@ -436,6 +449,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         triggers=tuple(triggers),
         predecessors=predecessors,
         precedence_waivers=waivers,
+        protections=tuple(protections),
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),

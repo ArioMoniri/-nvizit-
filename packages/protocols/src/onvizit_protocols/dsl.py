@@ -24,6 +24,7 @@ __all__ = [
     "PackSpec",
     "Precedence",
     "Predicate",
+    "Protection",
     "RedRule",
     "RedScript",
     "Section",
@@ -222,6 +223,17 @@ class Precedence(_Strict):
     unless_told: list[Ident] | None = None
 
 
+class Protection(_Strict):
+    """Pack revision 12 (owner decision 2026-12-13): optional (T2) items that are asked like required
+    (T1) ones while ``when`` holds over confirmed answers: never cut by the question budget, the time
+    cap, fatigue or an adaptive stop (P8 for them, as for T0/T1). A told value that is not yet confirmed
+    never protects (P2). Rows of every pack of a department add up (any row that holds protects)."""
+
+    id: Ident
+    items: Annotated[list[Ident], Field(min_length=1)]
+    when: Predicate
+
+
 class ClarifyTemplate(_Strict):
     """Simpler verbatim rephrasing shown after the patient taps "Anlamadım"."""
 
@@ -306,6 +318,9 @@ class PackSpec(_Strict):
     #: Department packs only (pack revision 11): the tier of an included item in this department.
     #: Absent (None) when there is none, so a pack without it keeps its hash.
     tier_overrides: list[TierOverride] | None = None
+    #: Pack revision 12: conditionally required items (:class:`Protection`). Absent (None) when there
+    #: is none, so a pack without it keeps its hash.
+    protected: list[Protection] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:

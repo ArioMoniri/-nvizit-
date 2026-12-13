@@ -1,11 +1,11 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 4f52680e1ef5da95ff89ac86a6d8b7b2273bfc7c94a92e3a79ba5e9d4c3cd29c
+source_sha256: 37ae1127dc1b8d5c8dadab7ffadc90e606864aafffed8707974596bd0497d5f5
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -117,8 +117,16 @@ items:
       gogus: Грудь
       bel: Поясница
       karin: Живот
+      sag_omuz: Правое плечо
+      sol_omuz: Левое плечо
       sag_kol: Правая рука
       sol_kol: Левая рука
+      sag_el: Правая кисть или запястье
+      sol_el: Левая кисть или запястье
+      sag_kalca: Правое бедро
+      sol_kalca: Левое бедро
+      sag_diz: Правое колено
+      sol_diz: Левое колено
       sag_bacak: Правая нога
       sol_bacak: Левая нога
       sag_ayak: Правая стопа
