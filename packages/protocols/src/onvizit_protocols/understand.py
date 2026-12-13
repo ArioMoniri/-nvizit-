@@ -1891,11 +1891,22 @@ def _leftover(c: _Ctx, used: set[int]) -> list[str]:
 _CONVERB_END = re.compile(r"(?:rken|yken|ken|yince|yinca|yunca|yunce|ince|inca|unca|unce)$")
 
 
+def _symptom_word(word: str) -> bool:
+    """A generic symptom word ("ağrım", "sızlıyor", "şişlik", "uyuşma"; ``body_sites``): it says what,
+    never where, so it never names an option by a typo or a stem ("agrim" is never "bagrim", the chest;
+    live bug 2026-12-12)."""
+    from .body_sites import load_body_sites
+
+    return bool(load_body_sites().symptoms_in([word]))
+
+
 def _option_word_is(word: str, known: str) -> int | None:
     """``_word_is`` for option words, a typo judged on the stems when both end in the same converb."""
     d = _word_is(word, known)
     if not d:
         return d
+    if _symptom_word(word) and not _symptom_word(known):
+        return None
     a, b = _CONVERB_END.search(word), _CONVERB_END.search(known)
     if a and b and a.group() == b.group():
         sw, sk = word[: a.start()], known[: b.start()]
@@ -1938,11 +1949,19 @@ def _option_match(c: _Ctx) -> list[Understood]:
                 used.update(range(i, i + n))
         if n == 1:
             for k, w in enumerate(c.toks):
-                if k not in exact_at and _stem_hit(w, phrase[0]):
+                if (
+                    k not in exact_at
+                    and _stem_hit(w, phrase[0])
+                    and not (_symptom_word(w) and not _symptom_word(phrase[0]))
+                ):
                     fuzzy[code] = max(fuzzy.get(code, 0), 1)
                     used.add(k)
             plain = {w for k, w in enumerate(c.toks) if k in exact_at}
-            if any(w not in plain and (_word_is(w, phrase[0]) == 0 or _stem_hit(w, phrase[0])) for w in alt):
+            if any(
+                w not in plain
+                and (_word_is(w, phrase[0]) == 0 or (_stem_hit(w, phrase[0]) and not _symptom_word(w)))
+                for w in alt
+            ):
                 fuzzy[code] = max(fuzzy.get(code, 0), 1)
                 used.update(k for k, w in enumerate(c.toks) if w not in alt)
     if c.item.kind == "multi_choice":
@@ -3169,6 +3188,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 return Understanding(candidates=found, intent=intent, duration=sub.duration)
         return Understanding(intent=intent)
     premise = _premise(item, words, text)
+    if premise is None and presupposition(item.question) is None:
+        premise = _restatement(item, words, text)
     if premise is not None:
         return Understanding(intent=PREMISE_DENIED, premise=premise)
     corrects = _correction(item, words, text, answered) if answered else None
@@ -3211,9 +3232,108 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 # "ağrı yok ki … belki 7": a number said with a hedge or a negation is checked; so is
                 # a bound ("20 günden fazla", sim review r8 F17)
                 found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
+    if not found and abstain is None and item.kind in _CHOICE_KINDS:
+        found = _site_reply(item, words, text)
+    if not found and abstain is None and item.kind == "yes_no":
+        found = _site_yes(item, words, text)
     if item.red_flag:
         found = [Understood(u.value, u.quote, "needs_check", u.related) for u in found]
     return Understanding(candidates=tuple(found), duration=duration, abstain=abstain)
+
+
+def _site_reply(item: ItemTerms, words: Sequence[str], text: str) -> list[Understood]:
+    """A reply to a site item's own question read with the body-site table ("dizim", "gotum", "sağ
+    bacağım", "iki elimde" to "Ağrınız nerede?"): the codes the sites give, always checked with the
+    patient. A generic symptom word alone names no site; an ambiguous form ("kalçam", "arkam") gives
+    nothing (the question is asked again or settled). Live bug 2026-12-12."""
+    from .body_sites import load_body_sites
+
+    table = load_body_sites()
+    if item.item_id not in table.site_items() or _has_kin(words) or reported_speech(words):
+        return []
+    symptoms = table.symptoms_in(words)
+    hits = [h for h in table.sites_in(words) if symptoms or not h.near]
+    values = table.item_values(item.item_id, hits, item.options)
+    if item.kind == "single_choice" and len(values) != 1:
+        return []
+    return [Understood(v, text.strip(), "needs_check") for v in values]
+
+
+_SITE_YES_AMOUNT = frozenset("biraz az azcik cok".split())
+_SITE_YES_GLUE = frozenset(
+    "biraz az azcik cok en de da hep sag sol iki her ve orasi orada orda ortasi su bu".split()
+)
+
+
+def _site_yes(item: ItemTerms, words: Sequence[str], text: str) -> list[Understood]:
+    """Sim round 10 (m7): the site alone, maybe with "biraz", to a site-specific pain question ("karın,
+    biraz" to "Karnınızda ağrı var mı?") is a yes, always checked with the patient. Only a clause that
+    says nothing but the site, a symptom word and glue: a negation, a relative or any other word gives
+    nothing (the question is asked again)."""
+    from .body_sites import load_body_sites
+
+    table = load_body_sites()
+    if item.item_id not in table.site_items() or _has_kin(words) or reported_speech(words):
+        return []
+    hits = table.sites_in(words)
+    if not hits or table.item_values(item.item_id, hits, ("yes",)) != ["yes"]:
+        return []
+    symptoms = table.symptoms_in(words)
+    used = {k for h in hits for k in range(h.start, h.end)} | {i for _c, i in symptoms}
+    if any(k not in used and w not in _SITE_YES_GLUE for k, w in enumerate(words)):
+        return []
+    if not symptoms and not any(w in _SITE_YES_AMOUNT for w in words):
+        return []  # a bare "karnım" is not a yes (a verbless item term, sim review r3)
+    return [Understood("yes", text.strip(), "needs_check")]
+
+
+# Restatement (owner, 2026-12-12: "dedim ya gotum agriyo diye basta" to "Size daha önce şeker hastalığı
+# olduğu söylendi mi?"): a reply that only says the complaint was told before answers nothing. It is read
+# as ``PREMISE_DENIED`` with no denied premise (``Premise.denied`` None), so the booth acknowledges it and
+# asks the same question again (never a "not understood", never an answer: P9); the restated words are
+# read again by the story rules (new told facts, P2). Doctor panel section 5, D1/D5/D6.
+_RESTATEMENT_GLUE = frozenset(
+    "diye basta bastan en once onceden demin az zaten daha simdi size sana ben benim hani iste ki".split()
+)
+
+
+def _restatement(item: ItemTerms, words: Sequence[str], text: str) -> Premise | None:
+    """``Premise(None, said)`` when the reply says a complaint was told before ("dedim ya gotum agriyo
+    diye basta", "başta söyledim, dizim ağrıyor") and nothing else; None for anything that may answer
+    the question (a yes/no word, the item's own term, a relative, any other word)."""
+    from .body_sites import load_body_sites
+
+    if item.kind == "free_text" or not any(w in _PREMISE_SAID for w in words):
+        return None
+    table = load_body_sites()
+    if item.item_id in table.site_items() and item.kind in _CHOICE_KINDS:
+        return None  # "gotum dedim ya" to "Ağrınız nerede?" is the answer (``_site_reply``)
+    hits = table.sites_in(words)
+    # "belim değil karnım dedim": a site moved, not a no (the "değil" right after a site, another after).
+    moved = {
+        h.end
+        for h in hits
+        if h.end < len(words) and words[h.end] == "degil" and any(o.start > h.end for o in hits)
+    }
+    no_words = [w for k, w in enumerate(words) if w in _YES_WORDS | _NO_WORDS and k not in moved]
+    if _has_kin(words) or reported_speech(words) or no_words:
+        return None
+    if item.item_id and _term_score(item.item_id, item.labels, words):
+        return None
+    if any(_label_word(w, item.labels) for w in words):
+        return None
+    symptoms = table.symptoms_in(words)
+    if not hits and not symptoms:
+        return None
+    used = {k for h in hits for k in range(h.start, h.end)} | {i for _c, i in symptoms} | moved
+    glue = _PREMISE_GLUE | _PREMISE_SAID | _RESTATEMENT_GLUE | _SITE_GLUE_U
+    if any(k not in used and w not in glue for k, w in enumerate(words)):
+        return None
+    said = [w for k, w in enumerate(words) if k in used]
+    return Premise(None, " ".join(said))
+
+
+_SITE_GLUE_U = frozenset("biraz cok de da ve ile var vardi hep sag sol iki her".split())
 
 
 # Word tables are written in plain spelling; compare them in the same folded form as the input

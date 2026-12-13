@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     # with a few narrowing questions (content/lexicon/medicine_checks_tr.yaml, patient-web medClarify).
     # Signed 2026-12-12 (content/packs/SIGNOFF.md, "Medicine clarification — revision 11"): on by default.
     med_clarify: bool = True
+    # Site questions (ONVIZIT_SITE_ASK=on|off, default off): a complaint still without a body site when
+    # the questions start is asked "where" first (the pack's signed location item when it can take it,
+    # else a body-site choice question), an ambiguous site word ("kalçam", "arkam", "midem") is settled
+    # with options, and a "Diğer" site fact shows the site's neutral label. The wording is a draft
+    # (apps/patient-web i18n ``siteAsk``, content/lexicon/body_sites_tr.yaml labels) waiting for the
+    # owner's sign-off. Off: the site is still never assumed and a site said later is still attached.
+    site_ask: bool = False
     # Sim review r10 M2, DRAFT wording for clinical sign-off: a red flag asked again after the patient
     # denied its premise ("Bel ağrınızla birlikte …" → "belim ağrımıyor") shows its answer as "Hayır
     # (hasta bel ağrısı olmadığını belirtti)" on the Turkish summary and the staff summary. Off until

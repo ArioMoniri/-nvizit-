@@ -156,6 +156,57 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # Staff see the words an edit kept as a note next to the coded value (round 3, M3).
                 item["note_tr"] = "; ".join(svc.display_text(loaded, n) for n in notes)
                 item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {item['note_tr']})"
+    words = await site_words(svc, db, loaded)
+    for section in out["sections"]:
+        for item in section.get("items") or []:
+            said = words.get(str(item.get("item_id")))
+            if said and not item.get("note_tr"):
+                # Sim round 10 (m1): where the patient said it hurts, in their words ("kaburgaların
+                # altı, ortası"), next to the coded site; staff only. A vulgar form is never quoted:
+                # the neutral label stands in (doctor panel 1).
+                item["site_words_tr"] = said
+                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {said})"
+    return out
+
+
+async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:
+    """``{site item: the patient's words}`` from the latest story or reply fact of each site item
+    (its spans in the vaulted words), in the standard written form; the site's neutral label instead
+    when the words hold a vulgar form. Staff only, never logged."""
+    from onvizit_protocols.body_sites import load_body_sites
+    from onvizit_protocols.understand import tokens
+
+    table = load_body_sites()
+    items = table.site_items()
+    latest: dict[str, Mapping[str, Any]] = {}
+    for e in loaded.events:
+        if e.type != "facts_extracted" or e.payload.get("origin") == "implied":
+            continue
+        for f in e.payload.get("facts") or []:
+            if isinstance(f, Mapping) and f.get("item_id") in items and f.get("spans"):
+                latest[str(f["item_id"])] = f
+    out: dict[str, str] = {}
+    for item_id, f in latest.items():
+        ref = parse_text_ref(str(f.get("source_text_ref") or ""))
+        text = await svc.s.vault.get(db, ref) if ref is not None else None
+        if not isinstance(text, str):
+            continue
+        spans = [(int(s["start"]), int(s["end"])) for s in f["spans"] if isinstance(s, Mapping)]
+        if not spans:
+            continue
+        # The whole sentence: the sub-site words often follow in their own clause ("karnımın üstü
+        # ağrıyor, kaburgaların altı").
+        a, b = min(x for x, _ in spans), max(y for _, y in spans)
+        a = max((m.end() for m in re.finditer(r"[.!?\n]", text[:a])), default=0)
+        stop = re.search(r"[.!?\n]", text[b:])
+        b = b + stop.start() if stop else len(text)
+        quote = text[a:b].strip()
+        if not quote:
+            continue
+        if table.speakable(tokens(quote)):
+            out[item_id] = f"“{svc.display_text(loaded, quote)[:120]}”"
+        elif isinstance(f.get("site_label"), str):
+            out[item_id] = str(f["site_label"])
     return out
 
 

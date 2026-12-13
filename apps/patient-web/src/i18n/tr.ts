@@ -351,6 +351,29 @@ export const tr = {
   },
   // RED core (owner instruction 2026-12-12; new UI wording, needs review): staff are already on the way,
   // the patient answers a few short questions meanwhile and can stop at any time.
+  /**
+   * DRAFT, not signed (live bug 2026-12-12; doctor panel 4 and 5): the booth's own "where" question for a
+   * complaint told with no site, behind ONVIZIT_SITE_ASK (default off). The clinical owner signs it before the
+   * flag is turned on. Option keys and their sites: content/lexicon/body_sites_tr.yaml `asks`.
+   */
+  siteAsk: {
+    questions: {
+      where: { text: "Bu şikâyetiniz vücudunuzun neresinde? Birden fazlasını seçebilirsiniz.", options: { bas_yuz: "Baş ya da yüz", agiz_bogaz: "Ağız, diş ya da boğaz", boyun: "Boyun", gogus: "Göğüs", karin: "Karın", sirt_bel: "Sırt ya da bel", kol: "Kol, omuz ya da el", bacak: "Bacak, diz ya da ayak", kasik: "Kasık", makat: "Makat bölgesi", cinsel_idrar: "Cinsel bölge ya da idrar yolu", tum_vucut: "Bütün vücut", diger: "Başka bir yer" } },
+      epigastrium: { text: "Tam olarak neresi?", options: { gogus_kemigi_arkasi: "Göğüs kemiğinin arkası", karin_ust_orta: "Karnın üst ortası", karin_baska: "Karnın başka bir yeri" } },
+      chest_flank: { text: "Göğsünüzün önünde mi, yan tarafınızda mı?", options: { gogus_onu: "Göğsün önünde", yan_taraf: "Yan tarafta" } },
+      back: { text: "Arkanızın neresinde?", options: { sirtim: "Sırtımda", belim: "Belimde", oturak: "Oturak yerinde", makat: "Makat bölgesinde" } },
+      hip: { text: "Kalçanızın neresinde?", options: { kalca_eklem: "Kalça ekleminde, yanda", oturak: "Oturak yerinde" } },
+      groin: { text: "Kasığınızın neresinde?", options: { kasik_yani: "Kasık ile bacak arasında", karin_alti: "Karnın altında", cinsel: "Cinsel bölgede" } },
+      lower: { text: "Alt bölgenizin neresinde? Birden fazlasını seçebilirsiniz.", options: { karin_alti: "Karnın altında", kasik: "Kasıkta", idrar_yolu: "İdrar yolunda", cinsel: "Cinsel bölgede", makat: "Makat bölgesinde", soylemek_istemiyorum: "Söylemek istemiyorum" } },
+      wrist: { text: "Hangi bileğiniz?", options: { el_bilegi: "El bileğim", ayak_bilegi: "Ayak bileğim" } },
+      side: { text: "Hangi tarafta?", options: { sag: "Sağda", sol: "Solda", iki_taraf: "İki tarafta da" } },
+    },
+    help: "Söylemesi zor bir yerse, listeden seçmeniz yeterli.",
+    done: "Tamam",
+    restateNoted: "Evet, {said} olduğunu not almıştım.",
+    restateReturn: "Şimdi şu soruyu soruyorum:",
+    restatePlain: "Anladım, teşekkürler.",
+  },
   redCore: {
     banner: "Görevli geliyor, bu arada birkaç kısa soru",
     bannerSub: "Görevliyi beklemek isterseniz soruları durdurabilirsiniz.",

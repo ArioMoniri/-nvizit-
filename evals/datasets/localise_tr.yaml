@@ -1,0 +1,93 @@
+# AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
+# Localising a complaint told without a body site (live bug 2026-12-12; sim round 10, C2, M1, M5, m7).
+# Each case: a department, the story turns in order (`turns`) and/or a reply to one question (`reply`:
+# item and text), and what must come of it. Run by `onvizit_evals.data.run_localise` with the draft body-site
+# table (content/lexicon/body_sites_tr.yaml) and the story rules; deterministic, no model.
+# expect:
+#   told:     {item: value} the turns tell (pending facts, checked at the end; P2)
+#   not_told: items the turns must never tell (a site item from a generic word)
+#   pending:  the symptoms still waiting for a site after the last turn
+#   where:    the signed location items open for the pending symptoms ("where" asked early)
+#   intent / candidates / premise_said_none: the reply reader's reading (P9: never an answer it was not)
+# Tags: vague, later, same_sentence, correction, restatement, colloquial, reply, side.
+cases:
+  - id: loc-01
+    department: dahiliye
+    turns: ["ağrım var"]
+    expect: {told: {pain_present: "yes"}, not_told: [pain_sites, abdominal_pain, headache_present], pending: [pain], where: [pain_sites]}
+    tags: [vague]
+  - id: loc-02
+    department: dahiliye
+    turns: ["ağrım var", "sağ dizim"]
+    expect: {told: {pain_present: "yes", pain_sites: [sag_bacak]}, pending: []}
+    tags: [vague, later, side]
+  - id: loc-03
+    department: dermatoloji
+    turns: ["kızarıklık var"]
+    expect: {not_told: [pain_sites, pain_location], pending: [rash]}
+    tags: [vague]
+  - id: loc-04
+    department: dermatoloji
+    turns: ["kızarıklık var", "iki elimde de, parmak aralarında"]
+    expect: {pending: []}
+    tags: [vague, later]
+  - id: loc-05
+    department: ortopedi
+    turns: ["şişlik var"]
+    expect: {not_told: [pain_location, pain_sites], pending: [swelling], where: [pain_location]}
+    tags: [vague]
+  - id: loc-06
+    department: ortopedi
+    turns: ["şişlik var", "dizimde"]
+    expect: {told: {pain_location: knee}, pending: []}
+    tags: [vague, later]
+  - id: loc-07
+    department: noroloji
+    turns: ["uyuşma var"]
+    expect: {not_told: [numbness_tingling, leg_numbness, pain_sites], pending: [numbness]}
+    tags: [vague]
+  - id: loc-08
+    department: noroloji
+    turns: ["uyuşma var", "iki elimde"]
+    expect: {told: {numbness_tingling: "yes"}, pending: []}
+    tags: [vague, later]
+  - id: loc-09
+    department: ortopedi
+    turns: ["ağrım var, dizimde"]
+    expect: {told: {pain_location: knee}, pending: []}
+    tags: [same_sentence]
+  - id: loc-10
+    department: dahiliye
+    turns: ["gotum agriyor"]
+    expect: {told: {pain_sites: [diger]}, pending: []}
+    tags: [same_sentence, colloquial]
+  - id: loc-11
+    department: dahiliye
+    reply: {item: polyuria, text: "dedim ya gotum agriyo diye basta"}
+    expect: {intent: premise_denied, premise_said_none: true, candidates: []}
+    tags: [restatement, colloquial, reply]
+  - id: loc-12
+    department: dahiliye
+    reply: {item: onset, text: "belim değil karnım dedim"}
+    expect: {intent: premise_denied, candidates: []}
+    tags: [correction, reply]
+  - id: loc-13
+    department: dahiliye
+    reply: {item: abdominal_pain, text: "karin, biraz"}
+    expect: {candidates: ["yes"]}
+    tags: [reply, later]
+  - id: loc-14
+    department: beyin_cerrahisi
+    turns: ["basim catliyo 5 gundur"]
+    expect: {told: {pain_sites: [bas]}, pending: []}
+    tags: [same_sentence]
+  - id: loc-15
+    department: dahiliye
+    turns: ["bir de ağrı var", "göğsümün ortası"]
+    expect: {told: {pain_sites: [gogus]}, pending: []}
+    tags: [vague, later]
+  - id: loc-16
+    department: ortopedi
+    turns: ["sağ dizim ağrıyor"]
+    expect: {told: {pain_location: knee, pain_sites: [sag_bacak]}, pending: []}
+    tags: [same_sentence, side]
