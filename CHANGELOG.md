@@ -10,6 +10,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "kusuyorum" and "gözüm kararıyor" now fill `ha_morning_worse`, `ha_progressive`, `ha_vomiting` and
   `ha_visual` from the story (confirmed by a yes/no told-check) instead of being asked again; "kusura
   bakmayın" and a bare "artıyor" tell nothing; "kusma yok" is a told no.
+- **Reply reader (sim review r13 M1, M2, M3, m5, m6).** On a worsening question ("giderek", "eskisinden",
+  "daha sık"), "5 gündür var, her gün aynı gibi", "hep aynı" and "değişmedi" are a checked no (no longer
+  a confident yes); a bare "var" gives no reading; "aynı değil, arttı" is never a no; a yes on an item that
+  guards a red flag needs an explicit yes word to be confident. "yok öyle değil, sıkışma gibi" to the
+  tearing-pain flag and "kusmadım ama midem bulanıyor" to a vomiting question are a checked no (the nausea
+  still reaches the reply facts). A fully named option beside a partial one is kept ("Kuru ya da
+  çatlak"). "kaburganın altı yanıyor, ateş gibi" is a simile, never a fever, and the story tells the
+  headache set's fever (`ha_fever`) only beside a told headache. "bilmiyorum" to a multi-choice question
+  is "Bilmiyorum" where the item allows unknown (the API now stores a multi-choice `unknown`), and "hep
+  var", "geçmiyor" read as "Sürekli".
 
 ### Changed
 

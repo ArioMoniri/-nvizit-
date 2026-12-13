@@ -29,6 +29,23 @@ a "şu anda" severity.
 ### Changed harness
 
 - `onvizit_evals.data.ANSWER_ABSTAINS` gains `partial_option`.
+## 2026-12-13 — sim review r13, answer reader
+
+The deterministic answer reader after sim round 13 (rules-only path): "the same" to a worsening question,
+a leading "yok öyle değil" that abstained, "kusmadım ama midem bulanıyor", a fully named option beside a
+partial one, "bilmiyorum" to a multi-choice question and "hep var" to the continuous/come-and-go question.
+
+### Changed gold labels
+
+- `answers_tr.yaml` `r12-19` ("kirmizi, bi de kurudu catladi" to `skin_appearance`): `[kuru_catlak]`,
+  checked (was the `partial_option` abstain). "Kuru ya da çatlak" is named in full and kept; the partial
+  "kırmızı" (one attribute of "Kırmızı ve kabarık") is dropped, never guessed (r13 M3). `r12-20`
+  ("kirmizi" alone) still abstains.
+
+### New cases
+
+- `answers_tr.yaml` `r13-01` … `r13-11`: the round's replies as typed, with their questions (M2, M3, m5, m6).
+
 ## 2026-12-13 — pack revision 13 (owner-approved sim review changes)
 
 No gold label changed. The new headache, skin and joint questions and the decision-table likelihoods change

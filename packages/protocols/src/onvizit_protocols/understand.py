@@ -1040,6 +1040,9 @@ _GLUE_PHRASES = (
     ("ayni", "soru"),
     ("ayni", "soruyu"),
 )
+# Sim review r13 M3: "öyle değil" (it is not like that) denies the asked description itself; beside a
+# leading no it is a "such" denial, like "öyle bir şey yok" (``_clear_no``).
+_NOT_SO_PHRASES = (("oyle", "degil"), ("oyle", "degildi"), ("oyle", "degilki"), ("oyle", "deyil"))
 # Words that carry no content of their own beside an answer.
 _GLUE = frozenset(
     "ya yani ama ve ki de da sadece zaten iste hic su an anda bu bir abi abla kizim oglum hocam "
@@ -2644,6 +2647,13 @@ def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     (``partial_option``)."""
     partial = _partial_options(c)
     if partial:
+        # Sim review r13 M3: an option named in full beside the partial one ("kırmızı, biraz da kuru çatlak
+        # gibi oldu": "Kuru ya da çatlak") is kept, checked; the partial one is dropped (never guessed).
+        # With nothing else named, the patient chooses (``partial_option``).
+        kept_ctx, reason = _choice_guard(c)
+        whole = [u for u in (_option_match(kept_ctx) if kept_ctx.toks else []) if u.value not in partial]
+        if whole and reason is None:
+            return [replace(u, quote=c.text.strip(), confidence="needs_check") for u in whole], None
         return [], "partial_option"
     kept, reason = _choice_guard(c)
     if reason is None:
@@ -2913,6 +2923,86 @@ def _novelty_reading(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
     return [Understood("yes", c.text.strip(), "needs_check")], None
 
 
+# Sim review r13 M2: a question about change over time ("… son haftalarda giderek daha sık ya da daha
+# şiddetli hâle geldi mi?", "… eskisinden daha sık … gelmeye başladı mı?"). Read from the folded wording;
+# "artıyor mu" (with coughing, with a breath) asks about a trigger, not a change, so only "arttı/artmış/
+# artmaya" count.
+_CHANGE_QUESTION = re.compile(r"\b(?:giderek|daha sik|daha siddetli|eskisinden|art(?:ti|mis|maya))")
+# The same as before: "aynı", "hep aynı", "her gün aynı gibi", "eskisi gibi", "hep böyle", "sabit", and a
+# negated change verb ("değişmedi", "değişmiyor", "artmadı"). Never "hep" alone ("hep artıyor").
+_SAME_CHANGE_WORDS = frozenset({"ayni", "aynisi", "sabit"})
+_SAME_CHANGE_PHRASES = (("eskisi", "gibi"), ("hep", "boyle"), ("hep", "oyle"), ("farki", "yok"))
+_CHANGE_VERB = re.compile(r"^(?:degis|art(?!ik)|cogal|sikla|siklas|kotules|siddetlen|fazlalas|agirlas)\w*$")
+_GROWTH_WORDS = frozenset({"giderek", "gittikce", "gitgide", "beter"})
+_MORE_STEMS = ("sik", "siddet", "fazla", "cok", "kotu")  # "daha sık", "daha şiddetli", "daha kötü"
+# An explicit yes word ("evet", "aynen", "he"): what a red flag's or a guard's confident yes needs.
+_YES_SAID = frozenset({"evet", "evt", "aynen", "tabi", "tabii", "elbette", "yes"}) | frozenset(
+    {"he", "hee", "heee", "heeee", "hii", "hiii"}
+)
+
+
+def change_question(item: ItemTerms) -> bool:
+    """Does the yes/no item ask whether the complaint changed over time (``_CHANGE_QUESTION``)?"""
+    return item.kind == "yes_no" and bool(_CHANGE_QUESTION.search(fold(item.question)))
+
+
+def _said_yes_word(toks: Sequence[str]) -> bool:
+    """The reply says an explicit yes word (``_YES_SAID``) or leads with a yes (``leads_with_yes``)."""
+    return leads_with_yes(toks) or any(w in _YES_SAID for w in toks)
+
+
+def _says_growth(toks: Sequence[str]) -> bool:
+    """A change said affirmatively: "artıyor", "gittikçe", "daha sık", "kötüleşti" ("artmadı" is none;
+    "artık", now, is none)."""
+    for k, w in enumerate(toks):
+        if w in _GROWTH_WORDS:
+            return True
+        if _CHANGE_VERB.match(w) and not w.startswith("degis") and not (w.isascii() and _TR_NEG_VERB(w)):
+            return True
+        if w == "daha" and k + 1 < len(toks) and toks[k + 1].startswith(_MORE_STEMS):
+            return True
+    return False
+
+
+def _says_same(toks: Sequence[str]) -> bool:
+    """The reply says it stays the same (``_SAME_CHANGE_WORDS``, ``_SAME_CHANGE_PHRASES``, a negated change
+    verb), never "aynı değil"."""
+    for k, w in enumerate(toks):
+        nxt = toks[k + 1] if k + 1 < len(toks) else ""
+        if w in _SAME_CHANGE_WORDS and nxt not in _NOT_FINE:
+            return True
+        if w.isascii() and _CHANGE_VERB.match(w) and _TR_NEG_VERB(w):
+            return True
+    return bool(_phrase_spans_ranges(toks, _SAME_CHANGE_PHRASES))
+
+
+_BARE_THERE = frozenset("var vardi varmis vardir olur oluyor oluyo oluyu oldu".split())
+
+
+def _bare_there(c: _Ctx) -> bool:
+    """r13 M2: the reply's only yes is a bare existence word ("var", "oluyor"): no item word, no change
+    said, no other yes word or affirmative verb ("merdivende nefesim daralıyor" is more)."""
+    labels = list(c.item.labels)
+    if _said_yes_word(c.toks) or _says_growth(c.toks):
+        return False
+    if any(_names_item(w, c.item.item_id, labels) for w in c.toks):
+        return False
+    return all(w in _BARE_THERE for w in c.toks if w in _YES_WORDS or _affirmative_verb(w))
+
+
+def _change_reading(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
+    """Sim review r13 M2: a change question answered "the same" ("5 gündür var, her gün aynı gibi", "yok,
+    hep aynı, ikinci kata çıkınca geliyor"): a checked no; with an explicit yes word it is contradictory
+    and abstains. None when the reply says no sameness, or says a change too."""
+    if not change_question(c.item) or not c.toks or _other_voice(c.toks):
+        return None
+    if not _says_same(c.toks) or _says_growth(c.toks):
+        return None
+    if _said_yes_word(c.toks):
+        return [], "episodic"
+    return [Understood("no", c.text.strip(), "needs_check")], None
+
+
 def _red_flag_cue_said(c: _Ctx) -> bool:
     """Does a clause of the patient's own say one of the red flag's cues (the decision table's alerts,
     ``RED_FLAG_CUES``, ``YES_CUES``), not denied (``_cue_reading``)? With no cue at all for the item, the
@@ -2939,6 +3029,16 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     Sim review r12 (C1): on a red flag, a reply that holds a negation and says none of the flag's cues
     is never a "yes" ("uykulu değil, yorgun sadece. kafa tamam"): it abstains."""
     found, abstain = _guarded_yes_no_inner(c)
+    if change_question(c.item) and not _other_voice(c.toks):
+        said = [u.value for u in found]
+        if said == ["yes"] and _bare_there(c):
+            # Sim review r13 M2: "var" (it is there) to "… giderek daha sık hâle geldi mi?" says nothing
+            # about a change: no reading, the question is put again.
+            return [], "episodic"
+        if said == ["no"] and _says_growth(c.toks):
+            return [], "episodic"  # "aynı değil, arttı": a change said beside a no word is never a no
+        if not found and abstain is None and _says_growth(c.toks) and not _negations(c.toks, c.item.labels):
+            return [Understood("yes", c.text.strip(), "needs_check")], None  # "hep artıyor"
     if (
         c.item.red_flag
         and [u.value for u in found] == ["yes"]
@@ -2980,7 +3080,8 @@ def _denial_prefix(clause: Sequence[str], item: ItemTerms) -> tuple[int, bool] |
         return None  # "nefes normal değil", "iyi değilim": not fine, never a no (r8 F4)
     now_ok = asks_now(item)
     now = _phrase_spans(list(clause), _NOW_PHRASES)
-    such = _phrase_spans(list(clause), _GLUE_PHRASES)  # "yok öyle bir şey yok" (sim review r12, M2)
+    # "yok öyle bir şey yok" (sim review r12, M2), "yok öyle değil" (r13, M3)
+    such = _phrase_spans(list(clause), _GLUE_PHRASES + _NOT_SO_PHRASES)
     end = 0
     reassured = False
     seen_no = False
@@ -3075,7 +3176,8 @@ def _harmless(
         return True  # "kafa tamam", "nefesim rahat" (sim review r12, C1): the item said to be fine
     if _mild_pain(words, item):
         return True  # "yok, biraz ağrı" to "… birden başladı ve çok mu şiddetli?" (sim review r12, M2)
-    if any(_names_item(w, item.item_id, labels) for w in words):
+    # After a "such" denial, "gibi" (like) is no item word, though the label says "yırtılır gibi" (r13 M3).
+    if any(_names_item(w, item.item_id, labels) for w in words if not (such and w == "gibi")):
         return False
     if any(_cue_spans(words, stems, ordered) for stems, ordered in _flag_cues(item)):
         return False
@@ -3087,11 +3189,13 @@ def _harmless(
         # "yok öyle bir şey yok, sıkışıyı sadece" to the tearing flag (sim review r12, M2): "such a thing"
         # denied, then a word with nothing of the flag (no word sharing three letters with its labels,
         # question or cues): the patient describes another pain, a checked no.
+        # "gibi" (like) is a function word: "sıkışma gibi" shares nothing with "yırtılır gibi" (r13, M3).
         related = _related_stems(item)
-        return not any(len(w) >= 3 and w[:3] in related for w in words if w not in _GLUE)
+        return not any(len(w) >= 3 and w[:3] in related for w in words if w not in _GLUE and w != "gibi")
     if now_head and _now_residue(words, item):
         return True
-    if any(_alarm_word(w) for w in words):
+    nausea = _nausea_at(words)
+    if any(_alarm_word(w) for k, w in enumerate(words) if k not in nausea):
         return False
     affirms = any(
         w not in _NOW_WORDS
@@ -3107,6 +3211,16 @@ def _harmless(
     if _other_symptom(words, item) or _other_topic(words, item):
         return True
     return reassured
+
+
+def _nausea_at(words: Sequence[str]) -> set[int]:
+    """Sim review r13 M3: indices of "bulan-" said right after "mide/midem" ("midem bulanıyor"): nausea,
+    another complaint, never the alarm "bulanık" (blurred sight) or "bilinç bulanıklığı"."""
+    return {
+        k
+        for k, w in enumerate(words)
+        if k > 0 and w.startswith("bulan") and not w.startswith("bulanik") and words[k - 1].startswith("mide")
+    }
 
 
 def _clear_no(c: _Ctx) -> Understood | None:
@@ -3127,7 +3241,7 @@ def _clear_no(c: _Ctx) -> Understood | None:
     if head is None:
         return None
     end, reassured = head
-    such = bool(_phrase_spans(list(clauses[0][:end]), _GLUE_PHRASES))
+    such = bool(_phrase_spans(list(clauses[0][:end]), _GLUE_PHRASES + _NOT_SO_PHRASES))
     head_words = list(clauses[0][:end])
     now_head = asks_now(item) and (
         any(w in _NOW_WORDS for w in head_words) or bool(_phrase_spans(head_words, _NOW_PHRASES))
@@ -3224,10 +3338,14 @@ def _guarded_yes_no_inner(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     novelty = _novelty_reading(inner)
     if novelty is not None:
         return novelty
-    relief = _relief_no(inner) or _exertion_only_no(inner)
-    if relief is not None:
-        found: list[Understood] = [relief]
-        abstain: Abstain | None = None
+    change = _change_reading(inner)  # sim review r13 M2 (a told red flag still needs an explicit no, below)
+    relief = None if change is not None else _relief_no(inner) or _exertion_only_no(inner)
+    found: list[Understood]
+    abstain: Abstain | None
+    if change is not None:
+        found, abstain = change
+    elif relief is not None:
+        found, abstain = [relief], None
     elif item.item_id in _REGULAR_USE_ITEMS and _stopped_medicine(inner):
         found, abstain = [Understood("no", c.text.strip(), "needs_check")], None
     else:
@@ -3860,6 +3978,32 @@ def _without_span(words: Sequence[str], text: str, a: int, b: int) -> tuple[list
     return [w for cl in clauses for w in cl], ". ".join(" ".join(cl) for cl in clauses)
 
 
+# Sim review r13 m6: the continuous option of a pattern item ("Ağrınız sürekli mi, yoksa gelip gidiyor
+# mu?": ``surekli``) said in other words: "hep var", "devamlı", "hiç geçmiyor", "geçmiyor". Never beside
+# a come-and-go word ("bazen", "arada", "gelip gidiyor") or a passing verb ("geçiyor").
+_CONTINUOUS_CODE = "surekli"
+_CONTINUOUS_WORDS = frozenset({"surekli", "devamli", "durmadan", "hepsi"})
+_HEP_THERE = re.compile(r"^(?:var\w*|agri\w*|sizl\w*|zonk\w*|devam\w*|suruy\w*)$")
+_NOT_PASSING = re.compile(r"^gecm(?:[iu]yo|ez|eyi|eyu|iyi)\w*$")
+_PASSING = re.compile(r"^(?:gec(?:iy|er|ti|ip)|gel(?:ip|iy|ir)|gid(?:iy|er|ip))\w*$")
+
+
+def _continuous(c: _Ctx) -> Understood | None:
+    """r13 m6: the continuous option (``_CONTINUOUS_CODE``) of a single-choice item said in other words,
+    checked; None otherwise."""
+    if _CONTINUOUS_CODE not in c.item.options or _other_voice(c.toks):
+        return None
+    toks = c.toks
+    if any(w in _SOMETIMES_WORDS or _PASSING.match(w) for w in toks):
+        return None
+    if _phrase_spans(toks, _SOMETIMES_PHRASES):
+        return None
+    said = any(w in _CONTINUOUS_WORDS or _NOT_PASSING.match(w) for w in toks) or any(
+        w == "hep" and k + 1 < len(toks) and _HEP_THERE.match(toks[k + 1]) for k, w in enumerate(toks)
+    )
+    return Understood(_CONTINUOUS_CODE, c.text.strip(), "needs_check") if said else None
+
+
 def understand(
     item: ItemTerms, text: str, answered: Sequence[ItemTerms] = (), lexicon: Any = None
 ) -> Understanding:
@@ -4001,6 +4145,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
     elif item.kind == "single_choice":
         found = _option_match(c)
         codes = set(item.options)
+        if not found and (always := _continuous(c)) is not None:
+            found = [always]  # r13 m6: "hep var, sabahları daha çok" is "Sürekli"
         if not found and (_ONSET_CODES <= codes or item.item_id == "onset"):
             # r10, m5: "bi aydır … 2 gündür" is two starts, never 32 days: the first is taken, checked.
             duration = parse_duration(text) or first_duration(text)
@@ -4033,6 +4179,12 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         found = _site_reply(item, words, text)
     if not found and abstain is None and item.kind == "yes_no":
         found = _site_yes(item, words, text)
+    if not found and abstain is None and item.kind == "multi_choice" and not item.red_flag:
+        # Sim review r13 m5: "bilmiyorum" (or "bilmiyom. sızlıyor işte") to a multi-choice question that
+        # names no option is "unknown", checked; the booth offers it only where the item allows unknown
+        # (``allow_unknown``), so the question is never asked again and again.
+        if says_not_known(text):  # "bilmiyorum", never a bare hedge ("belki")
+            found = [Understood("unknown", text.strip(), "needs_check")]
     if (
         item.kind == "yes_no"
         and (item.red_flag or item.item_id in RED_FLAG_GUARDS)
@@ -4043,6 +4195,10 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         found = [replace(found[0], value="unknown", confidence="needs_check")]
     if item.red_flag:
         found = [replace(u, confidence="needs_check") for u in found]
+    elif item.item_id in RED_FLAG_GUARDS and not _said_yes_word(words):
+        # Sim review r13 M2: a yes on an item that guards a red flag, said without an explicit yes word
+        # ("5 gündür var …" to the progressive headache question), is always checked.
+        found = [replace(u, confidence="needs_check") if u.value == "yes" else u for u in found]
     return Understanding(candidates=tuple(found), duration=duration, abstain=abstain)
 
 

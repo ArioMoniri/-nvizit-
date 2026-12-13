@@ -314,16 +314,22 @@ RED_FLAG_GUARDS = frozenset(
 #: a burning, never a fever. Folded words; a burning verb ("yan-", "yak-") within two words after it.
 _SIMILE_AFTER = frozenset({"gibi", "ates"})
 _BURNING = ("yan", "yak")
+#: Sim review r13 M1: a burning verb form said before "ateş gibi" ("yanıyor", "yakıyor", "yanar", "yandı").
+_BURNING_VERB = re.compile(r"^ya[nk](?:[iu]y|[ae]r|[dt][iu]|[iu]p|m[ae]|[ae]c)\w*$")
 
 
 def fever_simile_spans(words: Sequence[str]) -> list[tuple[int, int]]:
     """(start, end) of each "ateş gibi" / "ateş ateş" said before a burning verb in ``words`` (folded
-    tokens): those words name no fever (``M6``)."""
+    tokens), or "ateş gibi" said after one (r13 M1): those words name no fever (``M6``)."""
     out: list[tuple[int, int]] = []
     for k, w in enumerate(words[:-1]):
         if w != "ates" or words[k + 1] not in _SIMILE_AFTER:
             continue
         if any(v.startswith(_BURNING) for v in words[k + 2 : k + 4]):
+            out.append((k, k + 2))
+        elif words[k + 1] == "gibi" and any(_BURNING_VERB.match(v) for v in words[max(0, k - 2) : k]):
+            # Sim review r13 M1: the burning verb first, the simile after ("kaburganın altı yanıyor, ateş
+            # gibi", "yakıyor ateş gibi"); a verb form only, so "yanımda" (beside me) is none.
             out.append((k, k + 2))
     return out
 

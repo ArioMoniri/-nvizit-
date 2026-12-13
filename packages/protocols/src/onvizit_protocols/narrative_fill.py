@@ -1325,7 +1325,24 @@ def cue_facts_from_narrative(
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
+    if out.get(_HA_FEVER, (None, None))[1] == "yes" and not _headache_told(f"{before}\n{text}", other_voice):
+        # Sim review r13 M1: the headache set's fever ("Baş ağrısıyla ateş") is told "yes" only beside a
+        # told headache; "kaburganın altı yanıyor … ateşim var" in a gastroenterology story is none.
+        del out[_HA_FEVER]
     return list(out.values())
+
+
+#: The headache set's fever item (``content/packs/ddx_headache.yaml``): a fever *with headache*.
+_HA_FEVER = "ha_fever"
+
+
+def _headache_told(text: str, other_voice: Any) -> bool:
+    """Does a clause of the patient's own (not ``other_voice``) name a headache (``_HEADACHE``) it does
+    not deny ("başım ağrıyor ateş yok" names it; "başım ağrımıyor" does not)?"""
+    return any(
+        not other_voice(words) and any(_has(words, st) and not _denied_cue(words, st) for st in _HEADACHE)
+        for _, _, words in _clauses(text)
+    )
 
 
 # ---------------------------------------------------------------- r8 detail cues (F1, F8, F10)

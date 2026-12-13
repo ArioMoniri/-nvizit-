@@ -3598,7 +3598,12 @@ class BoothService:
             if value not in codes:
                 raise invalid("invalid_answer")
         elif kind == "multi_choice":
-            if not isinstance(value, list) or not value or any(v not in codes for v in value):
+            if multi_unknown(q, value):
+                # Sim review r13 m5: "Bilmiyorum" to a multi-choice question (the chip, or the reader's
+                # candidate posted as ``["unknown"]``) is the item's unknown, where the item allows it.
+                return "unknown"
+            options = codes - {"unknown"}  # "unknown" only alone (the engine's rule)
+            if not isinstance(value, list) or not value or any(v not in options for v in value):
                 raise invalid("invalid_answer")
         elif kind in ("number", "scale"):
             if isinstance(value, bool) or not isinstance(value, int | float) and value != "unknown":
@@ -4851,10 +4856,21 @@ def value_fits(spec: dict[str, Any], value: Any) -> bool:
     if kind == "single_choice":
         return isinstance(value, str) and value in codes
     if kind == "multi_choice":
-        return isinstance(value, list) and bool(value) and all(v in codes for v in value)
+        if multi_unknown(spec, value):
+            return True
+        options = codes - {"unknown"}  # "unknown" only alone (r13 m5)
+        return isinstance(value, list) and bool(value) and all(v in options for v in value)
     if kind in ("number", "scale"):
         return value == "unknown" or isinstance(value, int | float) and not isinstance(value, bool)
     return isinstance(value, str) and bool(value.strip())
+
+
+def multi_unknown(spec: dict[str, Any], value: Any) -> bool:
+    """Sim review r13 m5: a multi-choice "Bilmiyorum" (``"unknown"`` or ``["unknown"]``) on an item that
+    allows unknown; stored as the plain ``"unknown"`` every other kind takes."""
+    if spec.get("kind") != "multi_choice" or not spec.get("allow_unknown", True):
+        return False
+    return value == "unknown" or value == ["unknown"]
 
 
 def text_to_value(spec: dict[str, Any], text: str) -> Any:
