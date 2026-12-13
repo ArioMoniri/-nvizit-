@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **CI reported Python test failures as passes.** `scripts/ci/coverage_gates.sh` calls `run_one "$k" || …`,
+  and bash turns errexit off inside a function called that way, so a failing pytest run (and the triage
+  coverage report) never failed the job: each step now returns its own failure. The `python` job also
+  gets a Postgres 16 service and `ONVIZIT_TEST_PG`, so the api suite runs in CI (before, 424 of its
+  tests errored at setup and the job still passed). Found while merging sim r10 fixes: the one hidden
+  failures on main: `test_every_choice_item_reads_back_each_option` assumed the read-back repeats each
+  option's text; the signed story brief words some answers in a sentence of its own, so the test now
+  checks that every option gives a read-back of its own, never the one of the item left out; and
+  `test_m2_the_denied_premise_is_kept_with_the_re_ask` looked for any "belirtti", which the story brief's
+  own sentences now say, so it checks for the premise note itself.
+
 ### Added
 - **Pack revision 11: deeper, complaint-led questions with a hidden differential (owner decision
   2026-12-12).** The ddx-depth proposal is signed (clinician, pharmacist and Vivax Teknoloji, roles only,
