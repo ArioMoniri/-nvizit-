@@ -324,6 +324,12 @@ def complaint_from_narrative(
     off = [aside(p) or _history_piece(piece_words(p)) or _other_person(piece_words(p)) for p in pieces]
     if all(off) and not history_alone:
         return None
+    # A turn of history alone keeps its history words, never someone else's clause or an aside.
+    others = [aside(p) or _other_person(piece_words(p)) for p in pieces]
+    if all(off) and all(others):
+        return None
+    if all(off):
+        pieces = pieces[others.index(False) : len(others) - others[::-1].index(False)]
     if not all(off):
         runs: list[tuple[int, int]] = []
         k = 0

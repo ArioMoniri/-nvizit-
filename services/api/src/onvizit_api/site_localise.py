@@ -27,6 +27,22 @@ NOTE_KEY = "site"
 #: The site question answered on the booth (ONVIZIT_SITE_ASK): its ``facts_extracted`` ``reply_to``.
 SITE_ASK_REPLY = "site_ask"
 _FALLBACK = frozenset({"diger", "other"})
+#: The site items' codes for "somewhere else" ("Diğer", "Başka bir yer").
+FALLBACK_CODES = _FALLBACK
+#: Draft side words (sim review r11b m1, ONVIZIT_SITE_ASK only, like the site labels).
+_SIDE_TR = {"sag": "Sağ", "sol": "Sol"}
+_LOWER_FIRST = {"İ": "i", "I": "ı"}
+
+
+def side_label(table: BodySites, hit: SiteHit) -> str:
+    """The site's neutral label with its side when one side was said ("Sağ diz"), else the label."""
+    label = table.label(hit.code)
+    if len(hit.sides) != 1 or not label:
+        return label
+    side = _SIDE_TR.get(next(iter(hit.sides)))
+    if side is None:
+        return label
+    return f"{side} {_LOWER_FIRST.get(label[0], label[0].lower())}{label[1:]}"
 
 
 @dataclass(frozen=True)

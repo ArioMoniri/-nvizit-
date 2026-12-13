@@ -229,3 +229,13 @@ def test_m4_a_partial_yes_to_a_compound_item_is_never_a_plain_no() -> None:
 
 def test_m4_a_free_text_answer_has_no_residue() -> None:
     assert reply_residue("aspirin, ağrı kesici", "medicine_list", ["İlaçlar"], "free_text", "x") is None
+
+
+def test_m3_a_first_turn_of_someone_elses_illness_gives_no_complaint() -> None:
+    text = "valla kızım nerden başlasam, ama onunki safra kesesiymiş. geçen hafta torunum getirdi"
+    assert complaint_from_narrative(text) is None
+
+
+def test_m3_a_first_turn_of_history_keeps_its_history_words() -> None:
+    got = complaint_from_narrative("40 yıldır sigara içerim, tansiyonum var")
+    assert got is not None and "tansiyonum var" in got[0]
