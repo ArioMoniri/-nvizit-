@@ -67,7 +67,7 @@ def test_signoff_records_revision_12(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 12 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[23]\)\.\*\*", text)  # revision 13 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[2-4]\)\.\*\*", text)  # revisions 13 and 14 signed on top of it
     section = text[text.index(SECTION) :]
     section = section[: section.index("\n## ", 1)]
     for words in ("protected", "periods_stopped", "rash_fever_widespread", "Sağ diz", "not a new question"):

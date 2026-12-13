@@ -91,7 +91,7 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 13 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
-    assert "**Signed (revision 13).**" in text
+    assert "**Signed (revision 13).**" in text or "**Signed (revision 14).**" in text  # revision 14: lexicons
     section = _section()
     for words in (
         "ha_morning_worse",
@@ -311,8 +311,9 @@ def test_every_red_script_says_the_staff_have_been_told(repo: PackRegistry) -> N
 
 def test_glukofen_is_glucophage() -> None:
     lex = load_lexicons()
-    assert lex.medicines.version == "1.0.2" and lex.medicines.signoff["revision"] == 13
-    assert lex.medicines.signoff["role"] == "pharmacist"
+    # revision 14 (TİTCK list and ATC codes) signed 1.1.0 by the pharmacist and clinician roles
+    assert lex.medicines.version == "1.1.0" and lex.medicines.signoff["revision"] == 14
+    assert lex.medicines.signoff["role"] == "pharmacist and clinician"
     for said in ("glukofen", "glikofen 1000", "sabah bir glukofen içiyorum"):
         [entry] = parse_medicines(said)
         assert (entry.name, entry.ingredient, entry.match) == ("Glucophage", "metformin", "exact"), said
