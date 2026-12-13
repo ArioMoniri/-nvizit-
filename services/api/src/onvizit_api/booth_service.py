@@ -64,7 +64,7 @@ from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
 from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
-from onvizit_protocols.told_derivations import told_derivations
+from onvizit_protocols.told_derivations import site_covers, told_derivations
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
@@ -81,7 +81,17 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, list_capture, medlog, research, staff_view
+from onvizit_api import (
+    audit,
+    consent,
+    eventstore,
+    languages,
+    list_capture,
+    medlog,
+    research,
+    site_localise,
+    staff_view,
+)
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
@@ -157,6 +167,11 @@ class PremisePlan:
     facts: tuple[tuple[str, Any, tuple[tuple[int, int], ...]], ...]
     noted: tuple[tuple[str, Any], ...]
     said: str
+    #: Items whose told fact corrects a told site ("dizim dedim" after the back was taken): the new
+    #: fact supersedes the old one (``Fact.replaces``; live bug 2026-12-12).
+    replaces: frozenset[str] = frozenset()
+    #: The neutral site label of a "Diğer" site fact (ONVIZIT_SITE_ASK; never the patient's word).
+    site_label: str | None = None
 
 
 ENGINE_CARE_ALIAS = "care"
@@ -236,8 +251,9 @@ class Loaded:
                 and e.payload.get("value") != "not_understood"
             ):
                 presented = None
-        if presented is not None and presented not in eligible_ids(self.state):
-            return None
+        shown = (to_plain(get(self.state, "question")) or {}).get("item_id")
+        if presented is not None and presented not in eligible_ids(self.state) and presented != shown:
+            return None  # a lifted "where" question (site_pending) is shown while askable: still open
         return presented
 
     def current_question(self) -> str | None:
@@ -494,6 +510,14 @@ class BoothService:
         reasoning: Any = None
         reason = "no_consent"
         via = "ranker"
+        site_first = self.site_first(loaded, candidates)
+        if site_first is not None:
+            # A symptom told with no site ("ağrım var") is localised first, by the signed location
+            # question (live bug 2026-12-12, sim round 10 C2).
+            await self.append(
+                db, loaded, "question_presented", {"item_id": site_first, "chosen_by": "site_pending"}
+            )
+            return
         decision = await self.decision_choice(db, loaded)
         if decision is not None and decision.item_id is None:
             return  # the decision model settled the optional questions (finish_early_requested)
@@ -540,6 +564,139 @@ class BoothService:
             # summarised or shown.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
+
+    def site_open(self, loaded: Loaded) -> tuple[site_localise.SiteNote, list[str]]:
+        """The site note and the signed location items still open: those of the symptoms waiting for a
+        site, and, once a pain is told or answered ("ağrım var" → ``pain_present`` yes) with no site
+        item told or answered, the pain's (sim round 10, C2)."""
+        note = site_localise.note_of(loaded.events)
+        table = site_localise.load_body_sites()
+        state = loaded.state
+        answers = {
+            k: (v.get("value") if isinstance(v, dict) else v)
+            for k, v in (to_plain(get(state, "answers")) or {}).items()
+        }
+        told = site_localise.told_values(to_plain(get(state, "pending_confirmations")) or [])
+        symptoms = set(note.pending)
+        known = {**told, **answers}
+        pain_items = table.location_items_for(["pain"])
+        if known.get("pain_present") == "yes" and not any(
+            known.get(i) not in (None, [], "") for i in pain_items
+        ):
+            symptoms.add("pain")
+        if not symptoms:
+            return note, []
+        wanted = table.location_items_for(symptoms)
+        # Active, not only eligible: the pack's precedence puts "Ağrının yeri" after the pain score and
+        # frequency; sim round 10 (C2) asks where first. Never an item answered, told, skipped or waived.
+        closed = (
+            set(known)
+            | set(to_plain(get(state, "skipped")) or [])
+            | set(to_plain(get(state, "waived")) or {})
+        )
+        active = to_plain(get(state, "active_items")) or eligible_ids(state)
+        return note, [i for i in active if i in wanted and i not in closed]
+
+    def site_first(self, loaded: Loaded, candidates: list[str]) -> str | None:
+        """The signed location item to ask now for a symptom told with no site (sim round 10, C2: the
+        "where" question early; signed text, so on whatever ONVIZIT_SITE_ASK says): the first
+        non-red-flag question once the complaint is told. Never before a red flag the engine's slice
+        puts first (P6), never twice, never in the RED core or the end check."""
+        if get(loaded.state, "red") is not None or get(loaded.state, "final_check"):
+            return None
+        note, open_items = self.site_open(loaded)
+        if not open_items:
+            return None
+        red = {
+            c["item_id"]
+            for c in catalogue(self.s.registry, department_code(loaded.state) or "", [])
+            if c.get("red_flag")
+        }
+        if candidates and candidates[0] in red:
+            return None
+        asked = {e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"}
+        return next((i for i in open_items if i not in asked), None)
+
+    def site_ask_view(self, loaded: Loaded) -> dict[str, Any] | None:
+        """ONVIZIT_SITE_ASK (default off): the booth's own site question (keys only; its draft texts are
+        the booth's i18n), when a symptom has no site and no signed location item can take it, or an
+        ambiguous form ("kalçam", "arkam") waits. Only on the question screen, never on RED."""
+        if not self.s.settings.site_ask or get(loaded.state, "screen") != "question":
+            return None
+        if get(loaded.state, "red") is not None or get(loaded.state, "final_check"):
+            return None
+        note, open_items = self.site_open(loaded)
+        return site_localise.ask_view(note, open_items)
+
+    async def site_answer(
+        self, db: AsyncSession, session_id: uuid.UUID, ask: str, keys: list[str]
+    ) -> dict[str, Any]:
+        """The answer to the booth's site question (ONVIZIT_SITE_ASK): pending told facts for the site
+        items (checked at the end, P2) and the new note, in one ``facts_extracted`` event (origin
+        ``reply``, ``reply_to: "site_ask"``, P15). 404 with the flag off; 409 when that question is not
+        the one open; 422 for an unknown option."""
+        if not self.s.settings.site_ask:
+            raise SafeError("not_found", "Bulunamadı.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "question")
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        view = self.site_ask_view(loaded)
+        if view is None or view["ask"] != ask:
+            raise conflict("site_ask_not_open", "Bu adım şu an yapılamaz.")
+        if (
+            not keys
+            or any(k not in view["options"] for k in keys)
+            or (len(keys) > 1 and not view["multiple"])
+        ):
+            raise SafeError("site_option_unknown", "Bu seçenek bulunamadı.", status_code=422)
+        dept = department_code(loaded.state) or ""
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        skipped = set(to_plain(get(loaded.state, "skipped")) or [])
+        waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
+        active = set(to_plain(get(loaded.state, "active_items")) or eligible_ids(loaded.state))
+        specs = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c["item_id"] in active and c["item_id"] not in set(answers) | skipped | waiting
+        ]
+        note = site_localise.note_of(loaded.events)
+        got = site_localise.answer_ask(note, ask, keys, specs)
+        validate = getattr(self.s.engine, "validate_answer", None)
+        facts = []
+        for item_id, value in got.values.items():
+            if callable(validate) and not validate(loaded.state, item_id, value):
+                continue
+            fact: dict[str, Any] = {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": value,
+                "spans": [],
+                "source_text_ref": None,
+                "run_id": None,
+                "filled_by": "site_ask",
+            }
+            fallback = value in {"diger", "other"} if isinstance(value, str) else "diger" in (value or [])
+            if fallback and got.label:
+                fact["site_label"] = got.label
+            facts.append(fact)
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": None,
+                "facts": facts,
+                "yellow_review": [],
+                "skipped": None,
+                "origin": "reply",
+                "reply_to": site_localise.SITE_ASK_REPLY,
+                "text_ref": None,
+                "source": "typed",
+                site_localise.NOTE_KEY: got.note.payload(),
+            },
+        )
+        await self.advance(db, loaded)
+        return await self.render_state(db, loaded)
 
     async def dedupe(self, db: AsyncSession, loaded: Loaded) -> None:
         """The department table's draft ``dedupe`` rules (sim review r3: M4, M5, m2), whatever
@@ -590,6 +747,11 @@ class BoothService:
             return
         if not isinstance(getattr(pack, "items", None), Mapping):
             return  # a registry without compiled packs
+        # Sim round 10 (M5): "Ağrının yeri" and the orthopaedic "Ağrınız tam olarak nerede?" are one
+        # question; the one told or answered covers the other (``item_covered``, P15).
+        for item_id, by in site_covers(pack, loaded.state):
+            payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
+            await self.append(db, loaded, "item_covered", payload)
         classes = await self._medicine_classes(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
             implied = told_derivations(pack, loaded.state, classes)
@@ -892,6 +1054,14 @@ class BoothService:
             await self.render_fact(db, f, self.language_of(loaded))
             for f in to_plain(get(state, "pending_confirmations")) or []
         ]
+        if self.s.settings.site_ask:
+            # A told site the pack has no option for ("Diğer"): the check shows its neutral label
+            # ("Diğer (Makat bölgesi)"), never the patient's word (doctor panel 2.3; draft, Turkish).
+            labels = site_localise.SiteLabels.of(loaded.events).labels
+            for f in pending:
+                label = labels.get(str(f.get("fact_id")))
+                if label and isinstance(f.get("value_tr"), str):
+                    f["value_tr"] = f"{f['value_tr']} ({label})"
         scopes = await consent.current_scopes(db, loaded.session_id)
         started = any(e.type == "narrative_submitted" for e in loaded.events)
         limits = None if started else narrative_limits(self.s.settings)
@@ -950,6 +1120,8 @@ class BoothService:
             "collected": await self.render_collected(db, loaded, pending),
             # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
             "red_core": red_core,
+            # ONVIZIT_SITE_ASK (default off, draft texts): the booth's "Nerede?" question, keys only.
+            "site_ask": self.site_ask_view(loaded),
         }
 
     async def render_collected(
@@ -1586,10 +1758,15 @@ class BoothService:
                 and self._said_elsewhere(loaded, f["value"], specs, facts)
             )
         ]
+        # Live bug 2026-12-12: a site item the model read from words that name no such site ("ağrım
+        # var" as back pain or a headache) is dropped; the site waits for the patient's words.
+        facts = site_localise.drop_unsupported(facts, text)
         facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
         facts += self._onset_fill(loaded, text, specs, facts, ref)
         before = await self._story_before(db, loaded, ref)
         facts += self._cue_fill(loaded, dept, text, specs, facts, ref, before)
+        site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "narrative_text")
+        facts += site_facts
         facts += self._child_sex_fill(loaded, text, specs, facts, ref)
         facts += await self._medicine_fill(db, loaded, dept, text, specs, facts, ref)
         facts += self._age_fill(loaded, dept, text, specs, facts, ref)
@@ -1598,19 +1775,17 @@ class BoothService:
         # story closes on a red flag only from facts that survived the guards.
         facts = [f for f in facts if not _cue_missing(f, text)]
         facts = self._plausible(loaded, dept, facts)
-        await self.append(
-            db,
-            loaded,
-            "facts_extracted",
-            {
-                "run_id": run_id,
-                "facts": facts,
-                "yellow_review": yellow,
-                "skipped": skipped,
-                "text_ref": ref,
-                "source": source,
-            },
-        )
+        payload: dict[str, Any] = {
+            "run_id": run_id,
+            "facts": facts,
+            "yellow_review": yellow,
+            "skipped": skipped,
+            "text_ref": ref,
+            "source": source,
+        }
+        if site_note is not None:
+            payload[site_localise.NOTE_KEY] = site_note.payload()
+        await self.append(db, loaded, "facts_extracted", payload)
         # A red flag told in any story turn (not only during the AI wait) ends the story, so its
         # question comes next (P6/P9): a decision-table alert in the words, or a "yes" extracted for a
         # red-flag item. The engine holds the close until every queued turn is extracted.
@@ -1676,6 +1851,40 @@ class BoothService:
                 fact["related"] = related
             out.append(fact)
         return out
+
+    def _site_fill(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+        filled_by: str,
+        correction: bool = False,
+    ) -> tuple[list[dict[str, Any]], site_localise.SiteNote | None]:
+        """Live bug 2026-12-12: where the complaint is. A generic symptom with no site ("ağrım var")
+        fills no site item and waits for one (the note); a site said with it, in a later clause or turn,
+        or in a reply ("dizim", "karın, biraz", "gotum agriyor") fills the pack's site items as pending
+        told facts (P2), in the same event as the note (P15). Never a red flag, never over a fact of
+        this turn. Returns the facts and the new note (None when unchanged)."""
+        note = site_localise.note_of(loaded.events)
+        told = site_localise.told_values(to_plain(get(loaded.state, "pending_confirmations")) or [])
+        usable = [c for c in specs if not c.get("red_flag") and not c.get("derived_from")]
+        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        reading = site_localise.read(text, usable, note, told, pediatric, correction)
+        taken = {str(f.get("item_id")) for f in facts}
+        urgent = getattr(self.s.engine, "urgent_items", None)
+        try:
+            first = urgent(self.s.registry.pack(dept)) if callable(urgent) else frozenset()  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            first = frozenset()
+        # A generic "a pain now" is never told where a told pain is asked first and directly (kardiyoloji:
+        # the chest-pain screen comes first); the item is asked as usual.
+        taken |= {"pain_present"} & set(first)
+        new = site_localise.fact_dicts(reading, taken, ref, filled_by, uuid7)
+        after = site_localise.next_note(note, reading)
+        return new, (after if after != note else None)
 
     def _child_sex_fill(
         self,
@@ -2031,6 +2240,8 @@ class BoothService:
         if skipped_reason is not None:
             facts, yellow, run_id = [], [], None  # the model read nothing: the rules still do
         facts += await self._reply_rules(db, loaded, dept, answered, text, specs, facts, ref)
+        site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "reply_text")
+        facts += [f for f in site_facts if validate(loaded.state, f["item_id"], f["value"])]
         # Sim review r9 M5: the number the answered item took is never another item's ("6 kilo,
         # başta dedim" to the weight lost is not the body weight), and an adult's body weight is
         # never a few kilos.
@@ -2053,23 +2264,21 @@ class BoothService:
                 for f in facts
                 if not (not_positive(f["value"]) and told_positive(item_terms_of(by_id[f["item_id"]]), story))
             ]
-        if not (facts or yellow):
+        if not (facts or yellow or site_note):
             return
-        await self.append(
-            db,
-            loaded,
-            "facts_extracted",
-            {
-                "run_id": run_id,
-                "facts": facts,
-                "yellow_review": yellow,
-                "skipped": None,
-                "origin": "reply",
-                "reply_to": answered,
-                "text_ref": ref,
-                "source": "voice" if mode == "voice" else "typed",
-            },
-        )
+        payload: dict[str, Any] = {
+            "run_id": run_id,
+            "facts": facts,
+            "yellow_review": yellow,
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": answered,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        if site_note is not None:
+            payload[site_localise.NOTE_KEY] = site_note.payload()
+        await self.append(db, loaded, "facts_extracted", payload)
 
     async def _reply_rules(
         self,
@@ -2863,6 +3072,12 @@ class BoothService:
                 "skip": plan.skip,
                 "noted": [self.noted_text(loaded, i, v, language) for i, v in plan.noted],
             }
+            if self.s.settings.site_ask and understood.premise.denied is None:
+                # "dedim ya gotum agriyo diye basta" (doctor panel 5, D1-D9): a restatement, not a
+                # denial. The booth says the draft "Evet, {label} …" with the site's neutral label
+                # (never the patient's word), then the same question again.
+                premise["restated"] = True
+                premise["site_label"] = plan.site_label
         # "ateş yok dedim" about an item answered before: surfaced for the booth, never applied (the
         # record changes only through the end check or POST /answers), sim-review r3 C1.
         correction = (
@@ -3161,6 +3376,8 @@ class BoothService:
             facts.append((premise_item, "no", ()))
             told = {**told, premise_item: "no"}
         noted: list[tuple[str, Any]] = []
+        replaced: set[str] = set()
+        site_label: str | None = None
         if premise.said and not final:
             active = set(to_plain(get(state, "active_items")) or eligible_ids(state))
             fill = [
@@ -3180,13 +3397,38 @@ class BoothService:
                     continue
                 facts.append((told_id, value, tuple(spans)))
                 noted.append((told_id, value))
+            # Live bug 2026-12-12: the site the words name ("gotum agriyo", "dizim dedim") fills the
+            # site items; a told site the patient corrects is replaced, never kept beside the new one.
+            site_specs = [
+                c
+                for c in specs
+                if c["item_id"] in active
+                and not c.get("red_flag")
+                and not c.get("derived_from")
+                and c["item_id"] not in set(answers) | skipped | {item_id}
+            ]
+            note = site_localise.note_of(loaded.events)
+            reading = site_localise.read(premise.said, site_specs, note, told, pediatric, correction=True)
+            done = {f[0] for f in facts}
+            for told_id, value, a, b, replaces in reading.facts:
+                if told_id in done or (told_id in taken and not replaces):
+                    continue
+                if callable(validate) and not validate(state, told_id, value):
+                    continue
+                facts.append((told_id, value, ((a, b),)))
+                noted.append((told_id, value))
+                if replaces:
+                    replaced.add(told_id)
+            site_label = site_localise.site_label(site_localise.load_body_sites(), reading)
             complaint = by_id.get(COMPLAINT_ITEM)
             if not noted and complaint is not None and COMPLAINT_ITEM not in taken:
                 note = self.display_text(loaded, premise.said)
                 facts.append((COMPLAINT_ITEM, note, ((0, len(premise.said)),)))
                 noted.append((COMPLAINT_ITEM, None))
         skip = premise.denied is not None and premise_skip_allowed(pack, item_id, premise_item, answers, told)
-        return PremisePlan(skip, premise_item, tuple(facts), tuple(noted), premise.said)
+        return PremisePlan(
+            skip, premise_item, tuple(facts), tuple(noted), premise.said, frozenset(replaced), site_label
+        )
 
     def noted_text(self, loaded: Loaded, item_id: str, value: Any, language: str) -> str:
         """What ``correction_noted`` says was noted, from signed pack texts only (never the patient's
@@ -3231,6 +3473,7 @@ class BoothService:
                     "source_text_ref": ref,
                     "run_id": None,
                     "filled_by": "premise_denied",
+                    **({"replaces": True} if told_id in plan.replaces else {}),
                 }
             )
         await self.append(

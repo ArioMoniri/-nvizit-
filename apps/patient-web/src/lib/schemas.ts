@@ -236,7 +236,13 @@ export const Interpretation = z.object({
    * words tell. Missing on older servers.
    */
   premise: z
-    .object({ skip: z.boolean(), noted: z.array(z.string()).catch([]) })
+    .object({
+      skip: z.boolean(),
+      noted: z.array(z.string()).catch([]),
+      /** ONVIZIT_SITE_ASK only: the words restate what was told ("dedim ya … başta"); the site's neutral label. */
+      restated: z.boolean().catch(false).default(false),
+      site_label: z.string().nullable().catch(null).default(null),
+    })
     .nullable()
     .catch(null)
     .optional(),
@@ -430,6 +436,17 @@ export type StaffHandoff = z.infer<typeof StaffHandoff>;
  * The RED core (screen `red_core`, newer api): when it began, the seconds left before the api ends it (the
  * booth reads the state again then), the question budget and why it ended early. Absent on an older api.
  */
+/**
+ * The booth's own "where" question (ONVIZIT_SITE_ASK, default off; live bug 2026-12-12): keys only, the texts
+ * are the booth's draft i18n (`siteAsk`). Absent on an older api and with the flag off.
+ */
+export const SiteAsk = z.object({
+  ask: z.string(),
+  options: z.array(z.string()),
+  multiple: z.boolean().default(false),
+});
+export type SiteAsk = z.infer<typeof SiteAsk>;
+
 export const RedCore = z.object({
   started_at: z.string(),
   time_cap_s: z.number().nonnegative(),
@@ -594,6 +611,7 @@ export const SessionState = z.object({
   ai: AiState.optional().catch(undefined),
   collected: Collected.nullable().optional().catch(null),
   red_core: RedCore.nullable().optional().catch(null),
+  site_ask: SiteAsk.nullable().optional().catch(null),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });

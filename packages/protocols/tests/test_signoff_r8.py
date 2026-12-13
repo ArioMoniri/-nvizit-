@@ -224,8 +224,8 @@ def test_c4_end_check_edit_keeps_the_foot(repo: PackRegistry) -> None:
     [
         ("sağ ayak", [("sag_ayak", C)]),
         ("sol ayak ve sol kol", [("sol_kol", C), ("sol_ayak", C)]),
-        # A possessive limb is not read in a reply, as for the arm and the leg ("sol bacagim"): asked again.
-        ("sag ayagim", []),
+        # A possessive limb is read with the body-site table (live bug 2026-12-12), always checked.
+        ("sag ayagim", [("sag_ayak", "needs_check")]),
     ],
 )
 def test_c4_reply_names_the_foot(repo: PackRegistry, text: str, expected: list[tuple[str, str]]) -> None:

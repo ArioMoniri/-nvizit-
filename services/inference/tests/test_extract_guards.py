@@ -546,3 +546,23 @@ def test_dizziness_drops_only_the_head_from_several_sites():
 def test_a_head_pain_with_dizziness_keeps_its_site(text):
     v = run([("pain_sites", "bas", text)], R5, text, "dahiliye")
     assert kept(v) == {"pain_sites": ["bas"]}
+
+
+# --- live bug 2026-12-12: a generic symptom word never fills a site item ------------------------
+
+
+def test_a_vague_pain_never_fills_a_site_item():
+    items = [*DAHILIYE, yn("headache_present", "Baş ağrısı")]
+    facts = [
+        ("abdominal_pain", "yes", "ağrım var"),
+        ("headache_present", "yes", "ağrım var"),
+        ("pain_present", "yes", "ağrım var"),
+    ]
+    v = run(facts, items, "ağrım var", department="dahiliye")
+    assert kept(v) == {"pain_present": "yes"}
+    assert sum(v.dropped.values()) == 2  # the support guard or the site guard, whichever runs first
+
+
+def test_a_named_site_still_fills_its_item():
+    v = run([("abdominal_pain", "yes", "karnım ağrıyor")], DAHILIYE, "karnım ağrıyor", department="dahiliye")
+    assert kept(v) == {"abdominal_pain": "yes"}

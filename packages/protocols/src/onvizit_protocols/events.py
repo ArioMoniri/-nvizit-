@@ -57,6 +57,10 @@ class Fact(BaseModel):
     #: → ``onset_unit`` ay, ``onset_amount`` 2; pack revision 7, A4a). Recorded with the fact's
     #: evidence only when the patient confirms the fact. Older logs have none.
     related: list[RelatedValue] = Field(default_factory=list)
+    #: The patient corrected where a complaint is ("dizim dedim" after the booth took the back): this
+    #: fact supersedes every pending fact of the same item instead of being folded into it (no conflict
+    #: to pick). Still pending until the patient's check (P2). Older logs have none.
+    replaces: StrictBool = False
 
 
 class SessionStarted(_Base):

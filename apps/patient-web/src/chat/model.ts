@@ -2,7 +2,7 @@ import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
-import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState } from "@/lib/schemas";
+import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState, SiteAsk } from "@/lib/schemas";
 import { toldConfirm } from "./answer";
 import { replyName, type EntryDraft } from "./entries";
 
@@ -78,7 +78,9 @@ export type Ask =
   /** A list answer's medicines/allergies/conditions to confirm, correct or type (medicine capture). */
   | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode; settled?: EntryDraft[] }
   /** A yes/no reply that named list entries ("metoklioprit"): "Metoklopramid mi?" with "Evet, bu" / "Hayır, düzelteyim". */
-  | { kind: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; fixing: boolean };
+  | { kind: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; fixing: boolean }
+  /** The booth's own "where" question (ONVIZIT_SITE_ASK, draft texts): option keys, the ones picked so far. */
+  | { kind: "site"; site: SiteAsk; picked: string[] };
 
 /** Entries the patient confirmed on a yes/no question's card, waiting for their list step (shown there, not asked again). */
 export interface Carry {
@@ -123,7 +125,7 @@ export interface ChatState {
   /** List item id → entries confirmed on its yes/no question's card (e.g. medicine_list ← current_medicines). */
   carry?: Record<string, Carry>;
   /** A correction of the question's premise was apologised for and posted; the server's answer is awaited. */
-  premise?: { item: string } | null;
+  premise?: { item: string; restated?: boolean } | null;
 }
 
 export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
@@ -166,7 +168,9 @@ export type ChatEvent =
   /** "Hayır" to a told-confirm question (pack revision 10, F7): the question itself is asked. */
   | { type: "confirmNo"; q: Question }
   /** The patient corrected the question's premise (api `premise_denied`): the apology, then the server decides. */
-  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy };
+  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null }
+  /** A tap on an option of the booth's "where" question with several answers. */
+  | { type: "siteToggle"; key: string };
 
 /** Screens shown as the conversation. */
 export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "red_core"]);
@@ -175,7 +179,7 @@ export const ASKING_SCREENS: ReadonlySet<Screen> = new Set(["question", "red_cor
 
 /** Same key, same turn: a repeated state (e.g. after POST /mode) adds nothing. */
 export function stateKey(s: SessionState): string {
-  return [s.screen, s.question?.item_id ?? "", s.pending_confirmations.map((f) => f.fact_id).join(",")].join("|");
+  return [s.screen, s.question?.item_id ?? "", s.pending_confirmations.map((f) => f.fact_id).join(","), s.site_ask?.ask ?? ""].join("|");
 }
 
 /** Facts worth asking about: only those with evidence in what the patient said. */
@@ -406,7 +410,8 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     if (st.premise && ASKING_SCREENS.has(state.screen) && q?.item_id === st.premise.item) {
       // After a correction the apology already said why the question stays: no "Sizi tam anlayamadım";
       // a new (clarify) wording is asked, the same wording is not (it is still on screen).
-      const s = sameQuestion(st.asked, q) ? st : questionBubble(st, q);
+      // A restatement's "Şimdi şu soruyu soruyorum:" is followed by the question itself (doctor panel 5).
+      const s = sameQuestion(st.asked, q) && !st.premise.restated ? st : questionBubble(st, q);
       return { ...s, premise: null, waiting: false, held: null, ask: questionAsk(q) };
     }
     if (ASKING_SCREENS.has(state.screen) && q) return guideReply(st, q, "unclear", copy);
@@ -458,6 +463,11 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         // A brief acknowledgement now and then (never every turn, never echoing the answer).
         const acks = t.booth2.guide.acks;
         s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);
+      }
+      if (state.site_ask && !red) {
+        // ONVIZIT_SITE_ASK (draft texts): where the complaint is, before the question (live bug 2026-12-12).
+        const text = copy.t.siteAsk.questions[state.site_ask.ask as keyof Dict["siteAsk"]["questions"]]?.text;
+        if (text) return { ...say(s, { text, sub: copy.t.siteAsk.help }), cheer: level, ask: { kind: "site", site: state.site_ask, picked: [] } };
       }
       const carried = s.carry?.[q.item_id];
       if (carried && carried.drafts.length) {
@@ -579,9 +589,20 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // items' signed labels fill {said}), never the patient's words; the server's answer decides what's next.
       const { p } = e.copy;
       const noted = e.noted.map((l) => l.trim()).filter(Boolean);
-      const lines = [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
+      const label = e.siteLabel?.trim();
+      // ONVIZIT_SITE_ASK (doctor panel 5, draft): a restatement ("dedim ya … başta") is acknowledged with the
+      // site's neutral label (never the patient's words), then the same question again.
+      const lines = e.restated
+        ? [label ? e.copy.t.siteAsk.restateNoted.replace("{said}", lowerFirst(label, e.copy.lang)) : e.copy.t.siteAsk.restatePlain, e.copy.t.siteAsk.restateReturn]
+        : [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
       const s = say(st, lines.join(" "));
-      return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id } };
+      return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id, restated: !!e.restated } };
+    }
+    case "siteToggle": {
+      const a = st.ask;
+      if (a?.kind !== "site") return st;
+      const picked = a.picked.includes(e.key) ? a.picked.filter((k) => k !== e.key) : [...a.picked, e.key];
+      return { ...st, ask: { ...a, picked } };
     }
     case "confirmNo":
       // The told value is not confirmed: the question as itself, answered like any other (F7).

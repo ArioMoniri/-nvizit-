@@ -42,6 +42,9 @@ from .triage import TriageResult, evaluate, evaluate_predicate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
 
+#: ``question_presented.chosen_by`` of the "where" question lifted for a complaint with no site.
+SITE_PENDING = "site_pending"
+
 Screen = Literal[
     "consent",
     "department",
@@ -593,6 +596,9 @@ class SessionEngine:
                             ),
                             None,
                         )
+                        if f.replaces:
+                            self._supersede(acc, f.item_id)
+                            head = None
                         acc.facts[f.fact_id] = fact
                         if head is not None:
                             self._fold_fact(pack, head, fact)
@@ -1000,7 +1006,18 @@ class SessionEngine:
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 voice = e.source == "voice"
+                if f.replaces:
+                    self._supersede(acc, f.item_id)
                 acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice, origin="reply")
+
+    @staticmethod
+    def _supersede(acc: _Acc, item_id: str) -> None:
+        """A correction of where the complaint is (``Fact.replaces``): every pending fact of the item
+        steps aside for the new one, so the patient checks the corrected site only (P2, from the log,
+        P15)."""
+        for old in acc.facts.values():
+            if old.item_id == item_id and old.status == "pending":
+                old.status = "superseded"
 
     def _late_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
         """Model facts read again from an earlier story turn that only the rules could read at the
@@ -1333,8 +1350,15 @@ class SessionEngine:
         self, acc: _Acc, pack: CompiledPack, frontier: Frontier, item_id: str | None = None
     ) -> dict[str, Any]:
         if item_id is None:
-            current = acc.presented[-1]["item_id"] if acc.presented else None
-            item_id = current if current in frontier.eligible else apply_rank(frontier.eligible, None)[0]
+            last = acc.presented[-1] if acc.presented else {}
+            current = last.get("item_id")
+            # Sim round 10 (C2): the signed "where" question the API lifts for a complaint told with no
+            # site (``chosen_by: "site_pending"``) is asked while it is askable, ahead of the pack's
+            # precedence (the API never lifts it over a red flag that is due, P6).
+            lifted = last.get("chosen_by") == SITE_PENDING and current in frontier.askable
+            item_id = (
+                current if current in frontier.eligible or lifted else apply_rank(frontier.eligible, None)[0]
+            )
         assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
         clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify

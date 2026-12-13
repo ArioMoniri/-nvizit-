@@ -416,6 +416,109 @@ def run_medicine_clarify(cases: list[ClarifyCase] | None = None) -> list[tuple[C
 
 
 @dataclass(frozen=True)
+class LocaliseCase:
+    id: str
+    department: str
+    turns: tuple[str, ...]
+    reply: dict[str, str] | None
+    expect: dict[str, Any]
+    tags: tuple[str, ...] = ()
+
+
+_LOCALISE_EXPECT = frozenset("told not_told pending where intent candidates premise_said_none".split())
+
+
+def load_localise(path: Path = DATASETS / "localise_tr.yaml") -> list[LocaliseCase]:
+    cases = []
+    for r in yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]:
+        expect = r.get("expect")
+        turns = r.get("turns") or []
+        reply = r.get("reply")
+        if not isinstance(expect, dict) or set(expect) - _LOCALISE_EXPECT:
+            raise FixtureError(f"{r.get('id')}: expect (known fields) is required")
+        if not (turns or reply) or not all(isinstance(t, str) for t in turns):
+            raise FixtureError(f"{r.get('id')}: turns or a reply is required")
+        if reply is not None and not (isinstance(reply, dict) and {"item", "text"} <= set(reply)):
+            raise FixtureError(f"{r.get('id')}: reply needs item and text")
+        cases.append(
+            LocaliseCase(
+                r["id"], str(r["department"]), tuple(turns), reply, dict(expect), tuple(r.get("tags") or ())
+            )
+        )
+    return cases
+
+
+def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[LocaliseCase, list[str]]]:
+    """Deterministic (no model): the story turns read by the story cue rules and the body-site reader in
+    order (the pending note carried from turn to turn, as the API does), a reply read by the reply
+    reader; each case with what went wrong (empty when it holds)."""
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.body_sites import load_body_sites
+    from onvizit_protocols.decision_model import load_tables, table_terms
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, site_facts_from_text
+    from onvizit_protocols.understand import understand
+
+    content = Path(__file__).resolve().parents[2] / "content"
+    reg = PackRegistry.load(content / "packs")
+    tables = load_tables(content / "decision")
+    table = load_body_sites()
+    out = []
+    for c in cases or load_localise():
+        wrong: list[str] = []
+        pack = reg.pack(c.department)
+        specs = [
+            {
+                "item_id": i,
+                "kind": it.kind,
+                "red_flag": it.red_flag,
+                "derived_from": it.derived_from,
+                "options": [{"code": o.code} for o in it.options],
+            }
+            for i, it in pack.items.items()
+        ]
+        told: dict[str, Any] = {}
+        pending: tuple[str, ...] = ()
+        localised: tuple[str, ...] = ()
+        before = ""
+        for turn in c.turns:
+            free = [s for s in specs if s["item_id"] not in told]
+            for item_id, value, _a, _b in cue_facts_from_narrative(turn, free, before=before):
+                told.setdefault(item_id, value)
+            reading = site_facts_from_text(turn, specs, pending, localised, told)
+            for item_id, value, _a, _b, _r in reading.facts:
+                told.setdefault(item_id, value)
+            pending = reading.pending
+            localised = tuple(dict.fromkeys([*localised, *(s for s, _ in reading.localised)]))
+            before = f"{before} {turn}".strip()
+        e = c.expect
+        for item_id, value in (e.get("told") or {}).items():
+            if told.get(item_id) != value:
+                wrong.append(f"told {item_id}={told.get(item_id)!r}")
+        wrong += [f"told {i}" for i in e.get("not_told", []) if i in told]
+        if "pending" in e and list(pending) != list(e["pending"]):
+            wrong.append(f"pending {list(pending)!r}")
+        if "where" in e:
+            where = sorted(i for i in table.location_items_for(pending) if i in pack.items and i not in told)
+            if where != sorted(e["where"]):
+                wrong.append(f"where {where!r}")
+        if c.reply is not None:
+            locs = [reg.localized(c.department, lang) for lang in ("tr", "en", "ar", "ru")]
+            terms = item_terms(pack, c.reply["item"], locs)
+            if terms.red_flag and c.department in tables:
+                terms = table_terms(tables[c.department], terms)
+            got = understand(terms, c.reply["text"])
+            if "intent" in e and got.intent != e["intent"]:
+                wrong.append(f"intent {got.intent!r}")
+            if "candidates" in e and [u.value for u in got.candidates] != e["candidates"]:
+                wrong.append(f"candidates {[u.value for u in got.candidates]!r}")
+            if e.get("premise_said_none") and (got.premise is None or got.premise.denied is not None):
+                wrong.append(f"premise {got.premise!r}")
+        out.append((c, wrong))
+    return out
+
+
+@dataclass(frozen=True)
 class StoryCase:
     id: str
     department: str
