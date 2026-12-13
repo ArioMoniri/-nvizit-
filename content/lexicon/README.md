@@ -12,11 +12,18 @@ The allergen lexicon (`allergens_tr.yaml`, version 1.0.0) was added on 2026-12-1
 instruction on 2026-12-12 (`content/packs/SIGNOFF.md`, "Allergen lexicon and allergy recall"), `signoff:
 {role, recorded_by, on_instruction_of, at}` (no `revision`: no pack revision goes with it).
 
+**Allergen lexicon v1.1.0: draft.** Brand and product names patients say instead of the category ("yumos" →
+Yumuşatıcı, "Omo" → Çamaşır deterjanı, "Koleston" → Saç boyası, "Nutella" → Fındıklı kakao kreması), added on the
+clinical owner's request of 2026-12-12 (the live "yumos" report). Brand names are aliases for matching only; the
+entry shows its category name with the patient's word ("Yumuşatıcı (yumos)") and is never advice. The
+pharmacist's sign-off of 1.1.0 is not recorded yet (`content/packs/SIGNOFF.md`, "Allergen lexicon v1.1.0"):
+`status: draft`, no `signoff`. A draft reads exactly as a signed file.
+
 | File | What it holds | Version |
 |---|---|---|
 | `medicines_tr.yaml` | about 220 active ingredients common in Turkish primary and secondary care (Turkish spelling, a few international spellings as aliases), their class, the very common Turkish brand names that map to them, and the lay class words patients say instead of a name ("tansiyon hapı", "ağrı kesici") | `version` in the file |
 | `conditions_tr.yaml` | about 50 common chronic conditions with lay Turkish words ("şeker" → diyabet, "tansiyon" → hipertansiyon, "sara" → epilepsi) | `version` in the file |
-| `allergens_tr.yaml` | about 85 allergens common in Türkiye in five categories (`food`, `environment`, `contact` for contact and household products, `drug_class`, `other`), each with regional and colloquial aliases ("pamador", "pomidor", "frenk" → Domates; "fistik" → Yer fıstığı; "toz" → Ev tozu); a drug class the medicine lexicon already reads names its ingredient (`medicine:`) and is never matched here | `version` in the file |
+| `allergens_tr.yaml` | about 90 allergens common in Türkiye in five categories (`food`, `environment`, `contact` for contact and household products, `drug_class`, `other`), each with regional and colloquial aliases ("pamador", "pomidor", "frenk" → Domates; "fistik" → Yer fıstığı; "toz" → Ev tozu) and, from v1.1.0, the brand and product names patients say instead of the category ("yumos", "Vernel" → Yumuşatıcı; "Omo", "Ariel" → Çamaşır deterjanı; "Ace", "Domestos" → Çamaşır suyu; "Koleston" → Saç boyası; "Nutella"; "yoğurt" → Süt); a drug class the medicine lexicon already reads names its ingredient (`medicine:`) and is never matched here | `version` in the file (1.1.0, draft) |
 
 ## Source
 
@@ -44,7 +51,9 @@ the `signoff` record until the pharmacist signs the new version; record that sig
   "penisilin", "Augmentin", "ağrı kesici"); a word heard a little differently goes to the lexicon whose name is
   closer, with the medicines' safeguards. An allergen entry carries its `code`, `category` and `display`, the
   name with the patient's own word when it is another word ("Domates (pamador)"). A word neither lexicon
-  knows gives no entry: the answer keeps the patient's text.
+  knows gives no entry: the answer keeps the patient's text, and `unmatched_parts` keeps every part of a list
+  answer no entry names, exactly as typed, for the staff handoff ("hastanın sözleri (sözlükte yok)"), so
+  nothing the patient said is dropped because the lexicon has no match.
 - The booth shows each entry as a chip. A fuzzy or unknown name is never stored silently: the
   patient confirms it, corrects it (typing, with lexicon spellings to tap) or says they do not know.
 
@@ -92,13 +101,14 @@ conditions:
 ```yaml
 schema: onvizit.lexicon.allergens/1
 lexicon: allergens_tr
-version: "1.0.0"
-status: signed
-signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
+version: "1.1.0"
+status: draft              # 1.0.0 was signed; 1.1.0 awaits the pharmacist's sign-off
 language: tr
 categories: [food, environment, contact, drug_class, other]
 allergens:
   - {code: tomato, name: Domates, category: food, aliases: [domates, pamador, pomidor, frenk]}
+  - {code: fabric_softener, name: Yumuşatıcı, category: contact, aliases: [yumuşatıcı, yumoş, vernel, softlan]}
+  - {code: cosmetics, name: "Kozmetik (krem, makyaj)", category: contact, aliases: [kozmetik, nivea]}  # quote a name with a comma
   - {code: penicillin, name: Penisilin, category: drug_class, medicine: penisilin}  # read by medicines_tr
 ```
 

@@ -717,6 +717,35 @@ revisions 5, 7, 8, 9 and 10; review by a native speaker is welcome.
 own words: pending, checked by the patient like every told fact; it reaches triage only once confirmed (P2).
 
 Changing anything above needs a new sign-off recorded here.
+## Allergen lexicon v1.1.0 — draft, sign-off not recorded (2026-12-12)
+
+**Owner's request (recorded).** After the live report (the booth asked "Neye alerjiniz var?", the patient typed
+"yumos" and the allergy did not reach the staff handoff), the clinical owner asked on 2026-12-12 for softener
+brands like Yumoş to be recognised and added to the brief, and widened it to brand and product names of every
+category. Recorded by `Vivax Teknoloji` (organisation), roles only.
+
+**What changed (`content/lexicon/allergens_tr.yaml` 1.0.0 → 1.1.0, `status: draft`, no `signoff`).** Brand
+and product names as aliases of existing entries, for matching only (the entry still shows its category name
+with the patient's word, "Yumuşatıcı (yumos)"; never advice): softener Yumoş, Vernel, Softlan; laundry
+detergent Omo, Ariel ("aryel"), Persil, Alo, Bingo, ABC, Tursil; bleach Ace, Domestos ("domestoz"); dish
+detergent Fairy ("feyri"), Pril; a new entry `dishwasher_detergent` (Bulaşık makinesi deterjanı: Finish,
+"finiş"); soap Protex, Activex, Palmolive, "duru sabun", Hacı Şakir; shampoo Elidor, Pantene, Head &
+Shoulders, Blendax; fragrance Rexona, Axe, Rebul, Eyüp Sabri Tuncer; cosmetics Nivea; hair dye Koleston,
+Palette, Igora, Majirel; foods: a new entry `hazelnut_cocoa_spread` (Fındıklı kakao kreması (fındık, süt):
+Nutella, "nutela"), milk products (yoğurt, ayran, peynir, kefir, tereyağı → Süt), fish (somon, levrek, çipura →
+Balık). Spellings that only drop Turkish letters are not listed (matching folds them: "yumos" = "yumoş"). Also
+fixed: two names with a comma ("Kozmetik (krem, makyaj)", "Katkı maddesi (koruyucu, renklendirici)") were cut
+at the comma by the YAML flow mapping in 1.0.0; they are quoted now and the loader refuses a stray key.
+
+**Sign-off not recorded.** The pharmacist's sign-off of 1.1.0 is not recorded here: the sign-off record states
+that the pharmacist signed this version, and the alias list above was written after the owner's request, so no
+pharmacist has reviewed it yet. Recording it now would be a signature on someone's behalf
+(`content/lexicon/README.md`, "Changing a signed lexicon"). Version 1.1.0 stays `status: draft`; a draft loads and
+reads exactly as a signed file (the status changes no matching), so the booth recognises the names now. Once the
+pharmacist has reviewed the list, record it here as before (`signoff: {role: "pharmacist", recorded_by:
+"Vivax Teknoloji", on_instruction_of: "clinical owner", at: ...}`, `status: signed`) and update
+`packages/protocols/tests/test_allergens.py`.
+
 ## Flow change: RED core interview (2026-12-12)
 
 On the owner's explicit instruction (owner role, 2026-12-12), a RED session now asks a short core set

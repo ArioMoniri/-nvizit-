@@ -60,7 +60,9 @@ async def test_a_sites_edit_adds_to_the_fact_and_reports_the_words_it_could_not_
         assert res["unmatched"] == ["sol el"] and res["noted"] is True
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
-        assert items["pain_sites"]["value_tr"] == "Göğüs, Bel, Sağ bacak"
+        # The edit's words read with the answer in the summary and read-back (owner report 2026-12-12:
+        # "sol el" has no option and is never dropped).
+        assert items["pain_sites"]["value_tr"] == "Göğüs, Bel, Sağ bacak (bel, sağ bacak, sol el)"
         # The words the reader left unmapped stay with the answer (vaulted note), never lost.
         assert "note" in [e["kind"] for e in items["pain_sites"]["evidence"]]
 
@@ -128,7 +130,7 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
         assert res["status"] == "noted" and res["value"] == "yes" and res["noted"] is True
         await answer_all(client, sid, r.json(), "b")
         items = await summary_items(client, sid)
-        assert items["pain_present"]["value_tr"] == "Evet"
+        assert items["pain_present"]["value_tr"] == "Evet (merdivende ağrıyor)"  # the words kept, read back
         assert items["onset"]["value_tr"] == "2 ay önce"  # its amount, read back (r3 M3)
 
 

@@ -33,6 +33,10 @@ ANSWER_CORRECTIONS = Counter("onvizit_api_answer_corrections", "Confirmed answer
 REPLY_FACTS_DROPPED = Counter(
     "onvizit_api_reply_facts_dropped", "Reply facts outside the answered question's scope", ["reason"]
 )
+READBACK_DROPPED = Counter(
+    "onvizit_api_readback_dropped_words",
+    "Story read-backs replaced by the row read-back because they left out the patient's own words",
+)
 # Medicine / allergy / condition capture: counts and reasons only, never a name or a dose.
 LIST_ENTRIES = Counter(
     "onvizit_api_list_entries", "List-answer entries read by the lexicon", ["kind", "status", "reason"]

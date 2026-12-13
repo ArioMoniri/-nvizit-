@@ -42,7 +42,7 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
     assert lex.medicines.version == "1.0.1"  # revision 9, P5: "ateş düşürücü"
     assert lex.conditions.version == "1.0.0"
-    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.0.0"
+    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.1.0"
     for signoff, at, revision in (
         (lex.medicines.signoff, "2026-12-12", 9),  # revision 9 (P5)
         (lex.conditions.signoff, "2026-12-11", 7),

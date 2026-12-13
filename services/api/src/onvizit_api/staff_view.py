@@ -224,6 +224,21 @@ _ANSWER_EVENTS = frozenset({"answer_recorded", "summary_edited", "fact_decided"}
 _LISTS = ("medicine_list", "allergy_list", "chronic_illness_list")
 
 
+def free_text_answers(items: Mapping[str, Mapping[str, Any]], free_text: Iterable[str]) -> dict[str, str]:
+    """``{item_id: shown text}`` of every answered free-text item of the summary but the complaint (the
+    handoff has its own row for it), in summary order: the text the handoff's lists must carry."""
+    kinds = set(free_text)
+    return {
+        item_id: str(row["value_tr"])
+        for item_id, row in items.items()
+        if item_id in kinds
+        and item_id != _COMPLAINT
+        and row.get("status") == "answered"
+        and isinstance(row.get("value_tr"), str)
+        and row["value_tr"].strip()
+    }
+
+
 async def list_entries_by_item(
     svc: BoothService, db: AsyncSession, loaded: Loaded
 ) -> dict[str, list[Mapping[str, Any]]]:
@@ -265,19 +280,40 @@ async def stored_list_entries(
     return out
 
 
-async def list_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+async def list_entries(
+    svc: BoothService,
+    db: AsyncSession,
+    loaded: Loaded,
+    answered: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
     """The structured entries of each list answer (medicines, allergies, conditions) as recorded
     with it, for staff: name, ingredient, dose, frequency and how the patient left it ("hasta
-    yazdı", "hasta düzeltti")."""
-    return [
-        {
-            "item_id": item,
-            "label_tr": None,
-            "lexicon_version": e.payload.get("lexicon_version"),
-            "entries": list_capture.staff_lines(entries),
-        }
-        for item, (e, entries) in (await stored_list_entries(svc, db, loaded)).items()
-    ]
+    yazdı", "hasta düzeltti").
+
+    ``answered``: ``{item_id: shown text}`` of every answered free-text item (``surgery_list`` and the
+    list items too). Each gets a row, and every part of its text that no entry names is an entry of its
+    own in the patient's words as typed (``as_told``, "hastanın sözleri (sözlükte yok)"): a name the
+    lexicon does not know ("yumos" before v1.1.0, a surgery) is never left out of the handoff."""
+    stored = await stored_list_entries(svc, db, loaded)
+    answered = answered or {}
+    order = list(dict.fromkeys([*answered, *stored]))
+    out = []
+    for item in order:
+        e, entries = stored.get(item, (None, []))
+        rows = list_capture.staff_lines(entries)
+        if item in answered:
+            rows += list_capture.staff_lines(list_capture.as_told_entries(answered[item], entries))
+        if not rows:
+            continue
+        out.append(
+            {
+                "item_id": item,
+                "label_tr": None,
+                "lexicon_version": e.payload.get("lexicon_version") if e is not None else None,
+                "entries": rows,
+            }
+        )
+    return out
 
 
 #: Decisions whose name the patient confirmed, corrected or typed: the only ones the panel shows.
@@ -554,10 +590,13 @@ async def handoff(
     dept = department_code(state) or ""
     labels: dict[str, str] = {}
     red_flags: set[str] = set()
+    free_text: set[str] = set(_LISTS) | {"surgery_list"}
     for spec in catalogue(svc.s.registry, dept, []) if dept else []:
         labels[str(spec["item_id"])] = str(spec.get("label_tr") or spec["item_id"])
         if spec.get("red_flag"):
             red_flags.add(str(spec["item_id"]))
+        if spec.get("kind") == "free_text":
+            free_text.add(str(spec["item_id"]))
 
     def label(item_id: str) -> str:
         return str((items.get(item_id) or {}).get("label_tr") or labels.get(item_id) or item_id)
@@ -768,7 +807,10 @@ async def handoff(
         "priority": "high" if any(r.get("priority") == "high" for r in rows) else None,
         "conflicts": conflicts,
         "concerns": [{"label_tr": CONCERN_LABEL_TR, "text_tr": c} for c in dict.fromkeys(concerns)],
-        "lists": [{**x, "label_tr": label(x["item_id"])} for x in await list_entries(svc, db, loaded)],
+        "lists": [
+            {**x, "label_tr": label(x["item_id"])}
+            for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
+        ],
         "prompts": staff_prompts(dept, level) + notes,
         "core": core_rows,
         "core_status": core_status,

@@ -28,18 +28,16 @@ def read(text: str) -> list[tuple]:
 # --------------------------------------------------------------------------- the lexicon
 
 
-def test_allergen_lexicon_loads_signed_by_the_pharmacist() -> None:
+def test_allergen_lexicon_v1_1_0_is_a_draft_awaiting_the_pharmacist() -> None:
+    """Version 1.1.0 (brand and product names, 2026-12-12) changed the signed 1.0.0: a draft without a
+    sign-off record until the pharmacist signs the new version (README "Changing a signed lexicon";
+    content/packs/SIGNOFF.md "Allergen lexicon v1.1.0"). A draft loads and reads the same way."""
     lex = load_lexicons()
     a = lex.allergens
-    assert a is not None and a.status == "signed" and a.version == "1.0.0"
-    assert a.signoff == {
-        "role": "pharmacist",
-        "recorded_by": "Vivax Teknoloji",
-        "on_instruction_of": "clinical owner",
-        "at": "2026-12-12",
-    }
-    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.0.0"
-    assert 80 <= a.size <= 100
+    assert a is not None and a.status == "draft" and a.version == "1.1.0"
+    assert a.signoff is None
+    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.1.0"
+    assert 80 <= a.size <= 110
     cats = {x.category for x in a.allergens}
     assert cats == set(ALLERGEN_CATEGORIES) and set(CATEGORY_TR) == set(ALLERGEN_CATEGORIES)
 
@@ -129,6 +127,9 @@ def test_a_directory_without_allergens_reads_drug_allergies_as_before(tmp_path: 
         {"status": "signed"},
         {"signoff": {"role": "pharmacist", "recorded_by": "x", "at": "2026-12-12"}},
         {"allergens": []},
+        {  # an unquoted name with a comma splits into a cut name and a stray key
+            "allergens": [{"code": "c", "name": "Kozmetik (krem", "makyaj)": None, "category": "contact"}]
+        },
         {"allergens": [{"code": "x", "name": "X", "category": "nope", "aliases": ["x"]}]},
         {"allergens": [{"code": "tomato", "name": "Domates", "category": "food"}] * 2},
         {  # one alias, two allergens
@@ -378,3 +379,58 @@ def test_each_turkish_recall_chip_reads_as_one_entry(word: str) -> None:
     assert e.category in ("contact", "environment", "food", "drug_class"), e.as_dict()
     # a class word ("Ağrı kesici") is a nameless entry with its class, as in the medicine list
     assert e.status == "ok" or (e.reason, e.drug_class) == ("class_only", "analgesic"), e.as_dict()
+
+
+# --------------------------------------------------------------------------- v1.1.0: brand and product names
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "display"),
+    [
+        ("yumos", "fabric_softener", "Yumuşatıcı (yumos)"),  # the live reply
+        ("Yumoş", "fabric_softener", "Yumuşatıcı (Yumoş)"),
+        ("yumoşa alerjim var", "fabric_softener", "Yumuşatıcı (yumoşa)"),
+        ("Vernel", "fabric_softener", "Yumuşatıcı (Vernel)"),
+        ("softlan", "fabric_softener", "Yumuşatıcı (softlan)"),
+        ("Omo", "laundry_detergent", "Çamaşır deterjanı (Omo)"),
+        ("aryel", "laundry_detergent", "Çamaşır deterjanı (aryel)"),
+        ("persil", "laundry_detergent", "Çamaşır deterjanı (persil)"),
+        ("alo", "laundry_detergent", "Çamaşır deterjanı (alo)"),
+        ("bingo", "laundry_detergent", "Çamaşır deterjanı (bingo)"),
+        ("ABC", "laundry_detergent", "Çamaşır deterjanı (ABC)"),
+        ("tursil", "laundry_detergent", "Çamaşır deterjanı (tursil)"),
+        ("ace", "bleach", "Çamaşır suyu (klor) (ace)"),
+        ("domestoz", "bleach", "Çamaşır suyu (klor) (domestoz)"),
+        ("fairy", "dish_detergent", "Bulaşık deterjanı (fairy)"),
+        ("pril", "dish_detergent", "Bulaşık deterjanı (pril)"),
+        ("finish", "dishwasher_detergent", "Bulaşık makinesi deterjanı (finish)"),
+        ("protex", "soap", "Sabun (protex)"),
+        ("elidor", "shampoo", "Şampuan (elidor)"),
+        ("head & shoulders", "shampoo", "Şampuan (head & shoulders)"),
+        ("rexona", "fragrance", "Parfüm (koku) (rexona)"),
+        ("koleston", "hair_dye", "Saç boyası (PPD) (koleston)"),
+        ("nivea", "cosmetics", "Kozmetik (krem, makyaj) (nivea)"),
+        ("nutella", "hazelnut_cocoa_spread", "Fındıklı kakao kreması (fındık, süt) (nutella)"),
+        ("ayran", "milk", "Süt (ayran)"),
+    ],
+)
+def test_brand_and_product_names_read_as_their_category(text: str, code: str, display: str) -> None:
+    [e] = parse_allergies(text)
+    assert (e.code, e.status, e.match, e.display) == (code, "ok", "exact", display)
+
+
+def test_two_brands_of_one_category_keep_both_words() -> None:
+    [e] = parse_allergies("omo ve ariel")
+    assert (e.code, e.display) == ("laundry_detergent", "Çamaşır deterjanı (omo, ariel)")
+
+
+def test_a_denied_brand_is_not_an_allergy() -> None:
+    assert parse_allergies("yumoşa alerjim yok") == []
+
+
+def test_names_with_a_comma_load_whole() -> None:
+    a = load_lexicons().allergens
+    assert a is not None
+    names = {x.code: x.display for x in a.allergens}
+    assert names["cosmetics"] == "Kozmetik (krem, makyaj)"
+    assert names["food_additive"] == "Katkı maddesi (koruyucu, renklendirici)"

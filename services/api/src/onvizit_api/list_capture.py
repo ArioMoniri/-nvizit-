@@ -58,6 +58,7 @@ __all__ = [
     "staff_lines",
     "unconfirmed_entries",
     "unsure_numbers",
+    "as_told_entries",
 ]
 
 logger = logging.getLogger("onvizit.lists")
@@ -70,7 +71,10 @@ DECISION_TR = {
     "dont_know": "hasta adını bilmiyor",
     "picked": "hasta seçeneklerden seçti",
     "unconfirmed": "doğrulanmadı",
+    "as_told": "hastanın sözleri (sözlükte yok)",
 }
+#: Decisions only the server gives (never accepted from the booth).
+_SERVER_DECISIONS = frozenset({"unconfirmed", "as_told"})
 _DECISIONS = tuple(DECISION_TR)
 #: Item kinds whose low-confidence numbers are checked with the patient.
 NUMBER_KINDS = frozenset({"number", "scale", "duration"})
@@ -189,7 +193,7 @@ def confirmed_entries(
     out: list[dict[str, Any]] = []
     for e in list(raw)[:MAX_ENTRIES]:
         decision = e.get("decision")
-        if decision not in _DECISIONS or decision == "unconfirmed":
+        if decision not in _DECISIONS or decision in _SERVER_DECISIONS:
             raise ValueError("decision")
         name = e.get("name")
         said = e.get("said")
@@ -280,6 +284,29 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
             "decision": "unconfirmed",
         }
         for e in found or []
+    ]
+
+
+def as_told_entries(text: str, entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The parts of a list or free-text answer that no entry names (``medicines.unmatched_parts``), each
+    an entry in the patient's words as typed, decision ``as_told``: staff read the patient's own words,
+    never a guess, and nothing the patient said is left out because the lexicon has no match."""
+    return [
+        {
+            "said": part[:200],
+            "name": None,
+            "ingredient": None,
+            "code": None,
+            "dose": None,
+            "unit": None,
+            "frequency": None,
+            "match": "unknown",
+            "score": 0.0,
+            "icd": None,
+            "category": None,
+            "decision": "as_told",
+        }
+        for part in med.unmatched_parts(text, entries)[:MAX_ENTRIES]
     ]
 
 
