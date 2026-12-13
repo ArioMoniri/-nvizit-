@@ -806,6 +806,20 @@ _LIMB_STEMS = {
     "bacak": ("bacak", "bacag", "diz"),
     "ayak": ("ayak", "ayag"),
 }
+# Pack revision 12 (sim review r11b m1): the shoulder and the knee have sided ``pain_sites`` options of
+# their own ("sağ dizim" → "Sağ diz"); where a pack has none, the limb above stands (``_site_code``).
+_JOINT_STEMS = {"omuz": ("omuz", "omz"), "diz": ("diz",)}
+_JOINT_LIMB = {"omuz": "kol", "diz": "bacak"}
+
+
+def _site_code(code: str, codes: set[str]) -> str | None:
+    """``code`` if the pack's item has it; a sided joint the item lacks falls back to its limb."""
+    if code in codes:
+        return code
+    side, _, joint = code.partition("_")
+    limb = _JOINT_LIMB.get(joint)
+    fallback = f"{side}_{limb}" if limb else None
+    return fallback if fallback in codes else None
 
 
 def _clauses(text: str) -> Iterable[tuple[int, int, list[str]]]:
@@ -876,8 +890,14 @@ def _sites(words: list[str], radiating: bool = False, carry: bool = False) -> li
             out.append(code)
     for i, w in enumerate(words[:-1]):
         nxt = words[i + 1]
+        if w not in ("sag", "sol"):
+            continue
+        joint = next((j for j, stems in _JOINT_STEMS.items() if nxt.startswith(stems)), None)
+        if joint is not None:
+            out.append(f"{w}_{joint}")
+            continue
         for limb, stems in _LIMB_STEMS.items():
-            if w in ("sag", "sol") and nxt.startswith(stems):
+            if nxt.startswith(stems):
                 out.append(_LIMBS[(w, limb)])
     return list(dict.fromkeys(out))
 
@@ -985,7 +1005,8 @@ def cue_facts_from_narrative(
             if item_id == "pain_sites":
                 # A site-only clause carries the story's pain (sim round 10, C2); never in a reply to
                 # another question ("sağ kolum" to the weakness question is not a pain site).
-                sites = [c for c in _sites(words, radiating, carry=not reply) if c in codes]
+                found = (_site_code(c, codes) for c in _sites(words, radiating, carry=not reply))
+                sites = list(dict.fromkeys(c for c in found if c is not None))
                 if sites:
                     old = out.get(item_id)
                     if old is not None:
@@ -1004,6 +1025,10 @@ def cue_facts_from_narrative(
                     value = "yes"
                 elif spec.get("kind") == "single_choice" and item_id == "smoking":
                     value = "former" if any(_PAST_SMOKER.match(w) for w in words) else "current"
+                    value = value if value in codes else None
+                elif spec.get("kind") == "single_choice" and item_id == "skin_itch":
+                    night = any(w.startswith("gece") for w in words)
+                    value = "gece_artar" if night else "var"
                     value = value if value in codes else None
                 elif spec.get("kind") == "single_choice" and item_id == "cp_radiation":
                     value = _radiation(words)

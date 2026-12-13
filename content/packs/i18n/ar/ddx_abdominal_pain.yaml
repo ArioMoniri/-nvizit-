@@ -1,11 +1,11 @@
-# Translation (ar) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ar
-source_sha256: d172c02ec12a082a9178e9fa7074a76cb3e22b31641d79a77c475d739253d8ff
+source_sha256: 13ed47ba0b6c92c00af692cd4d5e212b2d4ec3076b12961feb2225b2f66d8279
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 modules:
   abd_complaint: ألم البطن
   abd_ddx: ألم البطن

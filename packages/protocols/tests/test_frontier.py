@@ -279,3 +279,83 @@ def test_question_budget_counts_the_required_questions_still_open(pack: Any) -> 
     assert not compute_frontier(pack, fi(questions_answered=20 - required)).t2_allowed
     if required < 19:
         assert compute_frontier(pack, fi(questions_answered=19 - required)).t2_allowed
+
+
+# --------------------------------------------------------------------------- pack revision 12: protected
+
+
+def _protected_pack(when: dict[str, Any] | None = None, items: list[str] | None = None) -> Any:
+    """test_kardiyo with a ``protected`` row: the optional ``exercise_tolerance`` is never cut while
+    palpitations are "yes" (confirmed)."""
+    from conftest import load_raw
+
+    from onvizit_protocols.compiler import compile_pack
+    from onvizit_protocols.dsl import PackSpec
+
+    raw = load_raw("test_kardiyo")
+    raw["protected"] = [
+        {
+            "id": "p_test",
+            "items": items or ["exercise_tolerance"],
+            "when": when or {"item": "palpitations", "eq": "yes"},
+        }
+    ]
+    return compile_pack(
+        PackSpec.model_validate(raw), {"common_test": PackSpec.model_validate(load_raw("common_test"))}
+    )
+
+
+def test_a_protected_item_survives_finish_early_and_the_budget_while_its_condition_holds() -> None:
+    pack = _protected_pack()
+    assert pack.items["exercise_tolerance"].tier == "T2"
+    on = {"palpitations": "yes"}
+    for kw in ({"finish_early": True}, {"questions_answered": 40}, {"elapsed_s": 599.0}):
+        f = compute_frontier(pack, fi(answers=on, **kw))
+        assert "exercise_tolerance" in f.eligible, kw
+        assert "exercise_tolerance" in f.required_pending, kw
+        off = compute_frontier(pack, fi(answers={"palpitations": "no"}, **kw))
+        assert "exercise_tolerance" not in off.eligible, kw
+        assert "exercise_tolerance" not in off.required_pending, kw
+
+
+def test_a_told_value_never_protects() -> None:
+    """P2: only confirmed answers protect an item; a pending told "yes" does not."""
+    pack = _protected_pack()
+    told = {"palpitations": "yes"}
+    f = compute_frontier(pack, fi(provisional=told, told=told, finish_early=True))
+    assert "exercise_tolerance" not in f.eligible
+
+
+def test_protected_items_count_as_required_in_the_budget() -> None:
+    """A protected item still open is a required question: it narrows the optional room like T1."""
+    from onvizit_protocols.frontier import protected_items
+
+    pack = _protected_pack()
+    assert protected_items(pack, {"palpitations": "yes"}) == frozenset({"exercise_tolerance"})
+    assert protected_items(pack, {"palpitations": "no"}) == frozenset()
+    plain = compute_frontier(pack, fi(answers={"palpitations": "no"}))
+    held = compute_frontier(pack, fi(answers={"palpitations": "yes"}))
+    assert len(held.required_pending) == len(plain.required_pending) + 1
+
+
+@pytest.mark.parametrize(
+    ("when", "items", "message"),
+    [
+        ({"item": "nope", "eq": "yes"}, None, "unknown item 'nope'"),
+        (None, ["nope"], "protects unknown item 'nope'"),
+    ],
+)
+def test_protected_rows_are_checked(when: Any, items: Any, message: str) -> None:
+    from onvizit_protocols.compiler import PackCompileError
+
+    with pytest.raises(PackCompileError, match=message):
+        _protected_pack(when, items)
+
+
+def test_protected_needs_items() -> None:
+    from pydantic import ValidationError
+
+    from onvizit_protocols.dsl import Protection
+
+    with pytest.raises(ValidationError):
+        Protection.model_validate({"id": "p", "items": [], "when": {"item": "a", "eq": "yes"}})

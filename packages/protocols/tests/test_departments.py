@@ -170,8 +170,16 @@ def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
         "gogus",
         "bel",
         "karin",
+        "sag_omuz",
+        "sol_omuz",
         "sag_kol",
         "sol_kol",
+        "sag_el",
+        "sol_el",
+        "sag_kalca",
+        "sol_kalca",
+        "sag_diz",
+        "sol_diz",
         "sag_bacak",
         "sol_bacak",
         "sag_ayak",
@@ -179,7 +187,7 @@ def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
         "tum_vucut",
         "ameliyat_yeri",
         "diger",
-    ]  # fmt: skip  (sag_ayak, sol_ayak: SIGNOFF.md revision 8, round-4 C4)
+    ]  # sag_ayak, sol_ayak: SIGNOFF.md revision 8 (round-4 C4); shoulder, hand, hip, knee: revision 12
     assert [o.code for o in items["pain_qualities"].options] == [
         "kunt", "yanici", "batici", "derin", "keskin", "yayilan", "hassasiyet", "dolgunluk", "zonklayici",
         "saplanici", "sikistirici", "diger",

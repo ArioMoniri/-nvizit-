@@ -1,11 +1,11 @@
-# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: ar
-source_sha256: 37aa732ec85dc85aba06000f21caa4344a1911a36b262d544ab02eac82376c72
+source_sha256: 643a8779a0eb2136db259291cd85027d7366b0091e14cc323c3e121b3122a5e0
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: طب الأعصاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

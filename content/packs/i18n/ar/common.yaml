@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 4f52680e1ef5da95ff89ac86a6d8b7b2273bfc7c94a92e3a79ba5e9d4c3cd29c
+source_sha256: 37ae1127dc1b8d5c8dadab7ffadc90e606864aafffed8707974596bd0497d5f5
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -117,8 +117,16 @@ items:
       gogus: الصدر
       bel: أسفل الظهر
       karin: البطن
+      sag_omuz: الكتف الأيمن
+      sol_omuz: الكتف الأيسر
       sag_kol: الذراع اليمنى
       sol_kol: الذراع اليسرى
+      sag_el: اليد اليمنى أو الرسغ الأيمن
+      sol_el: اليد اليسرى أو الرسغ الأيسر
+      sag_kalca: الورك الأيمن
+      sol_kalca: الورك الأيسر
+      sag_diz: الركبة اليمنى
+      sol_diz: الركبة اليسرى
       sag_bacak: الساق اليمنى
       sol_bacak: الساق اليسرى
       sag_ayak: القدم اليمنى

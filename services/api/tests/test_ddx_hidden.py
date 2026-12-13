@@ -220,4 +220,7 @@ async def test_doctor_completed_items_are_never_asked_and_named_for_staff(
         assert item not in presented
         assert rows[item]["value_tr"] == "Doktor tamamlar" and rows[item]["status"] == "doctor_completes"
     assert "smoking" in presented and "smoking" not in rows
-    assert len(presented) <= 25  # the signed complaint budget
+    # The signed complaint budget. Pack revision 12: an item put to the patient as a check of the story's
+    # fact is not a new question against it.
+    told = {f["item_id"] for _, p in await events(app, sid, "facts_extracted") for f in p.get("facts", [])}
+    assert len(presented - told) <= 25

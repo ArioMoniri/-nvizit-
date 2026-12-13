@@ -4,10 +4,14 @@
 # SNNOOP10 secondary-headache flags and the ICHD-3 features of migraine, tension-type and cluster
 # headache. New red flags: ha_thunderclap, ha_fever_stiff_neck (RED, script, unknown-answer YELLOW);
 # worst_headache stays. The hidden differential (content/ddx/weights.yaml) is never shown to anyone.
+# Pack revision 12 (owner decision 2026-12-13, signed by the clinician and Vivax Teknoloji): the raised-
+# pressure questions (wakes from sleep, posture, cough/strain) are protected from the question budget and
+# the adaptive stop once the headache is getting worse or is new (`protected` below), and always asked in
+# noroloji and beyin_cerrahisi (their `tier_overrides`).
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.0"
+version: "0.1.1"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -183,6 +187,16 @@ precedence:
   - {before: ha_fever_stiff_neck, after: ha_fever}
   - {before: ha_thunderclap, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: ha_fever_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
+# Pack revision 12 (sim review r11b C3; owner decision 2026-12-13): a progressive or new headache keeps
+# the SNNOOP10 raised-pressure questions in the session whatever the budget or the adaptive stop say.
+# Confirmed answers only (P2).
+protected:
+  - id: p_ha_raised_pressure
+    items: [ha_wakes_from_sleep, ha_positional, ha_valsalva]
+    when:
+      any:
+        - {item: ha_progressive, eq: "yes"}
+        - {item: ha_pattern_change, eq: "yes"}
 clarify_templates:
   - item_id: ha_thunderclap
     text_tr: "Ağrı bir anda, birkaç saniye içinde en kötü hâline mi geldi?"

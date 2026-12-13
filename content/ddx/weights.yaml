@@ -1,6 +1,6 @@
 # Signed weights of the deterministic DDx scorer (packages/protocols/src/onvizit_protocols/ddx.py), pack
-# revision 11 (content/packs/SIGNOFF.md). Signed on 2026-12-12 by the clinician and Vivax Teknoloji on the
-# clinical owner's instruction (every prior, weight, source and can't-miss flag as proposed in
+# revision 12 (content/packs/SIGNOFF.md). Signed on 2026-12-12 (revision 11) by the clinician and Vivax
+# Teknoloji on the clinical owner's instruction (every prior, weight, source and can't-miss flag as proposed in
 # docs/proposals/ddx-depth.md section 3; rows with basis `expert` are the clinician's starting values).
 #
 # Use. The scorer keeps a hidden weighted differential per chief complaint from CONFIRMED answers only
@@ -17,6 +17,9 @@
 # 2026-12-12, "follow the complaint": the chest-pain, headache and abdominal-pain packs are in every adult
 # department). `departments` names the departments each set was written for and is validated against in
 # full; elsewhere a feature reading an item the department does not ask never fires (P9).
+# Revision 12 (2026-12-13, owner decision on sim review r11b C3): the headache set is also written for
+# beyin_cerrahisi (validated there: every item it asks fits; the noroloji-only items never fire there).
+# No prior, weight, source or flag changed.
 #
 # Meaning. Per complaint set: a differential (ids and English names for reviewers only) and features. A
 # feature is a positive-form predicate over confirmed answers (eq/in/contains/gte/gt/lte/lt, and all/any
@@ -32,7 +35,7 @@
 model: ddx.v0
 version: "0.1.0"
 status: signed
-signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12", on_instruction_of: "clinical owner", revision: 11}
+signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13", on_instruction_of: "clinical owner", revision: 12}
 settings:
   cant_miss_boost: 3.0
   min_score: 0.01
@@ -290,7 +293,7 @@ complaint_sets:
         source: "ESC 2024 CCS pre-test probability tables (sex); BTS 2023"
   # ------------------------------------------------------------------------------------------------
   - id: headache
-    departments: [noroloji]
+    departments: [noroloji, beyin_cerrahisi]
     applies_when: {item: headache_present, eq: "yes"}
     sources:
       - "[Neurology2019-SNNOOP10] Red and orange flags for secondary headaches in clinical practice: SNNOOP10 list. Neurology 2019;92:134-144"

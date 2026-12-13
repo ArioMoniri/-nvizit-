@@ -44,7 +44,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
-    assert "**Signed (revision 11).**" in text
+    assert re.search(r"\*\*Signed \(revision 1[12]\)\.\*\*", text)  # revision 12 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
     ]
@@ -65,7 +65,7 @@ def test_the_proposal_is_signed_and_moved(repo: PackRegistry) -> None:
         assert "DRAFT" not in raw and "requires clinical sign-off" not in raw, name
         assert "revision 11" in raw.splitlines()[0], name
     weights = yaml.safe_load(WEIGHTS.read_text(encoding="utf-8"))
-    assert weights["status"] == "signed" and weights["signoff"]["revision"] == 11
+    assert weights["status"] == "signed" and weights["signoff"]["revision"] in (11, 12)
     assert weights["signoff"]["on_instruction_of"] == "clinical owner"
 
 
@@ -360,7 +360,9 @@ def test_complaint_sessions_stay_within_the_budget(
 ) -> None:
     asked, state = _session(engine, dept, story, answers, steps=60)
     assert state.screen in {"summary", "red"}
-    assert len(asked) <= 25, asked
+    # Pack revision 12: a told fact put as a check is not a question against the budget (it was before).
+    assert state.questions_answered <= 25, asked
+    assert len(asked) <= 25 + len(state.answers) - state.questions_answered, asked
 
 
 def test_a_told_fact_the_ddx_needs_is_checked_at_once(engine: SessionEngine) -> None:

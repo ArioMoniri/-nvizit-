@@ -35,7 +35,7 @@
 #            "kasik" also a spoon, "but" also English): never a site in a reply that names only a site.
 schema: onvizit.lexicon.body_sites/1
 lexicon: body_sites_tr
-version: "0.2.0"
+version: "0.3.0"
 status: draft
 # Word starts never shown, spoken or quoted, not even in the staff-only quote of the patient's site
 # words (sim round 10, m1): the neutral label stands in for them. Exact folded words.
@@ -117,8 +117,8 @@ sites:
 # option codes the pack has, never a red flag; pending told facts the patient checks (P2). A site maps
 # to a code or, for a limb, to codes by side ({sag: …, sol: …}: both sides give both, no side gives none
 # and the pack's question is asked). ``symptoms: [any]`` takes every symptom.
-# Panel 2.3 (stopgap until pack revision 11 adds options): a told site with no ``pain_sites`` option
-# fills "Diğer" (``diger``) and the check shows the site's neutral label (with ONVIZIT_SITE_ASK; the
+# Panel 2.3: a told site with no ``pain_sites`` option (pack revision 12 added the shoulder, hand, hip and
+# knee by side; the face, ear, groin and the others below still have none) fills "Diğer" (``diger``) and the check shows the site's neutral label (with ONVIZIT_SITE_ASK; the
 # label is draft). Never a different real site.
 fills:
   # ortopedi: "Peki, ağrınız ya da şikâyetiniz tam olarak nerede?" (any complaint).
@@ -169,6 +169,12 @@ fills:
       abdomen: karin
       epigastrium: karin
       arm: {sag: sag_kol, sol: sol_kol}
+      # Pack revision 12 (sim review r11b m1): the shoulder, hand, hip and knee have options of their own
+      # by side (were "Diğer"); no side said fills nothing and the question is asked.
+      shoulder: {sag: sag_omuz, sol: sol_omuz}
+      hand: {sag: sag_el, sol: sol_el}
+      hip: {sag: sag_kalca, sol: sol_kalca}
+      knee: {sag: sag_diz, sol: sol_diz}
       thigh: {sag: sag_bacak, sol: sol_bacak}
       leg: {sag: sag_bacak, sol: sol_bacak}
       foot: {sag: sag_ayak, sol: sol_ayak}
@@ -181,8 +187,6 @@ fills:
       nose: diger
       throat: diger
       teeth_jaw: diger
-      shoulder: diger
-      hand: diger
       breast: diger
       flank: diger
       buttock: diger
@@ -191,9 +195,28 @@ fills:
       genital: diger
       urinary: diger
       perineum: diger
-      knee: diger
-      hip: diger
       groin: diger
+  # dermatoloji (pack revision 12): "Derinizdeki sorun vücudunuzun neresinde?" (a rash, redness or itch).
+  - item: skin_sites
+    symptoms: [rash]
+    sites:
+      face: yuz
+      neck: boyun
+      chest: govde
+      breast: govde
+      abdomen: govde
+      upper_back: govde
+      arm: {sag: sag_kol, sol: sol_kol}
+      hand: {sag: sag_el, sol: sol_el}
+      thigh: {sag: sag_bacak, sol: sol_bacak}
+      leg: {sag: sag_bacak, sol: sol_bacak}
+      foot: {sag: sag_ayak, sol: sol_ayak}
+      genital: cinsel_bolge
+      whole_body: tum_vucut
+      eye: diger
+      buttock: diger
+      perianal: diger
+      surgical_site: diger
   # Yes/no items that are one symptom at one site.
   - {item: headache_present, symptoms: [pain], sites: {head: "yes"}}
   - {item: abdominal_pain, symptoms: [pain], sites: {abdomen: "yes"}}

@@ -1,9 +1,11 @@
 # Shared core questions included by every department pack.
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 12 (owner decision 2026-12-13): `pain_sites` shoulder, hand, hip and knee by side;
+# `periods_stopped` optional unless age, department or complaint makes it relevant (`protected`).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.4"
+version: "0.1.5"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -200,8 +202,18 @@ items:
       - {code: gogus, text_tr: "Göğüs", aliases_tr: ["bağrım", "boğrum", "göğsüm"]}
       - {code: bel, text_tr: "Bel"}
       - {code: karin, text_tr: "Karın"}
+      # Pack revision 12 (sim review r11b m1): shoulder, hand, hip and knee each by side (both sides:
+      # both options), so the side is a structured value like the arm, leg and foot.
+      - {code: sag_omuz, text_tr: "Sağ omuz"}
+      - {code: sol_omuz, text_tr: "Sol omuz"}
       - {code: sag_kol, text_tr: "Sağ kol"}
       - {code: sol_kol, text_tr: "Sol kol"}
+      - {code: sag_el, text_tr: "Sağ el ya da el bileği"}
+      - {code: sol_el, text_tr: "Sol el ya da el bileği"}
+      - {code: sag_kalca, text_tr: "Sağ kalça"}
+      - {code: sol_kalca, text_tr: "Sol kalça"}
+      - {code: sag_diz, text_tr: "Sağ diz"}
+      - {code: sol_diz, text_tr: "Sol diz"}
       - {code: sag_bacak, text_tr: "Sağ bacak"}
       - {code: sol_bacak, text_tr: "Sol bacak"}
       - {code: sag_ayak, text_tr: "Sağ ayak"}
@@ -520,9 +532,12 @@ items:
     label_tr: "Bilinen gebelik (test ya da doktor)"
     text_tr: "Hamileliğiniz bir gebelik testi ya da doktor muayenesiyle doğrulandı mı?"
   # Revision 11 (ddx-depth, EHR "Son adet tarihi"): asked before lmp_days_ago.
+  # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): optional (T2); required from age
+  # 40 (`p_periods_from_40` below), in kadin_dogum, gastroenteroloji, dahiliye and hematoloji (their
+  # `tier_overrides`) and with a confirmed abdominal pain (ddx_abdominal_pain `protected`).
   - id: periods_stopped
     kind: yes_no
-    tier: T1
+    tier: T2
     module: ddx_menstrual
     section: history
     label_tr: "Adetlerin tamamen kesilmesi"
@@ -678,6 +693,13 @@ precedence:
   # diabetes and high blood pressure (told derivation, checked at the end, round-8 F13).
   - {before: chronic_illness, after: diabetes}
   - {before: chronic_illness, after: hypertension}
+# Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): a woman from 40 is asked whether
+# her periods have stopped whatever the budget (the menstrual module itself opens only for a woman who
+# is not pregnant, `t_ddx_menstrual`). Confirmed answers only (P2).
+protected:
+  - id: p_periods_from_40
+    items: [periods_stopped]
+    when: {item: age_years, gte: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13"}}}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda kanayan ve kanaması durmayan bir yeriniz var mı?"

@@ -19,7 +19,7 @@ cases:
   - id: loc-02
     department: dahiliye
     turns: ["ağrım var", "sağ dizim"]
-    expect: {told: {pain_present: "yes", pain_sites: [sag_bacak]}, pending: []}
+    expect: {told: {pain_present: "yes", pain_sites: [sag_diz]}, pending: []}
     tags: [vague, later, side]
   - id: loc-03
     department: dermatoloji
@@ -89,5 +89,5 @@ cases:
   - id: loc-16
     department: ortopedi
     turns: ["sağ dizim ağrıyor"]
-    expect: {told: {pain_location: knee, pain_sites: [sag_bacak]}, pending: []}
+    expect: {told: {pain_location: knee, pain_sites: [sag_diz]}, pending: []}
     tags: [same_sentence, side]

@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–11: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction |
-| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–12: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revision 12) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 11).** Every shipped pack hash is in the signed table, signed off by
+**Signed (revision 12).** Every shipped pack hash is in the signed table, signed off by
 `Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
 revision 7 on 2026-12-11 with clinician review, revision 8 on 2026-12-11 (the round-4 rows signed by the
 pharmacist, the clinician and Vivax Teknoloji, see
@@ -29,6 +29,9 @@ round-3 sign-off rows built as proposed (revision 7, see
 Revision 11 (2026-12-12) signs the ddx-depth proposal ([docs/proposals/ddx-depth.md](../../docs/proposals/ddx-depth.md))
 on the clinical owner's explicit instruction, with the owner's follow-up decisions; see "Lexicons, decision
 tables, DDx weights, staff text and UI strings — revision 11" below.
+Revision 12 (2026-12-13) builds the clinical owner's decisions on the sim review r11b findings C3, M6, m1,
+m3 and m4 in the roles of revision 11 (the clinician and Vivax Teknoloji; no medicine item changed, so no
+pharmacist row); see "Lexicons, decision tables, DDx weights, staff text and UI strings — revision 12" below.
 
 ## Signed pack hashes
 
@@ -247,6 +250,31 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `ad42e557e6115583cfb03cbe25d99f8b2e3cf1af91420517a5e4aa96687c1cd9` |
 | `tibbi_onkoloji` | `93185ac2435abb84d48153f4b1c9fcc5a30ccadf764682b28218316136883266` |
 | `uroloji` | `08081d1e25e6415a7e83d2e5c6d534b84849d89b067b011ba23c49d5619295d1` |
+| `beyin_cerrahisi` | `eb270793d0381c48aedba02d0addb0ccc6c763788ace803aba835b4a0f20cfdc` |
+| `dahiliye` | `c20df8e4093fe8dbb82e78b691d1d78980f5b8de56630b7a7158abe0643afd13` |
+| `dermatoloji` | `fa75da09a2e0eb795a94bf3ab7f4199f6aa2dc9d9f5471c78d754f237407138a` |
+| `dis_hekimligi` | `7e5c31a0d662d9fa6eaf9fce9c0d7f90d4ea3ba23f1d8eddbd3cd8c0f25ebf86` |
+| `endokrinoloji` | `3b3e879b604de342c74bd4e65cfa38d7d78be22647abe10a7a38adfa32453f0c` |
+| `enfeksiyon_hastaliklari` | `f6bb3add0f11592aa97e6012823e23736cf1d60e07b28c8fcdfbafce96cbd56a` |
+| `fiziksel_tip_rehabilitasyon` | `0bc6e8c6c1cf07749a794e0bd7893508a1d0672e566698d17c5caa27ad8951a4` |
+| `gastroenteroloji` | `d06d2740e47d5c10b1cc247bcefc13518cb03fda0b7c9522f957f934e992f6cd` |
+| `genel` | `7587608cbcda61125cded69657a22c8c47ca04c81c541715e468b22ddbb1c06b` |
+| `genel_cerrahi` | `f996de8b09484ba356a98d978a2999a0cc4a8ce8f9a836efb288fa40f471daf6` |
+| `gogus_hastaliklari` | `09fea1afe4cb5851934684695b7426ada05f1e3c198c48cbc9e3b4fe21e9e775` |
+| `goz_hastaliklari` | `d8ff840ccc6850d155b312a484c4324a115af482b257814be55cf084c25a6b56` |
+| `hematoloji` | `e9929fc114299a8fbd9a0f3b235919ca002ce9085b6b84a9ae90c865902c2a87` |
+| `kadin_dogum` | `3c9bf00b6f543dbf323edca07bf30054f6cbf1d95b7505a1cf81b3d9f1d640f0` |
+| `kalp_damar_cerrahisi` | `cd0ceaaa9b6afb310d2749eca6edf55bb538c29bcce60198840f999ef5f8908d` |
+| `kardiyoloji` | `f56db793e073b7208c4ac36fee34becef0b9a82a47b6a7bb5fdb8186dbd1fb18` |
+| `kulak_burun_bogaz` | `08c19a97e47f36e6b78bea5929a4f95b7409e1699cbed19b1dbf1d7847f09295` |
+| `nefroloji` | `911b14c244b85e78b2440b7a7326e429568776a5fd5d964dc7303aa0e365020d` |
+| `noroloji` | `6cd75e77b5636f00804cc2029373e92dbe48c6cbc8a94b93961523b065862f8d` |
+| `ortopedi` | `51f751f3d0454060558a8a717c0ffc22adbaf6d442edb980cb6f72faf9ce831c` |
+| `plastik_cerrahi` | `16a42efd8c7c01d009c1c5be6ab691b431075e2485d27218c6f50eebcaac021d` |
+| `psikiyatri` | `53e41caf1b123a44fa572a2e4d5b6f957f16f118c7486a99ed8dae923b341785` |
+| `romatoloji` | `f6052451c25bd033fccac92f0387ee3667185a89922754b1e3bb701e1aa4d0ec` |
+| `tibbi_onkoloji` | `b30de973486652bdff45d6731f74e75edcc6fe920ca8efd20d754132c6d51f7c` |
+| `uroloji` | `fca1a6d36256bee78582656cfa97b6b00b5fa083ac08588f285414c560a47b34` |
 
 ## Pending re-signoff
 
@@ -271,6 +299,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 9 | Owner-approved defaults (docs/review/clinical-signoff-r4-defaults-2026-12-12.md, "Approve all" on 2026-12-12, with the researched values of A1, B3, B5, B9 and B18). Built: A1 `cp_cold_sweat` and `cp_breathless` (T0, RED, in `y_red_flag_unknown`, the combined item removed); A3 `child_stiff_neck`, A4 `child_non_fading_rash` (`common_cocuk`, T0, RED `s_red_child`, asked when `child_fever` is yes or unknown, new YELLOW `y_child_red_flag_unknown`; no glass-test help); A5 `rapid_breathing`, `drowsy_confused` (T0, RED) and `dka_vomiting` (T0, YELLOW `y_dka_vomiting`) in module `hyperglycaemia` (dahiliye and endokrinoloji, new script `s_red_endokrinoloji`); A6 `saddle_anaesthesia` (T0, RED); A7 `weakness_progressive` (T0, RED, after `leg_weakness`); A8 `leg_weakness` split, `leg_numbness` (T1), `y_leg_weakness` on either; A9 `fever`, A10 `weight_loss`, A11 `cancer_history` (T1, YELLOW each, help text added) in ortopedi; A12 `cp_crescendo` (T0, RED); A13 YELLOW `y_hyperglycaemia_pattern` with staff note "Kapiller kan şekeri" (any two of polyuria, polydipsia, weight_loss; endokrinoloji has no `weight_loss`, so polyuria and polydipsia); A16 `aura_present`, `aura_type` (T1, YELLOW `y_aura_sensory_speech`); B1 `cp_relief_rest` (T1, after exertional pain, no rule); B3 `cp_radiation` left_arm, right_arm, both_arms; B4 `smoking_years`, `smoking_per_day` (T2, pack-years for staff); B5 as the B11 option `early_heart`; B6 `polyuria`, B7 `polydipsia` (T1, `urination_change` narrowed to burning); B8 `hyperglycaemia_symptoms` (T2, with `agiz_kurulugu`); B9 `known_glucose` (T2, mg/dL 20–600, skippable, staff prompt below 70 or from 300); B10/B11 `family_history` (T2); B12–B17, B19 pediatri `ear_pain`, `ear_discharge`, `ear_side`, `cough`, `rash`, `vomiting_diarrhoea`, `child_vaccines`; B18 `child_fever_max` (T1, °C 34–43) and YELLOW `y_infant_fever_39`; B20 `headache_side` (T1, label drafted); B21 option aliases; B22 `aura_minutes`; C1 `severity_peak` (derived, no rule, also in `common_cocuk`); C3 option field `aliases_tr`; C6 `why_tr` for `self_harm_thoughts`; D1, R7-1, R7-2 and A2 decision-table rows; E1 review code `red_flag_story_conflict`; P1/S4 bleeding-risk line; P2 `analgesic_days_month`; P3 `antipyretic_given`, `antipyretic_hours_ago`; P4 `hormonal_contraception`; P5 lexicon phrase; R7-3 back questions before the joint questions; R7-4 severity wording; S3 not-asked age and sex. Recorded, not built (keep as today): C5, E2, S6. Not built: S1, S2, S5, U1, U2, U3, the B9 HI/LO answers and read-back below 40 (see the revision-9 section below). No existing RED or YELLOW rule was lowered. P6: every new red flag is in an unknown-answer YELLOW | `Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction (pharmacist, clinician and Vivax Teknoloji) |
 | 10 | Round-8 review items (booth transcript review, 2026-12-12) approved by the clinical owner on 2026-12-12: F1 chest pain: `cp_breathless` is no longer a red flag by itself (still T0, still in `y_red_flag_unknown` through its follow-up); `r_cp_breathless` fires when breathlessness comes with pain at rest for over 20 minutes (`cp_rest_20min`), pain now (`pain_present`) or a crescendo pattern (`cp_crescendo`); new T0 red flag `cp_breathless_rest` "Bu nefes darlığı, durup dinlendiğiniz halde devam etti mi?" (module `cp_breathless_detail`, asked when `cp_breathless` is yes, RED `r_cp_breathless_rest`, unknown in `y_red_flag_unknown`); new YELLOW `y_cp_exertional_breathless` (breathless with exertion, clears with rest) with staff note "Efor dispnesi, istirahatle geçiyor: acil kardiyoloji değerlendirmesi önerilir"; clarify templates for `cp_breathless` and `cp_cold_sweat`; `cp_crescendo` asked before `cp_breathless`, and the breathlessness follow-up before `cp_trigger`. F7 the told-confirm template "Anlattığınıza göre: {label}: {value}. Doğru mu?" (UI phrase `told_confirm`, English, Arabic and Russian) asked instead of the question when the story already told the item: yes confirms the told value, no or an edit re-asks the question as usual; no model-generated text. F10 ortopedi `back_pain_aggravating` (multi_choice, T2) and dahiliye `weight_loss_kg` (number, kg 0–50, T2, after `weight_loss` yes; endokrinoloji has no `weight_loss`). F12 `why_tr` for `previous_surgery`, `family_history`, `fall_risk` and `blood_group` (`common_cocuk` `severe_bleeding` already had one). F18 `severe_bleeding` asked after the department's own red flags (and the T0 questions that open them) unless the story told bleeding (or, in ortopedi, an injury): new precedence field `unless_told`; it is still asked in every department (P6). F19 staff note "Belirtilerin başlama saati / son normal görülme: hastaya sorun" on `r_sudden_weakness`, `r_speech_difficulty` (noroloji) and `r_sudden_one_side_weakness` (beyin_cerrahisi). Every other RED rule is unchanged; the only narrowed RED is `r_cp_breathless`: breathlessness with chest pain stays RED unless the patient says it clears with rest (an unknown answer is YELLOW `y_red_flag_unknown`; clears with rest is YELLOW `y_cp_exertional_breathless`). P6 holds | `Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction |
 | 11 | The ddx-depth proposal (docs/proposals/ddx-depth.md, content/proposals/ddx-depth, removed now that it is signed): every drafted item, red flag, RED/YELLOW rule, script, change C1–C13, decision-table row and DDx weight as written, moved into `content/packs` (`ddx_chest_pain`, `ddx_headache`, `ddx_abdominal_pain`, `ddx_obgyn`, new items in `common` and the department packs), `content/decision` and `content/ddx` (`weights.yaml`, `ehr_map.yaml`). The core is shortened (C12) and the hidden DDx scorer is on. Owner follow-up decisions of the same day: the beyin_cerrahisi bladder/bowel red flag only with back or leg pain ("only with back pain", narrows P6 coverage for that item); the chest-pain, headache and abdominal-pain sets follow the told complaint into every adult department ("follow the complaint"); the signed items are a question bank, the next question chosen by the hidden differential across tiers after red flags. No differential, score or "relevant features" list is shown, returned, logged or measured. Owner decision "shorten the core": a signed question budget of 20 (empty story) and 25 (complaint) for every chooser, examination-page items left to the doctor ("Doktor tamamlar"), the complaint discriminators optional, an adaptive stop once the hidden differential is separated, told facts checked early; red flags, RED-rule inputs and T0/T1 always asked. No existing RED or YELLOW rule was lowered; every new red flag has a RED rule, a script and an unknown-answer YELLOW (P6) | `Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
+| 12 | Sim review r11b findings, owner decisions of 2026-12-13: C3 the headache raised-pressure questions (`ha_wakes_from_sleep`, `ha_positional`, `ha_valsalva`) are never cut by the budget, the time cap, fatigue or the adaptive stop once a progressive or changed headache is confirmed (new DSL field `protected`, row `p_ha_raised_pressure` in `ddx_headache`) and are T1 in noroloji and beyin_cerrahisi; the DDx headache set is also written for beyin_cerrahisi (weights unchanged). M6 dermatology: new T0 red flag `rash_fever_widespread` (RED `r_rash_fever_widespread`, script `s_red_dermatoloji`, unknown in `y_red_flag_unknown`, clarify template) and seven optional T2 skin items (`skin_sites`, `skin_appearance`, `skin_spreading`, `skin_itch`, `skin_new_contact`, `skin_wet_work`, `atopy_history`; site, appearance and contact protected from the adaptive stop, `p_skin_core`). m3 `periods_stopped` T2, required from age 40 (`p_periods_from_40`), in kadin_dogum, gastroenteroloji, dahiliye and hematoloji (`tier_overrides`) and with a confirmed abdominal pain (`p_periods_abdominal_pain`). m4 `severe_bleeding` stays T0, asked after dermatology's new red flag too. m1 `pain_sites` gains shoulder, hand or wrist, hip and knee by side. A told check is not a new question against the budget. No RED or YELLOW rule was lowered or removed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (clinician and Vivax Teknoloji, roles only) |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -667,6 +696,70 @@ an AI and signed off by Vivax Teknoloji on 2026-12-12 on the instruction of the 
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built when the owner approves the spend.
 
 **Open (not built).** Complaint sets for fever, child fever, breathlessness, back pain and urinary symptoms.
+
+## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 12
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-13 on the clinical owner's instruction, in the roles of
+revision 11 (the clinician and Vivax Teknoloji). No medicine item changed, so there is no pharmacist row. No
+person's name is recorded on anyone's behalf. The evidence is the sim review r11b (findings C3, M6, m1, m3 and
+m4); every new patient-facing text is in the packs below and signed here; no text is generated by a model.
+
+**New DSL field: `protected` (any pack).** A row `{id, items, when}`: while `when` holds on confirmed answers
+(P2; a told value never protects), its items are treated as required: never cut by the question budget, the
+time cap, fatigue or the hidden differential's adaptive stop (P8). An item still needs its own module open to
+be asked. Rows: `p_ha_raised_pressure` (`ddx_headache`: `ha_wakes_from_sleep`, `ha_positional`, `ha_valsalva`
+when `ha_progressive` or `ha_pattern_change` is yes), `p_periods_from_40` (`common`: `periods_stopped` when
+`age_years` ≥ 40, a signed number) and `p_periods_abdominal_pain` (`ddx_abdominal_pain`: `periods_stopped` when
+`abdominal_pain` is yes).
+`p_skin_core` (`dermatoloji`: `skin_sites`, `skin_appearance`, `skin_new_contact` once the chief complaint is
+answered): the dermatology decision table holds no likelihoods for the new skin items, so its adaptive stop
+would otherwise end the visit before them; they still count against the question budget.
+
+**C3 headache.** Besides the protected row, the three raised-pressure questions are T1 in noroloji and
+beyin_cerrahisi (`tier_overrides`), so a headache patient there is always asked them once the headache set is
+open. The DDx headache set (`content/ddx/weights.yaml`, now sha256 `fb2470547963ac35b2b605f55120780d7f44220f5d4a61469725d54ef2e7e2e9`, signoff revision 12) names
+beyin_cerrahisi beside noroloji; `ddx.validate_model` passes there (the noroloji-only items it reads never fire
+in beyin_cerrahisi). No prior, weight, source or can't-miss flag changed.
+
+**M6 dermatology.** New red flag `rash_fever_widespread` "Vücudunuzun birçok yerine yayılan bir döküntüyle
+birlikte ateşiniz var mı?" (T0, RED `r_rash_fever_widespread` with the department's script, unknown answer in
+`y_red_flag_unknown`, clarify template "Hem vücudunuzda yaygın bir döküntü hem de ateşiniz var mı?").
+Rationale for RED (conservative): a rash spreading over much of the body together with fever can be the start of
+a rapidly serious illness that should not wait in the queue; the patient is not told why, only to tell the staff
+(the existing script). Optional T2 items, no module, asked inside the question budget (20 empty story / 25
+complaint) and read by no triage rule: `skin_sites` (where; face, scalp, neck, trunk, each arm, each hand, each
+leg, each foot, genital area, whole body, other), `skin_appearance`, `skin_spreading`, `skin_itch` (none, yes,
+worse at night; a told itch in the story is a told fact checked at the end), `skin_new_contact` (detergent,
+cream or cosmetic, metal or jewellery, gloves, plants, other, none), `skin_wet_work` and `atopy_history` (the
+patient or the family). The body-site lexicon (draft, not signed; `content/lexicon/body_sites_tr.yaml` v0.3.0,
+sha256 `f5711c2c2682ed35dcd9b53e95e6c88e514a1189a9ac8cf2ff400e6786c5f579`) fills `skin_sites` from a told rash site ("iki elimde" → both hands) as a pending told fact.
+
+**m3 `periods_stopped`.** T2 in every department, required (T1) in kadin_dogum, gastroenteroloji, dahiliye and
+hematoloji, and protected from age 40 or with a confirmed abdominal pain. It is still asked only of a woman who
+is not pregnant (`t_ddx_menstrual`, unchanged). Gynaecological and anaemia complaints are covered by the
+department overrides (their items are only in kadin_dogum and hematoloji) and by the abdominal-pain row
+(`abd_vaginal_bleeding` is in that module). Known gap, not changed: the menstrual module opens only up to age 55
+(pregnancy module), as before.
+
+**m4 `severe_bleeding`.** Still T0 and asked in every department (P6). The revision-10 precedence (after the
+department's own red flags, unless the story told bleeding) now also puts dermatology's new red flag before it;
+no general row after the onset was added (it would delay the screen for everyone).
+
+**m1 `pain_sites`.** New options by side: "Sağ omuz", "Sol omuz", "Sağ el ya da el bileği", "Sol el ya da el
+bileği", "Sağ kalça", "Sol kalça", "Sağ diz", "Sol diz". The draft lexicon fills a told shoulder, hand, hip or
+knee with its side (both sides: both options; no side: nothing filled, the question is asked), no longer
+"Diğer". The decision tables' likelihoods for `pain_sites` are unchanged (they name only generic codes; new
+numbers would need the clinician, follow-up).
+
+**Engine (no rule or number).** A told check (the item the story already told, asked as "Anlattığınıza göre …")
+is not a new question against the budget: `questions_answered` counts a reply only when no told fact was pending
+for the item.
+
+**Translations.** The English, Arabic and Russian translations of every pack revision 12 changed were drafted
+by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of the clinical owner: `i18n/ar/beyin_cerrahisi.yaml`, `i18n/ar/common.yaml`, `i18n/ar/dahiliye.yaml`, `i18n/ar/ddx_abdominal_pain.yaml`, `i18n/ar/ddx_headache.yaml`, `i18n/ar/dermatoloji.yaml`, `i18n/ar/gastroenteroloji.yaml`, `i18n/ar/hematoloji.yaml`, `i18n/ar/kadin_dogum.yaml`, `i18n/ar/noroloji.yaml`, `i18n/en/beyin_cerrahisi.yaml`, `i18n/en/common.yaml`, `i18n/en/dahiliye.yaml`, `i18n/en/ddx_abdominal_pain.yaml`, `i18n/en/ddx_headache.yaml`, `i18n/en/dermatoloji.yaml`, `i18n/en/gastroenteroloji.yaml`, `i18n/en/hematoloji.yaml`, `i18n/en/kadin_dogum.yaml`, `i18n/en/noroloji.yaml`, `i18n/ru/beyin_cerrahisi.yaml`, `i18n/ru/common.yaml`, `i18n/ru/dahiliye.yaml`, `i18n/ru/ddx_abdominal_pain.yaml`, `i18n/ru/ddx_headache.yaml`, `i18n/ru/dermatoloji.yaml`, `i18n/ru/gastroenteroloji.yaml`, `i18n/ru/hematoloji.yaml`, `i18n/ru/kadin_dogum.yaml`, `i18n/ru/noroloji.yaml`.
+
+**Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
+(`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
 
 ## Allergen lexicon and allergy recall (2026-12-12)
 

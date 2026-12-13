@@ -293,16 +293,32 @@ def test_a_real_answer_with_dedim_is_still_the_answer(text, value):
 @pytest.mark.parametrize(
     ("text", "before", "sites"),
     [
-        ("ağrım var. sağ dizim", "", ["sag_bacak"]),
-        ("sağ dizim", "ağrım var", ["sag_bacak"]),
+        # Pack revision 12 (sim review r11b m1): the knee and the shoulder have sided options of their own.
+        ("ağrım var. sağ dizim", "", ["sag_diz"]),
+        ("sağ dizim", "ağrım var", ["sag_diz"]),
         ("göğsümün ortası", "bir de ağrı var", ["gogus"]),
         ("başım çatlıyor 5 gündür", "", ["bas"]),
-        ("sol omzum ağrıyor", "", ["sol_kol"]),
+        ("sol omzum ağrıyor", "", ["sol_omuz"]),
+        ("sağ dirseğim ağrıyor", "", ["sag_kol"]),
     ],
 )
 def test_r10_pain_is_carried_to_a_later_site_only_clause_or_turn(text, before, sites):
     found = {i: v for i, v, _a, _b in cue_facts_from_narrative(text, specs("dahiliye"), before=before)}
     assert found.get("pain_sites") == sites
+
+
+def test_r12_a_joint_falls_back_to_its_limb_where_the_pack_has_no_joint_option():
+    """A pack whose ``pain_sites`` has no knee or shoulder option keeps the limb (round-10 M5)."""
+    limbs = [
+        {**c, "options": [o for o in c["options"] if not o["code"].endswith(("_diz", "_omuz"))]}
+        if c["item_id"] == "pain_sites"
+        else c
+        for c in specs("dahiliye")
+    ]
+    found = {i: v for i, v, _a, _b in cue_facts_from_narrative("sağ dizim ağrıyor", limbs)}
+    assert found.get("pain_sites") == ["sag_bacak"]
+    found = {i: v for i, v, _a, _b in cue_facts_from_narrative("sol omzum ağrıyor", limbs)}
+    assert found.get("pain_sites") == ["sol_kol"]
 
 
 def test_r10_a_carried_site_is_never_read_from_a_reply_or_a_skin_crack():
@@ -358,7 +374,7 @@ def test_r10_m5_the_side_is_kept_beside_the_orthopaedic_site():
     reading = site_facts_from_text("sağ dizim ağrıyor", specs("ortopedi"))
     assert filled(reading)["pain_location"] == "knee"
     found = {i: v for i, v, _a, _b in cue_facts_from_narrative("sağ dizim ağrıyor", specs("ortopedi"))}
-    assert found.get("pain_sites") == ["sag_bacak"]
+    assert found.get("pain_sites") == ["sag_diz"]  # pack revision 12: the knee by side
 
 
 def test_r10_m1_a_vulgar_form_is_never_quoted():
@@ -368,4 +384,5 @@ def test_r10_m1_a_vulgar_form_is_never_quoted():
 
 def test_location_items_for_a_symptom():
     assert SITES.location_items_for(["pain"]) == {"pain_location", "pain_sites"}
-    assert SITES.location_items_for(["rash"]) == {"pain_location"}
+    # Pack revision 12: dermatoloji's skin_sites takes a rash, redness or itch too.
+    assert SITES.location_items_for(["rash"]) == {"pain_location", "skin_sites"}

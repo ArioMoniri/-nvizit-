@@ -3,10 +3,12 @@
 # instruction (content/packs/SIGNOFF.md, revision 11). New red flag: abd_faint (RED, script,
 # unknown-answer YELLOW); YELLOW y_abd_obstruction_pattern and y_abd_possible_pregnancy with staff notes.
 # The hidden differential (content/ddx/weights.yaml) is never shown to anyone.
+# Pack revision 12 (owner decision 2026-12-13): a confirmed abdominal pain keeps common's
+# `periods_stopped` required (`protected` below).
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.0"
+version: "0.1.1"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -175,6 +177,13 @@ precedence:
   - {before: abd_faint, after: abd_location}
   - {before: abd_location, after: abd_migration}
   - {before: abd_faint, after: severe_bleeding, unless_told: [severe_bleeding]}
+# Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): with a confirmed abdominal pain the
+# question whether the periods have stopped is asked whatever the budget (common's menstrual module opens
+# only for a woman who is not pregnant). Confirmed answers only (P2).
+protected:
+  - id: p_periods_abdominal_pain
+    items: [periods_stopped]
+    when: {item: abdominal_pain, eq: "yes"}
 clarify_templates:
   - item_id: abd_faint
     text_tr: "Ağrı sırasında kendinizi kaybettiniz mi, ya da gözünüz kararıp düşecek gibi oldunuz mu?"

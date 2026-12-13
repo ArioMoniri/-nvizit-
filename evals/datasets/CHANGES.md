@@ -3,6 +3,24 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-13 — pack revision 12 (sim review r11b C3, M6, m1, m3, m4)
+
+`pain_sites` has shoulder, hand, hip and knee options by side, and a told knee fills the sided knee (no
+longer the leg). A told check is no longer a new question against the budget.
+
+### Changed cases
+
+- `datasets/localise_tr.yaml` `loc-02` and `loc-16`: "sağ dizim" tells `pain_sites: [sag_diz]` (was
+  `[sag_bacak]`, the closest option before revision 12).
+
+### Changed harness and tests
+
+- `onvizit_evals.decision.report` also records `before_checked` (told checks of the static order).
+- `tests/test_decision.py`, owner story: the questions against the budget (screens minus told checks) are at
+  most 25 in both orders, and the booth asks at most as many screens as the static order.
+- `evals/results/2026-12-13-revision-12.json`: department lengths before and after; only dermatoloji
+  changed (plain: static 17 → 20, booth 13 → 17).
+
 ## 2026-12-12 — pack revision 11, "shorten the core"
 
 The owner chose to shorten the core: a signed question budget (20 with an empty story, 25 with a complaint

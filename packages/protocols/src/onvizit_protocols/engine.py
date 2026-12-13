@@ -744,7 +744,11 @@ class SessionEngine:
             # Fatigue counts questions actually asked: an answer to the open presentation. Items
             # filled from the narrative or a reply never count. "not_understood" is no answer: the
             # item stays presented and is asked again with its clarify text (sim review r4, R4-M1).
-            acc.questions_answered += 1
+            # Pack revision 12 (sim review r11b M1/C3): an item put as a check of a fact the patient
+            # already told (a pending fact for it) is a check, not a new question: it does not use up
+            # the question budget or the fatigue cap.
+            if not any(f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values()):
+                acc.questions_answered += 1
             acc.open_presentation = None
         # The RED core question on screen, answered or skipped, counts against the core budget.
         core = e.value != "not_understood" and e.item_id == self._core_item(acc)

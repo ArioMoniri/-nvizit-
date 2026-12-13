@@ -57,7 +57,7 @@ HOME = {
 }
 SET_DEPTS = {
     "chest_pain": ("kardiyoloji",),
-    "headache": ("noroloji",),
+    "headache": ("noroloji", "beyin_cerrahisi"),
     "abdominal_pain": ("dahiliye", "gastroenteroloji", "genel_cerrahi"),
 }
 
@@ -96,7 +96,7 @@ def test_flag_is_on_by_default_and_only_off_disables() -> None:
 
 def test_the_weights_are_signed_with_a_record_and_a_hash(model: DdxModel) -> None:
     assert model.status == "signed"
-    assert model.signoff is not None and model.signoff["at"] == "2026-12-12"
+    assert model.signoff is not None and model.signoff["at"] == "2026-12-13"  # revision 12
     assert model.signoff["by"] == "Vivax Teknoloji" and model.signoff["role"] == "clinician"
     assert len(model.sha256) == 64
     assert load_model(WEIGHTS).sha256 == model.sha256  # P15: the same file, the same hash

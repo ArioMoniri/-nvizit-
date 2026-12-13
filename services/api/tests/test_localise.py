@@ -296,9 +296,10 @@ async def test_r10_m1_staff_see_the_site_words_never_a_vulgar_form(app_and_infer
 
 
 async def test_with_the_flag_a_rash_with_no_location_item_gets_the_where_question(site_app, staff_headers):
+    # Pack revision 12: dermatoloji has its own rash location item (`skin_sites`); genel has none.
     app, _ = site_app
     async with client_for(app) as client:
-        sid, state = await story(client, staff_headers, "dermatoloji", "kızarıklık var")
+        sid, state = await story(client, staff_headers, "genel", "kızarıklık var")
         assert state["site_ask"] == {
             "ask": "where",
             "options": [

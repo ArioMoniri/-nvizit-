@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: hematoloji
-version: "0.1.1"
+version: "0.1.2"
 department: {code: hematoloji, name_tr: "Hematoloji"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -21,3 +21,7 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+# Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
+# is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
+tier_overrides:
+  - {item: periods_stopped, tier: T1}

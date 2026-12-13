@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **Pack revision 12.** `periods_stopped` is optional (T2) unless relevant: required from age 40, in
+  kadin_dogum, gastroenteroloji, dahiliye and hematoloji, and with a confirmed abdominal pain. Dermatology's
+  new red flag comes before the bleeding screen too (`severe_bleeding` stays T0 in every department, P6). A
+  told check (the story's fact asked as "Anlattığınıza göre …") is no longer a new question against the
+  question budget. Department lengths (evals `department_lengths`): only dermatoloji changed, plain static
+  17 → 20 and booth 13 → 17 questions (`evals/results/2026-12-13-revision-12.json`).
+
 ### Fixed
 - **Booth fail-safe (simulation round 11).** Every story turn of round 11 raised (a missing body-site file,
   fixed separately) and showed what a failing turn costs. C2: the patient's turn is stored and the
@@ -33,6 +42,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   own sentences now say, so it checks for the premise note itself.
 
 ### Added
+
+- **Pack revision 12 (owner decisions 2026-12-13 on sim review r11b C3, M6, m1, m3, m4; signed by the
+  clinician and Vivax Teknoloji, roles only, see `content/packs/SIGNOFF.md`).** New pack DSL field
+  `protected` (`{id, items, when}`, any pack): while `when` holds on confirmed answers its items are required
+  and never cut by the question budget, the time cap, fatigue or an adaptive stop (P2, P8). Headache: the
+  raised-pressure questions (`ha_wakes_from_sleep`, `ha_positional`, `ha_valsalva`) are protected once a
+  progressive or changed headache is confirmed and are T1 in noroloji and beyin_cerrahisi; the DDx headache set
+  is also written for beyin_cerrahisi (weights unchanged). Dermatology: red flag `rash_fever_widespread`
+  (RED, unknown answer YELLOW) and optional skin items `skin_sites`, `skin_appearance`, `skin_spreading`,
+  `skin_itch`, `skin_new_contact`, `skin_wet_work`, `atopy_history` (site, appearance and contact protected from
+  the adaptive stop); a told itch fills `skin_itch` and a told rash site fills `skin_sites`. `pain_sites` has
+  shoulder, hand or wrist, hip and knee by side, and the body-site lexicon fills them with the side (no longer
+  "Diğer"). English, Arabic and Russian translations signed. 38 new Turkish clip texts (1,097 characters)
+  await the clip build.
 
 - Revision 11 clips: 128 Turkish clips rendered (Derya, eleven_v4, seed 20260101), including the three correction phrases; `content/clips/manifest.json` now covers every revision-11 text (P11).
 - **Pack revision 11: deeper, complaint-led questions with a hidden differential (owner decision
