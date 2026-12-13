@@ -10,9 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   coverage report) never failed the job: each step now returns its own failure. The `python` job also
   gets a Postgres 16 service and `ONVIZIT_TEST_PG`, so the api suite runs in CI (before, 424 of its
   tests errored at setup and the job still passed). Found while merging sim r10 fixes: the one hidden
-  failure on main, `test_every_choice_item_reads_back_each_option`, assumed the read-back repeats each
+  failures on main: `test_every_choice_item_reads_back_each_option` assumed the read-back repeats each
   option's text; the signed story brief words some answers in a sentence of its own, so the test now
-  checks that every option gives a read-back of its own, never the one of the item left out.
+  checks that every option gives a read-back of its own, never the one of the item left out; and
+  `test_m2_the_denied_premise_is_kept_with_the_re_ask` looked for any "belirtti", which the story brief's
+  own sentences now say, so it checks for the premise note itself.
 
 ### Added
 - **Brand and product names in the allergen lexicon (v1.1.0, draft).** `content/lexicon/allergens_tr.yaml`
