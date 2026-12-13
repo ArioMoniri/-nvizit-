@@ -50,7 +50,7 @@ from typing import TYPE_CHECKING, Any
 
 from .answer_support import fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CUE_STEMS, term_word
+from .item_vocab import CUE_STEMS, fever_simile_spans, term_word
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -1118,6 +1118,9 @@ def cue_facts_from_narrative(
     for start, end, words in _clauses(text):
         if not own(words):
             continue
+        # Sim review r12 (M6): "ateş gibi yanıyor" is a burning, never a told fever.
+        simile = {k for a, b in fever_simile_spans(words) for k in range(a, b)}
+        words = [w for k, w in enumerate(words) if k not in simile]
         radiating = pain_before
         pain_before = pain_before or _pain_named(words)
         for item_id, spec in allowed.items():
@@ -1691,7 +1694,7 @@ def peak_from_reply(text: str, answered: Any, low: float = 0, high: float = 10) 
     the worst. None for one number, no peak clause, or peak numbers far apart. The value is the derived
     ``severity_peak`` the answer's own words state, recorded with that answer (``answer_recorded
     .related``, the signed "Derived items" rule; reply facts never fill a derived item)."""
-    from .understand import _TIME_CLAUSE, _time_cue
+    from .understand import _TIME_CLAUSE, _now_none, _time_cue
 
     if isinstance(answered, bool) or not isinstance(answered, int | float):
         return None
@@ -1706,6 +1709,8 @@ def peak_from_reply(text: str, answered: Any, low: float = 0, high: float = 10) 
         nums = [n.value for n in _numbers(toks) if not n.typo and low <= n.value <= high]
         (peak if cue == "peak" else other).extend(nums)
     said = sorted(set(peak))
+    if answered == 0 and 0.0 not in other and _now_none(text):
+        other.append(0.0)  # "şimdi yok bişey … merdivende altı yedi": the 0 said for now (r12, M12)
     if not said or float(answered) not in other or float(answered) in said:
         return None
     if len(said) > 2 or said[-1] - said[0] > 2:

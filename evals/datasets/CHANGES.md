@@ -3,6 +3,33 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-13 — sim review r12, answer reader
+
+The deterministic answer reader after sim round 12 (main 93dbe9a, rules-only path): a fine head that was a
+red-flag yes, "bilmiyorum" with a negated notice or test verb stored as "no", novelty in the past tense,
+clear answers that abstained, a fire simile read as fever, a partial compound option and the now value of
+a "şu anda" severity.
+
+### Changed gold labels
+
+- `answers_tr.yaml` `s9-17` ("simdi bir sey yok. merdivende olunca 5 6" to severity): `[0, 6, 5]` (was
+  `[6, 5, 0]`) and `r11-16` ("simdi bisey yok, merdivende 6 7 olur"): `[0, 7, 6]` (was `[7, 6, 0]`). The
+  severity question asks about now and the patient said there is none now: the 0 comes first, the
+  numbers said for the stairs after it, all checked; the peak is kept with a confirmed 0 (M12, reverses
+  the r11b m2 order).
+
+### New cases
+
+- `answers_tr.yaml` `r12-01` … `r12-23`: the round's replies as typed, with their questions (C1, C3, M2,
+  M3, M7, M12, novelty). `r12-03` ("aklım başımda") is left to the model lane. `r12-19`/`r12-20` abstain
+  with the new `partial_option` (one attribute of "Kırmızı ve kabarık").
+- `normalise_tr.yaml` `r12-n01` … `r12-n06`: drug-name words and readable words kept, the "-mayı"
+  negative of "yayıl-"/"vur-".
+
+### Changed harness
+
+- `onvizit_evals.data.ANSWER_ABSTAINS` gains `partial_option`.
+
 ## 2026-12-13 — pack revision 12 (sim review r11b C3, M6, m1, m3, m4)
 
 `pain_sites` has shoulder, hand, hip and knee options by side, and a told knee fills the sided knee (no

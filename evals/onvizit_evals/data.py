@@ -134,6 +134,7 @@ ANSWER_ABSTAINS = frozenset(
         "other_person",
         "negated_option",
         "question",
+        "partial_option",
     }
 )
 

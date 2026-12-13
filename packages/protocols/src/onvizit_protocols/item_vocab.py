@@ -23,9 +23,11 @@ __all__ = [
     "OTHER_TOPIC_WORDS",
     "REASSURE_CUES",
     "RED_FLAG_CUES",
+    "RED_FLAG_GUARDS",
     "RELIEF_CONTEXT_STEMS",
     "RELIEF_NO_ITEMS",
     "YES_CUES",
+    "fever_simile_spans",
     "term_lists",
     "term_score",
     "term_word",
@@ -235,6 +237,40 @@ REASSURE_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
     "vision_change": (("normal", "gor"), ("iyi", "gor"), ("net", "gor"), ("rahat", "gor")),
     "drowsy_confused": (("kafa", "yerinde"), ("kafam", "yerinde")),
 }
+
+#: Items that guard a red flag (sim review r12, C3): the items a red-flag protection (a pack's
+#: ``protected`` row) keeps in the session and the gates its ``when`` reads: the raised-pressure questions
+#: of ``content/packs/ddx_headache.yaml`` and their gates, the periods of ``ddx_abdominal_pain.yaml``.
+#: A hedged "no" ("bilmiyorum. yok galiba", "sanmıyorum") is never kept on one of these, nor on a red
+#: flag: the reader gives "unknown" (checked). A test checks this set against those ``protected`` rows.
+RED_FLAG_GUARDS = frozenset(
+    {
+        "ha_wakes_from_sleep",
+        "ha_positional",
+        "ha_valsalva",
+        "ha_progressive",
+        "ha_pattern_change",
+        "periods_stopped",
+    }
+)
+
+#: A fire simile (sim review r12, M6): "ateş gibi yanıyor" (burning like fire), "ateş ateş yanıyor" is
+#: a burning, never a fever. Folded words; a burning verb ("yan-", "yak-") within two words after it.
+_SIMILE_AFTER = frozenset({"gibi", "ates"})
+_BURNING = ("yan", "yak")
+
+
+def fever_simile_spans(words: Sequence[str]) -> list[tuple[int, int]]:
+    """(start, end) of each "ateş gibi" / "ateş ateş" said before a burning verb in ``words`` (folded
+    tokens): those words name no fever (``M6``)."""
+    out: list[tuple[int, int]] = []
+    for k, w in enumerate(words[:-1]):
+        if w != "ates" or words[k + 1] not in _SIMILE_AFTER:
+            continue
+        if any(v.startswith(_BURNING) for v in words[k + 2 : k + 4]):
+            out.append((k, k + 2))
+    return out
+
 
 #: Items asked as "… did not go with rest?" (sim review r9, M2/M8): relief said with rest ("durunca
 #: geçiyor", "dinlenince azalıyor", "bir iki dakkada geçiyi") is a checked no, unless the reply also says

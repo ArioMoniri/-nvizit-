@@ -233,15 +233,16 @@ def test_m2_relief_that_fails_is_never_a_no(text: str) -> None:
 def test_m3_bir_sey_is_no_number_and_now_nothing_is_zero() -> None:
     got = values(SEVERITY_K, "simdi bir sey yok. merdivende olunca 5 6")  # P1, as typed
     assert 1 not in got
-    # Sim review r11b m2: the inferred 0 is offered last, after the numbers the patient said.
-    assert got == [6, 5, 0]
+    # Sim review r12 (M12, reversing r11b m2): to the "şu anda" severity the now value 0 comes first,
+    # then the numbers the patient said for the stairs.
+    assert got == [0, 6, 5]
     assert values(SEVERITY_K, "şimdi bir şey yok") == [0]
 
 
 @pytest.mark.parametrize("text", ["şimdi bişey yok, ağrı tutunca 7", "şu an bi şey yok, merdivende 7"])
 def test_m3_bisey_forms_are_no_number(text: str) -> None:
     got = values(SEVERITY_K, text)
-    assert 1 not in got and got == [7, 0], text  # r11b m2: the said 7 first, the inferred 0 last
+    assert 1 not in got and got == [0, 7], text  # r12 M12: the now value 0 first, then the said 7
 
 
 def test_m3_dugu_zaman_is_a_peak_and_now_stops_at_ama() -> None:
