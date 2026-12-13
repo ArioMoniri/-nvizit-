@@ -48,6 +48,7 @@ from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     ALLERGY_ITEM,
     ALLERGY_LIST_ITEM,
+    AT_REST_NOW_ITEMS,
     COMPLAINT_ITEM,
     DIABETES_ITEM,
     MEDICINES_ITEM,
@@ -60,6 +61,7 @@ from onvizit_protocols.narrative_fill import (
     alert_fact_from_narrative,
     allergy_facts_from_narrative,
     answered_number,
+    awake_clauses,
     complaint_from_narrative,
     covered_by_items,
     cue_facts_from_narrative,
@@ -892,8 +894,9 @@ class BoothService:
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
             await self.append(db, loaded, "item_covered", payload)
         classes = await self._medicine_classes(db, loaded)
+        side = await self._told_location_side(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
-            implied = told_derivations(pack, loaded.state, classes)
+            implied = told_derivations(pack, loaded.state, classes, side)
             implied += [
                 d
                 for d in await self._r11_derivations(db, loaded, pack)
@@ -914,6 +917,29 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _told_location_side(self, db: AsyncSession, loaded: Loaded) -> str | None:
+        """Sim review r13 m4: the one side (``sag``/``sol``) the patient gave the told or answered
+        ``pain_location`` (the answer's own words, kept as ``side`` with it, else the story's), or None.
+        Only while ``pain_sites`` is still open: nothing is read otherwise."""
+        state = loaded.state
+        answers = to_plain(get(state, "answers")) or {}
+        told = {
+            str(f.get("item_id")): f.get("value") for f in to_plain(get(state, "pending_confirmations")) or []
+        }
+        if "pain_sites" in answers or "pain_sites" in told:
+            return None
+        location = (answers.get("pain_location") or {}).get("value") if "pain_location" in answers else None
+        location = location if location is not None else told.get("pain_location")
+        if not isinstance(location, str):
+            return None
+        for e in reversed(loaded.events):
+            if e.type == "answer_recorded" and e.payload.get("item_id") == "pain_location":
+                side = e.payload.get("side")
+                if side in ("sag", "sol") and e.payload.get("value") == location:
+                    return str(side)
+                break
+        return location_side(await self.narrative_text(db, loaded), location)
 
     async def _r11_derivations(
         self, db: AsyncSession, loaded: Loaded, pack: Any
@@ -1812,7 +1838,16 @@ class BoothService:
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
         """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
         entry = self.s.decision.get(department_code(loaded.state))
-        return entry is not None and bool(match_alerts(entry[0], text))
+        if entry is None:
+            return False
+        said = match_alerts(entry[0], text)
+        # Sim review r13 M6: breathlessness at rest said only of the night ("geceleri nefes alamıyorum,
+        # uyanıyorum") is an episode, not a rest symptom now: it does not end the story (the question
+        # is still asked in its turn).
+        awake = awake_clauses(text) if any(i in AT_REST_NOW_ITEMS for i in said) else []
+        return any(
+            i not in AT_REST_NOW_ITEMS or any(i in match_alerts(entry[0], c) for c in awake) for i in said
+        )
 
     # ------------------------------------------------------------------ AI readiness gate
 
@@ -3278,6 +3313,10 @@ class BoothService:
         }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        if get(loaded.state, "screen") == "red_core":
+            # Sim review r13 m2: the RED core's time limit passed while this question was open: the core
+            # ends with ``time_limit`` (its closed reason, never null) and the answer is still kept.
+            await self.end_red_core_if_due(db, loaded)
         if premise:
             return await self._premise_answer(db, loaded, item_id, question, mode, client_ts, text)
         # A free-text answer is stored in its standard written form (display, read-back, summary); the
@@ -3333,6 +3372,15 @@ class BoothService:
             payload["related"] = related
         if self._unsure_none(stored, text) or self._unsure_none(stored, earlier_text):
             payload["unsure"] = True
+        if not skipped and item_id == "pain_location" and isinstance(text, str):
+            side = location_side(text, stored)
+            if side is not None:
+                # Sim review r13 m4: the side the reply said ("sağ diz"), for the told pain site.
+                payload["side"] = side
+        if not skipped and not in_core and self.end_check_needed(loaded, item_id, question, stored, text):
+            # Sim review r13 M4: an answer read from words with a check also waits in the end check.
+            payload["check"] = True
+        told_red_flag = self._told_red_flag(loaded, item_id)
         try:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
@@ -3346,7 +3394,76 @@ class BoothService:
             await self._reply_facts(db, loaded, item_id, heard, mode)
         elif in_core and not skipped and stored == "yes" and isinstance(said, str):
             await self._core_told_list(db, loaded, item_id, said, mode)
+        if told_red_flag and stored == "no":
+            await self._reopen_story(db, loaded, item_id)
         return await self.finish(db, loaded, *before)
+
+    def end_check_needed(
+        self, loaded: Loaded, item_id: str, question: Mapping[str, Any], stored: Any, text: str | None
+    ) -> bool:
+        """Sim review r13 M4: an answer the patient's words gave only with a check goes to the end check
+        too, so a wrong reading confirmed inline ("Yani …, doğru mu?" → "Evet") can still be fixed: a
+        multi-choice value the deterministic reader does not give confidently and exactly from the
+        words, and a red-flag "no" said in more than a yes/no word. Nothing without the words (a tapped
+        option), never "unknown", never a red-flag "yes" (RED decides at once)."""
+        if not isinstance(text, str) or not text.strip() or stored == "unknown":
+            return False
+        try:
+            spec = self.item_spec(loaded, item_id)
+        except SafeError:
+            return False
+        kind = spec.get("kind")
+        if kind == "multi_choice" and isinstance(stored, list):
+            terms = self.reader_terms(loaded, spec, dict(question))
+            read = understand(terms, text, lexicon=self.lexicons).candidates
+            exact = {str(c.value) for c in read} == {str(v) for v in stored}
+            return not (exact and all(c.confidence == "confident" for c in read))
+        if spec.get("red_flag") and kind == "yes_no" and stored == "no":
+            return yes_no_reply(text) != "no"
+        return False
+
+    def _told_red_flag(self, loaded: Loaded, item_id: str) -> bool:
+        """Sim review r13 M6: ``item_id`` is a red flag the story told "yes" and closed on (a pending told
+        fact; ``narrative_finished`` reason ``red_flag``)."""
+        narrative = to_plain(get(loaded.state, "narrative")) or {}
+        if narrative.get("closed_reason") != "red_flag":
+            return False
+        return any(
+            f.get("item_id") == item_id and f.get("value") == "yes" and f.get("origin") != "answer_check"
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+        )
+
+    async def _reopen_story(self, db: AsyncSession, loaded: Loaded, item_id: str) -> None:
+        """Sim review r13 M6: the red flag that closed the story was answered "no": once no other told
+        red flag waits for its question, the story opens again for its remaining turns with the signed
+        story prompt (``narrative_reopened``; the engine refuses it after RED, once the end check began,
+        with no turn left or a second time)."""
+        state = loaded.state
+        if get(state, "red") is not None or get(state, "screen") not in ("question", "confirm"):
+            return
+        narrative = to_plain(get(state, "narrative")) or {}
+        if narrative.get("closed_reason") != "red_flag":
+            return
+        if int(narrative.get("turns") or 0) >= int(narrative.get("max_turns") or 0):
+            return
+        if any(e.type == "narrative_reopened" for e in loaded.events):
+            return
+        answers = to_plain(get(state, "answers")) or {}
+        dept = department_code(state)
+        red = (
+            {c["item_id"] for c in catalogue(self.s.registry, dept, []) if c.get("red_flag")}
+            if dept
+            else set()
+        )
+        for f in to_plain(get(state, "pending_confirmations")) or []:
+            other = f.get("item_id")
+            if other in red and other != item_id and f.get("value") == "yes" and other not in answers:
+                return  # another told red flag is still to be asked
+        if any(
+            (v.get("value") if isinstance(v, Mapping) else v) == "yes" for i, v in answers.items() if i in red
+        ):
+            return
+        await self.append(db, loaded, "narrative_reopened", {"item_id": item_id})
 
     async def _core_told_list(
         self, db: AsyncSession, loaded: Loaded, item_id: str, text: str, mode: str
@@ -3742,7 +3859,10 @@ class BoothService:
         out = []
         # A clear yes/no said with "why are you asking?" keeps its answer next to the intent (R2-C3);
         # every other intent comes alone.
-        for c in candidates[:3] if not intent or intent in ANSWER_WITH_INTENT else []:
+        # Sim review r13 M4: a multi-choice reading is one answer: every option read is kept (other kinds
+        # show at most three alternatives).
+        shown_max = len(candidates) if spec.get("kind") == "multi_choice" else 3
+        for c in candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT else []:
             value = c.get("value")
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
@@ -3793,6 +3913,11 @@ class BoothService:
             # The whole reply is only a yes/no ("he", "aynen", "yoo"): the answer to a pending
             # "Yani …, doğru mu?", never a free-text answer.
             "yes_no": yes_no_reply(text),
+            # Sim review r13 M4: the read-back of a multi-choice reply names every option read, never
+            # only the first ("Yani: Göbeğin altı, kasığın ortası" without "Yan taraf, bele doğru").
+            "readback": ", ".join(str(c["label"]) for c in out)
+            if spec.get("kind") == "multi_choice" and out
+            else None,
             "entries": entries,
             "lexicon_version": self.lexicons.version
             if entries is not None and self.lexicons is not None
@@ -5258,6 +5383,22 @@ _SHOWN_YES_NO = {
     "ar": {"yes": "نعم", "no": "لا", "unknown": "لا أعرف"},
     "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
 }
+
+
+def location_side(text: str, location: Any) -> str | None:
+    """Sim review r13 m4: the one side (``sag``/``sol``) ``text`` gives the site that is the
+    orthopaedic ``pain_location`` ``location`` ("sağ dizim" for ``knee``), read with the body-site
+    table; None with no side, both sides or another site."""
+    if not isinstance(location, str) or not text:
+        return None
+    from onvizit_protocols.body_sites import load_body_sites
+
+    table = load_body_sites()
+    sides: set[str] = set()
+    for hit in table.sites_in(tokens(text)):
+        if len(hit.sides) == 1 and location in table.item_values("pain_location", [hit], [location]):
+            sides |= set(hit.sides)
+    return next(iter(sides)) if len(sides) == 1 else None
 
 
 def render_value(spec: dict[str, Any], question: dict[str, Any], value: Any) -> str | None:

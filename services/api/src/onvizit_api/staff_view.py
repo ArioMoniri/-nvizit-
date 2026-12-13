@@ -398,6 +398,35 @@ def staff_prompts(dept: str, level: str | None) -> list[dict[str, str]]:
     return []
 
 
+#: Sim review r13 M8: the red flag a told dizziness or blackout on standing fills (``abd_faint``).
+_ORTHOSTATIC_ITEM = "abd_faint"
+
+
+def told_prompts(
+    prompts: list[dict[str, str]], story_red_flags: Iterable[Mapping[str, Any]]
+) -> list[dict[str, str]]:
+    """Sim review r13 M8: the haemodynamic prompt names what the patient told ("kalkınca da başım dönüyor
+    biraz") for staff to confirm, in the signed pattern of the onset note (:data:`ONSET_TOLD_TR`, sim
+    review r12 M11), instead of "hastaya sorun". Staff only; triage unchanged."""
+    quote = next(
+        (
+            str(r["quote_tr"])
+            for r in story_red_flags
+            if r.get("item_id") == _ORTHOSTATIC_ITEM and r.get("quote_tr")
+        ),
+        None,
+    )
+    if quote is None:
+        return prompts
+    out = []
+    for p in prompts:
+        text = p.get("text_tr") or ""
+        if p.get("code") == "orthostatic" and text.endswith(_ONSET_NOTE_ASK):
+            p = {**p, "text_tr": text[: -len(_ONSET_NOTE_ASK)] + ONSET_TOLD_TR.format(episode=quote)}
+        out.append(p)
+    return out
+
+
 def _number(v: Any) -> float | None:
     return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
 
@@ -839,7 +868,7 @@ async def handoff(
             {**x, "label_tr": label(x["item_id"])}
             for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
         ],
-        "prompts": staff_prompts(dept, level) + notes,
+        "prompts": told_prompts(staff_prompts(dept, level), story_red_flags) + notes,
         "core": core_rows,
         "core_status": core_status,
         "doctor_completes": doctor_rows,

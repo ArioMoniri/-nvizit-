@@ -44,7 +44,7 @@ denied one.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -827,6 +827,8 @@ DETAIL_CUE_ITEMS = (
 STORY_CUE_ITEMS = (
     "ear_pain",
     "cough",
+    # Sim review r13 m4: "kuru öksürük" tells no sputum.
+    "sputum",
     "diabetes",
     "smoking_years",
     "cp_duration",
@@ -850,7 +852,7 @@ STORY_CUE_ITEMS = (
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
-CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
+CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "abd_faint"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
 #: Sim review r11b M1: a pain that does not go away or ease ("başım ağrıyor hiç geçmiyor") is the
 #: symptom too, never its denial.
@@ -1001,6 +1003,22 @@ def _has(words: list[str], stems: tuple[str, ...]) -> bool:
 HEAD_WORDS = frozenset(_SITES["bas"])
 # "başım dönüyor" is dizziness, never a head pain site (sim review r5, R5-m12): "dönüyo", "dönme", "döndü".
 _DIZZY = ("donu", "donme", "dondu", "doner")
+
+
+#: Sim review r13 M8: a clause about standing up and the head turning or the eyes going dark.
+_STANDING = ("kalk",)
+_ORTHOSTATIC_VERBS = ("don", "karar", "bayil")
+#: Items an orthostatic clause never tells (the eyes going dark on standing is not a headache's
+#: visual symptom).
+_NOT_ORTHOSTATIC = frozenset({"ha_visual"})
+_ORTHOSTATIC_ITEM = "abd_faint"
+
+
+def orthostatic_clause(words: list[str]) -> bool:
+    """ "kalkınca başım dönüyor", "ayağa kalkınca gözüm kararıyor" (sim review r13 M8)."""
+    return any(w.startswith(_STANDING) for w in words) and any(
+        w.startswith(_ORTHOSTATIC_VERBS) for w in words
+    )
 
 
 def dizziness_not_head_pain(words: list[str]) -> bool:
@@ -1248,6 +1266,12 @@ def cue_facts_from_narrative(
         return not pediatric and _child_named(words)
 
     def told_yes(words: list[str], item_id: str) -> bool:
+        if item_id in _NOT_ORTHOSTATIC and orthostatic_clause(words):
+            return False  # sim review r13 M8: "kalkınca gözüm kararıyor" is no visual headache symptom
+        if item_id == _ORTHOSTATIC_ITEM and any(
+            w.startswith(_ORTHOSTATIC_VERBS) and tr_negative_verb(w) for w in words
+        ):
+            return False  # "kalkınca başım dönmüyor"
         return any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())) or (
             item_id == _THIRST_ITEM and _drinks_a_lot(words)
         )
@@ -1620,6 +1644,14 @@ def _story_cues(
             if blow or (hits and all(tr_negative_verb(w) for w in hits)):
                 put("ha_head_injury", "no", start, end)
                 break
+    if kind("sputum") == "single_choice" and "none" in {
+        str(o.get("code")) for o in wanted["sputum"].get("options") or []
+    }:
+        # Sim review r13 m4: "kuru öksürük" (a dry cough) brings up no sputum: "Balgam çıkmıyor".
+        for start, end, words in own:
+            if any(a == "kuru" and b.startswith("oksur") for a, b in zip(words, words[1:], strict=False)):
+                put("sputum", "none", start, end)
+                break
     for start, end, words in own:
         breath = any(x.startswith(_BREATH) for x in words) and (
             any(x.startswith(_BREATH_SHORT) for x in words) or "nefes nefese" in " ".join(words)
@@ -1716,6 +1748,28 @@ def _story_cues(
 
 #: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").
 _ALERT_DENY = frozenset({"yok", "degil", "degildi", "hayir", "yoktu"})
+#: Sim review r13 M6: red flags about breathlessness *now, at rest*. A clause about the night ("geceleri
+#: nefes alamıyorum … uyanıyorum") with no word for now tells an episode, never one of these.
+AT_REST_NOW_ITEMS = frozenset({"breathless_at_rest", "cp_breathless_rest"})
+_NIGHT_START = ("gece", "uyan", "uykuda", "uykumdan", "uykudan")
+_NOW_STARTS = ("simdi", "suan", "hala", "otururken", "dinlenirken", "dururken")
+
+
+def nocturnal_only(words: Sequence[str]) -> bool:
+    """A clause about the night or waking up ("geceleri", "uyanıyorum") with no word for now ("şimdi",
+    "şu an", "otururken"): an episode, not a current symptom at rest (sim review r13 M6)."""
+    if not any(w.startswith(_NIGHT_START) for w in words):
+        return False
+    now = any(w.startswith(_NOW_STARTS) for w in words) or any(
+        a == "su" and b.startswith("an") for a, b in zip(words, words[1:], strict=False)
+    )
+    return not now
+
+
+def awake_clauses(text: str) -> list[str]:
+    """The clauses of ``text`` that are not about the night only (:func:`nocturnal_only`): where a rest
+    symptom of :data:`AT_REST_NOW_ITEMS` said in the words closes the story (sim review r13 M6)."""
+    return [text[start:end] for start, end, words in _clauses(text) if words and not nocturnal_only(words)]
 
 
 def alert_fact_from_narrative(
@@ -1734,6 +1788,8 @@ def alert_fact_from_narrative(
             continue  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
         if reported_speech(words) or (not pediatric and _child_named(words)):
             continue
+        if item_id in AT_REST_NOW_ITEMS and nocturnal_only(words):
+            continue  # sim review r13 M6: "geceleri nefes alamıyorum … uyanıyorum" is no rest dyspnoea now
         for phrase in phrases:
             n = len(phrase)
             if any(

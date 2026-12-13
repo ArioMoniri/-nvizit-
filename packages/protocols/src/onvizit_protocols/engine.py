@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -209,6 +209,9 @@ class _Acc:
     narrative_close_requested: bool = False
     narrative_close_reason: str | None = None
     narrative_closed: str | None = None
+    #: Sim review r13 M6: when the story closed (event time) and whether it was reopened once.
+    narrative_closed_at: datetime | None = None
+    narrative_reopened: bool = False
     extraction_done: bool = False
     open_presentation: str | None = None
     facts: dict[str, _Fact] = field(default_factory=dict)
@@ -569,6 +572,8 @@ class SessionEngine:
                     acc.narrative_close_requested = True
                     acc.narrative_close_reason = acc.narrative_close_reason or e.reason
                     self._maybe_close_narrative(acc, e.at, e.reason)
+            case ev.NarrativeReopened():
+                self._reopen_narrative(acc, e)
             case ev.FactsExtracted():
                 assert pack is not None
                 if e.origin == "implied":
@@ -625,6 +630,15 @@ class SessionEngine:
                     return
                 if acc.extraction_done and acc.frontier_stop:
                     acc.final_check = True  # the end check (not a decision right after the narrative)
+                if fact.origin == ANSWER_CHECK and e.decision in ("reject", "confirm"):
+                    # Sim review r13 M4: the end check of an answer read from words. A confirm keeps
+                    # the answer as recorded; a reject takes it back, so its question is asked again
+                    # (once: no new check is added after the end check began).
+                    fact.status = "confirmed" if e.decision == "confirm" else "rejected"
+                    if e.decision == "reject" and fact.item_id in acc.answers:
+                        del acc.answers[fact.item_id]
+                        self._drop_orphaned_follow_ups(acc, {fact.item_id})
+                    return
                 if e.decision == "reject":
                     fact.status = "rejected"
                     self._retract_source(acc, fact, f"event:{e.seq}")
@@ -792,6 +806,8 @@ class SessionEngine:
             if e.note is not None and e.value != "unknown":
                 evidence.append({"kind": "note", "ref": e.note})
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if e.check:
+                self._answer_check(acc, e)
             if core:
                 acc.core_asked.append(e.item_id)
             self._implied_facts(acc, pack, e.item_id, e.value, f"event:{e.seq}", negatives=not e.unsure)
@@ -802,6 +818,21 @@ class SessionEngine:
             self._reject(acc, e, "invalid_value")
         if e.related:
             self._reject(acc, e, "related_dropped")
+
+    @staticmethod
+    def _answer_check(acc: _Acc, e: ev.AnswerRecorded) -> None:
+        """Sim review r13 M4: an answer read from the patient's words with a check (``check``) also waits
+        in the end check, as a pending fact of the same value (origin ``answer_check``), so a wrong
+        reading confirmed inline can still be corrected. Never once the end check began (at most one
+        extra pass), after RED or for "unknown"; an earlier check of the same item steps aside."""
+        if acc.final_check or acc.red is not None or acc.closed or _special(e.value):
+            return
+        for old in acc.facts.values():
+            if old.item_id == e.item_id and old.status == "pending" and old.origin == ANSWER_CHECK:
+                old.status = "superseded"
+        acc.facts[f"check:event:{e.seq}"] = _Fact(
+            e.item_id, e.value, [], f"event:{e.seq}", False, origin=ANSWER_CHECK
+        )
 
     def _implied_facts(
         self, acc: _Acc, pack: CompiledPack, source_item: str, value: Any, ref: str, negatives: bool = True
@@ -1026,6 +1057,32 @@ class SessionEngine:
             acc.narrative_closed = "time_cap"
         if acc.narrative_closed is not None:
             acc.extraction_done = True
+            acc.narrative_closed_at = at
+
+    def _reopen_narrative(self, acc: _Acc, e: ev.NarrativeReopened) -> None:
+        """Sim review r13 M6: the story closed by a told red flag opens again once that flag is answered
+        "no", for the turns and the time it had left (the time spent on the questions does not count).
+        Once per session; never after RED, once the end check began, or with no turn left."""
+        if (
+            acc.narrative_closed != "red_flag"
+            or acc.narrative_reopened
+            or acc.red is not None
+            or acc.final_check
+            or acc.closed
+            or acc.narrative_turns >= acc.narrative_max_turns
+        ):
+            self._reject(acc, e, "narrative_not_reopenable")
+            return
+        started = acc.narrative_started_at
+        if started is not None and acc.narrative_closed_at is not None:
+            used = _active_s(acc, started, acc.narrative_closed_at)
+            acc.narrative_started_at = e.at - timedelta(seconds=max(0.0, used))
+        acc.narrative_reopened = True
+        acc.narrative_closed = None
+        acc.narrative_closed_at = None
+        acc.narrative_close_requested = False
+        acc.narrative_close_reason = None
+        acc.extraction_done = False
 
     def _reply_facts(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted) -> None:
         """Facts from a question-phase reply that mentioned other items: pending, not asked again."""
@@ -1111,23 +1168,63 @@ class SessionEngine:
 
     def _deferred(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items with a pending fact (narrative or reply) waiting for the end check: not asked."""
-        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
-            f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id not in urgent
+            f.item_id
+            for f in acc.facts.values()
+            if f.status == "pending" and not self._fact_urgent(acc, pack, f)
         )
 
     def _urgent(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`),
         and told items the hidden DDx asked to check now (``told_check_requested``)."""
-        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
-            f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id in urgent
+            f.item_id for f in acc.facts.values() if f.status == "pending" and self._fact_urgent(acc, pack, f)
         )
+
+    def _fact_urgent(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
+        """A pending fact asked directly and first: its item is urgent (:meth:`urgent_items`) or the DDx
+        asked to check it now. Sim review r13 m4: an item urgent only because a trigger on it opens a
+        red-flag question ("Bel" among the pain sites opens the back-pain red flags) waits for the end
+        check like any told fact when its told value meets no condition of such a trigger on it ("Sağ
+        diz" opens nothing): asking it now only repeats what the patient said. A red flag or an item a
+        RED rule reads always stays urgent (P6, P10), as does any trigger condition under a negation."""
+        item_id = fact.item_id
+        if item_id in acc.early_checks or item_id in self._always_urgent(pack):
+            return True
+        if item_id not in self.urgent_items(pack):
+            return False
+        for trigger in pack.triggers:
+            if item_id not in _predicate_items(trigger.when) or not self._opens_red_flag(pack, trigger):
+                continue
+            if _atom_may_hold(trigger.when, item_id, fact.value):
+                return True
+        return False
+
+    def _always_urgent(self, pack: CompiledPack) -> frozenset[str]:
+        """Red flags and the items a RED rule reads: urgent whatever their told value (P6, P10)."""
+        key = f"always:{pack.hash}"
+        cached = self._urgent_cache.get(key)
+        if cached is not None:
+            return cached
+        urgent = {i for i, item in pack.items.items() if item.red_flag}
+        for rule in pack.red_rules:
+            urgent |= _predicate_items(rule.when)
+        result = frozenset(i for i in urgent if i in pack.items)
+        self._urgent_cache[key] = result
+        return result
+
+    @staticmethod
+    def _opens_red_flag(pack: CompiledPack, trigger: Any) -> bool:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        return any(pack.items[i].red_flag for i in opened if i in pack.items)
 
     @staticmethod
     def _described(acc: _Acc) -> list[_Fact]:
-        """Facts the patient told us about (not rejected), in the order they were extracted."""
-        return [f for f in acc.facts.values() if f.status != "rejected"]
+        """Facts the patient told us about (not rejected), in the order they were extracted. An answer's
+        end-check copy (``answer_check``, sim review r13 M4) is no told fact."""
+        return [f for f in acc.facts.values() if f.status != "rejected" and f.origin != ANSWER_CHECK]
 
     def _related(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items in the same section or module as a described fact, or in a module a trigger on a
@@ -1254,13 +1351,12 @@ class SessionEngine:
         questions of the pain module come before the end check when the story told of pain. Not
         for a fact whose turns disagreed, nor for an urgent item (asked directly, its own answer
         opens its module)."""
-        urgent = self.urgent_items(pack)
         return {
             f.item_id: f.value
             for f in acc.facts.values()
             if f.status == "pending"
             and not f.conflict
-            and f.item_id not in urgent
+            and not self._fact_urgent(acc, pack, f)
             and f.item_id not in acc.answers
         }
 
@@ -1636,7 +1732,6 @@ class SessionEngine:
         covered: list[dict[str, str]] = []
         if pack is not None:
             loc = self._localized(pack.department_code, acc.language)
-            urgent = self.urgent_items(pack)
             seen: set[str] = set()
             for f in self._described(acc):
                 if f.status in _SETTLED or f.item_id in seen:
@@ -1646,7 +1741,7 @@ class SessionEngine:
                 if f.status == "pending":
                     # m4: an urgent item (red flag, RED input) told in the story is still asked
                     # directly and first (P6/P9), so it is not waiting for the end check.
-                    status = "will_ask" if f.item_id in urgent else "pending"
+                    status = "will_ask" if self._fact_urgent(acc, pack, f) else "pending"
                 covered.append(
                     {
                         "item_id": f.item_id,
@@ -1818,6 +1913,25 @@ class SessionEngine:
             "script_id": rule.script_id,
             "item_ids": [i for i in pack.item_order if i in read],
         }
+
+
+#: Sim review r13 M4: the origin of the pending fact an answer read with a check leaves in the end check.
+ANSWER_CHECK = "answer_check"
+
+
+def _atom_may_hold(p: Predicate, item_id: str, value: Any, negated: bool = False) -> bool:
+    """Whether a condition of ``p`` on ``item_id`` holds for the told ``value`` alone (sim review r13
+    m4). A condition under a negation, or one that asks whether the item is answered, counts as
+    holding: only a told value that plainly meets none of the item's conditions is not urgent."""
+    if p.all_ is not None or p.any_ is not None:
+        return any(_atom_may_hold(c, item_id, value, negated) for c in [*(p.all_ or []), *(p.any_ or [])])
+    if p.not_ is not None:
+        return _atom_may_hold(p.not_, item_id, value, True)
+    if p.item != item_id:
+        return False
+    if negated or p.answered is not None:
+        return True
+    return evaluate_predicate(p, {item_id: value})
 
 
 def _predicate_items(p: Predicate) -> set[str]:

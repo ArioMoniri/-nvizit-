@@ -174,6 +174,17 @@ _OBSTETRIC = {
     "ectopic_count": "ob_ectopic",
     "living_children": "ob_living",
 }
+#: "N <unit> ago" per language for the onset amount; unit codes are those of ``onset_unit`` (read by the
+#: summary too).
+AGO = {
+    "tr": {"gun": "{n} gün önce", "hafta": "{n} hafta önce", "ay": "{n} ay önce", "yil": "{n} yıl önce"},
+    "en": {"gun": "{n} days ago", "hafta": "{n} weeks ago", "ay": "{n} months ago", "yil": "{n} years ago"},
+    "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
+    "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
+}
+#: The onset number asked when the onset answer gave a bucket only, with its unit code (sim review r13
+#: m11: read in the onset sentence, not as a line of its own).
+_ONSET_COUNTS = {"onset_days_count": "gun", "onset_weeks_count": "hafta", "onset_months_count": "ay"}
 _SMOKING = frozenset({"current", "former", "never"})
 _SEX_DECLINED = "belirtmek_istemiyorum"
 
@@ -877,6 +888,11 @@ def story_text(
         opts = options_of(item_id)
         return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
 
+    def number_of_answer(item_id: str) -> int | float | None:
+        v = value_of(item_id)
+        ok = item_id in answered and isinstance(v, int | float) and not isinstance(v, bool)
+        return v if ok else None
+
     # Onset: the amount and unit are read in the onset sentence when it already says them (as in the
     # read-back, sim review r8 F15); a lone amount reads as the onset.
     skip: set[str] = set()
@@ -891,8 +907,24 @@ def story_text(
         skip.update(("onset_amount", "onset_unit"))
     if "onset_amount" in answered and "onset_unit" in by_id:
         skip.add("onset_unit")
-    # The yes of a list item whose list is answered: the list says it.
+    # Sim review r13 m11: the onset number asked after a bucket answer is read in the onset sentence
+    # ("3 hafta önce"), once; the amount and unit the onset answer already gave are then not repeated.
+    amount_now = number_of_answer("onset_amount")
+    for count_id, unit in _ONSET_COUNTS.items():
+        n = number_of_answer(count_id)
+        if n is None or onset_text is None:
+            continue
+        same = amount_now == n and value_of("onset_unit") == unit
+        if not same and amount_now is None and unit in AGO.get(lang, {}):
+            onset_text = AGO[lang][unit].format(n=_number(n, lang))
+            same = True
+        if same:
+            skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
+    # The yes of a list item whose list is answered: the list says it. Sim review r13 m11: so is a "no" of
+    # the medicines question once a medicine list is answered (the list was told after it).
     skip.update(y for y, lst in _LIST_OF.items() if lst in answered and value_of(y) == "yes")
+    if "medicine_list" in answered and value_of("current_medicines") == "no":
+        skip.add("current_medicines")
     # Pain site: the sites and the location in one sentence, said at the first of them that has words.
     sites = value_of("pain_sites")
     site_only = words("pain_sites", sites) if "pain_sites" in answered and isinstance(sites, list) else []

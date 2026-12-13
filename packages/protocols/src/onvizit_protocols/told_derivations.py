@@ -37,6 +37,20 @@ _SITE_TO_LOCATION = {"bel": "back", "boyun": "neck", "sag_ayak": "foot_ankle", "
 #: ``pain_location`` that names exactly one ``pain_sites`` option. The foot needs a side; knee, hip,
 #: shoulder and hand have no ``pain_sites`` option yet (pack revision 11).
 _LOCATION_TO_SITE = {"back": "bel", "neck": "boyun"}
+#: Sim review r13 m4: a ``pain_location`` with the side the patient said names one ``pain_sites``
+#: option ("Diz" and "sağ" → "Sağ diz"). The side comes from the patient's own words (the API reads it
+#: with the body-site table); without one side nothing is implied.
+_LOCATION_SIDE_TO_SITE = {
+    "knee": "{side}_diz",
+    "shoulder": "{side}_omuz",
+    "hip": "{side}_kalca",
+    "hand_wrist": "{side}_el",
+    "foot_ankle": "{side}_ayak",
+}
+#: Sim review r13 m4: the told or answered items that make the complaint a pain, so its severity is the
+#: pain's score (the decision tables' ``covers`` rule reads cue words of the story; a headache told as
+#: "başım çatlıyor" has none of them).
+_PAIN_COMPLAINTS = ("pain_present", "headache_present", "chest_pain_present", "abdominal_pain")
 #: A measured temperature at or above this is a fever (°C) for the implied ``child_fever`` "yes".
 #: Below it nothing is implied and the question is asked. Needs clinical sign-off (sim review r8).
 FEVER_FROM_C = 38.0
@@ -52,13 +66,17 @@ def _field(state: Any, name: str) -> Any:
 
 
 def told_derivations(
-    pack: CompiledPack, state: Any, medicine_classes: Mapping[str, Collection[str]] | None = None
+    pack: CompiledPack,
+    state: Any,
+    medicine_classes: Mapping[str, Collection[str]] | None = None,
+    location_side: str | None = None,
 ) -> list[tuple[str, Any, str]]:
     """``[(item, value, source item)]`` the API writes as pending implied facts. ``state`` is an
     :class:`~onvizit_protocols.engine.EngineState` (or its plain form). A free-text value is the
     signed label of the item it names (the API vaults it like any free text). ``medicine_classes``:
     ``{medicine item: drug classes}`` of the medicines the patient told or answered (the API reads
-    them with the signed lexicon; the log stays the record, P15)."""
+    them with the signed lexicon; the log stays the record, P15). ``location_side``: ``sag`` or ``sol``
+    when the patient's words gave the pain's site exactly one side (sim review r13 m4)."""
     if (
         _field(state, "red") is not None
         or _field(state, "final_check")
@@ -110,6 +128,18 @@ def told_derivations(
     location = said("pain_location")
     if isinstance(location, str) and location in _LOCATION_TO_SITE:
         imply("pain_sites", [_LOCATION_TO_SITE[location]], "pain_location")
+    elif isinstance(location, str) and location in _LOCATION_SIDE_TO_SITE and location_side in ("sag", "sol"):
+        # Sim review r13 m4: "dizim … sağ diz" is "Sağ diz" among the pain sites (checked at the end).
+        imply("pain_sites", [_LOCATION_SIDE_TO_SITE[location].format(side=location_side)], "pain_location")
+    # Sim review r13 m4: the complaint is a pain and its severity is answered: the 0-10 pain score is the
+    # same number ("demin sordunuz 7 dedim"), a pending implied fact checked at the end (P2).
+    severity = answers.get("severity")
+    if (
+        isinstance(severity, int | float)
+        and not isinstance(severity, bool)
+        and any(said(i) == "yes" for i in _PAIN_COMPLAINTS)
+    ):
+        imply("pain_score", severity, "severity")
     # F7: a measured highest fever of 38 °C or more is a fever.
     peak = said("child_fever_max")
     if isinstance(peak, int | float) and not isinstance(peak, bool) and peak >= FEVER_FROM_C:

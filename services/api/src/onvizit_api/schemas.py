@@ -305,6 +305,10 @@ class InterpretResult(BaseModel):
     # The whole reply is only yes/no/unknown ("he", "hıhı", "aynen", "yoo", "bilmiyorum"): the answer to
     # a pending "Yani …, doğru mu?", never a free-text answer. None for any reply with other content.
     yes_no: Literal["yes", "no", "unknown"] | None = None
+    # Sim review r13 M4: a multi-choice reading as one answer, every option read ("Göbeğin çevresi,
+    # Yan taraf, bele doğru"), for a "Yani …, doğru mu?" read-back of the whole value (the candidates
+    # stay one per option). None for any other kind or with no candidate.
+    readback: str | None = None
     # The deterministic reader gave no answer on purpose (a negated verb that is the symptom, an event
     # described beside "şu an yok", "dedim ya" with content, "şimdi yok" to a past-event question): no
     # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
