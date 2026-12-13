@@ -115,6 +115,16 @@ metrics:
     help: "Four-eyes actions"
     labels: [kind, outcome]
     service: api
+  - name: onvizit_api_openbao_token_renewals_total
+    type: counter
+    help: "OpenBao service token renew-self attempts"
+    labels: [outcome]
+    service: api
+  - name: onvizit_api_openbao_token_ttl_seconds
+    type: gauge
+    help: "Remaining TTL of the OpenBao service token at the last renew or lookup"
+    labels: []
+    service: api
   - name: onvizit_api_ranker_fallback_total
     type: counter
     help: "Static-order fallbacks"

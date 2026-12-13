@@ -14,6 +14,12 @@
 #   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
 #   secret/onvizit/lambda     api_key (GPU lifecycle; written only when LAMBDA_API_KEY is given)
 #   policies onvizit-api, onvizit-inference and one periodic token each in /tokens/<svc>/token
+#
+# Service tokens are periodic (72 h): valid only while renewed at least once per period. They are
+# renewed by the api itself (renew-self every ~12 h), by exec_with_secrets.py at every service start
+# and, in the prod overlay, by openbao-unsealer every OPENBAO_TOKEN_CHECK_S (default 1 h), which also
+# re-issues a token that is no longer valid; the api re-reads its token file on the next 403.
+# Expired anyway? Run openbao-init again (infra/aws/README.md, "OpenBao service tokens").
 set -eu
 
 : "${BAO_ADDR:?}"
@@ -39,10 +45,65 @@ unseal_if_sealed() {
   fi
 }
 
-# Watcher mode (prod overlay service openbao-unsealer): re-unseal after an OpenBao container restart.
+# The root token (server mode: from the init output; dev: from the environment). Never logged.
+root_token() {
+  if [ "$mode" = "server" ]; then
+    [ -s "$keys_file" ] || return 1
+    awk -F': ' '/^Initial Root Token:/ {print $2}' "$keys_file"
+  else
+    printf '%s\n' "${OPENBAO_DEV_ROOT_TOKEN:?}"
+  fi
+}
+
+# Keep /tokens/<svc>/token valid: renew it while OpenBao still accepts it, otherwise issue a new one
+# (needs BAO_TOKEN = root). Written so that it is safe without `set -e` (it runs in `||` contexts):
+# a failed create never replaces the file. Token values go to files only, never to stdout or logs.
+issue_token() {
+  svc="$1"; out="/tokens/$svc/token"
+  if [ -s "$out" ] && BAO_TOKEN="$(cat "$out")" bao token lookup > /dev/null 2>&1; then
+    BAO_TOKEN="$(cat "$out")" bao token renew > /dev/null 2>&1 || log "renew failed for $svc"
+    return 0
+  fi
+  umask 022
+  if ! bao token create -orphan -policy="onvizit-$svc" -period=72h \
+    -display-name="onvizit-$svc" -field=token > "$out.tmp" 2> /dev/null || [ ! -s "$out.tmp" ]; then
+    rm -f "$out.tmp"
+    log "could not issue token for $svc"
+    return 1
+  fi
+  mv "$out.tmp" "$out" && chmod 0444 "$out" || return 1
+  log "issued token for $svc"
+}
+
+# Renew (or re-issue) every service token whose volume is mounted here. Subshell: BAO_TOKEN stays local.
+maintain_tokens() (
+  BAO_TOKEN="$(root_token)" && [ -n "$BAO_TOKEN" ] || { log "no root token for token maintenance"; exit 1; }
+  export BAO_TOKEN
+  rc=0
+  for svc in api inference; do
+    [ -d "/tokens/$svc" ] || continue
+    issue_token "$svc" || rc=1
+  done
+  exit "$rc"
+)
+
+# Watcher mode (prod overlay service openbao-unsealer): re-unseal after an OpenBao container restart,
+# and keep the service tokens alive every OPENBAO_TOKEN_CHECK_S seconds (retry after 5 min on failure)
+# even while a service is down (incident 2026-12-13: nothing renewed them and both expired after 72 h).
 if [ "${OPENBAO_UNSEAL_LOOP:-0}" = "1" ]; then
+  check_every="${OPENBAO_TOKEN_CHECK_S:-3600}"
+  next_check=0
   while true; do
     [ -s "$keys_file" ] && unseal_if_sealed || true
+    now="$(date +%s)"
+    if [ "$now" -ge "$next_check" ]; then
+      if maintain_tokens; then
+        next_check=$((now + check_every))
+      else
+        log "token maintenance failed; retrying in 300 s"
+        next_check=$((now + 300))
+      fi
+    fi
     sleep 15
   done
 fi
@@ -55,10 +116,8 @@ if [ "$mode" = "server" ]; then
   fi
   [ -s "$keys_file" ] || { log "server is initialised but $keys_file is missing"; exit 1; }
   unseal_if_sealed
-  BAO_TOKEN="$(awk -F': ' '/^Initial Root Token:/ {print $2}' "$keys_file")"
-else
-  BAO_TOKEN="${OPENBAO_DEV_ROOT_TOKEN:?}"
 fi
+BAO_TOKEN="$(root_token)"
 export BAO_TOKEN
 
 mounted() { bao secrets list | awk '{print $1}' | grep -qx "$1"; }
@@ -107,19 +166,6 @@ path "auth/token/renew-self"  { capabilities = ["update"] }
 path "auth/token/lookup-self" { capabilities = ["read"] }
 HCL
 
-# Periodic tokens: valid while renewed at least once per period (services call renew-self).
-issue_token() {
-  svc="$1"; out="/tokens/$svc/token"
-  if [ -s "$out" ] && BAO_TOKEN="$(cat "$out")" bao token lookup > /dev/null 2>&1; then
-    return 0
-  fi
-  umask 022
-  bao token create -orphan -policy="onvizit-$svc" -period=72h \
-    -display-name="onvizit-$svc" -field=token > "$out.tmp"
-  mv "$out.tmp" "$out"
-  chmod 0444 "$out"
-  log "issued token for $svc"
-}
 issue_token api
 issue_token inference
 

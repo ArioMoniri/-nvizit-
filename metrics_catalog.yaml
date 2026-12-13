@@ -432,6 +432,16 @@ metrics:
     help: Rejected credentials.
     labels: [realm, reason]
     emitted_by: [api]
+  - name: onvizit_api_openbao_token_renewals_total
+    type: counter
+    help: "OpenBao service token renew-self attempts: renewed, failed (the 72 h periodic token expires if never renewed)."
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_openbao_token_ttl_seconds
+    type: gauge
+    help: Remaining TTL of the OpenBao service token at the last renew-self or lookup-self.
+    labels: []
+    emitted_by: [api]
 
   # --- As registered in services/inference/src/onvizit_inference/metrics.py ---------------------
   - name: onvizit_inference_lane_latency_seconds

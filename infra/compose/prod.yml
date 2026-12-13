@@ -35,9 +35,14 @@ services:
       BAO_ADDR: http://openbao:8200
       OPENBAO_MODE: server
       OPENBAO_UNSEAL_LOOP: "1"
+      # Also renews (or re-issues, if no longer valid) the 72 h periodic service tokens this often,
+      # whether or not the services are running (incident 2026-12-13).
+      OPENBAO_TOKEN_CHECK_S: "3600"
     volumes:
       - ./infra/openbao:/init:ro
       - ${OPENBAO_KEYS_DIR:-/opt/onvizit/openbao-keys}:/keys:ro
+      - openbao-token-api:/tokens/api
+      - openbao-token-inference:/tokens/inference
     depends_on:
       openbao-init: { condition: service_completed_successfully }
 
