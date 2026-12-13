@@ -848,6 +848,27 @@ item is an optional T2 item that no rule or trigger reads and the differential i
 the optional questions (`finish_early_requested { "reason": "decision_model" }`; T0/T1 still enforced; not
 counted as patient fatigue in `/internal/ops/fatigue`). The model never changes triage: it only orders
 questions and drops optional T2 ones. Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
+Before (2), when a pain is told or answered and no pain-site item is known, and the slice head is not a red
+flag, the server asks the department's pain-site item (`pain_sites`, else `pain_location`) first:
+`question_presented` `chosen_by: "site_pending"` (the engine shows the presented item even when pack
+precedence would hold it back). Not on RED or during the final check.
+
+### Body sites (`content/lexicon/body_sites_tr.yaml`, draft)
+A generic symptom word ("ağrım var", "kızarıklık var") never fills a site item. A site named in the story,
+a later turn or the free remainder of any reply fills the pack's site items as pending told facts
+(`facts_extracted` with a `site` note `{ "pending": [symptom], "told": {...} }` and, per fact,
+`site_label` for a "diğer" fill and `replaces` for a moved site). `pain_sites` and `pain_location` are one
+concept: when one is answered or told, the other gets `item_covered` with rule `code:site_concept`. The staff
+summary carries `site_words_tr`: the patient's sentence naming the site, or the neutral label when the
+words are not speakable. The interpret `premise` block has `restated` (bool) and `site_label`
+(string|null), set only with `ONVIZIT_SITE_ASK`.
+
+### `POST /sessions/{id}/site` (only with `ONVIZIT_SITE_ASK=on`, default off; draft text)
+`{ "ask": "where|epigastrium|chest_flank|back|hip|groin|lower|wrist|side", "keys": ["string"] (1–20) }` →
+`SessionState`. Answers the "Nerede?" question shown as `site_ask { "ask", "options": ["key"], "multiple": bool }` on the
+question screen (labels come from the patient-web `siteAsk` strings). Writes `facts_extracted` (origin `reply`,
+`reply_to: "site_ask"`), then advances. `404` with the flag off, `409 conflict` when that ask is not open,
+`422` for an unknown key.
 
 ### `POST /sessions/{id}/mode`
 `{ "mode": "voice|typed" }` → `SessionState`

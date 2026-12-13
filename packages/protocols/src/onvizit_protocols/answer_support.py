@@ -465,6 +465,10 @@ def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
     for text in item.options.get(code, ()):
         toks = _content(text)
         own = [t for t in toks if t not in others]
+        # A generic symptom word ("ağrıyor" of "Zonklayarak ağrıyor") never points at one option alone:
+        # "ağrım var" is not throbbing (live bug 2026-12-12, ``body_sites``).
+        specific = [t for t in own if not _symptom_word(t)]
+        own = specific or ([] if len(own) < len(toks) or len(toks) > 1 else own)
         terms += [[t] for t in own] if own else ([toks] if toks else [])
     terms += [_content(s) for s in SYNONYMS.get(item.item_id, {}).get(code, ())]
     return [t for t in terms if t]
@@ -472,6 +476,12 @@ def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
 
 #: Spoken fillers (sim review r10 M9): "yani", "işte", "şey", "falan", "hani" never name an option.
 FILLER_WORDS = frozenset("yani iste sey seyi falan filan hani isde".split())
+
+
+def _symptom_word(word: str) -> bool:
+    from .body_sites import load_body_sites
+
+    return bool(load_body_sites().symptoms_in([word]))
 
 
 def _option_supported(item: ItemTerms, code: str, words: Sequence[str]) -> bool:

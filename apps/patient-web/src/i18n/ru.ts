@@ -292,6 +292,25 @@ export const ru: Dict = {
     body: "Медицинский работник должен сразу подойти к Вам. Пожалуйста, оставайтесь на месте.",
     replay: "Прослушать ещё раз",
   },
+  /** ЧЕРНОВИК, не подписан (live bug 2026-12-12): see tr.ts `siteAsk`. Behind ONVIZIT_SITE_ASK (default off). */
+  siteAsk: {
+    questions: {
+      where: { text: "В каком месте тела эта жалоба? Можно выбрать несколько.", options: { bas_yuz: "Голова или лицо", agiz_bogaz: "Рот, зубы или горло", boyun: "Шея", gogus: "Грудь", karin: "Живот", sirt_bel: "Спина или поясница", kol: "Рука, плечо или кисть", bacak: "Нога, колено или стопа", kasik: "Пах", makat: "Область заднего прохода", cinsel_idrar: "Половые органы или мочевые пути", tum_vucut: "Всё тело", diger: "Другое место" } },
+      epigastrium: { text: "Где именно?", options: { gogus_kemigi_arkasi: "За грудиной", karin_ust_orta: "Вверху посередине живота", karin_baska: "В другом месте живота" } },
+      chest_flank: { text: "Спереди на груди или сбоку?", options: { gogus_onu: "Спереди на груди", yan_taraf: "Сбоку" } },
+      back: { text: "Где на спине?", options: { sirtim: "Верх спины", belim: "Поясница", oturak: "Ягодицы", makat: "Область заднего прохода" } },
+      hip: { text: "Где именно в области бедра?", options: { kalca_eklem: "Тазобедренный сустав, сбоку", oturak: "Ягодицы" } },
+      groin: { text: "Где именно в паху?", options: { kasik_yani: "Между животом и ногой", karin_alti: "Низ живота", cinsel: "Половые органы" } },
+      lower: { text: "Где внизу? Можно выбрать несколько.", options: { karin_alti: "Низ живота", kasik: "Пах", idrar_yolu: "Мочевые пути", cinsel: "Половые органы", makat: "Область заднего прохода", soylemek_istemiyorum: "Не хочу говорить" } },
+      wrist: { text: "Какое запястье?", options: { el_bilegi: "Запястье", ayak_bilegi: "Лодыжка" } },
+      side: { text: "С какой стороны?", options: { sag: "Справа", sol: "Слева", iki_taraf: "С обеих сторон" } },
+    },
+    help: "Если трудно сказать, просто выберите из списка.",
+    done: "Готово",
+    restateNoted: "Да, я записал(а): {said}.",
+    restateReturn: "Теперь задаю этот вопрос:",
+    restatePlain: "Понятно, спасибо.",
+  },
   redCore: {
     banner: "Сотрудник уже идёт, а пока несколько коротких вопросов",
     bannerSub: "Если Вы предпочитаете подождать сотрудника, можно остановить вопросы.",

@@ -43,6 +43,36 @@ m7). All synthetic text.
   regenerated with them.
 - `services/api/tests/test_languages.py`: an implied "no" may show source `implied`.
 - `services/api/tests/test_interpret.py`: the interpret body has the new `told_check` field (null).
+## 2026-12-12 — localising a complaint told without a body site (live bug; sim round 10 C2, M1, M5, m7)
+
+"ağrım var", "kızarıklık var", "şişlik var", "uyuşma var" never fill a site item from the generic word; a site
+said in the same sentence, a later turn or a reply fills the pack's site items as pending told facts (draft
+body-site table `content/lexicon/body_sites_tr.yaml`, doctor panel); "belim değil karnım" moves the told site;
+"dedim ya gotum agriyo diye basta" to another question is a restatement (never an answer, never "Sizi tam
+anlayamadım").
+
+### New dataset
+
+- `datasets/localise_tr.yaml`, run by `onvizit_evals.data.run_localise` and pinned by
+  `tests/test_datasets.py::test_localise_set_holds_without_a_model`: vague openers with no site (`loc-01` pain,
+  `loc-03` rash, `loc-05` swelling, `loc-07` numbness) and the same with the site in turn 2 (`loc-02`,
+  `loc-04`, `loc-06`, `loc-08`, `loc-15`); a site in the same sentence (`loc-09`, `loc-14` "başım çatlıyor",
+  `loc-16` the side kept beside the knee); the live dahiliye screenshot (`loc-10` "gotum agriyor" → "Diğer",
+  `loc-11` the restatement to the sugar question); a correction (`loc-12`); a site and "biraz" to the belly
+  question (`loc-13`).
+
+### Gold labels changed (unit tests, not eval datasets)
+
+- `packages/protocols/tests/test_signoff_r8.py`: "sag ayagim" to the pain sites is now `sag_ayak`
+  (needs_check) through the body-site reader, where nothing was read before.
+- `packages/protocols/tests/test_narrative_first.py`: "bogrum sikisiyi" now also tells `pain_sites: [gogus]`
+  ("sıkışıyor" is a pain word since sim round 10, M1); the red flag is still never filled.
+- `services/api/tests/test_narrative_first.py`: "basim catliyo" now also covers `pain_sites: [bas]`
+  ("çatlıyor" is a pain word since sim round 10, M1), deferred to the final check with the complaint.
+- `services/api/tests/test_dedupe_questions.py`: in the kardiyoloji P1 story, `pain_sites: [gogus]` is now
+  told by the story ("sıkışıyor") or implied; either way it is never asked.
+- `services/api/tests/test_premise_denial.py`: the interpret `premise` block has two new fields
+  (`restated`, `site_label`), false/null with ONVIZIT_SITE_ASK off.
 
 ## 2026-12-12 — medicine clarification (ONVIZIT_MED_CLARIFY)
 

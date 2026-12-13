@@ -127,3 +127,24 @@ the patient, never used in triage, no advice. A broader interaction engine is ou
 (`medicine_clarify.load_checks`) refuses a class, ingredient or condition the lexicons do not have, any
 change to the fixed code lists, and the same status/signoff mismatch as the lexicons; the tests are
 `packages/protocols/tests/test_medicine_clarify.py`.
+
+## Body sites (`body_sites_tr.yaml`)
+
+**Status: draft (version 0.2.0)** until the clinical owner's sign-off is recorded (the loader refuses
+`status: signed` without `signoff`). Built from the doctor panel's design input (2026-12-12) for the live
+bug "a complaint told without a body site is never localised". Deterministic data for
+`onvizit_protocols.body_sites` (`load_body_sites`), read by `narrative_fill.site_facts_from_text`,
+`narrative_fill.site_unsupported`, `understand` (site replies, restatements) and the API's site note:
+
+| Key | What it holds |
+|---|---|
+| `symptoms` | the generic symptom words (pain, rash, swelling, numbness): never a site, never a site item alone |
+| `sites` | canonical site codes with a neutral `label_tr`, colloquial, dialect, misspelt and vulgar forms, look-alikes (`not`), the symptoms each is read with (`applies`), limbs (a side may be said), ambiguous forms (`ask`, `fill_as`) |
+| `fills` | which pack items and option codes a site gives (only codes the signed packs have; a site with none gives "Diğer"/"Başka bir yer" as a pending told fact, never another site) |
+| `generic` | what a symptom with no site still tells ("ağrım var" → `pain_present` yes) |
+| `asks` | the booth's own site questions (ONVIZIT_SITE_ASK, default off): option keys and their sites; the draft texts are the patient-web `siteAsk` i18n |
+| `unspoken` | vulgar forms: matching data only, never shown, spoken, quoted to staff or put in a summary (the neutral label stands in) |
+
+Everything it gives is a pending told fact the patient checks at the end (P2); it never fills a red flag
+or a derived item, and the log carries every fact and the site note, so replay never reads it (P15). Tests:
+`packages/protocols/tests/test_localise.py`; eval set `evals/datasets/localise_tr.yaml`.

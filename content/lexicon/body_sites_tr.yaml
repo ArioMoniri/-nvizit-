@@ -1,0 +1,262 @@
+# Body-site lexicon for localising a complaint (data, not a pack). DRAFT: not signed.
+#
+# Live bug (owner, 2026-12-12): a complaint told without a body site ("ağrım var", "kızarıklık var",
+# "şişlik var", "uyuşma var") was never localised, or a site was assumed; a site said later ("dizim",
+# "karın, biraz", "iki elimde") or in colloquial words ("gotum agriyor") never filled the site item.
+#
+# Built from the doctor panel's design input (EM/IM, general surgery and proctology, family physician;
+# 2026-12-12, section 1 "Body-site lexicon", 1.2 "Ambiguous forms", 2.1 "Mapping", 2.3 "Rule for a told
+# site with no option", 4 "When no site is known"). Not signed: the clinical owner signs it before it
+# is anything but draft (bump ``version``; the loader refuses ``status: signed`` without ``signoff``).
+#
+# What the booth does with it:
+#   - a generic symptom word (``symptoms``) never names a site, so it never fills a site item;
+#   - a site said in the same clause, a later story turn or a reply is attached to the symptom
+#     waiting for one, and fills the pack's site items (``fills``): only items and option codes the
+#     department's signed pack has, never a red flag, always a pending told fact the patient checks (P2);
+#   - an ambiguous form (``ask``) is never settled silently: nothing is filled from it; with
+#     ONVIZIT_SITE_ASK the booth asks the question named by ``ask`` (``asks``; draft wording in
+#     apps/patient-web i18n ``siteAsk``), otherwise the pack's own location question is asked.
+#
+# Vulgar and dialect forms are matching data only (panel, FP): never shown, spoken or written into the
+# summary, never copied into a signed ``aliases_tr`` (aliases can be displayed). The booth shows only
+# ``label_tr``, the neutral label.
+#
+# Matching works on folded words (Turkish letters dropped, lower case: "Göğsüm" → "gogsum").
+#   words:   exact folded words; the default for short or colliding forms ("el", "got", "dis", "yuz").
+#   stems:   word starts, only where Turkish does not collide ("kulag" → "kulağım", "kulağımda").
+#   not:     word starts (or word sequences) that are never the site ("goturdu" = carried, "ayakta" =
+#            standing, "basim donuyo" = dizziness, "kulagim cinliyo" = tinnitus).
+#   phrases: word sequences, each word a word start ("kaba et", "kuyruk sokumu", "apis arasi").
+#   limb:    a side may be said ("sağ dizim", "sol kolum", "iki elimde", "ellerim").
+#   applies: the symptoms the site is read with (P pain, R rash/redness/itch, S swelling, N numbness).
+#   ask:     the form is ambiguous (panel 1.2): never filled silently; the named question settles it.
+#   near:    a word that is a site only beside a symptom word in the same clause ("yuz" is also 100,
+#            "kasik" also a spoon, "but" also English): never a site in a reply that names only a site.
+schema: onvizit.lexicon.body_sites/1
+lexicon: body_sites_tr
+version: "0.2.0"
+status: draft
+# Word starts never shown, spoken or quoted, not even in the staff-only quote of the patient's site
+# words (sim round 10, m1): the neutral label stands in for them. Exact folded words.
+unspoken:
+  [got, gotum, gotumde, gotume, gotumun, gotun, gotunde, gotu, gote, gotte, kic, kicim, kicimda, kicima,
+   kicimin, kici, tasak, tasaklarim, tasagim, tasaklar, pipi, pipim]
+language: tr
+
+# Generic symptom words: they say what, never where (panel 1.3).
+symptoms:
+  - code: pain
+    stems: [agri, agriy, sizl, sanci, zonk, aciy, acit, batiy, catli, catlay, catlam]
+    words: [aci, acim, acisi, acidi, sizi, sizim]
+    not: [agrikesici, [agri, kesici]]
+  - code: rash
+    stems: [kizarik, kizari, kizard, dokuntu, kasint, kasin, leke, kabarc, yara, akinti]
+  - code: swelling
+    stems: [sislik, sisti, sisme, sismis, sisiy, sisik, odem, kitle, yumru, sertlik]
+    words: [sis]
+    not: [sisman, sise]
+  - code: numbness
+    stems: [uyus, karincalan, uyuk]
+
+sites:
+  - {code: head, label_tr: "Baş", applies: [P, N], words: [bas, basim, basimda, basimin, basimi, basi, basinda, basina, kafa, kafam, kafamda, kafamin, kafami, kafasi, beynim, alnim, alin, alnimda, sakagim, sakak, sakaklarim, tepem, tepemde], stems: [migren], not: [[basim, don], [kafam, karis], [bas, goster]]}
+  - {code: face, label_tr: "Yüz", applies: [P, R, S, N], words: [yuzum, yuzumde, yuzumun, yuzume, yanak, yanagim, yanagimda, yanaklarim, dudak, dudagim, dudaklarim, dilim, surat, suratim], near: [yuz]}
+  - {code: eye, label_tr: "Göz", applies: [P, R, S], limb: true, words: [goz, gozum, gozumde, gozumun, gozlerim, gozlerimde, gozumu, gz], phrases: [[goz, kapag]], not: [gozuk, gozled, [gozum, karar]]}
+  - {code: ear, label_tr: "Kulak", applies: [P, S], limb: true, stems: [kulak, kulag], not: [[kulag, cinl], [kulak, cinl]]}
+  - {code: nose, label_tr: "Burun", applies: [P, S], words: [burun, burnum, burnumda, burnumun, genzim]}
+  - {code: throat, label_tr: "Boğaz", applies: [P, S], stems: [bogaz, girtlak, girtlag, bademcik], words: [yutkununca], not: [[bogaz, tok]]}
+  - {code: teeth_jaw, label_tr: "Diş ya da çene", applies: [P, S], words: [disim, dislerim, disimde, dislerimde, disler, disleri, azi, azim, cene, cenem, cenemde, agzim, agzimda], phrases: [[dis, et], [azi, dis]], not: [disk]}
+  - {code: neck, label_tr: "Boyun", applies: [P, S, N], words: [boyun, boynum, boynumda, boynumun, ense, ensem, ensemde, gerdan]}
+  - {code: shoulder, label_tr: "Omuz", applies: [P, S, N], limb: true, stems: [omuz, omzum, omzu]}
+  - {code: arm, label_tr: "Kol", applies: [P, R, S, N], limb: true, stems: [kol, dirsek, dirseg, pazi], not: [kolay, koles, kolon, kolej, kolonya, kolye, koltuk]}
+  - {code: hand, label_tr: "El", applies: [P, R, S, N], limb: true, words: [el, elim, elimde, elimin, elimi, eli, elinde, eller, ellerim, ellerimde, ellerimin, ellerimi, elleri, avuc, avucum, avucumda, tirnak, tirnagim], stems: [parmag, parmak], phrases: [[el, bileg]]}
+  - {code: chest, label_tr: "Göğüs", applies: [P, R, S], words: [gogus, gogsum, gogsumde, gogsumun, bagir, bagrim, kalbim, kalbimde, yuregim, yuregimde, cigerim, kaburga, kaburgam, kaburgalarim], phrases: [[gogus, kafes], [gogus, kemig]], not: [[kalbim, carp]]}
+  # Panel 1.2 [reconciled]: "boğrum" folds both "bağır" (chest, dialect) and "böğür" (flank). It fills as the
+  # chest (the safer reading keeps the chest screens) and, with ONVIZIT_SITE_ASK, is asked once.
+  - {code: chest_or_flank, label_tr: "Göğüs", applies: [P, R, S], words: [bogrum, bogrumde, bogrumun], fill_as: chest, ask: chest_flank}
+  - {code: breast, label_tr: "Meme", applies: [P, R, S], words: [meme, memem, mememde, memelerim, memelerimde]}
+  - {code: upper_back, label_tr: "Sırt", applies: [P, R, S, N], stems: [sirt], phrases: [[kurek, kemig], [kurek, aras]]}
+  - {code: low_back, label_tr: "Bel", applies: [P, N], words: [bel, belim, belimde, belimin, belimi, beli, belde, belden, bele, belimden], phrases: [[bel, kemig]]}
+  - {code: flank, label_tr: "Yan taraf (böğür)", applies: [P, S], words: [bogur, yanim, yanimda, bobregim, bobreklerim, bobregimde], phrases: [[yan, taraf]]}
+  - {code: abdomen, label_tr: "Karın", applies: [P, R, S], stems: [karin, karn, gobeg, gobek, barsak, bagirsak], not: [karinca], phrases: [[alt, karn]]}
+  # Ask (panel 1.2): "midem" is the upper abdomen, the lower chest or the organ; whatever the answer,
+  # the chest screens stay eligible (nothing here closes them).
+  - {code: epigastrium, label_tr: "Karnın üst ortası", applies: [P], words: [mide, midem, midemde, midemin, midemi, kursak, kursagim], phrases: [[gogsumun, alt]], not: [[midem, bulan], [midem, bozul], [midem, bozuk]], ask: epigastrium}
+  # Ask: "kasık" is the groin, the lower abdomen or the genitals; also "kaşık" (spoon) folded.
+  - {code: groin, label_tr: "Kasık", applies: [P, S, N], limb: true, near: [kasik, kasigim, kasigimda, kasiklarim], ask: groin}
+  # Ask: "kalça" is the hip joint or the buttock.
+  - {code: hip, label_tr: "Kalça", applies: [P, S], limb: true, words: [kalca, kalcam, kalcamda, kalcalarim], phrases: [[kalca, eklem], [kalca, kemig]], ask: hip}
+  - {code: buttock, label_tr: "Kalça ve oturak bölgesi", applies: [P, R, S, N], words: [popo, popom, popomda, poposu, poposunda, kic, kicim, kicimda, kicima, kicimin], phrases: [[kaba, et], [oturak, yer], [oturdugum, yer]]}
+  - {code: coccyx, label_tr: "Kuyruk sokumu", applies: [P, S], words: [kuyruksokumu], phrases: [[kuyruk, sokum], [kuyruk, kemig], [omurganin, uc]]}
+  # Live screenshot (owner, 2026-12-12): "gotum agriyor". "got" exact forms only: "götürdü" (carried),
+  # "gotik" never; "basur"/"mayasıl" name a condition: the site only, never the condition.
+  - code: perianal
+    label_tr: "Makat bölgesi"
+    applies: [P, R, S]
+    words: [got, gotum, gotumde, gotumun, gotun, gote, gotte, gotumden, gotume, makat, makatim, makatimda, makatta, makattan, anus, anusum, anusumde, dubur, basur, basurum, basurlarim, mayasil, mayasilim]
+    phrases: [[popo, delig], [kic, delig]]
+    not: [gotur, gotik]
+  # Ask: "arkam" is the back, the buttock or the anus (never mapped silently).
+  - {code: back_vague, label_tr: "Arka taraf", applies: [P, R, S, N], words: [arkam, arkamda, arkami], phrases: [[arka, tarafim]], ask: back}
+  - {code: genital, label_tr: "Cinsel bölge", applies: [P, R, S, N], words: [penis, pipi, tasak, tasaklarim, tasagim, haya, hayalarim, testis, testisim, testislerim, torbam, vajina, vajinam, hazne, rahim, rahmim, yumurtaligim, yumurtalarim], phrases: [[ozel, yer], [ozel, bolge], [cinsel, bolge], [erkeklik, organ], [kadinlik, organ], [dol, yol]]}
+  - {code: urinary, label_tr: "İdrar yolu", applies: [P], words: [mesane, sidik, sidigim, cisim], phrases: [[idrar, yol], [idrar, yap], [cis, yap], [idrar, torba]]}
+  - {code: perineum, label_tr: "Apış arası", applies: [P, S, N], words: [perine], phrases: [[apis, aras], [apis, aram], [bacak, aras], [bacak, aram]]}
+  # Never mapped (panel 1.2): "aşağısı", "alt tarafım", "orası": the "lower body" question.
+  - {code: vague_lower, label_tr: "Alt taraf", applies: [P, R, S], words: [asagisi, asagim, oram, oramda], phrases: [[alt, tarafim], [on, tarafim], [bel, alt]], ask: lower}
+  - {code: knee, label_tr: "Diz", applies: [P, S], limb: true, words: [diz, dizim, dizimde, dizimin, dizimi, dizime, dizler, dizlerim, dizlerimde, dizlerimin], phrases: [[diz, kapag], [diz, arkam]]}
+  - {code: thigh, label_tr: "Uyluk", applies: [P, S, N], limb: true, words: [uyluk, uylugum, butum], near: [but], phrases: [[bacagimin, ust]]}
+  - {code: leg, label_tr: "Bacak", applies: [P, R, S, N], limb: true, stems: [bacak, bacag, baldir, incik, incig], phrases: [[kaval, kemig], [kamis, kemig]], not: [[bacak, aras], [bacak, aram], [bacagimin, ust]]}
+  - {code: foot, label_tr: "Ayak", applies: [P, R, S, N], limb: true, stems: [ayag, ayak, topug, topuk, taban], not: [ayakta, ayakkabi, [ayaga, kalk]], phrases: [[ayak, bileg], [ayak, parmag]]}
+  # Ask (panel 1.2): a bare "bilek" is the wrist or the ankle.
+  - {code: wrist_vague, label_tr: "Bilek", applies: [P, S, N], limb: true, words: [bilek, bilegim, bilegimde, bileklerim], ask: wrist}
+  - {code: whole_body, label_tr: "Tüm vücut", applies: [P, R, S, N], words: [vucudum, eklemlerim, kemiklerim], phrases: [[her, yerim], [her, tarafim], [butun, vucud], [tum, vucud], [ustum, basim]]}
+  - {code: surgical_site, label_tr: "Ameliyat yeri", applies: [P, R, S], phrases: [[ameliyat, yer], [dikis, yer], [kesi, yer]]}
+
+# Pack items a localised symptom fills (panel 2.1): only items of the department's signed pack, only
+# option codes the pack has, never a red flag; pending told facts the patient checks (P2). A site maps
+# to a code or, for a limb, to codes by side ({sag: …, sol: …}: both sides give both, no side gives none
+# and the pack's question is asked). ``symptoms: [any]`` takes every symptom.
+# Panel 2.3 (stopgap until pack revision 11 adds options): a told site with no ``pain_sites`` option
+# fills "Diğer" (``diger``) and the check shows the site's neutral label (with ONVIZIT_SITE_ASK; the
+# label is draft). Never a different real site.
+fills:
+  # ortopedi: "Peki, ağrınız ya da şikâyetiniz tam olarak nerede?" (any complaint).
+  - item: pain_location
+    symptoms: [any]
+    sites:
+      low_back: back
+      neck: neck
+      shoulder: shoulder
+      knee: knee
+      hip: hip
+      hand: hand_wrist
+      foot: foot_ankle
+      head: other
+      face: other
+      eye: other
+      ear: other
+      nose: other
+      throat: other
+      teeth_jaw: other
+      arm: other
+      chest: other
+      breast: other
+      upper_back: other
+      flank: other
+      abdomen: other
+      epigastrium: other
+      groin: other
+      buttock: other
+      coccyx: other
+      perianal: other
+      genital: other
+      urinary: other
+      perineum: other
+      thigh: other
+      leg: other
+      whole_body: other
+      surgical_site: other
+  # common, pain module: "Ağrınız nerede? Birden fazlasını seçebilirsiniz."
+  - item: pain_sites
+    symptoms: [pain]
+    sites:
+      head: bas
+      neck: boyun
+      upper_back: sirt
+      chest: gogus
+      low_back: bel
+      abdomen: karin
+      epigastrium: karin
+      arm: {sag: sag_kol, sol: sol_kol}
+      thigh: {sag: sag_bacak, sol: sol_bacak}
+      leg: {sag: sag_bacak, sol: sol_bacak}
+      foot: {sag: sag_ayak, sol: sol_ayak}
+      whole_body: tum_vucut
+      surgical_site: ameliyat_yeri
+      # Panel 2.3: no option of their own yet ("GAP"): "Diğer", with the neutral label on the check.
+      face: diger
+      eye: diger
+      ear: diger
+      nose: diger
+      throat: diger
+      teeth_jaw: diger
+      shoulder: diger
+      hand: diger
+      breast: diger
+      flank: diger
+      buttock: diger
+      coccyx: diger
+      perianal: diger
+      genital: diger
+      urinary: diger
+      perineum: diger
+      knee: diger
+      hip: diger
+      groin: diger
+  # Yes/no items that are one symptom at one site.
+  - {item: headache_present, symptoms: [pain], sites: {head: "yes"}}
+  - {item: abdominal_pain, symptoms: [pain], sites: {abdomen: "yes"}}
+  - {item: chest_pain_present, symptoms: [pain], sites: {chest: "yes"}}
+  - {item: ear_pain, symptoms: [pain], sites: {ear: "yes"}}
+  - {item: leg_numbness, symptoms: [numbness], sites: {leg: "yes", foot: "yes", thigh: "yes"}}
+  - {item: numbness_tingling, symptoms: [numbness], sites: {hand: "yes", foot: "yes"}}
+
+# Generic items a symptom fills with no site at all: "ağrım var" is a pain now ("Şu anda vücudunuzun
+# herhangi bir yerinde ağrı var mı?" is not asked again).
+generic:
+  - {item: pain_present, symptoms: [pain], value: "yes"}
+
+# Site questions (ONVIZIT_SITE_ASK, default off; draft wording in apps/patient-web i18n
+# ``siteAsk.<ask>`` and ``siteAsk.option.<key>``, tr/en/ar/ru). ``where`` (panel 4) is asked when no
+# signed location item can take the complaint; the others settle an ambiguous form (panel 1.2). Each
+# option names the sites it means: an item is filled only where every site of the option gives the
+# same value; ``side`` options name a side for the limb already said.
+asks:
+  where:
+    - {key: bas_yuz, sites: [head, face]}
+    - {key: agiz_bogaz, sites: [teeth_jaw, throat]}
+    - {key: boyun, sites: [neck]}
+    - {key: gogus, sites: [chest]}
+    - {key: karin, sites: [abdomen]}
+    - {key: sirt_bel, sites: [upper_back, low_back]}
+    - {key: kol, sites: [shoulder, arm, hand]}
+    - {key: bacak, sites: [hip, thigh, knee, leg, foot]}
+    - {key: kasik, sites: [groin]}
+    - {key: makat, sites: [perianal]}
+    - {key: cinsel_idrar, sites: [genital, urinary]}
+    - {key: tum_vucut, sites: [whole_body]}
+    - {key: diger, sites: []}
+  epigastrium:
+    - {key: gogus_kemigi_arkasi, sites: [chest]}
+    - {key: karin_ust_orta, sites: [epigastrium]}
+    - {key: karin_baska, sites: [abdomen]}
+  chest_flank:
+    - {key: gogus_onu, sites: [chest]}
+    - {key: yan_taraf, sites: [flank]}
+  back:
+    - {key: sirtim, sites: [upper_back]}
+    - {key: belim, sites: [low_back]}
+    - {key: oturak, sites: [buttock]}
+    - {key: makat, sites: [perianal]}
+  hip:
+    - {key: kalca_eklem, sites: [hip]}
+    - {key: oturak, sites: [buttock]}
+  groin:
+    - {key: kasik_yani, sites: [groin]}
+    - {key: karin_alti, sites: [abdomen]}
+    - {key: cinsel, sites: [genital]}
+  lower:
+    - {key: karin_alti, sites: [abdomen]}
+    - {key: kasik, sites: [groin]}
+    - {key: idrar_yolu, sites: [urinary]}
+    - {key: cinsel, sites: [genital]}
+    - {key: makat, sites: [perianal]}
+    - {key: soylemek_istemiyorum, sites: []}
+  wrist:
+    - {key: el_bilegi, sites: [hand]}
+    - {key: ayak_bilegi, sites: [foot]}
+  side:
+    - {key: sag, side: [sag]}
+    - {key: sol, side: [sol]}
+    - {key: iki_taraf, side: [sag, sol]}

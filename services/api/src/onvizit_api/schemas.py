@@ -279,6 +279,10 @@ class InterpretPremise(BaseModel):
     skip: bool
     # Signed labels (session language) of the items the restated words tell, for "{said} olarak not aldım".
     noted: list[str]
+    # ONVIZIT_SITE_ASK only: the words restate what was told ("dedim ya gotum agriyo diye basta"), no
+    # premise is denied; the booth acknowledges with the site's neutral label and asks the same question.
+    restated: bool = False
+    site_label: str | None = None
 
 
 class InterpretResult(BaseModel):
@@ -441,6 +445,14 @@ class Collected(BaseModel):
     progress: CollectedProgress
 
 
+class SiteAsk(BaseModel):
+    """The booth's site question (ONVIZIT_SITE_ASK): which question and its option keys."""
+
+    ask: str
+    options: list[str]
+    multiple: bool = False
+
+
 class SessionState(BaseModel):
     session_id: str
     language: str = "tr"
@@ -466,6 +478,9 @@ class SessionState(BaseModel):
     # The RED core (screen ``red_core``, owner instruction 2026-12-12): when it started, the seconds
     # left before the API ends it, the question budget and why it ended early; null without a core.
     red_core: dict[str, Any] | None = None
+    # ONVIZIT_SITE_ASK (default off; live bug 2026-12-12): the booth's own site question, as keys only
+    # (``ask``, option ``options``, ``multiple``); its texts are the booth's draft i18n. Null otherwise.
+    site_ask: SiteAsk | None = None
 
 
 class EditResult(BaseModel):
@@ -710,6 +725,13 @@ class StaffSummary(BaseModel):
     #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
     #: "doğrulanmadı". Never part of the patient's summary or signed document.
     story_text_tr: str = ""
+
+
+class SiteAskBody(Strict):
+    """The tapped options of the booth's site question (ONVIZIT_SITE_ASK)."""
+
+    ask: str = Field(max_length=40)
+    keys: list[str] = Field(min_length=1, max_length=20)
 
 
 class FinishEarlyBody(Strict):

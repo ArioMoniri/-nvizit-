@@ -240,17 +240,20 @@ async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="  basim catliyo ")).json()
-        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint"]
+        # Sim round 10 (M1): "çatlıyor" is a pain word, so the head is told as the pain site.
+        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint", "pain_sites"]
         state = (await say(client, sid, done=True)).json()
         # Straight to the questions, and not the complaint question.
         assert state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint"
-        assert state["deferred"] == ["chief_complaint"]
+        assert state["deferred"] == ["chief_complaint", "pain_sites"]
         state, asked = await answer_all(client, sid, state, "q")
-        assert "chief_complaint" not in asked
+        assert "chief_complaint" not in asked and "pain_sites" not in asked
         # The single batched check at the end shows the patient's words.
         assert state["screen"] == "confirm"
         # (A history answer may also have stated other items: pending "implied" facts, R2-M7.)
-        [pending] = [f for f in state["pending_confirmations"] if f["origin"] != "implied"]
+        told = [f for f in state["pending_confirmations"] if f["origin"] != "implied"]
+        [pending] = [f for f in told if f["item_id"] != "pain_sites"]
+        assert [f["value"] for f in told if f["item_id"] == "pain_sites"] in ([["bas"]], [])
         assert pending["item_id"] == "chief_complaint" and pending["confidence"] == "needs_check"
         # in standard written form (sim review r2 m4); the verbatim words stay the evidence
         assert pending["value_tr"] == "başım çatlıyor" and pending["label_tr"] == "Ana şikâyet"
