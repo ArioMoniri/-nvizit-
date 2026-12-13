@@ -3,6 +3,22 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-13 — sim review r13, booth flow (test expectations only)
+
+No dataset or gold-label change. Changed API test expectations:
+
+- `services/api/tests/test_narrative_first.py::test_narrative_and_reply_facts_are_checked_once_at_the_end`:
+  the end check may also hold the first question's red-flag "no" (origin `answer_check`). The reply's
+  words ("kanamam yok") gave that "no" only with a check, and the review names such answers as ones that
+  must reach the end check even after the inline confirm (M4). The told and reply facts checked there are
+  unchanged.
+- `services/api/tests/test_interpret.py::test_cold_model_keeps_the_clarify_path`: the full interpret
+  response now has the new `readback` field (None outside a multi-choice reading, M4). Nothing else in
+  the response changed.
+- `packages/protocols/tests/test_r13_flow.py` (this round's own test): a told pain site ("Sağ diz") is
+  checked at once again, not left for the end check. Leaving it would skip the question where the patient
+  adds "bel", which opens the back-pain red flags (`test_premise_denial`, `test_r10_handoff`).
+
 ## 2026-12-13 — sim review r12, answer reader
 
 The deterministic answer reader after sim round 12 (main 93dbe9a, rules-only path): a fine head that was a

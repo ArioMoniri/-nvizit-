@@ -260,8 +260,9 @@ def test_m4_minor_a_pain_s_severity_is_its_pain_score() -> None:
     assert all(i != "pain_score" for i, _, _ in told_derivations(pack, state))
 
 
-def test_m4_minor_a_told_right_knee_waits_for_the_end_check() -> None:
-    """ "Sağ diz" opens no red flag ("Bel" would open the back-pain ones): told, it is not asked again."""
+def test_m4_minor_a_told_pain_site_is_still_checked_at_once() -> None:
+    """A told pain site ("Sağ diz", "Bel") is checked at once, never left for the end check: the check is
+    where the patient adds the site that opens the back-pain red flags (sim review r13 follow-up)."""
     engine = SessionEngine(REG)
     log = Log()
     log.add("session_started", department_booked="ortopedi", language="tr")
@@ -275,7 +276,7 @@ def test_m4_minor_a_told_right_knee_waits_for_the_end_check() -> None:
     log.add("facts_extracted", facts=facts, yellow_review=[])
     log.add("narrative_finished")
     state = engine.replay(log.events)
-    assert "pain_sites" in state.deferred
+    assert "pain_sites" not in state.deferred
     back = Log()
     back.add("session_started", department_booked="ortopedi", language="tr")
     back.add("consent_given", scopes=["care"], terms_version="v1")

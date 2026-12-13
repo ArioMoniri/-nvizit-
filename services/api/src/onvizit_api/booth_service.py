@@ -864,14 +864,23 @@ class BoothService:
         the log, so replay never reads a table (P15). Never a red flag or a triage input."""
         if get(loaded.state, "screen") not in ("question", "confirm"):
             return
-        await self._told_derivations(db, loaded)
         entry = self.s.decision.get(department_code(loaded.state))
+        text = ""
+        if entry is not None and any(c.cues for c in entry[0].covers):
+            text = await self.narrative_text(db, loaded)
+        # Sim review r13 m4: an item the table waives now (``pain_score`` covered by the severity) is
+        # never also given a told fact by the code derivations.
+        waived = (
+            frozenset(i for i, _ in dedupe_actions(entry[0], entry[1], loaded.state, text=text)[0])
+            if entry is not None and entry[0].covers
+            else frozenset()
+        )
+        await self._told_derivations(db, loaded, waived)
         if entry is None:
             return
         table, pack = entry
         if not table.covers and not table.implies:
             return
-        text = await self.narrative_text(db, loaded) if any(c.cues for c in table.covers) else ""
         for _ in range(len(table.covers) + len(table.implies)):
             covers, implied = dedupe_actions(table, pack, loaded.state, text=text)
             if not covers and not implied:
@@ -891,7 +900,9 @@ class BoothService:
                     },
                 )
 
-    async def _told_derivations(self, db: AsyncSession, loaded: Loaded) -> None:
+    async def _told_derivations(
+        self, db: AsyncSession, loaded: Loaded, waived: frozenset[str] = frozenset()
+    ) -> None:
         """Sim review r8 F7/F13: items a told or answered item already states ("Bel" in the pain
         sites → the back; a headache → pain now; a child's highest fever → fever; no long-term
         illness → no diabetes, no high blood pressure; a told high blood pressure → a long-term
@@ -913,7 +924,11 @@ class BoothService:
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
-            implied = told_derivations(pack, loaded.state, classes, side)
+            implied = [
+                d
+                for d in told_derivations(pack, loaded.state, classes, side)
+                if not (d[0] in waived and d[0] in _R13_DERIVED)
+            ]
             implied += [
                 d
                 for d in await self._r11_derivations(db, loaded, pack)
@@ -3531,7 +3546,7 @@ class BoothService:
         """Sim review r13 M4: an answer the patient's words gave only with a check goes to the end check
         too, so a wrong reading confirmed inline ("Yani …, doğru mu?" → "Evet") can still be fixed: a
         multi-choice value the deterministic reader does not give confidently and exactly from the
-        words, and a red-flag "no" said in more than a yes/no word. Nothing without the words (a tapped
+        words, and a red-flag "no" the words gave only with a check. Nothing without the words (a tapped
         option), never "unknown", never a red-flag "yes" (RED decides at once)."""
         if not isinstance(text, str) or not text.strip() or stored == "unknown":
             return False
@@ -3546,7 +3561,17 @@ class BoothService:
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
         if spec.get("red_flag") and kind == "yes_no" and stored == "no":
-            return yes_no_reply(text) != "no"
+            if yes_no_reply(text) == "no":
+                return False
+            # Only a "no" the words themselves gave with a check: words that read no answer to this
+            # question ("Bir de şekerim var", said beside a tapped "Hayır") left the answer to the tap.
+            terms = self.reader_terms(loaded, spec, dict(question))
+            read = understand(terms, text, lexicon=self.lexicons).candidates
+            if any(c.value == "no" and c.confidence == "confident" for c in read):
+                return False
+            return any(c.value == "no" for c in read) or any(
+                c.value == "no" for c in interpret_answer(terms, text)
+            )
         return False
 
     def _told_red_flag(self, loaded: Loaded, item_id: str) -> bool:
@@ -5536,6 +5561,11 @@ _SHOWN_YES_NO = {
     "ar": {"yes": "نعم", "no": "لا", "unknown": "لا أعرف"},
     "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
 }
+
+
+#: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives
+#: one of them now (``covers``) wins over the derivation.
+_R13_DERIVED = frozenset({"pain_score", "pain_sites"})
 
 
 def location_side(text: str, location: Any) -> str | None:
