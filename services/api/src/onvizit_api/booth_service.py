@@ -1064,6 +1064,29 @@ class BoothService:
         if not get(loaded.state, "finish_early") and ddx.settled(model, pack, loaded.state):
             await self.append(db, loaded, "finish_early_requested", {"reason": DDX_STOP, "ddx": stamp})
 
+    async def _named_covered(
+        self, db: AsyncSession, state: Any, covered: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Sim review r13 M5: the story's "covered" list never shows the medicine list as told when the
+        told words name no medicine ("tansiyon hapı kullanıyorum, adını bilmiyorum"): its question
+        still asks the names (``medicine_told_check``). Display only; the told fact stays for staff."""
+        if self.lexicons is None:
+            return covered
+        told = {
+            str(f.get("item_id")): f.get("value")
+            for f in to_plain(get(state, "pending_confirmations")) or []
+            if isinstance(f, Mapping)
+        }
+        out = []
+        for c in covered:
+            item_id = c["item_id"]
+            if list_capture.list_kind(item_id) == "medicines" and item_id in told:
+                text = await self.s.vault.resolve_refs(db, told[item_id])
+                if isinstance(text, str) and not any(e.name for e in parse_medicines(text, self.lexicons)):
+                    continue
+            out.append(c)
+        return out
+
     async def medicine_told_check(self, db: AsyncSession, loaded: Loaded) -> None:
         """Sim review r11b M7: a medicine list told in the story (or a reply) that names a medicine the
         signed lexicon does not know exactly, describes one without a name ("beyaz küçük hap",
@@ -1378,6 +1401,7 @@ class BoothService:
         started = any(e.type == "narrative_submitted" for e in loaded.events)
         limits = None if started else narrative_limits(self.s.settings)
         narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
+        narrative["covered"] = await self._named_covered(db, state, narrative["covered"])
         narrative["queued"] = queued_turns(loaded)
         red = self.render_red(to_plain(get(state, "red")), language)
         if red is not None:
@@ -3346,7 +3370,80 @@ class BoothService:
             await self._reply_facts(db, loaded, item_id, heard, mode)
         elif in_core and not skipped and stored == "yes" and isinstance(said, str):
             await self._core_told_list(db, loaded, item_id, said, mode)
+        if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
+            await self._list_to_check(db, loaded, item_id, value, entries, mode)
         return await self.finish(db, loaded, *before)
+
+    async def _list_to_check(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        value: str,
+        entries: list[dict[str, Any]] | None,
+        mode: str,
+    ) -> None:
+        """Sim review r13 M5: a medicine list answered with a name read only as close to a lexicon name
+        ("ventalin" → Ventolin, "majesik" → Majezik) that the patient did not confirm on the booth's card
+        goes to the end check: a pending reply fact over the answer (``Fact.appends``: confirmed, it
+        replaces the answer; rejected, the answer stands) holding the patient's own words with each such
+        name as the lexicon writes it ("Ventolin bir de largopen"), so the patient sees the name the booth
+        read. An ambiguous name keeps the patient's word (staff see every candidate). Deterministic; no
+        model run; never on a RED or once the end check has begun."""
+        if self.lexicons is None or list_capture.list_kind(item_id) != "medicines":
+            return
+        state = loaded.state
+        if get(state, "red") is not None or get(state, "final_check") or get(state, "screen") != "question":
+            return
+        try:
+            kept = (
+                list_capture.confirmed_entries(self.lexicons, item_id, entries, self.med_checks)
+                if entries is not None
+                else list_capture.unconfirmed_entries(self.lexicons, item_id, self.language_of(loaded), value)
+            )
+        except ValueError:
+            return
+        if not any(e.get("match") == "fuzzy" and e.get("decision") in (None, "unconfirmed") for e in kept):
+            return
+        shown, pos = [], 0
+        for e in parse_medicines(value, self.lexicons):
+            if e.match != "fuzzy" or not e.name or e.reason == "ambiguous" or e.start < pos:
+                continue
+            at = value.find(e.heard, e.start, e.end) if e.heard else -1
+            if at < 0:
+                continue
+            shown += [value[pos:at], e.name]
+            pos = at + len(e.heard)
+        checked = "".join([*shown, value[pos:]])
+        validate = getattr(self.s.engine, "validate_answer", None)
+        if callable(validate) and not validate(state, item_id, checked):
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", value)
+        fact = {
+            "fact_id": str(uuid7()),
+            "item_id": item_id,
+            "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", checked),
+            "spans": [{"start": 0, "end": len(value)}],
+            "source_text_ref": ref,
+            "run_id": None,
+            "filled_by": "reply_text",
+            "appends": True,
+        }
+        await self.append(
+            db,
+            loaded,
+            "facts_extracted",
+            {
+                "run_id": None,
+                "facts": [fact],
+                "yellow_review": [],
+                "skipped": None,
+                "origin": "reply",
+                "reply_to": item_id,
+                "text_ref": ref,
+                "source": "voice" if mode == "voice" else "typed",
+            },
+        )
 
     async def _core_told_list(
         self, db: AsyncSession, loaded: Loaded, item_id: str, text: str, mode: str

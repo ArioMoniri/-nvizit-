@@ -10,6 +10,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   "kusuyorum" and "gözüm kararıyor" now fill `ha_morning_worse`, `ha_progressive`, `ha_vomiting` and
   `ha_visual` from the story (confirmed by a yes/no told-check) instead of being asked again; "kusura
   bakmayın" and a bare "artıyor" tell nothing; "kusma yok" is a told no.
+- **Medicines and allergies (sim round 13 C1, M5, m7).** A "yes" to the regular-medicine question that names
+  lexicon medicines ("ventalin … largopen verdi onu içiyorum hala") now fills the told medicine list with the
+  patient's own clauses, as the allergy question already did, so the names and the penicillin/amoxicillin
+  "Doktor dikkatine" staff line are never lost. Fuzzy names: "majesik" reads as Majezik (s/z, like the
+  existing c/k "belok" → Beloc); "eelix" stays ambiguous. A one-off use ("bi de majesik içtim bi kere") is
+  kept in the list, "doktor verdi, içiyorum hala" is ongoing use, "kolesterol ilacı ator" no longer fills
+  the disease list with the sentence, and "hah"/"galiba" are dropped from stored list text. A medicine list
+  answered with an unconfirmed close match goes to the end check with the lexicon's name; the story's
+  "covered" list no longer shows "Kullanılan ilaçlar" when no name was told. The reaction said after an
+  allergen ("kurdeşen döktürmüştü") stays in the told allergy list.
 
 ### Changed
 
