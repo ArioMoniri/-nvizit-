@@ -19,11 +19,13 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
+from .normalise_tr import respell_folded
 from .spoken import int_to_words_tr
 from .spoken_i18n import int_to_words
 
 __all__ = [
     "Candidate",
+    "EXPLICIT_YES_LEAD",
     "ItemTerms",
     "Support",
     "TR_NEG_VERB",
@@ -31,6 +33,7 @@ __all__ = [
     "fold",
     "interpret_answer",
     "item_terms",
+    "leads_with_yes",
     "lexicon_words",
     "count_follows",
     "supports",
@@ -139,6 +142,18 @@ _UNCERTAIN = re.compile(
     r"^(bilmiyorum|bilmem|emin|sanmiyorum|galiba|belki|herhalde|sanirim|unsure|maybe|perhaps|"
     r"possibly|probably|знаю|наверное|может|возможно|ربما|اعرف|متاكد)$"
 )
+#: Sim review r11b C2: words that, said first, make the reply an explicit yes ("evet böyle hiç
+#: olmamıştı"). Such a reply is never read as a "no" by any reader: at most it is left unread.
+EXPLICIT_YES_LEAD = frozenset(
+    "evet evt eet ewet eveet eveett aynen tabii tabi tabiki elbette yes yeah yep yup".split()
+)
+
+
+def leads_with_yes(words: Sequence[str]) -> bool:
+    """Folded ``words`` start with an explicit yes word (``EXPLICIT_YES_LEAD``)."""
+    return bool(words) and words[0] in EXPLICIT_YES_LEAD
+
+
 _AFFIRM = re.compile(r"^(evet|var|oldu|oluyor|yes|yeah|yep|да|есть|бывает|نعم|اجل|بلى|يوجد)$")
 # "ma fi" (Arabic "there is none", as Syrian patients write it): a negation said in two words.
 _NEGATION_PAIRS = (("ma", "fi"),)
@@ -214,7 +229,7 @@ def _tokens(text: str) -> list[str]:
     for tok in _TOKEN.findall(fold(text)):
         if len(tok) > 4 and tok.startswith("ال"):
             tok = tok[2:]
-        out.append(tok)
+        out.append(respell_folded(tok))  # r11b M2: "kolestrol" reads as "kolesterol"
     return out
 
 
@@ -562,6 +577,11 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
         found = _numbers_in(words)
         if item.kind == "scale":  # r10 M11: "5 gündür" is no score
             found = [f for f in found if not count_follows(words, f[1])]
+        own = _DURATION_UNIT.get((item.unit or "").lower())
+        if own is not None:
+            # r11b C1: "bi iki aydır" to a weeks item: a number bound to another unit word is not one
+            # of the item's unit (the deterministic reader converts it).
+            found = [f for f in found if _unit_after(words, f[1]) in (None, own)]
         allowed = {n for _, _, n in found}
         if item.kind == "scale":
             allowed = _scale_scores(allowed, words)
@@ -583,6 +603,8 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
         if any(_UNCERTAIN.match(w) for w in words):
             return [Candidate("unknown", text.strip(), True)]
         negations = _negations(words)
+        if negations and leads_with_yes(words):
+            return []  # r11b C2: "evet böyle hiç olmamıştı" is never a "no"
         if negations:
             if _affirmed_after_contrast(item, words, min(negations)):
                 # "yok, sadece merdivende sıkışıyor": never a no; too loose a reader to say yes either
@@ -595,6 +617,18 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
         ):
             return [Candidate("yes", text.strip(), True)]
     return []
+
+
+_DURATION_UNIT = {"gun": "gun", "day": "gun", "days": "gun", "hafta": "hafta", "week": "hafta"}
+_UNIT_WORD = re.compile(
+    r"^(saat|gun|hafta|ay|yil|sene)(?:dir|dur|tir|tur|dan|den|tan|ten|da|de|ta|te|lik|luk|lar\w*|ler\w*)?$"
+)
+
+
+def _unit_after(words: Sequence[str], end: int) -> str | None:
+    """The duration unit word right after a number ("iki aydır" → "ay"; "sene" is "yil"), else None."""
+    m = _UNIT_WORD.match(words[end]) if end < len(words) else None
+    return None if m is None else {"sene": "yil"}.get(m.group(1), m.group(1))
 
 
 def _negations(words: Sequence[str]) -> list[int]:

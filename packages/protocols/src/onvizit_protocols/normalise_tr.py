@@ -35,7 +35,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ["build_lexicon", "collapse_repeats", "dedupe_fragments", "fragment_key", "normalise_tr"]
+__all__ = [
+    "build_lexicon",
+    "collapse_repeats",
+    "dedupe_fragments",
+    "fragment_key",
+    "normalise_tr",
+    "respell_folded",
+]
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")
 
@@ -63,6 +70,39 @@ def collapse_repeats(text: str) -> str:
         return m.group(1) if end and m.group(1).lower() not in _VOWELS else m.group(1) * 2
 
     return _STRETCH.sub(short, text)
+
+
+# Common misspellings of a medical word (folded stem → folded standard stem, sim review r11b M2:
+# "kolestrol" was lost everywhere). Applied to the folded word, its suffixes kept ("kolestrolum" →
+# "kolesterolum"), by every reader that tokenises (``understand.tokens``, the keyword reader) and by
+# ``normalise_tr`` for display. "kölesterol" folds to the standard stem already.
+_MISSPELT_STEMS = {
+    "kolestrol": "kolesterol",
+    "kolestirol": "kolesterol",
+    "kolestorol": "kolesterol",
+    "kollesterol": "kolesterol",
+    "kolesterool": "kolesterol",
+}
+_STANDARD_STEMS = frozenset(_MISSPELT_STEMS.values())
+
+
+def respell_folded(word: str) -> str:
+    """``word`` (folded, ASCII) with a misspelt stem (``_MISSPELT_STEMS``) replaced, else unchanged."""
+    for wrong, right in _MISSPELT_STEMS.items():
+        rest = word[len(wrong) :]
+        if word.startswith(wrong) and (not rest or rest.isalpha()):
+            return right + rest
+    return word
+
+
+def _respelt(word: str) -> str | None:
+    """The standard form of a lower-cased word with a misspelt stem ("kolestrolum", "kölesterol"), or
+    None: the misspelling (``respell_folded``), or a standard stem typed with a wrong Turkish letter."""
+    key = word.translate(_ASCII)
+    fixed = respell_folded(key)
+    if fixed == key and not any(key.startswith(st) and not word.startswith(st) for st in _STANDARD_STEMS):
+        return None
+    return _deascii(fixed) or fixed
 
 
 def _lower(word: str) -> str:
@@ -646,6 +686,9 @@ def _partly_typed(word: str) -> str | None:
 def _normalise_word(original: str, previous_key: str, next_key: str, final: bool = False) -> str:
     has_tr = bool(_TR_LETTERS & set(original))
     word = _lower(original)
+    respelt = _respelt(word)
+    if respelt is not None:
+        return respelt  # "kolestrol", "kölesterol" → "kolesterol" (r11b M2)
     spoken = _spoken(word, final)
     if has_tr and spoken == word:
         return _partly_typed(word) or word
