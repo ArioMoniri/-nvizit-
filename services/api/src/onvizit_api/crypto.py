@@ -47,13 +47,22 @@ class LocalKeyProvider:
 class OpenBaoKeyProvider:
     """Data keys from the OpenBao transit engine (``generate_data_key`` / ``decrypt``)."""
 
-    def __init__(self, client: Any, key_name: str, mount_point: str = "transit") -> None:
+    def __init__(
+        self, client: Any, key_name: str, mount_point: str = "transit", *, token: Any = None
+    ) -> None:
         self._client = client
         self._key = key_name
         self._mount = mount_point
+        # OpenBaoToken: re-reads a re-issued service token on 403 and retries once.
+        self._token = token
+
+    async def _call(self, fn: Any, /, **kwargs: Any) -> Any:
+        if self._token is not None:
+            return await self._token.call(fn, **kwargs)
+        return await asyncio.to_thread(fn, **kwargs)
 
     async def generate_data_key(self) -> DataKey:
-        resp = await asyncio.to_thread(
+        resp = await self._call(
             self._client.secrets.transit.generate_data_key,
             name=self._key,
             key_type="plaintext",
@@ -66,7 +75,7 @@ class OpenBaoKeyProvider:
         )
 
     async def unwrap(self, wrapped: str, key_id: str) -> bytes:
-        resp = await asyncio.to_thread(
+        resp = await self._call(
             self._client.secrets.transit.decrypt_data,
             name=self._key,
             ciphertext=wrapped,

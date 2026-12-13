@@ -14,6 +14,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   17 → 20 and booth 13 → 17 questions (`evals/results/2026-12-13-revision-12.json`).
 
 ### Fixed
+- **OpenBao service tokens expired after 72 h (staging, 2026-12-13).** The periodic tokens `openbao-init`
+  issues were never renewed: transit failed with 403, every new booth session returned 500, inference
+  started without its provider keys, and `/readyz` still said ok. The api now renews its token
+  (renew-self at start and every ~12 h, jittered, retried every ~5 min after a failure) and re-reads the
+  token file on a 403, so a re-issued token is used without a restart; `exec_with_secrets.py` renews at
+  every start; the prod `openbao-unsealer` renews both tokens hourly and re-issues one OpenBao no longer
+  accepts. `/readyz` gains an `openbao` check (lookup-self, cached 60 s). New metrics
+  `onvizit_api_openbao_token_renewals_total{outcome}` and `onvizit_api_openbao_token_ttl_seconds`, alerts
+  `ApiOpenBaoTokenRenewFailing` and `ApiOpenBaoTokenTtlLow`; `check_openbao_policy.py` also checks the
+  token self-service paths. Runbook: infra/aws/README.md, "OpenBao service tokens". Logs carry status
+  codes only, never a token.
 - **Brief and told facts (simulation round 11b).** M3: the complaint taken from the story leaves out openers
   ("nerden başlasam", "ne diyeyim") and someone else's clauses ("onunki", "komşum", "… dedi"), and keeps the
   run of clauses that names a symptom or a body site. M1: new story cues, each pending until checked (P2):
