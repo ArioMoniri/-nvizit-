@@ -177,7 +177,8 @@ async def test_presented_item_dropped_from_eligible_does_not_deadlock(real_app, 
         state = (
             await client.post(
                 f"/api/v1/sessions/{sid}/narrative",
-                json={"text": "Midem bulanıyor.", "source": "typed", "done": True},
+                # Not "Midem bulanıyor": since sim review r11b M1 nausea is a told digestive_symptoms.
+                json={"text": "Midem ağrıyor.", "source": "typed", "done": True},
             )
         ).json()
         n = 0

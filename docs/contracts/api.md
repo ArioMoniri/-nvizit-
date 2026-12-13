@@ -680,6 +680,11 @@ items that "none" would (diabetes, hypertension): those are asked. Older logs ha
 A `number` or `scale` answer whose `text` states a bound ("20 günden fazla, neredeyse her gün", sim review r8
 F17) is recorded with `answer_recorded.note`: the vault ref of those words, kept with the answer as `note`
 evidence (staff see "Hastanın sözleri: …"). The value is unchanged. Older logs have no `note`.
+Words of any reply that the recorded answer did not use (sim review r11b M4: "zonkluyo gibi" to a yes/no,
+"aksam sisiyo dedim. kizariklik sicaklik yok" to a compound yes/no recorded as "no") are recorded with
+`answer_recorded.residue`: the vault ref of those clauses, verbatim (no rewriting, no model). Staff only:
+the staff summary item carries `residue_tr` and its `value_tr` ends with "(Hastanın sözleri: …)"; the
+patient summary never shows them. Older logs have no `residue`.
 
 Correction of the question's premise (live booth 2026-12-12): `"premise": true` with `text` (interpret said
 `intent: "premise_denied"`). The server reads `text` again itself (422 `premise_not_read` when it is no such
@@ -897,7 +902,10 @@ in the staff handoff's `doctor_completes` ("Doktor tamamlar"). With `ONVIZIT_DDX
 record `told_check_requested { "item_id", "ddx" }` (a told fact it needs is checked now, with the told-confirm template,
 not at the end check; counted only once confirmed, P2) and, once its differential is separated
 (`stop_margin`, `stop_min_answers` in the signed weights), `finish_early_requested { "reason": "ddx" }`
-(optional questions end; required ones are finished; not patient fatigue). Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
+(optional questions end; required ones are finished; not patient fatigue). A told medicine list whose words the medicine
+reader cannot settle (an unknown or fuzzy brand, "tansiyon hapı", "adını bilmiyorum", sim review r11b M7) is
+recorded once as `told_check_requested { "item_id", "reason": "medicine_clarify" }`: the list item is asked
+during the questions and its answer goes through the medicine clarification (`medicine_clarify`). Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
 Before (2), when a pain is told or answered and no pain-site item is known, and the slice head is not a red
 flag, the server asks the department's pain-site item (`pain_sites`, else `pain_location`) first:
 `question_presented` `chosen_by: "site_pending"` (the engine shows the presented item even when pack
