@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Headache details told in the story (sim round 13 smoke).** "Sabahları daha kötü", "giderek artıyor",
+  "kusuyorum" and "gözüm kararıyor" now fill `ha_morning_worse`, `ha_progressive`, `ha_vomiting` and
+  `ha_visual` from the story (confirmed by a yes/no told-check) instead of being asked again; "kusura
+  bakmayın" and a bare "artıyor" tell nothing; "kusma yok" is a told no.
+
 ### Changed
 
 - **Pack revision 13 (owner-approved, 2026-12-13).** Headache: new T2 questions `ha_morning_worse`,

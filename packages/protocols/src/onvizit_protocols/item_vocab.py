@@ -178,6 +178,14 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "polydipsia": (("susa",), ("susu",), ("su", "ic"), ("agz", "kuru"), ("agiz", "kuru")),
     # Sim review r12 M1: high cholesterol named in a reply about past illnesses ("kolestrol yüksek").
     "high_cholesterol": (("koles",),),
+    # Sim round 13 smoke: the revision-13 headache questions a story tells ("üç haftadır başım
+    # ağrıyor, sabahları daha kötü, giderek artıyor, bazen kusuyorum"). Folded word starts. Never
+    # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
+    # them is a red flag, and each told value is still confirmed by a yes/no told-check.
+    "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
+    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
+    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
@@ -244,6 +252,14 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
     "polydipsia": (("susa",), ("susu",), ("agz", "kuru"), ("agiz", "kuru")),
     "high_cholesterol": (("koles",),),
+    # Sim round 13 smoke: the revision-13 headache questions a story tells ("üç haftadır başım
+    # ağrıyor, sabahları daha kötü, giderek artıyor, bazen kusuyorum"). Folded word starts. Never
+    # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
+    # them is a red flag, and each told value is still confirmed by a yes/no told-check.
+    "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
+    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
+    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside
