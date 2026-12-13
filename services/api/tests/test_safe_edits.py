@@ -50,7 +50,9 @@ async def test_a_sites_edit_adds_to_the_fact_and_reports_the_words_it_could_not_
         state = await story_to_check(
             client, sid, inference, [fact("chief_complaint", "belim ağrıyor"), fact("pain_sites", ["gogus"])]
         )
-        r = await confirm(client, sid, confirm_all(state, pain_sites={"text": "bel, sag bacak, sol el, kulak"}))
+        r = await confirm(
+            client, sid, confirm_all(state, pain_sites={"text": "bel, sag bacak, sol el, kulak"})
+        )
         assert r.status_code == 200, r.text
         res = result_for(r.json(), "pain_sites")
         assert res["status"] == "applied"
