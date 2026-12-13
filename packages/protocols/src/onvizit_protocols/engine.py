@@ -250,6 +250,8 @@ class _Acc:
     core_started_at: datetime | None = None
     core_asked: list[str] = field(default_factory=list)
     core_closed: str | None = None
+    #: Sim review r12 M8 (``red_core_started.skip_told``): list items passed over while told.
+    core_skip_told: frozenset[str] = frozenset()
     #: Items passed over as not applicable (``AnswerRecorded.not_applicable``) → the denied premise item
     #: (None: the pack has none). A "yes" recorded for that premise puts the item back in the questions.
     premise_skips: dict[str, str | None] = field(default_factory=dict)
@@ -736,6 +738,7 @@ class SessionEngine:
                     ]
                     acc.core_slots = [slot for slot in slots if slot]
                     acc.core_max = e.max_questions
+                    acc.core_skip_told = frozenset(e.skip_told)
                     acc.core_started_at = e.at
             case ev.RedCoreEnded():
                 if acc.core_slots is None:
@@ -1375,9 +1378,12 @@ class SessionEngine:
         pack = self.registry.pack(acc.department)
         answers = {k: v["value"] for k, v in acc.answers.items()}
         modules, opened = active_modules(pack, answers)
+        told = {f.item_id for f in acc.facts.values() if f.status == "pending"}
         for slot in acc.core_slots:
             if any(i in acc.answers or i in acc.skipped or i in acc.waived for i in slot):
                 continue
+            if any(i in acc.core_skip_told and i in told for i in slot):
+                continue  # sim review r12 M8: the list is told already; staff see it unconfirmed
             for i in slot:
                 module = pack.items[i].module
                 if module is None or module in modules or i in opened:

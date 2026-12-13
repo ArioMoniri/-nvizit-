@@ -260,6 +260,8 @@ class RedCoreStarted(_Base):
     type: Literal["red_core_started"]
     slots: list[list[StrictStr]] = Field(default_factory=list)
     max_questions: StrictInt = Field(ge=0, le=12)
+    #: Sim review r12 M8: list items passed over while a told (pending) fact names them. Old logs: none.
+    skip_told: list[StrictStr] = Field(default_factory=list)
 
 
 class RedCoreEnded(_Base):

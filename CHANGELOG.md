@@ -53,6 +53,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   the "şu anda" severity offers 0 first, and the said peak is kept with a confirmed 0 (`severity_peak`). The
   normaliser keeps drug-name words ("kardiyo", "forte", "plus") and no longer turns "bastiri"/"suramda" into
   other words.
+- **RED path and staff view (simulation round 12).** C2 (verified, already working): a medicine list asked
+  as a question and answered in free text ("ventalini kullanıyorum dedim ya, bi de … largopen …") with a
+  penicillin allergy already gives the staff-only "Doktor dikkatine: penisilin grubu …" line, before and
+  after the end check (the server keeps its own unconfirmed reading of the words); regression tests added.
+  M5: an ambiguous fuzzy medicine name ("glukofen") is shown to staff as "Glucobay / Glucophage?
+  (doğrulayınız)", never the first suggestion alone. M8: the RED core asks age and sex first; a "yes" to a
+  list-opening core question that names lexicon entries ("penisilin var kızım", "aspirin kardiyo, glukofen")
+  keeps them as a pending told list (staff see "Hasta anlattı (doğrulanmadı)") and the list question is not
+  asked (`red_core_started.skip_told`; older logs replay unchanged, P15); "dedim ya", "kızım", "evladım",
+  "saydım ya" never stay in a stored list or make a list entry of their own. M11: the staff RED text names
+  every story red flag (weakness and slurred speech) with the patient's own clause and episode ("bu sabah ·
+  15 dakika sürdü · geçti"), and with a neurological episode told the onset note reads "… — Hasta: <episode>
+  (teyit edin)" instead of "hastaya sorun" (staff only, triage unchanged). C1 (read-back part): the booth's
+  yes/no read-back names the item's signed label ("Yani aşırı uyku hâli ya da kafa karışıklığı — Hayır,
+  doğru mu?") in all four languages, with the existing template.
 - **OpenBao service tokens expired after 72 h (staging, 2026-12-13).** The periodic tokens `openbao-init`
   issues were never renewed: transit failed with 403, every new booth session returned 500, inference
   started without its provider keys, and `/readyz` still said ok. The api now renews its token

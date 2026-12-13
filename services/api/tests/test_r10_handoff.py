@@ -220,7 +220,9 @@ async def test_m9_the_staff_red_text_is_not_the_patient_script(make_app, staff_h
         trigger = red["staff_handoff"]["trigger"]["items"][0]
         assert staff_text.startswith(f"{trigger['label_tr']}: Evet")
         assert "Hastanın kendi sözleri: “" in staff_text
-        assert "Belirtilerin başlama saati / son normal görülme: hastaya sorun" in staff_text
+        # Sim review r12 M11: the episode the patient told stands in for "hastaya sorun", to confirm.
+        assert "Belirtilerin başlama saati / son normal görülme — Hasta: " in staff_text
+        assert "(teyit edin)" in staff_text
         assert red["text_tr"] not in staff_text
 
 

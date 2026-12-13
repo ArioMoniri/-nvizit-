@@ -34,7 +34,15 @@ from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
-from onvizit_protocols.medicines import medicine_classes, parse_conditions, parse_medicines
+from onvizit_protocols.medicines import (
+    LIST_OPENERS,
+    list_kind,
+    medicine_classes,
+    parse_conditions,
+    parse_list,
+    parse_medicines,
+    strip_list_filler,
+)
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     ALLERGY_ITEM,
@@ -67,7 +75,7 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
+from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
 from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
 from onvizit_protocols.told_derivations import site_covers, told_derivations
@@ -500,7 +508,11 @@ class BoothService:
                 db,
                 loaded,
                 "red_core_started",
-                {"slots": red_core_plan(pack), "max_questions": RED_CORE_MAX_QUESTIONS},
+                {
+                    "slots": red_core_plan(pack),
+                    "max_questions": RED_CORE_MAX_QUESTIONS,
+                    "skip_told": list(RED_CORE_TOLD_LISTS),
+                },
             )
             if get(loaded.state, "screen") == "red_core":
                 RED_CORE.labels(outcome="started").inc()
@@ -3263,6 +3275,7 @@ class BoothService:
             # never triage); the engine ignores the key.
             payload["residue"] = await self.s.vault.put_text(db, loaded.session_id, "answer_residue", residue)
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        in_core = before[1] == "red_core"
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if related:
             payload["related"] = related
@@ -3279,7 +3292,66 @@ class BoothService:
         heard = "\n".join(t.strip() for t in (earlier_text, said) if isinstance(t, str) and t.strip())
         if not skipped and heard and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, heard, mode)
+        elif in_core and not skipped and stored == "yes" and isinstance(said, str):
+            await self._core_told_list(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
+
+    async def _core_told_list(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str, mode: str
+    ) -> None:
+        """Sim review r12 M8: on the RED core, a "yes" to a list-opening question that already names the
+        list ("penisilin var kızım", "aspirin kardiyo, glukofen") keeps the names as the told list, a
+        pending reply fact (P2: never an answer; staff see it unconfirmed), and the core passes over the
+        list question (``red_core_started.skip_told``). Only the lexicon's names, never a guess from the
+        words around them; the reply itself stays the answer's residue for staff. Deterministic."""
+        target = LIST_OPENERS.get(item_id)
+        kind = list_kind(target) if target else None
+        if target is None or kind is None or self.lexicons is None:
+            return
+        if kind == "conditions" and self.language_of(loaded) != "tr":
+            return
+        state = loaded.state
+        answers = to_plain(get(state, "answers")) or {}
+        waiting = {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+        if target in answers or target in waiting or target in set(to_plain(get(state, "skipped")) or []):
+            return
+        names: list[str] = []
+        spans: list[dict[str, int]] = []
+        for e in parse_list(kind, text, self.lexicons):
+            if e.reason == "relative" or not e.name or e.match not in ("exact", "fuzzy"):
+                continue
+            # A fuzzy name is kept as heard (staff check it); an exact one as the lexicon writes it.
+            name = e.name if e.match == "exact" else e.heard
+            if fold(name) not in {fold(n) for n in names}:
+                names.append(name)
+                spans.append({"start": e.start, "end": e.end})
+        if not names:
+            return
+        validate = getattr(self.s.engine, "validate_answer", None)
+        value = ", ".join(names)
+        if callable(validate) and not validate(loaded.state, target, value):
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+        fact = {
+            "fact_id": str(uuid7()),
+            "item_id": target,
+            "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", value),
+            "spans": spans,
+            "source_text_ref": ref,
+            "run_id": None,
+            "filled_by": "reply_text",
+        }
+        payload: dict[str, Any] = {
+            "run_id": None,
+            "facts": [fact],
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": item_id,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
 
     @staticmethod
     def answer_residue(question: Mapping[str, Any], item_id: str, value: Any, text: str | None) -> str | None:
@@ -4012,7 +4084,10 @@ class BoothService:
     def list_text(item_id: str, text: str) -> str:
         """A list item's free text without the patient's said-words ("ağrı kesici dedim. adını bilmem"
         → "ağrı kesici. adını bilmem", sim review r7 R7-m6); any other text as it is."""
-        return strip_said_words(text) if list_capture.list_kind(item_id) is not None else text
+        if list_capture.list_kind(item_id) is None:
+            return text
+        # Sim review r12 M8: "kızım", "evladım", "saydım ya" never stay in a stored list either.
+        return strip_list_filler(strip_said_words(text))
 
     def tidy_complaint(self, loaded: Loaded, obj: Any) -> Any:
         """Sim review r9 m6: the complaint row of a summary in standard written form as a whole

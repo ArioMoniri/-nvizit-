@@ -17,6 +17,7 @@ from onvizit_protocols.red_core import (
     RED_CORE_END_REASONS,
     RED_CORE_MAX_QUESTIONS,
     RED_CORE_SLOTS,
+    RED_CORE_TOLD_LISTS,
     red_core_plan,
 )
 
@@ -62,7 +63,8 @@ def test_red_is_decided_on_the_same_event_and_core_needs_the_api_event() -> None
     assert s.red_core["started_at"] == log.events[-1]["at"]
     assert s.red_core["red_at"] == log.events[-2]["at"]  # the answer that decided RED
     assert s.red_core["red_seq"] == log.events[-2]["seq"]
-    assert s.question is not None and s.question["item_id"] == "allergies"
+    # Sim review r12 M8: age and sex first.
+    assert s.question is not None and s.question["item_id"] == "age_years"
     assert s.eligible == [] and s.candidates == [] and s.can_finish_early is False
 
 
@@ -85,7 +87,7 @@ def test_core_asks_in_order_skips_answered_and_opens_lists_only_on_yes() -> None
         log.add("question_presented", item_id=item, chosen_by="red_core")
         log.add("answer_recorded", item_id=item, value=answers.get(item, "erkek" if item == "sex" else "no"))
     # age already answered: not asked; no medicine list after "no"; sex male: no pregnancy question.
-    assert asked == ["allergies", "allergy_list", "current_medicines", "chronic_illness", "sex"]
+    assert asked == ["sex", "allergies", "allergy_list", "current_medicines", "chronic_illness"]
     s = ENGINE.replay(log.events)
     assert s.screen == "red" and s.red_core["closed_reason"] is None
     assert s.red_core["asked"] == asked
@@ -125,20 +127,20 @@ def test_pregnancy_is_asked_for_eligible_women_and_the_cap_holds() -> None:
         item = s.question["item_id"]
         asked.append(item)
         log.add("answer_recorded", item_id=item, value=values.get(item, "unknown"))
-    assert asked == ["allergies", "current_medicines", "chronic_illness", "age_years", "sex", "pregnancy"]
+    assert asked == ["age_years", "sex", "allergies", "current_medicines", "chronic_illness", "pregnancy"]
 
 
 @pytest.mark.parametrize("reason", RED_CORE_END_REASONS)
 def test_stop_staff_or_time_limit_ends_the_core(reason: str) -> None:
     log = _start(_red())
-    log.add("answer_recorded", item_id="allergies", value="no")
+    log.add("answer_recorded", item_id="age_years", value=50)
     assert ENGINE.replay(log.events).screen == "red_core"
     log.add("red_core_ended", reason=reason)
     s = ENGINE.replay(log.events)
     assert s.screen == "red" and s.question is None
     assert s.red_core["closed_reason"] == reason
-    assert s.red_core["asked"] == ["allergies"]
-    assert s.answers["allergies"]["value"] == "no"
+    assert s.red_core["asked"] == ["age_years"]
+    assert s.answers["age_years"]["value"] == 50
     # Further answers or a second end change nothing about the screen or triage.
     log.add("red_core_ended", reason="time_limit")
     s = ENGINE.replay(log.events)
@@ -174,6 +176,8 @@ def test_told_core_facts_are_confirmed_not_asked_cold() -> None:
     )
     log.answer("severe_bleeding", "yes")
     _start(log)
+    log.add("answer_recorded", item_id="age_years", value=40)
+    log.add("answer_recorded", item_id="sex", value="erkek")
     s = ENGINE.replay(log.events)
     assert s.screen == "red_core" and s.question["item_id"] == "allergies"
     assert s.question["told"] is not None and s.question["told"]["value"] == "yes"
@@ -225,3 +229,51 @@ def test_unasked_core_items_stay_not_asked_never_negative() -> None:
     rows = {i["item_id"]: i for sec in ENGINE.staff_summary(s)["sections"] for i in sec["items"]}
     assert rows["allergies"]["status"] == "answered"
     assert rows["current_medicines"]["status"] == "not_asked"
+
+
+def _told_list_log(skip_told: bool) -> Log:
+    """RED in dahiliye, then the core: age, sex, "evet" to the allergies and the list told in that reply
+    ("penisilin var", a pending reply fact the API records)."""
+    log = Log().start("dahiliye").answer("severe_bleeding", "yes")
+    extra = {"skip_told": list(RED_CORE_TOLD_LISTS)} if skip_told else {}
+    log.add(
+        "red_core_started",
+        slots=red_core_plan(REG.pack("dahiliye")),
+        max_questions=RED_CORE_MAX_QUESTIONS,
+        **extra,
+    )
+    log.add("answer_recorded", item_id="age_years", value=74)
+    log.add("answer_recorded", item_id="sex", value="kadin")
+    log.add("answer_recorded", item_id="allergies", value="yes")
+    log.add(
+        "facts_extracted",
+        origin="reply",
+        reply_to="allergies",
+        facts=[{"fact_id": "fa", "item_id": "allergy_list", "value": "penisilin", "spans": []}],
+        yellow_review=[],
+    )
+    return log
+
+
+def test_a_list_told_in_the_yes_answer_is_kept_told_and_its_slot_passed_over() -> None:
+    """Sim review r12 M8: "penisilin var kızım" to the allergy yes/no names the list; the list question
+    is not asked (the told list goes to staff unconfirmed), the next slot is."""
+    s = ENGINE.replay(_told_list_log(skip_told=True).events)
+    assert s.screen == "red_core" and s.question["item_id"] == "current_medicines"
+    assert s.red_core["asked"] == ["age_years", "sex", "allergies"]
+    told = {f["item_id"]: f for f in s.pending_confirmations}
+    assert told["allergy_list"]["value"] == "penisilin"
+    rows = {i["item_id"]: i for sec in ENGINE.staff_summary(s)["sections"] for i in sec["items"]}
+    assert rows["allergy_list"]["status"] == "told_unconfirmed"
+
+
+def test_an_older_core_without_skip_told_still_asks_the_told_list() -> None:
+    """P15: a ``red_core_started`` written before r12 has no ``skip_told``; its replay is unchanged (the
+    list question is still asked)."""
+    s = ENGINE.replay(_told_list_log(skip_told=False).events)
+    assert s.question["item_id"] == "allergy_list"
+
+
+def test_age_and_sex_come_first_in_the_core_slots() -> None:
+    assert RED_CORE_SLOTS[:2] == (("age_years",), ("sex",))
+    assert set(RED_CORE_TOLD_LISTS) <= {i for slot in RED_CORE_SLOTS for i in slot}

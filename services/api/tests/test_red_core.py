@@ -54,7 +54,7 @@ async def test_staff_alert_is_written_in_the_request_that_decides_red(
         assert state["red"]["staff_handoff"]["core_status"] == "asking"
         assert state["red_core"]["max_questions"] == 6 and state["red_core"]["asked"] == 0
         assert 0 < state["red_core"]["time_left_s"] <= 120
-        assert state["question"]["item_id"] == "allergies"
+        assert state["question"]["item_id"] == "age_years"  # sim review r12 M8: age and sex first
 
         events = await _rows(raw_dsn, "SELECT seq, type, payload, at FROM events ORDER BY seq")
         decided = next(e for e in events if e["type"] == "answer_recorded")
@@ -109,13 +109,13 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
                 assert q["told"] is not None and q["told"]["value"] == "yes"
             state = await answer(client, sid, q["item_id"], values[q["item_id"]], f"c{n}")
         assert asked == [
+            "age_years",
+            "sex",
             "allergies",
             "allergy_list",
             "current_medicines",
-            "medicine_list",
             "chronic_illness",
-            "age_years",
-        ]  # six questions at most: sex is left for staff
+        ]  # six questions at most; the medicine list told in the story is not asked again (r12 M8)
         assert state["screen"] == "red" and state["red"]["script_id"]
         handoff = state["red"]["staff_handoff"]
         assert handoff["level"] == "RED" and handoff["core_status"] == "done"
@@ -123,7 +123,9 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
         assert core["allergies"]["value_tr"] == "Evet"
         assert "penisilin" in core["allergy_list"]["value_tr"].lower()
         assert core["age_years"]["status"] == "answered"
-        assert core["sex"]["value_tr"] == NOT_ASKED
+        assert core["sex"]["status"] == "answered"
+        assert core["medicine_list"]["status"] == "told_unconfirmed"
+        assert "aspirin" in core["medicine_list"]["value_tr"].lower()
         assert "pregnancy" not in core  # not eligible (not asked, never a negative)
         # RED never undone; the staff summary carries the same core rows.
         summary = (await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)).json()
@@ -140,7 +142,7 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
 async def test_patient_can_stop_and_wait_for_staff(make_app, staff_headers, inference):  # noqa: F811
     async with client_for(make_app()) as client:
         sid, state = await bleeding_to_red(client, staff_headers, inference)
-        state = await answer(client, sid, "allergies", "no", "c1")
+        state = await answer(client, sid, "age_years", 50, "c1")
         assert state["screen"] == "red_core"
         r = await client.post(f"/api/v1/sessions/{sid}/red/core/stop", json={})
         assert r.status_code == 200, r.text
@@ -149,8 +151,8 @@ async def test_patient_can_stop_and_wait_for_staff(make_app, staff_headers, infe
         handoff = state["red"]["staff_handoff"]
         assert handoff["core_status"] == "patient_stop"
         core = {r["item_id"]: r for r in handoff["core"]}
-        assert core["allergies"]["value_tr"] == "Hayır"
-        assert core["chronic_illness"]["value_tr"] == NOT_ASKED
+        assert core["age_years"]["status"] == "answered"
+        assert core["allergies"]["value_tr"] == NOT_ASKED
         # Idempotent on the RED screen.
         again = await client.post(f"/api/v1/sessions/{sid}/red/core/stop", json={})
         assert again.status_code == 200 and again.json()["screen"] == "red"
