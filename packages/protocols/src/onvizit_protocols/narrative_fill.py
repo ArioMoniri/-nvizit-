@@ -1724,7 +1724,8 @@ def reply_facts_from_text(
 _RESIDUE_FILLER = frozenset(
     (
         "evet hayir dogru yanlis he hee yok yoktur yoktu var vardi degil degilim degildi bilmiyorum "
-        "bilmiyom bilmem emin galiba sanirim herhalde belki aslinda zaten tabi tabii tamam aynen olur olmaz dedim dedimya "
+        "bilmiyom bilmem emin galiba sanirim herhalde belki aslinda zaten tabi tabii tamam aynen olur "
+        "olmaz dedim dedimya "
         "demistim soyledim soylemistim diyorum diyom dedin sordun sormustun valla vallahi yani iste ya "
         "hocam efendim doktor doktorum hanim bey abi abla kizim oglum ben benim bende beni bana sen "
         "simdi suan anda hic pek cok biraz gibi oyle boyle sey bisey birsey herhangi olabilir oluyor "
