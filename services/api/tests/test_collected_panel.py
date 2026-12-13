@@ -36,9 +36,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # switched back the old hashes come out exactly, so nothing else in the document changed.
 # Regenerated on merging sim review r10 m3 (implied "Hayır" source) into pack revision 11 "shorten the core".
 # Regenerated for the owner report 2026-12 (read-back too long and raw): only `readback_text_tr` changed (the
-# brief history of today's visit, story.brief_text); every other field is identical to the previous golden.
-GOLDEN_SUMMARY_SHA256 = "05cf6e789d1780b6f45f0cf89c63e66fd81b87e3820c3d0e58ae85b1f35cadb2"
-GOLDEN_DOCUMENT_HASH = "143871fe3f1b7738abbb1f4a3c6a48707bf13d0ac10dd61b22af4b99bc823d3d"
+# brief history of today's visit, story.brief_text, the complaint first); every other field is identical
+# to the previous golden.
+GOLDEN_SUMMARY_SHA256 = "3d95971a5593610a9d35cdcea9c1aba9333220d05186cc2648249b7911b3a67e"
+GOLDEN_DOCUMENT_HASH = "ecdb398fe4e5db6da4ed966688b378c6a211fd23b806b1e415866e81bdcfd265"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

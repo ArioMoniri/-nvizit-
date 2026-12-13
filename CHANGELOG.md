@@ -14,7 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   answer and correction endpoints return 422 `value_out_of_range` with the bounds and the booth asks again
   with its signed "between {min} and {max}" message (the RED core's age too); the keyword reader and the
   model lane never offer it. The patient's read-back is a brief history of today's visit (`brief_text`:
-  where the pain is, when it started once, the told findings, regular medicines, allergies; at most five
+  today's complaint first by its signed label, when it started once, the other told findings, regular
+  medicines, allergies; at most five
   sentences from the signed templates), never the raw story or a name in it; every answer stays a summary
   row to check and edit, and staff keep the full story brief.
 - **Headache details told in the story (sim round 13 smoke).** "Sabahları daha kötü", "giderek artıyor",

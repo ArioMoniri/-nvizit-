@@ -42,6 +42,7 @@ from .compiler import CompiledPack
 from .i18n import LocalizedPack
 
 __all__ = [
+    "BRIEF_COMPLAINT_MAX",
     "BRIEF_FINDINGS_MAX",
     "CATEGORY",
     "CHILD_COMMON",
@@ -1083,6 +1084,8 @@ def story_text(
 #: Owner report 2026-12 (end-check read-back too long and raw): at most this many told findings are named
 #: in the patient's brief; every one of them stays in the summary rows the patient checks one by one.
 BRIEF_FINDINGS_MAX = 4
+#: The complaint's own presence answers named in the brief's first sentence.
+BRIEF_COMPLAINT_MAX = 3
 
 
 def brief_text(
@@ -1098,9 +1101,10 @@ def brief_text(
     of the patient for that day, not a random text, and not so long, so the user doesn't churn").
 
     At most five short sentences, only from the signed patient templates of :data:`TEMPLATES` filled with
-    signed labels and value texts: where the pain is (or that there is pain now), when it started (once),
-    the told findings (red flags first, at most :data:`BRIEF_FINDINGS_MAX`), the regular medicines and the
-    allergies. Never the chief complaint's free text (the patient's raw story, which may name other
+    signed labels and value texts: today's complaint first (its presence answers in the ``complaint``
+    section, else where the pain is, else that there is pain now), when it started (once), the other told
+    findings (red flags first, at most :data:`BRIEF_FINDINGS_MAX`), the regular medicines and the
+    allergies. No signed template joins the complaint and its onset in one sentence, so they are two. Never the chief complaint's free text (the patient's raw story, which may name other
     people), never a negative, an "I don't know" or past history: every answer stays in the summary rows,
     each checkable and editable on its own. The same answers always give the same text (P15)."""
     lang = language if language in TEMPLATES["patient"] else "tr"
@@ -1132,32 +1136,60 @@ def brief_text(
         opts = options_of(item_id)
         return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
 
-    out: list[str] = []
-    # 1. The complaint by its signed words: where the pain is, else that there is pain now.
-    sites = value_of("pain_sites")
-    site_words = (words("pain_sites", sites) if "pain_sites" in by_id and isinstance(sites, list) else []) + (
-        words("pain_location", [value_of("pain_location")]) if "pain_location" in by_id else []
-    )
-    if site_words:
-        out.append(say("pain_sites", value=_join(site_words, lang)))
-    elif "pain_present" in by_id and value_of("pain_present") == "yes":
-        out.append(say("pain_now"))
-    # 2. When it started, once (the onset's amount and unit rows are read in it).
-    onset_text, _ = _onset_of(by_id, answers, lang)
-    if onset_text:
-        out.append(say("onset", value=_lower_first(_clause(onset_text), lang)))
-    # 3. The told findings of the complaint and its symptoms: the yes answers, red flags first.
-    found: list[tuple[bool, str]] = []
+    # The told findings: the complaint's own presence questions (section ``complaint``: the department's
+    # main symptoms, "Göğüs ağrısı", "Çarpıntı", "Kaşıntı") and the other symptoms, red flags first.
+    complaint: list[tuple[bool, str]] = []
+    others: list[tuple[bool, str]] = []
     for item_id, r in by_id.items():
         item = pack.items[item_id]
         if _step_of(item_id, item.section) not in ("complaint", "symptoms") or item_id in _YES_NO_OWN:
             continue
+        into = complaint if item.section == "complaint" else others
         value = value_of(item_id)
         if item.kind == "yes_no" and value == "yes":
-            found.append((item.red_flag, _lower_first(str(r["label_tr"]), lang)))
+            into.append((item.red_flag, _lower_first(str(r["label_tr"]), lang)))
         elif item.kind == "multi_choice" and item_id in NOUN_LISTS and isinstance(value, list):
-            found += [(item.red_flag, w) for w in words(item_id, value)]
-    named = [w for _, w in sorted(found, key=lambda f: not f[0])][:BRIEF_FINDINGS_MAX]
+            into += [(item.red_flag, w) for w in words(item_id, value)]
+
+    def first(found: list[tuple[bool, str]], n: int) -> list[str]:
+        return [w for _, w in sorted(found, key=lambda f: not f[0])][:n]
+
+    out: list[str] = []
+    # 1. Today's complaint first, by its signed labels: its presence answers, else where the pain is, else
+    # that there is pain now. (Coordinator follow-up 2026-12: the brief names the complaint first.)
+    sites = value_of("pain_sites")
+    site_words = (words("pain_sites", sites) if "pain_sites" in by_id and isinstance(sites, list) else []) + (
+        words("pain_location", [value_of("pain_location")]) if "pain_location" in by_id else []
+    )
+    named = first(complaint, BRIEF_COMPLAINT_MAX)
+    if named:
+        out.append(say("yes", value=_join(named, lang)))
+    elif site_words:
+        out.append(say("pain_sites", value=_join(site_words, lang)))
+    elif "pain_present" in by_id and value_of("pain_present") == "yes":
+        out.append(say("pain_now"))
+    else:
+        # A complaint told by its choices only (dermatoloji: "Deri sorununun yeri"): the first answered
+        # multi-choice of the complaint section, in the signed "<label>: <value>." sentence.
+        chosen = next(
+            (
+                (str(r["label_tr"]), picked)
+                for i, r in by_id.items()
+                if pack.items[i].section == "complaint"
+                and pack.items[i].kind == "multi_choice"
+                and isinstance(value_of(i), list)
+                and (picked := words(i, value_of(i)))
+            ),
+            None,
+        )
+        if chosen is not None:
+            out.append(say("fact", label=chosen[0], value=_join(chosen[1], lang)))
+    # 2. When it started, once (the onset's amount and unit rows are read in it).
+    onset_text, _ = _onset_of(by_id, answers, lang)
+    if onset_text:
+        out.append(say("onset", value=_lower_first(_clause(onset_text), lang)))
+    # 3. The other told findings, red flags first.
+    named = first(others, BRIEF_FINDINGS_MAX)
     if named:
         out.append(say("yes_also" if out else "yes", value=_join(named, lang)))
     # 4. Regular medicines and 5. allergies, as the summary rows (or the confirmed entries) read them.

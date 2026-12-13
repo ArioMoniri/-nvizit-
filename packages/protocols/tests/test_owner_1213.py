@@ -215,13 +215,39 @@ def test_owner_brief_is_short(lang: str) -> None:
 
 def test_owner_brief_is_today_s_history_from_signed_sentences() -> None:
     assert _p5()["readback_text_tr"] == (
-        "Ağrının yeri olarak şunları gösterdiniz: karın. "
+        "Karın ağrısı olduğunu belirttiniz. "
         "Şikâyetiniz 3 hafta önce başladı. "
-        "Ayrıca karın ağrısı, yağlı ya da ağır yemekten sonra gelen ağrı ve karında belirgin şişlik olduğunu "
-        "belirttiniz. "
+        "Ayrıca yağlı ya da ağır yemekten sonra gelen ağrı ve karında belirgin şişlik olduğunu belirttiniz. "
         "Düzenli olarak şu ilaçları kullanıyorsunuz: Aspirin, Arveles, Glucophage, Lansor. "
         "Şunlara alerjiniz olduğunu söylediniz: penisilin."
     )
+
+
+@pytest.mark.parametrize(
+    ("dept", "answers", "opening"),
+    [
+        (
+            "kardiyoloji",
+            {"chest_pain_present": "yes", "palpitations": "no"},
+            "Göğüs ağrısı olduğunu belirttiniz.",
+        ),
+        (
+            "kardiyoloji",
+            {"chest_pain_present": "no", "palpitations": "yes"},
+            "Çarpıntı olduğunu belirttiniz.",
+        ),
+        ("dermatoloji", {"skin_sites": ["sag_el"]}, "Deri sorununun yeri: sağ el."),
+    ],
+)
+def test_owner_brief_names_today_s_complaint_first(dept: str, answers: dict[str, Any], opening: str) -> None:
+    """Coordinator follow-up 2026-12: "Şikâyetiniz bugün başladı. Ayrıca çarpıntı …" never said what the
+    complaint was; the brief opens with the complaint's own signed label, then the onset."""
+    from onvizit_protocols.summary import build_patient_summary
+
+    stored = {k: _a(v) for k, v in {"chief_complaint": "torunum Emre", "onset": "today", **answers}.items()}
+    text = build_patient_summary(REG.pack(dept), list(stored), stored, [], set(), "GREEN")["readback_text_tr"]
+    assert text.startswith(opening), text
+    assert "Şikâyetiniz bugün başladı." in text and "Emre" not in text
 
 
 def test_owner_brief_keeps_every_fact_in_the_rows_to_check() -> None:
