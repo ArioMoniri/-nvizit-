@@ -103,15 +103,16 @@ async def test_c2_the_allergy_told_in_the_yes_answer_gives_the_flag_before_and_a
 async def test_m5_an_ambiguous_fuzzy_medicine_is_shown_to_staff_as_ambiguous(
     make_app, staff_headers, inference
 ):
-    """ "glukofen" to the medicines question: staff read "Glucobay / Glucophage? (doğrulayınız)", never
-    Glucobay alone."""
+    """A heard name as close to Delix as to Eliquis ("eelix") to the medicines question: staff read
+    "Delix / Eliquis? (doğrulayınız)", never Delix alone. ("glukofen", the round's own case, is the signed
+    Glucophage alias since pack revision 13.)"""
     async with client_for(make_app()) as client:
         sid, state = await to_question(client, staff_headers, inference, "medicine_list")
-        await reply(client, sid, "medicine_list", "glukofen", "glukofen", "m5")
+        await reply(client, sid, "medicine_list", "eelix", "eelix", "m5")
         summary = await staff(client, sid, staff_headers)
         lines = next(x for x in summary["handoff"]["lists"] if x["item_id"] == "medicine_list")["entries"]
-        assert [x["line_tr"] for x in lines] == ["Glucobay / Glucophage? (doğrulayınız)"]
-        assert "Glucobay (akarboz)" not in json.dumps(summary, ensure_ascii=False)
+        assert [x["line_tr"] for x in lines] == ["Delix / Eliquis? (doğrulayınız)"]
+        assert "Delix (ramipril)" not in json.dumps(summary, ensure_ascii=False)
 
 
 async def test_m8_age_and_sex_first_and_a_list_told_in_the_yes_answer_is_not_asked_again(

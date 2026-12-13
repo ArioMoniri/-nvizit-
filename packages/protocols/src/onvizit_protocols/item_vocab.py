@@ -287,6 +287,9 @@ RED_FLAG_GUARDS = frozenset(
         "ha_valsalva",
         "ha_progressive",
         "ha_pattern_change",
+        "ha_morning_worse",
+        "ha_vomiting",
+        "ha_visual",
         "periods_stopped",
     }
 )
