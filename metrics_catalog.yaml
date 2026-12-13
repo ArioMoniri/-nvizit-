@@ -315,6 +315,11 @@ metrics:
     help: Number answers whose number was heard with low speech-to-text confidence and checked with the patient. Counts only.
     labels: [kind]
     emitted_by: [api]
+  - name: onvizit_api_readback_dropped_words_total
+    type: counter
+    help: Story read-backs replaced by the row read-back because they left out the patient's own words (a list or free-text answer the lexicon does not know, an "other" choice). Counts only, never patient text.
+    labels: []
+    emitted_by: [api]
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
     help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used) or as a "no" from a denial that names a body site the item does not (site_denial). Counts only, never patient text.

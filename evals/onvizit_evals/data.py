@@ -227,6 +227,9 @@ class MedicineCase:
     #: The yes/no item the text answers ("current_medicines", "chronic_illness", "diabetes"): the reply
     #: is read by ``medicines.list_reply`` (yes plus these entries; ``expected: []`` = not that path).
     reply_to: str | None = None
+    #: The parts of the text no entry names, kept for staff exactly as typed
+    #: (``medicines.unmatched_parts``); None: not checked.
+    as_told: tuple[str, ...] | None = None
 
 
 _MED_FIELDS = frozenset(
@@ -249,6 +252,11 @@ def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[Medicine
             not isinstance(e, dict) or set(e) - _MED_FIELDS for e in expected
         ):
             raise FixtureError(f"{r.get('id')}: expected must be a list of entries with known fields")
+        as_told = r.get("as_told")
+        if as_told is not None and (
+            not isinstance(as_told, list) or not all(isinstance(x, str) for x in as_told)
+        ):
+            raise FixtureError(f"{r.get('id')}: as_told must be a list of texts")
         cases.append(
             MedicineCase(
                 r["id"],
@@ -258,6 +266,7 @@ def load_medicines(path: Path = DATASETS / "medicines_tr.yaml") -> list[Medicine
                 tuple(r.get("stt_low") or ()),
                 tuple(r.get("tags") or ()),
                 r.get("reply_to"),
+                tuple(as_told) if as_told is not None else None,
             )
         )
     return cases

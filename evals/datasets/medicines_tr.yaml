@@ -719,3 +719,153 @@ cases:
       - {code: contrast, category: drug_class, status: ok}
       - {ingredient: amoksisilin + klavulanik asit, category: drug_class, status: ok}
     tags: [allergy, allergen, brand, multi]
+  # --- brand and product names (allergen lexicon v1.1.0, 2026-12-12; live bug: "yumos" to "Neye alerjiniz
+  # var?" stored as typed and left out of the staff handoff). `as_told`: the parts no entry names, kept for
+  # staff exactly as typed (medicines.unmatched_parts).
+  - id: s10a-01
+    list: allergies
+    text: "yumos"
+    expected:
+      - {code: fabric_softener, category: contact, status: ok, match: exact, display: "Yumuşatıcı (yumos)"}
+    as_told: []
+    tags: [live, allergy, allergen, brand, contact]
+  - id: s10a-02
+    list: allergies
+    text: "vernel"
+    expected:
+      - {code: fabric_softener, category: contact, status: ok, display: "Yumuşatıcı (vernel)"}
+    as_told: []
+    tags: [allergy, allergen, brand, contact]
+  - id: s10a-03
+    list: allergies
+    text: "omo ve ariel"
+    expected:
+      - {code: laundry_detergent, category: contact, status: ok, display: "Çamaşır deterjanı (omo, ariel)"}
+    as_told: []
+    tags: [allergy, allergen, brand, contact, multi]
+  - id: s10a-04
+    list: allergies
+    text: "ace"
+    expected:
+      - {code: bleach, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, contact]
+  - id: s10a-05
+    list: allergies
+    text: "domestos"
+    expected:
+      - {code: bleach, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, contact]
+  - id: s10a-06
+    list: allergies
+    text: "zırtapoz"
+    expected: []
+    as_told: ["zırtapoz"]
+    tags: [allergy, allergen, negative, as_told]
+  - id: s10a-07
+    list: allergies
+    text: "yumoşa alerjim yok"
+    expected: []
+    as_told: []
+    tags: [allergy, allergen, brand, negative]
+  - id: s10a-08
+    list: allergies
+    text: "yumos ve zırtapoz"
+    expected:
+      - {code: fabric_softener, category: contact, status: ok}
+    as_told: ["zırtapoz"]
+    tags: [allergy, allergen, brand, multi, as_told]
+  - id: s10a-09
+    list: allergies
+    text: "Softlan, Persil ve Fairy"
+    expected:
+      - {code: fabric_softener, category: contact, status: ok}
+      - {code: laundry_detergent, category: contact, status: ok}
+      - {code: dish_detergent, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, contact, multi]
+  - id: s10a-10
+    list: allergies
+    text: "finish tableti"
+    expected:
+      - {code: dishwasher_detergent, category: contact, status: ok}
+    tags: [allergy, allergen, brand, contact]
+  - id: s10a-11
+    list: allergies
+    text: "pril ve tursil"
+    expected:
+      - {code: dish_detergent, category: contact, status: ok}
+      - {code: laundry_detergent, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, contact, multi]
+  # cosmetics and personal care
+  - id: s10a-12
+    list: allergies
+    text: "koleston"
+    expected:
+      - {code: hair_dye, category: contact, status: ok, display: "Saç boyası (PPD) (koleston)"}
+    as_told: []
+    tags: [allergy, allergen, brand, cosmetics]
+  - id: s10a-13
+    list: allergies
+    text: "rexona ve elidor"
+    expected:
+      - {code: fragrance, category: contact, status: ok}
+      - {code: shampoo, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, cosmetics, multi]
+  - id: s10a-14
+    list: allergies
+    text: "nivea"
+    expected:
+      - {code: cosmetics, category: contact, status: ok, display: "Kozmetik (krem, makyaj) (nivea)"}
+    as_told: []
+    tags: [allergy, allergen, brand, cosmetics]
+  - id: s10a-15
+    list: allergies
+    text: "protex sabun"
+    expected:
+      - {code: soap, category: contact, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, cosmetics]
+  # food brands and product words
+  - id: s10a-16
+    list: allergies
+    text: "nutella"
+    expected:
+      - {code: hazelnut_cocoa_spread, category: food, status: ok}
+    as_told: []
+    tags: [allergy, allergen, brand, food]
+  - id: s10a-17
+    list: allergies
+    text: "yoğurt ve somon"
+    expected:
+      - {code: milk, category: food, status: ok, display: "Süt (yoğurt)"}
+      - {code: fish, category: food, status: ok}
+    as_told: []
+    tags: [allergy, allergen, food, multi]
+  # an unknown brand next to a known category: the category entry and the patient's words both stay
+  - id: s10a-18
+    list: allergies
+    text: "zırtapoz markalı sabun"
+    expected:
+      - {code: soap, category: contact, status: ok}
+    as_told: ["zırtapoz markalı sabun"]
+    tags: [allergy, allergen, as_told]
+  # medicine brands (medicine lexicon, unchanged) and an unknown medicine name kept as typed
+  - id: s10a-19
+    list: medicines
+    text: "parol ve coraspin"
+    expected:
+      - {ingredient: parasetamol, status: ok}
+      - {ingredient: asetilsalisilik asit, status: ok}
+    as_told: []
+    tags: [brand, multi]
+  - id: s10a-20
+    list: medicines
+    text: "beloc ve zırtapozin"
+    expected:
+      - {status: ok}
+    as_told: ["zırtapozin"]
+    tags: [brand, as_told]

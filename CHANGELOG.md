@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Brand and product names in the allergen lexicon (v1.1.0, draft).** `content/lexicon/allergens_tr.yaml`
+  reads the names patients say instead of the category: softeners (Yumoş, Vernel, Softlan), laundry
+  detergents (Omo, Ariel, Persil, Alo, Bingo, ABC, Tursil), bleach (Ace, Domestos), dish detergents (Fairy,
+  Pril), dishwasher products (Finish, new entry), soaps, shampoos, deodorants and colognes, Nivea, hair dyes
+  (Koleston, Palette, Igora, Majirel → Saç boyası (PPD)), Nutella (new entry, fındık and süt), milk products
+  and fish names. Display stays the category with the patient's word ("Yumuşatıcı (yumos)"); brand names are
+  aliases for matching only, never advice. The owner's request is recorded in `content/packs/SIGNOFF.md`; the
+  pharmacist's sign-off of 1.1.0 is not recorded yet (status `draft`, which reads the same). The lexicon
+  version in answer events now ends in `+allergens_tr@1.1.0`. Eval cases `s10a-01`–`s10a-20` with a new
+  `as_told` field (the parts kept as typed, `as_told_accuracy`).
 - **Body-site localisation (live bug: "ağrım var", "kızarıklık var", "şişlik var", "uyuşma var" were never
   localised, or a site was assumed).** New draft body-site table `content/lexicon/body_sites_tr.yaml`
   (colloquial, regional and vulgar forms; the vulgar ones are code-only and never shown), read by
@@ -136,6 +146,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   (wording needs the usual review).
 
 ### Fixed
+- **Nothing the patient says is dropped (live bug: "yumos" to "Neye alerjiniz var?").** The summary and
+  read-back kept "Alerjiler: yumos", but the staff handoff did not: its `lists` came only from lexicon
+  entries, the allergen lexicon read none, and the handoff has no other allergy row. Now every answered list
+  or free-text item (allergies, medicines, chronic conditions, surgeries) has its handoff row: the lexicon's
+  name where it matched, and every part no entry names in the patient's words as typed (decision `as_told`,
+  "hastanın sözleri (sözlükte yok)"; `medicines.unmatched_parts`; denied, someone else's, "bilmiyorum" and
+  filler parts left out). The words of an "other" choice ("Diğer", "Başka bir hastalık") go with the answer as
+  a note and read in the summary, the read-back and the staff view ("Diğer (karıncalanır gibi)"). A story
+  read-back that leaves out any of these words (a list or free-text answer the lexicon does not know, the
+  words of an "other" choice) is replaced by the row read-back, which carries every word
+  (metric `onvizit_api_readback_dropped_words`). One allergen named by two of its words keeps both ("Çamaşır
+  deterjanı (omo, ariel)").
+- **Allergen names with a comma.** "Kozmetik (krem, makyaj)" and "Katkı maddesi (koruyucu, renklendirici)"
+  were cut at the comma by the YAML flow mapping; quoted now, and the loader refuses a stray key.
 - **The research question never appeared after signing (live bug).** The real engine routes to
   `screen = research` only for a consent that carries the research wish, but the booth dropped the consent
   screen's research tick and the api accepted no such field, so every session went from the signature
