@@ -309,6 +309,8 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
                 and value == "yes"
             ):
                 marks = []  # read by its list's sentence, checked on the list row
+            elif item_id == "current_medicines" and "medicine_list" in answers:
+                marks = []  # sim review r13 m11: the list told after a "no" reads instead of the "no"
             elif item.kind == "yes_no":
                 marks = (
                     [row["label_tr"]]

@@ -2522,6 +2522,44 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
     return [Understood(code, c.text.strip(), "needs_check") for code in hits]
 
 
+# Sim review r13 M4: an option that is the area "around" a body landmark ("Göbeğin çevresi") is what the
+# bare landmark means ("göbek", "göbeğimde"): the other options naming it add a direction ("Göbeğin
+# üstü", "Göbeğin altı, …") the reply did not say.
+_AROUND_WORDS = frozenset({"cevresi", "cevresinde", "etrafi", "etrafinda"})
+_GENITIVE_END = re.compile(r"(?:nin|nun|in|un)$")
+# A direction said with the landmark ("göbeğin altı", "göbeğimin üstünde", "sağ yanı") names another
+# option: no "around" reading then. Folded word starts.
+_DIRECTION_STARTS = ("alt", "ust", "sag", "sol", "yan")
+
+
+def _landmark_stem(word: str) -> str:
+    """A landmark's stem for a prefix match: the genitive dropped, a final "k" softened ("göbeğin" →
+    "gobeg", "göbek" → "gobeg")."""
+    stem = _GENITIVE_END.sub("", word) if len(word) > 5 else word
+    return stem[:-1] + "g" if stem.endswith("k") else stem
+
+
+def _around_match(c: _Ctx) -> list[Understood]:
+    """The "around the landmark" option when the reply names only the landmark (sim review r13 M4: "burada,
+    orta yani. göbek" is ``gobek_cevresi``, never the lower belly or the flank); always checked. None
+    when no option has that form, a direction is said ("göbeğin altı") or the landmark is negated after it."""
+    if any(w.startswith(_DIRECTION_STARTS) and w not in _CHOICE_FILLER for w in c.toks):
+        return []
+    for code, texts in c.item.options.items():
+        words = [w for w in tokens(texts[0]) if w != "?"] if texts else []
+        if len(words) != 2 or words[1] not in _AROUND_WORDS or len(words[0]) < 4:
+            continue
+        stem = _landmark_stem(words[0])
+        for k, w in enumerate(c.toks):
+            said = _landmark_stem(w)
+            if len(said) < 4 or not (said.startswith(stem) or stem.startswith(said)):
+                continue
+            if c.toks[k + 1 : k + 2] and c.toks[k + 1] in _NEGATED_AFTER:
+                continue
+            return [Understood(code, c.text.strip(), "needs_check")]
+    return []
+
+
 # R4-C1: a negation after an option word in its clause ("şeker hastalığı yok", "tansiyon değil",
 # "kalp krizi geçirmedim"). Only these words: a negated verb is often the option itself ("merdiven
 # çıkamıyorum" is the stairs limit). A yes, a verb or "başka/diğer" before it ends the option's reach
@@ -2657,9 +2695,9 @@ def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         return [], "partial_option"
     kept, reason = _choice_guard(c)
     if reason is None:
-        found = _option_match(c) or _head_noun_match(c)
+        found = _option_match(c) or _head_noun_match(c) or _around_match(c)
     else:
-        found = (_option_match(kept) or _head_noun_match(kept)) if kept.toks else []
+        found = (_option_match(kept) or _head_noun_match(kept) or _around_match(kept)) if kept.toks else []
         if not found:
             return [], reason
         found = [replace(u, quote=c.text.strip(), confidence="needs_check") for u in found]
@@ -3926,22 +3964,56 @@ def _denied_question_none(c: _Ctx) -> Understood | None:
     ("yok, bi yere vurmayı, ortada" → "vurmuyor") or with a bare no ("yok"): that option, checked. Never
     with a relative's words, a question back or an affirmative verb."""
     item = c.item
+    # Sim review r13 M4: the none option is the one whose text is a single negated verb ("Yayılmıyor"),
+    # whatever its code ("none", or ``yayilmiyor`` in ``ddx_abdominal_pain.yaml``).
     none = [
         code
         for code, texts in item.options.items()
-        if code in _NONE_OPTION_CODES
-        and any(len(ws) == 1 and _TR_NEG_VERB(ws[0]) for t in texts[:1] if (ws := tokens(t)))
+        if any(len(ws) == 1 and _TR_NEG_VERB(ws[0]) for t in texts[:1] if (ws := tokens(t)))
     ]
     if not none or not c.toks or "?" in c.text or _other_voice(c.toks) or reported_speech(c.toks):
         return None
     question = [q for q in tokens(item.question) if len(q) >= 4]
-    denied = any(w.isascii() and _TR_NEG_VERB(w) and any(q[:3] == w[:3] for q in question) for w in c.toks)
+    spread = _spread_question(question)
+    denied = any(
+        w.isascii()
+        and _TR_NEG_VERB(w)
+        and (any(q[:3] == w[:3] for q in question) or (spread and w.startswith(_SPREAD_VERBS)))
+        for w in c.toks
+    )
+    # "sadece orada", "hep orada", "bir yerde": the pain stays where it is (a spread question only).
+    stays = spread and _stays_there(c.toks)
     bare = all(w in _NO_WORDS or w in _GLUE or w in _FILLERS for w in c.toks)
-    if not (denied or bare) or not any(w in _NO_WORDS or _is_negation(w) for w in c.toks):
+    if not (denied or bare or stays) or not (stays or any(w in _NO_WORDS or _is_negation(w) for w in c.toks)):
         return None
     if any(_affirmative_verb(w) and not _is_negation(w) for w in c.toks):
         return None
     return Understood(none[0], c.text.strip(), "needs_check")
+
+
+# Sim review r13 M4: a "does it spread" question ("… başka bir yere de vuruyor mu?", "yayılıyor mu?") is
+# denied with any spreading verb negated ("gitmiyor", "vurmuyor", "yayılmıyor", "geçmiyor") or by
+# saying the pain stays put ("sadece orada", "hep orada", "orada kalıyor").
+_SPREAD_VERBS = ("vur", "yayil", "git", "gec", "uzan", "inm", "cik", "vurmu")
+_STAY_WORDS = frozenset({"orada", "orda", "oradadir", "burada", "burda", "ayni", "yerde", "yerinde"})
+_STAY_LEAD = frozenset({"sadece", "hep", "yalniz", "yalnizca", "ayni"})
+
+
+def _spread_question(question: Sequence[str]) -> bool:
+    return any(q.startswith(("vuruyor", "yayiliyor", "yayil")) for q in question)
+
+
+def _stays_there(toks: Sequence[str]) -> bool:
+    """ "sadece orada", "hep orada", "aynı yerde", "orada kalıyor": the pain does not spread. Never with
+    an affirmative spreading verb ("sırta da vuruyor ama sadece orada değil")."""
+    if any(w.startswith(_SPREAD_VERBS) and not _is_negation(w) and _affirmative_verb(w) for w in toks):
+        return False
+    if "degil" in toks:
+        return False
+    for k, w in enumerate(toks):
+        if w in _STAY_WORDS and (k > 0 and toks[k - 1] in _STAY_LEAD or toks[k + 1 : k + 2] == ["kaliyor"]):
+            return True
+    return False
 
 
 _OTHER_CODES = ("other", "diger")

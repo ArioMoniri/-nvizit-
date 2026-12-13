@@ -186,6 +186,8 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
     "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
     "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    # Sim review r13 M8: dizziness or a blackout on standing up (the orthostatic red flag's words).
+    "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
@@ -260,6 +262,11 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
     "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
     "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    # Sim review r13 M8: dizziness or a blackout on standing up ("kalkınca da başım dönüyor biraz",
+    # "ayağa kalkınca gözüm kararıyor") is the gastroenterology pack's orthostatic red flag ("ayağa
+    # kalkınca bayılacak gibi oldunuz mu?", ``ddx_abdominal_pain.yaml``). A red flag the cue fill may
+    # name (``narrative_fill.CUE_RED_FLAGS``): its fact stays urgent and is asked directly, as a check.
+    "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside

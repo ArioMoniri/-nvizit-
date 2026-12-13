@@ -30,6 +30,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   answered with an unconfirmed close match goes to the end check with the lexicon's name; the story's
   "covered" list no longer shows "Kullanılan ilaçlar" when no name was told. The reaction said after an
   allergen ("kurdeşen döktürmüştü") stays in the told allergy list.
+- **Booth flow and record (sim review r13 M4, M6, M7, M8, m2, m4, m11).** The interpret result carries a
+  `readback` of every option read; a multi-choice reply not read exactly, or a red-flag "no" not said as a
+  plain "no", is checked again at the end. "Göbek" reads as the navel area, not the groin or flank;
+  "gitmiyor, sadece orada" / "vurmuyor" read as the none option of a spread question; the loose reader no
+  longer matches "bilmiyorum" or "sadece" to an option by consonants alone. A told red flag that ended the
+  story and is answered "no" lets the patient go on with the story; breathlessness said only of the night
+  no longer ends it. "Kalkınca başım dönüyor" is a told `abd_faint` (asked directly) and the staff
+  haemodynamic prompt quotes it. A told right knee fills `pain_sites` and a pain severity fills
+  `pain_score` (told, checked at the end); trigger-only urgent items told with a value that cannot open a
+  red flag wait for the end check. "Kuru öksürük" is a told "no sputum". An answer on the RED core screen
+  after the time cap ends the core as `time_limit`. The read-back says the onset once and drops the "no
+  regular medicines" line once a medicine list is told.
 
 ### Changed
 
