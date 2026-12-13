@@ -50,7 +50,7 @@ from typing import TYPE_CHECKING, Any
 
 from .answer_support import fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CUE_STEMS, term_word
+from .item_vocab import CONTACT_CODES, CUE_STEMS, term_word
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -92,6 +92,7 @@ __all__ = [
     "age_from_narrative",
     "alert_fact_from_narrative",
     "medicine_facts_from_narrative",
+    "medicine_names_from_reply",
     "concerns_from_narrative",
     "covered_by_items",
     "is_medicine_item",
@@ -99,6 +100,7 @@ __all__ = [
     "merge_medicine_text",
     "FREE_TEXT_MAX",
     "ONSET_AMOUNT_ITEM",
+    "ONSET_COUNT_ITEMS",
     "ONSET_ITEM",
     "ONSET_UNIT_ITEM",
     "CUE_ITEMS",
@@ -126,6 +128,15 @@ ONSET_UNIT_ITEM = "onset_unit"
 ONSET_AMOUNT_ITEM = "onset_amount"
 ONSET_AMOUNT_MAX = 100
 _UNIT_CODES = {"day": "gun", "week": "hafta", "month": "ay", "year": "yil"}
+#: Sim review r12 M1: the onset number items (revision 11, ``ddx_onset_*`` modules, asked "only when
+#: the onset answer gave a bucket and no number"), by onset bucket: (item, the unit the story must say,
+#: the item's signed bounds). A year said with the months bucket is counted in months, as the item's
+#: own question allows ("yılı aya çevirmeden de söyleyebilirsiniz"); no other unit is converted.
+ONSET_COUNT_ITEMS: dict[str, tuple[str, str, int, int]] = {
+    "few_days": ("onset_days_count", "day", 1, 13),
+    "weeks": ("onset_weeks_count", "week", 1, 8),
+    "months": ("onset_months_count", "month", 1, 600),
+}
 
 #: Clause breaks: sentence ends, commas, semicolons and line breaks.
 _CLAUSE = re.compile(r"[^.,;:!?\n]+")
@@ -661,6 +672,39 @@ def medicine_facts_from_narrative(
     return out
 
 
+def medicine_names_from_reply(text: str, lexicon: Lexicons | None, pediatric: bool = True) -> list[str]:
+    """Sim review r12 M4: the lexicon names of the medicines a reply to any question names as the
+    patient's own ("simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane" → Beloc),
+    read even when the reader abstained on the answer. ``medicines.parse_medicines`` on each own clause
+    (the guards of ``medicine_clauses``: no negation, relative, reported speech, allergy, reaction or
+    stopped medicine, and no denial in the next clause); a name read exactly, or read as a close match
+    with ``ok`` status in a clause that says a medicine word or a use verb. Never a guess: a ``check``
+    (ambiguous, fuzzy) entry is left out. In the order said, each name once."""
+    if lexicon is None or not text.strip():
+        return []
+    from .medicines import denies_use, parse_medicines
+
+    out: list[str] = []
+    parts = list(_clauses(text))
+    for n, (start, end, words) in enumerate(parts):
+        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if any(w.startswith(_ALLERGY) for w in words) or any(_STOPPED.match(w) for w in words):
+            continue
+        if reaction_link(words) or (not pediatric and _child_named(words)):
+            continue
+        after = parts[n + 1][2] if n + 1 < len(parts) else []
+        if after and (denies_use(after) or any(_STOPPED.match(w) for w in after)):
+            continue
+        cue = any(w.startswith((*_MEDICINE_CUE, "ic")) for w in words)
+        for e in parse_medicines(text[start:end], lexicon):
+            if not e.name or e.status != "ok" or not (e.match == "exact" or cue):
+                continue
+            if e.name not in out:
+                out.append(e.name)
+    return out
+
+
 # --------------------------------------------------------------------------- told allergies
 
 #: The yes/no item "any allergy" and the free-text allergy list of ``common.yaml`` / ``common_cocuk.yaml``.
@@ -1035,6 +1079,9 @@ def _denied(words: list[str]) -> bool:
 
 
 _FEVER_ITEMS = frozenset({"fever_present", "child_fever"})
+#: Sim review r12 M1: the dermatology new-contact item (multi choice) and the thirst item.
+_CONTACT_ITEM = "skin_new_contact"
+_THIRST_ITEM = "polydipsia"
 
 
 def _third_fever_only(words: list[str]) -> bool:
@@ -1077,6 +1124,87 @@ def _radiation(words: list[str]) -> str | None:
     return None
 
 
+# --------------------------------------------------------------------------- r12 M1 (told "no")
+
+#: Words right after a cue that deny it ("ateş de yok", "kolesterolüm yok", "ateşim olmadı"): plain no
+#: words only, never another negative verb ("kolesterol ölçtürmedim" is not knowing, not a no).
+_DENY_AFTER = re.compile(
+    r"^(?:yok|yoktu|yoktur|yokki|degil|degilim|degildi|degildir|hayir|olmadi|olmadim|olmamis|olmuyor"
+    r"|olmuyo|olmaz)$"
+)
+#: Particles between a cue and its denial ("ateş de yok", "ateş falan yok", "ateş hiç olmadı").
+_DENY_GAP = frozenset("de da ki hic falan filan felan yani ya iste".split())
+#: A clause with any of these is never a told "no": not knowing or a hedge ("bilmiyorum", "sanmam",
+#: "ölçtürmedim"), "now" only ("şu an yok", "artık yok": the item may ask whether there ever was), a
+#: degree ("çok değil", "pek yok": a partial yes) or a question ("ateş var mı").
+_NO_HEDGE = ("bilm", "bilem", "emin", "hatirla", "sanm", "sanir", "galiba", "herhalde", "belki", "olcm",
+             "olct", "olcul", "baktir", "bakil", "fark", "dikkat")  # fmt: skip
+_NO_NOW = frozenset("simdi simdilik suan anda artik bugun".split())
+_NO_DEGREE = frozenset("cok pek fazla biraz az kadar".split())
+_NO_QUESTION = re.compile(r"^(?:mi|mu|misin|musun|midir|mudur|miydi|muydu)$")
+
+
+def _cue_words(words: list[str], stems: tuple[str, ...]) -> list[int] | None:
+    """The positions of the words that carry each stem of a cue (the first word for each), or None."""
+    found: list[int] = []
+    for stem in stems:
+        k = next((k for k, w in enumerate(words) if w.startswith(stem)), None)
+        if k is None:
+            return None
+        found.append(k)
+    return found
+
+
+def _denied_cue(words: list[str], stems: tuple[str, ...]) -> bool:
+    """Sim review r12 M1: does the clause deny this cue in so many words: a plain no word right after
+    its last word ("ateş de yok", "kolesterolüm yok"), or that word in its own negative form ("başım
+    ağrımıyor")? Never with a hedge, a "now", a degree or a question in the clause."""
+    at = _cue_words(words, stems)
+    if at is None:
+        return False
+    if any(w.startswith(_NO_HEDGE) or w in _NO_NOW | _NO_DEGREE or _NO_QUESTION.match(w) for w in words):
+        return False
+    if any(a == "su" and b.startswith("an") for a, b in zip(words, words[1:], strict=False)):
+        return False  # "şu an yok"
+    last = max(at)
+    word = words[last]
+    if tr_negative_verb(word) and not (word.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(word)):
+        return True
+    k = last + 1
+    while k < len(words) and words[k] in _DENY_GAP:
+        k += 1
+    return k < len(words) and bool(_DENY_AFTER.match(words[k]))
+
+
+#: Water said with the words for drinking a lot ("su çok içmek", "çok su içiyorum", "suyu fazla
+#: içerim"): "su" folds like "şu", so the water word must sit next to the verb or the amount.
+_WATER = frozenset("su suyu suya sular sulari suyunu".split())
+_A_LOT = frozenset("cok fazla bol surekli devamli sik litre litrelerce".split())
+
+
+def _drinks_a_lot(words: list[str]) -> bool:
+    if not any(w.startswith("ic") for w in words):
+        return False
+    if not any(w in _A_LOT or w.startswith("litre") for w in words):
+        return False
+    for k, w in enumerate(words):
+        if w in _WATER:
+            near = words[max(0, k - 1) : k] + words[k + 1 : k + 3]
+            if any(n in _A_LOT or n.startswith(("ic", "litre")) for n in near):
+                return True
+    return False
+
+
+def _contact_codes(words: list[str], codes: set[str]) -> list[str]:
+    """The ``skin_new_contact`` option codes a clause names, in the order said (``CONTACT_CODES``)."""
+    out: list[str] = []
+    for w in words:
+        for stem, code in CONTACT_CODES.items():
+            if w.startswith(stem) and code in codes and code not in out:
+                out.append(code)
+    return out
+
+
 def cue_facts_from_narrative(
     text: str,
     specs: Iterable[Mapping[str, Any]],
@@ -1114,8 +1242,32 @@ def cue_facts_from_narrative(
             return False
         return pediatric or not _child_named(words)
 
+    def other_voice(words: list[str]) -> bool:
+        if any(_KIN.match(w) for w in words) or reported_speech(words):
+            return True
+        return not pediatric and _child_named(words)
+
+    def told_yes(words: list[str], item_id: str) -> bool:
+        return any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())) or (
+            item_id == _THIRST_ITEM and _drinks_a_lot(words)
+        )
+
+    # Sim review r12 M1: a denied cue of a yes/no item that is no red flag ("ateş de yok") is a told
+    # "no", unless the story (this turn or an earlier one) tells it "yes" anywhere.
+    deniable = {
+        i
+        for i, c in allowed.items()
+        if c.get("kind") == "yes_no" and not c.get("red_flag") and i not in CUE_RED_FLAGS and i in CUE_STEMS
+    }
+    denied: dict[str, tuple[str, Any, int, int]] = {}
+    said_yes = {i for _, _, words in _clauses(before) if own(words) for i in deniable if told_yes(words, i)}
     pain_before = any(own(words) and _pain_named(words) for _, _, words in _clauses(before))
     for start, end, words in _clauses(text):
+        if words and not other_voice(words):
+            third_fever = not pediatric and _third_fever_only(words)  # "ateşi yok": someone else's
+            for item_id in deniable - set(denied) - (_FEVER_ITEMS | {"ha_fever"} if third_fever else set()):
+                if any(_denied_cue(words, stems) for stems in CUE_STEMS[item_id]):
+                    denied[item_id] = (item_id, "no", start, end)
         if not own(words):
             continue
         radiating = pain_before
@@ -1135,10 +1287,18 @@ def cue_facts_from_narrative(
                     else:
                         out[item_id] = (item_id, sites, start, end)
                 continue
+            if item_id == _CONTACT_ITEM and spec.get("kind") == "multi_choice":
+                # Every contact the story names, in the order said (sim review r12 M1).
+                contacts = _contact_codes(words, codes)
+                if contacts:
+                    old = out.get(item_id)
+                    merged = list(dict.fromkeys([*(old[1] if old else []), *contacts]))
+                    out[item_id] = (item_id, merged, old[2] if old else start, end)
+                continue
             if item_id in out:
                 continue
             value: Any = None
-            if any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())):
+            if told_yes(words, item_id):
                 if item_id in _FEVER_ITEMS and not pediatric and _third_fever_only(words):
                     value = None  # "ateşi var" in an adult department: someone else's fever
                 elif spec.get("kind") == "yes_no":
@@ -1159,6 +1319,9 @@ def cue_facts_from_narrative(
         out.setdefault(item_id, found)
     for item_id, found in _story_cues(text, allowed, pediatric, before).items():
         out.setdefault(item_id, found)
+    for item_id, found in denied.items():
+        if item_id not in said_yes:
+            out.setdefault(item_id, found)
     return list(out.values())
 
 
@@ -1623,7 +1786,12 @@ def onset_from_narrative(text: str) -> tuple[str, int, int] | None:
 
 def onset_facts_from_narrative(text: str) -> list[tuple[str, Any, int, int]]:
     """(item, value, start, end) for the onset and, when the start was said with a whole number of
-    days, weeks, months or years ("iki gündür", "3 aydır"), its unit and amount too."""
+    days, weeks, months or years ("iki gündür", "3 aydır"), its unit and amount too.
+
+    Sim review r12 M1: the same whole number also fills the onset bucket's number item
+    (``ONSET_COUNT_ITEMS``: "2 aydır" → ``onset_months_count`` 2, "2 yıldır" → 24), a pending told
+    fact like the onset itself, so "Yaklaşık kaç ay önce başladı?" is not asked again before the
+    end check. Only in the unit of its own bucket and inside the item's bounds."""
     one = _one_start(text)
     if one is None:
         return []
@@ -1640,6 +1808,12 @@ def onset_facts_from_narrative(text: str) -> list[tuple[str, Any, int, int]]:
         and 1 <= amount <= ONSET_AMOUNT_MAX
     ):
         out += [(ONSET_UNIT_ITEM, unit, start, end), (ONSET_AMOUNT_ITEM, int(amount), start, end)]
+        count_item, count_unit, low, high = ONSET_COUNT_ITEMS.get(code, ("", "", 0, 0))
+        count = int(amount)
+        if count_unit == "month" and duration.unit == "year":
+            count, count_unit = count * 12, "year"
+        if count_item and count_unit == duration.unit and low <= count <= high:
+            out.append((count_item, count, start, end))
     return out
 
 
@@ -1766,6 +1940,9 @@ _RESIDUE_FILLER = frozenset(
     ).split()
 )
 _RESIDUE_MAX = 300
+#: The yes/no items that open a free-text list (``medicines.LIST_OPENERS``; kept here as ids so this
+#: module does not load the lexicon module at import).
+_LIST_OPENING_ITEMS = frozenset({"allergies", "current_medicines", "chronic_illness"})
 
 
 def _residue_words(words: list[str], kind: str) -> list[str]:
@@ -1799,9 +1976,13 @@ def reply_residue(text: str, item_id: str, labels: Iterable[str], kind: str | No
     own: set[str] = set()
     for label in labels:
         own |= {t[:4] for t in tokens(label) if len(t) >= 3 and not t[:1].isdigit()}
+    # Sim review r12 (minor): a "yes" to a list-opening question names its entries with the item's
+    # synonyms ("şeker var, tansiyon var" to the long-term illness question): those words are what the
+    # yes said, never the item's own, so every clause is kept ("şeker var" was lost).
+    named_entries = value == "yes" and item_id in _LIST_OPENING_ITEMS
 
     def item_word(w: str) -> bool:
-        return w.startswith(tuple(own)) or term_word(item_id, labels, w)
+        return w.startswith(tuple(own)) or (not named_entries and term_word(item_id, labels, w))
 
     kept: list[str] = []
     for start, end, words in _clauses(text):

@@ -61,6 +61,12 @@ class Fact(BaseModel):
     #: fact supersedes every pending fact of the same item instead of being folded into it (no conflict
     #: to pick). Still pending until the patient's check (P2). Older logs have none.
     replaces: StrictBool = False
+    #: Sim review r12 M4: a reply named another medicine after the free-text list was answered ("ha
+    #: aklıma geldi, tansiyon hapının adı belok"): the value is the whole list (the answer's text and
+    #: the new names). Pending over the answer until the patient's check (P2): confirmed, it replaces
+    #: the answer; rejected, the answer stands. Only on a reply fact of an answered free-text item.
+    #: Older logs have none.
+    appends: StrictBool = False
 
 
 class SessionStarted(_Base):

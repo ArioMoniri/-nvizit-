@@ -450,7 +450,10 @@ def test_story_cues_never_fill_a_denied_other_or_unrelated_presence(
 ) -> None:
     from onvizit_protocols.narrative_fill import cue_facts_from_narrative
 
-    got = {i for i, *_ in cue_facts_from_narrative(text, _specs(dept), pediatric)}
+    # Sim review r12 M1: the patient's own plain denial ("başım ağrımıyor", "ateşim yok") may be a told
+    # "no" for an item that is no red flag; never a "yes", never for someone else.
+    found = {i: v for i, v, *_ in cue_facts_from_narrative(text, _specs(dept), pediatric)}
+    got = {i for i, v in found.items() if v != "no"}
     assert not got & {
         "headache_present",
         "fever_present",
@@ -458,6 +461,8 @@ def test_story_cues_never_fill_a_denied_other_or_unrelated_presence(
         "cp_radiation",
         "sudden_one_side_weakness",
     }
+    if any(w in text for w in ("annemin", "ablamin", "ateşi var", "babamin")):
+        assert "no" not in found.values(), found
 
 
 def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) -> None:

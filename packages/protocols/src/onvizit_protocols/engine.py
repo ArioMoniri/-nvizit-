@@ -185,6 +185,9 @@ class _Fact:
     #: disagreed (sim review r8 F9): "Birkaç hafta önce (2 hafta önce)" with the conflict flag; never
     #: recorded on confirm (A4a: ``related`` is then empty).
     shown_related: list[tuple[str, Any]] = field(default_factory=list)
+    #: Sim review r12 M4: a reply fact that adds to an answered free-text list (``Fact.appends``): the
+    #: whole new list, recorded over the answer only when the patient confirms it.
+    appends: bool = False
 
 
 @dataclass
@@ -626,7 +629,13 @@ class SessionEngine:
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
                     evidence = self._span_evidence(fact)
-                    self._record(acc, fact.item_id, fact.value, evidence, "narrative")
+                    before = acc.answers.get(fact.item_id) if fact.appends else None
+                    if before is not None:
+                        # Sim review r12 M4: the longer list keeps the answer's own evidence and source.
+                        evidence = [*before["evidence"], *evidence]
+                        self._record(acc, fact.item_id, fact.value, evidence, before["source"])
+                    else:
+                        self._record(acc, fact.item_id, fact.value, evidence, "narrative")
                     # The duration the same story clause stated, confirmed with it (A4a).
                     for item_id, value in fact.related:
                         self._record(acc, item_id, value, list(evidence), "narrative")
@@ -1035,16 +1044,20 @@ class SessionEngine:
                 self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._reject(acc, e, "item_presented")
-            elif f.item_id in acc.answers or f.item_id in acc.skipped:
+            elif f.appends and (item.kind != "free_text" or f.item_id not in acc.answers):
+                self._reject(acc, e, "nothing_to_append")
+            elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
                 self._reject(acc, e, "item_covered")
             elif f.fact_id in acc.facts:
                 self._reject(acc, e, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 voice = e.source == "voice"
-                if f.replaces:
+                if f.replaces or f.appends:
                     self._supersede(acc, f.item_id)
-                acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, voice, origin="reply")
+                acc.facts[f.fact_id] = _Fact(
+                    f.item_id, f.value, spans, ref, voice, origin="reply", appends=f.appends
+                )
 
     @staticmethod
     def _supersede(acc: _Acc, item_id: str) -> None:

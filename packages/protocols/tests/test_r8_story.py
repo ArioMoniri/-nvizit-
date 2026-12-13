@@ -195,6 +195,7 @@ def test_f9_p5_onset_is_the_complaint_clause_not_the_ear() -> None:
         ("onset", "few_days"),
         ("onset_unit", "gun"),
         ("onset_amount", 3),
+        ("onset_days_count", 3),
     ]
 
 
@@ -206,6 +207,7 @@ def test_f9_p6_a_sub_event_this_morning_is_never_the_onset() -> None:
         ("onset", "weeks"),
         ("onset_unit", "hafta"),
         ("onset_amount", 2),
+        ("onset_weeks_count", 2),
     ]
 
 

@@ -166,8 +166,9 @@ export default function ChatScreen({
   const [timestamps] = useState(() => new Map<string, string>());
   /**
    * The words of replies the reader could not read, per question (sim review r7, R7-M1): sent once with
-   * that question's answer as `earlier_text`, which the server reads only for not knowing ("ben
-   * bilmemek", then "hiçbiri" implies no "no"); never stored.
+   * that question's answer as `earlier_text`, which the server reads for not knowing ("ben
+   * bilmemek", then "hiçbiri" implies no "no") and, since sim review r12, for the told facts and
+   * medicines it volunteers and the staff-only residue; never as the answer.
    */
   const [unread] = useState(() => new Map<string, string>());
   const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[]) => {

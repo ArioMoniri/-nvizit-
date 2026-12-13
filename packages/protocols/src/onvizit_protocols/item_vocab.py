@@ -15,6 +15,7 @@ from .answer_support import _content, _has, _tokens, fold
 
 __all__ = [
     "ALARM_STEMS",
+    "CONTACT_CODES",
     "CUE_STEMS",
     "GENERIC_LABEL_WORDS",
     "ITEM_SYNONYMS",
@@ -47,6 +48,30 @@ GENERIC_LABEL_WORDS = frozenset(
 # Time words a label may carry ("Şu anda ağrı", pack revision 7, A7): they say when, never what, so
 # they are left out of the label's terms (folded forms; every language).
 LABEL_TIME_WORDS = frozenset("anda simdi right now сеичас الان".split())
+
+#: Sim review r12 M1: the dermatology "new contact" item's words (folded word starts) and the signed
+#: option code each names (``dermatoloji.yaml`` ``skin_new_contact``). A ring, an earring or nickel is
+#: "Metal eşya ya da takı"; a perfume is a cosmetic. Never "takı" as a stem ("takınca": wearing).
+CONTACT_CODES: dict[str, str] = {
+    "deterjan": "deterjan",
+    "yumusatici": "deterjan",
+    "temizlik": "deterjan",
+    "sabun": "deterjan",
+    "krem": "krem_kozmetik",
+    "losyon": "krem_kozmetik",
+    "makyaj": "krem_kozmetik",
+    "parfum": "krem_kozmetik",
+    "kozmetik": "krem_kozmetik",
+    "kupe": "metal_taki",
+    "nikel": "metal_taki",
+    "kolye": "metal_taki",
+    "yuzuk": "metal_taki",
+    "bilezik": "metal_taki",
+    "bileklik": "metal_taki",
+    "metal": "metal_taki",
+    "eldiven": "eldiven",
+    "bitki": "bitki",
+}
 
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
@@ -147,12 +172,17 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "urination_change": (("idrar",), ("tuvalet",), ("cis",)),
     # Revision 9 (B6/B7): passing urine often and thirst, split off ``urination_change`` (burning).
     "polyuria": (("idrar",), ("tuvalet",), ("cis",)),
-    "polydipsia": (("susa",), ("su", "ic")),
+    # Sim review r12 M1: thirst said as "susuyorum", "susuzluk", or a dry mouth ("ağzım kuru").
+    "polydipsia": (("susa",), ("susu",), ("su", "ic"), ("agz", "kuru"), ("agiz", "kuru")),
+    # Sim review r12 M1: high cholesterol named in a reply about past illnesses ("kolestrol yüksek").
+    "high_cholesterol": (("koles",),),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
     # Pack revision 12 (sim review r11b M6): itch said in the story ("kaşıntı var", "kaşınıyor").
     "skin_itch": (("kasin",),),
+    # Sim review r12 M1: a new contact told in the story ("yeni deterjan ve yumuşatıcı", "nikel küpe").
+    "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
 }
 
 #: The stricter subset of :data:`ITEM_SYNONYMS` the API's story cue fill uses
@@ -205,6 +235,13 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Sim review r8 F10: "kilo gitmek, altı kilo", "kilo kaybettim" (never "kilo aldım").
     "weight_loss": (("kilo", "ver"), ("kilo", "git"), ("kilo", "kayb")),
     "hypertension": (("tansiyon", "var"), ("tansiyon", "hap")),
+    # Sim review r12 M1: told facts asked again. A new contact before a rash (the option codes are
+    # ``CONTACT_CODES``), thirst or a dry mouth (water drunk a lot, "su çok içmek", is read by
+    # ``narrative_fill``: "su" folds like "şu"), and high cholesterol said in any reply ("tansiyon. bi
+    # de kolestrol yüksek" to the heart-history question). None of them is a red flag.
+    "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
+    "polydipsia": (("susa",), ("susu",), ("agz", "kuru"), ("agiz", "kuru")),
+    "high_cholesterol": (("koles",),),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside

@@ -161,7 +161,14 @@ def test_p1_hypertension_is_told() -> None:
 )
 def test_history_cues_respect_negation_kin_and_reported_speech(text: str) -> None:
     found = _cues(text)
-    assert not ({"fatigue", "weight_loss", "hypertension"} & set(found)), found
+    # Sim review r12 M1: the patient's own plain denial is a told "no" (checked at the end); never a
+    # "yes", and nothing at all for someone else, a question, not knowing or a medicine not taken.
+    plain_denial = {"yorgun değilim": "fatigue", "kilo vermedim": "weight_loss"}
+    told = {i: v for i, v in found.items() if i in {"fatigue", "weight_loss", "hypertension"}}
+    if text in plain_denial:
+        assert told == {plain_denial[text]: "no"}, found
+    else:
+        assert not told, found
 
 
 def test_history_cues_only_for_the_department_pack() -> None:

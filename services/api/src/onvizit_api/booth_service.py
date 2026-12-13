@@ -34,9 +34,11 @@ from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
-from onvizit_protocols.medicines import medicine_classes, parse_conditions
+from onvizit_protocols.medicines import medicine_classes, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
+    ALLERGY_ITEM,
+    ALLERGY_LIST_ITEM,
     COMPLAINT_ITEM,
     DIABETES_ITEM,
     MEDICINES_ITEM,
@@ -54,6 +56,7 @@ from onvizit_protocols.narrative_fill import (
     cue_facts_from_narrative,
     is_medicine_item,
     medicine_facts_from_narrative,
+    medicine_names_from_reply,
     merge_medicine_text,
     onset_facts_from_narrative,
     peak_from_reply,
@@ -2667,7 +2670,88 @@ class BoothService:
                     "filled_by": "reply_text",
                 }
             )
+        out += await self._told_medicines(db, loaded, dept, answered, text, [*facts, *out], ref, pediatric)
         return out
+
+    async def _told_medicines(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        taken: list[dict[str, Any]],
+        ref: str,
+        pediatric: bool,
+    ) -> list[dict[str, Any]]:
+        """Sim review r12 M4: a medicine a reply to any other question names ("simdi yok. ha aklima
+        geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum" → Beloc; ``medicine_names_from_reply``:
+        the signed lexicon, exact or ``ok``, never a guess) joins the free-text medicine list as a
+        pending told fact (P2): the whole list, the answer's (or the told list's) text and the new
+        names. Over an answered list it is an addition (``Fact.appends``: confirmed, it replaces the
+        answer; rejected, the answer stands); over a told list it replaces that told fact
+        (``Fact.replaces``); with no list yet it is the told list, while the list item is active.
+        Never on a reply to the medicine or allergy questions (their own lists are read there), never
+        when this reply already told the list. No model run."""
+        if self.lexicons is None or answered in (MEDICINES_ITEM, ALLERGY_ITEM, ALLERGY_LIST_ITEM):
+            return []
+        if is_medicine_item(answered):
+            return []
+        lists = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c.get("kind") == "free_text" and is_medicine_item(c["item_id"], [str(c.get("label_tr") or "")])
+        ]
+        if not lists:
+            return []
+        item_id = str(lists[0]["item_id"])
+        if any(f.get("item_id") == item_id for f in taken):
+            return []
+        names = medicine_names_from_reply(text, self.lexicons, pediatric)
+        if not names:
+            return []
+        state = loaded.state
+        answer = (to_plain(get(state, "answers")) or {}).get(item_id)
+        told = [
+            f
+            for f in to_plain(get(state, "pending_confirmations")) or []
+            if isinstance(f, Mapping) and f.get("item_id") == item_id
+        ]
+        flag: dict[str, Any] = {}
+        answered_text = answer.get("value") if isinstance(answer, Mapping) else None
+        if isinstance(answered_text, str) and answered_text != "unknown":
+            before, flag = answered_text, {"appends": True}
+        elif told and isinstance(told[-1].get("value"), str):
+            before, flag = told[-1]["value"], {"replaces": True}
+        elif item_id in set(to_plain(get(state, "active_items")) or []) and item_id not in set(
+            to_plain(get(state, "skipped")) or []
+        ):
+            before = ""
+        else:
+            return []
+        said = await self.s.vault.resolve_refs(db, before)
+        if not isinstance(said, str):
+            return []
+        known = {e.name for e in parse_medicines(said, self.lexicons) if e.name}
+        new = [n for n in names if n not in known and fold(n) not in fold(said)]
+        if not new:
+            return []
+        value = ", ".join([said.strip(), *new]) if said.strip() else ", ".join(new)
+        validate = getattr(self.s.engine, "validate_answer", None)
+        if callable(validate) and not validate(state, item_id, value):
+            return []
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", value),
+                "spans": [{"start": 0, "end": len(text)}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "reply_text",
+                **flag,
+            }
+        ]
 
     def _occasional_note(
         self, loaded: Loaded, dept: str, answered: str, text: str, taken: set[Any], pediatric: bool
@@ -3110,7 +3194,9 @@ class BoothService:
         ``entries`` (list items): the medicines, allergies or conditions as the patient confirmed
         them, kept for staff (vault) with the lexicon version and match results (event).
         ``earlier_text``: the words of earlier replies to this question the reader could not read, read
-        only for not knowing (``unsure``, sim review r7 R7-M1); never stored."""
+        for not knowing (``unsure``, sim review r7 R7-M1) and, since sim review r12 M4, like the answer's
+        own words for what they volunteer (pending told facts, a medicine named) and for the staff-only
+        residue (vaulted); never the answer itself."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         for e in loaded.events:
@@ -3159,11 +3245,18 @@ class BoothService:
         elif not skipped and isinstance(text, str) and other_words(question, stored, text):
             # A choice answered "Diğer" / "Başka bir hastalık" in the patient's own words ("babamda
             # kanser vardı"): the words go with the answer as a note, so the summary, the read-back and
-            # the staff view carry them; never dropped because no option names them.
-            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+            # the staff view carry them; never dropped because no option names them. Sim review r12
+            # (minor): without the said-words ("boğaz dedim ya" → "boğaz").
+            note = strip_said_words(text)
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", note)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             payload |= await self._list_payload(db, loaded, item_id, value, entries)
-        residue = self.answer_residue(question, item_id, stored, text) if not skipped else None
+        residue = None
+        if not skipped:
+            # Sim review r12 M4: the replies the reader could not read (``earlier_text``, an abstain:
+            # "simdi yok. ha aklima geldi, tansiyon hapinin adi belok …") keep their unused words too.
+            parts = [self.answer_residue(question, item_id, stored, t) for t in (earlier_text, text)]
+            residue = "; ".join(dict.fromkeys(p for p in parts if p)) or None
         if residue is not None:
             # Sim review r11b M4: the words of the reply the answer did not use ("yok ağrı yok, kaşıntı
             # var" → "kaşıntı var"), verbatim, for the staff brief only (never the patient's summary,
@@ -3181,8 +3274,11 @@ class BoothService:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         said = text if text is not None else verbatim if question.get("kind") == "free_text" else None
-        if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
-            await self._reply_facts(db, loaded, item_id, said, mode)
+        # Sim review r12 M4: what the abstained replies to this question volunteered (a medicine, a
+        # told item) is read with the answer's own words, as pending told facts (P2).
+        heard = "\n".join(t.strip() for t in (earlier_text, said) if isinstance(t, str) and t.strip())
+        if not skipped and heard and get(loaded.state, "red") is None:
+            await self._reply_facts(db, loaded, item_id, heard, mode)
         return await self.finish(db, loaded, *before)
 
     @staticmethod
@@ -3526,7 +3622,9 @@ class BoothService:
             value = c.get("value")
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
-                value = self.display_text(loaded, value)
+                # Sim review r12 (minor): a list's read-back without the said-words ("Yani: glifo,
+                # coraspin", never "Yani: dedim ya glifo, coraspin"), the value the answer stores.
+                value = self.list_text(item_id, self.display_text(loaded, value))
             shown = render_value(spec, question, value)
             if shown is None:
                 continue
