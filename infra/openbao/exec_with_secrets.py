@@ -45,8 +45,8 @@ def _renew_self(addr: str, token: str) -> None:
         f"{addr}/v1/auth/token/renew-self", data=b"{}", method="POST", headers={"X-Vault-Token": token}
     )
     try:
-        with urllib.request.urlopen(req, timeout=10):  # noqa: S310
-            pass
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
+            resp.read()
     except urllib.error.HTTPError as exc:
         print(f"exec_with_secrets: openbao_token_renew_failed status={exc.code}", file=sys.stderr)
     except (urllib.error.URLError, OSError):
