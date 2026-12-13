@@ -10,6 +10,7 @@ from onvizit_schemas import NOT_ASKED, PatientSummary
 from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
+from .story import AGO as _AGO
 from .story import story_text
 
 __all__ = [
@@ -86,13 +87,6 @@ def render_value(item: Item, value: Any, localized: LocalizedPack | None = None)
     return str(value)
 
 
-#: "N <unit> ago" per language for the onset amount; unit codes are those of ``onset_unit``.
-_AGO = {
-    "tr": {"gun": "{n} gün önce", "hafta": "{n} hafta önce", "ay": "{n} ay önce", "yil": "{n} yıl önce"},
-    "en": {"gun": "{n} days ago", "hafta": "{n} weeks ago", "ay": "{n} months ago", "yil": "{n} years ago"},
-    "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
-    "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
-}
 _WEEKS_DAYS = {
     "tr": "{w} hafta, {d} gün önce",
     "en": "{w} weeks and {d} days ago",

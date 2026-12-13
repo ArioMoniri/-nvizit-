@@ -276,7 +276,9 @@ def test_m7_a_partial_hit_on_a_two_attribute_option_needs_a_choice() -> None:
     assert not got.candidates and got.abstain == "partial_option"
     got = understand(APPEARANCE, "kirmizi, bi de kurudu catladi")  # P2, as typed
     assert "kirmizi_kabarik" not in [c.value for c in got.candidates]
-    assert got.abstain == "partial_option"
+    # Sim review r13 M3: the option named in full is kept (checked), the partial one dropped.
+    assert [(c.value, c.confidence) for c in got.candidates] == [("kuru_catlak", N)]
+    assert got.abstain is None
 
 
 def test_m7_both_attributes_or_an_or_option_still_read() -> None:

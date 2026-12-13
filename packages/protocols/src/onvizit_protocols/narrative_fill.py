@@ -44,7 +44,7 @@ denied one.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -92,6 +92,7 @@ __all__ = [
     "age_from_narrative",
     "alert_fact_from_narrative",
     "medicine_facts_from_narrative",
+    "medicine_list_from_reply",
     "medicine_names_from_reply",
     "concerns_from_narrative",
     "covered_by_items",
@@ -480,7 +481,20 @@ def _named(clause: str, lexicon: Lexicons | None) -> bool:
         return False
     from .medicines import parse_medicines
 
-    return any(e.match == "exact" or e.reason == "class_only" for e in parse_medicines(clause, lexicon))
+    entries = parse_medicines(clause, lexicon)
+    if any(e.match == "exact" or e.reason == "class_only" for e in entries):
+        return True
+    # Sim review r13 M5: a name heard as the lexicon's own sound ("majesik" for Majezik, ``ok`` status)
+    # said with a use verb ("bi de majesik içtim bi kere") is a medicine taken too.
+    return any(e.name and e.match == "fuzzy" and e.status == "ok" for e in entries) and _use_verb(clause)
+
+
+#: Sim review r13 M5: a use verb ("içiyorum", "içtim", "kullandım", "aldım"), folded word starts.
+_USE_VERB = re.compile(r"^(?:ic(?:iy|iyo|iyr|eyr|tim|ti|mis|er|ece)|kullan|aldim|aliyo)\w*$")
+
+
+def _use_verb(text: str) -> bool:
+    return any(_USE_VERB.match(w) for w in tokens(text))
 
 
 def medicine_clauses(
@@ -576,6 +590,11 @@ _ONE_OFF = re.compile(r"^(?:verdi\w*|verdik\w*|verildi\w*|ictirdi\w*|ictirdik\w*
 #: Regular use said in the clause ("her gün", "düzenli"): never occasional or one-off.
 _REGULAR_WORDS = frozenset("duzenli surekli devamli hergun gunluk sabahlari aksamlari geceleri".split())
 _ANTIPYRETIC = (("ates", "dusur"),)
+#: Sim review r13 M5: "bir kere", "bi kez", "bir defa", said with no period word ("günde", "haftada").
+_ONCE_WORDS = frozenset({"kere", "kez", "defa", "sefer", "kerre"})
+_PERIOD_WORDS = frozenset({"gunde", "haftada", "ayda", "yilda", "her"})
+#: Sim review r13 C1: a use said in the present ("içiyorum", "kullanıyom"): the medicine is taken now.
+_ONGOING = re.compile(r"^(?:ic|kullan)\w*(?:iyor|iyo|iyr|eyr|uyor|uyo)\w*$")
 
 
 def _use_kind(text: str) -> str:
@@ -591,9 +610,50 @@ def _use_kind(text: str) -> str:
         return "regular"
     if occasional_use(text):
         return "occasional"
+    if not any(w in _PERIOD_WORDS for w in words) and any(
+        a in ("bi", "bir") and b in _ONCE_WORDS for a, b in zip(words, words[1:], strict=False)
+    ):
+        # Sim review r13 M5: "bi de majesik içtim bi kere" (never "günde bir kere": a period word).
+        return "once"
+    if any(_ONGOING.match(w) for w in words):
+        # Sim review r13 C1: "doktor largopen verdi, onu içiyorum hala" is a medicine taken now.
+        return "regular"
     if any(_ONE_OFF.match(w) for w in words):
         return "once"
     return "regular"
+
+
+def _name_said(clause: str, lexicon: Lexicons | None) -> bool:
+    """Sim review r13 M5: does the clause say a lexicon medicine's name (exact or close; never a class
+    phrase such as "ateş düşürücü" alone)?"""
+    if lexicon is None:
+        return False
+    from .medicines import NEAR_SCORE, parse_medicines
+
+    return any(e.name and e.score > NEAR_SCORE for e in parse_medicines(clause, lexicon))
+
+
+#: Sim review r13 M5: "bir de" / "bi de" between two medicines of one clause.
+_ALSO = re.compile(r"\b(?:bir|bi)\s+de\b", re.IGNORECASE)
+
+
+def _also_parts(text: str, span: tuple[int, int], lexicon: Lexicons | None) -> list[tuple[int, int]]:
+    """Sim review r13 M5: a medicine clause cut at "bi de" when its parts are taken differently ("parol
+    içiyom arada bi de majesik içtim bi kere": now and then, and once), so each part keeps its own use;
+    else the clause whole."""
+    start, end = span
+    cuts = [m for m in _ALSO.finditer(text, start, end) if m.start() > start]
+    if not cuts:
+        return [span]
+    starts = [start, *(m.end() for m in cuts)]
+    ends = [*(m.start() for m in cuts), end]
+    parts = [(a, b) for a, b in zip(starts, ends, strict=True) if text[a:b].strip()]
+    parts = [(a + len(text[a:b]) - len(text[a:b].lstrip()), a + len(text[a:b].rstrip())) for a, b in parts]
+    if len(parts) < 2 or not all(_named(text[a:b], lexicon) for a, b in parts):
+        return [span]
+    if len({_use_kind(text[a:b]) for a, b in parts}) < 2:
+        return [span]
+    return parts
 
 
 def medicine_facts_from_narrative(
@@ -624,6 +684,7 @@ def medicine_facts_from_narrative(
     ]
     if not clauses:
         return []
+    clauses = [part for span in clauses for part in _also_parts(text, span, lexicon)]
     kinds = {span: _use_kind(text[span[0] : span[1]]) for span in clauses}
     regular = [c for c in clauses if kinds[c] == "regular"]
     occasional = [c for c in clauses if kinds[c] == "occasional"]
@@ -646,7 +707,12 @@ def medicine_facts_from_narrative(
             out.append((MEDICINES_ITEM, "no", [occasional[0]]))
     for item_id, spec in allowed.items():
         if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
-            value, added = _join_clauses("", text, regular, [], _MEDICINE_LIST_MAX)
+            # Sim review r13 M5: a medicine taken once ("bi de majesik içtim bi kere") is never dropped:
+            # its own clause joins the list, as said (it is no regular use).
+            taken = [
+                c for c in clauses if c in regular or (c in once and _name_said(text[c[0] : c[1]], lexicon))
+            ]
+            value, added = _join_clauses("", text, taken, [], _MEDICINE_LIST_MAX)
             names = (
                 [n for c in occasional for n in medicine_note_names(text[c[0] : c[1]], lexicon)]
                 if lexicon is not None
@@ -792,13 +858,22 @@ def allergy_list_from_reply(
     if (allowed.get(ALLERGY_LIST_ITEM) or {}).get("kind") != "free_text" or lexicon is None:
         return []
     clauses: list[tuple[int, int]] = []
+    taken = False
     for start, end, words in _clauses(text):
         if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            taken = False
             continue
         if any(
             e.match == "exact" and (e.code or e.ingredient) for e in parse_allergies(text[start:end], lexicon)
         ):
             clauses.append((start, end))
+            taken = True
+        elif taken and any(_REACTION.match(w) for w in words):
+            # Sim review r13 m7: the reaction said right after its allergen ("penisiline alerjim var,
+            # kurdeşen döktürmüştü") stays next to it in the told list.
+            clauses.append((start, end))
+        else:
+            taken = False
     value, added = _join_clauses("", text, clauses, [], _ALLERGY_LIST_MAX)
     return [(ALLERGY_LIST_ITEM, value, added)] if value else []
 
@@ -827,6 +902,8 @@ DETAIL_CUE_ITEMS = (
 STORY_CUE_ITEMS = (
     "ear_pain",
     "cough",
+    # Sim review r13 m4: "kuru öksürük" tells no sputum.
+    "sputum",
     "diabetes",
     "smoking_years",
     "cp_duration",
@@ -850,7 +927,7 @@ STORY_CUE_ITEMS = (
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
-CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
+CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "abd_faint"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
 #: Sim review r11b M1: a pain that does not go away or ease ("başım ağrıyor hiç geçmiyor") is the
 #: symptom too, never its denial.
@@ -1001,6 +1078,22 @@ def _has(words: list[str], stems: tuple[str, ...]) -> bool:
 HEAD_WORDS = frozenset(_SITES["bas"])
 # "başım dönüyor" is dizziness, never a head pain site (sim review r5, R5-m12): "dönüyo", "dönme", "döndü".
 _DIZZY = ("donu", "donme", "dondu", "doner")
+
+
+#: Sim review r13 M8: a clause about standing up and the head turning or the eyes going dark.
+_STANDING = ("kalk",)
+_ORTHOSTATIC_VERBS = ("don", "karar", "bayil")
+#: Items an orthostatic clause never tells (the eyes going dark on standing is not a headache's
+#: visual symptom).
+_NOT_ORTHOSTATIC = frozenset({"ha_visual"})
+_ORTHOSTATIC_ITEM = "abd_faint"
+
+
+def orthostatic_clause(words: list[str]) -> bool:
+    """ "kalkınca başım dönüyor", "ayağa kalkınca gözüm kararıyor" (sim review r13 M8)."""
+    return any(w.startswith(_STANDING) for w in words) and any(
+        w.startswith(_ORTHOSTATIC_VERBS) for w in words
+    )
 
 
 def dizziness_not_head_pain(words: list[str]) -> bool:
@@ -1248,6 +1341,12 @@ def cue_facts_from_narrative(
         return not pediatric and _child_named(words)
 
     def told_yes(words: list[str], item_id: str) -> bool:
+        if item_id in _NOT_ORTHOSTATIC and orthostatic_clause(words):
+            return False  # sim review r13 M8: "kalkınca gözüm kararıyor" is no visual headache symptom
+        if item_id == _ORTHOSTATIC_ITEM and any(
+            w.startswith(_ORTHOSTATIC_VERBS) and tr_negative_verb(w) for w in words
+        ):
+            return False  # "kalkınca başım dönmüyor"
         return any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())) or (
             item_id == _THIRST_ITEM and _drinks_a_lot(words)
         )
@@ -1325,7 +1424,30 @@ def cue_facts_from_narrative(
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
+    anchored = [i for i in _HEADACHE_ANCHORED if out.get(i, (None, None))[1] == "yes"]
+    if anchored and not _headache_told(f"{before}\n{text}", other_voice):
+        # Sim review r13 M1: the headache set's fever ("Baş ağrısıyla ateş") is told "yes" only beside a
+        # told headache; "kaburganın altı yanıyor … ateşim var" in a gastroenterology story is none. The
+        # same holds for the revision-13 headache details: "nefesim kötüleşti" in a chest story is no
+        # worsening headache.
+        for item_id in anchored:
+            del out[item_id]
     return list(out.values())
+
+
+#: The headache set's fever item (``content/packs/ddx_headache.yaml``): a fever *with headache*.
+_HA_FEVER = "ha_fever"
+#: Headache-set items a story cue tells "yes" only beside a told headache (sim review r13 M1).
+_HEADACHE_ANCHORED = (_HA_FEVER, "ha_morning_worse", "ha_progressive", "ha_vomiting", "ha_visual")
+
+
+def _headache_told(text: str, other_voice: Any) -> bool:
+    """Does a clause of the patient's own (not ``other_voice``) name a headache (``_HEADACHE``) it does
+    not deny ("başım ağrıyor ateş yok" names it; "başım ağrımıyor" does not)?"""
+    return any(
+        not other_voice(words) and any(_has(words, st) and not _denied_cue(words, st) for st in _HEADACHE)
+        for _, _, words in _clauses(text)
+    )
 
 
 # ---------------------------------------------------------------- r8 detail cues (F1, F8, F10)
@@ -1620,6 +1742,14 @@ def _story_cues(
             if blow or (hits and all(tr_negative_verb(w) for w in hits)):
                 put("ha_head_injury", "no", start, end)
                 break
+    if kind("sputum") == "single_choice" and "none" in {
+        str(o.get("code")) for o in wanted["sputum"].get("options") or []
+    }:
+        # Sim review r13 m4: "kuru öksürük" (a dry cough) brings up no sputum: "Balgam çıkmıyor".
+        for start, end, words in own:
+            if any(a == "kuru" and b.startswith("oksur") for a, b in zip(words, words[1:], strict=False)):
+                put("sputum", "none", start, end)
+                break
     for start, end, words in own:
         breath = any(x.startswith(_BREATH) for x in words) and (
             any(x.startswith(_BREATH_SHORT) for x in words) or "nefes nefese" in " ".join(words)
@@ -1649,12 +1779,17 @@ def _story_cues(
             if kind("chronic_illness_list") == "free_text":
                 from .normalise_tr import normalise_tr
 
-                put(
-                    "chronic_illness_list",
-                    strip_said_words(normalise_tr(text[start:end])).strip(),
-                    start,
-                    end,
-                )
+                said = strip_said_words(normalise_tr(text[start:end])).strip()
+                if any(x.startswith(_MEDICINE_WORD) for x in words):
+                    # Sim review r13 M5: "kolesterol ilacı ator içiyorum" tells the condition, never the
+                    # medicine sentence as a disease: only the condition's own words are the list.
+                    said = ", ".join(
+                        dict.fromkeys(
+                            w for w in re.findall(r"[^\W\d_]+", said) if fold(w).startswith(_OTHER_CONDITION)
+                        )
+                    )
+                if said:
+                    put("chronic_illness_list", said, start, end)
         if kind("polydipsia") == "yes_no" and (
             any(x.startswith(_THIRST) for x in words)
             or any(
@@ -1716,6 +1851,28 @@ def _story_cues(
 
 #: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").
 _ALERT_DENY = frozenset({"yok", "degil", "degildi", "hayir", "yoktu"})
+#: Sim review r13 M6: red flags about breathlessness *now, at rest*. A clause about the night ("geceleri
+#: nefes alamıyorum … uyanıyorum") with no word for now tells an episode, never one of these.
+AT_REST_NOW_ITEMS = frozenset({"breathless_at_rest", "cp_breathless_rest"})
+_NIGHT_START = ("gece", "uyan", "uykuda", "uykumdan", "uykudan")
+_NOW_STARTS = ("simdi", "suan", "hala", "otururken", "dinlenirken", "dururken")
+
+
+def nocturnal_only(words: Sequence[str]) -> bool:
+    """A clause about the night or waking up ("geceleri", "uyanıyorum") with no word for now ("şimdi",
+    "şu an", "otururken"): an episode, not a current symptom at rest (sim review r13 M6)."""
+    if not any(w.startswith(_NIGHT_START) for w in words):
+        return False
+    now = any(w.startswith(_NOW_STARTS) for w in words) or any(
+        a == "su" and b.startswith("an") for a, b in zip(words, words[1:], strict=False)
+    )
+    return not now
+
+
+def awake_clauses(text: str) -> list[str]:
+    """The clauses of ``text`` that are not about the night only (:func:`nocturnal_only`): where a rest
+    symptom of :data:`AT_REST_NOW_ITEMS` said in the words closes the story (sim review r13 M6)."""
+    return [text[start:end] for start, end, words in _clauses(text) if words and not nocturnal_only(words)]
 
 
 def alert_fact_from_narrative(
@@ -1734,6 +1891,8 @@ def alert_fact_from_narrative(
             continue  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
         if reported_speech(words) or (not pediatric and _child_named(words)):
             continue
+        if item_id in AT_REST_NOW_ITEMS and nocturnal_only(words):
+            continue  # sim review r13 M6: "geceleri nefes alamıyorum … uyanıyorum" is no rest dyspnoea now
         for phrase in phrases:
             n = len(phrase)
             if any(
@@ -1924,7 +2083,62 @@ def reply_facts_from_text(
     elif answered == ALLERGY_ITEM and answered_value == "yes":
         for item_id, value, spans in allergy_list_from_reply(text, specs, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
+    if answered == MEDICINES_ITEM and answered_value == "yes":
+        for item_id, value, spans in medicine_list_from_reply(text, specs, pediatric, lexicon):
+            out.setdefault(item_id, (item_id, value, spans))
     return list(out.values())
+
+
+def medicine_list_from_reply(
+    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r13 C1: the reply that answered the regular-medicine question "yes" and names a
+    medicine of the signed lexicon ("mavi fısfıs ventalin kullanıyorum … doktor largopen verdi onu
+    içiyorum hala") fills the told medicine list with the patient's own medicine clauses (the story's
+    reader, ``medicine_facts_from_narrative``), as the allergy question fills the allergy list
+    (``allergy_list_from_reply``): the names are never lost when only the yes is taken. A lexicon name
+    said exactly or read as close to one (a fuzzy match is checked by the patient at the end); a reply
+    naming no lexicon medicine ("tansiyon hapı") leaves the list to its own question. Pending (P2)."""
+    from .medicines import NEAR_SCORE, denies_use, parse_medicines
+
+    if lexicon is None:
+        return []
+    lists = [
+        str(c["item_id"])
+        for c in specs
+        if not c.get("red_flag")
+        and c.get("kind") == "free_text"
+        and is_medicine_item(str(c["item_id"]), [str(c.get("label_tr") or "")])
+    ]
+    if not lists:
+        return []
+    own = set(medicine_clauses(text, lexicon, pediatric))
+    clauses: list[tuple[int, int]] = []
+    brand = False
+    parts = list(_clauses(text))
+    for n, (start, end, words) in enumerate(parts):
+        # the guards of ``medicine_clauses``: no negation, relative, reported speech, allergy, stopped
+        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if any(w.startswith(_ALLERGY) for w in words) or any(_STOPPED.match(w) for w in words):
+            continue
+        if reaction_link(words) or (not pediatric and _child_named(words)):
+            continue
+        after = parts[n + 1][2] if n + 1 < len(parts) else []
+        if after and (denies_use(after) or any(_STOPPED.match(w) for w in after)):
+            continue
+        # the question asked for medicines: a close lexicon name is one without a use word too
+        named = [e for e in parse_medicines(text[start:end], lexicon) if e.name and e.score > NEAR_SCORE]
+        brand |= bool(named)
+        if named or (start, end) in own:
+            clauses.append((start, end))
+        elif clauses and clauses[-1][1] == parts[n - 1][1] and any(w in _PERIOD_WORDS for w in words):
+            # how often, said right after the medicine ("ventalin kullanıyorum, haftada 4 5 kere")
+            clauses.append((start, end))
+    if not brand:
+        return []
+    value, added = _join_clauses("", text, clauses, [], _MEDICINE_LIST_MAX)
+    return [(lists[0], value, added)] if value else []
 
 
 # --------------------------------------------------------------------------- r11b M4 (residue)

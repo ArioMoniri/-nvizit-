@@ -4,6 +4,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Headache details told in the story (sim round 13 smoke).** "Sabahları daha kötü", "giderek artıyor",
+  "kusuyorum" and "gözüm kararıyor" now fill `ha_morning_worse`, `ha_progressive`, `ha_vomiting` and
+  `ha_visual` from the story (confirmed by a yes/no told-check) instead of being asked again; "kusura
+  bakmayın" and a bare "artıyor" tell nothing; "kusma yok" is a told no.
+- **Reply reader (sim review r13 M1, M2, M3, m5, m6).** On a worsening question ("giderek", "eskisinden",
+  "daha sık"), "5 gündür var, her gün aynı gibi", "hep aynı" and "değişmedi" are a checked no (no longer
+  a confident yes); a bare "var" gives no reading; "aynı değil, arttı" is never a no; a yes on an item that
+  guards a red flag needs an explicit yes word to be confident. "yok öyle değil, sıkışma gibi" to the
+  tearing-pain flag and "kusmadım ama midem bulanıyor" to a vomiting question are a checked no (the nausea
+  still reaches the reply facts). A fully named option beside a partial one is kept ("Kuru ya da
+  çatlak"). "kaburganın altı yanıyor, ateş gibi" is a simile, never a fever, and the story tells the
+  headache set's fever (`ha_fever`) only beside a told headache. "bilmiyorum" to a multi-choice question
+  is "Bilmiyorum" where the item allows unknown (the API now stores a multi-choice `unknown`), and "hep
+  var", "geçmiyor" read as "Sürekli".
+- **Medicines and allergies (sim round 13 C1, M5, m7).** A "yes" to the regular-medicine question that names
+  lexicon medicines ("ventalin … largopen verdi onu içiyorum hala") now fills the told medicine list with the
+  patient's own clauses, as the allergy question already did, so the names and the penicillin/amoxicillin
+  "Doktor dikkatine" staff line are never lost. Fuzzy names: "majesik" reads as Majezik (s/z, like the
+  existing c/k "belok" → Beloc); "eelix" stays ambiguous. A one-off use ("bi de majesik içtim bi kere") is
+  kept in the list, "doktor verdi, içiyorum hala" is ongoing use, "kolesterol ilacı ator" no longer fills
+  the disease list with the sentence, and "hah"/"galiba" are dropped from stored list text. A medicine list
+  answered with an unconfirmed close match goes to the end check with the lexicon's name; the story's
+  "covered" list no longer shows "Kullanılan ilaçlar" when no name was told. The reaction said after an
+  allergen ("kurdeşen döktürmüştü") stays in the told allergy list.
+- **Booth flow and record (sim review r13 M4, M6, M7, M8, m2, m4, m11).** The interpret result carries a
+  `readback` of every option read; a multi-choice reply not read exactly, or a red-flag "no" the words gave
+  only with a check, is checked again at the end. "Göbek" reads as the navel area, not the groin or flank;
+  "gitmiyor, sadece orada" / "vurmuyor" read as the none option of a spread question; the loose reader no
+  longer matches "bilmiyorum" or "sadece" to an option by consonants alone. A told red flag that ended the
+  story and is answered "no" lets the patient go on with the story; breathlessness said only of the night
+  no longer ends it. "Kalkınca başım dönüyor" is a told `abd_faint` (asked directly) and the staff
+  haemodynamic prompt quotes it. A told right knee fills `pain_sites` and a pain severity fills
+  `pain_score` (told). "Kuru öksürük" is a told "no sputum". An answer on the RED core screen
+  after the time cap ends the core as `time_limit`. The read-back says the onset once and drops the "no
+  regular medicines" line once a medicine list is told.
+
 ### Changed
 
 - **Pack revision 13 (owner-approved, 2026-12-13).** Headache: new T2 questions `ha_morning_worse`,

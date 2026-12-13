@@ -178,6 +178,16 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "polydipsia": (("susa",), ("susu",), ("su", "ic"), ("agz", "kuru"), ("agiz", "kuru")),
     # Sim review r12 M1: high cholesterol named in a reply about past illnesses ("kolestrol yüksek").
     "high_cholesterol": (("koles",),),
+    # Sim round 13 smoke: the revision-13 headache questions a story tells ("üç haftadır başım
+    # ağrıyor, sabahları daha kötü, giderek artıyor, bazen kusuyorum"). Folded word starts. Never
+    # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
+    # them is a red flag, and each told value is still confirmed by a yes/no told-check.
+    "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
+    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
+    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    # Sim review r13 M8: dizziness or a blackout on standing up (the orthostatic red flag's words).
+    "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
@@ -244,6 +254,19 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
     "polydipsia": (("susa",), ("susu",), ("agz", "kuru"), ("agiz", "kuru")),
     "high_cholesterol": (("koles",),),
+    # Sim round 13 smoke: the revision-13 headache questions a story tells ("üç haftadır başım
+    # ağrıyor, sabahları daha kötü, giderek artıyor, bazen kusuyorum"). Folded word starts. Never
+    # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
+    # them is a red flag, and each told value is still confirmed by a yes/no told-check.
+    "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
+    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
+    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    # Sim review r13 M8: dizziness or a blackout on standing up ("kalkınca da başım dönüyor biraz",
+    # "ayağa kalkınca gözüm kararıyor") is the gastroenterology pack's orthostatic red flag ("ayağa
+    # kalkınca bayılacak gibi oldunuz mu?", ``ddx_abdominal_pain.yaml``). A red flag the cue fill may
+    # name (``narrative_fill.CUE_RED_FLAGS``): its fact stays urgent and is asked directly, as a check.
+    "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside
@@ -298,16 +321,22 @@ RED_FLAG_GUARDS = frozenset(
 #: a burning, never a fever. Folded words; a burning verb ("yan-", "yak-") within two words after it.
 _SIMILE_AFTER = frozenset({"gibi", "ates"})
 _BURNING = ("yan", "yak")
+#: Sim review r13 M1: a burning verb form said before "ateş gibi" ("yanıyor", "yakıyor", "yanar", "yandı").
+_BURNING_VERB = re.compile(r"^ya[nk](?:[iu]y|[ae]r|[dt][iu]|[iu]p|m[ae]|[ae]c)\w*$")
 
 
 def fever_simile_spans(words: Sequence[str]) -> list[tuple[int, int]]:
     """(start, end) of each "ateş gibi" / "ateş ateş" said before a burning verb in ``words`` (folded
-    tokens): those words name no fever (``M6``)."""
+    tokens), or "ateş gibi" said after one (r13 M1): those words name no fever (``M6``)."""
     out: list[tuple[int, int]] = []
     for k, w in enumerate(words[:-1]):
         if w != "ates" or words[k + 1] not in _SIMILE_AFTER:
             continue
         if any(v.startswith(_BURNING) for v in words[k + 2 : k + 4]):
+            out.append((k, k + 2))
+        elif words[k + 1] == "gibi" and any(_BURNING_VERB.match(v) for v in words[max(0, k - 2) : k]):
+            # Sim review r13 M1: the burning verb first, the simile after ("kaburganın altı yanıyor, ateş
+            # gibi", "yakıyor ateş gibi"); a verb form only, so "yanımda" (beside me) is none.
             out.append((k, k + 2))
     return out
 

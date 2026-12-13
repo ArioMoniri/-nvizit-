@@ -109,6 +109,16 @@ class NarrativeFinished(_Base):
     reason: StrictStr = "patient_done"
 
 
+class NarrativeReopened(_Base):
+    """Sim review r13 M6: the red flag the story told, which closed it (``narrative_finished`` reason
+    ``red_flag``), was answered "no": the story opens again for its remaining turns (the signed story
+    prompt; no new wording). Once per session, never after RED or once the end check has begun.
+    ``item_id``: the red-flag item answered "no" (audit)."""
+
+    type: Literal["narrative_reopened"]
+    item_id: StrictStr | None = None
+
+
 class FactsExtracted(_Base):
     """Facts from a narrative turn (``origin="narrative"``), from a free-text/voice reply in the
     question phase that mentioned other items (``origin="reply"``), or stated by a confirmed answer
@@ -172,6 +182,10 @@ class AnswerRecorded(_Base):
     #: have neither.
     not_applicable: StrictBool = False
     premise_item: StrictStr | None = None
+    #: Sim review r13 M4: the answer was read from the patient's words with a check (a multi-choice
+    #: reading or a red-flag answer said in more than a yes/no word): it also waits in the end check as
+    #: a pending fact of the same value, so the patient can still correct it. Older logs have none.
+    check: StrictBool = False
 
 
 class ItemCovered(_Base):
@@ -279,6 +293,7 @@ Event = Annotated[
     | ModeSet
     | NarrativeSubmitted
     | NarrativeFinished
+    | NarrativeReopened
     | FactsExtracted
     | FactDecided
     | QuestionPresented

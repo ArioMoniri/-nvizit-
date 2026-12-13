@@ -253,11 +253,36 @@ def _token_match(term: str, word: str) -> bool:
         return True  # the root of the term: "kan" for "kanlı"
     # Turkish drops a vowel before a suffix (göğüs → göğsüm, omuz → omzum): same start, same consonants.
     skeleton = _consonants(term)
-    return (
+    if not (
         len(skeleton) >= 2
         and word[:1] == term[:1]
         and _consonants(word)[: min(3, len(skeleton))] == skeleton[:3]
+    ):
+        return False
+    # Sim review r13 M4: the same consonants with other vowels are another word ("bilmiyorum" is not
+    # "bele", "sadece" is not "side"): up to those consonants the word is the term itself or the term
+    # with one vowel dropped or added ("gogsum" for "gogus", "daralayi" for "darligi").
+    n = min(3, len(skeleton))
+    head_w, head_t = _upto_consonants(word, n), _upto_consonants(term, n)
+    return head_w == head_t or _one_vowel_off(head_t, head_w) or _one_vowel_off(head_w, head_t)
+
+
+def _one_vowel_off(longer: str, shorter: str) -> bool:
+    """``shorter`` is ``longer`` without one of its vowels ("gogus" → "gogs", "daral" → "darl")."""
+    return any(
+        longer[:k] + longer[k + 1 :] == shorter for k in range(len(longer)) if not _consonants(longer[k])
     )
+
+
+def _upto_consonants(word: str, n: int) -> str:
+    """``word`` up to and including its ``n``-th consonant."""
+    seen = 0
+    for k, ch in enumerate(word):
+        if _consonants(ch):
+            seen += 1
+            if seen == n:
+                return word[: k + 1]
+    return word
 
 
 def _consonants(word: str) -> str:

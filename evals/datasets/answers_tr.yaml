@@ -676,7 +676,7 @@ cases:
   - {id: r12-18, department: gogus_hastaliklari, item_id: pain_present, layer: rules, text: "boğazım biraz ağrıyo hala",
      tags: [regression, now, colloquial], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r12-19, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi, bi de kurudu catladi",
-     tags: [regression, partial_option, ascii], expected: {abstain: partial_option}}
+     tags: [regression, partial_option, ascii], expected: {values: [kuru_catlak], confidence: needs_check}}
   - {id: r12-20, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi",
      tags: [regression, partial_option, ascii], expected: {abstain: partial_option}}
   - {id: r12-21, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kurudu catladi",
@@ -686,3 +686,31 @@ cases:
      expected: {values: [0, 7, 6], confidence: needs_check}}
   - {id: r12-23, department: gogus_hastaliklari, item_id: severity, layer: rules, text: "şu an 3 ama gece 7",
      tags: [regression, scale, now], expected: {values: [3, 7], confidence: needs_check}}
+  # Sim review r13 (rules-only path): the round's replies as typed (M2, M3, m5, m6).
+  - {id: r13-01, department: beyin_cerrahisi, item_id: ha_progressive, layer: rules, text: "5 gundur var, her gun ayni gibi",
+     tags: [regression, change, same, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r13-02, department: beyin_cerrahisi, item_id: ha_progressive, layer: rules, text: "hep aynı",
+     tags: [regression, change, same], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r13-03, department: beyin_cerrahisi, item_id: ha_progressive, layer: rules, text: "var",
+     tags: [regression, change], expected: {abstain: episodic}}
+  - {id: r13-04, department: beyin_cerrahisi, item_id: ha_progressive, layer: rules, text: "evet gittikçe artıyor",
+     tags: [regression, change], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r13-05, department: kardiyoloji, item_id: cp_crescendo, layer: rules,
+     text: "yok, hep ayni, ikinci kata cikinca geliyi", tags: [regression, change, same, clear_no, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r13-06, department: kardiyoloji, item_id: cp_abrupt_tearing, layer: rules,
+     text: "yok oyle degil, sikisma gibi, yavas yavas geliyi", tags: [regression, clear_no, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r13-07, department: beyin_cerrahisi, item_id: ha_vomiting, layer: rules,
+     text: "kusmadim ama midem bulaniyo bazen", tags: [regression, clear_no, other_symptom, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r13-08, department: dermatoloji, item_id: skin_appearance, layer: rules,
+     text: "kirmizi, biraz da kuru catlak gibi oldu", tags: [regression, partial_option, ascii],
+     expected: {values: [kuru_catlak], confidence: needs_check}}
+  - {id: r13-09, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyom. sizliyo iste",
+     tags: [regression, unknown, ascii], expected: {values: [unknown], confidence: needs_check}}
+  - {id: r13-10, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyorum",
+     tags: [regression, unknown], expected: {values: [unknown], confidence: needs_check}}
+  - {id: r13-11, department: beyin_cerrahisi, item_id: pain_frequency, layer: rules,
+     text: "hep var, sabahlari daha cok", tags: [regression, continuous, ascii],
+     expected: {values: [surekli], confidence: needs_check}}

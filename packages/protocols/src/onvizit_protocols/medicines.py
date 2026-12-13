@@ -900,13 +900,20 @@ def _limit(n: int) -> int:
     return 0 if n <= 4 else 1 if n <= 6 else 2
 
 
+def _voiced_alike(key: str) -> str:
+    """Sim review r13 M5: a phonetic key with "z" read as "s" ("majesik" and "majezik", the same name to
+    the ear and to speech-to-text). Only a whole-key equality: the edit distance of other pairs is
+    measured on the keys as they are, so no other word comes closer to a name."""
+    return key.replace("z", "s")
+
+
 def _score(word: str, name: str) -> float:
     """1 for the same folded word, 0.95 for the same sound, else 1 - distance/length; 0 past the
     per-length limit."""
     if word == name:
         return 1.0
     a, b = phonetic(word), phonetic(name)
-    if a == b:
+    if a == b or _voiced_alike(a) == _voiced_alike(b):
         return 0.95
     d = edit_distance(a, b)
     if d > _limit(len(b)) or abs(len(a) - len(b)) > _limit(len(b)):
@@ -1541,9 +1548,13 @@ _SAID_FILLER = frozenset(
 )
 
 
+#: Sim review r13 M5: an interjection or a hedge said around the list ("hah … belok galiba"), folded.
+_HEDGE_FILLER = frozenset("hah haa hee galiba".split())
+
+
 def _said_filler(keys: Sequence[str], k: int) -> bool:
     key = keys[k]
-    if key in _ADDRESS_WORDS or key in _SAID_FILLER:
+    if key in _ADDRESS_WORDS or key in _SAID_FILLER or key in _HEDGE_FILLER:
         return True
     if key == "ya" and k > 0 and keys[k - 1] in _SAID_FILLER:
         return True
