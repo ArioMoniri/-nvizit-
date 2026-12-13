@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from tests.conftest import client_for
+from tests.flows import patient_summary
 from tests.test_languages import ALL, _app, answer, safe_value, to_questions_in
 
 pytest.importorskip("onvizit_protocols")
@@ -153,9 +154,8 @@ async def answer_onset(client, sid: str, value: str, text: str | None, ts: str =
 
 
 async def summary_values(client, sid: str) -> dict[str, str]:
-    r = await client.get(f"/api/v1/sessions/{sid}/summary")
-    assert r.status_code == 200, r.text
-    return {i["item_id"]: i["value_tr"] for s in r.json()["sections"] for i in s["items"]}
+    summary = await patient_summary(client, sid)
+    return {i["item_id"]: i["value_tr"] for s in summary["sections"] for i in s["items"]}
 
 
 @pytest.mark.parametrize(

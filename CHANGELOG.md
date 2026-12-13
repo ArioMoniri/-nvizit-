@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Booth fail-safe (simulation round 11).** Every story turn of round 11 raised (a missing body-site file,
+  fixed separately) and showed what a failing turn costs. C2: the patient's turn is stored and the
+  deterministic red-flag check reads it before any enrichment; each enrichment step (model extraction, site
+  localisation, complaint/onset/cue/medicine/age fills, planner) is optional, rolled back to a savepoint on
+  failure and logged as `optional_step_failed` by step name and exception type only (no patient words), with
+  `onvizit_api_optional_step_failed_total{step}`. A TIA story typed in a failing turn still ends the story on
+  its red flag, the red flag is asked first and staff see the possible stroke at once. C1: the question pick
+  (hidden differential, decision model, site question, ranker, rank plan, dedupe, late read) is optional too
+  and falls back to the static order, so "done" always reaches the first question (also with the AI
+  unavailable, with or without AI consent). C3: `GET /summary` answers from the end check on only (`409
+  invalid_screen` before), and the staff summary never shows GREEN for a session whose department red flags
+  none was asked (YELLOW with `red_flags_not_asked`). M1: an unhandled 500 is `retryable: false`; the booth's
+  error toast then offers the existing staff call instead of "Tekrar deneyin". The RED handoff, the
+  collected panel and the site question no longer take the state down when they fail.
 
 - **Story turns no longer crash outside `/app`, and the DDx weights ship in the image.** The body-site table (localisation) was found through a relative `content/lexicon`, so any process not started in `/app` (the simulation server) failed every story turn with a 500; `default_lexicon_dir()` now follows `ONVIZIT_LEXICON_DIR`, then `content/lexicon` beside `ONVIZIT_PACKS_DIR`, then the checkout, never the working directory. `content/ddx` was never copied into the API image, so the revision-11 hidden differential stayed off in production behind `ddx_weights_unavailable`; the Dockerfile now copies it and `test_image_content.py` requires `lexicon` and `ddx`. Found by sim round 11 (all 8 sessions stuck at turn 0).
 - **CI reported Python test failures as passes.** `scripts/ci/coverage_gates.sh` calls `run_one "$k" || …`,

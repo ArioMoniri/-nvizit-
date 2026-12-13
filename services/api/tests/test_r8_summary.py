@@ -22,6 +22,7 @@ import pytest
 
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
+from tests.flows import patient_summary
 from tests.test_answer_integrity import check_with_edit, reply, to_question
 from tests.test_confirm_redflag import at_narrative, fact, say
 
@@ -48,9 +49,7 @@ async def answer(client, sid: str, item_id: str, value: Any, tag: str) -> dict[s
 
 
 async def summary(client, sid: str) -> dict[str, Any]:
-    r = await client.get(f"/api/v1/sessions/{sid}/summary")
-    assert r.status_code == 200, r.text
-    return r.json()
+    return await patient_summary(client, sid)
 
 
 def items_of(body: dict[str, Any]) -> dict[str, dict[str, Any]]:

@@ -18,6 +18,7 @@ from onvizit_api.staff_view import free_text_answers
 from tests import test_answer_integrity as integrity
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
+from tests.flows import patient_summary
 from tests.test_answer_integrity import reply, to_question
 
 make_app = redflag.make_app
@@ -33,7 +34,7 @@ OPENERS = {"previous_surgery": "yes", "chronic_illness": "yes"}
 
 
 async def outputs(client, sid: str, staff_headers, item_id: str) -> dict[str, Any]:
-    summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+    summary = await patient_summary(client, sid)
     staff = (await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)).json()
     [row] = [i for s in summary["sections"] for i in s["items"] if i["item_id"] == item_id]
     [srow] = [i for s in staff["sections"] for i in s["items"] if i["item_id"] == item_id]
