@@ -452,7 +452,8 @@ class SessionEngine:
 
     def _span_evidence(self, fact: _Fact) -> list[dict[str, str]]:
         if fact.origin == "implied":
-            return [{"kind": "answer", "ref": fact.text_ref}]  # the answer that stated it
+            # Sim review r10 m3: shown as implied, never as the patient's own answer to the item.
+            return [{"kind": "implied", "ref": fact.text_ref}]  # the answer that stated it
         out: list[dict[str, str]] = []
         for part in [fact, *fact.parts]:
             kind = "audio_segment" if part.voice else "narrative_span"

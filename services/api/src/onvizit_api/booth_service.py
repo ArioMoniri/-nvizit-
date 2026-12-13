@@ -31,7 +31,7 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
-from onvizit_protocols.item_mentions import reply_fact_drop, told_positive
+from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import medicine_classes
 from onvizit_protocols.narrative_fill import (
@@ -60,6 +60,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
+from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, red_core_plan
 from onvizit_protocols.story import tidy_story_text
@@ -804,7 +805,7 @@ class BoothService:
         or ``fact:<id>`` of the pending fact that told it."""
         answer = (to_plain(get(loaded.state, "answers")) or {}).get(item_id) or {}
         for ev in answer.get("evidence") or []:
-            if isinstance(ev, dict) and ev.get("kind") == "answer" and ev.get("ref"):
+            if isinstance(ev, dict) and ev.get("kind") in ("answer", "implied") and ev.get("ref"):
                 return str(ev["ref"])
         for fact in to_plain(get(loaded.state, "pending_confirmations")) or []:
             if isinstance(fact, dict) and fact.get("item_id") == item_id and fact.get("fact_id"):
@@ -844,6 +845,30 @@ class BoothService:
             return []
         plan = self.s.rank_plans.get(loaded.session_id)
         return list(plan.hypotheses) if plan is not None else []
+
+    async def told_before(self, db: AsyncSession, loaded: Loaded, terms: Any) -> str | None:
+        """Sim review r10 M7: the first clause of the story, else of an earlier question-phase reply,
+        that names the item, by a word no other yes/no item of the department shares, with neither a
+        negation nor a hedge (``item_mentions.told_own``), as the patient wrote it; None when nothing
+        told names it. Deterministic, never logged."""
+        dept = department_code(loaded.state)
+        others = [
+            item_terms_of(spec)
+            for spec in (catalogue(self.s.registry, dept, []) if dept else [])
+            if spec.get("kind") == "yes_no" and spec["item_id"] != terms.item_id
+        ]
+        texts = [await self.narrative_text(db, loaded)]
+        for e in loaded.events:
+            if e.type == "facts_extracted" and e.payload.get("origin") == "reply":
+                ref = parse_text_ref(e.payload.get("text_ref"))
+                value = await self.s.vault.get(db, ref) if ref is not None else None
+                if isinstance(value, str):
+                    texts.append(value)
+        for text in texts:
+            for clause in re.split(r"[.!?;,\n]+", text):
+                if clause.strip() and told_own(terms, clause, others):
+                    return clause.strip()
+        return None
 
     async def narrative_text(self, db: AsyncSession, loaded: Loaded) -> str:
         """The patient's opening narrative, all turns (decrypted for the deterministic matchers only;
@@ -2123,7 +2148,11 @@ class BoothService:
         if any(f.get("item_id") == COMPLAINT_ITEM for f in facts):
             return []
         # Sim review r8 F14: a later turn of history alone adds nothing to the complaint.
-        words = complaint_from_narrative(text, history_alone=not self._complaint_told(loaded))
+        # Sim review r10 M10: "kızım, …" addresses the listener outside pediatrics (the child there).
+        pediatric = bool(_PEDIATRIC.search(fold(department_code(loaded.state) or "")))
+        words = complaint_from_narrative(
+            text, history_alone=not self._complaint_told(loaded), pediatric=pediatric
+        )
         if words is None:
             return []
         value, start, end = words
@@ -2302,6 +2331,7 @@ class BoothService:
         taken = {f.get("item_id") for f in facts}
         story = await self.narrative_text(db, loaded)
         pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        took = (to_plain(get(loaded.state, "answers")) or {}).get(answered)
         found = reply_facts_from_text(
             text,
             [c for c in specs if c["item_id"] not in taken],
@@ -2309,6 +2339,7 @@ class BoothService:
             story,
             self.lexicons,
             answered,
+            took.get("value") if isinstance(took, dict) else None,
         )
         found += self._occasional_note(loaded, dept, answered, text, taken, pediatric)
         specs = [
@@ -2722,7 +2753,7 @@ class BoothService:
             # Sim review round 3, M3: "evet zikzak ışıklar" is a yes with detail the code cannot hold.
             detail = fits and bool(edit_residue(terms, yn.value, text))
             return EditReading(yn.value if fits else None, (), fits and (yn.noted or detail))
-        reading = understand(terms, text).candidates
+        reading = understand(terms, text, lexicon=self.lexicons).candidates
         derived = any(c.related for c in reading)
         for values in ([c.value for c in reading], [c.value for c in interpret_answer(terms, text)]):
             if len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
@@ -3065,7 +3096,7 @@ class BoothService:
         # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
         # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
         # the keyword reader may turn its bare "yok" into an absolute no (sim-review r2, R2-C1).
-        understood = understand(terms, text, self.answered_terms(loaded, item_id))
+        understood = understand(terms, text, self.answered_terms(loaded, item_id), self.lexicons)
         intent = understood.intent
         abstain = understood.abstain
         # The patient corrects the booth ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"):
@@ -3101,6 +3132,28 @@ class BoothService:
             }
             for c in understood.candidates
         ]
+        # Sim review r10 M7: "dedim ya terleyirum" abstains (said_before); when the story or an earlier
+        # reply names the item in the patient's own, undenied words, the booth puts the told-check
+        # ("Anlattığınıza göre: …: Evet. Doğru mu?") instead of the same question again. Nothing is
+        # recorded until the patient says "Evet, doğru" (P2).
+        told_check = None
+        if abstain == "said_before" and not intent and spec.get("kind") == "yes_no":
+            told = await self.told_before(db, loaded, terms)
+            label = str(question.get("label_tr") or spec.get("label_tr") or "")
+            shown = render_value(spec, question, "yes")
+            directory = getattr(self.s.registry, "phrases_dir", None)
+            if told is not None and label and shown and directory is not None:
+                told_check = told_confirm_text(directory, language, label, shown)
+                if told_check is not None:
+                    candidates = [
+                        {
+                            "value": "yes",
+                            "quote": told,
+                            "confirm_explicitly": True,
+                            "confidence": "needs_check",
+                            "related": [],
+                        }
+                    ]
         source = "rules" if intent or candidates or abstain or correction else "none"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
@@ -3185,6 +3238,8 @@ class BoothService:
             "abstain": abstain,
             # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
             "correction": correction,
+            # "dedim ya …" about what the story told (r10 M7): the told-check text, else None.
+            "told_check": told_check,
             # A correction of the question's premise (``intent: "premise_denied"``): skip or ask again.
             "premise": premise,
             # The reply in standard written form, to show or read back instead of the raw typing.
@@ -3544,7 +3599,7 @@ class BoothService:
             peak = peak_from_reply(text, value, spec.get("min") or 0, spec.get("max") or 10)
             related = {"item_id": SEVERITY_PEAK_ITEM, "value": peak}
             return [related] if peak is not None and self.related_ok(loaded, related) else []
-        read = understand(item_terms_of(spec, question), text).candidates
+        read = understand(item_terms_of(spec, question), text, lexicon=self.lexicons).candidates
         if len(read) != 1 or read[0].value != value:
             return []
         return [
@@ -3638,7 +3693,8 @@ class BoothService:
                     continue
                 evidence = [e for e in item.get("evidence") or [] if isinstance(e, dict)]
                 narrative = any(e.get("kind") in ("narrative_span", "audio_segment") for e in evidence)
-                item["source"] = "narrative" if narrative else "answer"
+                implied = any(e.get("kind") == "implied" for e in evidence)
+                item["source"] = "narrative" if narrative else "implied" if implied else "answer"
                 item["confirmed"] = True  # the engine records an answer only after confirmation
         pending = to_plain(get(loaded.state, "pending_confirmations")) or []
         summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})

@@ -273,6 +273,12 @@ export const Interpretation = z.object({
     .catch(null)
     .optional(),
   /**
+   * Sim review r10 M7: "dedim ya terliyorum" where the story already named the item: the signed
+   * told-confirm text ("Anlattığınıza göre: …: Evet. Doğru mu?") to put instead of the same question
+   * again, with its one candidate taken only on "Evet, doğru". Missing on older servers.
+   */
+  told_check: z.string().nullable().catch(null).optional(),
+  /**
    * Older draft of the contract (top-level flag); the final contract (#31) sets `confidence` per
    * candidate. "confident" = taken at once with a receipt; anything else = the check card.
    */
@@ -636,7 +642,7 @@ export const SummaryItem = z.object({
   status: SummaryItemStatus,
   evidence: z.array(z.object({ kind: z.string(), ref: z.string() })).default([]),
   /** Where the answer came from (answered and unknown items). */
-  source: z.enum(["narrative", "answer"]).optional(),
+  source: z.enum(["narrative", "answer", "implied"]).optional(),
   confirmed: z.boolean().optional(),
 });
 export type SummaryItem = z.infer<typeof SummaryItem>;

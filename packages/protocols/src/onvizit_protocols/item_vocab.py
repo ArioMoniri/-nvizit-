@@ -56,6 +56,8 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "headache": (("bas", "agri"), ("bas", "catl"), ("migren",)),
     "headache_sudden_onset": (("bas", "agri"), ("bas", "catl")),
     "worst_headache": (("bas", "agri"), ("bas", "catl")),
+    # Sim review r10 M7: sweating said as a verb ("terliyorum", Karadeniz "terleyirum" via normalise_tr).
+    "cp_cold_sweat": (("terl",), ("terlem",)),
     "chest_pain_exertional": (("merdiven",), ("yuru",), ("efor",), ("yokus",), ("kos",), ("hareket",)),
     "hemoptysis": (("kan", "balgam"), ("kan", "tukur"), ("kanli",)),
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),

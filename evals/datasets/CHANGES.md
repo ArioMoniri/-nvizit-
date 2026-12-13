@@ -3,6 +3,46 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — sim review round 10: answer reading and story facts
+
+The reply reader and the story readers after the round-10 simulated-patient review (C1, M3, M6–M11, m3–m5,
+m7). All synthetic text.
+
+### New cases
+
+- `datasets/answers_tr.yaml`:
+  - C1, the allergen read as a negated verb: `r10-21` … `r10-24` ("pamador/pamidor/pomidor yiyince …",
+    "nikel küpe takınca kızarıyor") to `allergies` are a checked yes. `r10-25` is the control: a denied
+    reaction ("yok, pamador yiyince bişey olmuyor") stays "no".
+  - The same word-shape bug read "kırmızı kan" as a denial: `r10-26`, `r10-27` (a checked yes on
+    `blood_vomit_stool`).
+  - M6: `r10-28` ("yok simdi yok, merdivende oluyor sadece" to `cp_rest_20min`) and `r10-29` ("yok, sadece
+    bulantı var" to `abdominal_pain`) are a checked "no".
+  - M9: `r10-30` ("dolgun gibi yani"): Dolgunluk only; the filler never names "Yanıcı".
+  - M7: `r10-31` ("dedim ya terleyirum o zaman" to `cp_cold_sweat`): read in standard spelling, a checked yes.
+  - M3: `r10-32` … `r10-34` ("yok, geçti", "15 dakika sürdü geçti", "yok artık, geçti" to a past-event red
+    flag) abstain (`past_event`); never a "no".
+  - m5: `r10-35` ("bi aydır kaşıntı var, 2 gündür kızarıklık" to `onset`): the first start, never the
+    32-day sum.
+  - m7: `r10-36`, `r10-37` ("bi ay oldu galiba", "iki aydır" to `cough_weeks`): 4 and 8 weeks, checked.
+  - M11: `r10-38` ("ağrım 5") is still a score. A number before a counting word ("5 gündür") is none: this
+    is pinned in the protocols tests, because an empty reading has no answers case.
+- `datasets/medicines_tr.yaml`: r10-m01 … r10-m03. The allergen in the yes/no reply with its reaction is
+  the list entry (tomato, nickel).
+- `datasets/normalise_tr.yaml`: r10-n01, r10-n02, the Karadeniz -(i)yirum / -iyi progressive ("terleyirum"
+  → "terliyorum", "terleyi" → "terliyor").
+
+### Gold labels changed
+
+- `packages/protocols/tests/test_implied_facts.py`: the evidence of an implied fact (`heart_history` →
+  `hypertension`) is `{"kind": "implied"}` (m3). It was `answer`, which named the source answer as if the
+  patient had answered the implied item.
+- `tests/test_datasets.py`: the id check also covers the `r10-` answers cases.
+- `services/api/tests/test_collected_panel.py`: the golden summary bytes are regenerated, because the
+  implied diabetes and blood-pressure "Hayır" now show source `implied` (m3). The document hash is
+  regenerated with them.
+- `services/api/tests/test_languages.py`: an implied "no" may show source `implied`.
+- `services/api/tests/test_interpret.py`: the interpret body has the new `told_check` field (null).
 ## 2026-12-12 — localising a complaint told without a body site (live bug; sim round 10 C2, M1, M5, m7)
 
 "ağrım var", "kızarıklık var", "şişlik var", "uyuşma var" never fill a site item from the generic word; a site

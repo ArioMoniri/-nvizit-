@@ -192,7 +192,8 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
         # The complaint comes from the narrative in the patient's own words; the rest were asked.
         complaint = next(i for i in answered if i["item_id"] == "chief_complaint")
         assert complaint["source"] == "narrative" and complaint["value_tr"] == "It hurts."
-        assert all(i["source"] == "answer" for i in answered if i is not complaint)
+        # r10 m3: a "no" implied by another answer (checked at the end) shows as implied.
+        assert all(i["source"] in {"answer", "implied"} for i in answered if i is not complaint)
         assert summary["unconfirmed"] == []
         r = await client.post(
             f"/api/v1/sessions/{sid}/summary/approve",

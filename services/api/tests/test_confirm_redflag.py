@@ -358,3 +358,19 @@ async def test_each_story_turn_joins_the_complaint_without_small_talk(make_app, 
         [pending] = [f for f in state["pending_confirmations"] if f["item_id"] == "chief_complaint"]
         assert pending["value_tr"] == "belim ağrıyor, sağ bacağıma vuruyor, oturunca kötü"
         assert "txt_" not in str(pending["value"])
+
+
+async def test_r10_m10_a_vocative_is_never_the_complaint_and_a_later_turn_appends(
+    make_app, staff_headers, inference
+):
+    """Sim review r10 M10: "kızım" addresses the listener in an adult department: never the
+    complaint; a later turn with a new site appends to the first turn, never replaces it."""
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        inference.extract_facts = []
+        await say(client, sid, text="kızım, yemekten sonra yanma oluyor")
+        state = await say(client, sid, text="kızım, burda kaburgaların altı da ağrıyor", done=True)
+        [pending] = [f for f in state["pending_confirmations"] if f["item_id"] == "chief_complaint"]
+        assert pending["value_tr"].startswith("yemekten sonra yanma oluyor")
+        assert "kaburgaların altı" in pending["value_tr"]
+        assert "kızım" not in pending["value_tr"].casefold()

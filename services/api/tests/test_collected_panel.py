@@ -31,8 +31,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for the story-brief follow-up (2026-12-12, same sign-off): the read-back's sex sentence
 # reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
 # switched back the old hashes come out exactly, so nothing else in the document changed.
-GOLDEN_SUMMARY_SHA256 = "6084a99e1f7f89e62c546735df031e961ed4687217fde8756e2600bf1ec41f20"
-GOLDEN_DOCUMENT_HASH = "7c3af4b651dd8ceb821c0448ffcec04fd99b3d4d966acdff9fe0951de1a766e6"
+# Regenerated for sim review r10 m3: the implied diabetes and blood-pressure "Hayır" show source "implied".
+# (Both regenerated together when the story brief and r10 m3 met.)
+GOLDEN_SUMMARY_SHA256 = "aeaa8f9d2f2dc09572d96773e6355655ab32fbb2683b9d2be8e6ca66c0372e9d"
+GOLDEN_DOCUMENT_HASH = "b8bff923b9b4d443cf0c133e067840049606f26e9eb028ade0013447d6de20fa"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

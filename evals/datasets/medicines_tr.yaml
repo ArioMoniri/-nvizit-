@@ -719,6 +719,25 @@ cases:
       - {code: contrast, category: drug_class, status: ok}
       - {ingredient: amoksisilin + klavulanik asit, category: drug_class, status: ok}
     tags: [allergy, allergen, brand, multi]
+  # Sim review round 10 (C1): the allergy yes/no reply that names an allergen with its reaction tells the list.
+  - id: r10-m01
+    list: allergies
+    text: "pamador yiyince ağzım kaşınıyo"
+    expected:
+      - {code: tomato, category: food, status: ok}
+    tags: [allergy, allergen, dialect, reaction]
+  - id: r10-m02
+    list: allergies
+    text: "pamidor yiyince dudağım şişiyor"
+    expected:
+      - {code: tomato, category: food, status: ok}
+    tags: [allergy, allergen, dialect, reaction]
+  - id: r10-m03
+    list: allergies
+    text: "nikel küpe takınca kızarıyor"
+    expected:
+      - {code: nickel, category: contact, status: ok}
+    tags: [allergy, allergen, contact, reaction]
   # --- brand and product names (allergen lexicon v1.1.0, 2026-12-12; live bug: "yumos" to "Neye alerjiniz
   # var?" stored as typed and left out of the staff handoff). `as_told`: the parts no entry names, kept for
   # staff exactly as typed (medicines.unmatched_parts).
