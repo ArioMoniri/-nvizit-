@@ -32,6 +32,7 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
+from onvizit_protocols.frontier import red_rule_inputs
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
@@ -162,6 +163,9 @@ logger = logging.getLogger("onvizit.booth")
 #: Sim review r10 C3: the entries an end-check edit may carry, checked like ``AnswerBody.entries``.
 _ENTRIES = TypeAdapter(list[ConfirmedEntry])
 _BACKGROUND: set[asyncio.Task[Any]] = set()
+#: Pack revision 13 (owner-approved staff wording, content/packs/SIGNOFF.md): the staff-only pre-alert
+#: for a red flag the story told that the patient has not confirmed yet, followed by the item's signed label.
+STORY_RED_FLAG_TR = "Doğrulanmamış kırmızı bayrak (hikâyeden)"
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
@@ -487,6 +491,53 @@ class BoothService:
         await medlog.write(
             db, MedlogEntry(stage="validated", output_ref=out, schema_valid=True, latency_ms=0, **base)
         )
+
+    async def story_red_flag_alert(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Pack revision 13 (sim review r12 M9; owner decision 2026-12-13): a red flag the story told as
+        "yes" (a RED-rule input), still waiting for the patient's check, alerts the staff at once, before
+        the check is asked. Staff only: an API-only ``story_red_flag_alerted`` event (never replayed by the
+        engine, so triage is unchanged until the patient confirms, P2), an entry in the ops safety view
+        (``story_red_flags_today``) and an ``admin_audit.v1`` record. Once per item and session; never
+        after RED (the RED alert has gone). The wording is the signed staff line with the item's signed
+        label; nothing of the patient's words."""
+        state = loaded.state
+        dept = department_code(state)
+        if loaded.closed or get(state, "red") is not None or not dept:
+            return
+        pending = [f for f in to_plain(get(state, "pending_confirmations")) or [] if isinstance(f, Mapping)]
+        if not pending:
+            return
+        try:
+            pack = self.s.registry.pack(dept)
+            items, rule_inputs = pack.items, red_rule_inputs(pack)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return
+        done = {e.payload.get("item_id") for e in loaded.events if e.type == "story_red_flag_alerted"}
+        for fact in pending:
+            item_id = fact.get("item_id")
+            item = items.get(item_id) if isinstance(item_id, str) else None
+            if item is None or not item.red_flag or item_id not in rule_inputs or item_id in done:
+                continue
+            if fact.get("value") != "yes":
+                continue
+            done.add(item_id)
+            payload = {
+                "item_id": item_id,
+                "fact_id": fact.get("fact_id"),
+                "text_tr": f"{STORY_RED_FLAG_TR}: {item.label_tr}",
+            }
+            event = await eventstore.append(db, loaded.session_id, "story_red_flag_alerted", payload)
+            loaded.events.append(event)
+            await audit.write(
+                db,
+                audit.ADMIN,
+                actor_sub="booth",
+                actor_realm="booth",
+                action="staff.story_red_flag",
+                target_type="session",
+                target_id=str(loaded.session_id),
+                details={"item_id": item_id, "seq": event.seq, "severity": "story_red_flag"},
+            )
 
     # ------------------------------------------------------------------ question selection
 
@@ -1256,6 +1307,7 @@ class BoothService:
         # projection's ``red``) is written in the request that decided RED, before anything else is
         # asked: the RED core below never delays it (owner instruction 2026-12-12).
         await self.medlog_triage(db, loaded, triage_before)
+        await self.story_red_flag_alert(db, loaded)
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)

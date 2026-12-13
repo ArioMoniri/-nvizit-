@@ -1,9 +1,9 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (en) of common.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 37ae1127dc1b8d5c8dadab7ffadc90e606864aafffed8707974596bd0497d5f5
+source_sha256: 07a21d720bdcee1e8f86c127431dff9e187df25bd8b6418a37d84c62571e3858
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
@@ -310,4 +310,4 @@ items:
     label: Earlier injection for blood group mismatch
     text: In an earlier pregnancy or after a birth, were you given an injection for blood group mismatch?
 red_scripts:
-  s_red_bleeding: Please tell a staff member right away. Don't worry, we will help you straight away.
+  s_red_bleeding: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

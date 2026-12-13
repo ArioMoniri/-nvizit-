@@ -1,9 +1,9 @@
-# Translation (ru) of gastroenteroloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ru) of gastroenteroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gastroenteroloji
 language: ru
-source_sha256: 2a006790519b2f47cfa23df0b60b195f6dfe35cd0afd6d5a99c3c45029889f07
+source_sha256: f6e675ddb7be537ccc082d7131c7b3d7be231dd83ed937bea3213ec9b0f89254
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Гастроэнтерология
@@ -19,4 +19,4 @@ items:
     label: Внезапная и очень сильная боль в животе
     text: Есть ли у Вас очень сильная боль в животе, которая началась внезапно?
 red_scripts:
-  s_red_gastroenteroloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_gastroenteroloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: noroloji, name_tr: "Nöroloji"}
 # Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -236,9 +236,11 @@ yellow_rules:
         - {item: sudden_one_side_weakness, eq: "unknown"}
         - {item: sudden_speech_difficulty, eq: "unknown"}
         - {item: worst_headache, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_neuro
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11 (owner decision 2026-12-12, "follow the complaint"): the complaint item lives in its
 # ddx set and is asked here always; elsewhere it is recorded from the story.
 tier_overrides:
@@ -250,3 +252,7 @@ tier_overrides:
   - {item: ha_wakes_from_sleep, tier: T1}
   - {item: ha_positional, tier: T1}
   - {item: ha_valsalva, tier: T1}
+  # Pack revision 13 (sim review r12 C3 (ii); owner decision 2026-12-13): whether the headache is getting
+  # worse is required here too; it is asked before the raised-pressure questions it protects (ddx_headache
+  # precedence).
+  - {item: ha_progressive, tier: T1}

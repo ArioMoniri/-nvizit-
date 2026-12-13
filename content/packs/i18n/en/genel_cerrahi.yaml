@@ -1,11 +1,11 @@
-# Translation (en) of genel_cerrahi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of genel_cerrahi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: en
-source_sha256: ad9213e70b72a0ae515f7037601ee3b7b7338e08f8cde58a7931058cb9dceb70
+source_sha256: e28b116a8eef30409d9576d98bf4ffba2702a7227b12ef77a76194204bf84a8a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: General Surgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -19,4 +19,4 @@ items:
     label: Vomiting blood
     text: Have you vomited blood, or did your vomit look dark like coffee grounds?
 red_scripts:
-  s_red_genel_cerrahi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_genel_cerrahi: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

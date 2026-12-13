@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: 32fdb29529d17cb1616209833ab9b04f293b0ff2de59f09cb9f2119008e52cc8
+source_sha256: 56963bad0fc78b06a73bfc043051086962eed5527226b55eb462d84ec5d66dc4
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -77,6 +77,9 @@ items:
   hot_swollen_joint:
     label: Горячий и опухший сустав
     text: Больное место опухшее, красное и горячее на ощупь?
+  joint_swelling:
+    label: Отёк сустава
+    text: Бывает ли у Вас отёк сустава?
   night_pain:
     label: Ночная боль
     text: Боль будит Вас по ночам?
@@ -95,4 +98,4 @@ items:
       other: Другое
       none: Ничего из этого
 red_scripts:
-  s_red_ortho: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_ortho: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

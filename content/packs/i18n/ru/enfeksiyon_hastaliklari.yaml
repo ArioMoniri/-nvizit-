@@ -1,11 +1,11 @@
-# Translation (ru) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: ru
-source_sha256: 8adcec9530e588659f4786b009a194643ccee295db23e3f95b08722933ca898e
+source_sha256: 57775a9ec6eb17f12754dfea4f7e4e648f99e0d9abab6cd850aee28e14718b7b
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Инфекционные болезни
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -24,4 +24,4 @@ items:
     label: Температура с багровой сыпью, которая не бледнеет
     text: Вместе с температурой есть ли багровая сыпь, которая не бледнеет при надавливании?
 red_scripts:
-  s_red_enfeksiyon_hastaliklari: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_enfeksiyon_hastaliklari: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

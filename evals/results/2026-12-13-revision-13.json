@@ -1,0 +1,512 @@
+{
+ "what": "Questions to the stop per department (evals department_lengths: neutral patient, man 58; pregnant woman 30 in kadin_dogum; child defaults in pediatri), plain and with the department's DDx complaint confirmed, plus woman35_plain (a 35-year-old woman, not pregnant, empty story; booth only). static = catalogue order, booth = the booth's deterministic lanes. before = pack revision 12, after = pack revision 13. Changed: dermatoloji (decision-table likelihoods for the skin items let the booth reach them; skin_wet_work protected for a hand rash), noroloji complaint (ha_progressive T1) and ortopedi (new joint_swelling).",
+ "date": "2026-12-13",
+ "before": {
+  "beyin_cerrahisi": {
+   "plain": {
+    "static": 16,
+    "booth": 12
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "dahiliye": {
+   "plain": {
+    "static": 20,
+    "booth": 20
+   },
+   "complaint": {
+    "static": 25,
+    "booth": 25
+   },
+   "woman35_plain": {
+    "booth": 22
+   }
+  },
+  "dermatoloji": {
+   "plain": {
+    "static": 20,
+    "booth": 17
+   },
+   "woman35_plain": {
+    "booth": 19
+   }
+  },
+  "dis_hekimligi": {
+   "plain": {
+    "static": 16,
+    "booth": 12
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "endokrinoloji": {
+   "plain": {
+    "static": 19,
+    "booth": 16
+   },
+   "woman35_plain": {
+    "booth": 18
+   }
+  },
+  "enfeksiyon_hastaliklari": {
+   "plain": {
+    "static": 16,
+    "booth": 12
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "fiziksel_tip_rehabilitasyon": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "gastroenteroloji": {
+   "plain": {
+    "static": 18,
+    "booth": 14
+   },
+   "complaint": {
+    "static": 25,
+    "booth": 23
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "genel": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "genel_cerrahi": {
+   "plain": {
+    "static": 18,
+    "booth": 14
+   },
+   "complaint": {
+    "static": 25,
+    "booth": 23
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "gogus_hastaliklari": {
+   "plain": {
+    "static": 20,
+    "booth": 20
+   },
+   "woman35_plain": {
+    "booth": 21
+   }
+  },
+  "goz_hastaliklari": {
+   "plain": {
+    "static": 18,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "hematoloji": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "kadin_dogum": {
+   "plain": {
+    "static": 25,
+    "booth": 21
+   }
+  },
+  "kalp_damar_cerrahisi": {
+   "plain": {
+    "static": 18,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "kardiyoloji": {
+   "plain": {
+    "static": 20,
+    "booth": 17
+   },
+   "complaint": {
+    "static": 25,
+    "booth": 25
+   },
+   "woman35_plain": {
+    "booth": 18
+   }
+  },
+  "kulak_burun_bogaz": {
+   "plain": {
+    "static": 17,
+    "booth": 13
+   },
+   "woman35_plain": {
+    "booth": 15
+   }
+  },
+  "nefroloji": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "noroloji": {
+   "plain": {
+    "static": 20,
+    "booth": 19
+   },
+   "complaint": {
+    "static": 25,
+    "booth": 25
+   },
+   "woman35_plain": {
+    "booth": 21
+   }
+  },
+  "ortopedi": {
+   "plain": {
+    "static": 19,
+    "booth": 16
+   },
+   "woman35_plain": {
+    "booth": 18
+   }
+  },
+  "pediatri": {
+   "plain": {
+    "static": 18,
+    "booth": 17
+   }
+  },
+  "plastik_cerrahi": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "psikiyatri": {
+   "plain": {
+    "static": 18,
+    "booth": 15
+   },
+   "woman35_plain": {
+    "booth": 17
+   }
+  },
+  "romatoloji": {
+   "plain": {
+    "static": 17,
+    "booth": 14
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "tibbi_onkoloji": {
+   "plain": {
+    "static": 16,
+    "booth": 12
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "uroloji": {
+   "plain": {
+    "static": 17,
+    "booth": 13
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  }
+ },
+ "after": {
+  "beyin_cerrahisi": {
+   "plain": {
+    "booth": 12,
+    "static": 16
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "dahiliye": {
+   "complaint": {
+    "booth": 25,
+    "static": 25
+   },
+   "plain": {
+    "booth": 20,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 22
+   }
+  },
+  "dermatoloji": {
+   "plain": {
+    "booth": 20,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 22
+   }
+  },
+  "dis_hekimligi": {
+   "plain": {
+    "booth": 12,
+    "static": 16
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "endokrinoloji": {
+   "plain": {
+    "booth": 16,
+    "static": 19
+   },
+   "woman35_plain": {
+    "booth": 18
+   }
+  },
+  "enfeksiyon_hastaliklari": {
+   "plain": {
+    "booth": 12,
+    "static": 16
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "fiziksel_tip_rehabilitasyon": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "gastroenteroloji": {
+   "complaint": {
+    "booth": 23,
+    "static": 25
+   },
+   "plain": {
+    "booth": 14,
+    "static": 18
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "genel": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "genel_cerrahi": {
+   "complaint": {
+    "booth": 23,
+    "static": 25
+   },
+   "plain": {
+    "booth": 14,
+    "static": 18
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "gogus_hastaliklari": {
+   "plain": {
+    "booth": 20,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 21
+   }
+  },
+  "goz_hastaliklari": {
+   "plain": {
+    "booth": 14,
+    "static": 18
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "hematoloji": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "kadin_dogum": {
+   "plain": {
+    "booth": 21,
+    "static": 25
+   }
+  },
+  "kalp_damar_cerrahisi": {
+   "plain": {
+    "booth": 14,
+    "static": 18
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "kardiyoloji": {
+   "complaint": {
+    "booth": 25,
+    "static": 25
+   },
+   "plain": {
+    "booth": 17,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 18
+   }
+  },
+  "kulak_burun_bogaz": {
+   "plain": {
+    "booth": 13,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 15
+   }
+  },
+  "nefroloji": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "noroloji": {
+   "complaint": {
+    "booth": 25,
+    "static": 26
+   },
+   "plain": {
+    "booth": 19,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 21
+   }
+  },
+  "ortopedi": {
+   "plain": {
+    "booth": 17,
+    "static": 20
+   },
+   "woman35_plain": {
+    "booth": 19
+   }
+  },
+  "pediatri": {
+   "plain": {
+    "booth": 17,
+    "static": 18
+   }
+  },
+  "plastik_cerrahi": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "psikiyatri": {
+   "plain": {
+    "booth": 15,
+    "static": 18
+   },
+   "woman35_plain": {
+    "booth": 17
+   }
+  },
+  "romatoloji": {
+   "plain": {
+    "booth": 14,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 16
+   }
+  },
+  "tibbi_onkoloji": {
+   "plain": {
+    "booth": 12,
+    "static": 16
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  },
+  "uroloji": {
+   "plain": {
+    "booth": 13,
+    "static": 17
+   },
+   "woman35_plain": {
+    "booth": 14
+   }
+  }
+ },
+ "changed": [
+  "dermatoloji plain booth: 17 -> 20",
+  "dermatoloji woman35_plain booth: 19 -> 22",
+  "noroloji complaint static: 25 -> 26",
+  "ortopedi plain static: 19 -> 20",
+  "ortopedi plain booth: 16 -> 17",
+  "ortopedi woman35_plain booth: 18 -> 19"
+ ]
+}

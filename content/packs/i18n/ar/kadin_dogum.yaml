@@ -1,9 +1,9 @@
-# Translation (ar) of kadin_dogum.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ar) of kadin_dogum.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kadin_dogum
 language: ar
-source_sha256: 106e088817e373dbf6ed19c1971397672da91d0a8af4abeb0937b1c7508c76b1
+source_sha256: f65260e2dcd98c3b9ca8bded04d9750412e0ddeee74d3a691077cde92addf223
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: أمراض النساء والتوليد
@@ -28,4 +28,4 @@ items:
     label: نزول سائل أثناء الحمل
     text: هل ينزل من المهبل سائل يشبه الماء؟
 red_scripts:
-  s_red_kadin_dogum: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_kadin_dogum: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

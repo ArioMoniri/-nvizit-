@@ -1,9 +1,9 @@
-# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: ru
-source_sha256: 7dce7172c32ba7b30bab004c5f8a4652d870f785cd526a9827c1cc847b1e40a9
+source_sha256: 39154fdf44eebde80d626b32377b89812287ce1a19698734a77e91e4c30145ac
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Дерматология
@@ -82,4 +82,4 @@ items:
     text: Есть ли у Вас или у кого-то в семье экзема, астма или сенная лихорадка?
     help: Сенную лихорадку также называют весенней аллергией.
 red_scripts:
-  s_red_dermatoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_dermatoloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

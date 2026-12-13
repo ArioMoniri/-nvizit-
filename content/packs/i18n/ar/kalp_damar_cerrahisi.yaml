@@ -1,11 +1,11 @@
-# Translation (ar) of kalp_damar_cerrahisi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kalp_damar_cerrahisi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: ar
-source_sha256: ee0b8e68f614f525e7c3cf24d3796373cb744334286be73e3a4ca0f026d8ebea
+source_sha256: 5b3ed4047e792c49264a282cb817e4ad541d93968d403a0ee4abea01156713ee
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: جراحة القلب والأوعية الدموية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -19,4 +19,4 @@ items:
     label: ألم مفاجئ كالتمزق في الصدر أو الظهر
     text: هل لديكم ألم شديد جدًا كالتمزق في الصدر أو الظهر بدأ فجأة؟
 red_scripts:
-  s_red_kalp_damar_cerrahisi: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_kalp_damar_cerrahisi: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -84,7 +84,8 @@ classes: [antihypertensive, ...]
 class_hints:               # lay words instead of a name; cue: true needs "ilaç/hap/iğne" after it
   - {phrase: "tansiyon", class: antihypertensive, cue: true}
 ingredients:
-  - {name: metformin, class: antidiabetic, aliases: [], brands: [Glifor, Glucophage, Matofin]}
+  - {name: metformin, class: antidiabetic, aliases: [], brands: [Glifor, Glucophage, Matofin],
+     brand_aliases: {Glucophage: [glukofen, glikofen]}}   # optional (1.0.2): read and shown as the brand
 ```
 
 ```yaml

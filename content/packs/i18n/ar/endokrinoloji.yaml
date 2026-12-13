@@ -1,11 +1,11 @@
-# Translation (ar) of endokrinoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of endokrinoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ar
-source_sha256: 7cd7300697a5b09cbb81a561d5b2cf4fc5adf882d90664c2479e1839d6c92537
+source_sha256: 8eeb070ef39f77f2c05d90104c221f91b4ef6f3e12cd9093f9b1b9697d2528b2
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: الغدد الصماء والاستقلاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -30,4 +30,4 @@ items:
     label: قيء في اليوم أو اليومين الأخيرين
     text: هل تقيأتم في اليوم أو اليومين الأخيرين؟
 red_scripts:
-  s_red_endokrinoloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_endokrinoloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

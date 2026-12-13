@@ -11,7 +11,7 @@ from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
-from onvizit_protocols.i18n import RED_OPENING
+from onvizit_protocols.i18n import RED_OPENING, RED_SCRIPT_OPENING
 from onvizit_protocols.signoff import read_signoff_record, wording_status
 
 # The standard outpatient list of a private hospital in Türkiye.
@@ -61,7 +61,8 @@ def test_every_red_flag_has_a_red_rule_and_script(repo: PackRegistry) -> None:
         assert {"severe_bleeding"} <= flags
         assert len(flags) >= 2, d.code
         for script in pack.red_scripts.values():
-            assert "Lütfen hemen görevliye haber verin" in script
+            # Pack revision 13 (sim review r12 M10): the staff have been told by the booth itself.
+            assert RED_SCRIPT_OPENING["tr"] in script and RED_OPENING["tr"] not in script
 
 
 def test_department_specific_red_flags(repo: PackRegistry) -> None:
@@ -280,6 +281,8 @@ def test_translated_red_scripts_keep_the_fixed_safety_opening(repo: PackRegistry
         for sid, turkish in pack.red_scripts.items():
             has_opening = RED_OPENING["tr"] in turkish
             assert has_opening == (RED_OPENING[lang] in loc.red_scripts[sid]), sid
+            told = RED_SCRIPT_OPENING["tr"] in turkish
+            assert told == (RED_SCRIPT_OPENING[lang] in loc.red_scripts[sid]), sid
         assert loc.triage_texts["RED"].startswith(RED_OPENING[lang]), d.code
 
 

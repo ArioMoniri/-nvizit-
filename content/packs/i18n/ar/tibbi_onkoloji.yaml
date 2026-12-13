@@ -1,11 +1,11 @@
-# Translation (ar) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: ar
-source_sha256: a30cb06d282ef4d721fd5ef72613cd8b0a05a4389c10e3c1974095feb5e1002b
+source_sha256: 65fc9698e43bbf8a8ed809bd73a019d65cff9a009bbc4a3c815582f68b4b18a2
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: الأورام الطبية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -21,4 +21,4 @@ items:
     label: حمّى أو قشعريرة بعد الكيماوي
     text: هل لديكم حمّى الآن، أو تشعرون ببرد مع ارتجاف؟
 red_scripts:
-  s_red_tibbi_onkoloji: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_tibbi_onkoloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -1,5 +1,5 @@
 # Signed weights of the deterministic DDx scorer (packages/protocols/src/onvizit_protocols/ddx.py), pack
-# revision 12 (content/packs/SIGNOFF.md). Signed on 2026-12-12 (revision 11) by the clinician and Vivax
+# revision 13 (content/packs/SIGNOFF.md). Signed on 2026-12-12 (revision 11) by the clinician and Vivax
 # Teknoloji on the clinical owner's instruction (every prior, weight, source and can't-miss flag as proposed in
 # docs/proposals/ddx-depth.md section 3; rows with basis `expert` are the clinician's starting values).
 #
@@ -20,6 +20,11 @@
 # Revision 12 (2026-12-13, owner decision on sim review r11b C3): the headache set is also written for
 # beyin_cerrahisi (validated there: every item it asks fits; the noroloji-only items never fire there).
 # No prior, weight, source or flag changed.
+# Revision 13 (2026-12-13, owner decision on sim review r12 C3 (iii)): three headache features for the new
+# raised-pressure items (worse in the morning or on waking, vomiting, blurred or double vision or visual
+# loss), linked to the space-occupying lesion / raised intracranial pressure differential (and visual loss
+# to giant cell arteritis); basis expert, drafted by an AI as the owner directed, clinician review welcome.
+# No other prior, weight, source or flag changed.
 #
 # Meaning. Per complaint set: a differential (ids and English names for reviewers only) and features. A
 # feature is a positive-form predicate over confirmed answers (eq/in/contains/gte/gt/lte/lt, and all/any
@@ -33,9 +38,9 @@
 #        expert      = from the guideline's description, no published LR;
 #        exclusion   = physiologically impossible differential (for example sex): large negative.
 model: ddx.v0
-version: "0.1.0"
+version: "0.1.1"
 status: signed
-signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13", on_instruction_of: "clinical owner", revision: 12}
+signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13", on_instruction_of: "clinical owner", revision: 13}
 settings:
   cant_miss_boost: 3.0
   min_score: 0.01
@@ -367,6 +372,21 @@ complaint_sets:
         weights: {mass_raised_icp: 0.4, cluster: 0.8}
         basis: expert
         source: "SNNOOP10; ICHD-3 3.1 (nocturnal attacks)"
+      - id: ha_f_morning_worse
+        when: {item: ha_morning_worse, eq: "yes"}
+        weights: {mass_raised_icp: 0.6}
+        basis: expert
+        source: "NICE CG150 (headache with features of raised intracranial pressure: worse on waking); SNNOOP10"
+      - id: ha_f_vomiting
+        when: {item: ha_vomiting, eq: "yes"}
+        weights: {mass_raised_icp: 0.6, cns_infection: 0.3, migraine: 0.3}
+        basis: expert
+        source: "NICE CG150 (raised intracranial pressure: vomiting); ICHD-3 1.1 D1"
+      - id: ha_f_visual
+        when: {item: ha_visual, eq: "yes"}
+        weights: {mass_raised_icp: 0.6, gca: 0.8}
+        basis: expert
+        source: "SNNOOP10 papilloedema; JAMA2002-GCA (visual symptoms); ARD2022-GCA (visual loss)"
       - id: ha_f_head_injury
         when: {item: ha_head_injury, eq: "yes"}
         weights: {post_traumatic: 2.0}

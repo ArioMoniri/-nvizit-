@@ -36,7 +36,7 @@ def test_allergen_lexicon_v1_1_0_is_a_draft_awaiting_the_pharmacist() -> None:
     a = lex.allergens
     assert a is not None and a.status == "draft" and a.version == "1.1.0"
     assert a.signoff is None
-    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.1.0"
+    assert lex.version == "medicines_tr@1.0.2+conditions_tr@1.0.0+allergens_tr@1.1.0"  # 1.0.2: revision 13
     assert 80 <= a.size <= 110
     cats = {x.category for x in a.allergens}
     assert cats == set(ALLERGEN_CATEGORIES) and set(CATEGORY_TR) == set(ALLERGEN_CATEGORIES)

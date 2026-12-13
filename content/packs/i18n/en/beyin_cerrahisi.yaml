@@ -1,9 +1,9 @@
-# Translation (en) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (en) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: en
-source_sha256: 9e0ccf285ac818b9dfc90a51948eb7590029b275abb1f16f296cd96edbab729e
+source_sha256: 9e9925891be21ae96b2193bc41e3bb52a88c850cc7341f10e72ecf4f751ef690
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Neurosurgery
@@ -21,4 +21,4 @@ items:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
 red_scripts:
-  s_red_beyin_cerrahisi: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_beyin_cerrahisi: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

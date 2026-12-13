@@ -1,11 +1,11 @@
-# Translation (en) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of enfeksiyon_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 8adcec9530e588659f4786b009a194643ccee295db23e3f95b08722933ca898e
+source_sha256: 57775a9ec6eb17f12754dfea4f7e4e648f99e0d9abab6cd850aee28e14718b7b
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Infectious Diseases
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -24,4 +24,4 @@ items:
     label: Fever with a purple rash that does not fade
     text: Along with the fever, is there a purplish rash that does not fade when you press on it?
 red_scripts:
-  s_red_enfeksiyon_hastaliklari: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_enfeksiyon_hastaliklari: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

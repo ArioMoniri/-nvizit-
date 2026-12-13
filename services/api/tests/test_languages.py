@@ -234,7 +234,8 @@ async def test_red_in_arabic_keeps_turkish_staff_text(ml_app, staff_headers):
         assert state["screen"] == "red_core"
         red = state["red"]
         assert red["language"] == "ar"
-        assert red["text"].startswith("يُرجى إبلاغ أحد الموظفين فورًا")
+        # Pack revision 13: every RED script opens with "the staff have been told".
+        assert red["text"].startswith("تم إبلاغ أحد الموظفين.")
         # Sim review r10 m9: staff read the fired rule's items in Turkish, never the patient's script.
         trigger = red["staff_handoff"]["trigger"]["items"][0]
         assert red["staff_text_tr"].startswith(f"{trigger['label_tr']}: Evet")

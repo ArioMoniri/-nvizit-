@@ -67,7 +67,7 @@ def test_signoff_records_revision_12(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 12 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
-    assert "**Signed (revision 12).**" in text
+    assert re.search(r"\*\*Signed \(revision 1[23]\)\.\*\*", text)  # revision 13 signed on top of it
     section = text[text.index(SECTION) :]
     section = section[: section.index("\n## ", 1)]
     for words in ("protected", "periods_stopped", "rash_fever_widespread", "Sağ diz", "not a new question"):
@@ -88,7 +88,8 @@ def test_translations_of_revision_12_are_signed(repo: PackRegistry, lang: str) -
     for name in CHANGED:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 12" in raw.splitlines()[0], path
+        # Pack revision 13 re-signed every translation whose Turkish pack it changed (test_signoff_r13).
+        assert re.search(r"pack revision 1[23]", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
@@ -96,6 +97,7 @@ def test_translations_of_revision_12_are_signed(repo: PackRegistry, lang: str) -
 
 
 def test_pack_versions_are_bumped() -> None:
+    # Pack revision 13 bumped these again (test_signoff_r13): at least the revision-12 version.
     want = {
         "common": "0.1.5",
         "ddx_headache": "0.1.1",
@@ -110,7 +112,8 @@ def test_pack_versions_are_bumped() -> None:
     }
     for name, version in want.items():
         doc = yaml.safe_load((REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8"))
-        assert doc["version"] == version, name
+        have = tuple(int(x) for x in doc["version"].split("."))
+        assert have >= tuple(int(x) for x in version.split(".")), name
 
 
 # --------------------------------------------------------------------------- C3: headache raised pressure
@@ -142,7 +145,7 @@ def test_headache_ddx_set_is_written_for_beyin_cerrahisi_too(repo: PackRegistry)
     assert ddx.validate_model(model, repo.pack("beyin_cerrahisi"), ["headache"], strict=False) == []
     assert "headache" in {cs.id for cs in ddx.sets_for(model, "beyin_cerrahisi").sets}
     weights = yaml.safe_load(WEIGHTS.read_text(encoding="utf-8"))
-    assert weights["signoff"]["revision"] == 12 and weights["signoff"]["at"] == "2026-12-13"
+    assert weights["signoff"]["revision"] in (12, 13) and weights["signoff"]["at"] == "2026-12-13"
 
 
 # --------------------------------------------------------------------------- the booth's lanes

@@ -6,9 +6,11 @@
 schema: onvizit.lexicon.medicines/1
 lexicon: medicines_tr
 # 1.0.1 (2026-12-12, revision 9, P5): the phrase "ateş düşürücü" (class analgesic) added.
-version: "1.0.1"
+# 1.0.2 (2026-12-13, revision 13, sim review r12 M5): "glukofen" and "glikofen", the way patients say the
+# metformin brand Glucophage, read as Glucophage (`brand_aliases`; was a fuzzy match to Glucobay, akarboz).
+version: "1.0.2"
 status: signed
-signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 9}
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 13}
 language: tr
 classes:
   - antihypertensive
@@ -113,7 +115,7 @@ ingredients:
   - {name: furosemid, class: diuretic, brands: [Lasix]}
   - {name: spironolakton, class: diuretic, brands: [Aldactone]}
   # --- antidiabetic
-  - {name: metformin, class: antidiabetic, brands: [Glifor, Glucophage, Matofin]}
+  - {name: metformin, class: antidiabetic, brands: [Glifor, Glucophage, Matofin], brand_aliases: {Glucophage: [glukofen, glikofen]}}
   - {name: gliklazid, class: antidiabetic, aliases: [gliclazide], brands: [Diamicron]}
   - {name: glimepirid, class: antidiabetic, brands: [Amaryl]}
   - {name: sitagliptin, class: antidiabetic, brands: [Januvia]}

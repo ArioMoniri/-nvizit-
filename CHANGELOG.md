@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 13 (owner-approved, 2026-12-13).** Headache: new T2 questions `ha_morning_worse`,
+  `ha_vomiting` and `ha_visual`, asked after the progressive/changed-headache questions and protected with
+  the other raised-pressure questions once either is yes; `ha_progressive` is T1 in noroloji and
+  beyin_cerrahisi; new YELLOW `y_ha_new_pattern_raised_pressure` (a changed headache with any raised-pressure
+  answer yes or unknown); DDx weights v0.1.1. Dermatology decision table v0.1.2 has likelihoods for the seven
+  skin items, and `skin_wet_work` is required for a hand rash (`p_skin_wet_work_hand`). Every RED script opens
+  with "Görevliye haber verildi." (en/ar/ru too). Medicine lexicon v1.0.2: "glukofen"/"glikofen" read as
+  Glucophage (new `brand_aliases`, pharmacist line). Body-site lexicon v0.4.0 (draft): "iki elde de",
+  "parmak arası". ortopedi: new T2 `joint_swelling` with decision-table likelihoods (v0.1.3). Staff pre-alert:
+  an unconfirmed RED-rule red flag told in the story is listed in the staff safety view
+  (`story_red_flags_today`, event `story_red_flag_alerted`, API-only) as "Doğrulanmamış kırmızı bayrak
+  (hikâyeden): <label>"; the patient sees nothing new and triage waits for the confirmation (P2). Department
+  lengths: dermatoloji booth 17 → 20, noroloji complaint static 25 → 26, ortopedi static 19 → 20 and booth
+  16 → 17 (`evals/results/2026-12-13-revision-13.json`).
 - **Pack revision 12.** `periods_stopped` is optional (T2) unless relevant: required from age 40, in
   kadin_dogum, gastroenteroloji, dahiliye and hematoloji, and with a confirmed abdominal pain. Dermatology's
   new red flag comes before the bleeding screen too (`severe_bleeding` stays T0 in every department, P6). A

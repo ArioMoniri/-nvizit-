@@ -1,9 +1,9 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 2b71cfe1b0b403051216813ffa52f341d3c1252cd7b51c7744efdd2a09899173
+source_sha256: 65fa9ec9b811c784703165abe841754ac0a1002e1fc0c2a724e5269ddaf6e23a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Internal Medicine
@@ -99,4 +99,4 @@ items:
       none: None of these
       other_chronic: Another long-term illness
 red_scripts:
-  s_red_internal: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_internal: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

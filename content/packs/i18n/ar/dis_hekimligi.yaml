@@ -1,11 +1,11 @@
-# Translation (ar) of dis_hekimligi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dis_hekimligi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dis_hekimligi
 language: ar
-source_sha256: fb80cfdd966dcd4363ae00b237164e663127f546fe9eaf0b770a0dac27f09bb3
+source_sha256: b2073b8a776260218fc356bc9ed252ed65f15690b062d6f40e9d55021d0c55c3
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: طب الأسنان وصحة الفم
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -16,4 +16,4 @@ items:
     label: تورم في الوجه أو الرقبة مع صعوبة في البلع أو التنفس
     text: هل لديكم تورم في الوجه أو الرقبة مع صعوبة في البلع أو التنفس؟
 red_scripts:
-  s_red_dis_hekimligi: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_dis_hekimligi: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

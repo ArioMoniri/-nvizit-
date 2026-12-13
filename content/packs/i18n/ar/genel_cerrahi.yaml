@@ -1,11 +1,11 @@
-# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: ar
-source_sha256: ad9213e70b72a0ae515f7037601ee3b7b7338e08f8cde58a7931058cb9dceb70
+source_sha256: e28b116a8eef30409d9576d98bf4ffba2702a7227b12ef77a76194204bf84a8a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: الجراحة العامة
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -19,4 +19,4 @@ items:
     label: تقيؤ الدم
     text: هل تقيأتم دمًا، أو كان القيء داكنًا مثل تفل القهوة؟
 red_scripts:
-  s_red_genel_cerrahi: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_genel_cerrahi: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

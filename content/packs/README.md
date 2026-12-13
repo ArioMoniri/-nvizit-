@@ -38,7 +38,8 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   ever drop T2.
 - **Red flags.** `red_flag: true` items must be `T0` or `T1`, never `multi_choice`, never in a
   `multi_select` group, never skippable. Each needs a `red_rules` entry pointing at a `red_scripts`
-  text that starts with "Lütfen hemen görevliye haber verin".
+  text that says the staff have been told ("Görevliye haber verildi.", pack revision 13; before it, "Lütfen
+  hemen görevliye haber verin").
 - **Modules and triggers.** Items with `module:` are asked only after a trigger activates the module
   (for example, chest-pain details after "Göğsünüzde ağrı ... var mı?" = Evet).
 - **Precedence.** `{before: a, after: b}` means `b` waits until `a` is answered or can no longer be
