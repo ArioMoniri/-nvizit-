@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     # flags and urgent mentions and before the rank planner, the live ranker and static order.
     decision_model: bool = False
     decision_dir: str = ""
+    # DDx scorer (ONVIZIT_DDX_SCORER=on|off, default on; pack revision 11): the signed weights of
+    # content/ddx/weights.yaml (empty ONVIZIT_DDX_WEIGHTS means content/ddx beside packs_dir) keep a
+    # hidden differential per chief complaint from confirmed answers and pick the next targeted
+    # question from every eligible item after red flags. Nothing derived from it is ever shown, returned,
+    # logged or measured; the session records only the model and the weights' sha256 with each pick.
+    ddx_scorer: bool = True
+    ddx_weights: str = ""
+    # Early told checks (ONVIZIT_DDX_TOLD_CHECKS=on|off, default off): the scorer may put a told fact it
+    # needs to the patient at once instead of at the end check. Off by default since lean confirm (#99):
+    # told facts are checked inline only where they feed a red flag; the rest wait for the end check.
+    ddx_told_checks: bool = False
     # Pharmacist-signed medicine and condition lexicons (content/lexicon, not packs); empty means
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""

@@ -69,7 +69,9 @@ async def test_r6_m5_none_said_with_not_knowing_implies_nothing(real_app, staff_
         asked, state = await history_flow(client, staff_headers, inference, P7)
     implied = [f for f in state.get("pending_confirmations") or [] if f.get("origin") == "implied"]
     assert implied == []
-    assert "diabetes" in asked or "diabetes" in (state.get("answers") or {})
+    # Revision 11 (dahiliye 0.1.3, C12): the signed list covers the diabetes yes/no, so it is not asked
+    # again; an unsure "none" still records no "no" for it (P9: never an implied negative).
+    assert "diabetes" not in asked
 
 
 async def test_r6_m5_a_plain_none_still_implies(real_app, staff_headers, inference):  # noqa: F811

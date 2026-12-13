@@ -10,8 +10,12 @@ from __future__ import annotations
 
 from typing import Any
 
+import onvizit_protocols as protocols
 import pytest
+from onvizit_protocols.understand import understand
 
+from onvizit_api.booth_service import item_terms_of
+from onvizit_api.engine_adapter import catalogue
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
 from tests.test_confirm_redflag import at_narrative, confirm, fact, safe_value, say, summary_items
@@ -73,8 +77,8 @@ async def test_the_medicine_reply_never_fills_the_blood_group(make_app, staff_he
 
 async def test_a_reply_that_names_the_blood_group_still_fills_it(make_app, staff_headers, inference):
     """The control: the blood group is in the reply-fact catalogue; named, its "Bilmiyorum" is kept.
-    (Asked at an earlier question: since revision 9 the booth reaches the blood group before the
-    medicine list, so the reply is to an earlier question.)"""
+    (Pack revision 11: a "Doktor tamamlar" item, never asked, but a value the patient volunteers is
+    still kept for the end check.)"""
     async with client_for(make_app()) as client:
         sid, state = await to_question(client, staff_headers, inference, "fever")
         inference.extract_facts = [fact("blood_group", "bilmiyorum")]
@@ -92,23 +96,8 @@ async def test_the_allergy_reply_never_fills_the_blood_group(make_app, staff_hea
         assert "blood_group" not in pending(state) and "diabetes" not in pending(state)
 
 
-async def test_the_height_reply_never_fills_the_weight(make_app, staff_headers, inference):
-    """P7: "bir yetmiş beş" (the height question) created "Kilo (beyan): 75 kilogram"."""
-    async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "height_cm")
-        inference.extract_facts = [fact("weight_kg", 75)]
-        state = await reply(client, sid, "height_cm", 175, "bir yetmiş beş", "m1")
-        assert "weight_kg" not in pending(state)
-        # The next question is the weight, asked: nothing was filled for it.
-        assert state["question"]["item_id"] == "weight_kg"
-
-
-async def test_a_weight_said_with_its_word_in_the_height_reply_is_kept(make_app, staff_headers, inference):
-    async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "height_cm")
-        inference.extract_facts = [fact("weight_kg", 80)]
-        state = await reply(client, sid, "height_cm", 175, "boyum 175, kilom 80", "m1")
-        assert pending(state)["weight_kg"]["value"] == 80
+# The height/weight reply tests (P7, "bir yetmiş beş") are retired with pack revision 11: height and
+# weight are "Doktor tamamlar" items, never asked (test_ddx_hidden checks they are not presented).
 
 
 # ------------------------------------------------------------------ m3: medicines of every clause
@@ -255,26 +244,33 @@ async def test_the_first_turn_is_always_the_complaint(make_app, staff_headers, i
 # ------------------------------------------------------------------ M5: dialect multiple choice
 
 
-@pytest.mark.parametrize(
-    ("item_id", "text", "codes", "confidence"),
-    [
-        # Revision 9 (C3): "boğrum" is a signed alias of `gogus`, read as the option said in full.
-        ("pain_sites", "bogrum ile sol kol", {"gogus", "sol_kol"}, "confident"),
-        ("pain_qualities", "sikisiyi dedim", {"sikistirici"}, "needs_check"),
-    ],
-)
-async def test_a_dialect_choice_reply_names_every_option_and_is_checked(
-    make_app, staff_headers, inference, item_id, text, codes, confidence
-):
+async def test_a_dialect_choice_reply_names_every_option_and_is_checked(make_app, staff_headers, inference):
+    # Revision 9 (C3): "boğrum" is a signed alias of `gogus`, read as the option said in full.
     async with client_for(make_app()) as client:
         sid, state = await to_question(client, staff_headers, inference, "pain_present")
         state = await reply(client, sid, "pain_present", "yes", "evet", "p")
-        state = await answer_until(client, sid, state, item_id, "b")
-        r = await client.post(f"/api/v1/sessions/{sid}/answers/{item_id}/interpret", json={"text": text})
+        state = await answer_until(client, sid, state, "pain_sites", "b")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers/pain_sites/interpret", json={"text": "bogrum ile sol kol"}
+        )
         assert r.status_code == 200, r.text
         candidates = r.json()["candidates"]
-        assert {c["code"] for c in candidates} == codes
-        assert {c["confidence"] for c in candidates} == {confidence}
+        assert {c["code"] for c in candidates} == {"gogus", "sol_kol"}
+        assert {c["confidence"] for c in candidates} == {"confident"}
+
+
+def test_a_dialect_quality_reply_is_read_and_checked():
+    """ "sıkışıyı dedim" to the pain-quality question: `sikistirici`, to be checked. Revision 11 (C12)
+    made `pain_qualities` optional (the complaint sets ask the specific features), so a neutral
+    session no longer reaches it over the API; the booth's own reader is held to the same reading."""
+    registry = protocols.PackRegistry.load(redflag.PACKS)
+    spec = next(s for s in catalogue(registry, "genel", []) if s["item_id"] == "pain_qualities")
+    read = understand(item_terms_of(spec), "sikisiyi dedim").candidates
+    assert {c.value if isinstance(c.value, str) else tuple(c.value) for c in read} in (
+        {"sikistirici"},
+        {("sikistirici",)},
+    )
+    assert {c.confidence for c in read} == {"needs_check"}
 
 
 # ------------------------------------------------------------------ R4-M1: abstentions and the clarify

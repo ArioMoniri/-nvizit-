@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import match_alerts
+from onvizit_protocols.frontier import active_modules
 from onvizit_protocols.medicines import parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
 from onvizit_protocols.red_detail import red_detail
@@ -79,6 +80,8 @@ _HAEMODYNAMIC_PACKS = frozenset({"dahiliye", "gastroenteroloji"})
 #: SIGNOFF.md revision 9). Turkish, staff only, never patient text; they never change triage.
 #: S3: age or sex not answered before a RED.
 NOT_ASKED_TR = "Sorulmadı, lütfen hastaya sorun"
+#: Pack revision 11, "shorten the core": examination-page items the booth never asks (``doctor_completes``).
+DOCTOR_COMPLETES_TR = "Doktor tamamlar"
 #: S4 (classes from P1): on every RED, the medicines of these lexicon classes the patient named.
 BLEEDING_RISK_TR = "Kanama riskini artırabilecek ilaç (doğrulanmadı)"
 _BLEEDING_CLASSES = frozenset({"antiplatelet", "anticoagulant", "nsaid"})
@@ -761,6 +764,28 @@ async def handoff(
     if core is not None:
         core_status = "asking" if core.get("item_id") else (core.get("closed_reason") or "done")
 
+    # Pack revision 11 ("shorten the core"): the examination-page items the doctor or nurse fills at the
+    # visit, named for staff; a module item only when its module was open in this session.
+    doctor_rows: list[dict[str, Any]] = []
+    if pack is not None and hasattr(pack, "triggers") and isinstance(getattr(pack, "items", None), dict):
+        open_modules, _ = active_modules(
+            pack, {k: v.get("value") if isinstance(v, dict) else v for k, v in answers.items()}
+        )
+        for item_id, item in pack.items.items():
+            if not item.doctor_completes or (item.module is not None and item.module not in open_modules):
+                continue
+            if item_id in shown:
+                doctor_rows.append(_entry(shown[item_id]))
+            else:
+                doctor_rows.append(
+                    {
+                        "item_id": item_id,
+                        "label_tr": label(item_id),
+                        "value_tr": DOCTOR_COMPLETES_TR,
+                        "status": "doctor_completes",
+                    }
+                )
+
     # Sim review r10 M3: a possible stroke the words alerted on (speech is never a told fact) is a story
     # red flag too, so staff see it at once, before the patient confirms it.
     told_flags = [i for _, i in said_yes] + [i for _, i in alerted if i in STROKE_RED_FLAGS]
@@ -789,6 +814,7 @@ async def handoff(
         "prompts": staff_prompts(dept, level) + notes,
         "core": core_rows,
         "core_status": core_status,
+        "doctor_completes": doctor_rows,
     }
 
 

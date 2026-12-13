@@ -17,6 +17,41 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   own sentences now say, so it checks for the premise note itself.
 
 ### Added
+
+- Revision 11 clips: 128 Turkish clips rendered (Derya, eleven_v4, seed 20260101), including the three correction phrases; `content/clips/manifest.json` now covers every revision-11 text (P11).
+- **Pack revision 11: deeper, complaint-led questions with a hidden differential (owner decision
+  2026-12-12).** The ddx-depth proposal is signed (clinician, pharmacist and Vivax Teknoloji, roles only,
+  on the clinical owner's explicit instruction) and live: new complaint packs `ddx_chest_pain`,
+  `ddx_headache`, `ddx_abdominal_pain` and `ddx_obgyn` with their red flags, RED/YELLOW rules and scripts;
+  the examination-page core items in `common`; decision-table rows; and the DDx weights in
+  `content/ddx/weights.yaml`. The DDx scorer (`ONVIZIT_DDX_SCORER`, default on) keeps a hidden
+  differential from the confirmed answers and, after red flags, picks the next targeted question from the
+  signed question bank across tiers. It never proposes a differential: nothing of it is shown to the
+  patient or staff, returned by the API, logged or measured; `question_presented` records only
+  `chosen_by: "ddx"` with the model and the weights' sha256. The complaint sets follow the told complaint
+  into every adult department ("başım çatlıyor" in beyin cerrahisi opens the headache questions); the
+  bladder/bowel red flag in beyin cerrahisi and ortopedi is asked only with back or leg pain. The core is
+  shorter (pain frequency/qualities and other generic items optional); translations en/ar/ru signed by
+  Vivax Teknoloji. New patient texts need voice clips (see SIGNOFF.md revision 11).
+
+- **Pack revision 11, "shorten the core" (owner decision 2026-12-12).** Every department is at or
+  below its revision 10 length with an empty story (kadin_dogum only by its 4 new pregnancy red flags) and
+  every complaint case is at most 25 questions. A signed question budget per department pack
+  (`budget.max_questions_plain` 20, `budget.max_questions_complaint` 25) covers every chooser (static order,
+  planner, ranker, decision model, DDx); red flags, RED-rule inputs, T0/T1 and the told-fact check are
+  exempt. Examination-page items are never asked and are listed for staff as "Doktor tamamlar" (new DSL
+  field `doctor_completes`, staff handoff `doctor_completes`): fall risk, height, weight, blood groups,
+  family history, smoking outside kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, and obstetric
+  details (a value the patient volunteers is still kept and confirmed at the end check). The complaint
+  discriminators are optional (T2). The DDx scorer stops the optional questions
+  once its differential is separated (`stop_margin`, `stop_min_answers` in `content/ddx/weights.yaml`;
+  `finish_early_requested` reason `ddx`), asks a follow-up an answer opened before its discriminators, and,
+  with `ONVIZIT_DDX_TOLD_CHECKS=on` (default off, so lean confirm's inline checks stay red-flag only), may
+  check a told fact it needs at once (`told_check_requested`; counted only once confirmed, P2).
+- **The differential is never stored (owner rule).** `question_presented.decision_trace` keeps only
+  `{model, table}` (no hypotheses, posteriors or gains); the ranker plan keeps `{source, plan_seq}`; the
+  live ranker's reasoning is no longer stored. `test_ddx_hidden.py` covers the decision-model and plan path.
+
 - **Brand and product names in the allergen lexicon (v1.1.0, draft).** `content/lexicon/allergens_tr.yaml`
   reads the names patients say instead of the category: softeners (Yumoş, Vernel, Softlan), laundry
   detergents (Omo, Ariel, Persil, Alo, Bingo, ABC, Tursil), bleach (Ace, Domestos), dish detergents (Fairy,

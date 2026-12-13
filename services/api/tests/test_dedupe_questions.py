@@ -40,9 +40,16 @@ async def events(app, sid: str, type_: str) -> list[dict[str, Any]]:
 
 
 async def answer_through(
-    client, sid: str, state: dict[str, Any], values: dict[str, Any], tag: str
+    client,
+    sid: str,
+    state: dict[str, Any],
+    values: dict[str, Any],
+    tag: str,
+    checks: list[str] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Answer every question (``values`` by item, else a safe value); returns the asked items."""
+    """Answer every question (``values`` by item, else a safe value; a told check with its told value);
+    returns the presented items. ``checks`` collects the told items put as a check ("Anlattığınıza göre:
+    …. Doğru mu?"), which confirm what was told rather than ask it again."""
     asked: list[str] = []
     n = 0
     while state["screen"] == "question":
@@ -50,7 +57,12 @@ async def answer_through(
         assert n < 80
         q = state["question"]
         asked.append(q["item_id"])
-        value = values.get(q["item_id"], safe_value(q))
+        if q.get("told"):
+            if checks is not None:
+                checks.append(q["item_id"])
+            value = values.get(q["item_id"], q["told"]["value"])
+        else:
+            value = values.get(q["item_id"], safe_value(q))
         body = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"{tag}{n}"}
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
         assert r.status_code == 200, r.text
@@ -83,15 +95,19 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert told["value"] == "yes" and told["fact_id"] == pending["chest_pain_present"]["fact_id"]
         assert state["question"]["confirm_tr"] == "Anlattığınıza göre: Göğüs ağrısı: Evet. Doğru mu?"
         values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
-        state, asked = await answer_through(client, sid, state, values, "a")
+        checks: list[str] = []
+        state, asked = await answer_through(client, sid, state, values, "a", checks)
         assert "severity" in asked
-        for repeated in ("pain_score", "cp_radiation", "pain_sites"):
+        for repeated in ("pain_score", "pain_sites"):
             assert repeated not in asked, repeated
+        # Pack revision 11: the hidden DDx may put the told radiation to the patient as a check (its told
+        # value confirmed), never as the question again.
+        assert "cp_radiation" not in asked or "cp_radiation" in checks
         covered = await events(app, sid, "item_covered")
         assert ("pain_score", ["severity"]) in [(e["item_id"], e["by"]) for e in covered]
         # one of the two identical "Ağrınızı en iyi hangileri anlatıyor?" questions only
         assert not {"pain_qualities", "cp_character"} <= set(asked)
-        assert covered[0]["rule"].startswith("kardiyoloji@0.1.2:")
+        assert covered[0]["rule"].startswith("kardiyoloji@0.1.3:")
         implied = await events(app, sid, "facts_extracted")
         implied = [e for e in implied if e.get("origin") == "implied"]
         implied_items = [f["item_id"] for e in implied for f in e["facts"]]
@@ -162,32 +178,33 @@ async def test_p5_child_fever_told_in_the_story_is_a_check(make_app, staff_heade
         assert asked.count("child_fever") == 1
 
 
-@pytest.mark.parametrize("listed", [["none"], ["diabetes"]], ids=["hicbiri", "diyabet"])
+@pytest.mark.parametrize(
+    "listed", [["other_chronic"], ["diabetes", "other_chronic"]], ids=["baska", "diyabet_baska"]
+)
 async def test_e8_an_illness_outside_the_history_list_is_still_recorded(
     make_app,  # noqa: F811
     staff_headers,
     inference,
     listed,
 ):
-    """E8 (dahiliye): the history list ("Hiçbiri" or "Şeker hastalığı"), then an illness it does not
-    list ("guatr"). The list never covers the yes/no, so the open question is asked and recorded."""
+    """E8 (dahiliye), revision 11 (C12): the history list covers the long-term-illness yes/no, and its
+    "Başka uzun süreli bir hastalık" option opens the same open question, so an illness the list does
+    not name ("guatr") is still asked and recorded (P2: nothing is lost)."""
     app = make_app(decision_model=True)
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = []
         state = await say(client, sid, text="cok su iciyorum, 6 kilo verdim", done=True)
-        values = {"chronic_conditions": listed, "chronic_illness": "yes", "chronic_illness_list": "guatr"}
+        values = {"chronic_conditions": listed, "chronic_illness_list": "guatr"}
         state, asked = await answer_through(client, sid, state, values, "a")
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
         state, more = await answer_through(client, sid, r.json(), values, "b")
         asked += more
-        # the department list first (m2 ordering), then the yes/no and its open follow-up
-        assert asked.index("chronic_conditions") < asked.index("chronic_illness")
-        assert asked.index("chronic_illness") < asked.index("chronic_illness_list")
+        assert "chronic_illness" not in asked
+        assert asked.index("chronic_conditions") < asked.index("chronic_illness_list")
         covered = await events(app, sid, "item_covered")
-        assert "chronic_illness" not in [e["item_id"] for e in covered]
+        assert "chronic_illness" in [e["item_id"] for e in covered]
         items = await summary_items(client, sid)
         guatr = items["chronic_illness_list"]
         assert (guatr["value_tr"], guatr["status"], guatr["confirmed"]) == ("guatr", "answered", True)
-        assert items["chronic_illness"]["value_tr"] == "Evet"

@@ -2,13 +2,17 @@
 dsl_version: 2
 kind: department
 pack_id: nefroloji
-version: "0.1.0"
+version: "0.1.1"
 department: {code: nefroloji, name_tr: "Nefroloji"}
-includes: [common, common_genel]
+includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}

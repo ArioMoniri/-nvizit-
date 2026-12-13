@@ -58,15 +58,26 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
     department, item_id = target
     pack = REGISTRY.pack(department)
     log = Log().start(department)
-    # Activate the item's module if needed by answering its trigger.
-    for trig in pack.triggers:
-        module = pack.items[item_id].module
-        if not module or module not in trig.activate_modules:
-            continue
-        # A trigger is a single condition or an `any` of them; one satisfied branch opens the module.
-        cond = trig.when if trig.when.item else next(iter(trig.when.any_ or []), None)
-        if cond is not None and cond.item:
-            log.answer(cond.item, cond.eq or (cond.in_ or ["yes"])[0])
+
+    # Activate the item's module if needed by answering its trigger (and, for an opener inside a module
+    # of its own, that module's trigger first: revision 11 opens beyin_cerrahisi's bladder/bowel red flag
+    # from a back pain site, which needs the pain question).
+    def open_module(item: str, depth: int = 0) -> None:
+        module = pack.items[item].module
+        if not module or depth > 2:
+            return
+        for trig in pack.triggers:
+            if module not in trig.activate_modules:
+                continue
+            # A trigger is a single condition or an `any` of them; one satisfied branch opens the module.
+            cond = trig.when if trig.when.item else next(iter(trig.when.any_ or []), None)
+            if cond is not None and cond.item:
+                open_module(cond.item, depth + 1)
+                value = [cond.contains] if cond.contains else cond.eq or (cond.in_ or ["yes"])[0]
+                log.answer(cond.item, value)
+                return
+
+    open_module(item_id)
     state = ENGINE.replay(log.events)
     for _ in range(filler):
         nxt = ENGINE.static_next(state)

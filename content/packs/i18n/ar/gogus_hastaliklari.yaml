@@ -1,9 +1,9 @@
-# Translation (ar) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ar
-source_sha256: 05d6a61f7f5430cae8fe2999ac456b6fb3041b33900d3724abbcdab5ca08f0c4
+source_sha256: 7cce02c1c23f20eb71f90647ebba1e6f6cd7b8dbc558dd25af6cf674033efb17
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الأمراض الصدرية
@@ -43,13 +43,6 @@ items:
   exertional_dyspnea:
     label: ضيق التنفس عند المجهود
     text: هل يضيق نفسكم عند المشي أو صعود الدرج؟
-  smoking:
-    label: التدخين
-    text: هل تدخنون؟
-    options:
-      current: نعم، أدخن
-      former: كنت أدخن سابقًا
-      never: لم أدخن أبدًا
   night_sweats:
     label: التعرّق الليلي
     text: هل يحدث أن تستيقظوا ليلًا وأنتم غارقون في العرق؟

@@ -1,9 +1,9 @@
-# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: en
-source_sha256: 295e13c1cecf91560a609511e99e140b38b80d67ece79ae90ba841ceba1c324a
+source_sha256: 2dc34d0179192ef3bfaaa0acfe31f1a532f6152bd2841b0e876713a40e72a54d
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Urology

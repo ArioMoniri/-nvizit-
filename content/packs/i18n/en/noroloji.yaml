@@ -1,9 +1,9 @@
-# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: 501dfb82d38c8cfddf3d1995e287aa306a7349d61e86123c9c890c0dd2af51c8
+source_sha256: 37aa732ec85dc85aba06000f21caa4344a1911a36b262d544ab02eac82376c72
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Neurology
@@ -25,9 +25,6 @@ items:
   sudden_speech_difficulty:
     label: Sudden trouble speaking
     text: Have you suddenly had trouble speaking or understanding what people say to you?
-  headache_present:
-    label: Headache
-    text: Do you have a headache?
   worst_headache:
     label: Sudden, worst headache of their life
     text: Did this headache start suddenly, and is it the worst headache you have ever had?

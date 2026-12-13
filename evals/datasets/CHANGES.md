@@ -3,6 +3,41 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-12 — pack revision 11, "shorten the core"
+
+The owner chose to shorten the core: a signed question budget (20 with an empty story, 25 with a complaint
+set) for every chooser, examination-page items left to the doctor (never asked), the complaint
+discriminators optional, an adaptive stop once the hidden differential is separated, and told facts the
+differential needs checked early. No gold label changed.
+
+### Changed harness and tests
+
+- `onvizit_evals.decision.Harness.run` records told items put to the patient as a check (urgent told items
+  and those the DDx scorer asks to check now, `told_check_requested`) under `checked`, not `asked`; they
+  still count as questions. The r8/r9 "told details are not asked again" tests read `after_asked` as
+  before.
+- `tests/test_decision.py`, owner story (`kardiyo_owner_story` in `decision/scripts.yaml`): the signed
+  complaint budget now caps both orders, so the booth's count is at most the static one and at most 25
+  (was strictly fewer); the booth must still ask the chest-pain discriminators.
+- `evals/results/2026-12-12-ddx-revision-11.json` `after` regenerated.
+- `datasets/story_brief.yaml` `sb-dah-01` (merged from main, authored on pack revision 10): in the
+  "Ayrıca …" sentence of every language and the staff text, abdominal pain now comes before fever, as
+  revision 11 orders the dahiliye catalogue (`abdominal_pain` is the complaint item, asked always). The
+  words are unchanged.
+
+## 2026-12-12 — pack revision 11 (ddx-depth signed, hidden DDx scorer)
+
+The chest-pain, headache, abdominal-pain and obstetric complaint sets are signed and the DDx scorer picks
+targeted questions from the signed question bank after red flags (owner decision 2026-12-12). The decision
+harness's booth order now runs the scorer before the decision model, across tiers, and
+`department_lengths` measures questions to the stop per department (before/after in
+`evals/results/2026-12-12-ddx-revision-11.json`).
+
+### Changed cases
+
+- `evals/decision/cases.yaml` `kardiyo_owner_follow_ups`: the answered red flags now include
+  `cp_abrupt_tearing: "no"` (the new signed red flag of revision 11 is answered like the others before the
+  follow-ups are scored). The gold label (the expected follow-ups) is unchanged.
 ## 2026-12-12 — sim review round 10: answer reading and story facts
 
 The reply reader and the story readers after the round-10 simulated-patient review (C1, M3, M6–M11, m3–m5,

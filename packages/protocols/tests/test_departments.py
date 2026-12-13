@@ -48,7 +48,8 @@ RED_FLAGS = [
     ("goz_hastaliklari", [], "painful_red_eye_vision"),
     ("goz_hastaliklari", [], "chemical_eye_injury"),
     ("beyin_cerrahisi", [], "sudden_one_side_weakness"),
-    ("beyin_cerrahisi", [], "bladder_bowel_change"),
+    # Revision 11 (owner decision "only with back pain"): opened by a back or leg pain.
+    ("beyin_cerrahisi", [("pain_present", "yes"), ("pain_sites", ["bel"])], "bladder_bowel_change"),
     ("kalp_damar_cerrahisi", [], "cold_painful_limb"),
     ("kalp_damar_cerrahisi", [], "tearing_chest_back_pain"),
     ("dermatoloji", [], "rash_with_mouth_eye_sores"),
@@ -91,7 +92,9 @@ def test_pregnancy_red_flags_wait_for_a_pregnancy(engine: SessionEngine) -> None
     other = replay(engine, "dahiliye", [*ADULT_WOMAN, ("pregnancy", "no")])
     assert "gravida" not in other.active_items and "father_blood_group" not in other.active_items
     pregnant = replay(engine, "dahiliye", [*ADULT_WOMAN, ("pregnancy", "yes")])
-    assert {"lmp_days_ago", "gravida", "father_blood_group"} <= set(pregnant.active_items)
+    assert {"lmp_days_ago", "gravida"} <= set(pregnant.active_items)
+    # Revision 11, shorten the core: the partner's blood group is filled at the visit, never asked.
+    assert "father_blood_group" not in pregnant.active_items
 
 
 def test_testicular_question_only_for_men(engine: SessionEngine) -> None:

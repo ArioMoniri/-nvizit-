@@ -191,11 +191,12 @@ async def test_the_booth_waits_keeps_the_story_and_extracts_it_when_ready(gate_a
         assert state["question"]["item_id"] in CARDIAC_FOLLOW_UPS
         presented = [p for _, p in await events(app, sid, "question_presented")]
         assert [p["chosen_by"] for p in presented] == ["decision_model", "decision_model"]
+        # Pack revision 11 (the DDx is never shown): the trace keeps the model and the table reference
+        # only, for replay (P15); no hypothesis, score or diagnosis name is stored.
         trace = presented[-1]["decision_trace"]
-        assert trace["model"] == "decision.v1" and trace["pick"] == state["question"]["item_id"]
-        assert trace["table"].startswith("kardiyoloji@") and len(trace["top"]) == 3
-        assert trace["top"][0][0] == "stable_angina"
-        assert set(trace["eig"]) >= {state["question"]["item_id"]}
+        assert set(trace) == {"model", "table"} and trace["model"] == "decision.v1"
+        assert trace["table"].startswith("kardiyoloji@")
+        assert "stable_angina" not in str(await events(app, sid))
         # The hidden differential never reaches the patient.
         assert "stable_angina" not in str(state) and "decision_trace" not in str(state)
 
@@ -502,4 +503,8 @@ async def test_planner_hypotheses_boost_known_hypotheses_only(gate_app, staff_he
         assert state["screen"] == "question"
         presented = [p for _, p in await events(app, sid, "question_presented")]
         assert presented[-1]["chosen_by"] == "decision_model"
-        assert presented[-1]["decision_trace"]["top"][0][0] == "stable_angina"
+        assert state["question"]["item_id"] in CARDIAC_FOLLOW_UPS
+        # The boosted hypothesis stays in memory: the stored trace is the model and table only.
+        assert set(presented[-1]["decision_trace"]) == {"model", "table"}
+        stored = str(await events(app, sid))
+        assert "stable_angina" not in stored and "stable angina" not in stored

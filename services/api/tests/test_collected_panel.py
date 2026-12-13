@@ -24,6 +24,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 7 (content/packs/SIGNOFF.md: kardiyoloji and common wording, new pack hash).
 # Regenerated for pack revision 10 together with sim review r8 F13 ("Uzun süreli hastalık: Hayır" implies
 # the diabetes and blood-pressure "Hayır", confirmed at the end).
+# Regenerated for pack revision 11 (ddx-depth signed: new kardiyoloji/common items and hash, shorter core).
+# Regenerated for pack revision 11 "shorten the core" (doctor-completed items no longer asked, discriminators
+# optional, the question budget).
 # Regenerated for the story brief (2026-12-12, onvizit_protocols.story; templates signed in
 # content/phrases/SIGNOFF.md): only `readback_text_tr` changed (anamnez sentences instead of
 # "<label>: <value>." lines); sections, statuses, values and evidence are byte-identical,
@@ -31,10 +34,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for the story-brief follow-up (2026-12-12, same sign-off): the read-back's sex sentence
 # reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
 # switched back the old hashes come out exactly, so nothing else in the document changed.
-# Regenerated for sim review r10 m3: the implied diabetes and blood-pressure "Hayır" show source "implied".
-# (Both regenerated together when the story brief and r10 m3 met.)
-GOLDEN_SUMMARY_SHA256 = "aeaa8f9d2f2dc09572d96773e6355655ab32fbb2683b9d2be8e6ca66c0372e9d"
-GOLDEN_DOCUMENT_HASH = "b8bff923b9b4d443cf0c133e067840049606f26e9eb028ade0013447d6de20fa"
+# Regenerated on merging sim review r10 m3 (implied "Hayır" source) into pack revision 11 "shorten the core".
+GOLDEN_SUMMARY_SHA256 = "0400fa29f8c58dd644808377e32a381f19d42933e16e7ee14a5f6652e8997f74"
+GOLDEN_DOCUMENT_HASH = "24cb88eb984d887f3bcf1c071775d38f9df86f8b483e098cccc2071075760ea1"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

@@ -87,7 +87,8 @@ def test_b2_cp_duration_texts(repo: PackRegistry, lang: str) -> None:
 
 def test_b2_cp_duration_shape_tier_and_module(repo: PackRegistry) -> None:
     item = repo.pack("kardiyoloji").items["cp_duration"]
-    assert item.kind == "number" and item.tier == "T1"
+    # Revision 11, shorten the core: optional, asked by the hidden DDx inside the question budget.
+    assert item.kind == "number" and item.tier == "T2"
     assert item.module == "chest_pain" and item.section == "details"
     assert item.unit is not None and item.unit.code == "dakika"
     assert (item.min, item.max) == (0, 1440)
@@ -267,6 +268,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
     for path in sorted((ROOT / "content" / "decision").glob("*.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         want = 9 if path.stem in {"kardiyoloji", "noroloji", "ortopedi"} else 7
+        if path.stem in {"kardiyoloji", "dahiliye", "gastroenteroloji", "genel_cerrahi"}:
+            want = 11  # pack revision 11 (ddx-depth C12): covers and implies; see test_signoff_r11
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.0.1" and lex["signoff"]["revision"] == 9

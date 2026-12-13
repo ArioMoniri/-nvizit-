@@ -257,9 +257,12 @@ async def test_a_non_stroke_story_red_flag_has_no_priority(make_app, staff_heade
 
 
 async def premise_then_no(client, staff_headers) -> tuple[str, dict[str, Any]]:
-    from tests.test_premise_denial import correct, to_item
+    from tests.test_premise_denial import BACK, correct, to_item
 
-    sid, _ = await to_item(client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo")
+    # Pack revision 11 ("only with back pain"): the red flag opens once the back pain is answered.
+    sid, _ = await to_item(
+        client, staff_headers, "beyin_cerrahisi", "bladder_bowel_change", "basim catliyo", BACK
+    )
     r = await correct(client, sid, "bladder_bowel_change", "basim agriyo dedim belim degil")
     assert r.status_code == 200, r.text
     state = r.json()

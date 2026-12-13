@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: hematoloji
 language: en
-source_sha256: c600acfabdea197d97b02be91515d02fc7e0d0d0f947c231032ed4b8c79b8325
+source_sha256: a87acf651554e6dff1cc6da5b6ec1e336f9251474c6d5a005c1494cd68333e5d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Haematology (Blood)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

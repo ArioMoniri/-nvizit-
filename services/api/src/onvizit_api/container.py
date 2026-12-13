@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
 from onvizit_api.config import Settings
-from onvizit_api.decision import DecisionTables
+from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
@@ -39,4 +39,5 @@ class Services:
     credentials: KeycloakCredentialResolver
     ai: AiReadiness
     decision: DecisionTables = field(default_factory=lambda: DecisionTables({}))
+    ddx: DdxWeights = field(default_factory=lambda: DdxWeights(None))
     rank_plans: RankPlanner = field(default_factory=RankPlanner)

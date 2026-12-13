@@ -1,9 +1,9 @@
-# Translation (en) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: en
-source_sha256: a4e00fc84d3ef74d5845fe84069d5d9b3e50b6926e58b1dbd568d4f8c304e005
+source_sha256: 4e435834803ab7d92b6a622ab723f06967a7fb5a3b21fd3761a4bc991de2817e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Ear, Nose and Throat

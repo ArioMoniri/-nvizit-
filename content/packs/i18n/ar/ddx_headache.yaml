@@ -1,0 +1,82 @@
+# Translation (ar) of ddx_headache.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_headache
+language: ar
+source_sha256: c61c2cabff620adc0121ea3a7ee5f70aa490b983c0df6451343268df02df71ee
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  ha_complaint: الصداع
+  ha_ddx: الصداع
+  ha_ddx_over_50: الصداع
+items:
+  headache_present:
+    label: الصداع
+    text: هل تشعرون بصداع؟
+  ha_thunderclap:
+    label: صداع يصل إلى أشدّه خلال دقيقة
+    text: هل وصل الصداع إلى أشدّه في أقل من دقيقة؟
+    help: مثلًا ألم يبدأ دفعة واحدة، كأن شيئًا ضربكم بقوة على الرأس.
+    clarify: هل وصل الألم إلى أسوأ حالاته دفعة واحدة، خلال ثوانٍ قليلة؟
+  ha_fever_stiff_neck:
+    label: صداع مع حمّى وتيبّس الرقبة
+    text: مع الصداع، هل لديكم حمّى، وهل الرقبة متيبّسة أو مؤلمة جدًا عند إمالة الرأس إلى الأمام؟
+    clarify: مع الحمّى، هل يصعب عليكم أو يؤلمكم كثيرًا أن تلمسوا صدركم بذقنكم؟
+  ha_fever:
+    label: صداع مع حمّى
+    text: مع الصداع، هل أُصبتم بحمّى؟
+  ha_pattern_change:
+    label: يختلف عن الصداع السابق
+    text: هل يختلف هذا الصداع عن الصداع الذي عرفتموه من قبل؟
+    help: إذا لم يسبق لكم أن أُصبتم بالصداع، يمكنكم الإجابة بنعم.
+  ha_progressive:
+    label: صداع يزداد خلال أسابيع
+    text: خلال الأسابيع الأخيرة، هل أصبح الصداع أكثر تكرارًا أو أشدّ؟
+  ha_valsalva:
+    label: ألم يبدأ أو يزداد مع السعال أو الحزق أو الانحناء
+    text: هل يبدأ الصداع أو يزداد عندما تسعلون أو تعطسون أو تحزقون أو تنحنون إلى الأمام؟
+  ha_positional:
+    label: صداع يتغيّر مع وضعية الجسم
+    text: هل يتغيّر الصداع مع وضعية جسمكم؟
+    options:
+      ayakta_artar: يزداد عند الوقوف ويخفّ عند الاستلقاء
+      yatinca_artar: يزداد عند الاستلقاء
+      degismiyor: لا يتغيّر مع الوضعية
+  ha_wakes_from_sleep:
+    label: صداع يوقظ من النوم
+    text: هل يوقظكم الصداع من النوم في الليل؟
+  ha_head_injury:
+    label: ضربة على الرأس قبل الصداع
+    text: في الأيام التي سبقت بداية الصداع، هل اصطدم رأسكم بشيء أو تلقّيتم ضربة على الرأس؟
+  ha_immuno_cancer:
+    label: سرطان أو مرض أو دواء يُضعف المناعة
+    text: هل أُصبتم بالسرطان أو بمرض يُضعف المناعة، أو هل تتناولون دواءً يثبّط المناعة؟
+  ha_duration:
+    label: مدة نوبة الصداع
+    text: عندما يأتي الصداع، كم يستمر عادةً إذا لم تتناولوا دواءً؟
+    options:
+      dakikalar: من ربع ساعة إلى ثلاث ساعات
+      saatler_gunler: من أربع ساعات إلى ثلاثة أيام
+      surekli: لا يكاد يزول
+      degisken: يختلف في كل مرة
+  ha_activity_worse:
+    label: صداع يزداد مع الحركة اليومية
+    text: هل تزيد الحركات اليومية مثل المشي أو صعود الدرج من الصداع؟
+  ha_sound:
+    label: انزعاج من الأصوات أثناء الصداع
+    text: أثناء الصداع، هل تزعجكم الأصوات؟
+  ha_pressing_band:
+    label: صداع ضاغط كالعصابة
+    text: هل الألم كعصابة تلتفّ حول الرأس وتضغط عليه أو تعصره؟
+  ha_eye_autonomic:
+    label: احمرار العين أو دمعها أو سيلان الأنف في جهة الألم
+    text: أثناء الألم، هل تحمرّ العين في جهة الألم أو تدمع، أو يسيل أنفكم؟
+  ha_jaw_claudication:
+    label: ألم في الفك أثناء المضغ
+    text: عند مضغ الطعام، هل تشعرون بعد فترة بألم أو تعب في الفك؟
+  ha_scalp_tenderness:
+    label: ألم عند لمس الصدغ أو فروة الرأس
+    text: هل تؤلمكم لمسة الصدغ أو فروة الرأس، مثلًا عند تمشيط الشعر؟
+red_scripts:
+  s_red_ha_ddx: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

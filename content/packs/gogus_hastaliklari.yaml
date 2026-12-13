@@ -2,13 +2,17 @@
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.1"
+version: "0.1.2"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
-includes: [common]
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -75,16 +79,7 @@ items:
     section: complaint
     label_tr: "Eforla nefes darlığı"
     text_tr: "Yürürken ya da merdiven çıkarken nefesiniz daralıyor mu?"
-  - id: smoking
-    kind: single_choice
-    tier: T1
-    section: history
-    label_tr: "Sigara"
-    text_tr: "Sigara içiyor musunuz?"
-    options:
-      - {code: current, text_tr: "Evet, içiyorum"}
-      - {code: former, text_tr: "Eskiden içerdim"}
-      - {code: never, text_tr: "Hiç içmedim"}
+  # Revision 11 (ddx-depth C6): smoking is asked in the adult core (common).
   - id: night_sweats
     kind: yes_no
     tier: T2
@@ -145,3 +140,7 @@ yellow_rules:
 red_scripts:
   - id: s_red_chest
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11, shorten the core (owner decision 2026-12-12): smoking is asked here (doctor_completes
+# elsewhere).
+tier_overrides:
+  - {item: smoking, tier: T1, doctor_completes: false}

@@ -1,9 +1,9 @@
-# Translation (ar) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: ar
-source_sha256: 0ba5a4b718171d8e8aff270395d4eedf7ff451b6557c0e8c36251b1e304eaffa
+source_sha256: 4aa1dd7788ff729feb22d4eef749a4cdcdb1cc050e46a67e70a6b042a8387abd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: جراحة الدماغ والأعصاب
@@ -11,6 +11,8 @@ triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  back_pain_screen: ألم أسفل الظهر
 items:
   sudden_one_side_weakness:
     label: ضعف أو خدر مفاجئ في جانب واحد

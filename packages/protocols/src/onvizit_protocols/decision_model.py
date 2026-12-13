@@ -12,8 +12,9 @@ Safety (docs/contracts/safety-properties.md):
   ranker and static order.
 * Red flags and urgent mentions come first: when the slice holds any, only those are considered.
 * It never reaches triage, the summary, the patient, logs or metrics (P1, P2). The hypotheses are
-  never shown to the patient; the trace is kept in the ``question_presented`` event for staff/ops
-  review only (the engine ignores it, P15).
+  never shown to anyone (pack revision 11, owner decision 2026-12-12): not to the patient, staff or ops,
+  not in an event, the API or a log. ``question_presented`` keeps only the model id and the table
+  reference for replay (the engine ignores it, P15).
 * :func:`settled` may end the optional T2 questions early (``finish_early_requested`` with reason
   ``decision_model``), only when every eligible item is T2 and none is read by a triage rule or a
   trigger. T0/T1 and red flags are never dropped (P6, P8); unasked T2 stays ``not_asked`` (P9).
@@ -233,14 +234,10 @@ class Choice:
     table_ref: str = ""
 
     def trace(self) -> dict[str, Any]:
-        """For the ``question_presented`` event (staff/ops review only; never shown or logged)."""
-        return {
-            "model": MODEL,
-            "table": self.table_ref,
-            "top": [[h, round(p, 4)] for h, p in self.posterior[:3]],
-            "eig": {r.item_id: round(r.eig, 4) for r in self.ranked},
-            "pick": self.item_id,
-        }
+        """For the ``question_presented`` event: which model and signed table made the pick (P15). Never
+        a hypothesis, a posterior or an information gain: the differential is never shown, stored,
+        returned or logged (owner decision 2026-12-12, "no names")."""
+        return {"model": MODEL, "table": self.table_ref}
 
 
 # --------------------------------------------------------------------------- loading

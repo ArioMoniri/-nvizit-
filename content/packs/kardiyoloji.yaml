@@ -2,13 +2,18 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.3"
+version: "0.1.4"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
-includes: [common]
+# Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
+includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
   time_cap_s: {value: 600, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   t2_coverage_target: {value: 0.6, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   fatigue_max_questions: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  # Revision 11, shorten the core (owner decision 2026-12-12): the hard question budget, no complaint
+  # module open / one open. Optional questions stop there; red flags, RED-rule inputs and T0/T1 never do.
+  max_questions_plain: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
+  max_questions_complaint: {value: 25, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}
   tier_costs:
     T0: {value: 20, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
     T1: {value: 15, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -25,18 +30,10 @@ modules:
   # Revision 9 (round-4 B1): opened only when the pain comes on exertion; the title reuses the signed
   # chest-pain module title.
   - {id: cp_exertion, title_tr: "Göğüs ağrısı"}
-  # Revision 9 (round-4 B4): opened for a current or former smoker; the title reuses the signed label.
-  - {id: smoking_detail, title_tr: "Sigara"}
   # Revision 10 (round-8 F1): opened when the chest pain comes with breathlessness; the title reuses the
   # signed chest-pain module title.
   - {id: cp_breathless_detail, title_tr: "Göğüs ağrısı"}
 items:
-  - id: chest_pain_present
-    kind: yes_no
-    tier: T0
-    section: complaint
-    label_tr: "Göğüs ağrısı"
-    text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
   - id: cp_rest_20min
     kind: yes_no
     tier: T0
@@ -108,7 +105,8 @@ items:
   # (cp_rest_20min holds the rest-pain duration red flag).
   - id: cp_duration
     kind: number
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: chest_pain
     section: details
     label_tr: "Göğüs ağrısının süresi"
@@ -120,7 +118,8 @@ items:
   # record only, no rule reads it.
   - id: cp_relief_rest
     kind: yes_no
-    tier: T1
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
+    tier: T2
     module: cp_exertion
     section: details
     label_tr: "Dinlenince geçen göğüs ağrısı"
@@ -139,6 +138,8 @@ items:
     text_tr: "Yürürken ya da merdiven çıkarken eskisinden daha çabuk nefes nefese kalıyor musunuz?"
   - id: cp_character
     kind: multi_choice
+    # Revision 11 (ddx-depth C8): required; quality and radiation carry the strongest history LRs.
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
     tier: T2
     module: chest_pain
     group_id: g_pain_character
@@ -152,6 +153,8 @@ items:
       - {code: other, text_tr: "Başka bir his"}
   - id: cp_radiation
     kind: single_choice
+    # Revision 11 (ddx-depth C8): required; quality and radiation carry the strongest history LRs.
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
     tier: T2
     module: chest_pain
     section: details
@@ -174,6 +177,9 @@ items:
     text_tr: "Ayak bileklerinizde ya da bacaklarınızda şişlik fark ettiniz mi?"
   - id: heart_history
     kind: multi_choice
+    # Revision 11 (C12): required, the one past-history question of this department (covers
+    # chronic_illness, diabetes and hypertension through the decision table's dedupe rule).
+    # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
     tier: T2
     group_id: g_heart_history
     section: history
@@ -184,48 +190,31 @@ items:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
       - {code: heart_attack, text_tr: "Kalp krizi"}
       - {code: rhythm, text_tr: "Kalp ritmi sorunu"}
+      - {code: other_chronic, text_tr: "Başka uzun süreli bir hastalık"}
       - {code: none, text_tr: "Hiçbiri"}
-  - id: smoking
-    kind: single_choice
-    tier: T2
-    section: history
-    label_tr: "Sigara"
-    text_tr: "Sigara içiyor musunuz?"
-    options:
-      - {code: current, text_tr: "Evet, içiyorum"}
-      - {code: former, text_tr: "Eskiden içerdim"}
-      - {code: never, text_tr: "Hiç içmedim"}
-  # Revision 9 (round-4 B4): pack-years for staff (years × cigarettes a day ÷ 20); record only.
-  - id: smoking_years
-    kind: number
-    tier: T2
-    module: smoking_detail
-    section: history
-    label_tr: "Sigara içilen yıl"
-    text_tr: "Toplam kaç yıl sigara içtiniz? Bıraktıysanız içtiğiniz yılları sayın."
-    unit: {code: yil, text_tr: "yıl"}
-    min: 0
-    max: 90
-  - id: smoking_per_day
-    kind: number
-    tier: T2
-    module: smoking_detail
-    section: history
-    label_tr: "Günde içilen sigara"
-    text_tr: "Günde yaklaşık kaç sigara içiyorsunuz? Bıraktıysanız, o zamanki miktarı söyleyin."
-    unit: {code: tane, text_tr: "tane"}
-    min: 0
-    max: 100
 triggers:
+  # Revision 11: reads this pack's heart_history, so it lives here (the chest-pain set is in every
+  # adult department, "follow the complaint").
+  - id: t_cp_ddx_prior_mi
+    when:
+      all:
+        - {item: chest_pain_present, eq: "yes"}
+        - {item: heart_history, contains: heart_attack}
+    activate_modules: [cp_ddx_prior_mi]
   - id: t_chest_pain
     when: {item: chest_pain_present, eq: "yes"}
     activate_modules: [chest_pain]
   - id: t_cp_exertion
     when: {item: cp_trigger, in: [exertion, both]}
     activate_modules: [cp_exertion]
-  - id: t_smoking_detail
-    when: {item: smoking, in: [current, former]}
-    activate_modules: [smoking_detail]
+  # Revision 11 (C12): the past-history list is the one past-history question here; "Başka uzun süreli
+  # bir hastalık" opens the open list, and diabetes its treatment question.
+  - id: t_heart_history_other
+    when: {item: heart_history, contains: other_chronic}
+    activate_modules: [chronic_detail]
+  - id: t_heart_history_diabetes
+    when: {item: heart_history, contains: diabetes}
+    activate_modules: [ddx_diabetes_detail]
   - id: t_cp_breathless_detail
     when: {item: cp_breathless, eq: "yes"}
     activate_modules: [cp_breathless_detail]
@@ -239,8 +228,10 @@ precedence:
   - {before: cp_breathless_rest, after: cp_trigger}
   - {before: cp_trigger, after: cp_character}
   - {before: cp_trigger, after: cp_duration}
-  - {before: smoking, after: smoking_years}
-  - {before: smoking_years, after: smoking_per_day}
+  # Revision 11 (C12): the past-history list before the three yes/no questions it covers.
+  - {before: heart_history, after: chronic_illness}
+  - {before: heart_history, after: diabetes}
+  - {before: heart_history, after: hypertension}
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: chest_pain_present, after: severe_bleeding, unless_told: [severe_bleeding]}
@@ -316,3 +307,9 @@ yellow_rules:
 red_scripts:
   - id: s_red_cardiac
     text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Revision 11 (owner decision 2026-12-12, "follow the complaint"): the complaint item lives in its
+# ddx set and is asked here always; elsewhere it is recorded from the story.
+tier_overrides:
+  - {item: chest_pain_present, tier: T0, ask_always: true}
+  # Revision 11, shorten the core: smoking is asked in cardiology (doctor_completes elsewhere).
+  - {item: smoking, tier: T1, doctor_completes: false}

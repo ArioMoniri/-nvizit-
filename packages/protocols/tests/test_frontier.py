@@ -210,8 +210,13 @@ def _pack_with(**budget: float) -> Any:
     for key, value in budget.items():
         if key == "zero_cost":
             next(i for i in raw["items"] if i["id"] == "exercise_tolerance")["cost_s"]["value"] = 0
-        else:
+        elif key in raw["budget"]:
             raw["budget"][key]["value"] = value
+        else:
+            raw["budget"][key] = {
+                "value": value,
+                "signoff": {"by": "test", "role": "test", "at": "2026-12-12"},
+            }
     return compile_pack(
         PackSpec.model_validate(raw), {"common_test": PackSpec.model_validate(load_raw("common_test"))}
     )
@@ -260,5 +265,17 @@ def test_t2_coverage_target_is_exclusive() -> None:
 
 
 def test_fatigue_cap_is_exclusive(pack: Any) -> None:
-    assert compute_frontier(pack, fi(questions_answered=24)).t2_allowed
-    assert not compute_frontier(pack, fi(questions_answered=25)).t2_allowed
+    roomy = _pack_with(max_questions_plain=100)
+    assert compute_frontier(roomy, fi(questions_answered=24)).t2_allowed
+    assert not compute_frontier(roomy, fi(questions_answered=25)).t2_allowed
+
+
+def test_question_budget_counts_the_required_questions_still_open(pack: Any) -> None:
+    """Pack revision 11, shorten the core: an optional question only while the questions asked plus the
+    required ones still open stay under the budget (default 20 with no complaint module open)."""
+    f = compute_frontier(pack, fi())
+    required = len(f.required_pending)
+    assert f.t2_allowed == (required < 20)
+    assert not compute_frontier(pack, fi(questions_answered=20 - required)).t2_allowed
+    if required < 19:
+        assert compute_frontier(pack, fi(questions_answered=19 - required)).t2_allowed

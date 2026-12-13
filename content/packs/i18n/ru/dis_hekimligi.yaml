@@ -1,9 +1,9 @@
-# Translation (ru) of dis_hekimligi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of dis_hekimligi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dis_hekimligi
 language: ru
-source_sha256: 5c7a7edd2bdfd9b147db04af9a02b8c50a9ac2c6aa4315c51175906b523579eb
+source_sha256: fb80cfdd966dcd4363ae00b237164e663127f546fe9eaf0b770a0dac27f09bb3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Стоматология

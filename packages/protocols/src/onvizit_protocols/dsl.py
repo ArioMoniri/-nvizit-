@@ -30,6 +30,7 @@ __all__ = [
     "SignOff",
     "Signed",
     "Tier",
+    "TierOverride",
     "TriageTexts",
     "Trigger",
     "Unit",
@@ -162,6 +163,27 @@ class Item(_Strict):
     #: (source) item states in the patient's own words ("6 gündür" on ``onset`` → ``onset_amount`` 6).
     #: It is never active, eligible or planned; it shows in the summary only once filled.
     derived_from: Ident | None = None
+    #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
+    #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
+    #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a
+    #: red flag and never read by a triage rule (the compiler refuses both).
+    doctor_completes: bool | None = None
+
+
+class TierOverride(_Strict):
+    """A department's own tier for an included common item (pack revision 11, ddx-depth C4/C5): the
+    same question, required (T1) in this department and optional elsewhere. A red flag keeps T0/T1.
+
+    ``ask_always``: the item leaves its module here, so it is asked in this department whatever opens
+    the module elsewhere (the complaint openers of the ddx sets: asked in their home department, only
+    recorded from the story in every other one; owner decision 2026-12-12, "follow the complaint")."""
+
+    item: Ident
+    tier: Tier
+    ask_always: bool = False
+    #: ``doctor_completes`` for this department only (``None``: as the item says). Pack revision 11,
+    #: "shorten the core": smoking is asked only where the department needs it.
+    doctor_completes: bool | None = None
 
 
 class Section(_Strict):
@@ -240,6 +262,13 @@ class Budget(_Strict):
     t2_coverage_target: Signed
     fatigue_max_questions: Signed
     tier_costs: dict[Tier, Signed]
+    #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): the question budget with no
+    #: complaint module open (default 20) and with one (default 25). Optional (T2) questions stop once
+    #: the questions asked plus the required ones still open reach it, whoever chooses (the DDx scorer,
+    #: the decision model, the planner, the ranker or static order). Red flags, RED-rule inputs and the
+    #: told-fact check are never cut, and T0/T1 never are (P8).
+    max_questions_plain: Signed | None = None
+    max_questions_complaint: Signed | None = None
 
     @field_validator("tier_costs")
     @classmethod
@@ -274,6 +303,9 @@ class PackSpec(_Strict):
     red_rules: list[RedRule] = Field(default_factory=list)
     yellow_rules: list[YellowRule] = Field(default_factory=list)
     red_scripts: list[RedScript] = Field(default_factory=list)
+    #: Department packs only (pack revision 11): the tier of an included item in this department.
+    #: Absent (None) when there is none, so a pack without it keeps its hash.
+    tier_overrides: list[TierOverride] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:
@@ -281,4 +313,6 @@ class PackSpec(_Strict):
             missing = [f for f in ("department", "budget", "triage_texts") if getattr(self, f) is None]
             if missing:
                 raise ValueError(f"department pack is missing: {', '.join(missing)}")
+        elif self.tier_overrides is not None:
+            raise ValueError("tier_overrides belong to a department pack")
         return self

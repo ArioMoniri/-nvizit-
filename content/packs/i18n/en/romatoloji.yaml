@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: romatoloji
 language: en
-source_sha256: 73804f92836601053555f06b43116446c4e246ef78b62a3bb55d8fb9f7aab045
+source_sha256: 3b89cd7d304c718963f6ceb975b5d976daff4e6497a589af0c8c88724982c563
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Rheumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

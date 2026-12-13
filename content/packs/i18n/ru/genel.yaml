@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: genel
 language: ru
-source_sha256: e9f69a4c21711acc5ea4ef92e463d7efbc4e955b025ce6cde752ead6f65e6204
+source_sha256: 45633ff593c6c20b1fb51b18fc91dd0526b1070cf03238e9e1f3643681769d4c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Общий приём
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

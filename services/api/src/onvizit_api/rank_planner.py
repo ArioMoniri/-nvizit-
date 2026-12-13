@@ -9,8 +9,8 @@ still eligible; the pick is then deterministic (``onvizit_protocols.rank_plan.pl
 model call on the 800 ms path. Otherwise the live ranker (v1) runs as before, then static order.
 
 The cache is per process and bounded; a restart or another worker simply has no plan. Plans hold
-hypotheses: they are never logged or measured, and leave this process only inside the
-``question_presented`` event that used them (``ranker_reasoning``).
+hypotheses: they never leave this process (not logged, measured, stored or returned); the
+``question_presented`` event that used a plan keeps only its source and version (``ranker_reasoning``).
 """
 
 from __future__ import annotations
@@ -40,8 +40,10 @@ class Plan:
     scores: list[dict[str, Any]] = field(default_factory=list)
 
     def reasoning(self) -> dict[str, Any]:
-        """What the ``question_presented`` event keeps as ``ranker_reasoning``."""
-        return {"source": "plan", "plan_seq": self.seq, "hypotheses": self.hypotheses, "scores": self.scores}
+        """What the ``question_presented`` event keeps as ``ranker_reasoning``: the plan's source and
+        version only. Its hypotheses and scores never leave this process (owner decision 2026-12-12:
+        the differential is never shown, stored, returned or logged)."""
+        return {"source": "plan", "plan_seq": self.seq}
 
 
 def plan_applies(plan: Plan, events: Sequence[Any], eligible: Sequence[str]) -> bool:

@@ -205,6 +205,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "age": StaffEntry | null, "sex": StaffEntry | null,
   "told": [StaffEntry],
   "core": [StaffEntry], "core_status": "asking|done|patient_stop|staff_arrived|time_limit|null",
+  "doctor_completes": [StaffEntry],
   "narrative_alert": [ StaffAlert ],
   "story_red_flags": [ StaffAlert ],
   "priority": "high|null",
@@ -245,6 +246,10 @@ lexicon, so the list and its "Doktor dikkatine" checks follow them (an exact ser
 order: the answer as shown, or `value_tr` "Sorulmadı, lütfen hastaya sorun" with `status: "not_asked"`.
 `core_status`: `asking` while the core runs, `done` when it finished, else the `red_core_ended` reason; null
 when the session never entered the core.
+`doctor_completes` (pack revision 11, "shorten the core"; absent on older servers): the session pack's
+examination-page items the booth never asks (DSL `doctor_completes`; a module item only when its module is
+open), each with its answer if one exists (a value the patient volunteers in the story or a reply is kept
+and confirmed at the end check, never asked), else `value_tr` "Doktor tamamlar" and `status: "doctor_completes"`.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
@@ -840,19 +845,40 @@ only. `lexicon_version`: `medicines_tr@<v>+conditions_tr@<v>` (null when `entrie
 
 ### Question order (decision model)
 Each question is chosen, in this precedence: (1) red flags, RED-rule items and urgent mentions (the engine's
-candidate slice, P3); (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
+candidate slice, P3); (1b) the DDx scorer (`ONVIZIT_DDX_SCORER=on|off`, default `on`; signed weights
+`content/ddx/weights.yaml`, path `ONVIZIT_DDX_WEIGHTS`, pack revision 11): when a complaint set applies on
+the confirmed answers (chest pain, headache, abdominal pain, obstetric/gynaecological, in every adult
+department whose patient tells that complaint) and no red flag, RED-rule input or unchecked story fact is
+eligible, it keeps a hidden differential and picks the most discriminating eligible item from the signed
+question bank, whatever its tier (tiers set the budget, not the order). Recorded as `question_presented`
+`chosen_by: "ddx"` with `ddx: { "model": "ddx.v0", "weights_sha256": "<hex>" }` only: the differential,
+scores and features are never stored, returned, shown, logged or measured (owner decision 2026-12-12); the
+patient still sees only the brief and the read step; (2) the decision model (`ONVIZIT_DECISION_MODEL=on|off`, default `off`, `on` in the
 compose stack and the tests): a deterministic Bayesian selector over the department's signed table
 (`content/decision/<dept>.yaml`, path `ONVIZIT_DECISION_DIR`, default beside `ONVIZIT_PACKS_DIR`) that picks
 the slice item with the highest expected information gain over the hidden differential, after a cost and
 fatigue penalty; the rank planner's hypotheses, when known to the table, raise their prior; (3) the rank
 planner and the live ranker (below) when the model has no table or no informative item; (4) static order.
 Recorded as `question_presented` `chosen_by: "decision_model"` with `decision_trace: { "model":
-"decision.v1", "table": "<dept>@<version>:<sha12>", "top": [["hypothesis", p]] (3), "eig": { "item_id": bits },
-"pick": "item_id" }`, which the engine ignores (P15); never shown, logged or measured. When every remaining
+"decision.v1", "table": "<dept>@<version>:<sha12>" }` only, which the engine ignores (P15): the hypotheses,
+posteriors and gains stay in memory and are never stored, returned, shown to staff or ops, logged or
+measured (pack revision 11, owner decision 2026-12-12). When every remaining
 item is an optional T2 item that no rule or trigger reads and the differential is settled, the server ends
 the optional questions (`finish_early_requested { "reason": "decision_model" }`; T0/T1 still enforced; not
 counted as patient fatigue in `/internal/ops/fatigue`). The model never changes triage: it only orders
-questions and drops optional T2 ones. Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
+questions and drops optional T2 ones. **Question budget and adaptive stop (pack revision 11, "shorten the
+core").** Every department pack signs `budget.max_questions_plain` (20, an empty story) and
+`budget.max_questions_complaint` (25, a complaint set open); every chooser above works inside it: an
+optional T2 item is eligible only while the answered questions plus the required ones still open stay under
+the limit. Red flags, RED-rule inputs, T0/T1 items and the told-fact check are exempt. Examination-page items
+marked `doctor_completes` (height, weight, fall risk, blood group, family history, smoking outside
+kardiyoloji, gogus_hastaliklari and kalp_damar_cerrahisi, obstetric details) are never asked and are listed
+in the staff handoff's `doctor_completes` ("Doktor tamamlar"). With `ONVIZIT_DDX_TOLD_CHECKS=on` (default
+`off` since lean confirm: told facts are checked inline only where they feed a red flag) the DDx scorer may
+record `told_check_requested { "item_id", "ddx" }` (a told fact it needs is checked now, with the told-confirm template,
+not at the end check; counted only once confirmed, P2) and, once its differential is separated
+(`stop_margin`, `stop_min_answers` in the signed weights), `finish_early_requested { "reason": "ddx" }`
+(optional questions end; required ones are finished; not patient fatigue). Tables are signed by the clinician (SIGNOFF.md revision 7); the sign-off changes no behaviour.
 Before (2), when a pain is told or answered and no pain-site item is known, and the slice head is not a red
 flag, the server asks the department's pain-site item (`pain_sites`, else `pain_location`) first:
 `question_presented` `chosen_by: "site_pending"` (the engine shows the presented item even when pack
@@ -1138,9 +1164,8 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     `eligible` is in follow-up order; `precedence` is 0 for red flags and required T0 items, 1 for gaps related
     to what the patient described, 2 for the rest. The engine accepts a pick only from its first group (the
     candidate slice; P3), else the head of the follow-up order. `value` is a code or number, never free text
-    (null). `reasoning` (ranker.v2 hypotheses) is stored only in the `question_presented` event
-    (`ranker_reasoning`, ≤ 16 000 characters), which the engine ignores (P15); never logged, measured,
-    summarised or shown.
+    (null). `reasoning` (ranker.v2 hypotheses) is used in memory only and never stored (pack revision 11:
+    the differential is never shown), logged, measured, summarised or shown.
   - `POST /internal/rank/plan` (the background rank plan; the same body as `/internal/rank`, `deadline_ms`
     1000..30000, default `ONVIZIT_RANK_PLAN_DEADLINE_MS` = 15000 in inference; the registry's ranker
     `timeout_ms` does not cap it) → `{ "hypotheses": ["short label"] (≤ 5), "scores": [ { "item_id", "value":
@@ -1161,7 +1186,8 @@ execution. All realms issue tokens with audience `onvizit-api`, which the API ve
     every item it scored is still eligible; the pick is then the highest-scored item of the engine's
     candidate slice (an item that splits no hypothesis counts half; ties in follow-up order), with no model
     call, recorded as `question_presented` `chosen_by: "ranker_plan"`, `run_id` of the plan run and
-    `ranker_reasoning: { "source": "plan", "plan_seq", "hypotheses", "scores" }`. No applicable plan, or no
+    `ranker_reasoning: { "source": "plan", "plan_seq" }` (the plan's hypotheses and scores stay in memory,
+pack revision 11). No applicable plan, or no
     positive score in the slice: `/internal/rank` as above, then static order. A restart or another worker
     has no plan (the live ranker decides). Counter `onvizit_api_rank_plan_total{outcome}` carries outcomes
     only (`started`, `ready`, `failed`, `timeout`, `superseded`, `used`, `missing`, `stale`, `no_pick`).

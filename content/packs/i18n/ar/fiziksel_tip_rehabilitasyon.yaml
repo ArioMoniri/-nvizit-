@@ -3,9 +3,9 @@
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: ar
-source_sha256: 94dc8ea36c4b76d4531c24330ffc2ab8f5247d075441261303197eec872bdab1
+source_sha256: d15bd57a33e5df7142c16ff011294b8c930c8ba7607c38741a9724f973e42e8e
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: الطب الفيزيائي وإعادة التأهيل
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.

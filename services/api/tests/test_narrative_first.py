@@ -206,8 +206,16 @@ async def test_narrative_and_reply_facts_are_checked_once_at_the_end(real_app, s
         assert "diabetes" not in asked and "chief_complaint" not in asked
         # The single batched check, at the end, for both.
         assert state["screen"] == "confirm"
-        assert {f["item_id"] for f in state["pending_confirmations"]} == {"chief_complaint", "diabetes"}
-        state = await decide(client, sid, {"chief_complaint": "reject", "diabetes": "confirm"}, state)
+        pending = {f["item_id"]: f for f in state["pending_confirmations"]}
+        # Revision 11: the safe answer to the heart-history list (its first option, high blood
+        # pressure) adds that history's implied facts; they wait at the same single check.
+        assert {i for i, f in pending.items() if f.get("origin") != "implied"} == {
+            "chief_complaint",
+            "diabetes",
+        }
+        others = {i: "confirm" for i in pending if i not in {"chief_complaint", "diabetes"}}
+        decisions = {"chief_complaint": "reject", "diabetes": "confirm", **others}
+        state = await decide(client, sid, decisions, state)
         # The rejected complaint is asked once more; a reply there is not extracted (no new check).
         assert state["screen"] == "question" and state["question"]["item_id"] == "chief_complaint"
         extractions = len([p for p in inference.paths() if p == "/internal/extract"])
@@ -240,8 +248,13 @@ async def test_narrative_fills_the_complaint_when_extraction_finds_nothing(
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="  basim catliyo ")).json()
-        # Sim round 10 (M1): "çatlıyor" is a pain word, so the head is told as the pain site.
-        assert [c["item_id"] for c in state["narrative"]["covered"]] == ["chief_complaint", "pain_sites"]
+        # Revision 11 ("follow the complaint"): the headache is noted in every adult department too; sim
+        # round 10 (M1): "çatlıyor" is a pain word, so the head is told as the pain site.
+        assert {c["item_id"] for c in state["narrative"]["covered"]} == {
+            "chief_complaint",
+            "headache_present",
+            "pain_sites",
+        }
         state = (await say(client, sid, done=True)).json()
         # Straight to the questions, and not the complaint question.
         assert state["screen"] == "question" and state["question"]["item_id"] != "chief_complaint"
@@ -362,13 +375,14 @@ async def test_ranker_gets_precedence_and_a_signed_context(real_app, staff_heade
         assert facts["chief_complaint"]["value"] is None  # free text never goes to the ranker
         assert context["asked"] == []
         assert "Başım" not in json.dumps(body, ensure_ascii=False)
-        # The pick is the ranker's (inside the first group) and its reasoning is kept in the
-        # question_presented event only.
+        # The pick is the ranker's (inside the first group). Pack revision 11 (the DDx is never shown):
+        # its reasoning (hypotheses) is not stored, not even in the question_presented event.
         first = [c["item_id"] for c in candidates if c["precedence"] == 0]
         assert state["question"]["item_id"] == first[-1]
         payloads = await presented_payloads(real_app, sid)
         assert payloads[-1]["chosen_by"] == "ranker"
-        assert payloads[-1]["ranker_reasoning"] == inference.rank_reasoning
+        assert "ranker_reasoning" not in payloads[-1]
+        assert "migren" not in json.dumps(payloads, ensure_ascii=False)
         assert "migren" not in json.dumps(state, ensure_ascii=False)
         assert "migren" not in (await client.get(f"/api/v1/sessions/{sid}")).text
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).text

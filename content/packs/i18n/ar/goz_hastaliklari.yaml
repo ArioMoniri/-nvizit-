@@ -1,9 +1,9 @@
-# Translation (ar) of goz_hastaliklari.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of goz_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: ar
-source_sha256: 99b61ca49c7b1aa113cb2dd52c5e00a25710200bfe84faf5f07079b70d50db8e
+source_sha256: c868b142af4b8880f36d7fb523f1bd1eaf230f6c9b5ca4e1c14f12594a32a99b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب العيون

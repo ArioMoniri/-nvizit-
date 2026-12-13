@@ -1,9 +1,9 @@
-# Translation (ru) of kalp_damar_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ru) of kalp_damar_cerrahisi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: ru
-source_sha256: 461f3ccdc52c2004c64842b9190d1f0ac310758e8db07e6ac1af5bbce0da673b
+source_sha256: ee0b8e68f614f525e7c3cf24d3796373cb744334286be73e3a4ca0f026d8ebea
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Сердечно-сосудистая хирургия

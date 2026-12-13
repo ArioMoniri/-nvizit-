@@ -1,9 +1,9 @@
-# Translation (en) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: en
-source_sha256: 0ba5a4b718171d8e8aff270395d4eedf7ff451b6557c0e8c36251b1e304eaffa
+source_sha256: 4aa1dd7788ff729feb22d4eef749a4cdcdb1cc050e46a67e70a6b042a8387abd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Neurosurgery
@@ -11,6 +11,8 @@ triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  back_pain_screen: Lower back pain
 items:
   sudden_one_side_weakness:
     label: Sudden weakness or numbness on one side

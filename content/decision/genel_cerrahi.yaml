@@ -6,10 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-12, pack revision 11, ddx-depth C11/C12): the pain-score cover also when abdominal pain
+# is "yes"; abdominal pain implies the pain site. No prior, likelihood, cue or alert changed.
 department: genel_cerrahi
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 11}
 sources:
   - "HerniaSurge Group 2018 International guidelines for groin hernia management"
   - "WSES 2020 Jerusalem guidelines for the diagnosis and treatment of acute appendicitis"
@@ -121,4 +123,11 @@ dedupe:
     # is the same question.
     - item: pain_score
       by: [severity]
+      when_yes: [abdominal_pain]
       cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
+  implies:
+    # Revision 11 (C11, C12): abdominal pain told or answered "yes" → the pain is in the abdomen
+    # (pending, checked at the end).
+    - {when: {item: abdominal_pain, eq: "yes"}, item: pain_sites, value: [karin]}
+    # Revision 11 (C12): abdominal pain → a pain now (as a headache is, round-8 F7), pending.
+    - {when: {item: abdominal_pain, eq: "yes"}, item: pain_present, value: "yes"}

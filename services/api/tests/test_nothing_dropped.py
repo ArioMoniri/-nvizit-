@@ -125,8 +125,10 @@ async def test_the_words_of_an_other_choice_go_with_the_answer(
     make_app, staff_headers, inference, monkeypatch
 ):
     monkeypatch.setitem(integrity.OPEN, "pain_present", "yes")
+    # Pack revision 11 ("shorten the core"): pain_qualities is optional (T2) and the empty-story budget
+    # ends genel before it; gastroenteroloji still asks it within the budget.
     async with client_for(make_app()) as client:
-        sid, _ = await to_question(client, staff_headers, inference, "pain_qualities")
+        sid, _ = await to_question(client, staff_headers, inference, "pain_qualities", "gastroenteroloji")
         await reply(client, sid, "pain_qualities", ["diger"], "karıncalanır gibi", "o1")
         got = await outputs(client, sid, staff_headers, "pain_qualities")
         assert got["summary"] == "Diğer (karıncalanır gibi)"

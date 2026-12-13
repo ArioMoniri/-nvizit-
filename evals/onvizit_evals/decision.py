@@ -12,6 +12,11 @@ Datasets in ``evals/decision`` (authored fixtures, not patient data):
   pending facts, as the booth writes them). The metric is the number of questions asked until the
   engine's stop.
 
+Pack revision 11: the **after** run is the booth's full order: red flags and urgent mentions first, then
+the signed DDx scorer (``onvizit_protocols.ddx``, any eligible item across tiers while a complaint set
+applies: the signed items are a question bank), then the decision model. ``department_lengths``
+measures the questions to the stop per department for a neutral adult with and without the complaint.
+
 Deterministic, no model, no network.
 """
 
@@ -25,6 +30,7 @@ from typing import Any
 
 import yaml
 from onvizit_protocols import PackRegistry, SessionEngine
+from onvizit_protocols import ddx as ddx_scorer
 from onvizit_protocols.decision_model import DecisionTable, decide, dedupe_actions, load_tables, settled
 from onvizit_protocols.narrative_fill import ONSET_ITEM, onset_from_narrative
 from onvizit_protocols.told_derivations import told_derivations
@@ -33,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parents[1] / "decision"
 PACKS = ROOT / "content" / "packs"
 TABLES = ROOT / "content" / "decision"
+WEIGHTS = ddx_scorer.default_weights_path(ROOT / "content")
 T0 = dt.datetime(2026, 12, 10, 9, 0, 0, tzinfo=dt.UTC)
 MAX_STEPS = 120
 # The common opening questions every department asks first (T0: allergies, medicines, pregnancy,
@@ -69,13 +76,16 @@ class Script:
 @dataclass
 class Run:
     asked: list[str] = field(default_factory=list)
+    #: Told items put to the patient as a check ("Anlattığınıza göre: …. Doğru mu?") before the end check
+    #: (urgent told items, and those the hidden DDx needs now): not asked again, but one screen each.
+    checked: list[str] = field(default_factory=list)
     stopped_by: str = ""
     triage: dict[str, Any] = field(default_factory=dict)
     red: dict[str, str] | None = None
 
     @property
     def questions(self) -> int:
-        return len(self.asked)
+        return len(self.asked) + len(self.checked)
 
 
 def load_cases(path: Path = DATA / "cases.yaml") -> list[NextCase]:
@@ -161,10 +171,29 @@ def oracle_value(pack: Any, item_id: str, answers: dict[str, Any]) -> Any:
 
 
 class Harness:
-    def __init__(self, packs: Path = PACKS, tables: Path = TABLES) -> None:
+    def __init__(
+        self,
+        packs: Path = PACKS,
+        tables: Path = TABLES,
+        weights: Path | None = WEIGHTS,
+        *,
+        told_checks: bool = False,
+    ) -> None:
+        #: ``ONVIZIT_DDX_TOLD_CHECKS`` (default off, as the booth since lean confirm).
+        self.told_checks = told_checks
         self.registry = PackRegistry.load(packs)
         self.engine = SessionEngine(self.registry)
         self.tables: dict[str, DecisionTable] = load_tables(tables)
+        self.ddx = ddx_scorer.load_model(weights) if weights is not None else None
+
+    def booth_pick(self, table: DecisionTable, pack: Any, state: Any, text: str) -> tuple[str | None, str]:
+        """The booth's deterministic lanes after red flags, as ``BoothService.advance`` orders them: the
+        DDx scorer over every eligible item, then the decision model."""
+        if self.ddx is not None:
+            pick = ddx_scorer.choose(self.ddx, pack, state)
+            if pick is not None:
+                return pick, "ddx"
+        return decide(table, pack, state, text=text).item_id, "decision_model"
 
     def _answered_log(self, case: NextCase) -> _Log:
         pack = self.registry.pack(case.department)
@@ -208,6 +237,16 @@ class Harness:
             if state.screen != "question":
                 out.stopped_by = state.screen
                 return out
+            if decision_model and self.ddx is not None:
+                # The booth's DDx log steps (BoothService.ddx_steps): a told fact the differential
+                # needs now is checked at once; a settled differential ends the optional questions.
+                told = ddx_scorer.told_to_check(self.ddx, pack, state) if self.told_checks else None
+                if told is not None:
+                    log.add("told_check_requested", item_id=told)
+                    continue
+                if not state.finish_early and ddx_scorer.settled(self.ddx, pack, state):
+                    log.add("finish_early_requested", reason="ddx")
+                    continue
             if (
                 decision_model
                 and not state.finish_early
@@ -215,14 +254,17 @@ class Harness:
             ):
                 log.add("finish_early_requested", reason="decision_model")
                 continue
-            ranked = decide(table, pack, state, text=script.narrative).item_id if decision_model else None
+            ranked, via = (
+                self.booth_pick(table, pack, state, script.narrative) if decision_model else (None, "")
+            )
             item = self.engine.choose_next(state, ranked) if ranked else self.engine.static_next(state)
             if item is None:
                 out.stopped_by = "no_item"
                 return out
-            log.add("question_presented", item_id=item, chosen_by="decision_model" if ranked else "static")
+            told = {f["item_id"] for f in state.pending_confirmations}
+            log.add("question_presented", item_id=item, chosen_by=via if ranked else "static")
             log.add("answer_recorded", item_id=item, value=oracle_value(pack, item, script.answers))
-            out.asked.append(item)
+            (out.checked if item in told else out.asked).append(item)
         out.stopped_by = "max_steps"
         return out
 
@@ -269,6 +311,7 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
                 "before_stop": before.stopped_by,
                 "after_stop": after.stopped_by,
                 "after_asked": after.asked,
+                "after_checked": after.checked,
                 "same_triage": before.triage == after.triage and before.red == after.red,
             }
         )
@@ -279,3 +322,43 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
         "mean_questions_after": mean(r["after"] for r in runs),
         "scripts": runs,
     }
+
+
+#: The complaint item and its "yes" per department, for ``department_lengths`` (the DDx complaint sets).
+COMPLAINTS: dict[str, dict[str, Any]] = {
+    "kardiyoloji": {"chest_pain_present": "yes"},
+    "noroloji": {"headache_present": "yes"},
+    "dahiliye": {"abdominal_pain": "yes"},
+    "gastroenteroloji": {"abdominal_pain": "yes"},
+    "genel_cerrahi": {"abdominal_pain": "yes"},
+}
+
+
+def department_lengths(harness: Harness | None = None) -> dict[str, dict[str, dict[str, int]]]:
+    """Questions to the stop per department for a neutral patient (no story; every red flag and yes/no
+    "no", the first option or a middle number, as ``oracle_value``): a man of 58 (a pregnant woman of 30
+    in kadin_dogum; the child pack's own defaults in pediatri), without and, where a DDx complaint set
+    exists, with the complaint confirmed. ``static`` is the catalogue order, ``booth`` the booth's
+    deterministic order (DDx scorer, decision model, dedupe)."""
+    h = harness or Harness()
+    out: dict[str, dict[str, dict[str, int]]] = {}
+    for dept in sorted(h.tables):
+        pack = h.registry.pack(dept)
+        if dept == "kadin_dogum":
+            base: dict[str, Any] = {"age_years": 30, "sex": "kadin", "pregnancy": "yes"}
+        elif dept == "pediatri":
+            base = {}
+        else:
+            base = {"age_years": 58, "sex": "erkek"}
+        rows: dict[str, dict[str, int]] = {}
+        for label, extra in (("plain", {}), ("complaint", COMPLAINTS.get(dept))):
+            if extra is None:
+                continue
+            answers = {k: v for k, v in {**base, **extra}.items() if k in pack.items}
+            script = Script(id=f"{dept}_{label}", department=dept, narrative="", facts={}, answers=answers)
+            rows[label] = {
+                "static": h.run(script, decision_model=False).questions,
+                "booth": h.run(script, decision_model=True).questions,
+            }
+        out[dept] = rows
+    return out

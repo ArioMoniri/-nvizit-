@@ -1,0 +1,82 @@
+# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_abdominal_pain
+language: ru
+source_sha256: d172c02ec12a082a9178e9fa7074a76cb3e22b31641d79a77c475d739253d8ff
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  abd_complaint: Боль в животе
+  abd_ddx: Боль в животе
+  abd_ddx_gyn: Боль в животе
+items:
+  abdominal_pain:
+    label: Боль в животе
+    text: Есть ли у Вас боль в животе?
+  abd_faint:
+    label: Обморок или предобморочное состояние с болью в животе
+    text: Вместе с болью в животе Вы теряли сознание или чувствовали, что вот-вот потеряете, когда вставали?
+    clarify: Во время боли Вы теряли сознание, или темнело в глазах так, будто Вы сейчас упадёте?
+  abd_location:
+    label: Где болит живот
+    text: Где у Вас сейчас болит живот? Можно выбрать несколько вариантов.
+    options:
+      sag_ust: Справа вверху, под рёбрами
+      mide_ustu: Над пупком, под ложечкой
+      sol_ust: Слева вверху, под рёбрами
+      gobek_cevresi: Вокруг пупка
+      sag_alt: Справа внизу
+      sol_alt: Слева внизу
+      kasik_ortasi: Ниже пупка, посередине внизу живота
+      yan_bel: Сбоку, ближе к пояснице
+      tum_karin: Весь живот
+  abd_migration:
+    label: Боль перешла от пупка вправо вниз
+    text: Боль началась вокруг пупка, а потом перешла в правую нижнюю часть живота?
+  abd_radiation:
+    label: Куда отдаёт боль в животе
+    text: Отдаёт ли боль ещё куда-нибудь?
+    options:
+      sirta: В спину
+      kasiga: Сбоку в пах
+      sag_omuza: В правое плечо или правую лопатку
+      yayilmiyor: Никуда не отдаёт
+  abd_after_fatty_meal:
+    label: Боль после жирной или тяжёлой еды
+    text: Боль начинается или усиливается после жирной или тяжёлой еды?
+  abd_food_relief:
+    label: Боль стихает после еды
+    text: Стихает ли боль, когда Вы что-нибудь съедите?
+  abd_vomiting:
+    label: Рвота с болью в животе
+    text: С тех пор как началась эта боль, была ли у Вас рвота?
+  abd_anorexia:
+    label: Потеря аппетита с начала боли
+    text: С тех пор как началась боль, у Вас пропал аппетит?
+  abd_no_stool_gas:
+    label: Не отходят газы или стул
+    text: С тех пор как началась боль, у Вас совсем не отходят газы или совсем не было стула?
+  abd_distension:
+    label: Заметное вздутие живота
+    text: Есть ли у Вас заметное вздутие или напряжение живота?
+  abd_jaundice:
+    label: Пожелтение глаз или кожи
+    text: Вы замечали пожелтение белков глаз или кожи?
+  abd_dark_urine:
+    label: Тёмная моча или светлый стул
+    text: Моча стала тёмной, цвета чая, или стул стал светлее?
+  abd_red_urine:
+    label: Красная моча
+    text: Вы замечали, что моча красного или розового цвета?
+  abd_diarrhoea:
+    label: Диарея вместе с болью
+    text: Вместе с болью у Вас часто бывает жидкий стул?
+  abd_vaginal_bleeding:
+    label: Влагалищное кровотечение вне менструации
+    text: В последние дни было ли у Вас кровотечение из влагалища, не связанное с менструацией?
+  abd_period_late:
+    label: Задержка менструации
+    text: Ваша менструация задерживается по сравнению с ожидаемым сроком?
+red_scripts:
+  s_red_abd_ddx: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.

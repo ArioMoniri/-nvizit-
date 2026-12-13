@@ -1,9 +1,9 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 20222a4f93873f040c9de735ddea3ba30b139e216c65bc893845f5168deb4b89
+source_sha256: ece81fc51e27f383dfc4b93d121a982d888b34a165385e1f73ed24949f103294
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: أمراض القلب
@@ -17,12 +17,8 @@ groups:
 modules:
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
-  smoking_detail: التدخين
   cp_breathless_detail: ألم الصدر
 items:
-  chest_pain_present:
-    label: ألم الصدر
-    text: هل يحدث لكم ألم أو ضغط أو انقباض في الصدر؟ حتى لو لم يكن موجودًا الآن.
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟
@@ -97,20 +93,6 @@ items:
       heart_attack: نوبة قلبية
       rhythm: مشكلة في نظم القلب
       none: لا شيء مما سبق
-  smoking:
-    label: التدخين
-    text: هل تدخنون؟
-    options:
-      current: نعم، أدخن
-      former: كنت أدخن سابقًا
-      never: لم أدخن أبدًا
-  smoking_years:
-    label: سنوات التدخين
-    text: كم سنة دخنتم في المجموع؟ إن كنتم قد أقلعتم، فاحسبوا سنوات التدخين.
-    unit: سنة
-  smoking_per_day:
-    label: عدد السجائر في اليوم
-    text: كم سيجارة تدخنون في اليوم تقريبًا؟ إن كنتم قد أقلعتم، فاذكروا العدد الذي كنتم تدخنونه.
-    unit: سيجارة
+      other_chronic: مرض آخر طويل الأمد
 red_scripts:
   s_red_cardiac: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

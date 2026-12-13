@@ -1,0 +1,71 @@
+# Translation (en) of ddx_chest_pain.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
+# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+translation_version: 1
+pack_id: ddx_chest_pain
+language: en
+source_sha256: 48481b4fa278974f583d01b503fe4ce24c8eaa87332b22374317b197d231ccd0
+draft: false
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+modules:
+  cp_complaint: Chest pain
+  cp_ddx: Chest pain
+  cp_ddx_prior_mi: Chest pain
+items:
+  chest_pain_present:
+    label: Chest pain
+    text: Do you get pain, pressure or tightness in your chest? Even if you do not have it right now.
+  cp_onset_speed:
+    label: How the chest pain started
+    text: How did your chest pain start?
+    options:
+      birden_en_siddetli: Suddenly, at its worst within seconds
+      dakikalar_icinde: It built up over a few minutes
+      yavas_yavas: Slowly, over hours or days
+  cp_abrupt_tearing:
+    label: Sudden, tearing chest or back pain
+    text: Did your pain start suddenly and very strongly, and does it feel like tearing or ripping?
+    clarify: Did the pain start all at once, very strongly, as if something inside you were tearing?
+  cp_pleuritic:
+    label: Chest pain worse on deep breathing
+    text: Does your chest pain get worse when you breathe in deeply or cough?
+  cp_positional:
+    label: Pain worse lying on the back, better leaning forward
+    text: Does your pain get worse when you lie on your back and better when you sit up and lean forward?
+  cp_palpation:
+    label: Chest pain worse when pressed
+    text: Does the pain get worse when you press on the sore spot of your chest with your finger?
+  cp_movement:
+    label: Pain worse with body or arm movement
+    text: Does your chest pain get worse when you turn your body or raise your arm?
+  cp_reflux:
+    label: Sour or bitter fluid in the mouth
+    text: With the pain or at other times, do you get sour or bitter fluid coming up into your mouth?
+  cp_meal_related:
+    label: Pain after meals or on lying down
+    text: Does your pain come mostly after meals, or when you lie down soon after eating?
+  cp_nausea:
+    label: Nausea or vomiting with chest pain
+    text: With your chest pain, have you felt sick or vomited?
+  cp_similar_prior_mi:
+    label: Pain like an earlier heart attack
+    text: Is this pain like the pain you had in your earlier heart attack?
+  cp_one_leg_swelling:
+    label: New swelling or pain in one leg
+    text: Recently, have you had new swelling or pain in only one of your legs?
+  cp_recent_immobility:
+    label: Surgery or long bed rest in the last four weeks
+    text: In the last four weeks, have you had an operation, or been confined to bed for more than three days?
+  cp_prior_clot:
+    label: Earlier clot in the leg or lung
+    text: Have you ever had a blood clot in your leg or in your lung?
+  cp_haemoptysis:
+    label: Coughing up blood with chest pain
+    text: In the last few days, have you coughed up blood?
+  cp_fever_cough:
+    label: Fever or cough with phlegm
+    text: In the last few days, have you had a fever or a cough with phlegm?
+  cp_recent_viral:
+    label: Flu-like illness in recent weeks
+    text: In the last few weeks, have you had an illness such as flu or diarrhoea?
+red_scripts:
+  s_red_cp_ddx: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

@@ -238,6 +238,8 @@ class _Acc:
     frontier_stop: bool = False
     final_check: bool = False
     waived: dict[str, list[str]] = field(default_factory=dict)
+    #: Told items put to the patient now (``told_check_requested``, pack revision 11): asked as a check.
+    early_checks: set[str] = field(default_factory=set)
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -663,6 +665,15 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+            case ev.ToldCheckRequested():
+                if (
+                    pack is not None
+                    and e.item_id in pack.items
+                    and any(f.item_id == e.item_id and f.status == "pending" for f in acc.facts.values())
+                ):
+                    acc.early_checks.add(e.item_id)
+                else:
+                    self._reject(acc, e, "not_pending")
             case ev.SummaryEdited():
                 assert pack is not None
                 if self._value_ok(pack, e.item_id, e.value):
@@ -842,6 +853,26 @@ class SessionEngine:
             acc.answers[source] = {"value": kept, "source": answer["source"], "evidence": evidence}
         else:
             del acc.answers[source]
+        self._drop_orphaned_follow_ups(acc, {source, fact.item_id})
+
+    def _drop_orphaned_follow_ups(self, acc: _Acc, changed: set[str]) -> None:
+        """Pack revision 11: a follow-up module opened by the condition the patient just took back (e.g.
+        "Şeker hastalığı için kullanılan" after rejecting diabetes) no longer applies; its answers are
+        removed so the summary never holds both (P7). Only modules whose opening trigger reads one of
+        ``changed`` and that no confirmed answer opens any more. From the log only (P15)."""
+        if acc.department is None:
+            return
+        pack = self.registry.pack(acc.department)
+        opened_by_changed = {
+            m for t in pack.triggers if _predicate_items(t.when) & changed for m in t.activate_modules
+        }
+        if not opened_by_changed:
+            return
+        modules, items = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        for item_id in [i for i in acc.answers if i in pack.items]:
+            module = pack.items[item_id].module
+            if module in opened_by_changed and module not in modules and item_id not in items:
+                del acc.answers[item_id]
 
     def _known(self, acc: _Acc, item_id: str) -> bool:
         """The patient answered the item with a definite value, or told it (a pending fact)."""
@@ -1060,14 +1091,15 @@ class SessionEngine:
 
     def _deferred(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items with a pending fact (narrative or reply) waiting for the end check: not asked."""
-        urgent = self.urgent_items(pack)
+        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
             f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id not in urgent
         )
 
     def _urgent(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
-        """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`)."""
-        urgent = self.urgent_items(pack)
+        """Items with a pending fact that must be asked directly and first (see :meth:`urgent_items`),
+        and told items the hidden DDx asked to check now (``told_check_requested``)."""
+        urgent = self.urgent_items(pack) | acc.early_checks
         return frozenset(
             f.item_id for f in acc.facts.values() if f.status == "pending" and f.item_id in urgent
         )
@@ -1079,8 +1111,10 @@ class SessionEngine:
 
     def _related(self, acc: _Acc, pack: CompiledPack) -> frozenset[str]:
         """Items in the same section or module as a described fact, or in a module a trigger on a
-        described item would open."""
-        ids = {f.item_id for f in self._described(acc)}
+        described item would open. An implied fact (``origin: implied``: the booth's own derivation
+        from another answer, never the patient's words) relates nothing (pack revision 11): it would
+        otherwise pull a whole section of optional questions ahead of required ones (P8)."""
+        ids = {f.item_id for f in self._described(acc) if f.origin != "implied"}
         if not ids:
             return frozenset()
         sections = {pack.items[i].section for i in ids}

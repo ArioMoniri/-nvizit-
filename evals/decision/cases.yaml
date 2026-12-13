@@ -22,6 +22,8 @@ cases:
       cp_breathless: "no"
       cp_crescendo: "no"
       syncope: "no"
+      # Pack revision 11: the new red flag (abrupt, tearing pain) is answered like the others.
+      cp_abrupt_tearing: "no"
       severe_bleeding: "no"
       severity: 5
       age_years: 58

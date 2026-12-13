@@ -1,9 +1,9 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 38bdde885a6860499f7a86795055b2042f5cc0d1c7019d0c66cb0f4006600005
+source_sha256: 260e175c8228b8431e5685573b56eb4c22a550411dfce81eaeb8248e3d2aaf22
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Internal Medicine
@@ -35,9 +35,6 @@ items:
     label: How long the fever lasted
     text: For how many days have you had the fever?
     unit: days
-  abdominal_pain:
-    label: Tummy pain
-    text: Do you have pain in your tummy?
   abd_sudden_severe:
     label: Sudden, very strong tummy pain
     text: Did your tummy pain start suddenly, and is it very strong?
@@ -100,5 +97,6 @@ items:
       kidney: Kidney disease
       liver: Liver disease
       none: None of these
+      other_chronic: Another long-term illness
 red_scripts:
   s_red_internal: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.

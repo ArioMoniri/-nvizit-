@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols import ddx
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
 from onvizit_protocols.decision_model import (
@@ -138,7 +139,7 @@ from onvizit_api.metrics import (
     STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
-from onvizit_api.projections import DECISION_STOP, get_projection, progress_of, project
+from onvizit_api.projections import DDX_STOP, DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
 from onvizit_api.schemas import ConfirmedEntry
 from onvizit_api.vault import parse_text_ref, text_ref
@@ -500,6 +501,9 @@ class BoothService:
             return
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
+        await self.ddx_steps(db, loaded)
+        if get(loaded.state, "screen") != "question":
+            return
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
@@ -523,9 +527,15 @@ class BoothService:
         decision = await self.decision_choice(db, loaded)
         if decision is not None and decision.item_id is None:
             return  # the decision model settled the optional questions (finish_early_requested)
-        allowed = decision is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+        targeted = self.ddx_choice(loaded)
+        allowed = (
+            decision is None and targeted is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+        )
         planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
-        if decision is not None:
+        if targeted is not None:
+            # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
+            via, ranked = "ddx", targeted
+        elif decision is not None:
             # Deterministic EIG pick over the hidden differential, inside the engine's slice (P3, P4).
             via, ranked = "decision_model", decision.item_id
         elif planned is not None:
@@ -539,8 +549,7 @@ class BoothService:
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
-                ranked = candidate
-                reasoning = bounded_reasoning((res.body or {}).get("reasoning"))
+                ranked = candidate  # its reasoning (hypotheses) is never kept (owner decision 2026-12-12)
             else:
                 reason = res.outcome if not res.ok else "out_of_set"
         choice = item_id_of(self.s.engine.choose_next(loaded.state, ranked))
@@ -556,14 +565,16 @@ class BoothService:
                     db, loaded, uuid.UUID(run_id), "ranker", "contradicted", "engine_override"
                 )
         payload: dict[str, Any] = {"item_id": choice, "chosen_by": chosen_by, "run_id": run_id}
+        if chosen_by == "ddx" and self.s.ddx.model is not None:
+            # Replay (P15) needs only the pick; the model and the signed weights' hash say which scorer
+            # made it. Never the differential, a score or a feature (owner decision 2026-12-12).
+            payload["ddx"] = {"model": ddx.MODEL, "weights_sha256": self.s.ddx.model.sha256}
         if chosen_by == "decision_model" and decision is not None:
-            # Top hypotheses and the EIG of each candidate: staff/ops review only. The engine ignores
-            # the field (P15); never logged, measured, summarised or shown to the patient.
+            # Which model and signed table made the pick (P15); never a hypothesis, posterior or gain
+            # (owner decision 2026-12-12: the differential is never shown, stored or logged).
             payload["decision_trace"] = decision.trace()
-        if chosen_by != "static" and reasoning is not None:
-            # The ranker's internal hypotheses: kept in the hash-chained log for audit only (the
-            # engine ignores the field, so replay is unchanged, P15); never logged, measured,
-            # summarised or shown.
+        if chosen_by == "ranker_plan" and reasoning is not None:
+            # The plan's source and version only (P15); its hypotheses never leave the process.
             payload["ranker_reasoning"] = reasoning
         await self.append(db, loaded, "question_presented", payload)
 
@@ -811,6 +822,44 @@ class BoothService:
             if isinstance(fact, dict) and fact.get("item_id") == item_id and fact.get("fact_id"):
                 return f"fact:{fact['fact_id']}"  # told, not yet confirmed
         return f"item:{item_id}"
+
+    def _ddx_pack(self, loaded: Loaded) -> Any:
+        if self.s.ddx.model is None:
+            return None
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def ddx_choice(self, loaded: Loaded) -> str | None:
+        """The DDx scorer's targeted question (``ONVIZIT_DDX_SCORER``, signed weights), recomputed from
+        the confirmed answers at every step: any eligible item, whatever its tier (the signed items are a
+        question bank, not a sequence), never while a red flag, RED-rule input or unchecked story fact is
+        eligible (P2, P3, P6). Only the item comes back."""
+        pack = self._ddx_pack(loaded)
+        if pack is None or self.s.ddx.model is None:
+            return None
+        return ddx.choose(self.s.ddx.model, pack, loaded.state)
+
+    async def ddx_steps(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The hidden DDx's two log steps (pack revision 11, owner decision 2026-12-12), at most one per
+        question: a told fact it needs now is put to the patient as a check (``told_check_requested``,
+        only with ``ONVIZIT_DDX_TOLD_CHECKS=on``; its value counts only once confirmed, P2), or, once the
+        differential is settled, the optional questions end (``finish_early_requested`` reason ``ddx``;
+        T0/T1, red flags and RED-rule inputs are still asked, P6, P8). Each records only the scorer
+        model and the weights' hash (P15)."""
+        pack = self._ddx_pack(loaded)
+        model = self.s.ddx.model
+        if pack is None or model is None:
+            return
+        stamp = {"model": ddx.MODEL, "weights_sha256": model.sha256}
+        told = ddx.told_to_check(model, pack, loaded.state) if self.s.settings.ddx_told_checks else None
+        if told is not None:
+            await self.append(db, loaded, "told_check_requested", {"item_id": told, "ddx": stamp})
+            return
+        if not get(loaded.state, "finish_early") and ddx.settled(model, pack, loaded.state):
+            await self.append(db, loaded, "finish_early_requested", {"reason": DDX_STOP, "ddx": stamp})
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
@@ -2247,6 +2296,9 @@ class BoothService:
         skipped = set(to_plain(get(loaded.state, "skipped")) or [])
         waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
         active = set(to_plain(get(loaded.state, "active_items")) or eligible_ids(loaded.state))
+        # Pack revision 11 ("shorten the core"): a "Doktor tamamlar" item is never asked, but a value
+        # the patient volunteers ("babam şeker hastası") is still kept for the end check.
+        active |= doctor_completes_items(self.s.registry, dept)
         outstanding = loaded.outstanding_question()
         specs = [
             c
@@ -4347,6 +4399,24 @@ def narrative_limits(settings: Any) -> dict[str, int] | None:
 
 
 _REASONING_MAX = 16000
+
+
+def doctor_completes_items(registry: Any, dept: str) -> set[str]:
+    """The pack's "Doktor tamamlar" items outside a module (DSL ``doctor_completes``): never asked, but
+    a value the patient volunteers in a reply is kept for the end check."""
+    fn = getattr(registry, "pack", None)
+    try:
+        pack = fn(dept) if callable(fn) else None
+    except Exception:  # noqa: BLE001 - a stub registry or an unknown department
+        return set()
+    items = getattr(pack, "items", None)
+    if not isinstance(items, Mapping):
+        return set()
+    return {
+        i
+        for i, it in items.items()
+        if getattr(it, "doctor_completes", None) and getattr(it, "module", None) is None
+    }
 
 
 def bounded_reasoning(raw: Any) -> Any:
