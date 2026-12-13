@@ -40,11 +40,11 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     Teknoloji on the clinical owner's instruction; no person's name is recorded on their behalf."""
     lex = load_lexicons()
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
-    assert lex.medicines.version == "1.0.1"  # revision 9, P5: "ateş düşürücü"
+    assert lex.medicines.version == "1.0.2"  # revision 9, P5: "ateş düşürücü"; revision 13: "glukofen"
     assert lex.conditions.version == "1.0.0"
-    assert lex.version == "medicines_tr@1.0.1+conditions_tr@1.0.0+allergens_tr@1.1.0"
+    assert lex.version == "medicines_tr@1.0.2+conditions_tr@1.0.0+allergens_tr@1.1.0"
     for signoff, at, revision in (
-        (lex.medicines.signoff, "2026-12-12", 9),  # revision 9 (P5)
+        (lex.medicines.signoff, "2026-12-13", 13),  # revision 9 (P5), revision 13 (sim review r12 M5)
         (lex.conditions.signoff, "2026-12-11", 7),
     ):
         assert signoff == {

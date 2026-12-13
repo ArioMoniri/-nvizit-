@@ -270,9 +270,11 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
         want = 9 if path.stem in {"kardiyoloji", "noroloji", "ortopedi"} else 7
         if path.stem in {"kardiyoloji", "dahiliye", "gastroenteroloji", "genel_cerrahi"}:
             want = 11  # pack revision 11 (ddx-depth C12): covers and implies; see test_signoff_r11
+        if path.stem in {"dermatoloji", "ortopedi"}:
+            want = 13  # pack revision 13 (sim review r12): skin and joint-swelling rows; test_signoff_r13
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
-    assert lex["version"] == "1.0.1" and lex["signoff"]["revision"] == 9
+    assert lex["version"] == "1.0.2" and lex["signoff"]["revision"] == 13  # revision 13: "glukofen"
 
 
 def test_rows_open_in_revision_8_are_built_in_revision_9(repo: PackRegistry) -> None:

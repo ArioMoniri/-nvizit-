@@ -1,9 +1,9 @@
-# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: ru
-source_sha256: 4cf2a8c693ed04c45baa45834d811cd8c33df840b82bc1dd61f5483157fd90ce
+source_sha256: f0c8faf446c3f0b5df387fd984b976226930382d6692d9735906bdfa559cf3eb
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 modules:
@@ -46,6 +46,15 @@ items:
   ha_wakes_from_sleep:
     label: Головная боль будит ночью
     text: Будит ли Вас головная боль ночью?
+  ha_morning_worse:
+    label: Головная боль сильнее утром или после пробуждения
+    text: Головная боль у Вас сильнее утром или когда Вы просыпаетесь?
+  ha_vomiting:
+    label: Рвота при головной боли
+    text: Бывает ли у Вас рвота вместе с головной болью?
+  ha_visual:
+    label: Нечёткое зрение, двоение или потеря зрения при головной боли
+    text: Бывает ли у Вас вместе с головной болью нечёткое зрение, двоение в глазах или потеря зрения?
   ha_head_injury:
     label: Удар по голове перед головной болью
     text: За несколько дней до начала головной боли Вы ударялись головой или получали удар по голове?
@@ -79,4 +88,4 @@ items:
     label: Болезненность виска или кожи головы
     text: Больно ли Вам, когда касаетесь виска или кожи головы, например при расчёсывании?
 red_scripts:
-  s_red_ha_ddx: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_ha_ddx: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

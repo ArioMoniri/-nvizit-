@@ -1,11 +1,11 @@
-# Translation (en) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: en
-source_sha256: 4e435834803ab7d92b6a622ab723f06967a7fb5a3b21fd3761a4bc991de2817e
+source_sha256: 4c5c80ab651792bec900a05fe5de9580ad9f64d6d4fb8c3be79ed69af6f7d055
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Ear, Nose and Throat
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -19,4 +19,4 @@ items:
     label: Cannot swallow saliva
     text: Are you finding it hard to swallow your own saliva, or is it dribbling from your mouth?
 red_scripts:
-  s_red_kulak_burun_bogaz: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_kulak_burun_bogaz: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

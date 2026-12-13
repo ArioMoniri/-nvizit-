@@ -1,11 +1,11 @@
-# Translation (en) of common_cocuk.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common_cocuk.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: c6811592f7216f8735764506ad48ecec8e452c1b54c8968f944521b44bdcfee6
+source_sha256: 9f73f494af3dfb58366abba92d7e3fb0632b5a3eff2d3cfbd3a193057aa87b5a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
   complaint: Your child's main concern
   warning_signs: Important signs
@@ -111,4 +111,4 @@ items:
     label: Fever with a purple rash that does not fade
     text: Along with the fever, does your child have a purplish rash that does not fade when you press on it?
 red_scripts:
-  s_red_child: Please tell a staff member right away. Someone will come to you straight away. Please stay with your child.
+  s_red_child: A staff member has been informed. Someone will come to you straight away. Please stay with your child.

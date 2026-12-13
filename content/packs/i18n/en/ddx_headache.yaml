@@ -1,9 +1,9 @@
-# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: en
-source_sha256: 4cf2a8c693ed04c45baa45834d811cd8c33df840b82bc1dd61f5483157fd90ce
+source_sha256: f0c8faf446c3f0b5df387fd984b976226930382d6692d9735906bdfa559cf3eb
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 modules:
@@ -46,6 +46,15 @@ items:
   ha_wakes_from_sleep:
     label: Headache waking from sleep
     text: Does your headache wake you up at night?
+  ha_morning_worse:
+    label: Headache worse in the morning or on waking
+    text: Is your headache worse in the morning or when you wake up?
+  ha_vomiting:
+    label: Vomiting with the headache
+    text: Do you vomit with your headache?
+  ha_visual:
+    label: Blurred or double vision, or loss of vision, with the headache
+    text: With your headache, do you have blurred vision, double vision or loss of vision?
   ha_head_injury:
     label: Head injury before the headache
     text: In the days before the headache started, did you hit your head or take a blow to the head?
@@ -79,4 +88,4 @@ items:
     label: Tender temple or scalp
     text: Does your temple or scalp feel sore when touched, for example when you comb your hair?
 red_scripts:
-  s_red_ha_ddx: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_ha_ddx: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

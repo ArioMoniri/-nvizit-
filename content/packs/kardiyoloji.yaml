@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -304,9 +304,11 @@ yellow_rules:
         - {item: syncope, eq: "unknown"}
         - {item: cp_crescendo, eq: "unknown"}
         - {item: cp_breathless_rest, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_cardiac
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11 (owner decision 2026-12-12, "follow the complaint"): the complaint item lives in its
 # ddx set and is asked here always; elsewhere it is recorded from the story.
 tier_overrides:

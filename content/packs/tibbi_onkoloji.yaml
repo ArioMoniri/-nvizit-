@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: tibbi_onkoloji
-version: "0.1.2"
+version: "0.1.3"
 department: {code: tibbi_onkoloji, name_tr: "Tıbbi Onkoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -55,6 +55,8 @@ red_rules:
 yellow_rules:
   - id: y_red_flag_unknown
     when: {item: fever_after_chemo, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_tibbi_onkoloji
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

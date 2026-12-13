@@ -1,11 +1,11 @@
-# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 10 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: c6811592f7216f8735764506ad48ecec8e452c1b54c8968f944521b44bdcfee6
+source_sha256: 9f73f494af3dfb58366abba92d7e3fb0632b5a3eff2d3cfbd3a193057aa87b5a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
   complaint: Жалоба ребёнка
   warning_signs: Важные признаки
@@ -111,4 +111,4 @@ items:
     label: Температура с багровой сыпью, которая не бледнеет
     text: Вместе с температурой есть ли у ребёнка багровая сыпь, которая не бледнеет при надавливании?
 red_scripts:
-  s_red_child: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. Пожалуйста, оставайтесь рядом с ребёнком.
+  s_red_child: Сотруднику уже сообщили. К Вам сейчас же подойдут. Пожалуйста, оставайтесь рядом с ребёнком.

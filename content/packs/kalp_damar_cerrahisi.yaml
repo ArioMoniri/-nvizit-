@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kalp_damar_cerrahisi
-version: "0.1.2"
+version: "0.1.3"
 department: {code: kalp_damar_cerrahisi, name_tr: "Kalp ve Damar Cerrahisi"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -54,9 +54,11 @@ yellow_rules:
       any:
         - {item: cold_painful_limb, eq: "unknown"}
         - {item: tearing_chest_back_pain, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_kalp_damar_cerrahisi
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11, shorten the core (owner decision 2026-12-12): the blood group is held by the hospital
 # system and filled at the visit (doctor_completes in common), no longer asked here.
 # Smoking stays asked here (vascular risk).

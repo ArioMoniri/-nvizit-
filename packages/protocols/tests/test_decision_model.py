@@ -74,6 +74,8 @@ def test_every_department_has_a_valid_signed_table(repo, tables):
 REVISION_9_TABLES = {"kardiyoloji", "noroloji", "ortopedi"}
 #: Tables changed in pack revision 11 (2026-12-12, ddx-depth C12 covers and implies).
 REVISION_11_TABLES = {"kardiyoloji", "dahiliye", "gastroenteroloji", "genel_cerrahi"}
+#: Pack revision 13 (sim review r12 M7 and the joint-swelling item): likelihood rows added.
+REVISION_13_TABLES = {"dermatoloji", "ortopedi"}
 
 
 def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
@@ -85,11 +87,12 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
     for code, table in tables.items():
         r9 = code in REVISION_9_TABLES
         revision = 11 if code in REVISION_11_TABLES else 9 if r9 else 7
+        revision = 13 if code in REVISION_13_TABLES else revision
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": "2026-12-11" if revision == 7 else "2026-12-12",
+            "at": {7: "2026-12-11", 13: "2026-12-13"}.get(revision, "2026-12-12"),
             "revision": revision,
         }, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")

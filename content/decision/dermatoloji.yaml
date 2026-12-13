@@ -6,10 +6,17 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-13, pack revision 13, sim review r12 M7): likelihoods for the seven skin items of pack
+# revision 12 (skin_sites, skin_appearance, skin_spreading, skin_itch, skin_new_contact, skin_wet_work,
+# atopy_history), which had none, so their expected information gain was zero and they lost to other
+# optional questions. Drafted by an AI from the sources below as the owner directed (wet work and a new
+# contact point to eczema/contact dermatitis; atopy to eczema and urticaria; scaling to psoriasis; dry or
+# cracked and blistered or weeping skin to eczema; red raised weals to urticaria); expert starting values,
+# clinician review welcome. Signed on the clinical owner's instruction (content/packs/SIGNOFF.md, revision 13).
 department: dermatoloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 13}
 sources:
   - "AAD 2023 Guidelines of care for the management of atopic dermatitis in adults"
   - "AAD-NPF 2019 Joint guidelines of care for the management of psoriasis"
@@ -17,6 +24,7 @@ sources:
   - "EAACI/GA2LEN/EuroGuiDerm/APAAACI 2022 guideline for urticaria"
   - "BAD 2016 UK guidelines for the management of Stevens-Johnson syndrome/toxic epidermal necrolysis"
   - "NICE NG12 Suspected cancer: recognition and referral (skin)"
+  - "ESCD 2022 Guidelines for diagnosis, prevention and treatment of hand eczema (Contact Dermatitis 2022;86:357-78)"
 settings:
   cost_weight: 0.05
   cue_weight: 3.0
@@ -95,6 +103,50 @@ likelihoods:
     p_yes: {urticaria_allergy: 0.55, eczema_dermatitis: 0.4, severe_drug_reaction: 0.4, default: 0.2}
   diabetes:
     p_yes: {skin_infection: 0.25, default: 0.1}
+  # Revision 13 (sim review r12 M7): the dermatology skin items (pack revision 12). Multi-choice items list
+  # at most six options; an unlisted option says nothing to the model.
+  skin_sites:
+    options: [sag_el, sol_el, yuz, sacli_deri, govde, tum_vucut]
+    p_each:
+      eczema_dermatitis: [0.45, 0.45, 0.2, 0.1, 0.3, 0.1]
+      psoriasis: [0.2, 0.2, 0.05, 0.5, 0.4, 0.1]
+      acne_rosacea: [0.02, 0.02, 0.9, 0.02, 0.3, 0.01]
+      urticaria_allergy: [0.2, 0.2, 0.3, 0.05, 0.6, 0.4]
+      skin_infection: [0.2, 0.2, 0.2, 0.05, 0.2, 0.02]
+      pigmented_lesion: [0.05, 0.05, 0.3, 0.1, 0.5, 0.01]
+      severe_drug_reaction: [0.2, 0.2, 0.4, 0.1, 0.8, 0.6]
+  skin_appearance:
+    options: [kuru_catlak, su_toplamis, pullu, kirmizi_kabarik, duz_leke, yara_kabuk]
+    p_each:
+      eczema_dermatitis: [0.75, 0.4, 0.2, 0.25, 0.1, 0.2]
+      psoriasis: [0.35, 0.05, 0.85, 0.35, 0.1, 0.1]
+      acne_rosacea: [0.1, 0.1, 0.05, 0.6, 0.1, 0.3]
+      urticaria_allergy: [0.05, 0.05, 0.02, 0.9, 0.05, 0.02]
+      skin_infection: [0.1, 0.3, 0.1, 0.5, 0.05, 0.5]
+      pigmented_lesion: [0.05, 0.02, 0.05, 0.1, 0.8, 0.15]
+      severe_drug_reaction: [0.1, 0.5, 0.2, 0.6, 0.2, 0.4]
+  skin_spreading:
+    p_yes: {severe_drug_reaction: 0.85, urticaria_allergy: 0.6, skin_infection: 0.6, eczema_dermatitis: 0.3, psoriasis: 0.25, default: 0.15}
+  skin_itch:
+    outcomes: [yok, var, gece_artar]
+    p:
+      eczema_dermatitis: [0.05, 0.45, 0.5]
+      urticaria_allergy: [0.05, 0.75, 0.2]
+      psoriasis: [0.4, 0.45, 0.15]
+      acne_rosacea: [0.8, 0.18, 0.02]
+      skin_infection: [0.6, 0.3, 0.1]
+      pigmented_lesion: [0.85, 0.13, 0.02]
+      severe_drug_reaction: [0.3, 0.5, 0.2]
+  skin_new_contact:
+    options: [deterjan, krem_kozmetik, metal_taki, eldiven, bitki, hicbiri]
+    p_each:
+      eczema_dermatitis: [0.4, 0.3, 0.2, 0.2, 0.1, 0.35]
+      urticaria_allergy: [0.1, 0.15, 0.05, 0.05, 0.1, 0.65]
+      default: [0.05, 0.1, 0.03, 0.03, 0.05, 0.8]
+  skin_wet_work:
+    p_yes: {eczema_dermatitis: 0.6, default: 0.2}
+  atopy_history:
+    p_yes: {eczema_dermatitis: 0.7, urticaria_allergy: 0.45, default: 0.2}
 
 # Question de-duplication (sim review r3). Signed with the table (revision 7). Orders and de-duplicates
 # questions only: never a red flag or an item a triage rule reads. See content/decision/README.md.

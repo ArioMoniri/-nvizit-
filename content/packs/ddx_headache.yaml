@@ -8,10 +8,15 @@
 # pressure questions (wakes from sleep, posture, cough/strain) are protected from the question budget and
 # the adaptive stop once the headache is getting worse or is new (`protected` below), and always asked in
 # noroloji and beyin_cerrahisi (their `tier_overrides`).
+# Pack revision 13 (sim review r12 C3 (ii)/(iii); owner decision 2026-12-13, signed by the clinician and
+# Vivax Teknoloji): three more raised-pressure questions (worse in the morning or on waking, vomiting,
+# blurred or double vision or visual loss), protected like the others; the progressive and new-pattern
+# questions are asked before the raised-pressure questions they gate; a new or changed headache with any
+# raised-pressure answer "yes" or "unknown" is YELLOW.
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.1"
+version: "0.1.2"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -98,6 +103,29 @@ items:
     section: details
     label_tr: "Uykudan uyandıran baş ağrısı"
     text_tr: "Baş ağrınız sizi gece uykudan uyandırıyor mu?"
+  # Pack revision 13 (sim review r12 C3 (iii), SNNOOP10 / NICE CG150 raised intracranial pressure
+  # features): optional here, protected once the headache is progressive or new (`protected` below).
+  - id: ha_morning_worse
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Sabahları ya da uyanınca daha kötü olan baş ağrısı"
+    text_tr: "Baş ağrınız sabahları ya da uyandığınızda daha mı kötü oluyor?"
+  - id: ha_vomiting
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısıyla kusma"
+    text_tr: "Baş ağrınızla birlikte kustuğunuz oluyor mu?"
+  - id: ha_visual
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısıyla bulanık ya da çift görme veya görme kaybı"
+    text_tr: "Baş ağrınızla birlikte bulanık görme, çift görme ya da görme kaybı oluyor mu?"
   - id: ha_head_injury
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
@@ -187,12 +215,28 @@ precedence:
   - {before: ha_fever_stiff_neck, after: ha_fever}
   - {before: ha_thunderclap, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: ha_fever_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 13 (sim review r12 C3 (ii)): the questions that gate the raised-pressure protection
+  # (progressive, new pattern) come before the raised-pressure questions. Order only: a gate that can no
+  # longer be asked (budget) never holds them back.
+  - {before: ha_progressive, after: ha_wakes_from_sleep}
+  - {before: ha_progressive, after: ha_positional}
+  - {before: ha_progressive, after: ha_valsalva}
+  - {before: ha_progressive, after: ha_morning_worse}
+  - {before: ha_progressive, after: ha_vomiting}
+  - {before: ha_progressive, after: ha_visual}
+  - {before: ha_pattern_change, after: ha_wakes_from_sleep}
+  - {before: ha_pattern_change, after: ha_positional}
+  - {before: ha_pattern_change, after: ha_valsalva}
+  - {before: ha_pattern_change, after: ha_morning_worse}
+  - {before: ha_pattern_change, after: ha_vomiting}
+  - {before: ha_pattern_change, after: ha_visual}
 # Pack revision 12 (sim review r11b C3; owner decision 2026-12-13): a progressive or new headache keeps
 # the SNNOOP10 raised-pressure questions in the session whatever the budget or the adaptive stop say.
 # Confirmed answers only (P2).
 protected:
   - id: p_ha_raised_pressure
-    items: [ha_wakes_from_sleep, ha_positional, ha_valsalva]
+    # Pack revision 13: the morning, vomiting and vision questions too.
+    items: [ha_wakes_from_sleep, ha_positional, ha_valsalva, ha_morning_worse, ha_vomiting, ha_visual]
     when:
       any:
         - {item: ha_progressive, eq: "yes"}
@@ -215,6 +259,21 @@ yellow_rules:
       any:
         - {item: ha_thunderclap, eq: "unknown"}
         - {item: ha_fever_stiff_neck, eq: "unknown"}
+  # Pack revision 13 (sim review r12 C3 (iii); owner decision 2026-12-13): a headache unlike the patient's
+  # earlier ones with any raised-pressure feature, or a feature the patient cannot rule out, is YELLOW.
+  - id: y_ha_new_pattern_raised_pressure
+    when:
+      all:
+        - {item: ha_pattern_change, eq: "yes"}
+        - any:
+            - {item: ha_wakes_from_sleep, in: ["yes", "unknown"]}
+            - {item: ha_positional, in: [ayakta_artar, yatinca_artar, "unknown"]}
+            - {item: ha_valsalva, in: ["yes", "unknown"]}
+            - {item: ha_morning_worse, in: ["yes", "unknown"]}
+            - {item: ha_vomiting, in: ["yes", "unknown"]}
+            - {item: ha_visual, in: ["yes", "unknown"]}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_ha_ddx
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

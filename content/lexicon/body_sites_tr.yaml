@@ -35,7 +35,10 @@
 #            "kasik" also a spoon, "but" also English): never a site in a reply that names only a site.
 schema: onvizit.lexicon.body_sites/1
 lexicon: body_sites_tr
-version: "0.3.0"
+# 0.4.0 (pack revision 13, sim review r12 M7): "iki elde / elde / ellerde" read as the hands ("iki el…"
+# both hands: sag_el and sol_el for sided items; "elde etmek" never); "parmak arası / parmak aralarında" is
+# the hand (no side said: nothing sided is filled, the question is asked).
+version: "0.4.0"
 status: draft
 # Word starts never shown, spoken or quoted, not even in the staff-only quote of the patient's site
 # words (sim round 10, m1): the neutral label stands in for them. Exact folded words.
@@ -70,7 +73,7 @@ sites:
   - {code: neck, label_tr: "Boyun", applies: [P, S, N], words: [boyun, boynum, boynumda, boynumun, ense, ensem, ensemde, gerdan]}
   - {code: shoulder, label_tr: "Omuz", applies: [P, S, N], limb: true, stems: [omuz, omzum, omzu]}
   - {code: arm, label_tr: "Kol", applies: [P, R, S, N], limb: true, stems: [kol, dirsek, dirseg, pazi], not: [kolay, koles, kolon, kolej, kolonya, kolye, koltuk]}
-  - {code: hand, label_tr: "El", applies: [P, R, S, N], limb: true, words: [el, elim, elimde, elimin, elimi, eli, elinde, eller, ellerim, ellerimde, ellerimin, ellerimi, elleri, avuc, avucum, avucumda, tirnak, tirnagim], stems: [parmag, parmak], phrases: [[el, bileg]]}
+  - {code: hand, label_tr: "El", applies: [P, R, S, N], limb: true, words: [el, elim, elimde, elimin, elimi, eli, elinde, elde, eller, ellerde, ellerim, ellerimde, ellerimin, ellerimi, elleri, ellerinde, avuc, avucum, avucumda, tirnak, tirnagim], stems: [parmag, parmak], phrases: [[el, bileg], [parmak, aras], [parmag, aras]], not: [[elde, et], [elde, ed]]}
   - {code: chest, label_tr: "Göğüs", applies: [P, R, S], words: [gogus, gogsum, gogsumde, gogsumun, bagir, bagrim, kalbim, kalbimde, yuregim, yuregimde, cigerim, kaburga, kaburgam, kaburgalarim], phrases: [[gogus, kafes], [gogus, kemig]], not: [[kalbim, carp]]}
   # Panel 1.2 [reconciled]: "boğrum" folds both "bağır" (chest, dialect) and "böğür" (flank). It fills as the
   # chest (the safer reading keeps the chest screens) and, with ONVIZIT_SITE_ASK, is asked once.

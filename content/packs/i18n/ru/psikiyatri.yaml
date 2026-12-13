@@ -1,11 +1,11 @@
-# Translation (ru) of psikiyatri.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of psikiyatri.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: psikiyatri
 language: ru
-source_sha256: 475991e9da1b2c4d4039601309cd0548085ba2048d544d374d6fe2e375599d21
+source_sha256: e2c41ac2c02abb4f3346e6fa3397fa67dc1ebd6c076720ce158d082cc35c9255
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Психиатрия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -17,4 +17,4 @@ items:
     text: В последнее время у Вас были мысли причинить вред другому человеку?
     help: Ваш ответ увидит только медицинская команда, которая будет Вами заниматься.
 red_scripts:
-  s_red_harm_others: Спасибо, что поделились с нами. Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдёт человек, который поможет.
+  s_red_harm_others: Спасибо, что поделились с нами. Сотруднику уже сообщили. К Вам сейчас же подойдёт человек, который поможет.

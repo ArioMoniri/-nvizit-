@@ -367,13 +367,25 @@ def _medicines(path: Path) -> MedicineLexicon:
         ingredients.append(name)
         for kind in ("aliases", "brands"):
             _require(isinstance(ing.get(kind, []), list), f"{name}: {kind} must be a list")
-        for display in [name, *ing.get("aliases", []), *ing.get("brands", [])]:
-            _require(isinstance(display, str) and bool(display.strip()), f"{name}: empty name")
-            words = _words(display)
+        # Revision 13 (sim review r12 M5): ``brand_aliases`` maps a brand to the ways patients say it
+        # ("glukofen" → Glucophage): read like the brand and shown as the brand, never as the alias.
+        brand_aliases = ing.get("brand_aliases", {})
+        _require(isinstance(brand_aliases, Mapping), f"{name}: brand_aliases must be a mapping")
+        said: list[tuple[str, str]] = []
+        for brand, spoken in brand_aliases.items():
+            _require(
+                brand in ing.get("brands", []), f"{name}: brand_aliases names an unknown brand {brand!r}"
+            )
+            _require(isinstance(spoken, list), f"{name}: brand_aliases of {brand} must be a list")
+            said += [(str(brand), s) for s in spoken]
+        displays = [name, *ing.get("aliases", []), *ing.get("brands", [])]
+        for display, form in [*((d, d) for d in displays), *said]:
+            _require(isinstance(form, str) and bool(form.strip()), f"{name}: empty name")
+            words = _words(form)
             if words in seen and seen[words] != name:
-                raise LexiconError(f"{display}: maps to both {seen[words]} and {name}")
+                raise LexiconError(f"{form}: maps to both {seen[words]} and {name}")
             seen[words] = name
-            names.append(_Name(display, name, str(cls), words, phonetic(display)))
+            names.append(_Name(display, name, str(cls), words, phonetic(form)))
     _require(bool(ingredients), "ingredients: empty")
     hints = []
     for h in data.get("class_hints") or []:
@@ -1853,7 +1865,11 @@ def _choices(kind: ListKind, lexicon: Lexicons | None) -> dict[str, list[str]]:
             c.display: [phonetic(c.display)] + [phonetic(" ".join(w)) for w in c.words]
             for c in lex.conditions.conditions
         }
-    return {n.display: [phonetic(" ".join(n.words))] for n in lex.medicines.names if len(n.words) == 1}
+    out: dict[str, list[str]] = {}
+    for n in lex.medicines.names:
+        if len(n.words) == 1:  # a brand alias adds its sound to the brand (revision 13)
+            out.setdefault(n.display, []).append(phonetic(" ".join(n.words)))
+    return out
 
 
 def nearest_names(

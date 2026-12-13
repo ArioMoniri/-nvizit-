@@ -191,7 +191,7 @@ def test_new_red_flags_have_rules_scripts_and_unknown_yellows(composed: dict[str
         }
         assert flags <= unknown_ruled, (dept, flags - unknown_ruled)
         for script in pack.red_scripts.values():
-            assert "Lütfen hemen görevliye haber verin" in script
+            assert "Görevliye haber verildi." in script  # pack revision 13 (sim review r12 M10)
     assert {"cp_abrupt_tearing", "ha_thunderclap", "ha_fever_stiff_neck", "abd_faint"} <= {
         i for p in composed.values() for i, it in p.items.items() if it.red_flag
     }

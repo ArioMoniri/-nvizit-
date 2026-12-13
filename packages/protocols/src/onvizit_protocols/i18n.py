@@ -29,6 +29,7 @@ __all__ = [
     "LANGUAGES",
     "LANGUAGE_NAMES",
     "RED_OPENING",
+    "RED_SCRIPT_OPENING",
     "RTL_LANGUAGES",
     "TRANSLATED_LANGUAGES",
     "ItemTranslation",
@@ -47,12 +48,21 @@ LANGUAGES = ("tr", "en", "ar", "ru")
 TRANSLATED_LANGUAGES = ("en", "ar", "ru")
 LANGUAGE_NAMES = {"tr": "Türkçe", "en": "English", "ar": "العربية", "ru": "Русский"}
 RTL_LANGUAGES = frozenset({"ar"})
-#: Fixed opening of every RED script and RED triage text, one phrase per language.
+#: Fixed opening of every RED triage text, one phrase per language (until pack revision 13 also of every
+#: RED script).
 RED_OPENING = {
     "tr": "Lütfen hemen görevliye haber verin",
     "en": "Please tell a staff member right away",
     "ar": "يُرجى إبلاغ أحد الموظفين فورًا",
     "ru": "Пожалуйста, сразу сообщите сотруднику",
+}
+#: Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the booth alerts the staff itself, so
+#: every RED script says the staff have been told, one fixed sentence per language.
+RED_SCRIPT_OPENING = {
+    "tr": "Görevliye haber verildi.",
+    "en": "A staff member has been informed.",
+    "ar": "تم إبلاغ أحد الموظفين.",
+    "ru": "Сотруднику уже сообщили.",
 }
 
 Text = Annotated[str, Field(min_length=1, max_length=600)]

@@ -1,11 +1,11 @@
-# Translation (ar) of goz_hastaliklari.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of goz_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: ar
-source_sha256: c868b142af4b8880f36d7fb523f1bd1eaf230f6c9b5ca4e1c14f12594a32a99b
+source_sha256: e989c6cb83da8b33e596a88f39f041b67dbb80edee146ce92885bec98547967e
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: طب العيون
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -22,4 +22,4 @@ items:
     label: دخول مادة كيميائية إلى العين
     text: هل دخلت إلى عينكم مادة كيميائية، مثل المبيّض أو مزيل الكلس؟
 red_scripts:
-  s_red_goz_hastaliklari: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_goz_hastaliklari: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
