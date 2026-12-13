@@ -122,6 +122,7 @@ processors:
       - type
       - skipped
       - stage
+      - step
       - stream
       - action
       - basis
