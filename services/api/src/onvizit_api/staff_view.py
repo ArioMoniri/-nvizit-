@@ -44,6 +44,7 @@ __all__ = [
     "PREMISE_NOTE_TR",
     "QUOTE_LABEL_TR",
     "STROKE_RED_FLAGS",
+    "answer_residues",
     "apply_premise_notes",
     "handoff",
     "premise_notes",
@@ -156,6 +157,15 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # Staff see the words an edit kept as a note next to the coded value (round 3, M3).
                 item["note_tr"] = "; ".join(svc.display_text(loaded, n) for n in notes)
                 item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {item['note_tr']})"
+    residues = await answer_residues(svc, db, loaded)
+    for section in out["sections"]:
+        for item in section.get("items") or []:
+            said = residues.get(str(item.get("item_id")))
+            if said:
+                # Sim review r11b M4: what the patient's replies to this question said beyond the
+                # answer ("kaşıntı var" with "Ağrı: Hayır"), verbatim, under the signed label.
+                item["residue_tr"] = said
+                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {said})"
     words = await site_words(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
@@ -167,6 +177,23 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {said})"
     return out
+
+
+async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:
+    """``{item: the reply words its answers did not use}`` (sim review r11b M4: ``answer_recorded``
+    ``residue``, vaulted by the API), every reply to the question in order, verbatim. Staff only, never
+    logged."""
+    found: dict[str, list[str]] = {}
+    for e in loaded.events:
+        if e.type != "answer_recorded" or not isinstance(e.payload.get("residue"), str):
+            continue
+        ref = parse_text_ref(str(e.payload["residue"]))
+        text = await svc.s.vault.get(db, ref) if ref is not None else None
+        if isinstance(text, str) and text.strip():
+            said = found.setdefault(str(e.payload.get("item_id")), [])
+            if text.strip() not in said:
+                said.append(text.strip())
+    return {item: "; ".join(parts) for item, parts in found.items()}
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:

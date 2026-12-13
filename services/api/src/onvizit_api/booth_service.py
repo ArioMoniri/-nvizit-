@@ -34,7 +34,7 @@ from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
-from onvizit_protocols.medicines import medicine_classes
+from onvizit_protocols.medicines import medicine_classes, parse_conditions
 from onvizit_protocols.narrative_fill import (
     AGE_ITEM,
     COMPLAINT_ITEM,
@@ -58,6 +58,7 @@ from onvizit_protocols.narrative_fill import (
     onset_facts_from_narrative,
     peak_from_reply,
     reply_facts_from_text,
+    reply_residue,
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -76,6 +77,7 @@ from onvizit_protocols.understand import (
     premise_label,
     says_not_known,
     strip_said_words,
+    tokens,
     understand,
     yes_no_reply,
 )
@@ -558,6 +560,7 @@ class BoothService:
 
     async def _pick_next(self, db: AsyncSession, loaded: Loaded) -> None:
         """Choose and present the next question on the question screen (:meth:`advance`)."""
+        await self.optional(db, loaded, "medicine_told_check", None, self.medicine_told_check, db, loaded)
         await self.ddx_steps(db, loaded)
         if get(loaded.state, "screen") != "question":
             return
@@ -825,6 +828,11 @@ class BoothService:
         classes = await self._medicine_classes(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
             implied = told_derivations(pack, loaded.state, classes)
+            implied += [
+                d
+                for d in await self._r11_derivations(db, loaded, pack)
+                if all(d[0] != i for i, _, _ in implied)
+            ]
             if not implied:
                 return
             for item_id, value, source in implied:
@@ -840,6 +848,78 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _r11_derivations(
+        self, db: AsyncSession, loaded: Loaded, pack: Any
+    ) -> list[tuple[str, Any, str]]:
+        """Sim review r11b, ``[(item, value, source item)]`` as pending implied facts (P2), with the
+        guards of ``told_derivations`` (never a red flag, a derived item, an inactive item or one
+        answered, skipped, told, covered or ever asked; never during the end check or after RED):
+
+        - M1 (iv): a site picked or told in ``pain_sites`` states the complaint at that site (even while
+          its complaint set is closed: a told complaint opens it, as a story's does), through
+          the body-site table's own fills (``body_sites_tr.yaml``: pain at the head → ``headache_present``,
+          the belly → ``abdominal_pain``, the chest → ``chest_pain_present``): "Karın" picked, "Karnınızda
+          ağrı var mı?" is then a check of what was told, not a new question.
+        - M2: a long-term illness list (answered or told) that names high cholesterol (the signed
+          conditions lexicon, exact) states ``high_cholesterol``."""
+        state = loaded.state
+        if (
+            get(state, "red") is not None
+            or get(state, "final_check")
+            or get(state, "screen")
+            not in (
+                "question",
+                "confirm",
+            )
+        ):
+            return []
+        answers = {
+            k: (v.get("value") if isinstance(v, Mapping) else v)
+            for k, v in (to_plain(get(state, "answers")) or {}).items()
+        }
+        told = {
+            str(f.get("item_id")): f.get("value")
+            for f in to_plain(get(state, "pending_confirmations")) or []
+            if isinstance(f, Mapping)
+        }
+        active = set(to_plain(get(state, "active_items")) or [])
+        asked = {
+            str(p.get("item_id")) for p in to_plain(get(state, "presented")) or [] if isinstance(p, Mapping)
+        }
+        taken = set(answers) | set(told) | set(to_plain(get(state, "skipped")) or []) | asked
+        taken |= set(to_plain(get(state, "waived")) or {})
+        out: list[tuple[str, Any, str]] = []
+
+        def imply(item_id: str, value: Any, source: str, opens: bool = False) -> None:
+            item = pack.items.get(item_id)
+            if (
+                item is None
+                or item.red_flag
+                or item.derived_from is not None
+                or item.kind != "yes_no"
+                or (item_id not in active and not opens)
+                or item_id in taken
+                or any(i == item_id for i, _, _ in out)
+            ):
+                return
+            out.append((item_id, value, source))
+
+        sites = answers.get("pain_sites", told.get("pain_sites"))
+        if isinstance(sites, list) and sites:
+            for item_id, value in site_complaints(pack, [str(c) for c in sites]).items():
+                # A complaint item opens its own set when told ("follow the complaint", pack revision
+                # 11): its module may still be closed, as for a complaint told in the story.
+                imply(item_id, value, "pain_sites", opens=True)
+        listed = answers.get(CONDITIONS_LIST_ITEM, told.get(CONDITIONS_LIST_ITEM))
+        if listed is not None and self.lexicons is not None:
+            text = await self.s.vault.resolve_refs(db, listed)
+            if isinstance(text, str):
+                codes = {e.code for e in parse_conditions(text, self.lexicons) if e.match == "exact"}
+                for code, item_id in CONDITION_ITEMS.items():
+                    if code in codes:
+                        imply(item_id, "yes", CONDITIONS_LIST_ITEM)
+        return out
 
     async def _medicine_classes(self, db: AsyncSession, loaded: Loaded) -> dict[str, frozenset[str]]:
         """Sim review r9 M10: ``{medicine item: drug classes}`` of the medicines the patient answered
@@ -917,6 +997,37 @@ class BoothService:
             return
         if not get(loaded.state, "finish_early") and ddx.settled(model, pack, loaded.state):
             await self.append(db, loaded, "finish_early_requested", {"reason": DDX_STOP, "ddx": stamp})
+
+    async def medicine_told_check(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Sim review r11b M7: a medicine list told in the story (or a reply) that names a medicine the
+        signed lexicon does not know exactly, describes one without a name ("beyaz küçük hap",
+        "tansiyon hapı, adını bilmiyorum") or matches one only loosely ("belok", "ventalin") is put to the
+        patient now (``told_check_requested``), so the signed medicine clarification (``dig``,
+        ONVIZIT_MED_CLARIFY) runs on the list answer during the questions, not a free-text fact left to
+        the end check. Planning only (P2): nothing is recorded until the patient answers. Once per item."""
+        if self.med_checks is None or self.lexicons is None or get(loaded.state, "screen") != "question":
+            return
+        requested = {e.payload.get("item_id") for e in loaded.events if e.type == "told_check_requested"}
+        answers = set(to_plain(get(loaded.state, "answers")) or {})
+        for f in to_plain(get(loaded.state, "pending_confirmations")) or []:
+            item_id = str(f.get("item_id"))
+            if (
+                list_capture.list_kind(item_id) != "medicines"
+                or item_id in requested
+                or item_id in answers
+                or f.get("conflict")
+            ):
+                continue
+            text = await self.s.vault.resolve_refs(db, f.get("value"))
+            if not isinstance(text, str) or not text.strip():
+                continue
+            found = list_capture.interpret_entries(self.lexicons, item_id, "tr", text, ())
+            marked = list_capture.mark_clarify(item_id, text, found) or []
+            if any(e.get("clarify") == "dig" for e in marked):
+                await self.append(
+                    db, loaded, "told_check_requested", {"item_id": item_id, "reason": "medicine_clarify"}
+                )
+                return
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
@@ -3052,6 +3163,12 @@ class BoothService:
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             payload |= await self._list_payload(db, loaded, item_id, value, entries)
+        residue = self.answer_residue(question, item_id, stored, text) if not skipped else None
+        if residue is not None:
+            # Sim review r11b M4: the words of the reply the answer did not use ("yok ağrı yok, kaşıntı
+            # var" → "kaşıntı var"), verbatim, for the staff brief only (never the patient's summary,
+            # never triage); the engine ignores the key.
+            payload["residue"] = await self.s.vault.put_text(db, loaded.session_id, "answer_residue", residue)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if related:
@@ -3067,6 +3184,20 @@ class BoothService:
         if not skipped and isinstance(said, str) and get(loaded.state, "red") is None:
             await self._reply_facts(db, loaded, item_id, said, mode)
         return await self.finish(db, loaded, *before)
+
+    @staticmethod
+    def answer_residue(question: Mapping[str, Any], item_id: str, value: Any, text: str | None) -> str | None:
+        """Sim review r11b M4: the clauses of the patient's reply whose words the answer did not use
+        (``narrative_fill.reply_residue``: the item's signed label, question and option texts are the
+        answer's own words), as the patient wrote them; None for a free-text answer or nothing left."""
+        if not isinstance(text, str) or not text.strip():
+            return None
+        labels = [
+            str(question.get("label_tr") or ""),
+            str(question.get("text_tr") or ""),
+            *(str(o.get("text_tr") or "") for o in question.get("options") or [] if isinstance(o, Mapping)),
+        ]
+        return reply_residue(text, item_id, labels, question.get("kind"), value)
 
     async def _premise_answer(
         self,
@@ -3399,6 +3530,7 @@ class BoothService:
             shown = render_value(spec, question, value)
             if shown is None:
                 continue
+            shown = self.site_shown(item_id, question, value, text, shown)
             coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"} or value == "unknown"
             confident = c.get("confidence") == "confident" and not red_flag and not stt_unsure
             out.append(
@@ -3447,6 +3579,39 @@ class BoothService:
             # Yes plus the entries the reply named (``list_capture.list_reply``); None for any other reply.
             "list_reply": reply,
         }
+
+    def site_shown(self, item_id: str, question: Mapping[str, Any], value: Any, text: str, shown: str) -> str:
+        """Sim review r11b m1: "Yani: Diğer" means nothing to the patient. With ONVIZIT_SITE_ASK (the
+        body-site labels are draft), a site item's "Diğer"/"Başka bir yer" read from words that name a
+        site with no option of its own shows that site's neutral label with its side: "Diğer: Sağ
+        diz". Display only: the code stays, the patient's words are kept with the answer as its note."""
+        if not self.s.settings.site_ask:
+            return shown
+        from onvizit_protocols.body_sites import load_body_sites
+
+        table = load_body_sites()
+        codes = value if isinstance(value, list) else [value]
+        fallback = [c for c in codes if isinstance(c, str) and c in site_localise.FALLBACK_CODES]
+        if item_id not in table.site_items() or not fallback:
+            return shown
+        option = next(
+            (
+                str(o.get("text_tr"))
+                for o in question.get("options") or []
+                if isinstance(o, Mapping) and o.get("code") == fallback[0] and o.get("text_tr")
+            ),
+            None,
+        )
+        named = []
+        for hit in table.sites_in(tokens(text)):
+            if not table.settled(hit) or not (
+                set(table.item_values(item_id, [hit], fallback)) & set(fallback)
+            ):
+                continue
+            named.append(site_localise.side_label(table, hit))
+        if option is None or not named or option not in shown:
+            return shown
+        return shown.replace(option, f"{option}: {', '.join(dict.fromkeys(named))}", 1)
 
     def one_list_candidate(self, candidates: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
         """The candidates of a free-text medicine list as one value: every reading's words joined in
@@ -4400,6 +4565,50 @@ _UNKNOWN_WORDS = {
     "не знаю",
     "لا أعرف",
 }
+
+
+#: The free-text long-term illness list of ``common.yaml``.
+CONDITIONS_LIST_ITEM = "chronic_illness_list"
+#: Sim review r11b M2: conditions lexicon codes (signed) with a yes/no item of their own that the list
+#: states. Diabetes and blood pressure stay with the history answers' own implications (``engine``).
+CONDITION_ITEMS = {"cholesterol": "high_cholesterol"}
+#: Sim review r11b M1 (iv): the complaint items a picked pain site states, found through the body-site
+#: table's fills (pain at that site); only yes/no items, never the site items themselves.
+_PAIN_SYMPTOM = "pain"
+
+
+def site_complaints(pack: Any, codes: Iterable[str]) -> dict[str, str]:
+    """``{item: "yes"}``: the yes/no complaint items that pain at the picked ``pain_sites`` codes fills
+    in the body-site table (``bas`` → ``headache_present``, ``karin`` → ``abdominal_pain``, ``gogus`` →
+    ``chest_pain_present``). A code stands for the sites whose pain fills it; only what every settled
+    one of those sites fills counts ("Diğer" stands for many sites and states nothing)."""
+    from onvizit_protocols.body_sites import SiteHit, load_body_sites
+
+    table = load_body_sites()
+    specs = [
+        {
+            "item_id": i,
+            "kind": it.kind,
+            "red_flag": it.red_flag,
+            "derived_from": it.derived_from,
+            "options": [{"code": o.code} for o in it.options],
+        }
+        for i, it in pack.items.items()
+    ]
+    out: dict[str, str] = {}
+    for code in codes:
+        hits = [
+            hit
+            for site in sorted(table.item_sites("pain_sites", [code]))
+            if table.settled(hit := SiteHit(site, frozenset(), 0, 1, table.site_ask.get(site)))
+        ]
+        found: set[str] | None = None
+        for hit in hits:
+            fills = {i for i, v in table.fills(_PAIN_SYMPTOM, [hit], specs).items() if v == "yes"}
+            found = fills if found is None else found & fills
+        for item_id in sorted(found or ()):
+            out[item_id] = "yes"
+    return out
 
 
 def _fold(text: str) -> str:

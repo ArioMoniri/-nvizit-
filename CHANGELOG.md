@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Brief and told facts (simulation round 11b).** M3: the complaint taken from the story leaves out openers
+  ("nerden başlasam", "ne diyeyim") and someone else's clauses ("onunki", "komşum", "… dedi"), and keeps the
+  run of clauses that names a symptom or a body site. M1: new story cues, each pending until checked (P2):
+  short breath on exertion ("nefesim daralıyor" with walking/stairs) → `exertional_dyspnea`/`cp_breathless`,
+  "gece 3 4 defa kalkıyorum" with urine → `polyuria`, "düşmedim çarpmadım" with a headache → `ha_head_injury`
+  no, nausea → `digestive_symptoms`/`cp_nausea`, "zonk" → throbbing; "hiç geçmiyor" is no longer a denial. A
+  `pain_sites` site the body-site table fills (head, abdomen, chest) implies the complaint item, and a
+  `chronic_illness_list` naming cholesterol implies `high_cholesterol`, as pending implied facts. M4: reply
+  words the answer did not use reach the staff brief verbatim under the signed "Hastanın sözleri" label
+  (`answer_recorded.residue`); a partial yes to a compound yes/no stays visible to staff. M7: a told medicine
+  the reader cannot settle is asked during the questions with the medicine clarification. m1: with
+  `ONVIZIT_SITE_ASK=on` a site reply that only maps to "Diğer" shows the site ("Diğer: Sağ diz", draft).
 - **Booth fail-safe (simulation round 11).** Every story turn of round 11 raised (a missing body-site file,
   fixed separately) and showed what a failing turn costs. C2: the patient's turn is stored and the
   deterministic red-flag check reads it before any enrichment; each enrichment step (model extraction, site

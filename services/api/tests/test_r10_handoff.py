@@ -107,18 +107,20 @@ async def test_c3_told_allergy_and_told_medicine_confirmed_at_the_end_check(
 
 
 async def test_c3_largopen_added_by_an_end_check_edit(make_app, staff_headers, inference):
+    # A told medicine the reader settles (Ventolin): since sim review r11b M7 a vague one ("astım
+    # spreyi") is clarified during the questions, so the list would no longer wait for the end check.
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers)
         inference.extract_facts = [
             fact("allergies", "yes"),
             fact("allergy_list", "penisilin"),
             fact("current_medicines", "yes"),
-            fact("medicine_list", "astım spreyi"),
+            fact("medicine_list", "ventolin"),
         ]
-        state = await say(client, sid, text="penisilin alerjim var, astım spreyi kullanıyorum", done=True)
+        state = await say(client, sid, text="penisilin alerjim var, ventolin kullanıyorum", done=True)
         state = await answer_through(client, sid, state, {}, "a")
         assert state["screen"] == "confirm"
-        decisions = confirm_all(state, medicine_list={"text": "astım spreyi bi de largopen"})
+        decisions = confirm_all(state, medicine_list={"text": "ventolin bi de largopen"})
         r = await confirm(client, sid, decisions)
         assert r.status_code == 200, r.text
         body = await staff(client, sid, staff_headers)
@@ -132,8 +134,8 @@ async def test_c3_largopen_added_by_an_end_check_edit(make_app, staff_headers, i
 async def test_c3_an_end_check_edit_may_carry_its_confirmed_entries(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers)
-        inference.extract_facts = [fact("current_medicines", "yes"), fact("medicine_list", "astım spreyi")]
-        state = await say(client, sid, text="astım spreyi kullanıyorum", done=True)
+        inference.extract_facts = [fact("current_medicines", "yes"), fact("medicine_list", "ventolin")]
+        state = await say(client, sid, text="ventolin kullanıyorum", done=True)
         state = await answer_through(client, sid, state, {"allergy_list": PENICILLIN}, "a")
         assert state["screen"] == "confirm"
         entries = [
