@@ -113,6 +113,7 @@ __all__ = [
     "SEVERITY_PEAK_ITEM",
     "peak_from_reply",
     "reply_facts_from_text",
+    "reply_residue",
 ]
 
 #: The free-text complaint item of ``common.yaml`` and ``common_cocuk.yaml`` (same id in both).
@@ -189,9 +190,37 @@ def _fear(words: list[str], text: str = "") -> bool:
     return any(_GLUED_QUESTION.match(w) for w in grave)
 
 
+#: Sim review r11b M3: an opener with no content ("valla kızım nerden başlasam", "ne diyeyim"): the
+#: words beside it are particles or vocatives only.
+_OPENERS = frozenset(
+    {
+        "nerden baslasam",
+        "nereden baslasam",
+        "nerden baslayayim",
+        "nereden baslayayim",
+        "nerden baslayim",
+        "ne diyeyim",
+        "ne diyim",
+        "ne deyim",
+        "ne diyeyim ki",
+        "ne diyim ki",
+    }
+)
+_OPENER_GLUE = frozenset("valla vallahi billahi simdi hani yani iste ya ki bilmem bilmiyorum".split())
+
+
+def _opener(words: list[str]) -> bool:
+    """A clause that only opens the story ("valla kızım nerden başlasam", "ne diyeyim yani")."""
+    rest = [w for w in words if w not in _OPENER_GLUE and w not in _PARTICLES and w not in _VOCATIVES]
+    return bool(rest) and " ".join(rest) in _OPENERS
+
+
 def _small_talk(words: list[str]) -> bool:
-    """A clause that is a greeting, thanks, an identity or language note, or "X getirdi"."""
+    """A clause that is a greeting, thanks, an identity or language note, "X getirdi" or an opener
+    ("nerden başlasam", sim review r11b M3)."""
     if not words:
+        return True
+    if _opener(words):
         return True
     if all(w in _GREETING or w in _THANKS or w in _PARTICLES for w in words) and not all(
         w in _PARTICLES for w in words
@@ -282,17 +311,41 @@ def complaint_from_narrative(
         pieces.pop()
     if not pieces:
         return None
+
     # Sim review r8 F14: the complaint is the first complaint clause(s), not the history, smoking,
     # medicines, a relative's illness or a fear the patient adds after it ("…, bu tümör mü??
     # tansiyonum var, 40 yıldır sigara içerim"). A turn of history alone keeps its words as before.
-    off = [aside(p) or _history_piece([w for w in tokens(p.group()) if w != "?"]) for p in pieces]
+    # Sim review r11b M3: someone else's clause ("ama onunki safra kesesiymiş", "komşum … dedi") is off
+    # too, and the run kept is the first one that names a symptom or a body site; the first run only
+    # when none does.
+    def piece_words(p: re.Match[str]) -> list[str]:
+        return [w for w in tokens(p.group()) if w != "?"]
+
+    off = [aside(p) or _history_piece(piece_words(p)) or _other_person(piece_words(p)) for p in pieces]
     if all(off) and not history_alone:
         return None
+    # A turn of history alone keeps its history words, never someone else's clause or an aside.
+    others = [aside(p) or _other_person(piece_words(p)) for p in pieces]
+    if all(off) and all(others):
+        return None
+    if all(off):
+        pieces = pieces[others.index(False) : len(others) - others[::-1].index(False)]
     if not all(off):
-        first = off.index(False)
-        last = first
-        while last + 1 < len(pieces) and not off[last + 1]:
-            last += 1
+        runs: list[tuple[int, int]] = []
+        k = 0
+        while k < len(pieces):
+            if off[k]:
+                k += 1
+                continue
+            first = k
+            while k + 1 < len(pieces) and not off[k + 1]:
+                k += 1
+            runs.append((first, k))
+            k += 1
+        first, last = next(
+            (r for r in runs if any(_symptom_words(piece_words(p)) for p in pieces[r[0] : r[1] + 1])),
+            runs[0],
+        )
         pieces = pieces[first : last + 1]
     start = pieces[0].start() + len(pieces[0].group()) - len(pieces[0].group().lstrip())
     end = pieces[-1].end()
@@ -323,6 +376,38 @@ def complaint_from_narrative(
         return None
     words = words[:limit].rstrip()
     return words, start, start + len(words)
+
+
+#: Sim review r11b M3: words that put a clause on someone else ("onunki", "komşum", "arkadaşımın").
+_OTHER_PERSON = re.compile(r"^(?:onunki\w*|onun|onlarin|komsu\w*|arkadasi\w*|arkadasim\w*)$")
+#: "… dedi", "… diyor", "dediler": someone else's words (never the patient's "dedim").
+_SAID_BY_OTHER = re.compile(r"^(?:dedi|dediler|demis|demisler|diyor|diyo|soyledi|soylemis)$")
+
+
+def _other_person(words: list[str]) -> bool:
+    """A clause about someone else or in someone else's words ("ama onunki safra kesesiymiş", "komşum
+    da öyleydi", "doktor ülser dedi"): never the complaint (sim review r11b M3)."""
+    if not words:
+        return False
+    return (
+        any(_OTHER_PERSON.match(w) for w in words)
+        or any(_SAID_BY_OTHER.match(w) for w in words)
+        or reported_speech(words)
+    )
+
+
+def _symptom_words(words: list[str]) -> bool:
+    """Does a clause name a symptom or a body site (a pain word, the body-site table's symptom or site
+    words)? The complaint run is the first such run (sim review r11b M3)."""
+    if _pain_named(words):
+        return True
+    try:
+        from .body_sites import load_body_sites
+
+        table = load_body_sites()
+    except (OSError, ValueError):
+        return False
+    return bool(table.symptoms_in(words) or table.sites_in(words))
 
 
 def concerns_from_narrative(text: str) -> list[str]:
@@ -707,13 +792,43 @@ STORY_CUE_ITEMS = (
     "chronic_illness_list",
     "polydipsia",
     "weight_loss_kg",
+    # Sim review r11b M1/C3/M4: breathlessness on exertion or with the chest pain ("nefesum da
+    # daraliyi"), passing urine at night ("gece 3 4 defa kalkiyorum"), a head injury denied ("düşmedim
+    # çarpmadım"), nausea ("biraz mide bulantı") and a throbbing pain ("zonkluyor").
+    "exertional_dyspnea",
+    "cp_breathless",
+    "polyuria",
+    "ha_head_injury",
+    "digestive_symptoms",
+    "cp_nausea",
+    "pain_qualities",
 )
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
-_SYMPTOM_NEGATIVES = ("tutmad", "tutamad", "tutamiy", "tutmuy", "kaldiramad", "bakam", "dayanam", "katlanam")
+#: Sim review r11b M1: a pain that does not go away or ease ("başım ağrıyor hiç geçmiyor") is the
+#: symptom too, never its denial.
+_SYMPTOM_NEGATIVES = (
+    "tutmad",
+    "tutamad",
+    "tutamiy",
+    "tutmuy",
+    "kaldiramad",
+    "bakam",
+    "dayanam",
+    "katlanam",
+    "gecmiy",
+    "gecmed",
+    "gecmez",
+    "gecmiyo",
+    "dinmiy",
+    "dinmed",
+    "dinmez",
+    "azalmiy",
+    "azalmad",
+)
 #: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
 _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
 #: Words that start like an arm ("kol") but are not one.
@@ -906,10 +1021,15 @@ def _denied(words: list[str]) -> bool:
     """A clause that denies: a negation word or verb (``_DENY``), or a no word or phrase of the reply
     reader (``understand``: one definition of "mafi", "yoktur", "ma fi" …). "tutamadı" (could not hold)
     is the symptom itself, never a denial."""
-    if any(
-        (_DENY.match(w) or w in _NO_WORDS) and not (w.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(w))
-        for w in words
-    ):
+
+    def symptom_neg(w: str) -> bool:
+        return w.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(w)
+
+    for k, w in enumerate(words):
+        if not (_DENY.match(w) or w in _NO_WORDS) or symptom_neg(w):
+            continue
+        if w == "hic" and k + 1 < len(words) and symptom_neg(words[k + 1]):
+            continue  # "hiç geçmiyor": it never goes away (sim review r11b M1)
         return True
     return any(tuple(words[i : i + len(p)]) == p for p in _NO_PHRASES for i in range(len(words)))
 
@@ -1278,6 +1398,23 @@ _AMOUNT = frozenset("cok fazla sik surekli devamli hep durmadan".split())
 _KILO = ("kilo", "kg")
 _WEIGHT_LOSS_KG_MAX = 60
 _WEIGHT_GAIN = ("ald", "alm", "aliy", "alio", "art")
+#: Sim review r11b M1: breath that runs short ("nefesim daralıyor", Karadeniz "nefesum da daraliyi",
+#: "nefesim kesiliyor", "nefes nefese kalıyorum").
+_BREATH = ("nefes",)
+_BREATH_SHORT = ("daral", "kesil", "tikan", "zorlan", "yetm", "yetis")
+#: Night, rest or lying down: breathlessness said with them is not on exertion.
+_REST_OR_NIGHT = (*_AT_REST, "gece", "yatinca", "uzaninca")
+#: Passing urine (folded word starts): "idrar", "tuvalet", "çiş".
+_URINE = ("idrar", "tuvalet", "cis")
+_TIMES = frozenset("defa kere kez sefer".split())
+#: A head injury denied ("düşmedim çarpmadım", "başımı vurmadım", "darbe almadım").
+_HEAD_INJURY = ("dus", "carp")
+#: Words that start like a fall or a blow but are none: "düşünmek" (think), "çarpıntı" (palpitations).
+_NOT_INJURY = ("dusun", "carpin")
+#: Nausea ("midem bulanıyor", "biraz mide bulantı bazen", "kusacak gibi oluyorum").
+_NAUSEA = (("mide", "bulan"), ("midem", "bulan"), ("bulanti",), ("kusacak",))
+#: A throbbing pain ("zonkluyor", "zonk zonk"): the pain-quality option ``zonklayici``.
+_THROB = ("zonk",)
 
 
 def _story_cues(
@@ -1304,7 +1441,42 @@ def _story_cues(
     context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
     chest_told = any(_any(w, _CHEST) for w in context)
     loss_told = any(_any(w, CUE_STEMS["weight_loss"]) for w in context)
+    headache_told = any(_any(w, _HEADACHE) for w in context)
+    exertion_told = any(any(x.startswith(_EXERTION) for x in w) for w in context)
+    urine_told = any(any(x.startswith(_URINE) for x in w) for w in context)
+    if kind("ha_head_injury") == "yes_no" and headache_told:
+        # A denial is the fact here, so the clause is read whatever its negation (never someone else's).
+        for start, end, words in _clauses(text):
+            if any(_KIN.match(w) for w in words) or reported_speech(words):
+                continue
+            hits = [w for w in words if w.startswith(_HEAD_INJURY) and not w.startswith(_NOT_INJURY)]
+            blow = any(w.startswith("darbe") for w in words) and _denied(words)
+            if blow or (hits and all(tr_negative_verb(w) for w in hits)):
+                put("ha_head_injury", "no", start, end)
+                break
     for start, end, words in own:
+        breath = any(x.startswith(_BREATH) for x in words) and (
+            any(x.startswith(_BREATH_SHORT) for x in words) or "nefes nefese" in " ".join(words)
+        )
+        resting = any(x.startswith(_REST_OR_NIGHT) for x in words)
+        if kind("exertional_dyspnea") == "yes_no" and breath and not resting:
+            if any(x.startswith(_EXERTION) for x in words) or exertion_told:
+                put("exertional_dyspnea", "yes", start, end)
+        if kind("cp_breathless") == "yes_no" and breath and chest_told:
+            put("cp_breathless", "yes", start, end)
+        if kind("polyuria") == "yes_no" and "gece" in words and any(x.startswith("kalk") for x in words):
+            counted = any(x in _TIMES for x in words) or bool(_numbers(words))
+            if counted and (urine_told or any(x.startswith(_URINE) for x in words)):
+                put("polyuria", "yes", start, end)
+        nausea = _any(words, _NAUSEA)
+        if nausea and kind("digestive_symptoms") == "multi_choice":
+            if "nausea" in {str(o.get("code")) for o in wanted["digestive_symptoms"].get("options") or []}:
+                put("digestive_symptoms", ["nausea"], start, end)
+        if nausea and chest_told and kind("cp_nausea") == "yes_no":
+            put("cp_nausea", "yes", start, end)
+        if kind("pain_qualities") == "multi_choice" and any(x.startswith(_THROB) for x in words):
+            if "zonklayici" in {str(o.get("code")) for o in wanted["pain_qualities"].get("options") or []}:
+                put("pain_qualities", ["zonklayici"], start, end)
         if any(x.startswith(_OTHER_CONDITION) for x in words) and any(_KNOWN.match(x) for x in words):
             if kind("chronic_illness") == "yes_no":
                 put("chronic_illness", "yes", start, end)
@@ -1574,6 +1746,76 @@ def reply_facts_from_text(
         for item_id, value, spans in allergy_list_from_reply(text, specs, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
     return list(out.values())
+
+
+# --------------------------------------------------------------------------- r11b M4 (residue)
+
+#: Words that carry nothing beyond the answer itself: yes/no and not-knowing words, said-words,
+#: particles, pronouns, quantity and hedge words, empty verbs (folded).
+_RESIDUE_FILLER = frozenset(
+    (
+        "evet hayir dogru yanlis he hee yok yoktur yoktu var vardi degil degilim degildi bilmiyorum "
+        "bilmiyom bilmem emin galiba sanirim herhalde belki aslinda zaten tabi tabii tamam aynen olur "
+        "olmaz dedim dedimya "
+        "demistim soyledim soylemistim diyorum diyom dedin sordun sormustun valla vallahi yani iste ya "
+        "hocam efendim doktor doktorum hanim bey abi abla kizim oglum ben benim bende beni bana sen "
+        "simdi suan anda hic pek cok biraz gibi oyle boyle sey bisey birsey herhangi olabilir oluyor "
+        "oluyo oluyu oldu olmadi olmuyor olmuyo olmus ama fakat ile icin daha hem hep her sadece bir "
+        "bunu buna onu ona sunu bura burasi orasi orda burda hatirlamiyorum hatirlamiyom neden niye "
+        "soruyorsun soruyosun"
+    ).split()
+)
+_RESIDUE_MAX = 300
+
+
+def _residue_words(words: list[str], kind: str) -> list[str]:
+    """The content words of a clause: three letters or more (any number for a yes/no item: "haftada 4
+    5 kere"), not a filler, not a no word."""
+    out = []
+    for w in words:
+        if w in _RESIDUE_FILLER or w in _NO_WORDS:
+            continue
+        if w[:1].isdigit():
+            if kind == "yes_no":
+                out.append(w)
+            continue
+        if len(w) >= 3:
+            out.append(w)
+    return out
+
+
+def reply_residue(text: str, item_id: str, labels: Iterable[str], kind: str | None, value: Any) -> str | None:
+    """Sim review r11b M4: the clauses of a reply whose content words the answer did not use, as the
+    patient wrote them (never rewritten), for the staff brief only. ``labels``: the item's signed
+    words (label, question, option texts): a word that starts like one of them (four letters, or the
+    item's own term, ``item_vocab.term_word``) is the answer's own. A clause is kept when it has a
+    content word that is not the item's, or, for a yes/no item, when it names the item with the other
+    polarity than ``value`` ("aksam sisiyo dedim" with "Hayır" to "şiş, kızarık ve sıcak mı?"; a
+    partial yes is never a plain no). None for a free-text item (the text is the answer) or a reply
+    with nothing left (only yes/no, not knowing, fillers or the item's own words)."""
+    if kind == "free_text" or not text.strip():
+        return None
+    labels = [str(x) for x in labels if x]
+    own: set[str] = set()
+    for label in labels:
+        own |= {t[:4] for t in tokens(label) if len(t) >= 3 and not t[:1].isdigit()}
+
+    def item_word(w: str) -> bool:
+        return w.startswith(tuple(own)) or term_word(item_id, labels, w)
+
+    kept: list[str] = []
+    for start, end, words in _clauses(text):
+        content = [w for w in _residue_words(words, kind or "") if not item_word(w)]
+        named = any(item_word(w) for w in words if len(w) >= 3)
+        other_polarity = (
+            kind == "yes_no"
+            and named
+            and ((value == "no" and not _denied(words)) or (value == "yes" and _denied(words)))
+        )
+        if content or other_polarity:
+            kept.append(text[start:end].strip())
+    joined = "; ".join(k for k in kept if k)
+    return joined[:_RESIDUE_MAX].rstrip() or None
 
 
 # --------------------------------------------------------------------------- r9 M5 (numbers)

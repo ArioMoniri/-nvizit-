@@ -14,6 +14,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   17 → 20 and booth 13 → 17 questions (`evals/results/2026-12-13-revision-12.json`).
 
 ### Fixed
+- **Brief and told facts (simulation round 11b).** M3: the complaint taken from the story leaves out openers
+  ("nerden başlasam", "ne diyeyim") and someone else's clauses ("onunki", "komşum", "… dedi"), and keeps the
+  run of clauses that names a symptom or a body site. M1: new story cues, each pending until checked (P2):
+  short breath on exertion ("nefesim daralıyor" with walking/stairs) → `exertional_dyspnea`/`cp_breathless`,
+  "gece 3 4 defa kalkıyorum" with urine → `polyuria`, "düşmedim çarpmadım" with a headache → `ha_head_injury`
+  no, nausea → `digestive_symptoms`/`cp_nausea`, "zonk" → throbbing; "hiç geçmiyor" is no longer a denial. A
+  `pain_sites` site the body-site table fills (head, abdomen, chest) implies the complaint item, and a
+  `chronic_illness_list` naming cholesterol implies `high_cholesterol`, as pending implied facts. M4: reply
+  words the answer did not use reach the staff brief verbatim under the signed "Hastanın sözleri" label
+  (`answer_recorded.residue`); a partial yes to a compound yes/no stays visible to staff. M7: a told medicine
+  the reader cannot settle is asked during the questions with the medicine clarification. m1: with
+  `ONVIZIT_SITE_ASK=on` a site reply that only maps to "Diğer" shows the site ("Diğer: Sağ diz", draft).
 - **Booth fail-safe (simulation round 11).** Every story turn of round 11 raised (a missing body-site file,
   fixed separately) and showed what a failing turn costs. C2: the patient's turn is stored and the
   deterministic red-flag check reads it before any enrichment; each enrichment step (model extraction, site
@@ -29,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   error toast then offers the existing staff call instead of "Tekrar deneyin". The RED handoff, the
   collected panel and the site question no longer take the state down when they fail.
 
+- **Answer reader: sim round 11b misreads (rules-only path).** A number now belongs to the unit word said with it: "bi iki aydır dedim ya, 6 7 hafta" to the cough-weeks item was 2 weeks and dropped the signed `y_long_cough` (≥ 3); the item's own unit wins, another unit is converted (2 ay → 8 hafta, 36 saat → 1.5 gün) or dropped, and the keyword reader no longer takes a number bound to another unit. A spoken range ("6 7", "8-9 arası", "4 5 ay") offers its upper end first, the value a signed `gte` rule reads, both ends still checked. A reply that starts with an explicit yes ("evet böyle hiç olmamıştı") is never a "no" in either reader (at most it abstains), and a "farklı mı / yeni mi / ilk kez mi" question (read from its wording) takes "hiç olmamıştı", "ilk defa", "daha önce hiç" as yes and "hep böyle" as no. A leading explicit no followed only by other content ("yok, aynı gibi", "bayılmak yok. sadece yorgun", "kusmak yok. biraz mide bulantı bazen", "yok yok, yavaş yavaş", "şimdi sordun, kusmadım dedim", "yok şu an oturunca iyiyim, gece oluyo") is a checked no instead of an episodic abstention; the abstention stays when the item is affirmed for another time ("şimdi yok, merdivende oluyi dedim" to a "now" item), when a relief is denied, or for "yok pek". "kolestrol" and its variants read as "kolesterol" in every tokeniser and in `normalise_tr`, and a reply that says a two-word item label ("kolestrol yüksek") is a checked yes. An inferred severity 0 ("şimdi bir şey yok") now comes after a number the patient said ("merdivende 6 7 olur"). "yok bilmeyrum, öyle bi ağrı değil" is a checked no; "bilmiyorum. yok galiba" stays a checked no and its candidate now carries `hedged=True`; "sezaryen oldum bi kere" is a checked yes to `previous_surgery`. Three tests that encoded the lower-end-first range order or the 0-before-a-said-number order were updated, with eval labels `an-18` and `s9-17` (see `evals/datasets/CHANGES.md`).
 - **Story turns no longer crash outside `/app`, and the DDx weights ship in the image.** The body-site table (localisation) was found through a relative `content/lexicon`, so any process not started in `/app` (the simulation server) failed every story turn with a 500; `default_lexicon_dir()` now follows `ONVIZIT_LEXICON_DIR`, then `content/lexicon` beside `ONVIZIT_PACKS_DIR`, then the checkout, never the working directory. `content/ddx` was never copied into the API image, so the revision-11 hidden differential stayed off in production behind `ddx_weights_unavailable`; the Dockerfile now copies it and `test_image_content.py` requires `lexicon` and `ddx`. Found by sim round 11 (all 8 sessions stuck at turn 0).
 - **CI reported Python test failures as passes.** `scripts/ci/coverage_gates.sh` calls `run_one "$k" || …`,
   and bash turns errexit off inside a function called that way, so a failing pytest run (and the triage

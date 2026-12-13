@@ -159,8 +159,9 @@ def test_onset_carries_amount_and_unit_as_candidates(text, related):
         ("severity", "8", [(8, C)]),
         ("severity", "sekiz", [(8, C)]),
         ("severity", "8 gibi", [(8, C)]),
-        ("severity", "8-9 arasi", [(8, N), (9, N)]),
-        ("severity", "yedi sekiz", [(7, N), (8, N)]),
+        # r11b C1: a spoken range offers its upper end first (what the signed "gte" rule reads).
+        ("severity", "8-9 arasi", [(9, N), (8, N)]),
+        ("severity", "yedi sekiz", [(8, N), (7, N)]),
         ("severity", "8/10", [(8, C)]),
         ("severity", "ondan yedi", [(7, C)]),
         ("severity", "10 üzerinden 7", [(7, C)]),
@@ -535,7 +536,7 @@ def test_the_now_question_is_read_from_the_signed_text():
 
 def test_a_hedged_or_contradicted_scale_number_is_checked():
     assert read(SEVERITY, "ne şiddetli? ağrı yok ki. susamak çok, belki 7") == [(7, N)]
-    assert read(SEVERITY, "8-9 arasi") == [(8, N), (9, N)]  # unchanged
+    assert read(SEVERITY, "8-9 arasi") == [(9, N), (8, N)]  # r11b C1: the upper end first
     assert read(SEVERITY, "8 gibi") == [(8, C)]
 
 
