@@ -3,6 +3,26 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-13 — sim review r11b, answer reader
+
+The deterministic answer reader (`onvizit_protocols.understand`) after sim round 11b (pack revision 11,
+rules-only path): numbers bound to their own unit words, spoken ranges, a leading yes with "hiç
+olmamıştı", clear negatives that abstained, "kolestrol", an inferred 0 beside a said peak, and smaller gaps.
+
+### Changed gold labels
+
+- `answers_tr.yaml` `an-18` ("8-9 arasi" to severity): `[9, 8]` (was `[8, 9]`). A spoken range now offers
+  its upper end first, the value a signed `gte` rule reads (C1); both stay candidates, checked.
+- `answers_tr.yaml` `s9-17` ("simdi bir sey yok. merdivende olunca 5 6" to severity): `[6, 5, 0]` (was
+  `[0, 6, 5]`). The 0 is only inferred from "yok"; the numbers the patient said come first (m2).
+
+### New cases
+
+- `answers_tr.yaml` `r11-01` … `r11-19`: the round's replies as typed, with their questions (C1, C2, M2,
+  M5, m2, m5). `r11-09` keeps the episodic abstention ("şimdi yok, merdivende oluyi dedim" to the "now"
+  pain question: the symptom affirmed for another time).
+- `normalise_tr.yaml` `r11-n01`, `r11-n02`: "kolestrol" → "kolesterol" (M2).
+
 ## 2026-12-12 — pack revision 11, "shorten the core"
 
 The owner chose to shorten the core: a signed question budget (20 with an empty story, 25 with a complaint

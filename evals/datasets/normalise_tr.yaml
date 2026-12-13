@@ -156,3 +156,6 @@ cases:
   # Sim review round 10 (M7): the Karadeniz -(i)yirum / -iyi progressive.
   - {id: r10-n01, text: "dedim ya terleyirum o zaman", expected: "dedim ya terliyorum o zaman", tags: [dialect, colloquial]}
   - {id: r10-n02, text: "çok terleyi", expected: "çok terliyor", tags: [dialect, colloquial]}
+  # Sim review round 11b (M2): the common misspelling of "kolesterol".
+  - {id: r11-n01, text: "kolestrol yuksek", expected: "kolesterol yüksek", tags: [deascii, spelling]}
+  - {id: r11-n02, text: "kolestrol ilaci ator", expected: "kolesterol ilacı ator", tags: [deascii, spelling]}

@@ -120,7 +120,7 @@ def _duration_terms(repo: PackRegistry):  # noqa: ANN202
         ("durunca geciyi bes dakkada", [(5, C)]),
         ("on beş dakika kadar", [(15, C)]),
         ("20 dk", [(20, C)]),
-        ("iki üç dakika", [(2, N), (3, N)]),
+        ("iki üç dakika", [(3, N), (2, N)]),  # r11b C1: a range's upper end first
         # A duration said in hours is never read as that many minutes ("yarım" is not 0.5 minutes).
         ("yarım saat", [(30, N)]),
         ("bir saat kadar", [(60, N)]),
