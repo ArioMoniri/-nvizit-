@@ -45,13 +45,22 @@ class LocalEd25519Signer:
 class OpenBaoTransitSigner:
     """Signs with an ``ed25519`` transit key. Key ids look like ``openbao:<name>:v<version>``."""
 
-    def __init__(self, client: Any, key_name: str, mount_point: str = "transit") -> None:
+    def __init__(
+        self, client: Any, key_name: str, mount_point: str = "transit", *, token: Any = None
+    ) -> None:
         self._client = client
         self._key = key_name
         self._mount = mount_point
+        # OpenBaoToken: re-reads a re-issued service token on 403 and retries once.
+        self._token = token
+
+    async def _call(self, fn: Any, /, **kwargs: Any) -> Any:
+        if self._token is not None:
+            return await self._token.call(fn, **kwargs)
+        return await asyncio.to_thread(fn, **kwargs)
 
     async def sign(self, message: bytes) -> tuple[bytes, str]:
-        resp = await asyncio.to_thread(
+        resp = await self._call(
             self._client.secrets.transit.sign_data,
             name=self._key,
             hash_input=base64.b64encode(message).decode(),
@@ -64,7 +73,7 @@ class OpenBaoTransitSigner:
         prefix, name, version = key_id.split(":", 2)
         if prefix != "openbao" or name != self._key or not version.startswith("v"):
             raise KeyError(key_id)
-        resp = await asyncio.to_thread(
+        resp = await self._call(
             self._client.secrets.transit.read_key, name=self._key, mount_point=self._mount
         )
         raw = resp["data"]["keys"][version[1:]]["public_key"]

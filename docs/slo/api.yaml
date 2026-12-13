@@ -22,6 +22,18 @@ slos:
         for: 5m
         severity: page
         summary: api /readyz failing (database, OpenBao or event store unavailable)
+      # The OpenBao service token is periodic (72 h) and expired once because nothing renewed it
+      # (2026-12-13). Runbook: infra/aws/README.md, "OpenBao service tokens".
+      - alert: ApiOpenBaoTokenRenewFailing
+        expr: sum(increase(onvizit_api_openbao_token_renewals_total{job="api",outcome="failed"}[1h])) >= 3
+        for: 5m
+        severity: ticket
+        summary: api cannot renew its OpenBao token (renew-self failing; it expires 72 h after the last renewal)
+      - alert: ApiOpenBaoTokenTtlLow
+        expr: min(onvizit_api_openbao_token_ttl_seconds{job="api"}) < 86400
+        for: 10m
+        severity: page
+        summary: api OpenBao token expires within 24 h (renewal not working; run openbao-init to re-issue)
   - name: intake-on-time
     description: >-
       Completed intakes that finish within 15 minutes of consent. The MVP target is a 7 minute

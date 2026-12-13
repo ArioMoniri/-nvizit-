@@ -12,8 +12,10 @@ they exist only in the service process environment.
 
     exec_with_secrets.py <command> [args...]
 
-A missing kv secret leaves the variable unset (the service then runs with that lane disabled). Only
-variable names are logged, never values.
+The token is renewed (renew-self) at every start; the api keeps renewing it while it runs and the
+prod openbao-unsealer renews or re-issues both service tokens hourly. A missing kv secret, or a token
+OpenBao no longer accepts, leaves the variable unset (the service then runs with that lane disabled).
+Only variable names and HTTP status codes are logged, never values.
 """
 
 from __future__ import annotations
@@ -37,6 +39,20 @@ def _get(addr: str, token: str, path: str) -> dict | None:
         raise
 
 
+def _renew_self(addr: str, token: str) -> None:
+    """Best effort: renew the periodic (72 h) service token at every start. Logs the status only."""
+    req = urllib.request.Request(  # noqa: S310
+        f"{addr}/v1/auth/token/renew-self", data=b"{}", method="POST", headers={"X-Vault-Token": token}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10):  # noqa: S310
+            pass
+    except urllib.error.HTTPError as exc:
+        print(f"exec_with_secrets: openbao_token_renew_failed status={exc.code}", file=sys.stderr)
+    except (urllib.error.URLError, OSError):
+        print("exec_with_secrets: openbao_token_renew_failed status=unreachable", file=sys.stderr)
+
+
 def main(argv: list[str]) -> None:
     if len(argv) < 2:
         sys.exit("exec_with_secrets: no command given")
@@ -50,6 +66,8 @@ def main(argv: list[str]) -> None:
             time.sleep(1)
         with open(token_file, encoding="ascii") as fh:
             token = fh.read().strip()
+    if token:
+        _renew_self(addr, token)
     if token and os.environ.get("OPENBAO_TOKEN_ENV"):
         os.environ[os.environ["OPENBAO_TOKEN_ENV"]] = token
     for item in filter(None, (s.strip() for s in os.environ.get("OPENBAO_KV_ENV", "").split(","))):

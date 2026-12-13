@@ -72,6 +72,8 @@ services:
       ONVIZIT_OPENBAO_ADDR: http://openbao:8200
       ONVIZIT_OPENBAO_PII_KEY: pii-data
       ONVIZIT_OPENBAO_SIGN_KEY: doc-signing
+      # Re-read when OpenBao answers 403 (token re-issued by openbao-init / openbao-unsealer).
+      ONVIZIT_OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       ONVIZIT_STORAGE_BACKEND: ${ONVIZIT_STORAGE_BACKEND:-filesystem}
       ONVIZIT_STORAGE_ROOT: /var/lib/onvizit/objects
       ONVIZIT_OIDC_STAFF_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/staff

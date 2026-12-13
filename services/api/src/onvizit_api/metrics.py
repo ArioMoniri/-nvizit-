@@ -102,3 +102,12 @@ RESEARCH_PASSAGES = Counter(
     "onvizit_api_research_passages", "Read-aloud passage recordings for research by outcome", ["outcome"]
 )
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])
+# OpenBao service token (infra/openbao/init.sh issues a 72 h periodic token): renew-self outcomes
+# (renewed | failed) and the TTL seen at the last renew or lookup. Never the token or its accessor.
+OPENBAO_TOKEN_RENEWALS = Counter(
+    "onvizit_api_openbao_token_renewals", "OpenBao service token renew-self attempts", ["outcome"]
+)
+OPENBAO_TOKEN_TTL = Gauge(
+    "onvizit_api_openbao_token_ttl_seconds",
+    "Remaining TTL of the OpenBao service token at the last renew or lookup",
+)

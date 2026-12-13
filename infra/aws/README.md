@@ -55,7 +55,7 @@ way is exposed to those principals. With the recommended policy the token moves 
    Images `ghcr.io/ariomoniri/onvizit-<svc>:sha-<commit>` when `release.yml` has published them; otherwise
    they are built on the box. OpenBao runs in server mode: `openbao-init` initialises it on first start,
    keeps the unseal key and root token in `/opt/onvizit/openbao-keys` (root, 0700) and `openbao-unsealer`
-   re-unseals after a container restart. Provider keys (ElevenLabs, LLM, Lambda) are written into OpenBao kv
+   re-unseals after a container restart and keeps the service tokens renewed (see "OpenBao service tokens"). Provider keys (ElevenLabs, LLM, Lambda) are written into OpenBao kv
    and reach the services only through `infra/openbao/exec_with_secrets.py`.
 4. **Report** (after the stack is healthy, then every 5 minutes):
    - EC2 tags on its own instance: `onvizit:tunnel=<booth URL>`, `onvizit:status=healthy|degraded|failed`,
@@ -109,6 +109,37 @@ on the compose network with SSE-S3 enabled; `objects-init` creates the `onvizit-
 Credentials and key material (`OBJECT_STORE_*`) are generated into `.env` on first boot. Back up the
 `objects-data` volume together with Postgres; losing `OBJECT_STORE_SSE_KEY` makes stored recordings
 unreadable. On Kubernetes, use the hospital's S3 (or AWS S3 in eu-central-1) instead.
+
+## OpenBao service tokens
+
+`openbao-init` gives each service (api, inference) an orphan **periodic** token with a **72 h period**
+(policies `onvizit-api` / `onvizit-inference`, files in the `openbao-token-<svc>` volumes). A periodic
+token never reaches a maximum TTL but expires 72 h after its last renewal. Three things renew it:
+
+- the api renews its own token (`auth/token/renew-self`) at start and every ~12 h (jittered; after a
+  failure every ~5 min; `ONVIZIT_OPENBAO_RENEW_INTERVAL_S`, `ONVIZIT_OPENBAO_RETRY_INTERVAL_S`), and
+  re-reads `/run/secrets/openbao/token` when OpenBao answers 403, so a re-issued token is picked up
+  without a restart;
+- `exec_with_secrets.py` renews the token at every service start (before it reads the kv secrets);
+- `openbao-unsealer` (prod overlay) renews both tokens every hour (`OPENBAO_TOKEN_CHECK_S`) whether or
+  not the services run, and re-issues a token OpenBao no longer accepts.
+
+Signals: `/readyz` of the api has an `openbao` check (lookup-self, cached 60 s) and goes 503 when the
+token is invalid (`ApiReadyzProbeFailing`); `onvizit_api_openbao_token_renewals_total{outcome}` and
+`onvizit_api_openbao_token_ttl_seconds` drive `ApiOpenBaoTokenRenewFailing` (ticket) and
+`ApiOpenBaoTokenTtlLow` (page, under 24 h). Logs carry `openbao_token_renew_failed status=<code>` /
+`openbao_token_reloaded` only, never a token, accessor or policy.
+
+**If a token expired anyway** (symptoms: new booth sessions return 500, `/readyz` shows
+`"openbao": false`, `exec_with_secrets: ELEVENLABS_API_KEY not provisioned` at inference start):
+
+1. Re-issue the tokens: `docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps
+   --profile prod run --rm openbao-init` (idempotent; renews valid tokens, re-issues invalid ones), or
+   redeploy (`up -d --wait` re-runs it).
+2. The api picks the new token up on its next OpenBao call or readiness check. Inference loads its
+   provider keys only at start: `... restart inference` after step 1.
+3. Check `docker compose ... logs openbao-unsealer` for `token maintenance failed` (sealed OpenBao, root
+   token file missing) and fix the cause.
 
 ## Troubleshooting without console access
 

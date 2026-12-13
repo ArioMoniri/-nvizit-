@@ -23,6 +23,7 @@ from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
+from onvizit_api.openbao_token import OpenBaoToken
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_internal import router as internal_router
@@ -41,20 +42,45 @@ def _openbao_client(settings: Settings) -> Any:
     return hvac.Client(url=settings.openbao_addr, token=settings.openbao_token)
 
 
-def build_key_provider(settings: Settings) -> KeyProvider:
+def build_openbao_token(settings: Settings) -> OpenBaoToken | None:
+    """One OpenBao client + token lifecycle (renewal, re-read on 403, readiness) for the process."""
+    if settings.vault_backend != "openbao":
+        return None
+    return OpenBaoToken(
+        _openbao_client(settings),
+        settings.openbao_token_file,
+        renew_interval_s=settings.openbao_renew_interval_s,
+        retry_interval_s=settings.openbao_retry_interval_s,
+        check_cache_s=settings.openbao_check_cache_s,
+    )
+
+
+def build_key_provider(settings: Settings, token: OpenBaoToken | None = None) -> KeyProvider:
     if settings.vault_backend == "local":
         return LocalKeyProvider(base64.b64decode(settings.local_kek_b64))
+    token = token or build_openbao_token(settings)
+    assert token is not None  # noqa: S101 - vault_backend is openbao here
     return OpenBaoKeyProvider(
-        _openbao_client(settings), settings.openbao_pii_key, settings.openbao_transit_mount
+        token.client, settings.openbao_pii_key, settings.openbao_transit_mount, token=token
     )
 
 
-def build_signer(settings: Settings) -> Signer:
+def build_signer(settings: Settings, token: OpenBaoToken | None = None) -> Signer:
     if settings.vault_backend == "local":
         return LocalEd25519Signer(base64.b64decode(settings.local_signing_key_b64))
+    token = token or build_openbao_token(settings)
+    assert token is not None  # noqa: S101 - vault_backend is openbao here
     return OpenBaoTransitSigner(
-        _openbao_client(settings), settings.openbao_sign_key, settings.openbao_transit_mount
+        token.client, settings.openbao_sign_key, settings.openbao_transit_mount, token=token
     )
+
+
+def readiness_checks(db_engine: Any, openbao: OpenBaoToken | None) -> dict[str, Callable[[], Any]]:
+    """/readyz: the database and, with the OpenBao backend, a valid service token (lookup-self)."""
+    checks: dict[str, Callable[[], Any]] = {"database": lambda: ping(db_engine)}
+    if openbao is not None:
+        checks["openbao"] = openbao.check
+    return checks
 
 
 def build_storage(settings: Settings) -> ObjectStorage:
@@ -92,6 +118,8 @@ def create_app(
         engine, registry = build_protocol_engine(settings)
     http = http_client or httpx.AsyncClient()
     db_engine = make_engine(settings.database_url, settings.db_pool)
+    # Built only when the process talks to OpenBao itself (tests inject local providers).
+    openbao = build_openbao_token(settings) if key_provider is None or signer is None else None
     inference = InferenceClient(
         settings.inference_url,
         settings.inference_token,
@@ -106,8 +134,8 @@ def create_app(
         sessionmaker=make_sessionmaker(db_engine),
         engine=engine,
         registry=registry,
-        vault=PiiVault(key_provider or build_key_provider(settings)),
-        signer=signer or build_signer(settings),
+        vault=PiiVault(key_provider or build_key_provider(settings, openbao)),
+        signer=signer or build_signer(settings, openbao),
         storage=storage or build_storage(settings),
         inference=inference,
         validator=TokenValidator(
@@ -138,9 +166,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         handles = setup_telemetry(SERVICE_NAME, service_version=__version__) if telemetry else None
+        if openbao is not None:
+            openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         try:
             yield
         finally:
+            if openbao is not None:
+                await openbao.stop()
             await services.rank_plans.close()
             await db_engine.dispose()
             if http_client is None:
@@ -157,7 +189,7 @@ def create_app(
 
     app.include_router(
         health_router(
-            SERVICE_NAME, __version__, checks={"database": lambda: ping(db_engine)}, commit=settings.commit
+            SERVICE_NAME, __version__, checks=readiness_checks(db_engine, openbao), commit=settings.commit
         )
     )
     app.include_router(booth_router)

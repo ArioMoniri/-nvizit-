@@ -105,6 +105,15 @@ class Settings(BaseSettings):
     vault_backend: Literal["openbao", "local"] = "openbao"
     openbao_addr: str = "http://openbao:8200"
     openbao_token: str = ""
+    # File openbao-init / openbao-unsealer write the service token to (compose: the read-only token
+    # volume). Re-read when OpenBao answers 403, so a re-issued token reaches the running process.
+    openbao_token_file: str = ""
+    # The token is periodic (72 h, infra/openbao/init.sh): renew-self at start, every interval
+    # (+/-10 % jitter), and after a failure again after the retry interval. Readiness (lookup-self)
+    # is cached for openbao_check_cache_s.
+    openbao_renew_interval_s: float = Field(default=12 * 3600, ge=60, le=24 * 3600)
+    openbao_retry_interval_s: float = Field(default=300, ge=5, le=3600)
+    openbao_check_cache_s: float = Field(default=60, ge=0, le=600)
     openbao_transit_mount: str = "transit"
     openbao_pii_key: str = "onvizit-pii"
     openbao_sign_key: str = "onvizit-signing"
