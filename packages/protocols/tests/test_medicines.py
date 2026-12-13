@@ -23,7 +23,11 @@ from onvizit_protocols.medicines import (
     parse_list,
     parse_medicines,
     phonetic,
+    strip_list_filler,
+    unmatched_parts,
 )
+
+LEX = load_lexicons(default_lexicon_dir())
 
 
 def one(text: str):
@@ -436,6 +440,24 @@ def test_staff_lines() -> None:
     ) == ("Levotiron (levotiroksin) 0,5 tablet")
 
 
+def test_an_ambiguous_fuzzy_name_shows_every_suggestion_never_only_the_first() -> None:
+    """Sim review r12 M5: "glukofen" is as close to Glucobay (akarboz) as to Glucophage (metformin);
+    the staff line names both for staff to check, never only the first suggestion."""
+    [e] = parse_medicines("glukofen")
+    assert (e.match, e.reason, e.suggestions) == ("fuzzy", "ambiguous", ("Glucobay", "Glucophage"))
+    assert entry_line_tr(e.as_dict()) == "Glucobay / Glucophage? (doğrulayınız)"
+    stored = {"said": "glukofen", "name": "Glucobay", "ingredient": "akarboz", "match": "fuzzy"}
+    assert entry_line_tr(
+        {**stored, "suggestions": ["Glucobay", "Glucophage"], "decision": "unconfirmed"}
+    ) == ("Glucobay / Glucophage? (doğrulayınız)")
+    # a name the patient picked or confirmed is that name only
+    assert entry_line_tr({**stored, "suggestions": ["Glucobay", "Glucophage"], "decision": "confirmed"}) == (
+        "Glucobay (akarboz)"
+    )
+    # a single fuzzy suggestion keeps the usual line
+    assert entry_line_tr({**stored, "suggestions": ["Glucobay"]}) == "Glucobay (akarboz)"
+
+
 def test_deterministic() -> None:
     text = "her gün aspirin bi de ağrı kesici içiyorum, metformil 1000"
     assert [e.as_dict() for e in parse_medicines(text)] == [e.as_dict() for e in parse_medicines(text)]
@@ -505,3 +527,33 @@ def test_one_relative_word_list() -> None:
 
     assert medicines.KIN is understand.KIN and narrative_fill._KIN is understand.KIN
     assert not hasattr(medicines, "_KIN")
+
+
+# --------------------------------------------------------------------------- said filler (sim r12 M8)
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "left"),
+    [
+        ("allergies", "penisilin kızım, başka yok", []),
+        ("allergies", "penisilin var kizim, kucukken dokuntu yapmisti", ["kucukken dokuntu yapmisti"]),
+        ("medicines", "dedim ya glifo, coraspin", []),
+        ("medicines", "şimdi saydım ya evladım. aspirin, arveles, lansor", []),
+        ("medicines", "evladım bir de zırtapoz", ["bir de zırtapoz"]),
+    ],
+)
+def test_said_filler_never_makes_a_list_entry_of_its_own(kind: str, text: str, left: list[str]) -> None:
+    """Sim review r12 M8: "dedim ya", "kızım", "evladım", "saydım ya" are how the patient talks, never a
+    list entry ("penisilin kızım" was a junk entry next to penisilin); a part keeps its real words."""
+    entries = [e.as_dict() for e in parse_list(kind, text, LEX)]
+    assert unmatched_parts(text, entries) == left
+
+
+def test_strip_list_filler() -> None:
+    assert strip_list_filler("penisilin kızım, başka yok") == "penisilin, başka yok"
+    assert (
+        strip_list_filler("şimdi saydım ya evladım. aspirin kardiyo, glukofen") == "aspirin kardiyo, glukofen"
+    )
+    assert strip_list_filler("kızım") == "kızım"  # nothing else left: unchanged
+    assert strip_list_filler("kızımın ilacı") == "kızımın ilacı"  # a relative's, never filler
+    assert strip_list_filler("ya da aspirin") == "ya da aspirin"

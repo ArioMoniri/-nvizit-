@@ -281,6 +281,9 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
                     "category",
                 )
             },
+            # Sim review r12 M5: an ambiguous fuzzy match keeps every name it is close to, so staff see
+            # "Glucobay / Glucophage? (doğrulayınız)", never only the first.
+            **({"suggestions": list(e["suggestions"])} if e.get("reason") == "ambiguous" else {}),
             "decision": "unconfirmed",
         }
         for e in found or []

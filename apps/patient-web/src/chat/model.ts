@@ -202,6 +202,18 @@ export function lowerFirst(s: string, lang: Lang): string {
   return a.toLocaleLowerCase(lang) + s.slice(a.length);
 }
 
+/**
+ * What a read-back restates (sim review r12 C1): for a yes/no, the item's signed label (session language)
+ * with the answer, "aşırı uyku hâli ya da kafa karışıklığı — Hayır", so a bare "Yani hayır" never stands
+ * alone; without a label, or for any other kind, the answer as before. Only the signed label and the
+ * answer's own label: no new wording.
+ */
+export function readBackAnswer(q: Question, candidate: Candidate, lang: Lang): string {
+  const label = q.label_tr?.trim();
+  if (q.kind !== "yes_no" || !label) return lowerFirst(candidate.label, lang);
+  return `${lowerFirst(label, lang)} — ${candidate.label}`;
+}
+
 function bubble(st: ChatState, text: string, extra: Partial<Extract<Msg, { from: "assistant" }>> = {}): [ChatState, Msg] {
   return [{ ...st, next: st.next + 1 }, { id: st.next, from: "assistant", text, ...extra }];
 }
@@ -612,7 +624,7 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // "yok. ne alakası var": the reason, then the answer read back ("Yani hayır, doğru mu?") instead
       // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
       const { t, p, lang } = e.copy;
-      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, lowerFirst(e.candidate.label, lang)));
+      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, readBackAnswer(e.q, e.candidate, lang)));
       return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
     }
     case "toldCheck": {

@@ -39,6 +39,7 @@ __all__ = [
     "GLUCOSE_PROMPT_TR",
     "HAEMODYNAMIC_PROMPT_TR",
     "NOT_ASKED_TR",
+    "ONSET_TOLD_TR",
     "NOTE_LABEL_TR",
     "PACK_YEARS_TR",
     "PREMISE_NOTE_TR",
@@ -845,10 +846,21 @@ async def handoff(
     }
 
 
+#: Sim review r12 M11: the signed onset staff note ("Belirtilerin başlama saati / son normal görülme:
+#: hastaya sorun") and its ending; with an episode the patient told, the ending gives way to that
+#: episode for staff to confirm (:data:`ONSET_TOLD_TR`). Staff only, never triage.
+_ONSET_NOTE_PREFIX = "Belirtilerin başlama saati"
+_ONSET_NOTE_ASK = ": hastaya sorun"
+ONSET_TOLD_TR = " — Hasta: {episode} (teyit edin)"
+
+
 def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
     """The staff RED text (sim review r10 m9), never the patient's script: the fired rule's items with
     their values ("Tek tarafta ani güçsüzlük veya uyuşma: Evet"), the patient's own clause behind it
-    ("Hastanın kendi sözleri: …") and the rule's staff note. Turkish, staff only; None without a
+    ("Hastanın kendi sözleri: …") and the rule's staff note. Sim review r12 M11: every story red flag
+    (weakness and slurred speech) with its own clause and episode in the patient's words ("bu sabah · 15
+    dakika · geçti": when and whether it passed), and, with a neurological episode told, the onset note
+    names it for staff to confirm instead of "hastaya sorun". Turkish, staff only; None without a
     trigger (the caller keeps the script)."""
     trigger = handoff.get("trigger") or {}
     items = [i for i in trigger.get("items") or [] if isinstance(i, Mapping)]
@@ -858,19 +870,34 @@ def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
         "; ".join(f"{i.get('label_tr') or i.get('item_id')}: {i.get('value_tr') or 'Evet'}" for i in items)
     ]
     ids = [i.get("item_id") for i in items]
-    rows = [
-        r
-        for r in [*(handoff.get("story_red_flags") or []), *(handoff.get("narrative_alert") or [])]
-        if isinstance(r, Mapping) and r.get("quote_tr")
-    ]
-    row = next((r for r in rows if r.get("item_id") in ids), None) or next(iter(rows), None)
-    if row is not None:
-        parts.append(f"{QUOTE_LABEL_TR}: “{row['quote_tr']}”")
-    parts += [
-        str(p["text_tr"])
-        for p in handoff.get("prompts") or []
-        if isinstance(p, Mapping) and p.get("code") == "red_note" and p.get("text_tr")
-    ]
+    rows: dict[str, Mapping[str, Any]] = {}
+    for r in [*(handoff.get("story_red_flags") or []), *(handoff.get("narrative_alert") or [])]:
+        if isinstance(r, Mapping) and r.get("quote_tr") and str(r.get("item_id")) not in rows:
+            rows[str(r.get("item_id"))] = r
+    # The trigger's own row first (its label leads the text already), then every other story red flag.
+    ordered = sorted(rows.values(), key=lambda r: r.get("item_id") not in ids)
+    for n, row in enumerate(ordered):
+        said = f"{QUOTE_LABEL_TR}: “{row['quote_tr']}”"
+        if row.get("episode_tr"):
+            said += f" ({row['episode_tr']})"
+        if n > 0 or row.get("item_id") not in ids:
+            said = f"{row.get('label_tr') or row.get('item_id')} — {said}"
+        parts.append(said)
+    episode = next(
+        (
+            str(r["episode_tr"])
+            for r in ordered
+            if r.get("item_id") in NEURO_RED_FLAGS and r.get("episode_tr")
+        ),
+        None,
+    )
+    for p in handoff.get("prompts") or []:
+        if not (isinstance(p, Mapping) and p.get("code") == "red_note" and p.get("text_tr")):
+            continue
+        note = str(p["text_tr"])
+        if episode and note.startswith(_ONSET_NOTE_PREFIX) and note.endswith(_ONSET_NOTE_ASK):
+            note = note[: -len(_ONSET_NOTE_ASK)] + ONSET_TOLD_TR.format(episode=episode)
+        parts.append(note)
     return ". ".join(p.rstrip(". ") for p in dict.fromkeys(parts))
 
 

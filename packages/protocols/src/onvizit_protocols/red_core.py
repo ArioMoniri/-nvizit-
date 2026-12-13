@@ -23,23 +23,30 @@ __all__ = [
     "RED_CORE_END_REASONS",
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_SLOTS",
+    "RED_CORE_TOLD_LISTS",
     "red_core_plan",
 ]
 
 #: Ordered slots; a slot holds alternatives (the first one the pack has is asked, and the slot is done
 #: once any of them is answered or skipped). A list item is asked only once its module is open (the
-#: yes/no before it answered "yes"); pregnancy only for the women its signed trigger selects.
+#: yes/no before it answered "yes"); pregnancy only for the women its signed trigger selects. Sim review
+#: r12 M8: age and sex first, so the follow-up list questions never use up the budget before them.
 RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
+    ("age_years",),
+    ("sex",),
     ("allergies",),
     ("allergy_list",),
     ("current_medicines",),
     ("medicine_list",),
     ("chronic_illness", "chronic_conditions"),
     ("chronic_illness_list",),
-    ("age_years",),
-    ("sex",),
     ("pregnancy",),
 )
+#: Sim review r12 M8: list slots passed over while the patient's own words already name the list (a
+#: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
+#: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into
+#: ``red_core_started`` (``skip_told``) like the slots, so an older log replays as it was (P15).
+RED_CORE_TOLD_LISTS: tuple[str, ...] = ("allergy_list", "medicine_list", "chronic_illness_list")
 #: At most this many core questions are answered (told facts confirmed count too).
 RED_CORE_MAX_QUESTIONS = 6
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over

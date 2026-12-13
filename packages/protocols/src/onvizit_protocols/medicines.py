@@ -41,6 +41,7 @@ from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
     "ALLERGEN_CATEGORIES",
+    "AMBIGUOUS_TR",
     "CATEGORY_TR",
     "DIABETES_CLASSES",
     "DIAGNOSIS_ITEMS",
@@ -83,6 +84,7 @@ __all__ = [
     "parse_medicines",
     "phonetic",
     "plausible_name",
+    "strip_list_filler",
     "unknown_words",
 ]
 
@@ -1519,6 +1521,43 @@ _JOINERS = frozenset("ve ile veya yada hem ayrica sonra".split())
 _MINOR_STARTS = ("igne", "surup", "damla", "yil", "sene", "hafta", "aydir", "kullan", "kez", "defa", "kere")
 
 
+#: Sim review r12 M8: how the patient talks, never a list entry: an address ("kızım", "evladım") and a
+#: said-word with the "ya" after it ("dedim ya", "saydım ya", "şimdi saydım"). Folded.
+_ADDRESS_WORDS = frozenset("kizim evladim oglum yavrum canim kardesim".split())
+_SAID_FILLER = frozenset(
+    "dedim dedimya demistim soyledim soylemistim saydim saymistim yazdim yazmistim anlattim".split()
+)
+
+
+def _said_filler(keys: Sequence[str], k: int) -> bool:
+    key = keys[k]
+    if key in _ADDRESS_WORDS or key in _SAID_FILLER:
+        return True
+    if key == "ya" and k > 0 and keys[k - 1] in _SAID_FILLER:
+        return True
+    return key == "simdi" and k + 1 < len(keys) and keys[k + 1] in _SAID_FILLER
+
+
+def strip_list_filler(text: str) -> str:
+    """A list answer without the patient's said filler (``_said_filler``: "penisilin kızım, başka yok" →
+    "penisilin, başka yok"; "şimdi saydım ya evladım. aspirin" → "aspirin"), sim review r12 M8. A
+    relative's word ("kızımın") is never filler. ``text`` unchanged when no other word would be left."""
+    toks = _tokens(text)
+    keys = [t.key for t in toks]
+    drop = [t for k, t in enumerate(toks) if _said_filler(keys, k)]
+    if not drop or len(drop) == len(toks):
+        return text
+    out, pos = [], 0
+    for t in drop:
+        out.append(text[pos : t.start])
+        pos = t.end
+    out.append(text[pos:])
+    kept = " ".join("".join(out).split())
+    kept = re.sub(r"\s+([,.;:!?])", r"\1", kept)
+    kept = re.sub(r"([,.;:])(?:\s*[,.;:])+", r"\1", kept)
+    return kept.lstrip(" .,;:").rstrip(" ,;:")
+
+
 def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str]:
     """The parts of a list answer no entry names, exactly as the patient typed them ("yumos ve
     zırtapoz" with Yumuşatıcı read → ["zırtapoz"]): staff see them as said, never dropped because the
@@ -1546,13 +1585,21 @@ def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str
         if not part:
             continue
         keys = [t.key for t in part]
-        words = text[part[0].start : part[-1].end]
+        # Sim review r12 M8: said filler ("dedim ya", "kızım") at a part's edges is not the patient's
+        # list, and never makes a part of its own.
+        said = [_said_filler(keys, i) for i in range(len(keys))]
+        if all(said):
+            continue
+        first = said.index(False)
+        last = len(said) - 1 - said[::-1].index(False)
+        words = text[part[first].start : part[last].end]
         if any(k in _NEGATED for k in keys) or _about_someone_else(keys, 0, len(keys)) != "no":
             continue
         rest = [
             k
-            for k in keys
-            if k not in covered
+            for i, k in enumerate(keys)
+            if not said[i]
+            and k not in covered
             and len(k) > 1
             and not _filler(k)
             and k not in _SHORT_STOP
@@ -2021,11 +2068,24 @@ def frequency_tr(freq: Mapping[str, Any] | None) -> str | None:
     return " · ".join(parts) or None
 
 
+#: Staff only (sim review r12 M5): after the names of an ambiguous fuzzy medicine match.
+AMBIGUOUS_TR = "(doğrulayınız)"
+
+
 def entry_line_tr(entry: Mapping[str, Any]) -> str:
     """ "Glifor (metformin) 1000 mg · günde 2 kez" for staff; the patient's words when nameless. An
-    allergy carries its category ("Domates (pamador) · besin")."""
+    allergy carries its category ("Domates (pamador) · besin"). A fuzzy name as close to two or more
+    lexicon names that nobody confirmed names them all for staff to check ("Glucobay / Glucophage?
+    (doğrulayınız)", sim review r12 M5), never only the first."""
     name = entry.get("name") or entry.get("said") or ""
     ing = entry.get("ingredient")
+    suggestions = [str(s) for s in entry.get("suggestions") or () if s]
+    if (
+        entry.get("match") == "fuzzy"
+        and len(suggestions) > 1
+        and entry.get("decision") in (None, "unconfirmed")
+    ):
+        name, ing = f"{' / '.join(dict.fromkeys(suggestions))}? {AMBIGUOUS_TR}", None
     if entry.get("code") and entry.get("category") and entry.get("name"):
         name = allergen_display(str(name), entry.get("said"))
     text = f"{name} ({ing})" if ing and fold(str(ing)) != fold(str(name)) else str(name)
