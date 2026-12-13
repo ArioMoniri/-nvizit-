@@ -179,12 +179,15 @@ it, absent on older servers):
 When triage turns RED the staff alert goes out at once, exactly as before (the rules-triage MEDLOG record that
 feeds the ops safety view and `/internal/ops/red`, `red.staff_handoff`, `onvizit_api_red_triggers_total`), in
 the same request that recorded the deciding answer. The API then appends the engine event
-`red_core_started { slots, max_questions }` (slots: the core list of `onvizit_protocols.red_core`, filtered to
-the session pack's existing signed, non-red-flag items; `max_questions` 6) and the screen becomes `red_core`:
-`question` is the next core item, `red` is already filled (script, staff text, handoff). The core asks, in this
-order and only when not yet answered, skipped or waived: `allergies`, `allergy_list`, `current_medicines`,
-`medicine_list`, `chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `age_years`, `sex`,
-`pregnancy`; list items and `pregnancy` only when their gate is met by confirmed answers. A fact the patient
+`red_core_started { slots, max_questions, skip_told }` (slots: the core list of `onvizit_protocols.red_core`,
+filtered to the session pack's existing signed, non-red-flag items; `max_questions` 6; `skip_told`: the list
+items passed over while told) and the screen becomes `red_core`: `question` is the next core item, `red` is
+already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
+skipped or waived: `age_years`, `sex`, `allergies`, `allergy_list`, `current_medicines`, `medicine_list`,
+`chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `pregnancy`; list items and `pregnancy`
+only when their gate is met by confirmed answers. A "yes" to a list-opening question on `red_core` that names
+lexicon entries ("penisilin var kızım") records them as a pending told fact of the list item
+(`facts_extracted`, `origin: reply`), and that list slot is not asked (sim review r12 M8). A fact the patient
 already told is asked as a quick check (`question.told`, `confirm_tr`). At most `max_questions` answers; no
 other question and no further red-flag screening. Triage stays RED whatever the answers. The booth shows a
 calm banner ("Görevli geliyor, bu arada birkaç kısa soru") with a stop button. The core ends, and the screen

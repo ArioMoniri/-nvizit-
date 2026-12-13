@@ -218,6 +218,30 @@ describe("direct answers and intents (pure)", () => {
   });
 });
 
+describe("sim review r12 C1: the yes/no read-back names the item", () => {
+  const withLabel = async (label: string | null) => {
+    const s = await stateFixture("question_1");
+    s.question = { ...(s.question as object), label_tr: label };
+    return SessionState.parse(s);
+  };
+  const cases: [Copy, string, string, string][] = [
+    [copy, "Aşırı uyku hâli ya da kafa karışıklığı", "Hayır", "Yani aşırı uyku hâli ya da kafa karışıklığı — Hayır, doğru mu?"],
+    [{ ...copy, t: en, p: en.chat.phrases, lang: "en" }, "Drowsiness or confusion", "No", "So drowsiness or confusion — No, is that right?"],
+    [{ ...copy, t: ru, p: ru.chat.phrases, lang: "ru" }, "Сонливость или спутанность", "Нет", "То есть сонливость или спутанность — Нет, верно?"],
+    [{ ...copy, t: ar, p: ar.chat.phrases, lang: "ar" }, "نعاس أو تشوش", "لا", "أي أنّ نعاس أو تشوش — لا، هل هذا صحيح؟"],
+  ];
+  it.each(cases)("%#: the existing template with the signed label and the answer", async (c, label, answer, expected) => {
+    const s = await withLabel(label);
+    const st = run([{ type: "server", state: s, copy: c }, { type: "whyCheck", q: s.question!, candidate: { value: "no", label: answer }, copy: c }]);
+    expect(texts(st).at(-1)).toBe(expected);
+  });
+  it("without a signed label the read-back is as before", async () => {
+    const s = await withLabel(null);
+    const st = run([{ type: "server", state: s, copy }, { type: "whyCheck", q: s.question!, candidate: { value: "no", label: "Hayır" }, copy }]);
+    expect(texts(st).at(-1)).toBe("Yani hayır, doğru mu?");
+  });
+});
+
 describe("the guide on the page", () => {
   it("'ne alakası var' is never an answer: the reason, then the question again; nothing is sent", async () => {
     const calls = mockApi(await stateFixture("question_1"));
