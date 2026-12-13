@@ -35,6 +35,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   list-opening question keeps every clause ("şeker var, tansiyon var"). Needs decision-table revision (not
   changed here): `catl` in the beyin_cerrahisi `pain_score` cover cues, `pain_sites` ∋ {sag_diz, sol_diz} →
   `pain_location` = diz, and a cover of `pain_present` by `chest_pain_present` / `headache_present`.
+- **Answer reader (simulation round 12, rules-only path).** C1: "kafa tamam", "kafam yerinde" said to the
+  drowsy/confused red flag were a yes and a false RED: "tamam" right after an item word now says the item is
+  fine (a checked no), and on any red flag a reply with a negation and none of the flag's cues is never a
+  yes. C3/M3: "bilmiyorum" with a negated notice or test verb ("dikkat etmedim", "fark etmedim",
+  "baktırmadım", "doktora gitmedim hiç") is "unknown", never a no; the never-tested reading covers
+  `chronic_illness` and `high_cholesterol`; a hedged no is never kept on a red flag or on an item that guards
+  one (`item_vocab.RED_FLAG_GUARDS`: the headache raised-pressure questions and their gates, the periods).
+  "evet böyle olmazdı", "hiç böyle değildi", "olmuyordu" answer a "farklı mı" question yes. M2: "yok öyle bir
+  şey yok, sıkışıyı sadece" (tearing flag) and "yok, biraz ağrı …" (sudden severe abdomen) are checked noes;
+  the Karadeniz "-mayı" negative of "yayıl-" and "vur-" is read as "-mıyor" and "yok, bi yere vurmayı" is
+  "Yayılmıyor"; "şimdi yok" plus talk of something else is a checked no to a now item; "boğazım biraz ağrıyo
+  hala" is a yes to the now-pain question. M6: "ateş gibi yanıyor" fills no fever item (reader and story
+  cues). M7: one attribute of a two-attribute option ("kırmızı" for "Kırmızı ve kabarık") is never taken: the
+  reader abstains with the new `partial_option` (API, web and evals enums) and the patient chooses;
+  "kurudu, çatladı" names "Kuru ya da çatlak". M12 (reverses r11b m2): "şimdi yok … merdivende altı yedi" to
+  the "şu anda" severity offers 0 first, and the said peak is kept with a confirmed 0 (`severity_peak`). The
+  normaliser keeps drug-name words ("kardiyo", "forte", "plus") and no longer turns "bastiri"/"suramda" into
+  other words.
 - **OpenBao service tokens expired after 72 h (staging, 2026-12-13).** The periodic tokens `openbao-init`
   issues were never renewed: transit failed with 403, every new booth session returned 500, inference
   started without its provider keys, and `/readyz` still said ok. The api now renews its token

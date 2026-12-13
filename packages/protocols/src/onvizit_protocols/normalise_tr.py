@@ -158,7 +158,7 @@ ağrı çatla bulan sızla zonkla yan şiş kaşın sık sıkış kus öksür ti
 ak kana sancı düş ısın ateşlen yorul acı bat zorlan uyu iç gid gel ol al ver gör yap yat kalk otur bak
 çık gir sor söyle de di ed et kızar morar geç kırıl burkul çarp tıkan aksır hapşır sarar çek dinlen
 yürü koş konuş duy unut hatırla uyan dur başla kes sür yüksel yutkun yut kullan kaşı kaldır dökül
-seğir karış çınla kuru ağırlaş daral
+seğir karış çınla kuru ağırlaş daral yayıl vur
 """.split()
 
 # Front-harmony exceptions (suffixes take e/i/ü): "ishal-im", "saat-i", "kalb-im".
@@ -193,18 +193,29 @@ _VERBALISERS = frozenset({"len", "lan"})
 _NOUN_CHAIN = _NOMINAL | _VERBALISERS
 
 
-def _parses(rest: str, first: frozenset[str], then: frozenset[str], depth: int = 0) -> bool:
+# Sim review r12 (minor): suffix orders Turkish never has, which turned a readable word into another
+# ("bastiri" → "baş-tır-ı", "suramda" → "sür-a-m-da"). The copula "-dır" ends a word (a plural at most
+# after it), and a person "-m" after the optative "-a/-e" ends it too.
+_COPULA = frozenset({"dir", "dur", "tir", "tur"})
+_OPTATIVE = frozenset({"a", "e", "ya", "ye"})
+_AFTER_COPULA = frozenset({"lar", "ler"})
+
+
+def _parses(rest: str, first: frozenset[str], then: frozenset[str], depth: int = 0, prev: str = "") -> bool:
     """Whether ``rest`` splits into known suffixes: the first from ``first``, the others from ``then``
-    (any suffix once a verbaliser was seen)."""
+    (any suffix once a verbaliser was seen); never an order of ``_COPULA`` / ``_OPTATIVE`` Turkish
+    does not have."""
     if not rest:
         return True
-    if depth >= 7:
+    if depth >= 7 or (prev in _COPULA and rest not in _AFTER_COPULA):
         return False
     for n in range(min(_MAX_SUFFIX, len(rest)), 0, -1):
         part = rest[:n]
         if part in first:
+            if part == "m" and prev in _OPTATIVE and rest[n:]:
+                continue
             following = _SUFFIXES if part in _VERBALISERS else then
-            if _parses(rest[n:], following, following, depth + 1):
+            if _parses(rest[n:], following, following, depth + 1, part):
                 return True
     return False
 
@@ -683,9 +694,16 @@ def _partly_typed(word: str) -> str | None:
     return None
 
 
+# Words of a medicine's name that are not Turkish (sim review r12, minor: "aspirin kardiyo" was shown
+# "kardıyor"): never changed.
+_PROTECTED = frozenset("kardiyo cardio forte fort plus retard depot sr xr cr er mr junior pediatrik".split())
+
+
 def _normalise_word(original: str, previous_key: str, next_key: str, final: bool = False) -> str:
     has_tr = bool(_TR_LETTERS & set(original))
     word = _lower(original)
+    if word.translate(_ASCII) in _PROTECTED:
+        return word
     respelt = _respelt(word)
     if respelt is not None:
         return respelt  # "kolestrol", "kölesterol" → "kolesterol" (r11b M2)
