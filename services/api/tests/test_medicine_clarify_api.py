@@ -13,6 +13,7 @@ import pytest
 
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
+from tests.flows import patient_summary
 from tests.test_answer_integrity import OPEN, to_question
 from tests.test_confirm_redflag import safe_value
 from tests.test_medicine_capture import events, interpret
@@ -139,9 +140,8 @@ async def test_interpret_marks_entries_and_a_partial_name_is_confirmed_through_i
         )
         # The story brief reads the entry's structured fields, never the "Glifor (glif)" display text.
         assert "şu ilaçları kullanıyor: Glifor (şeker için)." in staff_view["story_text_tr"]
-        r = await client.get(f"/api/v1/sessions/{sid}/summary")
-        assert r.status_code == 200, r.text
-        assert "şu ilaçları kullanıyorsunuz: Glifor (şeker için)." in r.json()["readback_text_tr"]
+        patient = await patient_summary(client, sid)
+        assert "şu ilaçları kullanıyorsunuz: Glifor (şeker için)." in patient["readback_text_tr"]
         assert state["screen"] in ("question", "summary", "end_check", "readback", "red")
 
 

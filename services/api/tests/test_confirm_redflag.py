@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from tests.conftest import client_for, make_settings
-from tests.flows import give_consent, start
+from tests.flows import give_consent, patient_summary, start
 from tests.stubs import network
 
 protocols = pytest.importorskip("onvizit_protocols")
@@ -106,7 +106,7 @@ def confirm_all(state: dict[str, Any], **edits: dict[str, Any]) -> list[dict[str
 
 
 async def summary_items(client, sid: str) -> dict[str, dict[str, Any]]:
-    summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
+    summary = await patient_summary(client, sid)
     return {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
 
 

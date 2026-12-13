@@ -45,7 +45,8 @@ def test_unexpected_error_returns_ids_only(caplog):
     assert r.status_code == 500
     body = r.json()["error"]
     assert body["code"] == "internal_error"
-    assert body["retryable"] is True
+    # Sim review r11 (M1): an unexpected failure is not offered again as if it were transient.
+    assert body["retryable"] is False
     assert "error_id" in body
     assert "Ayşe" not in r.text and "10000000146" not in r.text
     for rec in caplog.records:

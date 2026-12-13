@@ -131,3 +131,20 @@ async def sign_from_questions(client: httpx.AsyncClient, sid: str, state: dict[s
     )
     assert r.status_code == 200, r.text
     return r.json()
+
+
+async def patient_summary(client: httpx.AsyncClient, sid: str) -> dict[str, Any]:
+    """The patient's summary. ``GET /summary`` answers from the end check on (sim review r11, C3: 409
+    ``invalid_screen`` before); earlier, the tests that check what the patient's summary holds read the
+    same summary from the service (the content the route serves later)."""
+    r = await client.get(f"/api/v1/sessions/{sid}/summary")
+    if r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen":
+        import uuid
+
+        from onvizit_api.booth_service import BoothService
+
+        svc = client._transport.app.state.services  # type: ignore[attr-defined]
+        async with svc.sessionmaker() as db, db.begin():
+            return await BoothService(svc).summary(db, uuid.UUID(sid))
+    assert r.status_code == 200, r.text
+    return r.json()

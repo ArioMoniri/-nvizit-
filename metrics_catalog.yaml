@@ -341,6 +341,11 @@ metrics:
     help: Static-order fallbacks (P3, P4).
     labels: [reason]
     emitted_by: [api]
+  - name: onvizit_api_optional_step_failed_total
+    type: counter
+    help: Optional booth steps (story enrichment, question ranking) that raised and were skipped; the booth went on with the rules (sim review r11). Step names only, never patient words.
+    labels: [step]
+    emitted_by: [api]
   - name: onvizit_api_rank_plan_total
     type: counter
     help: Background rank plans (ONVIZIT_RANK_PLANNER) - started, ready, failed, timeout, superseded, and at question time used, missing, stale or no_pick. Outcomes only, never plan content.

@@ -24,6 +24,7 @@ import pytest
 
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
+from tests.flows import patient_summary
 from tests.test_confirm_redflag import at_narrative, confirm, confirm_all, fact, safe_value, say
 from tests.test_medicine_clarify_api import answer_list, staff
 from tests.test_r8_summary import TIA, spanned, summary, tia_to_red
@@ -69,9 +70,7 @@ def flags(body: dict[str, Any]) -> list[str]:
 async def assert_patient_never_sees_it(client, sid: str) -> None:
     state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
     assert "Doktor dikkatine" not in json.dumps(state, ensure_ascii=False)
-    r = await client.get(f"/api/v1/sessions/{sid}/summary")
-    if r.status_code == 200:
-        assert "Doktor dikkatine" not in json.dumps(r.json(), ensure_ascii=False)
+    assert "Doktor dikkatine" not in json.dumps(await patient_summary(client, sid), ensure_ascii=False)
     r = await client.get(f"/api/v1/sessions/{sid}/collected")
     if r.status_code == 200:
         assert "Doktor dikkatine" not in json.dumps(r.json(), ensure_ascii=False)

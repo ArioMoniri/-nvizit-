@@ -124,6 +124,7 @@ from onvizit_api.metrics import (
     DECISION_MODEL,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
+    OPTIONAL_STEP_FAILED,
     RANK_PLAN,
     RANKER_FALLBACK,
     READBACK_DROPPED,
@@ -334,6 +335,42 @@ class BoothService:
             logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
             raise conflict("invalid_transition")
 
+    async def optional(
+        self, db: AsyncSession | None, loaded: Loaded, step: str, default: Any, fn: Any, *args: Any, **kw: Any
+    ) -> Any:
+        """Run one optional step (story enrichment, question ranking) so that its failure never costs
+        the patient's turn or a red flag (sim review r11, C1/C2). With ``db``, the step runs in a
+        savepoint: whatever it wrote and appended is rolled back and ``loaded`` is restored. The failure
+        is logged and counted by the step's name and the exception's type only (no patient words, no
+        message); ``default`` is returned and the booth goes on with the rules."""
+        n = len(loaded.events)
+        try:
+            if db is None:
+                result = fn(*args, **kw)
+                return await result if asyncio.iscoroutine(result) else result
+            async with db.begin_nested():
+                result = fn(*args, **kw)
+                return await result if asyncio.iscoroutine(result) else result
+        except Exception as exc:  # noqa: BLE001 - the optional step's failure is the point
+            self._step_failed(loaded, step, exc)
+            if len(loaded.events) != n:
+                del loaded.events[n:]
+                loaded.state = self.replay(loaded.events)
+            return default
+
+    def _step_failed(self, loaded: Loaded, step: str, exc: BaseException) -> None:
+        """Log and count an optional step's failure: the step's name and the exception's type only."""
+        logger.warning(
+            "optional_step_failed session_id=%s step=%s error=%s", loaded.session_id, step, type(exc).__name__
+        )
+        OPTIONAL_STEP_FAILED.labels(step=step).inc()
+
+    async def _append_true(
+        self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]
+    ) -> bool:
+        await self.append(db, loaded, type_, payload)
+        return True
+
     def require_terms_language(self, loaded: Loaded, terms_version: str | None) -> None:
         """Non-Turkish sessions consent to ``<base>:<lang>`` (the text shown in their language)."""
         lang = self.language_of(loaded)
@@ -501,6 +538,26 @@ class BoothService:
             return
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
+        # Sim review r11 (C1): the pick (hidden differential, decision model, site question, ranker) is
+        # optional; when it raises, the patient still gets the next question in the engine's static order.
+        failed = object()
+        if (
+            await self.optional(db, loaded, "question_pick", failed, self._pick_next, db, loaded)
+            is not failed
+        ):
+            return
+        if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
+            return
+        choice = item_id_of(self.s.engine.static_next(loaded.state))
+        if choice is None:
+            return
+        RANKER_FALLBACK.labels(reason="error").inc()
+        await self.append(
+            db, loaded, "question_presented", {"item_id": choice, "chosen_by": "static", "run_id": None}
+        )
+
+    async def _pick_next(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Choose and present the next question on the question screen (:meth:`advance`)."""
         await self.ddx_steps(db, loaded)
         if get(loaded.state, "screen") != "question":
             return
@@ -1065,8 +1122,10 @@ class BoothService:
     ) -> dict[str, Any]:
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
-        await self.reextract_story(db, loaded)
-        await self.dedupe(db, loaded)
+        # The model's late reading of the story and the told-answer dedupe only spare questions:
+        # optional (sim review r11, C1); the staff alert and the RED core below are not.
+        await self.optional(db, loaded, "late_read", None, self.reextract_story, db, loaded)
+        await self.optional(db, loaded, "dedupe", None, self.dedupe, db, loaded)
         # The staff alert (rules-triage MEDLOG record read by the ops safety view, the RED metric, the
         # projection's ``red``) is written in the request that decided RED, before anything else is
         # asked: the RED core below never delays it (owner instruction 2026-12-12).
@@ -1075,7 +1134,7 @@ class BoothService:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
         await self.advance(db, loaded)
-        await self.start_rank_plan(db, loaded)
+        await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
@@ -1145,10 +1204,15 @@ class BoothService:
         red = self.render_red(to_plain(get(state, "red")), language)
         if red is not None:
             # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
-            red["staff_handoff"] = await staff_view.handoff(self, db, loaded)
+            # Sim review r11: should it fail, the RED screen still shows (the handoff is null, the client
+            # hides it) and the staff text is the script's.
+            red["staff_handoff"] = await self.optional(
+                db, loaded, "staff_handoff", None, staff_view.handoff, self, db, loaded
+            )
             # Sim review r10 m9: staff read the rule's items, the patient's own clause and the staff
             # note, never a copy of the patient's script.
-            red["staff_text_tr"] = staff_view.staff_red_text(red["staff_handoff"]) or red["staff_text_tr"]
+            if red["staff_handoff"] is not None:
+                red["staff_text_tr"] = staff_view.staff_red_text(red["staff_handoff"]) or red["staff_text_tr"]
         core = to_plain(get(state, "red_core"))
         red_core = None
         if core is not None:
@@ -1192,11 +1256,13 @@ class BoothService:
             # Items a reply mentioned, waiting for the batched check: not asked again.
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
             # The patient's live "collected information" panel (display only); None on RED.
-            "collected": await self.render_collected(db, loaded, pending),
+            "collected": await self.optional(
+                db, loaded, "collected", None, self.render_collected, db, loaded, pending
+            ),
             # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
             "red_core": red_core,
             # ONVIZIT_SITE_ASK (default off, draft texts): the booth's "Nerede?" question, keys only.
-            "site_ask": self.site_ask_view(loaded),
+            "site_ask": await self.optional(None, loaded, "site_ask", None, self.site_ask_view, loaded),
         }
 
     async def render_collected(
@@ -1551,7 +1617,10 @@ class BoothService:
         if loaded.planned:
             return
         loaded.planned = True
-        await self._plan(db, loaded, department_code(loaded.state) or "")
+        # The planner only adds questions: optional (sim review r11, C1).
+        await self.optional(
+            db, loaded, "planner", None, self._plan, db, loaded, department_code(loaded.state) or ""
+        )
 
     def reader_terms(
         self, loaded: Loaded, spec: dict[str, Any], question: dict[str, Any] | None = None
@@ -1816,12 +1885,89 @@ class BoothService:
         """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``.
         ``model=False`` (the GPU is warming): the fills only, ``skipped: "ai_warming"``; the model
         reads the turn later (:meth:`reextract_story`). True when the turn told a red flag (the
-        narrative is then finished)."""
+        narrative is then finished).
+
+        Sim review r11 (C2): the turn is already stored (:meth:`_submit_turn`) and the deterministic
+        red-flag check reads the words first; every enrichment step after it (the model, site
+        localisation, the medicine and complaint fills, …) is optional (:meth:`optional`). A step that
+        raises is skipped; if the turn's reading as a whole fails, the turn is logged rules-only
+        (``skipped: "lane_unavailable"``, owed to the model) and a red flag still closes the story."""
         dept = department_code(loaded.state) or ""
-        specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
+        red_said = bool(
+            await self.optional(None, loaded, "red_flag_rules", False, self.red_flag_said, loaded, text)
+        )
+        specs: list[dict[str, Any]] = []
+        try:
+            specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
+        except Exception as exc:  # noqa: BLE001 - the turn and its red flag are kept whatever failed
+            self._step_failed(loaded, "catalogue", exc)
         specs = [c for c in specs if not c.get("derived_from")]  # filled only from an answer's words
+        facts = await self.optional(
+            db,
+            loaded,
+            "turn_reading",
+            None,
+            self._read_turn,
+            db,
+            loaded,
+            dept,
+            text,
+            specs,
+            ref,
+            source,
+            model,
+        )
+        if facts is None:
+            # The rules-only reading: the told red flags and gating cues in the patient's words (no
+            # model, no site table), owed to the model; with nothing read, the turn alone.
+            facts = await self.optional(
+                db, loaded, "cue_fill", [], self._cue_fill, loaded, dept, text, specs, [], ref
+            )
+            payload: dict[str, Any] = {
+                "run_id": None,
+                "facts": facts,
+                "yellow_review": [],
+                "skipped": "lane_unavailable" if model else AI_WARMING,
+                "text_ref": ref,
+                "source": source,
+            }
+            if not await self.optional(
+                db, loaded, "rules_reading", False, self._append_true, db, loaded, "facts_extracted", payload
+            ):
+                facts = []
+                await self.append(db, loaded, "facts_extracted", {**payload, "facts": facts})
+        # A red flag told in any story turn (not only during the AI wait) ends the story, so its
+        # question comes next (P6/P9): a decision-table alert in the words, or a "yes" extracted for a
+        # red-flag item. The engine holds the close until every queued turn is extracted.
+        red_flags = {c["item_id"] for c in specs if c.get("red_flag")}
+        said_yes = any(f.get("item_id") in red_flags and f.get("value") == "yes" for f in facts)
+        if get(loaded.state, "screen") == "narrative" and (said_yes or red_said):
+            logger.info("narrative_red_flag session_id=%s", loaded.session_id)
+            await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
+            return True
+        return False
+
+    async def _read_turn(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        source: Any,
+        model: bool,
+    ) -> list[dict[str, Any]]:
+        """The model's reading and the deterministic fills over one story turn, logged as its
+        ``facts_extracted`` (P15); returns the turn's facts. Each enrichment step is optional (sim
+        review r11, C2): one that raises adds nothing and the others still read the turn."""
+
+        async def opt(step: str, default: Any, fn: Any, *args: Any) -> Any:
+            return await self.optional(db, loaded, step, default, fn, *args)
+
         if model:
-            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+            read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref)
+            facts, yellow, run_id, skipped = read if read is not None else ([], [], None, "lane_unavailable")
         else:
             facts, yellow, run_id, skipped = [], [], None, AI_WARMING
         facts = [
@@ -1834,17 +1980,22 @@ class BoothService:
             )
         ]
         # Live bug 2026-12-12: a site item the model read from words that name no such site ("ağrım
-        # var" as back pain or a headache) is dropped; the site waits for the patient's words.
-        facts = site_localise.drop_unsupported(facts, text)
-        facts += await self._complaint_fill(db, loaded, text, specs, facts, ref)
-        facts += self._onset_fill(loaded, text, specs, facts, ref)
-        before = await self._story_before(db, loaded, ref)
-        facts += self._cue_fill(loaded, dept, text, specs, facts, ref, before)
-        site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "narrative_text")
+        # var" as back pain or a headache) is dropped; the site waits for the patient's words. Should the
+        # check fail, the facts stay pending for the patient's batched check as before (P2).
+        facts = await opt("site_supported", facts, site_localise.drop_unsupported, facts, text)
+        facts += await opt("complaint_fill", [], self._complaint_fill, db, loaded, text, specs, facts, ref)
+        facts += await opt("onset_fill", [], self._onset_fill, loaded, text, specs, facts, ref)
+        before = await opt("story_before", "", self._story_before, db, loaded, ref)
+        facts += await opt("cue_fill", [], self._cue_fill, loaded, dept, text, specs, facts, ref, before)
+        site_facts, site_note = await opt(
+            "site_fill", ([], None), self._site_fill, loaded, dept, text, specs, facts, ref, "narrative_text"
+        )
         facts += site_facts
-        facts += self._child_sex_fill(loaded, text, specs, facts, ref)
-        facts += await self._medicine_fill(db, loaded, dept, text, specs, facts, ref)
-        facts += self._age_fill(loaded, dept, text, specs, facts, ref)
+        facts += await opt("child_sex_fill", [], self._child_sex_fill, loaded, text, specs, facts, ref)
+        facts += await opt(
+            "medicine_fill", [], self._medicine_fill, db, loaded, dept, text, specs, facts, ref
+        )
+        facts += await opt("age_fill", [], self._age_fill, loaded, dept, text, specs, facts, ref)
         # Sim review r8, F6: a "yes" whose item needs a real cue ("uyku mafi" is no drowsiness,
         # ``item_vocab.YES_CUES``) is dropped, whoever offered it, before the turn's event (P15): the
         # story closes on a red flag only from facts that survived the guards.
@@ -1861,18 +2012,7 @@ class BoothService:
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
-        # A red flag told in any story turn (not only during the AI wait) ends the story, so its
-        # question comes next (P6/P9): a decision-table alert in the words, or a "yes" extracted for a
-        # red-flag item. The engine holds the close until every queued turn is extracted.
-        red_flags = {c["item_id"] for c in specs if c.get("red_flag")}
-        said_yes = any(f.get("item_id") in red_flags and f.get("value") == "yes" for f in facts)
-        if get(loaded.state, "screen") == "narrative" and (
-            said_yes or await self.red_flag_said(loaded, text)
-        ):
-            logger.info("narrative_red_flag session_id=%s", loaded.session_id)
-            await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
-            return True
-        return False
+        return facts
 
     def _onset_fill(
         self,
@@ -3678,6 +3818,15 @@ class BoothService:
 
     # ------------------------------------------------------------------ summary, readback, signature
 
+    async def patient_summary(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
+        """``GET /summary``: the patient's summary, only from the end check on (sim review r11, C3).
+        Before it, the triage level is the engine's default (GREEN) and the closing line the pack's, so
+        an empty or failed intake would read as a verdict: 409 ``invalid_screen``."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        self.require_screen(loaded, *SUMMARY_SCREENS)
+        return await self.summary(db, session_id, loaded)
+
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
     ) -> dict[str, Any]:
@@ -4159,20 +4308,38 @@ class BoothService:
             target_id=str(session_id),
         )
         triage = to_plain(get(loaded.state, "triage")) or {}
+        level = triage.get("level") or triage_of(loaded.state)["level"]
+        shown: dict[str, Any] = {
+            "level": level,
+            "rules_fired": list(triage.get("rules_fired") or []),
+            "yellow_review": list(triage.get("yellow_review") or []),
+        }
+        if level == "GREEN" and not self.red_flag_answered(loaded):
+            # Sim review r11 (C3): GREEN is the engine's default before anything is asked. A session
+            # whose department red flags were all left unasked (an empty or failed intake) is shown to
+            # staff as YELLOW (staff review), never GREEN; the engine's own level is unchanged.
+            shown |= {"level": "YELLOW", "red_flags_not_asked": True}
+            handoff["level"] = "YELLOW"
         return {
             "session_id": str(session_id),
             "language": "tr",
             "sections": summary.get("sections") or [],
-            "triage": {
-                "level": triage.get("level") or triage_of(loaded.state)["level"],
-                "rules_fired": list(triage.get("rules_fired") or []),
-                "yellow_review": list(triage.get("yellow_review") or []),
-            },
+            "triage": shown,
             "handoff": handoff,
             # The same story brief as the patient's, in the third person, told facts last and marked
             # unconfirmed (story.py). Staff only; never signed or hashed.
             "story_text_tr": tidy_story_text(str(summary.get("readback_text_tr") or "")),
         }
+
+    def red_flag_answered(self, loaded: Loaded) -> bool:
+        """Whether the patient answered (or skipped) any of the department's red-flag items."""
+        dept = department_code(loaded.state)
+        if not dept:
+            return False
+        red = {c["item_id"] for c in catalogue(self.s.registry, dept, []) if c.get("red_flag")}
+        answered = set(to_plain(get(loaded.state, "answers")) or {})
+        answered |= set(to_plain(get(loaded.state, "skipped")) or [])
+        return bool(red & answered)
 
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
@@ -4692,6 +4859,8 @@ def clip_url(sha256: Any) -> str | None:
 
 #: The RED screens: the RED core (core questions while staff come) and the RED takeover.
 RED_SCREENS = frozenset({"red_core", "red"})
+#: Screens the patient's ``GET /summary`` answers on: the end check and after (sim review r11, C3).
+SUMMARY_SCREENS = frozenset({"confirm", "summary", "readback", "research", "done"})
 #: Screens with a question the patient answers through ``POST /answers``.
 ASKING_SCREENS = frozenset({"question", "red_core"})
 
