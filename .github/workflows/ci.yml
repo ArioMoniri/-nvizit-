@@ -43,6 +43,18 @@ jobs:
       fail-fast: false
       matrix:
         package: [protocols, clinical-schemas, observability, api, inference, metrics]
+    # The api suite needs a real Postgres (services/api/tests/conftest.py, ONVIZIT_TEST_PG); without one
+    # every database test errors at setup.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6

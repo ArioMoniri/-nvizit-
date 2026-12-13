@@ -22,6 +22,8 @@ declare -A GATE=(
   [api]=85 [inference]=85 [metrics]=85 [protocols]=95 [observability]=85 [clinical-schemas]=95
 )
 
+# run_one is called as `run_one "$k" || ...`, where bash switches errexit off inside the function:
+# every step must return its own failure, or a failing pytest run reads as a pass.
 run_one() {
   local key="$1" dir="${DIR[$1]}" mod="${MOD[$1]}" gate="${GATE[$1]}"
   [[ -d "$dir/tests" ]] || { echo "coverage_gates: $key has no tests/ directory"; return 1; }
@@ -32,11 +34,11 @@ run_one() {
       --cov="$mod" --cov-branch --cov-report=term-missing:skip-covered \
       --cov-report="xml:$OLDPWD/reports/coverage-$key.xml" \
       --junitxml="$OLDPWD/reports/junit-$key.xml" \
-      --cov-fail-under="$gate")
+      --cov-fail-under="$gate") || return 1
   if [[ "$key" == protocols ]]; then
     # Triage: 100 % branch coverage, measured from the same run.
     (cd "$dir" && uv run --no-sync coverage report --include='*/onvizit_protocols/triage.py' \
-        --fail-under=100 --show-missing)
+        --fail-under=100 --show-missing) || return 1
   fi
   echo "::endgroup::"
 }
