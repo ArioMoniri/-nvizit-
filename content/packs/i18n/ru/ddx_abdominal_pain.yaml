@@ -1,9 +1,9 @@
-# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
-source_sha256: 13ed47ba0b6c92c00af692cd4d5e212b2d4ec3076b12961feb2225b2f66d8279
+source_sha256: d19169966c930011d4d682052f4c7e9757c0179491de54aa3cc3f0db30a28dbe
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 modules:
@@ -79,4 +79,4 @@ items:
     label: Задержка менструации
     text: Ваша менструация задерживается по сравнению с ожидаемым сроком?
 red_scripts:
-  s_red_abd_ddx: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_abd_ddx: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

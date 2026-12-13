@@ -5,7 +5,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.5"
+version: "0.1.6"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -716,6 +716,8 @@ yellow_rules:
     when: {item: pregnancy, in: ["yes", "unknown"]}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_bleeding
-    text_tr: "Lütfen hemen görevliye haber verin. Merak etmeyin, size hemen yardım edeceğiz."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

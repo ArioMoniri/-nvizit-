@@ -3,6 +3,17 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-13 — pack revision 13 (owner-approved sim review changes)
+
+No gold label changed. The new headache, skin and joint questions and the decision-table likelihoods change
+only the department lengths.
+
+### Changed results
+
+- `evals/results/2026-12-13-revision-13.json`: department lengths before (revision 12) and after; changed:
+  dermatoloji (plain booth 17 → 20, woman35 booth 19 → 22), noroloji complaint (static 25 → 26,
+  `ha_progressive` T1), ortopedi (plain static 19 → 20, booth 16 → 17, woman35 booth 18 → 19).
+
 ## 2026-12-13 — pack revision 12 (sim review r11b C3, M6, m1, m3, m4)
 
 `pain_sites` has shoulder, hand, hip and knee options by side, and a told knee fills the sided knee (no

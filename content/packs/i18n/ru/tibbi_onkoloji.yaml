@@ -1,11 +1,11 @@
-# Translation (ru) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of tibbi_onkoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: ru
-source_sha256: a30cb06d282ef4d721fd5ef72613cd8b0a05a4389c10e3c1974095feb5e1002b
+source_sha256: 65fc9698e43bbf8a8ed809bd73a019d65cff9a009bbc4a3c815582f68b4b18a2
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Медицинская онкология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -21,4 +21,4 @@ items:
     label: Температура или озноб после химиотерапии
     text: Есть ли у Вас сейчас температура, или Вас знобит?
 red_scripts:
-  s_red_tibbi_onkoloji: Пожалуйста, сразу сообщите сотруднику. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_tibbi_onkoloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

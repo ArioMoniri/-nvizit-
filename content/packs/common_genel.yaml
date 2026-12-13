@@ -4,7 +4,7 @@
 dsl_version: 2
 kind: common
 pack_id: common_genel
-version: "0.1.1"
+version: "0.1.2"
 groups:
   - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
 items:
@@ -47,6 +47,8 @@ red_rules:
 yellow_rules:
   - id: y_self_harm_unknown
     when: {item: self_harm_thoughts, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_self_harm
-    text_tr: "Bunu bizimle paylaştığınız için teşekkür ederiz. Lütfen hemen görevliye haber verin. Size yardımcı olacak biri hemen yanınıza gelecek. Yalnız değilsiniz."
+    text_tr: "Bunu bizimle paylaştığınız için teşekkür ederiz. Görevliye haber verildi. Size yardımcı olacak biri hemen yanınıza gelecek. Yalnız değilsiniz."

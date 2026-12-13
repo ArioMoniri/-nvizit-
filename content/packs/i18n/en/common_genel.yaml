@@ -1,11 +1,11 @@
-# Translation (en) of common_genel.yaml, drafted by an AI for pack revision 9 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common_genel.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_genel
 language: en
-source_sha256: 1ec50cb68764dfd6b498f52e89137534c444d66e8c2ccaf2e28e0ae4ea7c9138
+source_sha256: 2bb1db7992fb4ab845b5e25b0e860a0a1ae8248486e7c53137c9586da54ea2b9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 groups:
   g_general_symptoms: General complaints
 items:
@@ -28,4 +28,4 @@ items:
       appetite: Change in appetite
       none: None of these
 red_scripts:
-  s_red_self_harm: Thank you for telling us. Please tell a staff member right away. Someone who can help you will come to you straight away. You are not alone.
+  s_red_self_harm: Thank you for telling us. A staff member has been informed. Someone who can help you will come to you straight away. You are not alone.

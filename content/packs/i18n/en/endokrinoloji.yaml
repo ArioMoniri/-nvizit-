@@ -1,11 +1,11 @@
-# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: en
-source_sha256: 7cd7300697a5b09cbb81a561d5b2cf4fc5adf882d90664c2479e1839d6c92537
+source_sha256: 8eeb070ef39f77f2c05d90104c221f91b4ef6f3e12cd9093f9b1b9697d2528b2
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Endocrinology and Metabolism
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -30,4 +30,4 @@ items:
     label: Vomiting in the last day or two
     text: In the last day or two, have you vomited?
 red_scripts:
-  s_red_endokrinoloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_endokrinoloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

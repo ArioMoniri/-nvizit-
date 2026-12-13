@@ -579,6 +579,8 @@ async def safety(ctx: Context, range_name: str, user_token: str) -> dict:
     return {
         "range": w.name,
         "red_events_today": sanitize_record(proj.get("red_events_today", [])),
+        # Pack revision 13: the staff pre-alert for an unconfirmed story red flag (ids and codes only here).
+        "story_red_flags_today": sanitize_record(proj.get("story_red_flags_today", [])),
         "under_triage": sanitize_record(proj.get("under_triage", [])),
         "agreement": sanitize_record(proj.get("agreement", [])),
         "red_flag_coverage": {

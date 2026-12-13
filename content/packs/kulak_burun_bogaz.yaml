@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kulak_burun_bogaz
-version: "0.1.2"
+version: "0.1.3"
 department: {code: kulak_burun_bogaz, name_tr: "Kulak Burun Boğaz"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -54,6 +54,8 @@ yellow_rules:
       any:
         - {item: breathing_difficulty_noisy, eq: "unknown"}
         - {item: cannot_swallow_saliva, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_kulak_burun_bogaz
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

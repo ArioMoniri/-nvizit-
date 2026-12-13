@@ -1,11 +1,11 @@
-# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: en
-source_sha256: 2dc34d0179192ef3bfaaa0acfe31f1a532f6152bd2841b0e876713a40e72a54d
+source_sha256: 1051ac6604fc22a45e36b9fbcce5bafaf4a2cc8d5e1476a54fc5cb49c7d86c99
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Urology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -21,4 +21,4 @@ items:
     label: Sudden pain in a testicle
     text: Do you have strong pain in one of your testicles that started suddenly?
 red_scripts:
-  s_red_uroloji: Please tell a staff member right away. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_uroloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

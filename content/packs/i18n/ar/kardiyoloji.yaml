@@ -1,11 +1,11 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
-# 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
+# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: ece81fc51e27f383dfc4b93d121a982d888b34a165385e1f73ed24949f103294
+source_sha256: 26fc2bc17b4636de75e3bd7bb0e083f1c92df4be3e7619acf90f05921998e185
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: أمراض القلب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -95,4 +95,4 @@ items:
       none: لا شيء مما سبق
       other_chronic: مرض آخر طويل الأمد
 red_scripts:
-  s_red_cardiac: يُرجى إبلاغ أحد الموظفين فورًا. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_cardiac: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

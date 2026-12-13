@@ -44,7 +44,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[12]\)\.\*\*", text)  # revision 12 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[1-3]\)\.\*\*", text)  # revisions 12 and 13 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
     ]
@@ -65,7 +65,7 @@ def test_the_proposal_is_signed_and_moved(repo: PackRegistry) -> None:
         assert "DRAFT" not in raw and "requires clinical sign-off" not in raw, name
         assert "revision 11" in raw.splitlines()[0], name
     weights = yaml.safe_load(WEIGHTS.read_text(encoding="utf-8"))
-    assert weights["status"] == "signed" and weights["signoff"]["revision"] in (11, 12)
+    assert weights["status"] == "signed" and weights["signoff"]["revision"] in (11, 12, 13)
     assert weights["signoff"]["on_instruction_of"] == "clinical owner"
 
 
@@ -142,8 +142,9 @@ def test_complaint_discriminators_are_optional(repo: PackRegistry) -> None:
         assert pack.items[item_id].tier == "T2", item_id
     assert pack.items["cp_trigger"].tier == "T1"  # a YELLOW-rule input
     nor = repo.pack("noroloji")
-    for item_id in ("ha_head_injury", "ha_progressive", "headache_side", "headache_features"):
+    for item_id in ("ha_head_injury", "headache_side", "headache_features"):
         assert nor.items[item_id].tier == "T2", item_id
+    assert nor.items["ha_progressive"].tier == "T1"  # pack revision 13 (sim review r12 C3 (ii))
     dah = repo.pack("dahiliye")
     for item_id in ("abd_location", "abd_migration", "abd_jaundice"):
         assert dah.items[item_id].tier == "T2", item_id

@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: beyin_cerrahisi
-version: "0.1.3"
+version: "0.1.4"
 department: {code: beyin_cerrahisi, name_tr: "Beyin ve Sinir Cerrahisi"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -70,9 +70,11 @@ yellow_rules:
       any:
         - {item: sudden_one_side_weakness, eq: "unknown"}
         - {item: bladder_bowel_change, eq: "unknown"}
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_beyin_cerrahisi
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11, shorten the core (owner decision 2026-12-12): the blood group is held by the hospital
 # system and filled at the visit (doctor_completes in common), no longer asked here.
 # Pack revision 12 (sim review r11b C3; owner decision 2026-12-13): the headache raised-pressure
@@ -83,3 +85,7 @@ tier_overrides:
   - {item: ha_wakes_from_sleep, tier: T1}
   - {item: ha_positional, tier: T1}
   - {item: ha_valsalva, tier: T1}
+  # Pack revision 13 (sim review r12 C3 (ii); owner decision 2026-12-13): whether the headache is getting
+  # worse is required here too; it is asked before the raised-pressure questions it protects (ddx_headache
+  # precedence).
+  - {item: ha_progressive, tier: T1}

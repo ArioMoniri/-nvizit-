@@ -1,9 +1,9 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 12 and signed off by Vivax Teknoloji on
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 37ae1127dc1b8d5c8dadab7ffadc90e606864aafffed8707974596bd0497d5f5
+source_sha256: 07a21d720bdcee1e8f86c127431dff9e187df25bd8b6418a37d84c62571e3858
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 sections:
@@ -310,4 +310,4 @@ items:
     label: حقنة سابقة لعدم توافق فصيلة الدم
     text: هل أُعطيتم في حمل سابق أو بعد ولادة حقنة لعدم توافق فصيلة الدم؟
 red_scripts:
-  s_red_bleeding: يُرجى إبلاغ أحد الموظفين فورًا. لا تقلقوا، سنساعدكم على الفور.
+  s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

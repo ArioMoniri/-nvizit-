@@ -45,7 +45,9 @@ ENGINE_EVENT_TYPES = frozenset(
     }
 )
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.
-API_ONLY_EVENTS = frozenset({"red_acknowledged", "staff_called"})
+# ``story_red_flag_alerted`` (pack revision 13): the staff pre-alert for a red flag the story told that the
+# patient has not confirmed yet; staff only, triage unchanged.
+API_ONLY_EVENTS = frozenset({"red_acknowledged", "staff_called", "story_red_flag_alerted"})
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
 
 

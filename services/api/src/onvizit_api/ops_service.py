@@ -501,7 +501,35 @@ async def safety_view(
                 "reason": (c.payload or {}).get("reason"),
             }
         )
-    return {"red_events_today": events, "staff_calls_today": staff_calls, "under_triage": [], "agreement": []}
+    # Pack revision 13 (sim review r12 M9): a red flag the story told, not yet confirmed by the patient
+    # (staff-only pre-alert; triage unchanged until the patient confirms).
+    flagged = (
+        await db.execute(
+            select(Event)
+            .where(Event.type == "story_red_flag_alerted", Event.at >= today_start, Event.at < end)
+            .order_by(Event.at)
+        )
+    ).scalars()
+    story_flags = []
+    for f in flagged:
+        proj = await db.get(SessionProjection, f.session_id)
+        story_flags.append(
+            {
+                "session_id": str(f.session_id),
+                "at": iso(f.at),
+                "department": proj.department if proj else None,
+                "severity": "story_red_flag",
+                "item_id": (f.payload or {}).get("item_id"),
+                "text_tr": (f.payload or {}).get("text_tr"),
+            }
+        )
+    return {
+        "red_events_today": events,
+        "staff_calls_today": staff_calls,
+        "story_red_flags_today": story_flags,
+        "under_triage": [],
+        "agreement": [],
+    }
 
 
 def _medlog_outcome(stages: dict[str, MedlogRecord]) -> str:

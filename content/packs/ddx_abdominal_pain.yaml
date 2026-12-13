@@ -8,7 +8,7 @@
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.1"
+version: "0.1.2"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -210,6 +210,8 @@ yellow_rules:
             - {item: abd_vaginal_bleeding, eq: "yes"}
             - {item: pregnancy, in: ["yes", "unknown"]}
     staff_note_tr: "Karın ağrısı ve geciken adet: hekime bildirin"
+# Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
+# itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_abd_ddx
-    text_tr: "Lütfen hemen görevliye haber verin. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

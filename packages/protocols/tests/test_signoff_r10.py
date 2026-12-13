@@ -473,9 +473,9 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         path = REPO_PACKS / "i18n" / lang / f"{pack}.yaml"
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        # Pack revisions 11 and 12 re-signed every translation whose Turkish pack they changed
-        # (test_signoff_r11, test_signoff_r12).
-        assert re.search(r"pack revision 1[012] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        # Pack revisions 11, 12 and 13 re-signed every translation whose Turkish pack they changed
+        # (test_signoff_r11, test_signoff_r12, test_signoff_r13).
+        assert re.search(r"pack revision 1[0-3] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         assert doc["draft"] is False
         assert doc["signoff"]["by"] == "Vivax Teknoloji"
         assert doc["signoff"]["role"] == "clinical sign-off (organisation)"

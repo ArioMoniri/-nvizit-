@@ -728,6 +728,15 @@ the ops safety view (`staff_calls_today`, `severity: "staff_call"`, next to `red
 limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) seconds, else
 `429 rate_limited` (retryable).
 
+**Story red-flag pre-alert (pack revision 13, sim review r12 M9).** When the story tells a red flag that a RED
+rule reads as "yes" and the patient has not confirmed it yet (the told check is pending), the request that
+found it appends an API-only `story_red_flag_alerted { item_id, fact_id, text_tr }` event at once (not replayed
+by the engine: triage and the interview are unchanged until the patient confirms, P2), an entry in the ops
+safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admin_audit.v1` record
+(`staff.story_red_flag`). Once per item and session; never once the session is RED. `text_tr` is
+"Doğrulanmamış kırmızı bayrak (hikâyeden): " and the item's signed `label_tr` (owner-approved staff wording,
+`content/packs/SIGNOFF.md` revision 13), never the patient's words.
+
 ### `POST /sessions/{id}/answers/{item_id}/interpret`
 `{ "text": "string (≤ 2000)", "stt_words": [ { "w": "string", "p": 0.0–1.0 } ] | null }` → `{ "item_id", "language", "candidates": [ { "code": "string|null",
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
@@ -1144,7 +1153,11 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   `fatigue_mean` = share of sessions reaching turn t that stopped there without signing; `value` = answers per
   minute of signed sessions, `usual` = the same over the 30 days before `start`.
 - `GET /internal/ops/safety?start&end&today_start` → `{ red_events_today: [{session_id, at, department, rule_id,
-  time_to_staff_alert_ms}], under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth).
+  time_to_staff_alert_ms}], staff_calls_today: [{session_id, at, department, severity: "staff_call", reason}],
+  story_red_flags_today: [{session_id, at, department, severity: "story_red_flag", item_id, text_tr}],
+  under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth). `story_red_flags_today` (pack
+  revision 13): the staff-only pre-alert for a red flag the story told that the patient has not confirmed yet;
+  `text_tr` is the signed staff line "Doğrulanmamış kırmızı bayrak (hikâyeden): <item label_tr>".
 - `GET /internal/medlog/{run_id}` → `{ run_id, lane, session_id, model_id, model_version, schema_valid, outcome:
   ok|invalid|contradicted|partial|responded|failed, latency_ms, stages, input_ref, output_ref, hash, created_at }`; 404.
 - `GET /internal/ops/packs` → `[{pack_id: "dept@version", department, version, hash, signer, canary_percent, state, pipeline}]`;
