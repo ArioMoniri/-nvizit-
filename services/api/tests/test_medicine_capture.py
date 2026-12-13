@@ -187,7 +187,13 @@ async def test_answer_without_entries_keeps_the_servers_reading_unconfirmed(
         await reply(client, sid, "medicine_list", LIVE, LIVE, "m1")
         summary = (await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)).json()
         [lst] = summary["handoff"]["lists"]
-        assert [x["decision_tr"] for x in lst["entries"]] == ["doğrulanmadı"] * 3
+        # what no entry names stays in the patient's words ("şeker hastasıyım", owner report 2026-12-12)
+        assert [x["decision_tr"] for x in lst["entries"]] == ["doğrulanmadı"] * 3 + [
+            "hastanın sözleri (sözlükte yok)"
+        ]
+        assert (
+            lst["entries"][3]["line_tr"] == "şeker hastasıyım metformin kullanıyorum"
+        )  # standard written form
         assert lst["entries"][0]["name"] == "Aspirin"
         # Unconfirmed readings never reach the patient's panel: the answer's text only.
         state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()

@@ -10,7 +10,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
@@ -125,6 +125,7 @@ from onvizit_api.metrics import (
     INTAKE_RECORDINGS,
     RANK_PLAN,
     RANKER_FALLBACK,
+    READBACK_DROPPED,
     RED_CORE,
     RED_TRIGGERS,
     REPLY_FACTS_DROPPED,
@@ -2852,6 +2853,11 @@ class BoothService:
             # Sim review r8 F17: "20 günden fazla, neredeyse her gün" is not exactly 20: the words go
             # with the answer as a note (staff see "Hastanın sözleri: …"), the value stays as confirmed.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+        elif not skipped and isinstance(text, str) and other_words(question, stored, text):
+            # A choice answered "Diğer" / "Başka bir hastalık" in the patient's own words ("babamda
+            # kanser vardı"): the words go with the answer as a note, so the summary, the read-back and
+            # the staff view carry them; never dropped because no option names them.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             payload |= await self._list_payload(db, loaded, item_id, value, entries)
         before = triage_of(loaded.state), get(loaded.state, "screen")
@@ -3657,6 +3663,24 @@ class BoothService:
             # The story brief with the patient's own words put in: no doubled full stop (display only).
             base["readback_text_tr"] = tidy_story_text(base["readback_text_tr"])
         base.setdefault("sections", [])
+        for section in base["sections"]:
+            for item in section.get("items") or []:
+                notes = [
+                    self.display_text(loaded, str(e["ref"]))
+                    for e in item.get("evidence") or []
+                    if isinstance(e, Mapping) and e.get("kind") == "note" and isinstance(e.get("ref"), str)
+                ]
+                if notes and item.get("status") == "answered":
+                    # The patient's own words kept with a coded answer ("Başka bir hastalık (babamda
+                    # kanser vardı)"): in the summary they read and sign and in the read-back, never dropped.
+                    item["value_tr"] = f"{item.get('value_tr')} ({'; '.join(notes)})"
+        text = base.get("readback_text_tr")
+        if isinstance(text, str) and text and not keeps_patient_words(text, self._own_words(loaded, base)):
+            # The story read-back is written from the coded answers and lexicon entries, so it can leave
+            # out a word the lexicon does not know ("zırtapozin") or the words kept with an "other"
+            # choice: read it again from the rows, which carry every word (never dropped).
+            READBACK_DROPPED.inc()
+            base["readback_text_tr"] = deterministic_readback(base)
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
 
@@ -3674,6 +3698,29 @@ class BoothService:
                 item["confirmed"] = True  # the engine records an answer only after confirmation
         pending = to_plain(get(loaded.state, "pending_confirmations")) or []
         summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
+
+    def _own_words(self, loaded: Loaded, base: Mapping[str, Any]) -> list[str]:
+        """The texts of the summary the read-back must carry word for word: every answered free-text
+        item but the complaint (lists, surgeries) and the words kept with an "other" choice."""
+        dept = department_code(loaded.state)
+        free = {
+            str(spec["item_id"])
+            for spec in (catalogue(self.s.registry, dept, []) if dept else [])
+            if spec.get("kind") == "free_text"
+        }
+        out: list[str] = []
+        for sec in base.get("sections") or []:
+            for i in sec.get("items") or []:
+                if i.get("status") != "answered" or i.get("item_id") == COMPLAINT_ITEM:
+                    continue
+                if i.get("item_id") in free and isinstance(i.get("value_tr"), str):
+                    out.append(i["value_tr"])
+                out += [
+                    str(e["ref"])
+                    for e in i.get("evidence") or []
+                    if isinstance(e, Mapping) and e.get("kind") == "note" and isinstance(e.get("ref"), str)
+                ]
+        return out
 
     async def edit_summary(
         self,
@@ -4597,6 +4644,35 @@ def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
         if e.type == "staff_called":
             return {"at": iso(e.at), "reason": e.payload.get("reason")}
     return None
+
+
+def keeps_patient_words(text: str, own: Iterable[str]) -> bool:
+    """Does ``text`` carry every word (three letters or more, Turkish letters folded) of each of the
+    patient's own texts? A model read-back that drops "yumos" from "Alerjiler: yumos" does not."""
+    said = fold(text)
+    return all(w in said for t in own for w in re.findall(r"[^\W\d_]{3,}", fold(t)))
+
+
+#: Option codes whose meaning is "something the options do not name" ("Diğer", "Başka bir hastalık").
+OTHER_CODES = frozenset({"other", "diger"})
+
+
+def other_words(question: Mapping[str, Any], value: Any, text: str) -> bool:
+    """Did the patient answer a choice item's "other" option with words of their own (not only the
+    option's text)? Then the words are kept with the answer as a note."""
+    if question.get("kind") not in {"single_choice", "multi_choice"} or not text.strip():
+        return False
+    codes = value if isinstance(value, list) else [value]
+    if not any(c in OTHER_CODES for c in codes):
+        return False
+    shown = {
+        fold(str(o.get("text_tr") or o.get("label") or o.get("code") or ""))
+        for o in question.get("options") or []
+        if isinstance(o, Mapping)
+    }
+    said = fold(text).strip(" .,!")
+    parts = {p.strip() for p in re.split(r"[,;]", said) if p.strip()}
+    return not parts <= shown
 
 
 def deterministic_readback(summary: dict[str, Any]) -> str:

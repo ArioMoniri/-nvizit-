@@ -80,6 +80,11 @@ metrics:
     help: "Answers whose number was heard with low STT confidence"
     labels: [kind]
     service: api
+  - name: onvizit_api_readback_dropped_words_total
+    type: counter
+    help: "Story read-backs replaced by the row read-back because they left out the patient's own words"
+    labels: []
+    service: api
   - name: onvizit_api_reply_facts_dropped_total
     type: counter
     help: "Reply facts outside the answered question's scope"

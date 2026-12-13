@@ -241,11 +241,21 @@ def score_medicines(results: list[tuple[Any, list[dict[str, Any]]]]) -> dict[str
     ``name_accuracy``: expected entries whose ingredient/code (or nameless status) is right;
     ``dose_accuracy`` / ``frequency_accuracy``: over the entries that give a dose / a frequency field;
     ``extra``: produced entries no expected entry accounts for; ``wrong_ok``: produced entries with
-    status ``ok`` and the wrong ingredient or code (the safety gate: must be 0); ``wrong``: case ids."""
+    status ``ok`` and the wrong ingredient or code (the safety gate: must be 0); ``as_told_accuracy``:
+    cases with ``as_told`` whose unmatched parts (``medicines.unmatched_parts``, kept for staff as typed)
+    are exactly those; ``wrong``: case ids."""
+    from onvizit_protocols.medicines import unmatched_parts
+
     total = right = names = doses = dose_right = freqs = freq_right = extra = wrong_ok = 0
+    told = told_right = 0
     wrong: list[str] = []
     for case, got in results:
         ok_case = len(got) == len(case.expected)
+        if getattr(case, "as_told", None) is not None:
+            told += 1
+            same = tuple(unmatched_parts(case.text, got)) == tuple(case.as_told)
+            told_right += same
+            ok_case = ok_case and same
         extra += max(0, len(got) - len(case.expected))
         for n, want in enumerate(case.expected):
             total += 1
@@ -277,6 +287,7 @@ def score_medicines(results: list[tuple[Any, list[dict[str, Any]]]]) -> dict[str
         "name_accuracy": round(names / total, 4) if total else 1.0,
         "dose_accuracy": round(dose_right / doses, 4) if doses else 1.0,
         "frequency_accuracy": round(freq_right / freqs, 4) if freqs else 1.0,
+        "as_told_accuracy": round(told_right / told, 4) if told else 1.0,
         "extra": extra,
         "wrong_ok": wrong_ok,
         "wrong": wrong,

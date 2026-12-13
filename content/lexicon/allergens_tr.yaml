@@ -6,6 +6,13 @@
 # in the allergy list ("pamador" → Domates) and to offer spellings to choose from. Never a diagnosis,
 # never advice. See README.md.
 #
+# Version 1.1.0 (draft, 2026-12-12): brand and product names patients say instead of the category
+# ("yumos" → Yumuşatıcı, "Omo" → Çamaşır deterjanı, "Koleston" → Saç boyası, "Nutella" → Fındıklı kakao
+# kreması), asked for by the clinical owner after the live "yumos" report. Brand names are aliases for
+# matching only: the entry still shows its category name with the patient's word ("Yumuşatıcı (yumos)"),
+# never a product judgement, never advice. Awaiting the pharmacist's sign-off (content/packs/SIGNOFF.md
+# "Allergen lexicon v1.1.0").
+#
 # Aliases: regional and colloquial forms and spellings without Turkish letters, listed only where the
 # author was confident they are real. Matching folds Turkish letters itself ("fistik" = "fıstık"), so a
 # spelling that only drops Turkish letters is not listed. A drug class the medicine lexicon already reads
@@ -13,9 +20,8 @@
 # the allergen lexicon never matches it, so nothing is counted twice.
 schema: onvizit.lexicon.allergens/1
 lexicon: allergens_tr
-version: "1.0.0"
-status: signed
-signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
+version: "1.1.0"
+status: draft
 language: tr
 categories: [food, environment, contact, drug_class, other]
 allergens:
@@ -25,15 +31,16 @@ allergens:
   - {code: pistachio, name: Antep fıstığı, category: food, aliases: [antep fıstığı, şam fıstığı]}
   - {code: pine_nut, name: Çam fıstığı, category: food, aliases: [çam fıstığı, dolmalık fıstık]}
   - {code: hazelnut, name: Fındık, category: food, aliases: [fındık, fındık ezmesi]}
+  - {code: hazelnut_cocoa_spread, name: "Fındıklı kakao kreması (fındık, süt)", category: food, aliases: [fındıklı kakao kreması, nutella, nutela]}
   - {code: walnut, name: Ceviz, category: food, aliases: [ceviz]}
   - {code: almond, name: Badem, category: food, aliases: [badem]}
   - {code: cashew, name: Kaju, category: food, aliases: [kaju]}
   - {code: tree_nuts, name: Kuruyemiş, category: food, aliases: [kuruyemiş, kuru yemiş]}
-  - {code: milk, name: Süt, category: food, aliases: [süt, inek sütü, süt ürünleri, sütlü ürünler, laktoz, süt şekeri]}
+  - {code: milk, name: Süt, category: food, aliases: [süt, inek sütü, süt ürünleri, sütlü ürünler, laktoz, süt şekeri, yoğurt, ayran, peynir, kefir, tereyağı]}
   - {code: egg, name: Yumurta, category: food, aliases: [yumurta, yumurta akı, yumurta beyazı, yumurta sarısı]}
   - {code: wheat, name: Buğday (gluten), category: food, aliases: [buğday, gluten, glüten, buğday unu, çölyak]}
   - {code: sesame, name: Susam, category: food, aliases: [susam, tahin]}
-  - {code: fish, name: Balık, category: food, aliases: [balık, deniz balığı, hamsi]}
+  - {code: fish, name: Balık, category: food, aliases: [balık, deniz balığı, hamsi, somon, levrek, çipura]}
   - {code: shellfish, name: Kabuklu deniz ürünleri, category: food, aliases: [kabuklu deniz ürünleri, deniz ürünleri, deniz ürünü, karides, midye, ıstakoz, yengeç, kalamar]}
   - {code: strawberry, name: Çilek, category: food, aliases: [çilek]}
   - {code: kiwi, name: Kivi, category: food, aliases: [kivi]}
@@ -72,15 +79,16 @@ allergens:
   - {code: insect_sting, name: Böcek sokması, category: environment, aliases: [böcek sokması, böcek ısırığı, sivrisinek]}
   - {code: smoke, name: Sigara dumanı, category: environment, aliases: [sigara dumanı, duman]}
   # --- contact and household products
-  - {code: laundry_detergent, name: Çamaşır deterjanı, category: contact, aliases: [çamaşır deterjanı, deterjan, toz deterjan, sıvı deterjan]}
-  - {code: fabric_softener, name: Yumuşatıcı, category: contact, aliases: [yumuşatıcı, çamaşır yumuşatıcısı]}
-  - {code: dish_detergent, name: Bulaşık deterjanı, category: contact, aliases: [bulaşık deterjanı, bulaşık sabunu]}
-  - {code: bleach, name: Çamaşır suyu (klor), category: contact, aliases: [çamaşır suyu, klor, klorlu su, havuz suyu]}
-  - {code: soap, name: Sabun, category: contact, aliases: [sabun, sıvı sabun]}
-  - {code: shampoo, name: Şampuan, category: contact, aliases: [şampuan]}
-  - {code: fragrance, name: Parfüm (koku), category: contact, aliases: [parfüm, koku, kokular, deodorant, deodoran, kolonya]}
-  - {code: cosmetics, name: Kozmetik (krem, makyaj), category: contact, aliases: [kozmetik, krem, makyaj, nemlendirici, ruj, rimel, fondöten]}
-  - {code: hair_dye, name: Saç boyası (PPD), category: contact, aliases: [saç boyası, kına, kara kına, ppd, parafenilendiamin]}
+  - {code: laundry_detergent, name: Çamaşır deterjanı, category: contact, aliases: [çamaşır deterjanı, deterjan, toz deterjan, sıvı deterjan, omo, ariel, aryel, persil, alo, bingo, abc, tursil]}
+  - {code: fabric_softener, name: Yumuşatıcı, category: contact, aliases: [yumuşatıcı, çamaşır yumuşatıcısı, yumoş, vernel, softlan]}
+  - {code: dish_detergent, name: Bulaşık deterjanı, category: contact, aliases: [bulaşık deterjanı, bulaşık sabunu, fairy, feyri, pril]}
+  - {code: dishwasher_detergent, name: Bulaşık makinesi deterjanı, category: contact, aliases: [bulaşık makinesi deterjanı, bulaşık makinesi tableti, finish, finiş]}
+  - {code: bleach, name: Çamaşır suyu (klor), category: contact, aliases: [çamaşır suyu, klor, klorlu su, havuz suyu, ace, domestos, domestoz]}
+  - {code: soap, name: Sabun, category: contact, aliases: [sabun, sıvı sabun, protex, activex, palmolive, duru sabun, hacı şakir]}
+  - {code: shampoo, name: Şampuan, category: contact, aliases: [şampuan, elidor, pantene, head and shoulders, head shoulders, blendax]}
+  - {code: fragrance, name: Parfüm (koku), category: contact, aliases: [parfüm, koku, kokular, deodorant, deodoran, kolonya, rexona, axe, rebul, eyüp sabri tuncer]}
+  - {code: cosmetics, name: "Kozmetik (krem, makyaj)", category: contact, aliases: [kozmetik, krem, makyaj, nemlendirici, ruj, rimel, fondöten, nivea]}
+  - {code: hair_dye, name: Saç boyası (PPD), category: contact, aliases: [saç boyası, kına, kara kına, ppd, parafenilendiamin, koleston, palette, igora, majirel]}
   - {code: nail_polish, name: Oje ve aseton, category: contact, aliases: [oje, aseton, tırnak cilası]}
   - {code: nickel, name: Nikel, category: contact, aliases: [nikel, metal, kemer tokası, takı, bijuteri, küpe]}
   - {code: latex, name: Lateks, category: contact, aliases: [lateks, latex, eldiven, lastik eldiven, balon, prezervatif, kondom]}
@@ -94,7 +102,7 @@ allergens:
   - {code: insecticide, name: Böcek ilacı, category: contact, aliases: [böcek ilacı, sinek ilacı, haşere ilacı, ilaçlama]}
   - {code: wool, name: Yün, category: contact, aliases: [yün, yünlü]}
   - {code: sulphite, name: Sülfit, category: contact, aliases: [sülfit, sülfitler]}
-  - {code: food_additive, name: Katkı maddesi (koruyucu, renklendirici), category: contact, aliases: [katkı maddesi, katkı maddeleri, koruyucu madde, renklendirici, gıda boyası]}
+  - {code: food_additive, name: "Katkı maddesi (koruyucu, renklendirici)", category: contact, aliases: [katkı maddesi, katkı maddeleri, koruyucu madde, renklendirici, gıda boyası]}
   # --- drug classes the medicine lexicon does not read
   - {code: contrast, name: Kontrast madde, category: drug_class, aliases: [kontrast, kontrast madde, ilaçlı film, boyalı film, iyotlu kontrast]}
   - {code: anaesthetic, name: Anestezi ilacı, category: drug_class, aliases: [anestezi, narkoz, lokal anestezi, uyuşturma iğnesi]}
