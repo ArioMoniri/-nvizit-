@@ -53,14 +53,24 @@ def test_every_free_text_item_reads_back_matched_and_unmatched_words(repo: PackR
 
 
 def test_every_choice_item_reads_back_each_option(repo: PackRegistry) -> None:
+    """Every option of every choice item is shown as itself in the summary, and the read-back says it:
+    the story brief may word an answer in a sentence of its own (signed templates: "Belirtmek
+    istemiyorum" reads "Cinsiyetinizi belirtmek istemediğinizi söylediniz."), so each option gives a
+    read-back of its own, never the one of the item left out."""
     items = _items(repo, {"multi_choice", "single_choice"})
     assert len(items) > 30
     for dept, item_id in items:
         item = repo.pack(dept).items[item_id]
+        empty = build_patient_summary(repo.pack(dept), [], {}, set(), set(), "GREEN")["readback_text_tr"]
+        seen: dict[str, str] = {}
         for option in item.options:
             value = [option.code] if item.kind == "multi_choice" else option.code
             shown, readback = _summary(repo, dept, item_id, value)
-            assert shown == option.text_tr and option.text_tr in readback, (dept, item_id, option.code)
+            where = (dept, item_id, option.code)
+            assert shown == option.text_tr, where
+            assert readback != empty, where
+            assert readback not in seen, (*where, "reads like", seen.get(readback))
+            seen[readback] = option.code
 
 
 @pytest.mark.parametrize("kind", ["allergies", "medicines", "conditions"])
