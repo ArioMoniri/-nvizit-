@@ -58,3 +58,20 @@ def test_a_plain_no_is_a_told_no() -> None:
 def test_the_new_items_are_synonyms_and_guards() -> None:
     for item_id in NEW:
         assert item_id in CUE_STEMS and item_id in ITEM_SYNONYMS and item_id in RED_FLAG_GUARDS, item_id
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["nefesim son haftalarda giderek kötüleşti", "sabahları öksürük daha kötü", "dün kustum, karnım ağrıyor"],
+)
+def test_without_a_told_headache_no_headache_detail_is_told(text: str) -> None:
+    for dept in ("gogus_hastaliklari", "noroloji", "dahiliye"):
+        found = _cues(text, dept)
+        assert not any(found.get(i) == "yes" for i in NEW), (dept, text, found)
+
+
+def test_a_headache_told_earlier_anchors_the_detail() -> None:
+    assert (
+        _cues("giderek artıyor", "noroloji", before="üç haftadır başım ağrıyor").get("ha_progressive")
+        == "yes"
+    )

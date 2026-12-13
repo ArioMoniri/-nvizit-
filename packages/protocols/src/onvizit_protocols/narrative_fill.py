@@ -1424,15 +1424,21 @@ def cue_facts_from_narrative(
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
-    if out.get(_HA_FEVER, (None, None))[1] == "yes" and not _headache_told(f"{before}\n{text}", other_voice):
+    anchored = [i for i in _HEADACHE_ANCHORED if out.get(i, (None, None))[1] == "yes"]
+    if anchored and not _headache_told(f"{before}\n{text}", other_voice):
         # Sim review r13 M1: the headache set's fever ("Baş ağrısıyla ateş") is told "yes" only beside a
-        # told headache; "kaburganın altı yanıyor … ateşim var" in a gastroenterology story is none.
-        del out[_HA_FEVER]
+        # told headache; "kaburganın altı yanıyor … ateşim var" in a gastroenterology story is none. The
+        # same holds for the revision-13 headache details: "nefesim kötüleşti" in a chest story is no
+        # worsening headache.
+        for item_id in anchored:
+            del out[item_id]
     return list(out.values())
 
 
 #: The headache set's fever item (``content/packs/ddx_headache.yaml``): a fever *with headache*.
 _HA_FEVER = "ha_fever"
+#: Headache-set items a story cue tells "yes" only beside a told headache (sim review r13 M1).
+_HEADACHE_ANCHORED = (_HA_FEVER, "ha_morning_worse", "ha_progressive", "ha_vomiting", "ha_visual")
 
 
 def _headache_told(text: str, other_voice: Any) -> bool:
