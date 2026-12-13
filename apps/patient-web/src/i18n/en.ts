@@ -287,6 +287,25 @@ export const en: Dict = {
     body: "A health worker needs to see you now. Please stay where you are.",
     replay: "Listen again",
   },
+  /** DRAFT, not signed (live bug 2026-12-12): see tr.ts `siteAsk`. Behind ONVIZIT_SITE_ASK (default off). */
+  siteAsk: {
+    questions: {
+      where: { text: "Where on your body is this complaint? You can choose more than one.", options: { bas_yuz: "Head or face", agiz_bogaz: "Mouth, teeth or throat", boyun: "Neck", gogus: "Chest", karin: "Belly", sirt_bel: "Back or lower back", kol: "Arm, shoulder or hand", bacak: "Leg, knee or foot", kasik: "Groin", makat: "Anal area", cinsel_idrar: "Private parts or urinary tract", tum_vucut: "Whole body", diger: "Somewhere else" } },
+      epigastrium: { text: "Where exactly?", options: { gogus_kemigi_arkasi: "Behind the breastbone", karin_ust_orta: "Upper middle of the belly", karin_baska: "Another part of the belly" } },
+      chest_flank: { text: "Is it at the front of your chest or at your side?", options: { gogus_onu: "Front of the chest", yan_taraf: "At the side" } },
+      back: { text: "Where on your back?", options: { sirtim: "Upper back", belim: "Lower back", oturak: "Buttocks", makat: "Anal area" } },
+      hip: { text: "Where on your hip?", options: { kalca_eklem: "Hip joint, at the side", oturak: "Buttocks" } },
+      groin: { text: "Where in your groin?", options: { kasik_yani: "Between the belly and the leg", karin_alti: "Lower belly", cinsel: "Private parts" } },
+      lower: { text: "Where in your lower body? You can choose more than one.", options: { karin_alti: "Lower belly", kasik: "Groin", idrar_yolu: "Urinary tract", cinsel: "Private parts", makat: "Anal area", soylemek_istemiyorum: "I prefer not to say" } },
+      wrist: { text: "Which wrist?", options: { el_bilegi: "My wrist", ayak_bilegi: "My ankle" } },
+      side: { text: "Which side?", options: { sag: "Right", sol: "Left", iki_taraf: "Both sides" } },
+    },
+    help: "If it is hard to say, just choose from the list.",
+    done: "Done",
+    restateNoted: "Yes, I have noted {said}.",
+    restateReturn: "Now I am asking this question:",
+    restatePlain: "I understand, thank you.",
+  },
   redCore: {
     banner: "A staff member is coming; meanwhile, a few short questions",
     bannerSub: "If you would rather wait for the staff member, you can stop the questions.",

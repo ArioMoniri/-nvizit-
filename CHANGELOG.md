@@ -15,6 +15,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   pharmacist's sign-off of 1.1.0 is not recorded yet (status `draft`, which reads the same). The lexicon
   version in answer events now ends in `+allergens_tr@1.1.0`. Eval cases `s10a-01`–`s10a-20` with a new
   `as_told` field (the parts kept as typed, `as_told_accuracy`).
+- **Body-site localisation (live bug: "ağrım var", "kızarıklık var", "şişlik var", "uyuşma var" were never
+  localised, or a site was assumed).** New draft body-site table `content/lexicon/body_sites_tr.yaml`
+  (colloquial, regional and vulgar forms; the vulgar ones are code-only and never shown), read by
+  `onvizit_protocols.body_sites`. A generic symptom word never fills a site item or a site told fact; a
+  site named in the same sentence, a later turn or the free remainder of any reply attaches to the pending
+  symptom as a pending told fact (P2); pain carries across clauses and turns to the next site word; the side
+  is kept; a told site with no pack option is filled as "Diğer" with a neutral label ("Makat bölgesi"),
+  and staff see a quote of the patient's site words (or the label, never a vulgar word). "ağrım var" is a
+  told pain; `pain_sites` and `pain_location` are one concept (one answered covers the other,
+  `item_covered` rule `code:site_concept`). When pain is told and no site is known, the ranker asks the
+  pain site first after any red flag (`chosen_by: site_pending`). "belim değil karnım dedim" moves the
+  told site (`premise_denied`, `Fact.replaces`). "dedim ya gotum agriyo diye basta" to another question
+  is a restatement: never an answer, never "Sizi tam anlayamadım", the same question again. The
+  inference guard drops LLM site facts the patient's words do not name (`site_not_named`).
+- **Gated "Nerede?" question (`ONVIZIT_SITE_ASK`, default off; draft text, not signed).** A body-map
+  question and drill-downs for a told symptom with no site (`POST /sessions/{id}/site`, `site_ask` in the
+  state), the neutral label next to a pending site, and the restatement acknowledgement "Evet, {said}
+  olduğunu not almıştım." New `siteAsk` strings in tr/en/ar/ru (draft). Pack changes the panel proposed
+  are written up in `docs/proposals/localisation-pack-changes.md` for after pack revision 11.
+- Eval set `localise_tr.yaml` (`loc-01`–`loc-16`).
 - **Research: "read this short passage aloud" (owner decision "Yes, add it").** On the research screen a second,
   unticked line (only with the research consent; its own text hash, ledger scope `research_passage`, migration
   0005) adds an optional step before the withdrawal code: a fixed, original, everyday passage of about 30 s

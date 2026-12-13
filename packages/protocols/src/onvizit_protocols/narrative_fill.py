@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .answer_support import fold
@@ -68,6 +69,9 @@ if TYPE_CHECKING:
     from .medicines import Lexicons
 
 __all__ = [
+    "SiteReading",
+    "site_facts_from_text",
+    "site_unsupported",
     "AGE_ITEM",
     "ALLERGY_ITEM",
     "ALLERGY_LIST_ITEM",
@@ -643,7 +647,23 @@ _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
 # Pain words and the body words of ``pain_sites`` (a side is needed for an arm, a leg or a foot). The
 # foot options "Sağ ayak" / "Sol ayak" are signed (revision 8, round-4 C4); a foot is never "Sağ bacak".
 # A foot with no side names no option and stays in the patient's own complaint words.
-_PAIN = ("agri", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy")
+# Sim round 10 (M1): "başım çatlıyor", "göğsüm sıkışıyor", "basınç" are pain words too ("çatlak", a skin
+# crack, is not: only the verb forms).
+_PAIN = (
+    "agri",
+    "sizl",
+    "sanci",
+    "zonk",
+    "aciy",
+    "acit",
+    "yaniy",
+    "batiy",
+    "catliy",
+    "catlay",
+    "catlam",
+    "sikis",
+    "basinc",
+)
 # Radiation verbs (sim review r6, R6-M7: "sağ bacağa iniyo"): a pain word only once the story named pain
 # in an earlier clause. "in-" (iniyor, indi, iner; never "inme", a stroke), "vur-", "yayıl-".
 _RADIATE = re.compile(r"^(?:ini(?:yo|yor|yi)\w*|indi\w*|iner\w*|vur(?:uyo|du|ar)\w*|yayil\w*)$")
@@ -663,7 +683,13 @@ _LIMBS = {
     ("sag", "ayak"): "sag_ayak",
     ("sol", "ayak"): "sol_ayak",
 }
-_LIMB_STEMS = {"kol": ("kol",), "bacak": ("bacak", "bacag"), "ayak": ("ayak", "ayag")}
+# Sim round 10 (M5): a joint with its side names its limb ("sağ dizim" → "Sağ bacak", "sol omzum" →
+# "Sol kol"); "kalça" and "bilek" are ambiguous (doctor panel 1.2) and left to the body-site reader.
+_LIMB_STEMS = {
+    "kol": ("kol", "omuz", "omz", "dirsek", "dirseg"),
+    "bacak": ("bacak", "bacag", "diz"),
+    "ayak": ("ayak", "ayag"),
+}
 
 
 def _clauses(text: str) -> Iterable[tuple[int, int, list[str]]]:
@@ -706,10 +732,27 @@ def _pain_named(words: list[str]) -> bool:
     return any(w.startswith(_PAIN) for w in words)
 
 
-def _sites(words: list[str], radiating: bool = False) -> list[str]:
+def _only_sites(words: list[str]) -> bool:
+    """A clause that is only a site ("sağ dizim", "göğsümün ortası", "karın, biraz"): sim round 10 (C2),
+    the pain an earlier clause or turn named with no site is there, as a radiation verb carries it."""
+    site = False
+    for w in words:
+        if any(w in forms for forms in _SITES.values()) or w.startswith(
+            ("gogsum", "karnim", "belim", "sirtim", "boynum")
+        ):
+            site = True
+        elif any(w.startswith(stems) for stems in _LIMB_STEMS.values()) and not w.startswith(_NOT_ARM):
+            site = True
+        elif w not in _SITE_GLUE and w not in {"ortasi", "ortasinda", "orta", "ust", "alt", "ustu", "alti"}:
+            return False
+    return site
+
+
+def _sites(words: list[str], radiating: bool = False, carry: bool = False) -> list[str]:
     """The body sites a clause names with a pain word, or with a radiation verb when ``radiating`` (an
     earlier clause of the story named pain: "belim ağrıyor. sağ bacağa iniyor", R6-M7)."""
-    if not _pain_named(words) and not (radiating and any(_RADIATE.match(w) for w in words)):
+    carried = carry and radiating and _only_sites(words)
+    if not _pain_named(words) and not carried and not (radiating and any(_RADIATE.match(w) for w in words)):
         return []
     out: list[str] = []
     for code, forms in _SITES.items():
@@ -824,7 +867,9 @@ def cue_facts_from_narrative(
         for item_id, spec in allowed.items():
             codes = {str(o.get("code")) for o in spec.get("options") or []}
             if item_id == "pain_sites":
-                sites = [c for c in _sites(words, radiating) if c in codes]
+                # A site-only clause carries the story's pain (sim round 10, C2); never in a reply to
+                # another question ("sağ kolum" to the weakness question is not a pain site).
+                sites = [c for c in _sites(words, radiating, carry=not reply) if c in codes]
                 if sites:
                     old = out.get(item_id)
                     if old is not None:
@@ -1371,3 +1416,218 @@ def answered_number(value: Any, answered_value: Any) -> bool:
     if not (isinstance(value, numbers) and isinstance(answered_value, numbers)):
         return False
     return float(value) == float(answered_value)
+
+
+# --------------------------------------------------------------------------- localisation (live bug)
+
+# Live bug (owner, 2026-12-12): "ağrım var", "kızarıklık var", "şişlik var", "uyuşma var" told without
+# a body site were never localised, or a site was assumed; the site said later ("dizim", "karın, biraz",
+# "iki elimde") or in colloquial words ("gotum agriyor") never filled the site item. A generic symptom
+# word never fills a site-specific item; the site is attached when it is said, in the same clause, a
+# later clause or turn of the story, or a reply (``site_facts_from_text``), from the body-site table
+# (``body_sites``, draft data). Pending told facts for the end check (P2), written by the API into the
+# turn's own event (P15).
+
+#: Words a clause that only names a site may also hold ("karın, biraz", "iki elimde", "sağ dizim galiba").
+_SITE_GLUE = frozenset(
+    (
+        "biraz az cok en evet he hee galiba sanirim herhalde bence orasi orada orda burasi burada burda "
+        "de da ki ya yani iste hocam efendim tarafi taraf tarafim tarafimda tarafinda bolge bolgesi "
+        "bolgem bolgemde bolgesinde kismi kismim kisminda ic ici icinde ustu ustunde alti altinda arkasi "
+        "on onu yan yani sag sol iki her ikisi ikisinde var vardi ve ile hep hem sadece yalnizca daha "
+        "ozellikle bir bi su o bu ama asil esas dedim dedimya diyorum diyom soyledim yok degil "
+        "orta ortasi ortasinda ortasindan ust ustte alt altta"
+    ).split()
+)
+#: A correction of where the complaint is ("dizim dedim", "belim değil dizim").
+_SITE_CORRECTION = frozenset(
+    "dedim dedimya demistim soyledim soylemistim diyorum diyom degil degildi deyil".split()
+)
+
+
+@dataclass(frozen=True)
+class SiteReading:
+    """What a story turn or reply says of where a complaint is.
+
+    ``facts``: the site facts it fills, ``(item, value, start, end, replaces)`` (``replaces`` for a
+    correction of a told site). ``pending``: the symptoms still waiting for a site after it.
+    ``localised``: ``(symptom, site)`` placed by it. ``unsettled``: ``(symptom, ask, site)`` for a site
+    said in an ambiguous form ("kalçam", "arkam", "midem") or a limb with no side ("dizim" where the
+    item needs the side): never filled silently; the question ``ask`` settles it (ONVIZIT_SITE_ASK)."""
+
+    facts: tuple[tuple[str, Any, int, int, bool], ...] = ()
+    pending: tuple[str, ...] = ()
+    localised: tuple[tuple[str, str], ...] = ()
+    unsettled: tuple[tuple[str, str, str], ...] = ()
+
+
+def _site_only(words: list[str], sites: list[Any], symptoms: list[tuple[str, int]]) -> bool:
+    """Does the clause say little but the site ("dizim", "karın, biraz", "iki elimde", "sağ dizim
+    dedim")? Every other word is glue, a side, a symptom word or a said-word."""
+    used = {k for h in sites for k in range(h.start, h.end)} | {i for _c, i in symptoms}
+    return all(k in used or w in _SITE_GLUE or w in _NO_WORDS for k, w in enumerate(words))
+
+
+def site_facts_from_text(
+    text: str,
+    specs: Iterable[Mapping[str, Any]],
+    pending: Iterable[str] = (),
+    localised: Iterable[str] = (),
+    told: Mapping[str, Any] | None = None,
+    pediatric: bool = False,
+    sites: Any = None,
+    correction: bool = False,
+) -> SiteReading:
+    """Localise the complaint in ``text`` (a story turn or a reply) with the body-site table.
+
+    - A clause with a symptom and a site ("dizim ağrıyor", "gotum agriyor", "ellerim uyuşuyor") fills
+      that symptom's site items (``BodySites.fills``).
+    - A symptom said with no site anywhere in the text ("ağrım var") never fills a site item: it is
+      ``pending`` (unless an earlier turn localised it, ``localised``). It may fill a generic item
+      ("ağrım var" → ``pain_present`` yes).
+    - A clause that names only a site ("dizim", "karın, biraz", "iki elimde") attaches it to every
+      pending symptom (``pending``: the earlier turns'; the earlier clauses' of this text).
+    - An ambiguous site ("kalçam", "arkam", "midem") or a limb with no side fills nothing and leaves the
+      symptom pending (``unsettled``); "boğrum" fills as the chest (the safer reading) and is noted too.
+    - A site item already told (``told``: pending facts' values) is never told again with another
+      value, except by a correction ("dizim dedim", "belim değil dizim", or ``correction``: the caller
+      read the reply as one): then the fact ``replaces`` the told one.
+
+    Never someone else's or a denied clause ("dizim ağrımıyor"); ``specs`` are the items it may fill
+    (the API leaves out red flags, derived items and answered ones)."""
+    from .body_sites import load_body_sites
+
+    table = sites if sites is not None else load_body_sites()
+    forced = correction  # the caller read the words as a correction ("dizim dedim", premise_denied)
+    specs = list(specs)
+    told = dict(told or {})
+    waiting = list(dict.fromkeys(pending))
+    done = set(localised)
+    facts: dict[str, tuple[str, Any, int, int, bool]] = {}
+    found: list[tuple[str, str]] = []
+    unsettled: list[tuple[str, str, str]] = []
+    generic: list[tuple[str, int, int]] = []
+    side_items = {
+        r.item for r in table.fill_rules if any(isinstance(t, Mapping) for t in r.sites.values())
+    } & {str(c.get("item_id")) for c in specs}
+
+    def add(fills: Mapping[str, Any], start: int, end: int, correction: bool) -> None:
+        for item_id, value in fills.items():
+            old = told.get(item_id)
+            replaces = False
+            if old is not None and old != value:
+                if isinstance(value, list) and isinstance(old, list):
+                    if set(value) <= set(old):
+                        continue
+                    replaces = correction  # "belim değil karnım": the belly instead of the back
+                elif not correction:
+                    continue
+                else:
+                    replaces = True
+            elif old is not None:
+                continue
+            prev = facts.get(item_id)
+            if prev is not None and isinstance(prev[1], list) and isinstance(value, list):
+                value = list(dict.fromkeys([*prev[1], *value]))
+                start = prev[2]
+            elif prev is not None:
+                continue
+            facts[item_id] = (item_id, value, start, end, replaces or (prev[4] if prev else False))
+
+    def place(name: str, hits: list[Any], start: int, end: int, correction: bool) -> bool:
+        """Attach ``hits`` to the symptom ``name``; False when every site is unsettled."""
+        settled = [h for h in hits if table.settled(h)]
+        for h in hits:
+            if h.ask is not None:
+                unsettled.append((name, h.ask, h.code))
+            elif h.code in table.limbs and not h.sides and table.needs_side(h.code, side_items):
+                unsettled.append((name, "side", h.code))
+        if not settled:
+            return False
+        add(table.fills(name, settled, specs), start, end, correction)
+        found.extend((name, table.fill_as.get(h.code, h.code)) for h in settled)
+        return True
+
+    for start, end, words in _clauses(text):
+        if not words or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if not pediatric and any(_CHILD.match(w) for w in words):
+            continue
+        symptoms = table.symptoms_in(words)
+        names = list(dict.fromkeys(c for c, _i in symptoms))
+        hits = [h for h in table.sites_in(words) if names or not h.near]
+        said_sites = list(hits)
+        correction = forced or any(w in _SITE_CORRECTION for w in words)
+        if _denied(words) and not (correction and hits):
+            continue
+        if correction and hits:
+            # "belim değil dizim": the site denied is not the site; the sites left stand.
+            hits = [h for h in hits if not (h.end < len(words) and words[h.end] in _NOT_WORDS_SITE)]
+        if names and hits:
+            for name in names:
+                if place(name, hits, start, end, correction):
+                    done.add(name)
+                    if name in waiting:
+                        waiting.remove(name)
+                elif name not in done and name not in waiting:
+                    waiting.append(name)
+        elif hits and _site_only(words, said_sites, symptoms):
+            targets = list(waiting) or ([*done] if correction else [])
+            for name in targets:
+                if place(name, hits, start, end, correction):
+                    done.add(name)
+                    if name in waiting:
+                        waiting.remove(name)
+        elif names:
+            for name in names:
+                if name not in done and name not in waiting:
+                    waiting.append(name)
+        generic.extend((name, start, end) for name in names)
+    waiting = [w for w in waiting if w not in done]
+    # What a symptom tells with no site ("ağrım var" → a pain now): only while no site is known for it;
+    # a site said tells the rest (sim round 10, m8: "Şu anda ağrı var mı?" never once a site is known).
+    for name, start, end in generic:
+        if name not in done and name not in set(localised):
+            add(table.generic_fills(name, specs), start, end, False)
+    return SiteReading(
+        tuple(facts.values()),
+        tuple(waiting),
+        tuple(dict.fromkeys(found)),
+        tuple(dict.fromkeys(unsettled)),
+    )
+
+
+_NOT_WORDS_SITE = frozenset("degil degildi deyil".split())
+
+
+def site_unsupported(item_id: str, value: Any, text: str, sites: Any = None) -> bool:
+    """A site item (``body_sites``: ``pain_location``, ``pain_sites``, "Baş ağrısı" …) read from words
+    ``text`` (the fact's quote or clause) that place the complaint at no site giving ``value``, while
+    they name another site or only a generic symptom word: "ağrım var" is never back pain, a headache
+    or "Göğüs"; "karnım ağrıyor" is never "Bel". Words that name neither a site nor a symptom word
+    ("merdiven çıkarken sıkışıyor"), items that name no site, and "unknown"/"no": False."""
+    from .body_sites import load_body_sites
+
+    table = sites if sites is not None else load_body_sites()
+    if item_id not in table.site_items() or value in ("unknown", "no", None, [], "none"):
+        return False
+    wanted = table.item_sites(item_id, value)
+    if not wanted:
+        return False
+    words = tokens(text)
+    named = {table.fill_as.get(h.code, h.code) for h in table.sites_in(words) if table.settled(h)}
+    unsure = {h.code for h in table.sites_in(words) if not table.settled(h)}
+    if named & wanted:
+        return False
+    # An ambiguous word that may mean the wanted site ("Kalçamda ağrı var" for the signed "Kalça") stands.
+    for h in table.sites_in(words):
+        if not table.settled(h):
+            readings = {h.code, *(x for o in table.asks.get(h.ask or "", ()) for x in o.sites)}
+            if readings & wanted:
+                return False
+    if item_id == "pain_sites":
+        # The story rules' own reading stands ("başım dönüyor ve ağrıyor": the head hurts too, R5-m12).
+        values = set(value) if isinstance(value, list) else {value}
+        if any(values & set(_sites(clause)) for _a, _b, clause in _clauses(text)):
+            return False
+    return bool(named or unsure or table.symptoms_in(words))

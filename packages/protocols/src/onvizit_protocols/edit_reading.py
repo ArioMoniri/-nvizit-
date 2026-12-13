@@ -82,7 +82,18 @@ def _clause_codes(item: ItemTerms, words: Sequence[str]) -> list[str]:
         return []
     found = [c.value for c in understand(item, text).candidates]
     found += [c.value for c in interpret_answer(item, text)]
+    # A site with no option of its own reads as "Diğer" in a reply (body-site table, panel 2.3); an edit
+    # keeps the patient's words as the note instead ("sol el"), unless they said the option itself.
+    found = [v for v in found if v not in _FALLBACK or _explained_by(item, v, words)]
     return list(dict.fromkeys(v for v in found if isinstance(v, str) and v in item.options))
+
+
+_FALLBACK = frozenset({"diger", "other"})
+
+
+def _explained_by(item: ItemTerms, code: object, words: Sequence[str]) -> bool:
+    texts = item.options.get(code, ()) if isinstance(code, str) else ()
+    return any(_support._token_match(t, w) for text in texts for t in _support._tokens(text) for w in words)
 
 
 def _explained(word: str, item: ItemTerms, codes: Sequence[str]) -> bool:

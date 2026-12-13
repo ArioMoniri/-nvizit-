@@ -157,7 +157,13 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "smoking": (("sigara",),),
     "leg_weakness": tuple((limb, "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")),
     "leg_numbness": tuple((limb, "uyus") for limb in ("bacak", "bacag", "ayak", "ayag")),
-    "numbness_tingling": (("karincalan",), ("uyus",)),
+    # Live bug 2026-12-12: "uyuşma var" says no site; the item asks about the hands or feet, so the
+    # hand or foot must be named ("ellerim uyuşuyor", "ayağımda karıncalanma").
+    "numbness_tingling": tuple(
+        (limb, verb)
+        for limb in ("elim", "eller", "parmak", "parmag", "ayak", "ayag")
+        for verb in ("karincalan", "uyus")
+    ),
     "urination_change": tuple((stem, "yan") for stem in ("tuvalet", "idrar", "cis")),
     "polyuria": tuple(
         (stem, word) for stem in ("tuvalet", "idrar", "cis") for word in ("cok", "sik", "gece")

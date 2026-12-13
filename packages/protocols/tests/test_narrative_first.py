@@ -643,13 +643,15 @@ def test_cue_fill_never_fills_a_denied_or_someone_elses_item(dept: str, text: st
 def test_cue_fill_never_fills_red_flags_derived_items_or_items_outside_the_pack() -> None:
     specs = _specs("kardiyoloji")
     red = [{**s, "red_flag": True} if s["item_id"] == "chest_pain_present" else s for s in specs]
-    assert cue_facts_from_narrative("bogrum sikisiyi", red) == []
+    # The red flag is never filled; since sim round 10 (M1) "sıkışıyor" is a pain word, so the site the
+    # clause names is told (pending, checked at the end).
+    assert [f[:2] for f in cue_facts_from_narrative("bogrum sikisiyi", red)] == [("pain_sites", ["gogus"])]
     # urination_change is not a kardiyoloji item
     assert cue_facts_from_narrative("cok tuvalete gitmek", specs) == []
     assert set(CUE_ITEMS) >= {"chest_pain_present", "smoking", "leg_weakness", "urination_change"}
     text = "merdiven cikarken bogrum sikisiyi"
     found = {i: (s, e) for i, _, s, e in cue_facts_from_narrative(text, specs)}
-    assert set(found) == {"chest_pain_present", "cp_trigger"}  # r8 F1: the exertion is told too
+    assert set(found) == {"chest_pain_present", "cp_trigger", "pain_sites"}  # r8 F1: the exertion is told too
     start, end = found["chest_pain_present"]
     assert text[start:end] == text  # the clause is the evidence
 

@@ -29,10 +29,14 @@ from typing import Any
 from .compiler import CompiledPack
 from .medicines import DIABETES_CLASSES
 
-__all__ = ["FEVER_FROM_C", "told_derivations"]
+__all__ = ["FEVER_FROM_C", "site_covers", "told_derivations"]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
 _SITE_TO_LOCATION = {"bel": "back", "boyun": "neck", "sag_ayak": "foot_ankle", "sol_ayak": "foot_ankle"}
+#: The other way (doctor panel 2.2 M2, as far as today's signed codes allow; live bug 2026-12-12): a
+#: ``pain_location`` that names exactly one ``pain_sites`` option. The foot needs a side; knee, hip,
+#: shoulder and hand have no ``pain_sites`` option yet (pack revision 11).
+_LOCATION_TO_SITE = {"back": "bel", "neck": "boyun"}
 #: A measured temperature at or above this is a fever (°C) for the implied ``child_fever`` "yes".
 #: Below it nothing is implied and the question is asked. Needs clinical sign-off (sim review r8).
 FEVER_FROM_C = 38.0
@@ -102,6 +106,10 @@ def told_derivations(
         locations = {_SITE_TO_LOCATION[s] for s in sites if s in _SITE_TO_LOCATION}
         if len(locations) == 1:
             imply("pain_location", next(iter(locations)), "pain_sites")
+    # Live bug 2026-12-12 (panel M2): the orthopaedic site names the general pain site the other way.
+    location = said("pain_location")
+    if isinstance(location, str) and location in _LOCATION_TO_SITE:
+        imply("pain_sites", [_LOCATION_TO_SITE[location]], "pain_location")
     # F7: a measured highest fever of 38 °C or more is a fever.
     peak = said("child_fever_max")
     if isinstance(peak, int | float) and not isinstance(peak, bool) and peak >= FEVER_FROM_C:
@@ -109,6 +117,12 @@ def told_derivations(
     # F7: a headache is a pain now.
     if said("headache_present") == "yes":
         imply("pain_present", "yes", "headache_present")
+    # Sim round 10 (m8, M5): a pain whose site is known ("Ağrının yeri") is a pain now; not asked after
+    # it. Not from the orthopaedic "Ağrınız ya da şikâyetiniz … nerede?" (a swelling is no pain), and not
+    # where a told pain is asked first and directly (kardiyoloji: its trigger opens red flags; the
+    # implied fact would put "Şu anda ağrı var mı?" before the chest-pain screen).
+    if said("pain_sites") not in (None, [], "") and "pain_present" not in _urgent(pack):
+        imply("pain_present", "yes", "pain_sites")
     # F13: no long-term illness: no diabetes, no high blood pressure (checked at the end).
     # Never beside a told or answered "yes" for either: the answers disagree and both stay asked.
     if said("chronic_illness") == "no" and "yes" not in (said("diabetes"), said("hypertension")):
@@ -129,4 +143,78 @@ def told_derivations(
     for source, classes in sorted((medicine_classes or {}).items()):
         if set(classes) & DIABETES_CLASSES and said("diabetes") != "no":
             imply("diabetes", "yes", source)
+    return out
+
+
+def _urgent(pack: CompiledPack) -> frozenset[str]:
+    """Items a told fact makes asked first and directly (``SessionEngine.urgent_items``: red flags,
+    RED-rule inputs, triggers that open a red flag)."""
+    from .engine import _predicate_items
+
+    urgent = {i for i, item in pack.items.items() if item.red_flag}
+    for rule in pack.red_rules:
+        urgent |= _predicate_items(rule.when)
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            urgent |= _predicate_items(trigger.when)
+    return frozenset(urgent)
+
+
+#: ``pain_sites`` codes that say nothing ``pain_location`` could pin (the head, the chest, the belly,
+#: the whole body, a surgical site, another place): once one is told or answered, the orthopaedic
+#: "Ağrınız tam olarak nerede?" is the same question again (sim round 10, M5). A limb or the back
+#: still lets it pin the knee, the hip, the shoulder or the back (and opens its module).
+_SITES_WITHOUT_LOCATION = frozenset({"bas", "gogus", "karin", "tum_vucut", "ameliyat_yeri"})
+
+
+def site_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ...]]]:
+    """``[(item, by)]``: the two "where is the pain" items are one concept (sim round 10, M5). A told
+    or answered ``pain_location`` covers ``pain_sites`` (the orthopaedic answer is the more precise
+    one; its side is in the told site facts when the story said it); a ``pain_sites`` answer with only
+    sites the orthopaedic options cannot pin covers ``pain_location``. The API writes each as an
+    ``item_covered`` event (P15); the engine refuses a red flag, a derived item or a triage input (P6,
+    P10). Never during the end check or after RED."""
+    if (
+        _field(state, "red") is not None
+        or _field(state, "final_check")
+        or _field(state, "screen") not in {"question", "confirm"}
+    ):
+        return []
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in _field(state, "pending_confirmations") or []
+        if isinstance(f, Mapping)
+    }
+    active = set(_field(state, "active_items") or [])
+    asked = {str(p.get("item_id")) for p in _field(state, "presented") or [] if isinstance(p, Mapping)}
+    taken = (
+        set(answers)
+        | set(told)
+        | set(_field(state, "skipped") or [])
+        | set(_field(state, "waived") or {})
+        | asked
+    )
+
+    def known(item_id: str) -> Any:
+        value = answers.get(item_id, told.get(item_id))
+        if isinstance(value, str) and value in _SPECIAL or value in (None, [], ""):
+            return None
+        return value
+
+    out: list[tuple[str, tuple[str, ...]]] = []
+    if "pain_sites" in pack.items and "pain_location" in pack.items:
+        if known("pain_location") is not None and "pain_sites" in active and "pain_sites" not in taken:
+            out.append(("pain_sites", ("pain_location",)))
+        sites = known("pain_sites")
+        if (
+            isinstance(sites, list)
+            and set(sites) <= _SITES_WITHOUT_LOCATION | {"diger"}
+            and "pain_location" in active
+            and "pain_location" not in taken
+        ):
+            out.append(("pain_location", ("pain_sites",)))
     return out

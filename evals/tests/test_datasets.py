@@ -226,7 +226,12 @@ def test_every_gold_change_is_documented():
 
     ids = {c.id for c in load_extraction()} | {c.id for c in load_ranker()} | {c.id for c in load_answers()}
     ids |= {c.id for c in load_medicine_clarify()}
-    listed = set(re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc)-[a-z0-9-]+)`", changes))
+    from onvizit_evals.data import load_localise
+
+    ids |= {c.id for c in load_localise()}
+    listed = set(
+        re.findall(r"`((?:kar|dah|nor|gog|ort|gen|neg|ml|hard|asc|sim|rk|mc|loc)-[a-z0-9-]+)`", changes)
+    )
     assert listed and listed <= ids, listed - ids
     for case_id in ("ml-01", "gen-03", "gen-09", "ml-09", "kar-08", "nor-04", "kar-02", "hard-17", "sim-05"):
         assert case_id in listed, case_id
@@ -408,3 +413,36 @@ def test_bad_medicine_fixture_is_rejected(tmp_path):
     bad.write_text("cases:\n  - {id: x, list: medicines, text: a, expected: [{nope: 1}]}\n", encoding="utf-8")
     with pytest.raises(FixtureError):
         load_medicines(bad)
+
+
+def test_localise_set_holds_without_a_model():
+    """Localising a complaint told without a site (live bug 2026-12-12, sim round 10 C2/M1/M5/m7): every
+    loc-NN case holds with the draft body-site table and the story and reply rules; deterministic."""
+    from collections import Counter
+
+    from onvizit_evals.data import load_localise, run_localise
+
+    cases = load_localise()
+    assert len(cases) >= 16
+    tags = Counter(t for c in cases for t in c.tags)
+    for tag in ("vague", "later", "same_sentence", "correction", "restatement", "colloquial"):
+        assert tags[tag] >= 1, tag
+    openers = {c.turns[0] for c in cases if c.turns and "vague" in c.tags}
+    assert {"ağrım var", "kızarıklık var", "şişlik var", "uyuşma var"} <= openers
+    wrong = [(c.id, w) for c, w in run_localise(cases) if w]
+    assert wrong == []
+    assert run_localise(cases) == run_localise(cases)
+
+
+def test_bad_localise_fixture_is_rejected(tmp_path):
+    from onvizit_evals.data import FixtureError, load_localise
+
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("cases:\n  - {id: loc-x, department: dahiliye, expect: {told: {}}}\n", encoding="utf-8")
+    with pytest.raises(FixtureError):
+        load_localise(bad)
+    bad.write_text(
+        "cases:\n  - {id: loc-x, department: dahiliye, turns: [a], expect: {nope: 1}}\n", encoding="utf-8"
+    )
+    with pytest.raises(FixtureError):
+        load_localise(bad)
