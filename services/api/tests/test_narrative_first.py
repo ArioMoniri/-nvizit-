@@ -411,7 +411,13 @@ async def test_related_gaps_follow_once_required_items_are_done(real_app, staff_
         body = [b for p, b in inference.calls if p == "/internal/rank"][-1]
         related = [c["item_id"] for c in body["candidates"] if c["precedence"] == 1]
         assert related and state["question"]["item_id"] in related
-        assert state["question"]["context"] is not None
+        # Owner report 2026-12 (wrong topic lead-in): a pain question follows up the told pain; a
+        # complaint-section neighbour (dizziness beside a told headache) gets no lead-in.
+        q = state["question"]
+        if q["item_id"] in {"pain_frequency", "pain_qualities"}:
+            assert q["context"]["about_item"] == "pain_present"
+        else:
+            assert q["context"] is None, q
 
 
 @pytest.mark.parametrize("failure", ["status", "deadline"])

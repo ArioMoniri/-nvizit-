@@ -320,6 +320,20 @@ def _is_number(v: Any) -> bool:
     return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
 
 
+# Owner report 2026-12 (wrong topic lead-in): sections whose items all follow up one topic, so a told
+# fact in the section may name the follow-up's subject. Only ``pain``: every item in it is about the
+# patient's pain. ``history`` and ``medications`` are generic (diabetes and the atopy question sit side
+# by side); ``complaint``, ``details`` and ``warning_signs`` mix different symptoms in one pack
+# (noroloji: vision change, seizure and dizziness; the universal bleeding screen beside a told chest
+# pain); ``abrupt`` holds one item that already has its module. A real follow-up of those is reached
+# by its module or by the trigger that opened it.
+_TOPICAL_SECTIONS = frozenset({"pain"})
+#: The common questions that describe the chief complaint itself (when it started, how severe it is):
+#: they follow up a told chief complaint, whatever its words ("Ana şikâyet hakkında …").
+_CHIEF_COMPLAINT = "chief_complaint"
+_COMPLAINT_FOLLOW_UPS = frozenset({"onset", "severity", "severity_peak"})
+
+
 class SessionEngine:
     """Stateless engine over a :class:`PackRegistry`; all state lives in the event log."""
 
@@ -1249,8 +1263,12 @@ class SessionEngine:
 
     def _context(self, acc: _Acc, pack: CompiledPack, item_id: str) -> dict[str, str] | None:
         """Lead-in context for a follow-up: the signed label of a related described fact (same
-        module first, then the fact whose answer opened the item's module, then same section).
-        Never free text from the patient or a model."""
+        module first, then the fact whose answer opened the item's module, then a told chief complaint
+        for the questions that describe it, then same section, the last only for a topical section:
+        ``_TOPICAL_SECTIONS``). Never free text from the patient or
+        a model. Owner report 2026-12 (wrong topic lead-in): told diabetes no longer leads into the
+        dermatology atopy question, both of them merely in the generic ``history`` section; when in
+        doubt there is no lead-in."""
         item = pack.items[item_id]
         facts = [f for f in self._described(acc) if f.item_id != item_id]
         match = next((f for f in facts if item.module and pack.items[f.item_id].module == item.module), None)
@@ -1262,7 +1280,9 @@ class SessionEngine:
                 for i in _predicate_items(t.when)
             }
             match = next((f for f in facts if f.item_id in openers), None)
-        if match is None:
+        if match is None and item_id in _COMPLAINT_FOLLOW_UPS:
+            match = next((f for f in facts if f.item_id == _CHIEF_COMPLAINT), None)
+        if match is None and item.section in _TOPICAL_SECTIONS:
             match = next((f for f in facts if pack.items[f.item_id].section == item.section), None)
         if match is None:
             return None

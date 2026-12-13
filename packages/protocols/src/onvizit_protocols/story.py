@@ -42,6 +42,7 @@ from .compiler import CompiledPack
 from .i18n import LocalizedPack
 
 __all__ = [
+    "BRIEF_FINDINGS_MAX",
     "CATEGORY",
     "CHILD_COMMON",
     "CHILD_TEMPLATES",
@@ -52,6 +53,7 @@ __all__ = [
     "STEPS",
     "TEMPLATES",
     "VOICES",
+    "brief_text",
     "medicine_entry_text",
     "story_text",
     "tidy_story_text",
@@ -833,6 +835,50 @@ def _step_of(item_id: str, section: str) -> str:
     return CATEGORY.get(item_id) or _SECTION_STEP.get(section, "other")
 
 
+def _onset_of(
+    by_id: Mapping[str, Mapping[str, Any]], answers: Mapping[str, Mapping[str, Any]], lang: str
+) -> tuple[str | None, set[str]]:
+    """The onset as one value ("3 hafta önce") and the onset rows it already says (read once)."""
+    answered = {i for i, r in by_id.items() if r.get("status") == "answered"}
+
+    def value_of(item_id: str) -> Any:
+        return (answers.get(item_id) or {}).get("value")
+
+    def number_of_answer(item_id: str) -> int | float | None:
+        v = value_of(item_id)
+        ok = item_id in answered and isinstance(v, int | float) and not isinstance(v, bool)
+        return v if ok else None
+
+    # Onset: the amount and unit are read in the onset sentence when it already says them (as in the
+    # read-back, sim review r8 F15); a lone amount reads as the onset.
+    skip: set[str] = set()
+    onset_text: str | None = None
+    if "onset" in answered:
+        onset_text = str(by_id["onset"]["value_tr"])
+        amount = by_id.get("onset_amount")
+        if amount is not None and str(amount["value_tr"]) == onset_text:
+            skip.update(("onset_amount", "onset_unit"))
+    elif "onset_amount" in answered:
+        onset_text = str(by_id["onset_amount"]["value_tr"])
+        skip.update(("onset_amount", "onset_unit"))
+    if "onset_amount" in answered and "onset_unit" in by_id:
+        skip.add("onset_unit")
+    # Sim review r13 m11: the onset number asked after a bucket answer is read in the onset sentence
+    # ("3 hafta önce"), once; the amount and unit the onset answer already gave are then not repeated.
+    amount_now = number_of_answer("onset_amount")
+    for count_id, unit in _ONSET_COUNTS.items():
+        n = number_of_answer(count_id)
+        if n is None or onset_text is None:
+            continue
+        same = amount_now == n and value_of("onset_unit") == unit
+        if not same and amount_now is None and unit in AGO.get(lang, {}):
+            onset_text = AGO[lang][unit].format(n=_number(n, lang))
+            same = True
+        if same:
+            skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
+    return onset_text, skip
+
+
 def story_text(
     pack: CompiledPack,
     rows: Iterable[Mapping[str, Any]],
@@ -888,38 +934,7 @@ def story_text(
         opts = options_of(item_id)
         return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
 
-    def number_of_answer(item_id: str) -> int | float | None:
-        v = value_of(item_id)
-        ok = item_id in answered and isinstance(v, int | float) and not isinstance(v, bool)
-        return v if ok else None
-
-    # Onset: the amount and unit are read in the onset sentence when it already says them (as in the
-    # read-back, sim review r8 F15); a lone amount reads as the onset.
-    skip: set[str] = set()
-    onset_text: str | None = None
-    if "onset" in answered:
-        onset_text = str(by_id["onset"]["value_tr"])
-        amount = by_id.get("onset_amount")
-        if amount is not None and str(amount["value_tr"]) == onset_text:
-            skip.update(("onset_amount", "onset_unit"))
-    elif "onset_amount" in answered:
-        onset_text = str(by_id["onset_amount"]["value_tr"])
-        skip.update(("onset_amount", "onset_unit"))
-    if "onset_amount" in answered and "onset_unit" in by_id:
-        skip.add("onset_unit")
-    # Sim review r13 m11: the onset number asked after a bucket answer is read in the onset sentence
-    # ("3 hafta önce"), once; the amount and unit the onset answer already gave are then not repeated.
-    amount_now = number_of_answer("onset_amount")
-    for count_id, unit in _ONSET_COUNTS.items():
-        n = number_of_answer(count_id)
-        if n is None or onset_text is None:
-            continue
-        same = amount_now == n and value_of("onset_unit") == unit
-        if not same and amount_now is None and unit in AGO.get(lang, {}):
-            onset_text = AGO[lang][unit].format(n=_number(n, lang))
-            same = True
-        if same:
-            skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
+    onset_text, skip = _onset_of(by_id, answers, lang)
     # The yes of a list item whose list is answered: the list says it. Sim review r13 m11: so is a "no" of
     # the medicines question once a medicine list is answered (the list was told after it).
     skip.update(y for y, lst in _LIST_OF.items() if lst in answered and value_of(y) == "yes")
@@ -1062,4 +1077,98 @@ def story_text(
         pairs = [f"{labels[i]}: {_clause(told[i])}" for i in pack.item_order if i in told and i in labels]
         if pairs:
             out.append(say("told", value="; ".join(pairs)))
+    return " ".join(out)
+
+
+#: Owner report 2026-12 (end-check read-back too long and raw): at most this many told findings are named
+#: in the patient's brief; every one of them stays in the summary rows the patient checks one by one.
+BRIEF_FINDINGS_MAX = 4
+
+
+def brief_text(
+    pack: CompiledPack,
+    rows: Iterable[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    language: str = "tr",
+    *,
+    localized: LocalizedPack | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> str:
+    """The patient's read-back: a brief history of today's visit (owner report 2026-12: "a brief history
+    of the patient for that day, not a random text, and not so long, so the user doesn't churn").
+
+    At most five short sentences, only from the signed patient templates of :data:`TEMPLATES` filled with
+    signed labels and value texts: where the pain is (or that there is pain now), when it started (once),
+    the told findings (red flags first, at most :data:`BRIEF_FINDINGS_MAX`), the regular medicines and the
+    allergies. Never the chief complaint's free text (the patient's raw story, which may name other
+    people), never a negative, an "I don't know" or past history: every answer stays in the summary rows,
+    each checkable and editable on its own. The same answers always give the same text (P15)."""
+    lang = language if language in TEMPLATES["patient"] else "tr"
+    t = dict(TEMPLATES["patient"][lang])
+    if CHILD_COMMON in pack.source_pack_ids:
+        t.update(CHILD_TEMPLATES["patient"].get(lang, {}))
+    options_of = (
+        (lambda i: localized.options.get(i, {}))
+        if localized is not None
+        else (lambda i: {o.code: o.text_tr for o in pack.items[i].options})
+    )
+    shown = [
+        r
+        for r in rows
+        if r.get("status") == "answered"
+        and str(r.get("item_id")) in pack.items
+        and r.get("label_tr")
+        and r.get("value_tr") is not None
+    ]
+    by_id = {str(r["item_id"]): r for r in shown}
+
+    def value_of(item_id: str) -> Any:
+        return (answers.get(item_id) or {}).get("value")
+
+    def say(key: str, **kw: str) -> str:
+        return _upper_first(t[key].format(**kw), lang)
+
+    def words(item_id: str, codes: Iterable[Any]) -> list[str]:
+        opts = options_of(item_id)
+        return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
+
+    out: list[str] = []
+    # 1. The complaint by its signed words: where the pain is, else that there is pain now.
+    sites = value_of("pain_sites")
+    site_words = (words("pain_sites", sites) if "pain_sites" in by_id and isinstance(sites, list) else []) + (
+        words("pain_location", [value_of("pain_location")]) if "pain_location" in by_id else []
+    )
+    if site_words:
+        out.append(say("pain_sites", value=_join(site_words, lang)))
+    elif "pain_present" in by_id and value_of("pain_present") == "yes":
+        out.append(say("pain_now"))
+    # 2. When it started, once (the onset's amount and unit rows are read in it).
+    onset_text, _ = _onset_of(by_id, answers, lang)
+    if onset_text:
+        out.append(say("onset", value=_lower_first(_clause(onset_text), lang)))
+    # 3. The told findings of the complaint and its symptoms: the yes answers, red flags first.
+    found: list[tuple[bool, str]] = []
+    for item_id, r in by_id.items():
+        item = pack.items[item_id]
+        if _step_of(item_id, item.section) not in ("complaint", "symptoms") or item_id in _YES_NO_OWN:
+            continue
+        value = value_of(item_id)
+        if item.kind == "yes_no" and value == "yes":
+            found.append((item.red_flag, _lower_first(str(r["label_tr"]), lang)))
+        elif item.kind == "multi_choice" and item_id in NOUN_LISTS and isinstance(value, list):
+            found += [(item.red_flag, w) for w in words(item_id, value)]
+    named = [w for _, w in sorted(found, key=lambda f: not f[0])][:BRIEF_FINDINGS_MAX]
+    if named:
+        out.append(say("yes_also" if out else "yes", value=_join(named, lang)))
+    # 4. Regular medicines and 5. allergies, as the summary rows (or the confirmed entries) read them.
+    medicines = by_id.get("medicine_list")
+    if medicines is not None and _clause(str(medicines["value_tr"])):
+        entries = (lists or {}).get("medicine_list")
+        text = _join((medicine_entry_text(e, lang) for e in entries or []), lang) or _clause(
+            str(medicines["value_tr"])
+        )
+        out.append(say("medicines", value=text))
+    allergies = by_id.get("allergy_list")
+    if allergies is not None and _clause(str(allergies["value_tr"])):
+        out.append(say("allergies", value=_clause(str(allergies["value_tr"]))))
     return " ".join(out)
