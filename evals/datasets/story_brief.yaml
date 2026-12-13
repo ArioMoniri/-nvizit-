@@ -250,7 +250,7 @@ cases:
   expected:
     tr: 'Şikâyetinizi kendi sözlerinizle şöyle anlattınız: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. Şikâyetiniz
       5 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 4 olarak verdiniz. Şu anda ağrınız var. Ağrınızı 10 üzerinden
-      5 olarak puanladınız. Ağrınız gelip gidiyor. Ağrının yeri olarak şunları gösterdiniz: karın. Ayrıca ateş, karın ağrısı,
+      5 olarak puanladınız. Ağrınız gelip gidiyor. Ağrının yeri olarak şunları gösterdiniz: karın. Ayrıca karın ağrısı, ateş,
       bulantı, ishal ve halsizlik olduğunu belirttiniz. Ateşinizin en yüksek 38,2 derece olduğunu söylediniz. Ateşinizin 3
       gündür sürdüğünü söylediniz. Durmayan kanama, kusmukta veya dışkıda kan, ani ve çok şiddetli karın ağrısı ve istemeden
       kilo kaybı olmadığını belirttiniz. Şu konularda bilmediğinizi söylediniz: gebelik olasılığı ve alerji. Uzun süreli hastalık
@@ -258,21 +258,21 @@ cases:
       kadın belirttiniz.'
     en: 'In your own words, you described your complaint like this: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. It
       started 5 days ago. You rated how much it bothers you as 4 out of 10. You have pain right now. You scored your pain
-      5 out of 10. How often the pain comes: it comes and goes. You showed where the pain is: tummy. You also mentioned: fever,
-      tummy pain, feeling sick, diarrhoea and tiredness. You said your highest temperature was 38.2 degrees. You said your
+      5 out of 10. How often the pain comes: it comes and goes. You showed where the pain is: tummy. You also mentioned: tummy pain,
+      fever, feeling sick, diarrhoea and tiredness. You said your highest temperature was 38.2 degrees. You said your
       fever has lasted 3 days. You said you do not have: bleeding that does not stop, blood in vomit or stool, sudden, very
       strong tummy pain and weight loss without trying. You said you did not know about: possible pregnancy and allergy. You
       listed these long-term conditions: astım. You said you do not have: regular medicine. You are 45 years old. You gave
       your sex as female.'
     ar: 'وصفتم شكواكم بكلماتكم هكذا: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. بدأت الشكوى قبل 5 يوم. قيّمتم شدة
       الشكوى بـ 4 من 10. لديكم ألم الآن. قيّمتم ألمكم بـ 5 من 10. عن تكرار الألم: يأتي ويذهب. أشرتم إلى مكان الألم: البطن.
-      وذكرتم أيضًا: الحمّى، ألم البطن، غثيان، إسهال والتعب. قلتم إن أعلى حرارة كانت 38.2 درجة. قلتم إن الحمّى مستمرة منذ 3
+      وذكرتم أيضًا: ألم البطن، الحمّى، غثيان، إسهال والتعب. قلتم إن أعلى حرارة كانت 38.2 درجة. قلتم إن الحمّى مستمرة منذ 3
       يوم. ذكرتم عدم وجود: نزيف لا يتوقف، دم في القيء أو البراز، ألم بطن مفاجئ وشديد جدًا وفقدان الوزن دون قصد. ذكرتم أنكم
       لا تعرفون: احتمال الحمل والحساسية. ذكرتم هذه الحالات المزمنة: astım. ذكرتم عدم وجود: دواء يُستخدم بانتظام. عمركم 45
       سنة. ذكرتم أن جنسكم: أنثى.'
     ru: 'Своими словами Вы описали жалобу так: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. Жалоба появилась 5 дн.
       назад. Вы оценили выраженность жалобы на 4 из 10. Сейчас у Вас есть боль. Вы оценили боль на 5 из 10. Как часто бывает
-      боль: то появляется, то проходит. Вы показали, где болит: живот. Вы также отметили: температура, боль в животе, тошнота,
+      боль: то появляется, то проходит. Вы показали, где болит: живот. Вы также отметили: боль в животе, температура, тошнота,
       понос и слабость. Вы указали самую высокую температуру (в градусах): 38,2. Вы указали, сколько дней держится температура:
       3. Вы указали, что отсутствуют: кровотечение, которое не останавливается, кровь в рвоте или стуле, внезапная и очень
       сильная боль в животе и потеря веса без причины. Вы сказали, что не знаете: возможная беременность и аллергия. Вы назвали
@@ -280,7 +280,7 @@ cases:
       женский.'
   expected_staff_tr: 'Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor.
     Şikâyeti 5 gün önce başlamış. Şiddetini 10 üzerinden 4 olarak veriyor. Şu anda ağrısı var. Ağrısını 10 üzerinden 5 olarak
-    puanlıyor. Ağrısı gelip gidiyor. Ağrının yeri olarak şunları gösteriyor: karın. Ayrıca ateş, karın ağrısı, bulantı, ishal
+    puanlıyor. Ağrısı gelip gidiyor. Ağrının yeri olarak şunları gösteriyor: karın. Ayrıca karın ağrısı, ateş, bulantı, ishal
     ve halsizlik tarif ediyor. Ateşinin en yüksek 38,2 derece olduğunu söylüyor. Ateşinin 3 gündür sürdüğünü söylüyor. Durmayan
     kanama, kusmukta veya dışkıda kan, ani ve çok şiddetli karın ağrısı ve istemeden kilo kaybı olmadığını belirtiyor. Şu
     konularda bilmediğini söylüyor: gebelik olasılığı ve alerji. Uzun süreli hastalık olarak şunları belirtiyor: astım. Düzenli

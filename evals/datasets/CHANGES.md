@@ -20,6 +20,10 @@ differential needs checked early. No gold label changed.
   complaint budget now caps both orders, so the booth's count is at most the static one and at most 25
   (was strictly fewer); the booth must still ask the chest-pain discriminators.
 - `evals/results/2026-12-12-ddx-revision-11.json` `after` regenerated.
+- `datasets/story_brief.yaml` `sb-dah-01` (merged from main, authored on pack revision 10): in the
+  "Ayrıca …" sentence of every language and the staff text, abdominal pain now comes before fever, as
+  revision 11 orders the dahiliye catalogue (`abdominal_pain` is the complaint item, asked always). The
+  words are unchanged.
 
 ## 2026-12-12 — pack revision 11 (ddx-depth signed, hidden DDx scorer)
 

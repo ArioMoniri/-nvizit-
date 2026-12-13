@@ -293,8 +293,10 @@ async def test_m2_the_denied_premise_is_kept_with_the_re_ask(make_app, staff_hea
         assert asked[0]["value"] == "not_understood" and asked[0]["premise_denied"] == "bel"
         assert asked[-1]["value"] == "no"
         # flag off (the default): the wording waits for sign-off, nothing changes
-        assert "belirtti" not in json.dumps(await summary(client, sid), ensure_ascii=False)
-        assert "belirtti" not in json.dumps(await staff(client, sid, staff_headers), ensure_ascii=False)
+        # (the story brief itself says "belirttiniz", so the check names the premise note)
+        note = "bel ağrısı olmadığını belirtti"
+        assert note not in json.dumps(await summary(client, sid), ensure_ascii=False)
+        assert note not in json.dumps(await staff(client, sid, staff_headers), ensure_ascii=False)
 
 
 async def test_m2_behind_the_flag_the_answer_says_what_the_patient_denied(make_app, staff_headers):
