@@ -441,11 +441,14 @@ def test_staff_lines() -> None:
 
 
 def test_an_ambiguous_fuzzy_name_shows_every_suggestion_never_only_the_first() -> None:
-    """Sim review r12 M5: "glukofen" is as close to Glucobay (akarboz) as to Glucophage (metformin);
-    the staff line names both for staff to check, never only the first suggestion."""
-    [e] = parse_medicines("glukofen")
-    assert (e.match, e.reason, e.suggestions) == ("fuzzy", "ambiguous", ("Glucobay", "Glucophage"))
-    assert entry_line_tr(e.as_dict()) == "Glucobay / Glucophage? (doğrulayınız)"
+    """Sim review r12 M5: a heard name as close to one brand as to another ("eelix": Delix or Eliquis)
+    names both for staff to check, never only the first suggestion. ("glukofen", the round's own case,
+    is the signed Glucophage alias since pack revision 13.)"""
+    [e] = parse_medicines("eelix")
+    assert (e.match, e.reason, e.suggestions) == ("fuzzy", "ambiguous", ("Delix", "Eliquis"))
+    assert entry_line_tr(e.as_dict()) == "Delix / Eliquis? (doğrulayınız)"
+    [g] = parse_medicines("glukofen")
+    assert (g.match, g.name) == ("exact", "Glucophage")
     stored = {"said": "glukofen", "name": "Glucobay", "ingredient": "akarboz", "match": "fuzzy"}
     assert entry_line_tr(
         {**stored, "suggestions": ["Glucobay", "Glucophage"], "decision": "unconfirmed"}

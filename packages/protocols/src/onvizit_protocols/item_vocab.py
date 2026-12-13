@@ -15,6 +15,7 @@ from .answer_support import _content, _has, _tokens, fold
 
 __all__ = [
     "ALARM_STEMS",
+    "CONTACT_CODES",
     "CUE_STEMS",
     "GENERIC_LABEL_WORDS",
     "ITEM_SYNONYMS",
@@ -23,9 +24,11 @@ __all__ = [
     "OTHER_TOPIC_WORDS",
     "REASSURE_CUES",
     "RED_FLAG_CUES",
+    "RED_FLAG_GUARDS",
     "RELIEF_CONTEXT_STEMS",
     "RELIEF_NO_ITEMS",
     "YES_CUES",
+    "fever_simile_spans",
     "term_lists",
     "term_score",
     "term_word",
@@ -47,6 +50,30 @@ GENERIC_LABEL_WORDS = frozenset(
 # Time words a label may carry ("Şu anda ağrı", pack revision 7, A7): they say when, never what, so
 # they are left out of the label's terms (folded forms; every language).
 LABEL_TIME_WORDS = frozenset("anda simdi right now сеичас الان".split())
+
+#: Sim review r12 M1: the dermatology "new contact" item's words (folded word starts) and the signed
+#: option code each names (``dermatoloji.yaml`` ``skin_new_contact``). A ring, an earring or nickel is
+#: "Metal eşya ya da takı"; a perfume is a cosmetic. Never "takı" as a stem ("takınca": wearing).
+CONTACT_CODES: dict[str, str] = {
+    "deterjan": "deterjan",
+    "yumusatici": "deterjan",
+    "temizlik": "deterjan",
+    "sabun": "deterjan",
+    "krem": "krem_kozmetik",
+    "losyon": "krem_kozmetik",
+    "makyaj": "krem_kozmetik",
+    "parfum": "krem_kozmetik",
+    "kozmetik": "krem_kozmetik",
+    "kupe": "metal_taki",
+    "nikel": "metal_taki",
+    "kolye": "metal_taki",
+    "yuzuk": "metal_taki",
+    "bilezik": "metal_taki",
+    "bileklik": "metal_taki",
+    "metal": "metal_taki",
+    "eldiven": "eldiven",
+    "bitki": "bitki",
+}
 
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
@@ -147,12 +174,17 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "urination_change": (("idrar",), ("tuvalet",), ("cis",)),
     # Revision 9 (B6/B7): passing urine often and thirst, split off ``urination_change`` (burning).
     "polyuria": (("idrar",), ("tuvalet",), ("cis",)),
-    "polydipsia": (("susa",), ("su", "ic")),
+    # Sim review r12 M1: thirst said as "susuyorum", "susuzluk", or a dry mouth ("ağzım kuru").
+    "polydipsia": (("susa",), ("susu",), ("su", "ic"), ("agz", "kuru"), ("agiz", "kuru")),
+    # Sim review r12 M1: high cholesterol named in a reply about past illnesses ("kolestrol yüksek").
+    "high_cholesterol": (("koles",),),
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
     # Pack revision 12 (sim review r11b M6): itch said in the story ("kaşıntı var", "kaşınıyor").
     "skin_itch": (("kasin",),),
+    # Sim review r12 M1: a new contact told in the story ("yeni deterjan ve yumuşatıcı", "nikel küpe").
+    "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
 }
 
 #: The stricter subset of :data:`ITEM_SYNONYMS` the API's story cue fill uses
@@ -205,6 +237,13 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Sim review r8 F10: "kilo gitmek, altı kilo", "kilo kaybettim" (never "kilo aldım").
     "weight_loss": (("kilo", "ver"), ("kilo", "git"), ("kilo", "kayb")),
     "hypertension": (("tansiyon", "var"), ("tansiyon", "hap")),
+    # Sim review r12 M1: told facts asked again. A new contact before a rash (the option codes are
+    # ``CONTACT_CODES``), thirst or a dry mouth (water drunk a lot, "su çok içmek", is read by
+    # ``narrative_fill``: "su" folds like "şu"), and high cholesterol said in any reply ("tansiyon. bi
+    # de kolestrol yüksek" to the heart-history question). None of them is a red flag.
+    "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
+    "polydipsia": (("susa",), ("susu",), ("agz", "kuru"), ("agiz", "kuru")),
+    "high_cholesterol": (("koles",),),
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside
@@ -235,6 +274,43 @@ REASSURE_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
     "vision_change": (("normal", "gor"), ("iyi", "gor"), ("net", "gor"), ("rahat", "gor")),
     "drowsy_confused": (("kafa", "yerinde"), ("kafam", "yerinde")),
 }
+
+#: Items that guard a red flag (sim review r12, C3): the items a red-flag protection (a pack's
+#: ``protected`` row) keeps in the session and the gates its ``when`` reads: the raised-pressure questions
+#: of ``content/packs/ddx_headache.yaml`` and their gates, the periods of ``ddx_abdominal_pain.yaml``.
+#: A hedged "no" ("bilmiyorum. yok galiba", "sanmıyorum") is never kept on one of these, nor on a red
+#: flag: the reader gives "unknown" (checked). A test checks this set against those ``protected`` rows.
+RED_FLAG_GUARDS = frozenset(
+    {
+        "ha_wakes_from_sleep",
+        "ha_positional",
+        "ha_valsalva",
+        "ha_progressive",
+        "ha_pattern_change",
+        "ha_morning_worse",
+        "ha_vomiting",
+        "ha_visual",
+        "periods_stopped",
+    }
+)
+
+#: A fire simile (sim review r12, M6): "ateş gibi yanıyor" (burning like fire), "ateş ateş yanıyor" is
+#: a burning, never a fever. Folded words; a burning verb ("yan-", "yak-") within two words after it.
+_SIMILE_AFTER = frozenset({"gibi", "ates"})
+_BURNING = ("yan", "yak")
+
+
+def fever_simile_spans(words: Sequence[str]) -> list[tuple[int, int]]:
+    """(start, end) of each "ateş gibi" / "ateş ateş" said before a burning verb in ``words`` (folded
+    tokens): those words name no fever (``M6``)."""
+    out: list[tuple[int, int]] = []
+    for k, w in enumerate(words[:-1]):
+        if w != "ates" or words[k + 1] not in _SIMILE_AFTER:
+            continue
+        if any(v.startswith(_BURNING) for v in words[k + 2 : k + 4]):
+            out.append((k, k + 2))
+    return out
+
 
 #: Items asked as "… did not go with rest?" (sim review r9, M2/M8): relief said with rest ("durunca
 #: geçiyor", "dinlenince azalıyor", "bir iki dakkada geçiyi") is a checked no, unless the reply also says

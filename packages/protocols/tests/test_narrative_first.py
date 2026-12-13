@@ -536,11 +536,13 @@ def test_onset_facts_add_unit_and_amount_only_for_a_whole_number() -> None:
         ("onset", "few_days"),
         ("onset_unit", "gun"),
         ("onset_amount", 2),
+        ("onset_days_count", 2),  # sim review r12 M1: the bucket's number item, not asked again
     ]
     assert [i for i, *_ in onset_facts_from_narrative("3 aydır öksürüyorum")] == [
         "onset",
         "onset_unit",
         "onset_amount",
+        "onset_months_count",
     ]
     assert [i for i, *_ in onset_facts_from_narrative("birkaç aydır ağrıyor")] == ["onset"]
     assert [i for i, *_ in onset_facts_from_narrative("dün başladı")] == ["onset"]
@@ -632,12 +634,19 @@ def test_cue_fill_never_records_a_foot_as_a_leg(text: str, sites: list[str] | No
         ("kardiyoloji", "sigara içtiğim söylenmedi"),
         ("dahiliye", "cisi de normal"),
         ("dahiliye", "tuvalete gittim"),
-        ("ortopedi", "bacagimda uyusma olmadi"),
         ("pediatri", "3 gundur atesi var"),
     ],
 )
 def test_cue_fill_never_fills_a_denied_or_someone_elses_item(dept: str, text: str) -> None:
     assert cue_facts_from_narrative(text, _specs(dept)) == []
+
+
+def test_cue_fill_reads_an_own_plain_denial_as_a_told_no() -> None:
+    """Sim review r12 M1: "bacağımda uyuşma olmadı" is the patient's own denial of an item that is no
+    red flag: a told "no", checked at the end like a told "yes"."""
+    assert [f[:2] for f in cue_facts_from_narrative("bacagimda uyusma olmadi", _specs("ortopedi"))] == [
+        ("leg_numbness", "no")
+    ]
 
 
 def test_cue_fill_never_fills_red_flags_derived_items_or_items_outside_the_pack() -> None:

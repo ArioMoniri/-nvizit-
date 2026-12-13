@@ -8,7 +8,8 @@
 * M5: a leading explicit no followed by clauses about something else is a checked no, not an abstention;
   the abstention stays when the item is affirmed for another time.
 * M2: "kolestrol" reads as "kolesterol" in every reader.
-* m2: an inferred "0" never comes before a number the patient said.
+* m2: an inferred "0" never comes before a number the patient said (reversed by sim review r12, M12:
+  the now value first on a question about now).
 * m5: "öyle bir ağrı değil", "bilmiyorum. yok galiba" (hedged), "sezaryen oldum".
 
 Every quoted reply is the simulated patient's own, as typed, read against the real pack items.
@@ -266,11 +267,14 @@ def test_m2_the_story_fill_sees_the_misspelling() -> None:
 # --------------------------------------------------------------------------- m2 now and peak
 
 
+# Sim review r12 (M12) reverses the order of the first two cases: the severity question asks about now
+# ("Şikâyetiniz şu anda …") and "şimdi bir şey yok" says it, so the 0 comes first; every number the patient
+# said stays a candidate, all checked, and the peak is kept with a confirmed 0 (``peak_from_reply``).
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("simdi bisey yok, merdivende 6 7 olur", [7, 6, 0]),  # P1, as typed
-        ("şimdi bir şey yok, ağrı tutunca 7", [7, 0]),
+        ("simdi bisey yok, merdivende 6 7 olur", [0, 7, 6]),  # P1, as typed
+        ("şimdi bir şey yok, ağrı tutunca 7", [0, 7]),
         ("şimdi bir şey yok", [0]),
         ("şu an 4 diyim ama ağrı tuttuğu zaman 8 9 oluyo", [4, 9, 8]),  # a said "now" stays first
     ],

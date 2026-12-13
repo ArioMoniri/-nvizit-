@@ -310,8 +310,9 @@ class InterpretResult(BaseModel):
     # candidates, and neither the model lane nor the keyword reader was asked. Ask again / offer the
     # explicit choices. Also a relative's history ("babam şeker var": ``other_person``) and a negated or
     # untold option ("şeker hastalığı yok", "bana söylenmedi": ``negated_option``), sim review r4 R4-C1;
-    # a red flag only asked about or feared ("felç mi bu?": ``question``), sim review r7 R7-C1.
-    # None otherwise (and on older servers).
+    # a red flag only asked about or feared ("felç mi bu?": ``question``), sim review r7 R7-C1; one
+    # attribute of a two-attribute option ("kırmızı" for "Kırmızı ve kabarık": ``partial_option``, the
+    # patient chooses), sim review r12 M7. None otherwise (and on older servers).
     abstain: (
         Literal[
             "symptom_negation",
@@ -321,6 +322,7 @@ class InterpretResult(BaseModel):
             "other_person",
             "negated_option",
             "question",
+            "partial_option",
         ]
         | None
     ) = None
@@ -573,8 +575,9 @@ class AnswerBody(Strict):
     # value stays the confirmed text). Without them the server keeps its own reading, "unconfirmed".
     entries: list[ConfirmedEntry] | None = Field(default=None, max_length=30)
     # The patient's words in earlier replies to this same question that the reader could not read (the
-    # booth asked again, sim review r7 R7-M1): read only for not knowing ("ben bilmemek", then a bare
-    # "hiçbiri" implies no "no"), never stored and never used to fill other items.
+    # booth asked again, sim review r7 R7-M1): read for not knowing ("ben bilmemek", then a bare
+    # "hiçbiri" implies no "no") and, since sim review r12 M4, for what they volunteer (pending told
+    # facts, a medicine named) and the staff-only residue (vaulted); never the answer itself.
     earlier_text: str | None = Field(default=None, min_length=1, max_length=2000)
     # The booth read ``text`` as a correction of the question's premise (interpret ``intent:
     # "premise_denied"``, live booth 2026-12-12). The server reads ``text`` again itself and decides: the
