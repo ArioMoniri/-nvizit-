@@ -78,10 +78,12 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert narrative["time_left_s"] is not None and narrative["time_left_s"] <= 180
         # "iki gündür": the onset is filled from the patient's words; its unit and amount are
         # derived from the onset answer itself (pack revision 6), never filled from the story.
-        # "Göğsüm … ağrıyor" names the pain site and chest pain (cue fill, sim review r2 M4).
+        # "Göğsüm … ağrıyor" names the pain site and chest pain (cue fill, sim review r2 M4). Sim review
+        # r12 M1: the amount also fills the bucket's number item (asked only without a number).
         assert [c["item_id"] for c in narrative["covered"]] == [
             "chief_complaint",
             "onset",
+            "onset_days_count",
             "pain_sites",
             "chest_pain_present",
         ]
@@ -89,7 +91,7 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         inference.extract_facts = [fact("diabetes", "yes")]
         state = (await say(client, sid, text="Bir de şekerim var.")).json()
         assert state["narrative"]["turns"] == 2
-        onset = {"onset", "pain_sites", "chest_pain_present"}
+        onset = {"onset", "onset_days_count", "pain_sites", "chest_pain_present"}
         assert {c["item_id"] for c in state["narrative"]["covered"]} == {
             "chief_complaint",
             "diabetes",
