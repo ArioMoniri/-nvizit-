@@ -127,6 +127,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "source": "none",
             "display": "epeydir",
             "yes_no": None,
+            "readback": None,  # sim review r13 M4: set for a multi-choice reading only
             "abstain": None,
             "correction": None,
             "told_check": None,

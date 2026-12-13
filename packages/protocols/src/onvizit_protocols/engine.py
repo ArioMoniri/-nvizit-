@@ -1183,42 +1183,10 @@ class SessionEngine:
 
     def _fact_urgent(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
         """A pending fact asked directly and first: its item is urgent (:meth:`urgent_items`) or the DDx
-        asked to check it now. Sim review r13 m4: an item urgent only because a trigger on it opens a
-        red-flag question ("Bel" among the pain sites opens the back-pain red flags) waits for the end
-        check like any told fact when its told value meets no condition of such a trigger on it ("Sağ
-        diz" opens nothing): asking it now only repeats what the patient said. A red flag or an item a
-        RED rule reads always stays urgent (P6, P10), as does any trigger condition under a negation."""
-        item_id = fact.item_id
-        if item_id in acc.early_checks or item_id in self._always_urgent(pack):
-            return True
-        if item_id not in self.urgent_items(pack):
-            return False
-        for trigger in pack.triggers:
-            if item_id not in _predicate_items(trigger.when) or not self._opens_red_flag(pack, trigger):
-                continue
-            if _atom_may_hold(trigger.when, item_id, fact.value):
-                return True
-        return False
-
-    def _always_urgent(self, pack: CompiledPack) -> frozenset[str]:
-        """Red flags and the items a RED rule reads: urgent whatever their told value (P6, P10)."""
-        key = f"always:{pack.hash}"
-        cached = self._urgent_cache.get(key)
-        if cached is not None:
-            return cached
-        urgent = {i for i, item in pack.items.items() if item.red_flag}
-        for rule in pack.red_rules:
-            urgent |= _predicate_items(rule.when)
-        result = frozenset(i for i in urgent if i in pack.items)
-        self._urgent_cache[key] = result
-        return result
-
-    @staticmethod
-    def _opens_red_flag(pack: CompiledPack, trigger: Any) -> bool:
-        opened = set(trigger.activate_items) | {
-            i for i, item in pack.items.items() if item.module in trigger.activate_modules
-        }
-        return any(pack.items[i].red_flag for i in opened if i in pack.items)
+        asked to check it now. A told value of an item a red-flag trigger reads ("Baş" among the pain
+        sites) is still checked at once: the check is where the patient adds the site that opens the red
+        flags ("bel"), so it never waits for the end check (sim review r13 follow-up)."""
+        return fact.item_id in acc.early_checks or fact.item_id in self.urgent_items(pack)
 
     @staticmethod
     def _described(acc: _Acc) -> list[_Fact]:
@@ -1917,21 +1885,6 @@ class SessionEngine:
 
 #: Sim review r13 M4: the origin of the pending fact an answer read with a check leaves in the end check.
 ANSWER_CHECK = "answer_check"
-
-
-def _atom_may_hold(p: Predicate, item_id: str, value: Any, negated: bool = False) -> bool:
-    """Whether a condition of ``p`` on ``item_id`` holds for the told ``value`` alone (sim review r13
-    m4). A condition under a negation, or one that asks whether the item is answered, counts as
-    holding: only a told value that plainly meets none of the item's conditions is not urgent."""
-    if p.all_ is not None or p.any_ is not None:
-        return any(_atom_may_hold(c, item_id, value, negated) for c in [*(p.all_ or []), *(p.any_ or [])])
-    if p.not_ is not None:
-        return _atom_may_hold(p.not_, item_id, value, True)
-    if p.item != item_id:
-        return False
-    if negated or p.answered is not None:
-        return True
-    return evaluate_predicate(p, {item_id: value})
 
 
 def _predicate_items(p: Predicate) -> set[str]:

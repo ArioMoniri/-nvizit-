@@ -211,10 +211,13 @@ async def test_narrative_and_reply_facts_are_checked_once_at_the_end(real_app, s
         pending = {f["item_id"]: f for f in state["pending_confirmations"]}
         # Revision 11: the safe answer to the heart-history list (its first option, high blood
         # pressure) adds that history's implied facts; they wait at the same single check.
-        assert {i for i, f in pending.items() if f.get("origin") != "implied"} == {
+        # Sim review r13 M4: the red-flag "no" the reply's words gave only with a check ("kanamam yok"
+        # said to the first question) waits at the same check too (evals/datasets/CHANGES.md).
+        assert {i for i, f in pending.items() if f.get("origin") not in ("implied", "answer_check")} == {
             "chief_complaint",
             "diabetes",
         }
+        assert {i for i, f in pending.items() if f.get("origin") == "answer_check"} <= {q["item_id"]}
         others = {i: "confirm" for i in pending if i not in {"chief_complaint", "diabetes"}}
         decisions = {"chief_complaint": "reject", "diabetes": "confirm", **others}
         state = await decide(client, sid, decisions, state)
