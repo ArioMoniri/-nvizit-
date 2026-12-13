@@ -56,6 +56,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- Revision 12 clips: 38 Turkish clips rendered (Derya, eleven_v4, seed 20260101) for the new dermatology items, the sided pain-site options and the new clarify template; `content/clips/manifest.json` covers every revision-12 text (P11).
+
 - **Pack revision 12 (owner decisions 2026-12-13 on sim review r11b C3, M6, m1, m3, m4; signed by the
   clinician and Vivax Teknoloji, roles only, see `content/packs/SIGNOFF.md`).** New pack DSL field
   `protected` (`{id, items, when}`, any pack): while `when` holds on confirmed answers its items are required
