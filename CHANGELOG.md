@@ -17,6 +17,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   own sentences now say, so it checks for the premise note itself.
 
 ### Added
+
+- Revision 11 clips: 128 Turkish clips rendered (Derya, eleven_v4, seed 20260101), including the three correction phrases; `content/clips/manifest.json` now covers every revision-11 text (P11).
 - **Pack revision 11: deeper, complaint-led questions with a hidden differential (owner decision
   2026-12-12).** The ddx-depth proposal is signed (clinician, pharmacist and Vivax Teknoloji, roles only,
   on the clinical owner's explicit instruction) and live: new complaint packs `ddx_chest_pain`,
