@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from tests.conftest import client_for, make_settings
-from tests.flows import give_consent, start
+from tests.flows import give_consent, patient_summary, start
 from tests.stubs import network
 
 protocols = pytest.importorskip("onvizit_protocols")
@@ -147,15 +147,15 @@ async def test_staff_summary_needs_a_staff_token_and_shows_told_facts(
 async def test_the_patient_summary_does_not_change(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
         sid, _ = await melena_to_red(client, staff_headers, inference)
-        before = (await client.get(f"/api/v1/sessions/{sid}/summary")).content
+        before = await patient_summary(client, sid)
         r = await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
         assert r.status_code == 200
-        after = (await client.get(f"/api/v1/sessions/{sid}/summary")).content
+        after = await patient_summary(client, sid)
         assert after == before
         # Sim review r8 F2: told facts now show on the patient's summary as "told_unconfirmed" with the
         # patient wording; the staff marker never reaches it.
-        assert TOLD not in before.decode()
-        items = {i["item_id"]: i for s in json.loads(before)["sections"] for i in s["items"]}
+        assert TOLD not in json.dumps(before, ensure_ascii=False)
+        items = {i["item_id"]: i for s in before["sections"] for i in s["items"]}
         assert items["medicine_list"]["status"] == "told_unconfirmed"
         assert items["medicine_list"]["value_tr"].startswith("Anlattınız, kontrol edilmedi: ")
 

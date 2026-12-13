@@ -120,6 +120,11 @@ metrics:
     help: "Static-order fallbacks"
     labels: [reason]
     service: api
+  - name: onvizit_api_optional_step_failed_total
+    type: counter
+    help: "Optional booth steps that raised and were skipped"
+    labels: [step]
+    service: api
   - name: onvizit_api_rank_plan_total
     type: counter
     help: "Background rank plan runs and their use"

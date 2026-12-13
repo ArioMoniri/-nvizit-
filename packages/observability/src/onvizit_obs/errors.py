@@ -98,8 +98,10 @@ async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
         route,
         safe_traceback(type(exc), exc.__traceback__),
     )
+    # Sim review r11 (M1): an unexpected failure is not transient as far as anyone knows, so it is never
+    # offered as retryable; the booth offers the staff call instead.
     return JSONResponse(
-        error_body("internal_error", "Beklenmeyen bir sorun oluştu.", True, error_id=error_id),
+        error_body("internal_error", "Beklenmeyen bir sorun oluştu.", False, error_id=error_id),
         status_code=500,
     )
 

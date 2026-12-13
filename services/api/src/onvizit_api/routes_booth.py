@@ -349,7 +349,7 @@ async def post_mode(session_id: uuid.UUID, body: ModeBody, request: Request) -> 
 async def get_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
     async with tx(request) as db:
-        return await booth(request).summary(db, session_id)
+        return await booth(request).patient_summary(db, session_id)
 
 
 @router.post("/sessions/{session_id}/summary/edits")

@@ -4,6 +4,8 @@ All JSON. Base path `/api/v1`. Errors: `{"error": {"code": "string", "message_tr
 On patient routes (`/sessions/{id}/…` except `red/acknowledge`) of a non-Turkish session the error also carries
 `"message"` (the patient text in the session language) and `"language"`; `message_tr` stays Turkish for staff.
 Timestamps ISO-8601 UTC. Ids are UUIDv7 strings. The browser never sees model names, prompts or raw scores.
+An unexpected server failure is `500 internal_error` with `"retryable": false` and an `error_id` (sim review r11,
+M1): the booth does not offer it again but offers the staff call (`POST /staff-call`).
 
 ## Booth (patient-web) — origin `onvizit.<domain>`
 
@@ -396,6 +398,18 @@ serve in dev and staging with a warning; production then keeps a single-turn nar
 `narrative_submitted` (per turn), `facts_extracted` (per turn, with `text_ref`), `narrative_finished`
 (`reason: "patient_done"`).
 
+Fail-safe (sim review r11, C1/C2): the turn is stored before anything reads it, and the deterministic red-flag
+check (the department decision table's alerts) reads its words first. Every enrichment step after it (the
+model's extraction, site localisation, the complaint/onset/cue/medicine/age fills, the planner) and the
+question pick on the way out (hidden differential, decision model, site question, ranker, rank plan, dedupe,
+late read) is optional: one that raises is rolled back to a savepoint, logged as `optional_step_failed` with
+the step's name and the exception's type only (never patient words) and counted in
+`onvizit_api_optional_step_failed_total{step}`, and the booth goes on with the rules. A turn whose reading
+fails as a whole is logged rules-only (`facts_extracted` with the told cues only, `skipped:
+"lane_unavailable"`, owed to the model); a red flag in it still ends the story and is asked first, and staff
+see it in the handoff at once. A failing pick falls back to the engine's static order, so `done` always
+reaches the first question.
+
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",
@@ -519,9 +533,14 @@ Staff/clinician view (staff JWT as for `POST /booth/sessions`; no booth cookie n
 after the session closed.
 ```json
 { "session_id": "uuid", "language": "tr", "sections": [PatientSummary sections],
-  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [] }, "handoff": StaffHandoff,
+  "triage": { "level": "RED", "rules_fired": ["r_..."], "yellow_review": [], "red_flags_not_asked": true }, "handoff": StaffHandoff,
   "story_text_tr": "Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: … Hasta ayrıca şunları anlattı (doğrulanmadı): …" }
 ```
+`triage.level` is the engine's level, except (sim review r11, C3) that a session still GREEN whose department
+red-flag items none was answered or skipped (an empty or failed intake; GREEN is only the engine's default
+then) reads `YELLOW` with `red_flags_not_asked: true`, and so does `handoff.level`: staff never see GREEN
+before a red flag was asked. The engine's level, the MEDLOG triage record and the patient's summary are
+unchanged.
 `story_text_tr` (2026-12-12): the patient's story brief in the third person (`onvizit_protocols.story`, staff voice),
 the facts told but not confirmed read last in one sentence marked "doğrulanmadı". Staff only, never signed.
 In both briefs an answered medicine list reads from the entries recorded with it (read from the vault): each
@@ -905,6 +924,10 @@ question screen (labels come from the patient-web `siteAsk` strings). Writes `fa
 `{ "mode": "voice|typed" }` → `SessionState`
 
 ### `GET /sessions/{id}/summary` → `PatientSummary`
+Screens `confirm`, `summary`, `readback`, `research` and `done` only; before them `409 invalid_screen` (sim
+review r11, C3: before the end check the triage level is only the engine's default GREEN and its closing line
+the pack's, so an empty or failed intake would read as a verdict). The booth reads it on the summary,
+read-back and done screens.
 ```json
 {
   "sections": [

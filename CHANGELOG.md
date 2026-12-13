@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Booth fail-safe (simulation round 11).** Every story turn of round 11 raised (a missing body-site file,
+  fixed separately) and showed what a failing turn costs. C2: the patient's turn is stored and the
+  deterministic red-flag check reads it before any enrichment; each enrichment step (model extraction, site
+  localisation, complaint/onset/cue/medicine/age fills, planner) is optional, rolled back to a savepoint on
+  failure and logged as `optional_step_failed` by step name and exception type only (no patient words), with
+  `onvizit_api_optional_step_failed_total{step}`. A TIA story typed in a failing turn still ends the story on
+  its red flag, the red flag is asked first and staff see the possible stroke at once. C1: the question pick
+  (hidden differential, decision model, site question, ranker, rank plan, dedupe, late read) is optional too
+  and falls back to the static order, so "done" always reaches the first question (also with the AI
+  unavailable, with or without AI consent). C3: `GET /summary` answers from the end check on only (`409
+  invalid_screen` before), and the staff summary never shows GREEN for a session whose department red flags
+  none was asked (YELLOW with `red_flags_not_asked`). M1: an unhandled 500 is `retryable: false`; the booth's
+  error toast then offers the existing staff call instead of "Tekrar deneyin". The RED handoff, the
+  collected panel and the site question no longer take the state down when they fail.
 - **CI reported Python test failures as passes.** `scripts/ci/coverage_gates.sh` calls `run_one "$k" || …`,
   and bash turns errexit off inside a function called that way, so a failing pytest run (and the triage
   coverage report) never failed the job: each step now returns its own failure. The `python` job also

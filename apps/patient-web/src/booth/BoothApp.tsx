@@ -19,7 +19,7 @@ import { milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
 import { CHAT_SCREENS } from "@/chat/model";
 import { usePhrases } from "@/chat/usePhrases";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
-import { errorText } from "./errors";
+import { errorText, needsStaff } from "./errors";
 import type { ScreenProps } from "./types";
 
 /** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
@@ -154,6 +154,9 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
+  // An unexpected server error the api marks not retryable (sim review r11, M1): the toast offers the
+  // staff call instead of "Tekrar dene".
+  const [actStaff, setActStaff] = useState(false);
   const [busy, setBusy] = useState(false);
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
@@ -176,6 +179,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       void resetBooth();
       return;
     }
+    setActStaff(needsStaff(e));
     setActError(errorText(e, tRef.current));
   }, []);
 
@@ -284,7 +288,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       {actError ? (
         // One message, one live region (InlineError is the role="alert").
         <div className="pw-toast">
-          <InlineError title={actError} onRetry={retry ? () => void retry() : undefined} retryLabel={t.common.retry} />
+          <InlineError title={actError} onRetry={retry && !actStaff ? () => void retry() : undefined} retryLabel={t.common.retry} />
+          {actStaff ? <StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} variant="inline" /> : null}
         </div>
       ) : null}
       <IdleWarning idle={idle} />

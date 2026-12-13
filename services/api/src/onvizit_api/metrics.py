@@ -62,6 +62,11 @@ INFERENCE_LATENCY = Histogram(
     buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8),
 )
 RANKER_FALLBACK = Counter("onvizit_api_ranker_fallback", "Static-order fallbacks", ["reason"])
+# Sim review r11: an optional booth step (enrichment, ranking) raised and the booth went on without it.
+# The step's name only, never patient words.
+OPTIONAL_STEP_FAILED = Counter(
+    "onvizit_api_optional_step_failed", "Optional booth steps that raised and were skipped", ["step"]
+)
 # Background rank plans (ONVIZIT_RANK_PLANNER): outcomes only, never plan content.
 RANK_PLAN = Counter("onvizit_api_rank_plan", "Background rank plan runs and their use", ["outcome"])
 AI_WAIT = Counter(
