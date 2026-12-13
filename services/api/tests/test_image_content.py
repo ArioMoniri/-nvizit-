@@ -2,13 +2,15 @@
 
 Staging served a single-turn narrative for weeks because ``content/interview`` (the signed narrative
 limits) was never copied into the image: the API falls back silently when the file is missing.
+Pack revision 11 repeated it: ``content/ddx`` (the signed DDx weights) was not copied, so the hidden
+differential stayed off in production behind a warning.
 """
 
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-RUNTIME_CONTENT = ("packs", "phrases", "decision", "interview")
+RUNTIME_CONTENT = ("packs", "phrases", "decision", "interview", "lexicon", "ddx")
 
 
 def copied_content() -> set[str]:
@@ -24,3 +26,12 @@ def test_narrative_policy_sits_where_the_api_looks_for_it() -> None:
     # Default path: beside ONVIZIT_PACKS_DIR (/app/content/packs) → /app/content/interview/narrative.yaml.
     assert (ROOT / "content" / "interview" / "narrative.yaml").is_file()
     assert (ROOT / "content" / "interview" / "SIGNOFF.md").is_file()
+
+
+def test_ddx_weights_sit_where_the_api_looks_for_them() -> None:
+    # Default path: beside ONVIZIT_PACKS_DIR (/app/content/packs) → /app/content/ddx/weights.yaml.
+    assert (ROOT / "content" / "ddx" / "weights.yaml").is_file()
+
+
+def test_body_site_table_sits_in_the_copied_lexicon_folder() -> None:
+    assert (ROOT / "content" / "lexicon" / "body_sites_tr.yaml").is_file()
