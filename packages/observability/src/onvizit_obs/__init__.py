@@ -1,5 +1,6 @@
 """Önvizit shared observability."""
 
+from onvizit_obs.error_tracking import scrub_event, setup_error_tracking
 from onvizit_obs.errors import SafeError, install_exception_handlers
 from onvizit_obs.health import health_router
 from onvizit_obs.http_metrics import HttpMetrics, http_metrics, install_http_metrics
@@ -29,6 +30,8 @@ __all__ = [
     "load_catalog",
     "redact_text",
     "sanitize_attributes",
+    "scrub_event",
+    "setup_error_tracking",
     "setup_telemetry",
     "uncatalogued_metrics",
 ]

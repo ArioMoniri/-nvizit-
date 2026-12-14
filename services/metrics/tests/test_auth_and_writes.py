@@ -220,8 +220,10 @@ def test_upstream_down_gives_retryable_error(client, auth, upstreams):
     assert r.status_code == 502
     assert r.json()["error"] == {
         "code": "prometheus_unreachable",
-        "message_tr": "prometheus kaynağına ulaşılamadı.",
+        "message_tr": "Prometheus kaynağına ulaşılamadı.",
         "retryable": True,
+        "source": "prometheus",
+        "reason": "unreachable",
     }
 
 

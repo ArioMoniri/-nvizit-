@@ -76,4 +76,12 @@ export const SOURCE_LABEL: Record<string, string> = {
   tempo: "Tempo",
   event_store: "Olay deposu",
   medlog: "MEDLOG",
+  glitchtip: "GlitchTip",
+  keycloak_admin: "Keycloak yönetim arayüzü",
+  keycloak: "Keycloak",
+  api: "API",
+  inference: "Yapay zekâ servisi",
+  metrics: "İzleme servisi",
+  "ops-web": "İzleme merkezi (tarayıcı bağlantısı)",
+  build_info: "Derleme bilgisi",
 };

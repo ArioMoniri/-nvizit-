@@ -661,6 +661,161 @@ def main() -> None:
         ],
     )
 
+    health_fixtures()
+
+
+def health_fixtures() -> None:
+    """Probe, scrape and alert state for /ops/v1/health and /alerts; GlitchTip issues; panel series."""
+    end = int(datetime(2026, 12, 9, 11, 20, tzinfo=UTC).timestamp())
+    ts = list(range(end - 86400, end + 1, 300))
+    at = lambda h, m: int(datetime(2026, 12, 9, h, m, tzinfo=UTC).timestamp())  # noqa: E731
+    probes = [
+        ("api", "healthz"), ("api", "readyz"), ("inference", "healthz"), ("inference", "readyz"),
+        ("metrics", "healthz"), ("metrics", "readyz"), ("patient-web", "healthz"), ("ops-web", "healthz"),
+        ("keycloak", "healthz"), ("openbao", "healthz"), ("unleash", "healthz"), ("glitchtip", "healthz"),
+        ("otel-collector", "healthz"), ("caddy", "healthz"),
+    ]  # fmt: skip
+    dump(
+        "prometheus/health_probe.json",
+        vector(
+            [({"target_service": t, "probe": p}, 0.0 if t == "glitchtip" else 1.0) for t, p in probes], at=end
+        ),
+    )
+    jobs = ["api", "inference", "metrics", "patient-web", "ops-web", "prometheus"]
+    dump(
+        "prometheus/health_up.json",
+        vector([({"job": j}, 0.0 if j == "ops-web" else 1.0) for j in jobs], at=end),
+    )
+
+    def probe_series(target: str) -> list[tuple[int, float]]:
+        if target == "glitchtip":
+            return [(t, 0.0 if t >= at(10, 30) else 1.0) for t in ts]
+        if target == "keycloak":
+            return [(t, 0.0 if t == at(6, 30) else 1.0) for t in ts]
+        return [(t, 1.0) for t in ts]
+
+    targets = sorted({t for t, _ in probes})
+    dump(
+        "prometheus/health_probe_range.json",
+        matrix([({"target_service": t}, probe_series(t)) for t in targets]),
+    )
+    dump(
+        "prometheus/alerts.json",
+        {
+            "status": "success",
+            "data": {
+                "alerts": [
+                    {
+                        "labels": {
+                            "alertname": "ScrapeTargetDown",
+                            "job": "ops-web",
+                            "instance": "ops-web:3000",
+                            "severity": "ticket",
+                            "slo": "platform/telemetry",
+                            "service": "platform",
+                        },
+                        "annotations": {"summary": "Prometheus cannot scrape a service's /metrics"},
+                        "state": "firing",
+                        "activeAt": "2026-12-09T08:10:00.000000000Z",
+                        "value": "0e+00",
+                    },
+                    {
+                        "labels": {
+                            "alertname": "PlatformIdentityErrorBudgetBurnSlow",
+                            "severity": "ticket",
+                            "slo": "platform/identity",
+                            "service": "platform",
+                        },
+                        "annotations": {"summary": "platform identity SLO (99.9 %) burning error budget"},
+                        "state": "firing",
+                        "activeAt": "2026-12-09T06:45:00.000000000Z",
+                        "value": "1e+00",
+                    },
+                    {
+                        "labels": {
+                            "alertname": "KeycloakAdminApiFailing",
+                            "severity": "ticket",
+                            "slo": "platform/identity",
+                            "service": "platform",
+                        },
+                        "annotations": {"summary": "The api cannot read the Keycloak admin API"},
+                        "state": "pending",
+                        "activeAt": "2026-12-09T11:16:00.000000000Z",
+                        "value": "3e+00",
+                    },
+                ]
+            },
+        },
+    )
+    hourly_ts = [END - 3600 * i for i in range(12, -1, -1)]
+    dump(
+        "prometheus/api_latency_p50.json",
+        matrix([({}, [(t, 0.04 + 0.002 * (i % 5)) for i, t in enumerate(hourly_ts)])]),
+    )
+    dump(
+        "prometheus/api_latency_p95.json",
+        matrix([({}, [(t, 0.18 + 0.03 * (i % 4)) for i, t in enumerate(hourly_ts)])]),
+    )
+    dump(
+        "prometheus/error_rate_range.json",
+        matrix(
+            [
+                ({"job": "api"}, [(t, 0.002 if i % 6 else 0.011) for i, t in enumerate(hourly_ts)]),
+                ({"job": "ops-web"}, [(t, 0.0) for t in hourly_ts]),
+            ]
+        ),
+    )
+    dump(
+        "prometheus/active_sessions_range.json",
+        matrix([({}, [(t, float(i % 7)) for i, t in enumerate(hourly_ts)])]),
+    )
+    dump(
+        "prometheus/sessions_started_range.json",
+        matrix([({}, [(t, float(3 + i % 5)) for i, t in enumerate(hourly_ts)])]),
+    )
+    dump(
+        "glitchtip/issues.json",
+        [
+            {
+                "id": "101",
+                "shortId": "API-1",
+                "title": "KeyError: 'department'",
+                "culprit": "onvizit_api.ops_service in packs_view",
+                "level": "error",
+                "count": "14",
+                "status": "unresolved",
+                "firstSeen": "2026-12-08T09:00:00.000000Z",
+                "lastSeen": "2026-12-09T11:02:00.000000Z",
+                "project": {"id": 1, "slug": "onvizit", "name": "onvizit"},
+                "metadata": {"type": "KeyError", "value": "'department'"},
+            },
+            {
+                "id": "102",
+                "shortId": "OPS-WEB-1",
+                "title": "TypeError: cannot read Ayşe",
+                "culprit": "/bff/ops/actions/0193b0d2-aaaa-7bbb-8ccc-1234567890ab/approve",
+                "level": "warning",
+                "count": "2",
+                "status": "unresolved",
+                "firstSeen": "2026-12-09T10:00:00.000000Z",
+                "lastSeen": "2026-12-09T10:05:00.000000Z",
+                "project": {"id": 5, "slug": "ops-web", "name": "ops-web"},
+                "metadata": {},
+            },
+        ],
+    )
+    dump(
+        "glitchtip/latest_event_101.json",
+        {
+            "eventID": "e101",
+            "tags": [
+                {"key": "release", "value": "6934160"},
+                {"key": "environment", "value": "production"},
+                {"key": "server_name", "value": "api"},
+            ],
+        },
+    )
+
 
 if __name__ == "__main__":
     main()

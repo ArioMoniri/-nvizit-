@@ -1,0 +1,39 @@
+[
+ {
+  "id": "101",
+  "shortId": "API-1",
+  "title": "KeyError: 'department'",
+  "culprit": "onvizit_api.ops_service in packs_view",
+  "level": "error",
+  "count": "14",
+  "status": "unresolved",
+  "firstSeen": "2026-12-08T09:00:00.000000Z",
+  "lastSeen": "2026-12-09T11:02:00.000000Z",
+  "project": {
+   "id": 1,
+   "slug": "onvizit",
+   "name": "onvizit"
+  },
+  "metadata": {
+   "type": "KeyError",
+   "value": "'department'"
+  }
+ },
+ {
+  "id": "102",
+  "shortId": "OPS-WEB-1",
+  "title": "TypeError: cannot read Ayşe",
+  "culprit": "/bff/ops/actions/0193b0d2-aaaa-7bbb-8ccc-1234567890ab/approve",
+  "level": "warning",
+  "count": "2",
+  "status": "unresolved",
+  "firstSeen": "2026-12-09T10:00:00.000000Z",
+  "lastSeen": "2026-12-09T10:05:00.000000Z",
+  "project": {
+   "id": 5,
+   "slug": "ops-web",
+   "name": "ops-web"
+  },
+  "metadata": {}
+ }
+]

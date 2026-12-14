@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { AnomalyBand, clampCumulativeForecast, ForecastBand, Funnel, HeatMap, heatColumnTicks, Histogram, Sparkline, StackedArea, Timeline } from "../src/charts";
+import { AnomalyBand, clampCumulativeForecast, ForecastBand, Funnel, HeatMap, heatColumnTicks, Histogram, Sparkline, StackedArea, Timeline, TimeSeries } from "../src/charts";
 import { scaleBand } from "@visx/scale";
 import { expectNoAxeViolations } from "./axe";
 import * as fx from "./fixtures/data";
@@ -12,6 +12,7 @@ const charts: Array<[string, () => React.ReactElement, () => React.ReactElement]
   ["HeatMap", () => <HeatMap ariaLabel="Saatlik yoğunluk" rows={fx.heatRows} columns={fx.heatCols} values={fx.heatValues()} now="14" width={600} />, () => <HeatMap ariaLabel="Boş" rows={[]} columns={[]} values={[]} />],
   ["Histogram", () => <Histogram ariaLabel="Yanıt süresi dağılımı" bins={fx.histogramBins()} percentiles={fx.histogramPercentiles} unit="ms" width={600} />, () => <Histogram ariaLabel="Boş" bins={[]} />],
   ["Timeline", () => <Timeline ariaLabel="Kiosk kullanımı" items={fx.timelineItems()} now={fx.NOW} width={600} />, () => <Timeline ariaLabel="Boş" items={[]} />],
+  ["TimeSeries", () => <TimeSeries ariaLabel="API gecikmesi" series={fx.timeSeries()} now={fx.NOW} unit="ms" width={600} />, () => <TimeSeries ariaLabel="Boş" series={[]} />],
   ["Funnel", () => <Funnel ariaLabel="Görüşme hunisi" steps={fx.funnelSteps} width={600} />, () => <Funnel ariaLabel="Boş" steps={[]} />],
 ];
 
@@ -49,6 +50,31 @@ describe("charts", () => {
       expect(container.textContent, name).toContain("Şimdi");
       unmount();
     }
+  });
+
+  it("TimeSeries shows a crosshair tooltip with every series value at the hovered time", () => {
+    const { container } = render(<TimeSeries ariaLabel="API gecikmesi" series={fx.timeSeries()} unit="ms" width={600} height={240} />);
+    expect(container.querySelector(".ov-chart__tip")).toBeNull();
+    const overlay = container.querySelector(".ov-chart__hover")!;
+    fireEvent.mouseMove(overlay, { clientX: 590, clientY: 100 });
+    const tip = container.querySelector(".ov-chart__tip");
+    expect(tip?.textContent).toContain("p50 (ortanca)");
+    expect(tip?.textContent).toMatch(/46 ms/);
+    expect(tip?.textContent).toMatch(/270 ms/);
+    expect(container.querySelector(".ov-chart__crosshair")).toBeTruthy();
+    fireEvent.mouseLeave(overlay);
+    expect(container.querySelector(".ov-chart__tip")).toBeNull();
+  });
+
+  it("TimeSeries breaks the line at gaps, draws areas when asked and formats values", () => {
+    const { container } = render(<TimeSeries ariaLabel="x" series={fx.timeSeries()} area width={600} formatValue={(v) => `%${v}`} />);
+    expect(container.querySelectorAll(".ov-chart__area")).toHaveLength(2);
+    // p95 has a null at index 5: its line is drawn in two segments ("M" twice).
+    const p95 = container.querySelectorAll(".ov-chart__line")[1]!.getAttribute("d") ?? "";
+    expect(p95.match(/M/g)?.length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Tablo olarak göster" }));
+    expect(container.querySelector("tbody")?.textContent).toContain("%40");
+    expect(container.querySelector("tbody")?.textContent).toContain("—");
   });
 
   it("AnomalyBand marks out-of-band points", () => {
