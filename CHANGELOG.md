@@ -26,6 +26,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Erişim account list: Keycloak refused the admin client (403).** `onvizit-api-admin` has `fullScopeAllowed: false`, so
+  its service-account token carried no `realm-management` roles and `GET /admin/realms/ops/users` answered 403. The ops
+  realm now maps `view-users` and `view-events` into the client's scope (`clientScopeMappings`). Realm import does not
+  touch an existing realm: on a running pod the same mapping is added once by an admin (see infra/keycloak/README.md).
 - **"Dinle" needs the AI / abroad consent (gap G3, owner decision 2026-12-14).** The read-back summary was sent to
   the speech provider abroad whatever the patient chose. The booth now offers "Dinle" only when the session has
   `ai_processing_cross_border`, and asks the api (`POST /api/v1/sessions/{id}/summary/tts`), which builds the text

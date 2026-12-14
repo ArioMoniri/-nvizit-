@@ -384,5 +384,16 @@
         ]
       }
     }
-  ]
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "onvizit-api-admin",
+        "roles": [
+          "view-users",
+          "view-events"
+        ]
+      }
+    ]
+  }
 }
