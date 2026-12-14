@@ -102,7 +102,10 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   // Question: Arabic text from the server, Arabic chips, mirrored bubbles, Western digits.
   const question = said(page, "هل ينتشر الألم إلى ذراعك أو فكك أو ظهرك؟");
   await expect(question).toBeVisible();
-  await expect(page.getByRole("list", { name: ar.chat.progress })).toContainText(/\d+\/\d+/);
+  // Sim review r14 m14: the stage legend shows no question total ("n/N") to patients.
+  const progress = page.getByRole("list", { name: ar.chat.progress });
+  await expect(progress).toBeVisible();
+  await expect(progress).not.toContainText(/\d+\/\d+/);
   const log = await page.locator(".pw-chat__msgs").boundingBox();
   const asked = await question.locator("xpath=ancestor::*[contains(@class,'ov-bubble')][1]").boundingBox();
   const reply = await page.locator(".ov-bubble--patient").last().boundingBox();
