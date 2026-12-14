@@ -102,6 +102,12 @@ RESEARCH_PASSAGES = Counter(
     "onvizit_api_research_passages", "Read-aloud passage recordings for research by outcome", ["outcome"]
 )
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])
+# Keycloak admin API reads (WebAuthn credential lookup, access review) that failed: a configuration or
+# reachability problem (reason http_<status> | token_http_<status> | unreachable | bad_response), kept
+# apart from rejected credentials so a routing error never reads as an identity outage.
+KEYCLOAK_ADMIN_ERRORS = Counter(
+    "onvizit_api_keycloak_admin_errors", "Failed Keycloak admin API reads", ["reason"]
+)
 # OpenBao service token (infra/openbao/init.sh issues a 72 h periodic token): renew-self outcomes
 # (renewed | failed) and the TTL seen at the last renew or lookup. Never the token or its accessor.
 OPENBAO_TOKEN_RENEWALS = Counter(

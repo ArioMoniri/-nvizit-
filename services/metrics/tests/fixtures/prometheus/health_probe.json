@@ -1,0 +1,148 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "target_service": "api",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "api",
+     "probe": "readyz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "inference",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "inference",
+     "probe": "readyz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "metrics",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "metrics",
+     "probe": "readyz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "patient-web",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "ops-web",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "keycloak",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "openbao",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "unleash",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "glitchtip",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "0"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "otel-collector",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "target_service": "caddy",
+     "probe": "healthz"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   }
+  ]
+ }
+}

@@ -91,6 +91,16 @@ groups:
     annotations:
       summary: Keycloak not ready
       runbook_url: docs/slo/platform.yaml
+  - alert: KeycloakAdminApiFailing
+    expr: sum(increase(onvizit_api_keycloak_admin_errors_total[15m])) > 0
+    for: 5m
+    labels:
+      severity: ticket
+      slo: platform/identity
+      service: platform
+    annotations:
+      summary: The api cannot read the Keycloak admin API (access review, four-eyes credential lookup)
+      runbook_url: docs/slo/platform.yaml
 - name: slo-platform-secrets-recording
   interval: 30s
   rules:

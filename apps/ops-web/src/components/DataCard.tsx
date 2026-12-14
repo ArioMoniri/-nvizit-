@@ -1,8 +1,9 @@
 "use client";
 import { Card, CardHeader, InlineError, Skeleton, SourceFooter, type SkeletonProps } from "@onvizit/ui";
 import { useId, type ReactNode } from "react";
+import { reasonLabel, sourceLabel } from "@/lib/health";
 import { SOURCE_LABEL } from "@/lib/labels";
-import type { OpsState } from "@/lib/useOps";
+import type { OpsError, OpsState } from "@/lib/useOps";
 
 type Props<T> = {
   id?: string;
@@ -41,7 +42,7 @@ export function DataCard<T>({ id, title, icon, tone = "accent", headline, meta, 
       />
       {state.status === "loading" ? <Skeleton variant={skeleton} label="Veriler yükleniyor" /> : null}
       {state.status === "error" ? (
-        <InlineError reason={state.error.message} onRetry={state.reload} title="Veri alınamadı" />
+        <OpsErrorBox error={state.error} onRetry={state.reload} title="Veri alınamadı" />
       ) : null}
       {state.status === "ready" ? (
         <>
@@ -52,5 +53,28 @@ export function DataCard<T>({ id, title, icon, tone = "accent", headline, meta, 
         </>
       ) : null}
     </Card>
+  );
+}
+
+/** "Veri alınamadı" with the message, which source failed, why (plain Turkish) and the API's error code. */
+export function OpsErrorBox({ error, onRetry, title }: { error: OpsError; onRetry?: () => void; title?: string }) {
+  const detail = [
+    error.source ? `Kaynak: ${sourceLabel(error.source)}` : null,
+    error.reason ? `Neden: ${reasonLabel(error.reason)}` : null,
+    `Kod: ${error.code}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <InlineError
+      title={title}
+      onRetry={onRetry}
+      reason={
+        <>
+          <span>{error.message}</span>
+          <span className="ops-errdetail">{detail}</span>
+        </>
+      }
+    />
   );
 }

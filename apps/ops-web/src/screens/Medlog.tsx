@@ -1,8 +1,8 @@
 "use client";
-import { Button, Card, CardHeader, CompareTable, InlineError, KpiCard, SegmentedControl, Skeleton } from "@onvizit/ui";
+import { Button, Card, CardHeader, CompareTable, KpiCard, SegmentedControl, Skeleton } from "@onvizit/ui";
 import { fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { useRef, useState, type FormEvent } from "react";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { laneLabel } from "@/lib/labels";
@@ -59,7 +59,7 @@ export function MedlogScreen() {
       source={medlog.status === "ready" ? medlog.data : null}
       focal={
         medlog.status === "error"
-          ? { state: "error", error: <InlineError reason={medlog.error.message} onRetry={medlog.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={medlog.error} onRetry={medlog.reload} /> }
           : d
             ? {
                 state: "ready",
@@ -167,7 +167,7 @@ export function MedlogScreen() {
           record.status === "loading" ? (
             <Skeleton variant="row" label="Kayıt yükleniyor" />
           ) : record.status === "error" ? (
-            <InlineError reason={record.error.message} onRetry={record.reload} />
+            <OpsErrorBox error={record.error} onRetry={record.reload} />
           ) : record.data.data.record && Object.keys(record.data.data.record).length ? (
             <dl className="ops-kv" aria-label={`MEDLOG kaydı ${runId}`}>
               {flatten(record.data.data.record).map(([k, v]) => (

@@ -10,7 +10,13 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI
-from onvizit_obs import health_router, install_exception_handlers, install_http_metrics, setup_telemetry
+from onvizit_obs import (
+    health_router,
+    install_exception_handlers,
+    install_http_metrics,
+    setup_error_tracking,
+    setup_telemetry,
+)
 
 from onvizit_api import __version__, errors_i18n
 from onvizit_api.ai_readiness import AiReadiness
@@ -152,6 +158,7 @@ def create_app(
             settings.keycloak_admin_client_id,
             settings.keycloak_admin_client_secret,
             http,
+            admin_base=settings.keycloak_admin_url,
         ),
         ai=AiReadiness(
             inference,
@@ -166,6 +173,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         handles = setup_telemetry(SERVICE_NAME, service_version=__version__) if telemetry else None
+        if telemetry:  # GlitchTip, only with SENTRY_DSN; events are scrubbed of PHI before sending
+            setup_error_tracking("api", release=settings.commit, environment=settings.env)
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         try:
