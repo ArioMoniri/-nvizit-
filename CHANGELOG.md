@@ -62,6 +62,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **The api refused to start after the audit-trail release.** `infra/scripts/gen-env.sh` filled the new blank
+  `ONVIZIT_TSA_URL`, `TSA_USERNAME` and `TSA_PASSWORD` keys with random strings, and the settings check rejects a
+  timestamp URL that is not http(s). The three keys now stay empty until a timestamp service is subscribed; CI
+  checks that the generated `.env` leaves them blank, and `pod-userdata.sh` drops values already written when
+  there is no real http(s) timestamp URL.
+
 - **GlitchTip could not reach Valkey.** GlitchTip v5.1 reads `REDIS_URL`, not `VALKEY_URL`; the compose env set only
   the latter, so its cache, Celery worker and event processing pointed at a host `redis` that does not exist.
   `infra/compose/core.yml` now sets `REDIS_URL: redis://valkey:6379/0` (found while verifying the provisioning

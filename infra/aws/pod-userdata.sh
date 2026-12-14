@@ -206,6 +206,11 @@ setenv() { # setenv KEY VALUE  (in $SRC/.env, value never printed)
 write_env() {
   cd "$SRC"
   [[ -f $BASE/env ]] && cp "$BASE/env" .env
+  # An older gen-env.sh filled the timestamp keys with random strings, which the api rejects.
+  # Without a real http(s) timestamp URL the three keys must be blank.
+  if [[ -f .env ]] && ! grep -qE '^ONVIZIT_TSA_URL=https?://' .env; then
+    sed -i -E '/^(ONVIZIT_TSA_URL|TSA_USERNAME|TSA_PASSWORD)=/d' .env
+  fi
   infra/scripts/gen-env.sh .env > /dev/null
   local sha; sha=$(git rev-parse HEAD)
   setenv ONVIZIT_ENV "$ONVIZIT_ENV"
