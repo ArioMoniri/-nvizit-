@@ -26,6 +26,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Records layer, sim review r16 (M4, M5, M6, M8, M9, m4, m7, m8, m9).** A reply asking why the question is asked
+  ("ne alakası var kolesterolle?") fills no other item, and a condition needs "var"/"hasta…" in the same clause
+  outside the idiom; a list reply that denies having any ("benim hastalığım yok ki") answers its parent "no" with
+  the words as a note and stores no list; a long-term illness or allergy "yes" rejected, edited or answered "no"
+  takes its list with it. "hap/ilaç + iç-/al-/kullan-" in any tense opens a medicine clause ("hap içiyorum adını
+  bilmiyorum" is a told entry the medicine clarification digs for) and a painkiller taken in the past is the told
+  list's occasional note. A medicine list shows each medicine's own words inside its entry ("Ator (akşamları;
+  kolesterol için), Beloc (tansiyon hapı; sabah bir tane; …)"). An option named in part ("kırmızı" of "Kırmızı ve
+  kabarık") is never coded, from an answer or an edit: its words stay for staff, and an edit naming no option keeps
+  the fact with the words as a note (``noted``). A filler piece before the complaint ("o olmasa gelemezdim valla.")
+  is left out; "Karın" among the pain sites implies the belly pain and a told "öksürük" the cough; the brief names
+  "sağ diz" once and one breathlessness.
 - **Rules-only reader, sim review r15 (C1, C2, M1, M5, M6, m4).** The dialect negative "-mıyı(m)" needs a verb-stem
   ending, so "ev hanımıyım" (a noun with a copula) is never a "no"; a "no" read only from an ambiguous verb ending is
   checked, and a negation that agrees with a negative question ("hiç dışkılayamıyor musunuz?" → "tuvalete

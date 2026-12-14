@@ -202,6 +202,10 @@ def told_derivations(
     # implied fact would put "Şu anda ağrı var mı?" before the chest-pain screen).
     if said("pain_sites") not in (None, [], "") and "pain_present" not in _urgent(pack):
         imply("pain_present", "yes", "pain_sites")
+    # Sim review r16 m7: "Karın" among the pain sites is a belly pain: "Karnınızda ağrı var mı?" is not
+    # asked right after it (a pending implied fact, checked at the end, P2).
+    if isinstance(sites, list) and "karin" in sites:
+        imply("abdominal_pain", "yes", "pain_sites")
     # F13: no long-term illness: no diabetes, no high blood pressure (checked at the end).
     # Never beside a told or answered "yes" for either: the answers disagree and both stay asked.
     if said("chronic_illness") == "no" and "yes" not in (said("diabetes"), said("hypertension")):
