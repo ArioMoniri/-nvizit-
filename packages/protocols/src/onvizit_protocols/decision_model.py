@@ -40,6 +40,7 @@ import yaml
 
 from .answer_support import fold
 from .compiler import CompiledPack
+from .told_derivations import PAIN_ITEMS
 
 __all__ = [
     "MODEL",
@@ -920,8 +921,16 @@ def dedupe_actions(
                 continue
         covers.append((c.item, c.by))
     implied: list[tuple[str, Any, str]] = []
+    # Sim review r14 M3: a pain item told only as an implied fact never implies another.
+    derived = {
+        str(f.get("item_id"))
+        for f in state.pending_confirmations or []
+        if isinstance(f, Mapping) and f.get("origin") == "implied"
+    }
     for imp in table.implies:
         target = pack.items.get(imp.item)
+        if imp.source in PAIN_ITEMS and imp.source not in answers and imp.source in derived:
+            continue
         if (
             target is None
             or target.red_flag
