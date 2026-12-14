@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -59,7 +59,7 @@ class TimestampToken:
 class TsaConfig:
     url: str
     username: str = ""
-    password: str = ""
+    password: str = field(default="", repr=False)
     timeout_s: float = 20.0
 
     @property

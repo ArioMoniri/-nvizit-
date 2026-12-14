@@ -48,6 +48,7 @@ async def test_basic_auth_credentials_are_sent():
     config = tsa.TsaConfig(url="https://tsa.test/tsp", username="hastane", password="s3cret")
     async with httpx.AsyncClient(transport=authority.transport()) as http:
         await tsa.stamp(http, config, DIGEST)
+    assert "s3cret" not in repr(config)
     expected = base64.b64encode(b"hastane:s3cret").decode()
     assert authority.requests[0].headers["authorization"] == f"Basic {expected}"
 
