@@ -378,5 +378,5 @@ def test_glitchtip_uses_valkey_through_the_setting_it_reads():
     """GlitchTip v5.1 reads REDIS_URL only (glitchtip/settings.py); a VALKEY_URL was silently ignored and its
     cache, worker and the provisioning failed against the default host ``redis``."""
     core = (ROOT / "infra/compose/core.yml").read_text()
-    anchor = core[core.index("x-glitchtip-env:") : core.index("services:")]
+    anchor = core[core.index("x-glitchtip-env:") : core.index("\nservices:")]
     assert "REDIS_URL: redis://valkey:6379/0" in anchor and "VALKEY_URL:" not in anchor
