@@ -3,6 +3,16 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-14 — sim review r16, reader safety
+
+The deterministic reader and the booth's keyword fallback after sim round 16 (rules only): a red flag and a
+time-window question answered by the fallback, a label echo before the answer, a duration against the
+question's threshold, a denied spread, a denied severity, a respelled exact option.
+
+### New cases
+
+- `answers_tr.yaml` `r16s-01` … `r16s-08`: the round's replies as typed, with their questions.
+
 ## 2026-12-14 — sim review r15, answer reader
 
 The deterministic reader after sim round 15 (rules only): a noun with a copula read as a negated verb,

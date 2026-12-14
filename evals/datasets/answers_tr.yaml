@@ -789,3 +789,20 @@ cases:
      tags: [regression, range, ascii], expected: {values: [4, 3], confidence: needs_check}}
   - {id: r15-17, department: dahiliye, item_id: current_medicines, layer: rules, text: "duzenli yok, agrı kesici iciyom arada",
      tags: [regression, regular_use], expected: {values: ["no"], confidence: needs_check}}
+  # --- sim review r16 (rules only): the safety findings (C1, M1, M2, M3, m6), replies as typed.
+  - {id: r16s-01, department: dahiliye, item_id: drowsy_confused, layer: rules, text: "kafa karisik ne? uyku... yorgun var ama kafa iyi",
+     tags: [regression, red_flag, label_echo, ascii], expected: {abstain: mixed_parts}}
+  - {id: r16s-02, department: gogus_hastaliklari, item_id: fever, layer: rules, text: "geçen hafta boğazım ağrıyınca biraz vardı şimdi yok",
+     tags: [regression, temporal], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r16s-03, department: ortopedi, item_id: morning_stiffness, layer: rules, text: "biraz tutuk oluyo ama 10 dk sonra aciliyo",
+     tags: [regression, threshold, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r16s-04, department: kardiyoloji, item_id: cp_rest_20min, layer: rules, text: "15 dakika sürdü",
+     tags: [regression, threshold, red_flag], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r16s-05, department: dermatoloji, item_id: skin_spreading, layer: rules, text: "yok baska yere gecmedi, ellerde sadece",
+     tags: [regression, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r16s-06, department: dahiliye, item_id: abd_sudden_severe, layer: rules, text: "yok yok, biraz agri. cok degil",
+     tags: [regression, red_flag, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r16s-07, department: dahiliye, item_id: blood_vomit_stool, layer: rules, text: "diski ne demek? kan yok, mafi kan",
+     tags: [regression, red_flag, label_echo, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r16s-08, department: dermatoloji, item_id: alcohol_use, layer: rules, text: "hic kullanmiyom",
+     tags: [regression, ascii], expected: {values: [hic], confidence: confident}}

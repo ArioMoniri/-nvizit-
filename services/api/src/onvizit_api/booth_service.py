@@ -20,7 +20,13 @@ from typing import Any
 from onvizit_obs import SafeError
 from onvizit_protocols import ddx
 from onvizit_protocols.allergy_recall import recall_for
-from onvizit_protocols.answer_support import ItemTerms, asks_past_event, fold, interpret_answer
+from onvizit_protocols.answer_support import (
+    ItemTerms,
+    asks_past_event,
+    fold,
+    interpret_answer,
+    keyword_fallback,
+)
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
@@ -113,6 +119,7 @@ from onvizit_protocols.understand import (
     premise_label,
     says_not_known,
     strip_said_words,
+    threshold_words_kept,
     tokens,
     understand,
     yes_no_reply,
@@ -3518,6 +3525,14 @@ class BoothService:
             # Sim review r15 (M1, m4): so do a range ("üç dört ay") and numbers said for different times
             # ("şimdi bir şey yok, çıkarken olsa 6 7 olur"): the episode's numbers are never lost.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+        elif (
+            not skipped
+            and isinstance(text, str)
+            and self.threshold_said(loaded, item_id, question, stored, text)
+        ):
+            # Sim review r16 M1: "biraz tutuk oluyo ama 10 dk sonra aciliyo" to "… yarım saatten uzun …?":
+            # the no read from the stated duration keeps the patient's words as a note.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         elif not skipped and isinstance(text, str) and other_words(question, stored, text):
             # A choice answered "Diğer" / "Başka bir hastalık" in the patient's own words ("babamda
             # kanser vardı"): the words go with the answer as a note, so the summary, the read-back and
@@ -3764,6 +3779,19 @@ class BoothService:
                 if e.name and e.reason != "ambiguous" and (e.match == "exact" or e.status == "ok"):
                     out.append(e.name)
         return list(dict.fromkeys(out))
+
+    def threshold_said(
+        self, loaded: Loaded, item_id: str, question: Mapping[str, Any], stored: Any, text: str
+    ) -> bool:
+        """Sim review r16 M1: a yes/no answered with a duration against the question's threshold
+        (``threshold_words_kept``); never for a tapped answer or "unknown"."""
+        if question.get("kind") != "yes_no" or stored not in ("yes", "no") or not text.strip():
+            return False
+        try:
+            spec = self.item_spec(loaded, item_id)
+        except SafeError:
+            return False
+        return threshold_words_kept(self.reader_terms(loaded, spec, dict(question)), text)
 
     def end_check_needed(
         self, loaded: Loaded, item_id: str, question: Mapping[str, Any], stored: Any, text: str | None
@@ -4273,6 +4301,8 @@ class BoothService:
             elif not res.ok:
                 await self.medlog_lane(db, loaded, res, False, None)
         # 3. Model unavailable or empty: the looser keyword reading, always checked with the patient.
+        # Sim review r16 C1: never for a red flag or a yes/no about a time window (``keyword_fallback``):
+        # there the empty deterministic reading is an abstention and the question is asked again.
         if source == "none":
             rules = [
                 {
@@ -4282,7 +4312,7 @@ class BoothService:
                     "confidence": "needs_check",
                     "related": [],
                 }
-                for c in interpret_answer(terms, text)
+                for c in keyword_fallback(terms, text)
             ]
             if rules:
                 candidates, source = rules, "rules"
