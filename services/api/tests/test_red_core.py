@@ -119,6 +119,9 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
         assert state["screen"] == "red" and state["red"]["script_id"]
         handoff = state["red"]["staff_handoff"]
         assert handoff["level"] == "RED" and handoff["core_status"] == "done"
+        # Sim review r16 m12: the core ran out of questions, not out of time; the RED-deciding answer is
+        # not a core question.
+        assert state["red_core"]["closed_reason"] == "done" and state["red_core"]["asked"] == 6
         core = {r["item_id"]: r for r in handoff["core"]}
         assert core["allergies"]["value_tr"] == "Evet"
         assert "penisilin" in core["allergy_list"]["value_tr"].lower()

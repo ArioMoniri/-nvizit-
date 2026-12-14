@@ -583,6 +583,8 @@ def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     red_inputs = _red_rule_items(pack, answers)
     if any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible):
         return None
+    if _core_first(pack, state):
+        return None  # sim review r16 M7: the decision model asks the pattern's core descriptors first
     # A follow-up an answer opened (a module item no complaint set reads, e.g. hormonal contraception
     # after a told aura) comes before the discriminators: it is targeted, and the budget may leave room
     # for only a few optional questions.
@@ -619,6 +621,12 @@ def _first_must(pack: CompiledPack, state: Any, answers: Mapping[str, Any]) -> b
     return any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible)
 
 
+def _core_first(pack: CompiledPack, state: Any) -> tuple[str, ...]:
+    from .decision_model import core_first
+
+    return core_first(pack, state)
+
+
 def settled(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
     """Adaptive stop (pack revision 11, "shorten the core"; owner decision 2026-12-12): every complaint
     set that applies is well separated (the can't-miss-weighted share of the leading diagnosis exceeds
@@ -636,6 +644,8 @@ def settled(model: DdxModel, pack: CompiledPack, state: Any) -> bool:
     active = active_sets(local, values)
     if not active or _first_must(pack, state, answers):
         return False
+    if _core_first(pack, state):
+        return False  # sim review r16 M7: the pattern's core descriptors are asked before the stop
     eligible = [i for i in _get(state, "eligible") or [] if i in pack.items]
     if not any(pack.items[i].tier == "T2" for i in eligible):
         return False
