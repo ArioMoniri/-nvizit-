@@ -177,6 +177,9 @@ class Frontier:
     #: Active items whose module only a pending fact opened (``FrontierInput.provisional``): asked,
     #: but not "not asked" in a summary until the fact is confirmed.
     provisional_only: frozenset[str] = frozenset()
+    #: Sim review r16 m12: how many of ``askable`` can still be asked: every required one, and only as
+    #: many optional ones as the question budget has room for (progress display only). None: all.
+    expected_left: int | None = None
 
 
 def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -287,6 +290,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         return t2_allowed and inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
 
     askable = {i for i in active if askable_item(i)}
+    # Sim review r16 m12 (P1: progress 0.448 for many questions, then 0.976 at once): the optional items
+    # askable now are many more than the budget leaves room for; the progress counts only that room.
+    optional = sum(1 for i in askable if not never_cut(i))
+    room = min(limit, budget.fatigue_max_questions.value) - inp.questions_answered - open_required
+    expected_left = len(askable) - optional + min(optional, max(0, int(room)) if t2_allowed else 0)
     # Pack revision 10 (round-8 F18): a precedence row with ``unless_told`` does not hold once one of
     # its items has a "yes", answered or told (the bleeding screen waits for the department's red
     # flags only while the story spoke of no bleeding or injury).
@@ -333,6 +341,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         t2_allowed=t2_allowed,
         stop=not eligible,
         coverage=coverage,
+        expected_left=expected_left,
         provisional_only=frozenset(
             i
             for i in active

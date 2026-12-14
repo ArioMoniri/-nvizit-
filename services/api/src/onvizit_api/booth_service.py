@@ -31,10 +31,10 @@ from onvizit_protocols.answer_support import (
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
+    capped_items,
     decide,
     dedupe_actions,
     match_alerts,
-    minor_capped,
     settled,
     table_terms,
 )
@@ -1257,7 +1257,11 @@ class BoothService:
             return frozenset()
         if not isinstance(getattr(pack, "items", None), Mapping):
             return frozenset()
-        return minor_capped(pack, loaded.state, await self.narrative_text(db, loaded))
+        # Sim review r16 M7: also the non-cardiac discriminators once the cardiac picture is settled.
+        entry = self.s.decision.get(department_code(loaded.state))
+        table = entry[0] if entry is not None else None
+        text = await self.narrative_text(db, loaded)
+        return capped_items(table, pack, loaded.state, text, self.plan_hypotheses(loaded))
 
     def plan_hypotheses(self, loaded: Loaded) -> list[str]:
         """The background planner's working hypotheses (an LLM aid): a prior boost for the decision
@@ -1543,7 +1547,11 @@ class BoothService:
                 else 0,
                 "max_questions": core.get("max_questions"),
                 "asked": len(core.get("asked") or []),
-                "closed_reason": core.get("closed_reason"),
+                # Sim review r16 m12: a core that ran out of questions before its time limit is "done"
+                # (as the staff handoff's ``core_status``), so ``time_left_s`` 0 never reads as a clock
+                # that ran out early. ``asked`` counts core questions only, not the answer that decided RED.
+                "closed_reason": core.get("closed_reason")
+                or (None if screen == "red_core" or core.get("item_id") else "done"),
             }
         return {
             "session_id": str(loaded.session_id),

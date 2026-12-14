@@ -43,6 +43,7 @@ from .compiler import CompiledPack
 from .told_derivations import PAIN_ITEMS
 
 __all__ = [
+    "CORE_DESCRIPTORS",
     "MODEL",
     "SIGNOFF_FIELDS",
     "STATUS",
@@ -58,7 +59,9 @@ __all__ = [
     "ItemModel",
     "Ranked",
     "alert_cues",
+    "capped_items",
     "choose",
+    "core_first",
     "decide",
     "dedupe_actions",
     "deny_cues",
@@ -73,6 +76,7 @@ __all__ = [
     "posterior",
     "rule_items",
     "settled",
+    "settled_capped",
     "table_terms",
     "validate_table",
 ]
@@ -821,20 +825,23 @@ def decide(
     eligible = list(state.eligible or [])
     # Sim review r15 M7: a mild pain told after the main complaint asks at most
     # ``MINOR_DISCRIMINATOR_CAP`` of its optional discriminators; the rest never come next.
-    capped = minor_capped(pack, state, text)
+    # Sim review r16 M7: with a settled cardiac picture, the non-cardiac discriminators are capped too.
+    capped = capped_items(table, pack, state, text, plan_hypotheses)
     slice_ids = [c for c in state.candidates or [] if c in eligible and c not in capped]
     slice_ids = slice_ids or [i for i in eligible if i not in capped]
     slice_ids = [i for i in slice_ids if i in pack.items]
     pending = {str(f.get("item_id")) for f in state.pending_confirmations or [] if isinstance(f, Mapping)}
     alerted = frozenset(match_alerts(table, text)) & frozenset(slice_ids)
     urgent = frozenset(i for i in slice_ids if pack.items[i].red_flag or i in pending)
+    # Sim review r16 M7: the core descriptors of the complaint pattern come next, whatever their gain.
+    core = frozenset(core_first(pack, state)) & frozenset(slice_ids)
     evidence = evidence_of(state, text, plan_hypotheses)
     costs = {i: pack.cost_s(i) + _age_cost(pack, state, i) for i in slice_ids}
     choice = choose(
         table,
         slice_ids,
         evidence,
-        priority=alerted or urgent,
+        priority=alerted or urgent or core,
         costs=costs,
         fatigue=_fatigue(pack, state),
         last=frozenset(table.order_last) - alerted,
@@ -866,11 +873,14 @@ def settled(
     eligible = [i for i in state.eligible or [] if i in pack.items]
     if state.screen != "question" or not eligible or state.red is not None:
         return False
-    # Sim review r15 M7: capped discriminators (optional T2, read by no rule) count as asked out.
-    capped = minor_capped(pack, state, text)
+    # Sim review r15 M7: capped discriminators (optional T2, read by no rule) count as asked out
+    # (r16 M7: also the non-cardiac ones of a settled cardiac picture).
+    capped = capped_items(table, pack, state, text, plan_hypotheses)
     eligible = [i for i in eligible if i not in capped]
     if not eligible:
         return True
+    if core_first(pack, state):
+        return False  # sim review r16 M7: the core descriptors are asked before any early stop
     if any(pack.items[i].tier != "T2" or pack.items[i].red_flag for i in eligible):
         return False
     if set(eligible) & rule_items(pack):
@@ -949,6 +959,88 @@ def minor_capped(pack: CompiledPack, state: Any, text: str = "") -> frozenset[st
     if sum(i in done for i in optional) < MINOR_DISCRIMINATOR_CAP:
         return frozenset()
     return frozenset(i for i in optional if i not in done)
+
+
+#: Sim review r16 M7: the core descriptors of a complaint pattern, asked as soon as the engine's slice
+#: reaches them (after red flags, urgent mentions and told checks), whatever their gain: for exertional
+#: chest pain relieved by rest (stable angina picture) where the pain goes and how long an episode lasts
+#: are record-essential, not discriminators (ESC 2024 chronic coronary syndromes). Each rule: the
+#: answered or told values that must all hold, and the items. Ordering only (code policy, no signed
+#: table changed); never a red flag dropped (P6), never outside the slice (P3).
+CORE_DESCRIPTORS: tuple[tuple[Mapping[str, frozenset[str]], tuple[str, ...]], ...] = (
+    (
+        {"cp_trigger": frozenset({"exertion"}), "cp_relief_rest": frozenset({"yes"})},
+        ("cp_radiation", "cp_duration"),
+    ),
+)
+#: Sim review r16 M7: once the table's posterior mass of these hypotheses reaches its stop confidence,
+#: the optional discriminators of ``SETTLED_MODULES`` that only separate non-cardiac causes are no
+#: longer asked (``CARDIAC_DISCRIMINATORS`` stay: nausea moves the ACS weight).
+SETTLED_HYPOTHESES: frozenset[str] = frozenset({"stable_angina", "acs"})
+SETTLED_MODULES: frozenset[str] = frozenset({"cp_ddx"})
+CARDIAC_DISCRIMINATORS: frozenset[str] = frozenset({"cp_nausea"})
+
+
+def core_first(pack: CompiledPack, state: Any) -> tuple[str, ...]:
+    """Sim review r16 M7: the eligible core descriptors of a complaint pattern that holds on the answered
+    or told values (``CORE_DESCRIPTORS``), in rule order; empty otherwise."""
+
+    def get(name: str) -> Any:
+        return state.get(name) if isinstance(state, Mapping) else getattr(state, name, None)
+
+    eligible = set(get("eligible") or [])
+    answers = {k: _value(v) for k, v in (get("answers") or {}).items()}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in get("pending_confirmations") or []
+        if isinstance(f, Mapping)
+    }
+    out: list[str] = []
+    for when, items in CORE_DESCRIPTORS:
+        if all(answers.get(i, told.get(i)) in values for i, values in when.items()):
+            out += [i for i in items if i in eligible and i in pack.items and i not in out]
+    return tuple(out)
+
+
+def settled_capped(
+    table: DecisionTable, pack: CompiledPack, state: Any, text: str = "", plan_hypotheses: Sequence[Any] = ()
+) -> frozenset[str]:
+    """Sim review r16 M7: the non-cardiac optional discriminators not to be asked once the posterior mass
+    of ``SETTLED_HYPOTHESES`` is at the table's stop confidence (answered and told values, as the
+    posterior always reads them). Never a red flag, a rule or trigger input or a protected item; empty
+    in a table without those hypotheses."""
+    ids = {h.id for h in table.hypotheses}
+    if not SETTLED_HYPOTHESES <= ids:
+        return frozenset()
+    post = posterior(table, evidence_of(state, text, plan_hypotheses))
+    if sum(post[h] for h in SETTLED_HYPOTHESES) < table.stop_confidence:
+        return frozenset()
+    keep = rule_items(pack) | {i for p in pack.protections for i in p.items} | CARDIAC_DISCRIMINATORS
+    done = set(state.answers or {}) | set(state.skipped or [])
+    return frozenset(
+        i
+        for i, item in pack.items.items()
+        if item.module in SETTLED_MODULES
+        and item.tier == "T2"
+        and not item.red_flag
+        and i not in keep
+        and i not in done
+    )
+
+
+def capped_items(
+    table: DecisionTable | None,
+    pack: CompiledPack,
+    state: Any,
+    text: str = "",
+    plan_hypotheses: Sequence[Any] = (),
+) -> frozenset[str]:
+    """Every optional item no lane asks next: a mild secondary pain's spent discriminators (r15 M7) and
+    the non-cardiac discriminators of a settled cardiac picture (r16 M7)."""
+    capped = minor_capped(pack, state, text)
+    if table is not None:
+        capped |= settled_capped(table, pack, state, text, plan_hypotheses)
+    return capped
 
 
 #: Sim review r15 m1: the menopause question for a woman under 40 outside a gynaecological or

@@ -1481,7 +1481,7 @@ class SessionEngine:
         down (finishing sooner than shown is no surprise) and goes up by at most ``_TOTAL_STEP`` per
         question answered or skipped, never per event. Display only (P15: from the log alone)."""
         done = len(set(acc.answers) | set(acc.skipped))
-        raw = done + len(frontier.askable)
+        raw = done + _left(frontier)
         if not acc.extraction_done:
             return None
         if acc.red is not None or done_asking or not frontier.askable:
@@ -1514,7 +1514,7 @@ class SessionEngine:
             return 1.0
         assert acc.department is not None
         answered = self._answered_count(acc, self.registry.pack(acc.department))
-        return round(answered / (answered + len(frontier.askable)), 4)
+        return round(answered / (answered + _left(frontier)), 4)
 
     # ----------------------------------------------------------------- projection
     def _screen(self, acc: _Acc, frontier: Frontier | None, pack: CompiledPack | None) -> Screen:
@@ -2038,6 +2038,13 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
+
+
+def _left(frontier: Frontier) -> int:
+    """Sim review r16 m12: the questions still to come for the progress display: the askable items the
+    question budget leaves room for (``Frontier.expected_left``), else every askable item."""
+    left = frontier.expected_left
+    return len(frontier.askable) if left is None else min(left, len(frontier.askable))
 
 
 #: How far the question count's estimated total may rise per question answered (sim review r9 m5, r15 m6).

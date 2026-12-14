@@ -31,7 +31,14 @@ from typing import Any
 import yaml
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols import ddx as ddx_scorer
-from onvizit_protocols.decision_model import DecisionTable, decide, dedupe_actions, load_tables, settled
+from onvizit_protocols.decision_model import (
+    DecisionTable,
+    capped_items,
+    decide,
+    dedupe_actions,
+    load_tables,
+    settled,
+)
 from onvizit_protocols.narrative_fill import ONSET_ITEM, onset_from_narrative
 from onvizit_protocols.told_derivations import told_derivations
 
@@ -197,7 +204,8 @@ class Harness:
         DDx scorer over every eligible item, then the decision model."""
         if self.ddx is not None:
             pick = ddx_scorer.choose(self.ddx, pack, state)
-            if pick is not None:
+            # Sim review r15/r16 M7: a capped discriminator never comes next, whatever lane (as the booth).
+            if pick is not None and pick not in capped_items(table, pack, state, text):
                 return pick, "ddx"
         return decide(table, pack, state, text=text).item_id, "decision_model"
 
