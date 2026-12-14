@@ -33,6 +33,7 @@ __all__ = [
     "fold",
     "interpret_answer",
     "item_terms",
+    "keyword_fallback",
     "leads_with_yes",
     "lexicon_words",
     "count_follows",
@@ -40,6 +41,7 @@ __all__ = [
     "posture_sides",
     "posture_time_spans",
     "supports",
+    "time_window_question",
     "tr_negative_verb",
 ]
 
@@ -345,6 +347,22 @@ def asks_past_event(question_text: str | None, red_flag: bool = False) -> bool:
     if _PAST_QUESTION.search(text):
         return True
     return red_flag and not _NOW_QUESTION.search(text)
+
+
+# Sim review r16 C1: a question about a time window: "son günlerde/haftalarda/zamanlarda …", "geçen …", or
+# a past-tense question put to the patient ("ateşlendiniz mi?", "hissettiniz mi?"; "oldu mu?" is
+# ``_PAST_QUESTION``).
+_WINDOW_QUESTION = re.compile(
+    r"\b(?:son (?:gun|hafta|ay|yil|zaman)\w*|gecen \w+)|\b\w{2,}[dt][iu]n[iu]z m[iu]\b"
+)
+
+
+def time_window_question(question_text: str | None) -> bool:
+    """Sim review r16 C1: does the yes/no question ask about a time window or a past event ("Son günlerde
+    … hissettiniz mi?", "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"), not only about now? A
+    bare "yok"/"var" to it may be about now only ("… vardı şimdi yok")."""
+    text = fold(question_text or "")
+    return bool(_PAST_QUESTION.search(text) or _WINDOW_QUESTION.search(text))
 
 
 @dataclass(frozen=True)
@@ -670,6 +688,19 @@ def posture_codes(item: ItemTerms) -> dict[str, str]:
             if len(sides) == 1:
                 out.setdefault(next(iter(sides)), code)
     return out if len(out) == 2 else {}
+
+
+def keyword_fallback(item: ItemTerms, text: str) -> list[Candidate]:
+    """Sim review r16 C1: the keyword reader as the booth's last lane (the deterministic reader gave
+    nothing and the model lane is cold or empty). Never for a red flag, and never for a yes/no question
+    about a time window or a past event (``asks_past_event``, ``time_window_question``): there an empty
+    deterministic reading is an abstention ("yorgun var ama kafa iyi" was a red "Evet"; "geçen hafta …
+    vardı şimdi yok" to the fever question was "Hayır"), so the booth asks again."""
+    if item.red_flag:
+        return []
+    if item.kind == "yes_no" and (item.past_event or time_window_question(item.question)):
+        return []
+    return interpret_answer(item, text)
 
 
 def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
