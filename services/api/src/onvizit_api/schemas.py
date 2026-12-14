@@ -514,6 +514,12 @@ class WarmResult(BaseModel):
     ai: AiStatus
 
 
+class SpeechClip(BaseModel):
+    """``POST /sessions/{id}/summary/tts``: where the booth fetches the spoken read-back."""
+
+    clip_url: str
+
+
 class SessionCreated(BaseModel):
     session_id: str
     resume_until: str

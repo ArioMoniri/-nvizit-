@@ -4472,6 +4472,25 @@ class BoothService:
         self.require_screen(loaded, *SUMMARY_SCREENS)
         return await self.summary(db, session_id, loaded)
 
+    async def readback_speech(self, db: AsyncSession, session_id: uuid.UUID) -> tuple[str, str]:
+        """The text "Dinle" reads aloud: the patient's own read-back, built here (the client never chooses
+        what is sent). Speech is rendered by a provider abroad, so the AI / cross-border consent of this
+        session is required; without it nothing leaves the pod (owner decision on gap G3, 2026-12-14)."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        self.require_screen(loaded, *SUMMARY_SCREENS)
+        await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
+        summary = await self.summary(db, session_id, loaded)
+        return str(summary["readback_text_tr"]), str(summary["language"])
+
+    async def speak_readback(self, text: str, language: str) -> dict[str, str]:
+        url = await self.s.inference.tts(text, language)
+        if url is None:
+            raise SafeError(
+                "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
+            )
+        return {"clip_url": url}
+
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
     ) -> dict[str, Any]:

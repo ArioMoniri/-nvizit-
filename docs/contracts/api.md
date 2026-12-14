@@ -1004,6 +1004,13 @@ gün", r8 F17) keeps those words as `note` evidence (staff see "Hastanın sözle
 patient confirmed, and the interpret candidates for such words are always `needs_check`. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
+### `POST /sessions/{id}/summary/tts`
+`{}` → `{ "clip_url": "/api/v1/clips/<sha256>.mp3?v=<voice fingerprint>" }`. "Dinle": the patient's read-back
+spoken in the session language. The api builds the text itself (the booth sends none) and calls `services/inference`
+`POST /tts` with its `api` caller token; only the text and the language are sent. Only on the summary screens
+(`409 invalid_screen` before). Requires `ai_processing_cross_border` (the speech provider is abroad):
+`403 consent_required` without it, and nothing is sent. `503 voice_unavailable` when the speech service fails.
+
 ### `POST /sessions/{id}/summary/edits`
 `{ "item_id": "string", "value": any }` → `PatientSummary`. `value` is the typed value for the item's kind, or
 `{ "value": … }` / `{ "text": … }` as for confirmation edits; a plain string is mapped the same way. Only
@@ -1129,7 +1136,10 @@ already_withdrawn`). No cookie needed. Records the withdrawal in the consent led
   `4502` upstream unavailable). The API passes the session language upstream
   (`/internal/stt/{session_id}?language=<lang>`); inference closes `4422` for a language it does not offer. Browser sends 16 kHz PCM16 mono frames; server relays to ElevenLabs realtime STT and emits `{ "type": "partial|final", "text": "string", "words": [ { "w": "string", "start_ms": 0, "end_ms": 0, "p": 0.97 } ], "stt_run_id": "uuid" }`
   (`p`: the word's probability, `exp(logprob)` of the ElevenLabs word, 3 decimals; absent when the provider sends none).
-- `GET /clips/{sha256}.mp3` — cached TTS audio, immutable, `Cache-Control: public, max-age=31536000, immutable`.
+- `GET /clips/{sha256}.mp3` — cached TTS audio. Pre-rendered static clips (clipbuild) are immutable,
+  `Cache-Control: public, max-age=31536000, immutable`. Clips rendered on demand by `POST /tts` are session clips:
+  `Cache-Control: private, no-store`, deleted after `ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (default 30; purged at start
+  and every `ONVIZIT_CLIP_PURGE_INTERVAL_S`, default 3600). Static clips are never purged.
   Booth cookie required at the BFF; served by `services/inference` `GET /clips/{sha256}.mp3` (services/api has no voice routes).
 - `POST /tts` `{ "text_tr": "string", "language": "tr|en|ar|ru (default tr)" }` → `{ "clip_url": "string" }`
   (`/api/v1/clips/<sha256>.mp3?v=<voice fingerprint>`: the query busts the immutable cache when the voice settings

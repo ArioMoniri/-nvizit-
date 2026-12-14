@@ -203,6 +203,6 @@ class ClipService:
             self.metrics.clip_cache.labels(result="miss" if stored is None else "stale").inc()
             audio = await self.tts.synthesize(spoken, voice, language)
             self.metrics.tts_characters.inc(len(spoken))
-            await self.store.put(sha, audio, fingerprint)
+            await self.store.put(sha, audio, fingerprint, session=True)
         self._locks.pop(sha, None)
         return sha, False

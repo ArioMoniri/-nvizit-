@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Lang } from "@/i18n";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
@@ -156,8 +155,11 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
       />
       <Card variant="focal" padding="lg" className="glass-thick">
         <ReadAlongText text={data.readback_text_tr} current={spoken} lang={lang} />
-        {/* The booth reads the summary to every patient before signing (typed or voice); nothing is recorded. */}
-        <ListenButton text={data.readback_text_tr} disabled={rec.status === "recording"} onSentence={setSpoken} />
+        {/* The booth reads the summary aloud before signing (typed or voice); nothing is recorded. The speech
+            service is abroad, so "Dinle" is offered only with the AI / abroad consent (owner decision, G3). */}
+        {consents.includes("ai_processing_cross_border") ? (
+          <ListenButton sessionId={sessionId} text={data.readback_text_tr} disabled={rec.status === "recording"} onSentence={setSpoken} />
+        ) : null}
       </Card>
 
       {aloud ? (
@@ -321,9 +323,20 @@ export { ReadAlongText } from "@/components/ReadAlongText";
 /**
  * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
  * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".
+ * The api speaks its own copy of the read-back (`text` only paces the read-along highlight).
  */
-export function ListenButton({ text, disabled, onSentence }: { text: string; disabled?: boolean; onSentence?: (index: number | null) => void }) {
-  const { t, lang } = useI18n();
+export function ListenButton({
+  sessionId,
+  text,
+  disabled,
+  onSentence,
+}: {
+  sessionId: string;
+  text: string;
+  disabled?: boolean;
+  onSentence?: (index: number | null) => void;
+}) {
+  const { t } = useI18n();
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
   const audio = useRef<HTMLAudioElement | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -352,7 +365,7 @@ export function ListenButton({ text, disabled, onSentence }: { text: string; dis
     abort.current = ctl;
     setState("loading");
     try {
-      const r = await api.tts(text, lang as Lang, ctl.signal);
+      const r = await api.summaryTts(sessionId, ctl.signal);
       if (ctl.signal.aborted) return setState("idle");
       if (!r.clip_url) throw new Error("no clip");
       const a = new Audio(r.clip_url);

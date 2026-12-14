@@ -29,7 +29,7 @@ model, speech and voice calls), `services/metrics` and `apps/ops-web` (ops conso
 | Research record (only with separate research consent and an ethics approval reference) | Object storage `research/<random id>/`, row in `research_records` | No session id, no name, no protocol number; pattern-based text anonymisation; voice converted to a stock voice | Until withdrawn with the code, or `ONVIZIT_RESEARCH_RETENTION_DAYS` (unset = no automatic deletion) |
 | Audit streams `admin_audit.v1`, `data_access.v1`, MEDLOG (model call records) | PostgreSQL, append-only hash chains | Ids and codes only, no PHI by design | Indefinitely |
 | Operational logs, metrics, traces, error reports | Loki, Prometheus, Tempo, GlitchTip on the same pod | Redaction filter (`onvizit_obs.redaction`); no PHI by design | Loki 30 days, Prometheus 30 days, Tempo 14 days, GlitchTip 30 days |
-| Dynamic text-to-speech clips (booth reads text aloud, including the patient's own summary) | Inference clip store (object storage / disk), key = sha256 of the text | Served only to a booth session holding a cookie | **Indefinitely, no retention** (gap G3) |
+| Dynamic text-to-speech clips (booth reads text aloud, including the patient's own summary when the AI consent was given) | Inference clip store (object storage / disk), key = sha256 of the text, marked as session clips | Served only to a booth session holding a cookie; never cached by the browser | 30 days (`ONVIZIT_SESSION_CLIP_RETENTION_DAYS`), then deleted; pre-rendered static clips (no patient data) are kept |
 
 ---
 
@@ -78,7 +78,7 @@ reading is that the text does **not** state:
 - that, with the AI consent, the patient's **voice** is sent abroad for speech-to-text (the voice line says the
   voice is turned into text and recorded, not where);
 - retention periods;
-- that the summary may be read aloud by a speech service abroad (gap G3).
+- that, with the AI consent, the summary may be read aloud by a speech service abroad (G3; the booth no longer does this without that consent).
 
 **Needs sign-off** (patient-facing wording; not changed by this work): a revised notice per language, reviewed by
 counsel, then re-hashed (the text hash in the ledger changes with it, which is intended).
@@ -102,7 +102,7 @@ Today:
   example crypto-shredding of per-record keys, which the current single transit key does not allow). The staff
   record view now shows a due date from `ONVIZIT_RECORD_RETENTION_YEARS` (unset = none) and says destruction is
   manual.
-- TTS clips: kept forever (gap G3).
+- On-demand TTS clips: deleted after 30 days (configurable); browsers are told not to keep them. Clips rendered before this change carry no session mark and are not purged (one-off clean-up, see A7).
 
 **Decision for counsel and the controller:** the retention period of the pre-visit record (is it part of the
 medical record, and if so which archive rules apply?), the research retention period from the ethics approval,
@@ -148,7 +148,8 @@ data**, not anonymous data.
 | F3 | Language-model calls (story reading, question ranking, summary helpers) | **Lambda Cloud** on-demand GPU, default regions `us-east-1, us-west-1, us-west-2, us-south-2, us-west-3` (`ONVIZIT_GPU_REGIONS`); TLS certificate for the node's `sslip.io` name | Yes: anonymised (pseudonymised) health text, only with `ai_processing_cross_border` | Patient consent only | ADR 0001 already says: move the GPU to eu-central-1 or get explicit approval. Neither has happened. `sslip.io` resolves the node name (metadata, no patient data). |
 | F4 | Speech-to-text (realtime) | **ElevenLabs** (`api.elevenlabs.io`, US company; processing region not configured in code) | **Yes: the patient's raw voice**, only with voice + AI consent | Patient consent only | Voice is personal data; the content is health data. Not anonymised before sending. |
 | F5 | Text-to-speech of scripted prompts | ElevenLabs | No (fixed texts) | n/a | |
-| F6 | Text-to-speech of the patient's own summary ("Dinle" on the read-back screen) and of other dynamic texts | ElevenLabs | **Yes: the summary text**, sent **without checking the AI consent** | None | Gap G3: also cached forever in the clip store. |
+| F6 | Text-to-speech of the patient's own summary ("Dinle" on the read-back screen) | ElevenLabs | Yes: the summary text, **only with `ai_processing_cross_border`** (the api builds the text and refuses without it) | Patient consent only | G3 fixed; clips deleted after 30 days. |
+| F6b | Text-to-speech of other dynamic booth texts (intro steps, RED script, assistant chat bubbles when the speaker is on) | ElevenLabs | Fixed texts, except chat bubbles, which can repeat the patient's words; the speaker toggle does not check the AI consent | None | G14 (open). |
 | F7 | Voice conversion of research audio (speech-to-speech to a stock voice) | ElevenLabs | Yes: raw intake voice, only with research consent | Research consent | The converted audio keeps the words: a name spoken aloud stays in the research audio (gap G5). |
 | F8 | GPU lifecycle (launch/terminate) | Lambda Cloud API | No (instance metadata) | n/a | |
 | F9 | Container images, model weights | GitHub Container Registry, Hugging Face | No | n/a | |
@@ -280,7 +281,7 @@ alone.
 
 What exists: voice and typed modes; Turkish, English, Arabic (right-to-left) and Russian; large touch targets
 (44 px, 72 px on the booth); automated accessibility checks (axe) in the booth and ops end-to-end tests; the
-booth reads the summary aloud (with gap G3).
+booth reads the summary aloud for patients who gave the AI consent (patients without it read the text on screen).
 
 Gaps: no Turkish Sign Language support; no formal WCAG conformance statement; no testing with assistive-technology
 users. Disability law (Law 5378) and the national accessibility rules for public services may apply to a public
@@ -294,7 +295,8 @@ hospital; **counsel to confirm** which standard (WCAG 2.1 AA is the usual refere
 |---|---|---|
 | G1 | Research withdrawn by the session route left the research record in place without consent | **Fixed** (route refuses; withdraw by code) |
 | G2 | Consent ledger rows were not tamper-evident | **Fixed** (each row in the `data_access.v1` hash chain; staff record view checks it) |
-| G3 | The patient's own summary is sent to ElevenLabs (US) for read-aloud **without checking the AI cross-border consent**, and every dynamic clip is kept forever in the clip store | **Open**: needs a code change (gate on consent or render locally, and expire dynamic clips) and a decision on the read-aloud feature for patients without AI consent |
+| G3 | The patient's own summary was sent to ElevenLabs (US) for read-aloud without checking the AI cross-border consent, and every dynamic clip was kept forever | **Fixed** (owner decision 2026-12-14: gate on consent + 30-day clips). "Dinle" is shown and served only with the AI consent; the api builds the text and refuses otherwise. On-demand clips are deleted after 30 days and not cached by browsers; static clips unaffected. Remaining: clips rendered before the change have no session mark (A7) |
+| G14 | Assistant chat bubbles, which can repeat the patient's words, are spoken through the same speech service when the patient turns the speaker on, without checking the AI consent | Open: same gate needed for chat speech (decision for the owner; no new patient-facing text needed to hide the speaker) |
 | G4 | Ethics approval scope not encoded; any reference enables research | Open |
 | G5 | Anonymisation is pattern-based; quasi-identifiers kept; spoken names stay in converted audio | Open |
 | G6 | Withdrawal-code hashes are unkeyed (brute-force link possible with full DB access) | Open |
@@ -318,7 +320,7 @@ hospital; **counsel to confirm** which standard (WCAG 2.1 AA is the usual refere
 | A4 | Decide whether hosting in Frankfurt is acceptable or data must stay in Türkiye (check the Information and Communication Security Guide for this hospital) | Bilgi işlem müdürü, hukuk müşaviri |
 | A5 | Move the GPU to a region the hospital approves (`ONVIZIT_GPU_REGIONS`) or obtain written approval for US processing | Platform operatörü, veri sorumlusu temsilcisi |
 | A6 | Replace quick tunnels with a contracted named tunnel, or end TLS on the hospital's own edge | Platform operatörü, bilgi işlem müdürü |
-| A7 | Fix G3: gate summary read-aloud on the AI consent (or synthesise locally) and expire dynamic TTS clips | Yazılım ekibi; klinik sorumlu hekim for the patient-flow decision |
+| A7 | G3 is fixed in code. Delete the on-demand clips rendered before the change (clip objects not listed in `content/clips/manifest.json`), once; decide G14 (chat speech without the AI consent) | Platform operatörü (four-eyes); yazılım ekibi and klinik sorumlu hekim for G14 |
 | A8 | Approve a retention and destruction policy (pre-visit record, signatures, audit logs, research); set `ONVIZIT_RECORD_RETENTION_YEARS` and `ONVIZIT_RESEARCH_RETENTION_DAYS`; design the destruction procedure (G7) | Veri sorumlusu temsilcisi, arşiv birimi, veri koruma görevlisi; yazılım ekibi for G7 |
 | A9 | Update VERBİS and the personal data inventory with the Önvizit activities and recipients | Veri koruma görevlisi |
 | A10 | Decide whether the summary is part of the medical record; if yes, plan an HBYS integration meeting Ministry conformance | Başhekimlik, bilgi işlem müdürü, hukuk müşaviri |

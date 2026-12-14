@@ -54,6 +54,7 @@ from onvizit_api.schemas import (
     SignatureBody,
     SignatureResult,
     SiteAskBody,
+    SpeechClip,
     StaffCallAccepted,
     StaffCallBody,
     StaffSummary,
@@ -364,6 +365,16 @@ async def get_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).patient_summary(db, session_id)
+
+
+@router.post("/sessions/{session_id}/summary/tts", response_model=SpeechClip)
+async def post_summary_tts(session_id: uuid.UUID, request: Request) -> dict[str, str]:
+    """ "Dinle": the read-back spoken by the speech service. 403 ``consent_required`` without the AI /
+    cross-border consent (no text is sent); 503 ``voice_unavailable`` when the speech service fails."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        text, language = await booth(request).readback_speech(db, session_id)
+    return await booth(request).speak_readback(text, language)
 
 
 @router.post("/sessions/{session_id}/summary/edits")
