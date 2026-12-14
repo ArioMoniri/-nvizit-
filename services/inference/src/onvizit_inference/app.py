@@ -36,8 +36,11 @@ from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.ops_sync import OpsSync
 from onvizit_inference.prompts import load_prompt
+from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, ModelRegistry
+from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.anonymise import (
     ElevenLabsVoiceChanger,
     TargetVoice,
@@ -103,6 +106,9 @@ class Services:
     relay: SttRelay
     voice_changer: ElevenLabsVoiceChanger
     closers: list[Callable[[], Any]]
+    secrets: SecretSource | None = None
+    ops: OpsSync | None = None
+    account: ElevenLabsAccount | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -141,13 +147,29 @@ def build_services(
     policy.on_deny = metrics.egress_denied.inc
     http = guarded_client(policy, timeout=30.0)
     medlog = MedlogWriter(http, settings.api_base_url, settings.internal_token, metrics)
+    secrets = SecretSource(
+        http,
+        {
+            "elevenlabs": settings.elevenlabs_api_key,
+            "llm": settings.llm_api_key,
+            "lambda": settings.lambda_api_key,
+        },
+        addr=settings.openbao_addr,
+        token_file=settings.openbao_token_file,
+        mount=settings.openbao_kv_mount,
+        ttl_s=settings.secrets_ttl_s,
+    )
+    el_key = secrets.getter("elevenlabs")
     cloud = (
-        LambdaCloud(http, settings.lambda_base_url, settings.lambda_api_key, settings.gpu_name_prefix)
+        LambdaCloud(http, settings.lambda_base_url, secrets.getter("lambda"), settings.gpu_name_prefix)
         if settings.gpu_enabled
         else None
     )
     gpu = gpu_controller_factory(settings, cloud, StateStore(settings.gpu_state_path), policy, metrics, http)
-    registry = ModelRegistry(settings, http, metrics, managed_endpoint=gpu.endpoint)
+    ops = OpsSync(settings, http, gpu, secrets, interval_s=settings.ops_sync_interval_s)
+    registry = ModelRegistry(
+        settings, http, metrics, managed_endpoint=gpu.endpoint, llm_key=secrets.getter("llm")
+    )
     deps = LaneDeps(settings=settings, registry=registry, llm=LlmClient(http), metrics=metrics, gpu=gpu)
     if clip_store is None:
         if settings.clip_store == "s3":
@@ -159,15 +181,16 @@ def build_services(
             clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
     others = [lang for lang in settings.booth_languages if lang != "tr"]
     clips = ClipService(
-        ElevenLabsTts(http, settings.elevenlabs_base_url, settings.elevenlabs_api_key),
+        ElevenLabsTts(http, settings.elevenlabs_base_url, el_key),
         clip_store,
         spoken or resolve_spoken(),
         metrics,
         {lang: spoken or resolve_spoken(lang) for lang in others},
+        on_synth=ops.record_tts,
     )
     relay = SttRelay(
         ws_url=settings.elevenlabs_ws_url,
-        api_key=settings.elevenlabs_api_key,
+        api_key=el_key,
         model_id=settings.stt_model_id,
         language=settings.stt_language,
         policy=policy,
@@ -176,7 +199,7 @@ def build_services(
         connector=stt_connector,
     )
     voice_changer = ElevenLabsVoiceChanger(
-        http, settings.elevenlabs_base_url, settings.elevenlabs_api_key, settings.voice_anonymise_timeout_s
+        http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     return Services(
         settings,
@@ -191,6 +214,9 @@ def build_services(
         relay,
         voice_changer,
         [http.aclose],
+        secrets=secrets,
+        ops=ops,
+        account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
     )
 
 
@@ -200,18 +226,21 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        loop_task: asyncio.Task[None] | None = None
+        tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback
             if run_gpu_loop:
-                loop_task = asyncio.create_task(svc.gpu.run())
+                tasks.append(asyncio.create_task(svc.gpu.run()))
+        if run_gpu_loop and svc.ops is not None:
+            # Registers the configured lines at startup, then usage, GPU ledger, policy, key refresh.
+            tasks.append(asyncio.create_task(svc.ops.run()))
         try:
             yield
         finally:
-            if loop_task is not None:
-                loop_task.cancel()
+            for task in tasks:
+                task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await loop_task
+                    await task
             for close in svc.closers:
                 await close()
 
@@ -322,6 +351,16 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return svc.gpu.status()
 
     # ---- voice
+    @app.get("/internal/voice/subscription", dependencies=callers(STATUS_CALLERS))
+    async def voice_subscription() -> JSONResponse:
+        """ElevenLabs tier, character usage vs. limit and reset date (read-only; never the key)."""
+        assert svc.account is not None  # noqa: S101 - built with the services
+        try:
+            return JSONResponse(await svc.account.subscription())
+        except AccountError as exc:
+            status = 503 if exc.code == "no_api_key" else 502
+            return _error(status, f"elevenlabs_{exc.code}", retryable=status == 502)
+
     @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")

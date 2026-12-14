@@ -1,0 +1,30 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:00Z",
+ "data": {
+  "by_day": [
+   {
+    "day": "2026-12-07",
+    "characters": 18240,
+    "clips": 212,
+    "errors": 0
+   },
+   {
+    "day": "2026-12-08",
+    "characters": 9655,
+    "clips": 118,
+    "errors": 2
+   },
+   {
+    "day": "2026-12-09",
+    "characters": 2410,
+    "clips": 31,
+    "errors": 0
+   }
+  ],
+  "total_characters": 30305,
+  "total_clips": 361,
+  "days": 30,
+  "reset": null
+ }
+}

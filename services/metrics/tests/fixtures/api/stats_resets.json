@@ -1,0 +1,14 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:00Z",
+ "data": {
+  "models": {
+   "reset_at": "2026-12-01T09:00:00Z",
+   "requested_by": "u-ops-1",
+   "approved_by": "u-ops-2"
+  },
+  "gpu": null,
+  "voice": null,
+  "funnel": null
+ }
+}

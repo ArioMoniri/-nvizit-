@@ -720,9 +720,6 @@ export const ApiErrorBody = z.object({
     message: z.string().optional(),
     language: z.string().optional(),
     retryable: z.boolean(),
-    /** `value_out_of_range` (owner report 2026-12): the item's own bounds, as strings. */
-    min: z.union([z.string(), z.number()]).optional(),
-    max: z.union([z.string(), z.number()]).optional(),
   }),
 });
 

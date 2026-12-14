@@ -9,7 +9,7 @@ import pytest
 import respx
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, guarded_client
-from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
+from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError, OpsPolicy
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.profiles import LOGICAL_MODEL
 from onvizit_inference.gpu.state import StateStore
@@ -539,3 +539,101 @@ async def test_status_cap_reached_when_the_daily_runtime_is_spent(tmp_path, lam)
     await ctl.tick()
     st = ctl.status()
     assert st["state"] == "cold" and st["cap_reached"] is True and st["eta_s"] is None
+
+
+# ---------------------------------------------------------- ops panel policy (four-eyes, via services/api)
+
+
+async def test_no_panel_policy_keeps_the_configured_behaviour(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    empty = {"schedule": None, "idle_minutes": None, "daily_cost_cap_cents": None}
+    ctl.apply_ops_policy(OpsPolicy.parse(empty))
+    await ctl.tick()
+    assert ctl.state.state == "cold"  # no schedule by default: on demand only
+    s = ctl.status()
+    assert s["schedule"] is None and s["schedule_source"] is None and s["idle_minutes"] == 20
+
+
+async def test_panel_schedule_prewarms_and_holds_in_window(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    # Monday 12:00 Istanbul; window 11:30-13:00 (Europe/Istanbul).
+    ctl.apply_ops_policy(OpsPolicy.parse({"schedule": "mon 11:30-13:00", "idle_minutes": 10}))
+    assert ctl.status()["schedule_source"] == "panel"
+    await ctl.tick()
+    assert ctl.state.state == "launching"
+    await ctl.tick()
+    d.boot("i1")
+    await ctl.tick()
+    ready_models(router)
+    await ctl.tick()
+    assert ctl.state.state == "ready"
+    clock.advance(minutes=30)  # idle 30 min, but inside the window: kept warm
+    await ctl.tick()
+    assert ctl.state.state == "ready"
+    clock.advance(minutes=40)  # 13:10, outside the window and idle > 10 min
+    await ctl.tick()
+    assert ctl.state.state == "draining" and ctl.state.drain_reason == "idle"
+
+
+async def test_panel_idle_minutes_override(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    ctl.apply_ops_policy(OpsPolicy.parse({"idle_minutes": 5}))
+    await bring_up(ctl, clock, d, router)
+    clock.advance(minutes=6)
+    await ctl.tick()
+    assert ctl.state.state == "draining" and ctl.state.drain_reason == "idle"
+
+
+async def test_daily_cost_cap_forces_shutdown_and_refuses_warm(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    ctl.apply_ops_policy(OpsPolicy.parse({"daily_cost_cap_cents": 10}))
+    await bring_up(ctl, clock, d, router)  # 3 min at 86 c/h ≈ 4.3 c
+    ctl.touch()
+    clock.advance(minutes=5)
+    ctl.touch()
+    await ctl.tick()  # +5 min ≈ 11.5 c > 10 c
+    assert ctl.state.state == "draining" and ctl.state.drain_reason == "daily_cost_cap"
+    assert ctl.status()["cost_cap_reached"] is True
+    await ctl.tick()
+    with pytest.raises(GpuUnavailableError, match="daily_cost_cap_reached"):
+        await ctl.warm()
+
+
+async def test_panel_commands_apply_once(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    assert await ctl.apply_command({"id": "c1", "kind": "start"}) == "launching"
+    assert await ctl.apply_command({"id": "c1", "kind": "start"}) is None  # already applied
+    await ctl.tick()
+    assert await ctl.apply_command({"id": "c2", "kind": "stop"}) == "draining"
+    ctl2, _, _ = make_controller(tmp_path, router)
+    assert await ctl2.apply_command({"id": "c2", "kind": "stop"}) is None  # survives a restart
+    assert await ctl2.apply_command({"id": "c3", "kind": "reboot"}) == "unknown_command"
+
+
+async def test_usage_reports_are_frozen_until_acknowledged(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    assert ctl.usage_report() is None
+    await bring_up(ctl, clock, d, router)
+    ctl.touch()
+    clock.advance(minutes=10)
+    await ctl.tick()
+    report = ctl.usage_report()
+    assert report is not None and report["day"] == "2026-12-07"
+    assert report["runtime_s"] == pytest.approx(780.0)
+    assert report["cost_cents"] == pytest.approx(780 / 3600 * 86, abs=1e-3)
+    assert report["instance_type"] == "gpu_1x_a10"
+    clock.advance(minutes=1)
+    await ctl.tick()
+    assert ctl.usage_report() == report  # a retry resends the same report (same report_id)
+    ctl2, _, _ = make_controller(tmp_path, router)
+    assert ctl2.usage_report() == report  # the outbox survives a restart
+    ctl.ack_usage_report(report["report_id"])
+    nxt = ctl.usage_report()
+    assert nxt is not None and nxt["report_id"] != report["report_id"]
+    assert nxt["runtime_s"] == pytest.approx(60.0)

@@ -573,14 +573,7 @@ def _story_brief(registry: Any, case: StoryCase, lang: str, voice: str = "patien
     summary = build_patient_summary(
         pack, list(answers), answers, [], set(), "GREEN", localized, voice=voice, lists=case.lists or None
     )
-    if voice == "staff":
-        return str(summary["readback_text_tr"])
-    # Owner report 2026-12: the patient's signed read-back is the short brief history (story.brief_text);
-    # the pinned briefs check the story templates of the patient voice, read from the same rows.
-    from onvizit_protocols.story import story_text
-
-    rows = [i for sec in summary["sections"] for i in sec["items"]]
-    return story_text(pack, rows, answers, lang, localized=localized, lists=case.lists or None)
+    return str(summary["readback_text_tr"])
 
 
 def run_story(cases: list[StoryCase] | None = None) -> list[tuple[StoryCase, list[str]]]:

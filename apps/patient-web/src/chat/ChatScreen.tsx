@@ -171,17 +171,6 @@ export default function ChatScreen({
    * medicines it volunteers and the staff-only residue; never as the answer.
    */
   const [unread] = useState(() => new Map<string, string>());
-  /**
-   * Owner report 2026-12 ("age 567: ask again"): the server refused a number outside the item's own
-   * bounds (422 `value_out_of_range`, every path: typed, voice, a tapped candidate, the RED core). The
-   * same question is asked again with the signed "between {min} and {max}" message; nothing is recorded.
-   */
-  const rangeRefused = (q: Question, e: unknown): { text?: string } | null => {
-    if (!(e instanceof ApiError) || e.code !== "value_out_of_range") return null;
-    const min = e.bounds?.min ?? q.min;
-    const max = e.bounds?.max ?? q.max;
-    return min != null && max != null ? { text: t.chat.numberRange(valueLabel(q, min, t, lang), valueLabel(q, max, t, lang)) } : {};
-  };
   const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[]) => {
     if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
       await correct(q, value, label, mode, said);
@@ -193,17 +182,7 @@ export default function ChatScreen({
     // The patient's own words go along (never a chip label), so the reply can fill other items (#32).
     const text = !skipped && said?.trim() ? said.trim().slice(0, 2000) : undefined;
     const earlier = !skipped ? unread.get(q.item_id) : undefined;
-    let range: { text?: string } | null = null;
-    const ok = await act(async (a) => {
-      try {
-        return await a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(earlier ? { earlier_text: earlier } : {}) });
-      } catch (e) {
-        range = rangeRefused(q, e);
-        if (range) return state;
-        throw e;
-      }
-    });
-    if (range && copy) return dispatch({ type: "clarify", q, copy, ...(range as { text?: string }) });
+    const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(earlier ? { earlier_text: earlier } : {}) }));
     if (ok) unread.delete(q.item_id);
     dispatch(ok ? { type: "noted", label: skipped ? null : label, q } : { type: "settled" });
   };
@@ -218,7 +197,6 @@ export default function ChatScreen({
     const ts = new Date().toISOString();
     dispatch({ type: "fixSent", label, said });
     let unavailable = false;
-    let range: { text?: string } | null = null;
     const ok = await act(async (a) => {
       try {
         return await a.correctAnswer(sessionId, q.item_id, { value, mode, client_ts: ts });
@@ -227,13 +205,10 @@ export default function ChatScreen({
           unavailable = true;
           return state;
         }
-        range = rangeRefused(q, e);
-        if (range) return state;
         throw e;
       }
     });
-    if (range) dispatch({ type: "clarify", q, copy, ...(range as { text?: string }) });
-    else if (unavailable) dispatch({ type: "fixUnavailable", copy });
+    if (unavailable) dispatch({ type: "fixUnavailable", copy });
     else if (!ok) dispatch({ type: "settled" });
   };
 

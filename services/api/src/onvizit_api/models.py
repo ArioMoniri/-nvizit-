@@ -222,3 +222,72 @@ class PackPromotion(Base):
     canary_percent: Mapped[int | None] = mapped_column(Integer)
     action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     promoted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ModelLine(Base):
+    """A line services/inference is configured with, registered at its startup (host only)."""
+
+    __tablename__ = "model_line"
+    lane: Mapped[str] = mapped_column(String(32), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    endpoint_host: Mapped[str] = mapped_column(String(255), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    timeout_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UsageEvent(Base):
+    """Per-call usage of a line MEDLOG does not record (text-to-speech). Counts only, no content."""
+
+    __tablename__ = "usage_event"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    line: Mapped[str] = mapped_column(String(32), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    characters: Mapped[int | None] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GpuUsage(Base):
+    __tablename__ = "gpu_usage"
+    report_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    runtime_s: Mapped[float] = mapped_column(Float, nullable=False)
+    cost_cents: Mapped[float] = mapped_column(Float, nullable=False)
+    instance_type: Mapped[str | None] = mapped_column(String(64))
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GpuPolicy(Base):
+    __tablename__ = "gpu_policy"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schedule: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    idle_minutes: Mapped[int | None] = mapped_column(Integer)
+    daily_cost_cap_cents: Mapped[int | None] = mapped_column(Integer)
+    action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GpuCommand(Base):
+    __tablename__ = "gpu_command"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None] = mapped_column(String(64))
+
+
+class StatsReset(Base):
+    """Append-only baseline of a panel stats group (raw events and audit rows are never deleted)."""
+
+    __tablename__ = "stats_reset"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    stats_group: Mapped[str] = mapped_column(String(32), nullable=False)
+    reset_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    approved_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)

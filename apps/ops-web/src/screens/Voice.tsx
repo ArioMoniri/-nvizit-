@@ -1,14 +1,15 @@
 "use client";
 import { EmptyState, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
 import { Histogram } from "@onvizit/ui/charts/Histogram";
-import { fmtDateTime, fmtNumber, fmtPercent } from "@onvizit/ui/format";
+import { fmtDate, fmtDateTime, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { DataCard } from "@/components/DataCard";
+import { ResetStats } from "@/components/ResetStats";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { histBins, percentiles } from "@/lib/charts";
 import { metaLine } from "@/lib/meta";
 import { voiceSentence } from "@/lib/sentence";
-import type { Voice } from "@/lib/types";
+import type { ElevenLabs, Voice } from "@/lib/types";
 import { useOps } from "@/lib/useOps";
 
 const JOB_BADGE = {
@@ -23,6 +24,7 @@ export function VoiceScreen() {
   const [range, setRange] = useRange();
   const voice = useOps<Voice>("voice", { range });
   const d = voice.status === "ready" ? voice.data.data : null;
+  const eleven = useOps<ElevenLabs>("voice/elevenlabs");
 
   return (
     <Screen
@@ -74,6 +76,9 @@ export function VoiceScreen() {
         </>
       }
     >
+      <DataCard id="elevenlabs" title="Ses (ElevenLabs)" meta="Dönem kullanımı ElevenLabs'ten (salt okunur); günlük sayılar Önvizit kayıtlarından" state={eleven} skeleton="row">
+        {(e) => <ElevenLabsBody e={e} />}
+      </DataCard>
       <DataCard title="Ses tanıma güveni" meta="Dağılım · p50 · p95 · p99" state={voice}>
         {(v) => (
           <Histogram
@@ -164,5 +169,71 @@ export function VoiceScreen() {
         }
       </DataCard>
     </Screen>
+  );
+}
+
+function ElevenLabsBody({ e }: { e: ElevenLabs }) {
+  const sub = e.subscription;
+  const used = sub?.character_count ?? null;
+  const limit = sub?.character_limit ?? null;
+  return (
+    <>
+      {sub ? (
+        <dl className="ops-kv">
+          <dt>Bu dönem</dt>
+          <dd>
+            {used === null || limit === null ? "—" : `${fmtNumber(used)} / ${fmtNumber(limit)} karakter`}
+            {used !== null && limit ? ` (${fmtPercent(used / limit, { digits: 1 })})` : ""}
+          </dd>
+          <dt>Yenilenme</dt>
+          <dd>{sub.next_reset_at ? fmtDate(sub.next_reset_at) : "—"}</dd>
+          <dt>Paket</dt>
+          <dd>
+            <code>{sub.tier ?? "—"}</code>
+            {sub.status ? <span className="ops-sub"> · {sub.status}</span> : null}
+          </dd>
+        </dl>
+      ) : (
+        <p className="ops-sub">
+          {e.subscription_error
+            ? `ElevenLabs kullanım bilgisi alınamadı (${e.subscription_error}). Aşağıdaki sayılar Önvizit kayıtlarındandır.`
+            : "ElevenLabs abonelik bilgisi yok."}
+        </p>
+      )}
+      <h4 className="ops-subhead">Önvizit kayıtları{e.days ? ` (son ${fmtNumber(e.days)} gün)` : ""}</h4>
+      {e.by_day.length ? (
+        <>
+          <p>
+            Toplam {fmtNumber(e.total_characters ?? 0)} karakter · {fmtNumber(e.total_clips ?? 0)} klip
+          </p>
+          <div className="ops-table-scroll" role="region" aria-label="Günlük seslendirme tablosu" tabIndex={0}>
+            <table className="ops-table">
+              <caption className="ops-visually-hidden">Günlere göre seslendirilen karakter ve klip</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Gün</th>
+                  <th scope="col" className="num">Karakter</th>
+                  <th scope="col" className="num">Klip</th>
+                  <th scope="col" className="num">Hata</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.by_day.map((r) => (
+                  <tr key={r.day}>
+                    <th scope="row">{fmtDate(`${r.day}T12:00:00Z`)}</th>
+                    <td className="num">{fmtNumber(r.characters)}</td>
+                    <td className="num">{fmtNumber(r.clips)}</td>
+                    <td className="num">{fmtNumber(r.errors)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p>Henüz seslendirme kaydı yok.</p>
+      )}
+      <ResetStats group="voice" reset={e.reset} />
+    </>
   );
 }

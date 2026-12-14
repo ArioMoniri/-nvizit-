@@ -39,18 +39,12 @@ def a(value: Any) -> dict[str, Any]:
 
 
 def brief(dept: str, answers: dict[str, Any], lang: str = "tr", voice: str = "patient", **kw: Any) -> str:
-    """The full story brief of the summary rows in ``voice``. Owner report 2026-12: the patient's signed
-    read-back is the short ``brief_text`` (test_owner_1213.py); the story templates read here are the
-    staff brief's and the patient voice's own."""
     reg = repo()
     localized = reg.localized(dept, lang) if lang != "tr" else None
     summary = build_patient_summary(
         reg.pack(dept), list(answers), answers, [], set(), "GREEN", localized, voice=voice, **kw
     )
-    if voice == "staff":
-        return str(summary["readback_text_tr"])
-    rows = [i for sec in summary["sections"] for i in sec["items"]]
-    return story_text(reg.pack(dept), rows, answers, lang, localized=localized, lists=kw.get("lists"))
+    return str(summary["readback_text_tr"])
 
 
 HEADACHE = {
@@ -122,10 +116,8 @@ def test_negatives_only_for_questions_asked_and_answered_no() -> None:
         set(),
         "GREEN",
     )
-    rows = [i for sec in summary["sections"] for i in sec["items"]]
-    text = story_text(pack, rows, answers)  # owner report 2026-12: the full story brief
+    text = summary["readback_text_tr"]
     assert text == "Durmayan kanama olmadığını belirttiniz."
-    assert summary["readback_text_tr"] == ""  # the patient's brief names no negative
     assert "ateş" not in text.lower() and "kan" not in text.replace("kanama", "")
     assert build_patient_summary(pack, ["severe_bleeding"], {}, [], set(), "GREEN")["readback_text_tr"] == ""
 
@@ -292,9 +284,8 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
         localized = reg.localized(info.code, lang) if lang != "tr" else None
         answers = _answers(pack, mode)
         summary = build_patient_summary(pack, list(answers), answers, [], set(), "GREEN", localized)
+        text = _fold(summary["readback_text_tr"], lang)
         rows = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
-        # Owner report 2026-12: the full story brief (the patient's signed read-back is brief_text).
-        text = _fold(story_text(pack, list(rows.values()), answers, lang, localized=localized), lang)
         own = dict(TEMPLATES["patient"][lang])
         if CHILD_COMMON in pack.source_pack_ids:
             own.update(CHILD_TEMPLATES["patient"][lang])

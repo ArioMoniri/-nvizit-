@@ -463,3 +463,11 @@ body {
   .ops-app .ops-sidebar, .ops-app .ops-topbar { box-shadow: none; }
 }
 [data-transparency="reduce"] .ops-table thead th { background: var(--c-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Stats reset, GPU schedule editor, ElevenLabs card */
+.ops-reset { display: grid; gap: 8px; margin-top: 12px; justify-items: start; }
+.ops-reset .ops-sub { margin: 0; }
+.ops-fieldset { display: grid; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--c-hairline-strong); }
+.ops-fieldset legend { font: var(--t-meta); color: var(--c-text-2); padding: 0 4px; }
+.ops-days { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ops-subhead { margin: 14px 0 6px; font: var(--t-card); }

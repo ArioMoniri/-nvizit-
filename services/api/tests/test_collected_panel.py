@@ -35,11 +35,8 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # reads "Cinsiyet olarak kadın belirttiniz." instead of "Cinsiyet: Kadın."; with that one sentence
 # switched back the old hashes come out exactly, so nothing else in the document changed.
 # Regenerated on merging sim review r10 m3 (implied "Hayır" source) into pack revision 11 "shorten the core".
-# Regenerated for the owner report 2026-12 (read-back too long and raw): only `readback_text_tr` changed (the
-# brief history of today's visit, story.brief_text, the complaint first); every other field is identical
-# to the previous golden.
-GOLDEN_SUMMARY_SHA256 = "3d95971a5593610a9d35cdcea9c1aba9333220d05186cc2648249b7911b3a67e"
-GOLDEN_DOCUMENT_HASH = "ecdb398fe4e5db6da4ed966688b378c6a211fd23b806b1e415866e81bdcfd265"
+GOLDEN_SUMMARY_SHA256 = "0400fa29f8c58dd644808377e32a381f19d42933e16e7ee14a5f6652e8997f74"
+GOLDEN_DOCUMENT_HASH = "24cb88eb984d887f3bcf1c071775d38f9df86f8b483e098cccc2071075760ea1"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

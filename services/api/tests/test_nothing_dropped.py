@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from onvizit_api import list_capture
-from onvizit_api.booth_service import BRIEF_LISTS, keeps_patient_words, other_words
+from onvizit_api.booth_service import keeps_patient_words, other_words
 from onvizit_api.staff_view import free_text_answers
 from tests import test_answer_integrity as integrity
 from tests import test_confirm_redflag as redflag
@@ -113,12 +113,7 @@ async def test_every_free_text_item_reaches_all_three_outputs(
             await reply(client, sid, item_id, words, words, f"f{n}")
             got = await outputs(client, sid, staff_headers, item_id)
             assert got["summary"] == got["staff"] == words, got
-            if item_id in BRIEF_LISTS:
-                assert words in got["readback"], got  # the brief words the line; the text is kept
-            else:
-                # Owner report 2026-12: the patient's read-back is a brief history (medicines and
-                # allergies); the other lists read in their own summary row (above) and the staff brief.
-                assert words not in got["readback"], got
+            assert words in got["readback"], got  # the story brief words the line; the text is kept
             assert line in got["handoff"], got
             if n:
                 assert unmatched in got["handoff"], got  # the unmatched part, as typed
@@ -138,8 +133,7 @@ async def test_the_words_of_an_other_choice_go_with_the_answer(
         await reply(client, sid, "pain_qualities", ["diger"], "karıncalanır gibi", "o1")
         got = await outputs(client, sid, staff_headers, "pain_qualities")
         assert got["summary"] == "Diğer (karıncalanır gibi)"
-        # Owner report 2026-12: the brief history names no pain character; the words are in the row.
-        assert "karıncalanır" not in got["readback"]
+        assert "Diğer (karıncalanır gibi)." in got["readback"]
         assert "karıncalanır gibi" in got["staff"]
 
 

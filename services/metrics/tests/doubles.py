@@ -100,6 +100,11 @@ class Upstreams:
             "/internal/ops/actions/pending": "actions_pending",
             "/internal/ops/voice/evals/hb-c10": "voice_eval",
             "/internal/ops/voice/build-jobs": "build_jobs",
+            "/internal/ops/model-lines": "model_lines",
+            "/internal/ops/gpu/usage": "gpu_usage",
+            "/internal/ops/voice/usage": "voice_usage",
+            "/internal/ops/secrets": "secrets",
+            "/internal/ops/stats/resets": "stats_resets",
         }.items():
             router.get(f"{API}{path}").mock(side_effect=lambda r, n=name: self._file(f"api/{n}.json"))
         router.get(url__regex=rf"{API}/internal/ops/packs/[^/]+/diff").mock(
@@ -110,6 +115,12 @@ class Upstreams:
         )
         router.get(f"{INFERENCE}/internal/gpu/status").mock(
             side_effect=lambda r: self._file("api/gpu_status.json")
+        )
+        self.subscription = router.get(f"{INFERENCE}/internal/voice/subscription").mock(
+            side_effect=lambda r: self._file("api/elevenlabs_subscription.json")
+        )
+        self.secret_put = router.post(url__regex=rf"{API}/internal/ops/secrets/[a-z]+").mock(
+            return_value=httpx.Response(202, json={"action_id": "act-key", "kind": "secret.rotate"})
         )
         self.audit = router.post(f"{API}/internal/ops/audit").mock(
             return_value=httpx.Response(201, json={"ok": True})
@@ -160,6 +171,12 @@ def _emptied(rel: str, body: dict | list) -> dict | list:
         return {"realms": [], "inactivity_days": 60}
     if isinstance(body, list):
         return []
-    if rel in ("api/gpu_status.json", "api/voice_eval.json", "api/build_info.json", "api/pack_diff.json"):
+    if rel in (
+        "api/gpu_status.json",
+        "api/voice_eval.json",
+        "api/build_info.json",
+        "api/pack_diff.json",
+        "api/elevenlabs_subscription.json",
+    ):
         return {}
     return {k: [] if isinstance(v, list) else None for k, v in body.items()}

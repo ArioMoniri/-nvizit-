@@ -1,36 +1,97 @@
 {
  "source": "event_store",
  "updated_at": "2026-12-09T11:20:05Z",
- "data": [
-  {
-   "lane": "ranker",
-   "provider": "vllm",
-   "endpoint": "http://llm-gpu:8000/v1",
-   "model": "qwen2.5-7b-instruct",
-   "timeout_ms": 800,
-   "enabled": true,
-   "success_ratio": 0.991,
-   "p95_ms": 912.0
-  },
-  {
-   "lane": "extraction",
-   "provider": "vllm",
-   "endpoint": "http://llm-gpu:8000/v1",
-   "model": "qwen2.5-14b-instruct",
-   "timeout_ms": 6000,
-   "enabled": true,
-   "success_ratio": 0.998,
-   "p95_ms": 2200.0
-  },
-  {
-   "lane": "stt",
-   "provider": "elevenlabs",
-   "endpoint": "https://api.elevenlabs.io",
-   "model": "scribe_v2_realtime",
-   "timeout_ms": 3000,
-   "enabled": true,
-   "success_ratio": null,
-   "p95_ms": null
+ "data": {
+  "lines": [
+   {
+    "lane": "extraction",
+    "provider": "lambda_managed",
+    "endpoint_host": "managed:lambda",
+    "model": "served-llm",
+    "timeout_ms": 20000,
+    "enabled": true,
+    "source": "config",
+    "status": "ok",
+    "last_used_at": "2026-12-09T11:18:02Z",
+    "usage": {
+     "1h": {
+      "calls": 42,
+      "errors": 1,
+      "p95_ms": 2210.0
+     },
+     "24h": {
+      "calls": 380,
+      "errors": 6,
+      "p95_ms": 2350.5
+     },
+     "7d": {
+      "calls": 2100,
+      "errors": 31,
+      "p95_ms": 2290.0
+     }
+    }
+   },
+   {
+    "lane": "ranker",
+    "provider": "lambda_managed",
+    "endpoint_host": "managed:lambda",
+    "model": "served-llm",
+    "timeout_ms": 800,
+    "enabled": true,
+    "source": "override",
+    "status": "errors",
+    "last_used_at": "2026-12-09T11:19:40Z",
+    "usage": {
+     "1h": {
+      "calls": 30,
+      "errors": 6,
+      "p95_ms": 912.0
+     },
+     "24h": {
+      "calls": 300,
+      "errors": 20,
+      "p95_ms": 870.0
+     },
+     "7d": {
+      "calls": 1500,
+      "errors": 61,
+      "p95_ms": 845.0
+     }
+    }
+   },
+   {
+    "lane": "stt",
+    "provider": "elevenlabs",
+    "endpoint_host": "api.elevenlabs.io",
+    "model": "scribe_v2_realtime",
+    "timeout_ms": 30000,
+    "enabled": true,
+    "source": "config",
+    "status": "idle",
+    "last_used_at": "2026-12-07T15:02:11Z",
+    "usage": {
+     "1h": {
+      "calls": 0,
+      "errors": 0,
+      "p95_ms": null
+     },
+     "24h": {
+      "calls": 0,
+      "errors": 0,
+      "p95_ms": null
+     },
+     "7d": {
+      "calls": 12,
+      "errors": 0,
+      "p95_ms": 640.0
+     }
+    }
+   }
+  ],
+  "reset": {
+   "reset_at": "2026-12-01T09:00:00Z",
+   "requested_by": "u-ops-1",
+   "approved_by": "u-ops-2"
   }
- ]
+ }
 }

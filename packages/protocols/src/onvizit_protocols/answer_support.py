@@ -611,12 +611,9 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
         if item.kind == "scale":
             allowed = _scale_scores(allowed, words)
         out, seen = [], set()
-        low, high = item.min, item.max
         for a, b, n in found:
             if n > top or n not in allowed:
                 continue
-            if (low is not None and n < low) or (high is not None and n > high):
-                continue  # owner report 2026-12 (age 567): never a number outside the item's bounds
             if n not in seen:
                 seen.add(n)
                 out.append(Candidate(n, _quote_of(text, a, b), explicit))

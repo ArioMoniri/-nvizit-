@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 def _has_nul(v: Any) -> bool:
@@ -828,10 +830,11 @@ class PackPromotePayload(Strict):
 
 
 class ActionBody(Strict):
-    """Four-eyes request from services/metrics: pack.promote (target department@version) or
-    model.update (target lane)."""
+    """Four-eyes request from services/metrics: pack.promote (target department@version),
+    model.update (target lane), gpu.policy / gpu.start / gpu.stop (target llm_gpu) or stats.reset
+    (target a stats group)."""
 
-    kind: Literal["pack.promote", "model.update"]
+    kind: Literal["pack.promote", "model.update", "gpu.policy", "gpu.start", "gpu.stop", "stats.reset"]
     target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@\-]+$")
     payload: dict[str, Any]
 
@@ -855,3 +858,84 @@ class MedlogBody(Strict):
     schema_valid: bool | None = None
     latency_ms: int | None = Field(default=None, ge=0)
     session_id: str | None = None
+
+
+# ---------------------------------------------------------------- ops control (panel)
+
+LANE = Literal["ranker", "planner", "extraction", "summary", "stt", "tts"]
+DAY = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+HHMM = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+#: Host (and port) only: no scheme, path, query or user info. ``managed:lambda`` names the managed GPU.
+HOST = r"^[a-z0-9][a-z0-9.\-]{0,200}(:[a-z0-9.\-]{1,32})?$"
+
+
+class ModelLineIn(Strict):
+    lane: LANE
+    provider: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9_\-]+$")
+    endpoint_host: str = Field(min_length=1, max_length=255, pattern=HOST)
+    model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:/@\-]+$")
+    timeout_ms: int = Field(gt=0, le=600_000)
+    enabled: bool
+
+
+class ModelLinesBody(Strict):
+    """The lines services/inference is configured with, sent at its startup."""
+
+    lines: list[ModelLineIn] = Field(min_length=1, max_length=16)
+
+
+class UsageEventIn(Strict):
+    line: Literal["tts"]
+    outcome: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
+    latency_ms: int | None = Field(default=None, ge=0, le=600_000)
+    characters: int | None = Field(default=None, ge=0, le=100_000)
+    at: AwareDatetime
+
+
+class UsageBody(Strict):
+    events: list[UsageEventIn] = Field(min_length=1, max_length=500)
+
+
+class GpuUsageBody(Strict):
+    """A GPU runtime/cost delta from the controller; ``report_id`` makes a retried report count once."""
+
+    report_id: uuid.UUID
+    day: date
+    runtime_s: float = Field(ge=0, le=2 * 86_400)
+    cost_cents: float = Field(ge=0, le=1_000_000)
+    instance_type: str | None = Field(default=None, max_length=64, pattern=r"^[a-z0-9_.\-]+$")
+
+
+class GpuWindow(Strict):
+    days: list[DAY] = Field(min_length=1, max_length=7)
+    start: str = Field(pattern=HHMM)
+    end: str = Field(pattern=HHMM)
+
+    @model_validator(mode="after")
+    def _ends_after_start(self) -> GpuWindow:
+        if self.end <= self.start:
+            raise ValueError("a window must end after it starts")
+        return self
+
+
+class GpuPolicyPayload(Strict):
+    """Weekly keep-warm schedule (Europe/Istanbul), idle shutdown minutes and a daily cost cap.
+    An empty schedule and null values mean the server defaults (on demand, no schedule)."""
+
+    schedule: list[GpuWindow] = Field(default_factory=list, max_length=14)
+    idle_minutes: int | None = Field(default=None, ge=5, le=240)
+    daily_cost_cap_usd: float | None = Field(default=None, ge=0, le=1000)
+
+
+class EmptyPayload(Strict):
+    """No fields: GPU start/stop and stats resets carry their target only."""
+
+
+class GpuCommandApplied(Strict):
+    outcome: str = Field(pattern=r"^[a-z_]{1,64}$")
+
+
+class SecretBody(Strict):
+    """A provider key typed in the panel. Write-only: it goes to OpenBao and nowhere else."""
+
+    value: SecretStr = Field(min_length=8, max_length=4096)

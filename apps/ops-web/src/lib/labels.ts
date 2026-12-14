@@ -76,4 +76,5 @@ export const SOURCE_LABEL: Record<string, string> = {
   tempo: "Tempo",
   event_store: "Olay deposu",
   medlog: "MEDLOG",
+  openbao: "OpenBao",
 };

@@ -1,7 +1,12 @@
-"""PII vault: identifiers and free text stored AES-GCM encrypted; everything else holds a reference."""
+"""PII vault: identifiers and free text stored AES-GCM encrypted; everything else holds a reference.
+
+Also the write-only provider API key store (OpenBao KV v2, :class:`ProviderKeyStore`).
+"""
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import re
 import uuid
@@ -108,3 +113,109 @@ class PiiVault:
         if isinstance(obj, list):
             return [await self.resolve_refs(db, v) for v in obj]
         return obj
+
+
+# ---------------------------------------------------------------- provider API keys (OpenBao KV v2)
+
+#: Provider keys the services read, by panel name: (KV v2 path under the mount, field). The paths are
+#: the ones infra/openbao/init.sh provisions and services/inference reads (OPENBAO_KV_ENV and the
+#: runtime re-read in onvizit_inference.provider_keys).
+PROVIDER_KEYS: dict[str, tuple[str, str]] = {
+    "elevenlabs": ("onvizit/elevenlabs", "api_key"),
+    "llm": ("onvizit/llm", "api_key"),
+    "lambda": ("onvizit/lambda", "api_key"),
+    "glitchtip": ("onvizit/glitchtip", "api_token"),
+}
+PENDING_PREFIX = "onvizit/pending/"
+
+
+class SecretStoreError(Exception):
+    """OpenBao refused or could not be reached. Carries no secret and no OpenBao message text."""
+
+
+def fingerprint(value: str) -> str:
+    """Short, non-reversible marker shown in the panel so operators can tell two keys apart."""
+    return hashlib.sha256(value.encode()).hexdigest()[:8]
+
+
+class ProviderKeyStore:
+    """Write-only store for provider API keys in OpenBao KV v2.
+
+    A key typed in the panel is staged under ``onvizit/pending/<action_id>`` until a second operator
+    approves the four-eyes action; the approval copies it to the provider's path and destroys the
+    staged copy. The key never reaches Postgres, logs, metrics or a response: only a fingerprint and
+    the KV metadata (version, updated time) are ever read back for the panel.
+    """
+
+    def __init__(self, client: Any, *, mount: str = "secret", token: Any = None) -> None:
+        self._client = client
+        self._mount = mount
+        self._token = token
+
+    async def _call(self, fn: Any, /, **kwargs: Any) -> Any:
+        try:
+            if self._token is not None:
+                return await self._token.call(fn, **kwargs)
+            return await asyncio.to_thread(fn, **kwargs)
+        except Exception as exc:  # noqa: BLE001 - hvac errors carry server text; never surfaced
+            raise SecretStoreError(type(exc).__name__) from None
+
+    @property
+    def _kv(self) -> Any:
+        return self._client.secrets.kv.v2
+
+    async def stage(self, action_id: uuid.UUID, value: str) -> str:
+        await self._call(
+            self._kv.create_or_update_secret,
+            path=f"{PENDING_PREFIX}{action_id}",
+            secret={"value": value},
+            mount_point=self._mount,
+        )
+        return fingerprint(value)
+
+    async def promote(self, action_id: uuid.UUID, provider: str, expected_fingerprint: str) -> None:
+        path, field = PROVIDER_KEYS[provider]
+        staged = await self._call(
+            self._kv.read_secret_version,
+            path=f"{PENDING_PREFIX}{action_id}",
+            mount_point=self._mount,
+            raise_on_deleted_version=True,
+        )
+        value = str(((staged or {}).get("data") or {}).get("data", {}).get("value") or "")
+        if not value or fingerprint(value) != expected_fingerprint:
+            raise SecretStoreError("staged_key_mismatch")
+        await self._call(
+            self._kv.create_or_update_secret, path=path, secret={field: value}, mount_point=self._mount
+        )
+        await self._call(
+            self._kv.update_metadata,
+            path=path,
+            custom_metadata={"fingerprint": expected_fingerprint, "action_id": str(action_id)},
+            mount_point=self._mount,
+        )
+        await self.discard(action_id)
+
+    async def discard(self, action_id: uuid.UUID) -> None:
+        await self._call(
+            self._kv.delete_metadata_and_all_versions,
+            path=f"{PENDING_PREFIX}{action_id}",
+            mount_point=self._mount,
+        )
+
+    async def status(self, provider: str) -> dict[str, Any]:
+        """Set or not, KV version, updated time and fingerprint (metadata only, never the value)."""
+        path, _ = PROVIDER_KEYS[provider]
+        try:
+            meta = await self._call(self._kv.read_secret_metadata, path=path, mount_point=self._mount)
+        except SecretStoreError as exc:
+            if str(exc) == "InvalidPath":
+                return {"set": False, "version": None, "updated_at": None, "fingerprint": None}
+            raise
+        data = (meta or {}).get("data") or {}
+        custom = data.get("custom_metadata") or {}
+        return {
+            "set": bool(data.get("current_version")),
+            "version": data.get("current_version"),
+            "updated_at": data.get("updated_time"),
+            "fingerprint": custom.get("fingerprint"),
+        }

@@ -6,18 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
-- **Owner report 2026-12: wrong topic lead-in, out-of-range numbers, long read-back.** A follow-up's
-  lead-in ("… hakkında birkaç şey daha soracağım") names a told fact only when the question really
-  follows it up (same module, the fact's trigger opened it, a told chief complaint before its onset or
-  severity, or a told pain before a pain question); told diabetes no longer leads into the dermatology
-  atopy question. A number outside the item's signed min/max ("yaş 567") is refused on every path: the
-  answer and correction endpoints return 422 `value_out_of_range` with the bounds and the booth asks again
-  with its signed "between {min} and {max}" message (the RED core's age too); the keyword reader and the
-  model lane never offer it. The patient's read-back is a brief history of today's visit (`brief_text`:
-  today's complaint first by its signed label, when it started once, the other told findings, regular
-  medicines, allergies; at most five
-  sentences from the signed templates), never the raw story or a name in it; every answer stays a summary
-  row to check and edit, and staff keep the full story brief.
+- **Ops panel "Modeller" showed no lines.** The model registry was filled only by a four-eyes model change, so
+  nothing configured on the server was ever listed. services/inference now registers its configured lines at
+  start-up (and every 10 minutes) through `POST /internal/models/lines`, sending hosts only, never a URL with
+  credentials. The panel lists provider, endpoint host, model, timeout, status, and calls / errors / p95 over
+  1 h, 24 h and 7 d from Postgres (MEDLOG runs and new TTS usage records), plus the last use; panel overrides
+  are marked. Tests: `test_inference_registers_its_configured_lines`,
+  `test_model_usage_windows_from_medlog_and_usage_events`, `test_models_and_gpu`,
+  "A8 model registry from the server configuration".
+
 - **Full medicine and condition lists with codes (revision 14, "full lists + codes").** The public TİTCK
   licensed medicines list (published 2026-12-11) is generated into `content/lexicon/medicines_titck_tr.yaml` by
   `scripts/gen_titck_medicines.py` (5,535 brands: 1,745 extend 212 hand ingredients, 3,790 name 1,540 TİTCK
@@ -195,6 +192,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   own sentences now say, so it checks for the premise note itself.
 
 ### Added
+
+- **Ops panel: GPU schedule, ElevenLabs usage, API keys and persistent stats with reset.**
+  - **GPU schedule.** A weekly keep-warm schedule (Europe/Istanbul), an idle-shutdown setting and a daily cost
+    cap that forces shutdown. "Şimdi başlat" and "Şimdi kapat" are now four-eyes actions (`gpu.policy`,
+    `gpu.start`, `gpu.stop`) and audited. The estimated cost is shown before approval, using the observed
+    hourly price. The existing GPU controller enforces the schedule by polling `GET /internal/gpu/policy`.
+    The default stays on demand with no schedule.
+  - **GPU ledger.** GPU hours and cost are recorded in Postgres (`gpu_usage`, idempotent by report id from a
+    controller outbox).
+  - **"Ses (ElevenLabs)" card.** Shows character usage against the limit, the reset date and the tier, read
+    server-side from the read-only subscription endpoint. Also shows our own characters and clips per day.
+  - **"API ayarları" screen.** Sets or rotates the ElevenLabs, LLM, Lambda and GlitchTip keys. Write-only,
+    four-eyes, audited with a fingerprint only, and stored only in OpenBao. inference re-reads keys with a
+    60 s cache, so no redeploy is needed.
+  - **Stats reset.** "İstatistikleri sıfırla" per group (models, GPU, voice, funnel) records an append-only
+    baseline (time and who) and never deletes raw events or the audit log. Each card shows "Son sıfırlama".
+  - **Migration.** `0006` adds `model_line`, `usage_event`, `gpu_usage`, `gpu_policy`, `gpu_command` and
+    `stats_reset`.
+  - **Tests.** `tests/test_ops_control.py` (api), `tests/test_ops_sync.py` and the new GPU controller tests
+    (inference), the metrics tests for the new endpoints, and the ops-web vitest blocks "A8 GPU schedule",
+    "A7 Ses (ElevenLabs)", "A10 API ayarları" and "GPU keep-warm plan".
 
 - Revision 12 clips: 38 Turkish clips rendered (Derya, eleven_v4, seed 20260101) for the new dermatology items, the sided pain-site options and the new clarify template; `content/clips/manifest.json` covers every revision-12 text (P11).
 

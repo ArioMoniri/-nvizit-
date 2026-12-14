@@ -12,6 +12,8 @@ from typing import Any
 
 import httpx
 
+from onvizit_inference.provider_keys import KeyRef, key_value
+
 TAG = {"key": "onvizit", "value": "llm"}
 
 
@@ -63,14 +65,16 @@ class Offer:
 
 
 class LambdaCloud:
-    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: str, name_prefix: str) -> None:
+    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: KeyRef, name_prefix: str) -> None:
         self._client = client
         self._base = base_url.rstrip("/") + "/api/v1"
-        self._auth = httpx.BasicAuth(api_key, "")
+        self._key = api_key  # re-read per request: a key rotated in the ops panel applies at once
         self.name_prefix = name_prefix
 
     async def _request(self, method: str, path: str, json: dict[str, Any] | None = None) -> Any:
-        resp = await self._client.request(method, self._base + path, json=json, auth=self._auth, timeout=20.0)
+        resp = await self._client.request(
+            method, self._base + path, json=json, auth=httpx.BasicAuth(key_value(self._key), ""), timeout=20.0
+        )
         if resp.status_code >= 400:
             code, message = "unknown", ""
             try:

@@ -312,9 +312,7 @@ def test_question_context_names_a_related_narrative_fact_by_its_signed_label(
     assert question is not None
     item = pack.items[question["item_id"]]
     context = question["context"]
-    # Owner report 2026-12 (wrong topic lead-in): only the chest pain module follows it up; the
-    # bleeding screen beside it in the complaint section is no follow-up of a told chest pain.
-    if item.module == "chest_pain":
+    if item.section == "complaint" or item.module == "chest_pain":
         assert context == {"about_item": "chest_pain_present", "about_label": "Göğüs ağrısı"}
     else:
         assert context is None

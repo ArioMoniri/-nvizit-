@@ -13,8 +13,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -23,7 +26,7 @@ from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy
 from onvizit_inference.gpu.lambda_api import Instance, LambdaApiError, LambdaCloud
 from onvizit_inference.gpu.profiles import LOGICAL_MODEL, PROFILES, render_user_data, tls_host_for_ip
-from onvizit_inference.gpu.schedule import in_window, parse_schedule
+from onvizit_inference.gpu.schedule import ScheduleError, Window, in_window, parse_schedule
 from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.metrics import Metrics
 
@@ -36,6 +39,28 @@ PROBE_FAILURES_BEFORE_LOADING = 3
 #: The smallest ETA reported while the GPU is still on its way (a late cold start is not "now").
 ETA_FLOOR_S = 30
 DEAD_STATUSES = {"terminated", "terminating", "preempted", "unhealthy"}
+
+
+@dataclass(frozen=True)
+class OpsPolicy:
+    """GPU policy set in the ops panel (four-eyes, stored by services/api). None fields fall back to
+    this service's own configuration, so no policy means the configured (on-demand) behaviour."""
+
+    schedule: str | None = None
+    idle_minutes: int | None = None
+    daily_cost_cap_cents: int | None = None
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any]) -> OpsPolicy:
+        def _int(v: Any) -> int | None:
+            return int(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+        schedule = raw.get("schedule")
+        return cls(
+            schedule=str(schedule) if schedule else None,
+            idle_minutes=_int(raw.get("idle_minutes")),
+            daily_cost_cap_cents=_int(raw.get("daily_cost_cap_cents")),
+        )
 
 
 class GpuUnavailableError(Exception):
@@ -78,7 +103,9 @@ class GpuController:
         self.sleep = sleep
         self.key_factory = key_factory
         self.tz = ZoneInfo(settings.gpu_timezone)
-        self.windows = parse_schedule(settings.gpu_schedule) if settings.gpu_schedule else ()
+        self.config_windows = parse_schedule(settings.gpu_schedule) if settings.gpu_schedule else ()
+        self.windows: tuple[Window, ...] = self.config_windows
+        self.ops_policy = OpsPolicy()
         self.state = store.load()
         self._lock = asyncio.Lock()
         self.reconciled = cloud is None
@@ -134,6 +161,11 @@ class GpuController:
             "last_error": s.last_error,
             "eta_s": self._eta_s(),
             "cap_reached": self._cap_reached(),
+            "cost_cap_reached": self._cost_cap_reached(),
+            "daily_cost_cap_cents": self.ops_policy.daily_cost_cap_cents,
+            "idle_minutes": self._idle_minutes(),
+            "schedule": self.ops_policy.schedule or self.settings.gpu_schedule or None,
+            "schedule_source": "panel" if self.ops_policy.schedule else ("config" if self.windows else None),
         }
 
     def _eta_s(self) -> int | None:
@@ -158,6 +190,8 @@ class GpuController:
             if self.state.state == "cold":
                 if self._cap_reached():
                     raise GpuUnavailableError("daily_runtime_cap_reached")
+                if self._cost_cap_reached():
+                    raise GpuUnavailableError("daily_cost_cap_reached")
                 self.state.launch_requested_at = _iso(self.clock())
                 self.state.last_error = None
                 self._set_state("launching")
@@ -169,6 +203,64 @@ class GpuController:
         async with self._lock:
             await self._begin_drain(reason)
             return self.status()
+
+    # ------------------------------------------------------------------ ops panel (via services/api)
+
+    def apply_ops_policy(self, policy: OpsPolicy) -> None:
+        """Panel schedule / idle minutes / daily cost cap. A panel schedule is a keep-warm window:
+        pre-warm at its start and no idle shutdown inside it. An unparsable schedule is ignored
+        (services/api validates it before the four-eyes approval)."""
+        windows = self.config_windows
+        if policy.schedule:
+            try:
+                windows = parse_schedule(policy.schedule)
+            except ScheduleError:
+                log.warning("ignoring unparsable panel gpu schedule")
+                policy = OpsPolicy(None, policy.idle_minutes, policy.daily_cost_cap_cents)
+        self.ops_policy = policy
+        self.windows = windows
+
+    async def apply_command(self, command: dict[str, Any]) -> str | None:
+        """Run an approved panel start/stop once. Returns the resulting state (or the refusal code),
+        None when this command was already applied."""
+        cid = str(command.get("id") or "")
+        if not cid or cid == self.state.last_command_id:
+            return None
+        kind = command.get("kind")
+        outcome: str
+        if kind == "start":
+            try:
+                outcome = str((await self.warm())["state"])
+            except GpuUnavailableError as exc:
+                outcome = str(exc)
+        elif kind == "stop":
+            outcome = str((await self.terminate("operator"))["state"])
+        else:
+            outcome = "unknown_command"
+        self.state.last_command_id = cid
+        self.store.save(self.state)
+        return outcome
+
+    def usage_report(self) -> dict[str, Any] | None:
+        """The usage delta to send to services/api. The same report (same report_id) comes back until
+        :meth:`ack_usage_report`, so a lost response never counts runtime twice or loses it."""
+        s = self.state
+        if s.usage_outbox is None and (s.pending_runtime_s > 0 or s.pending_cost_cents > 0):
+            s.usage_outbox = {
+                "report_id": str(uuid.uuid4()),
+                "day": s.day or self.clock().astimezone(self.tz).date().isoformat(),
+                "runtime_s": round(s.pending_runtime_s, 3),
+                "cost_cents": round(s.pending_cost_cents, 4),
+                "instance_type": s.instance_type,
+            }
+            s.pending_runtime_s = s.pending_cost_cents = 0.0
+            self.store.save(s)
+        return dict(s.usage_outbox) if s.usage_outbox else None
+
+    def ack_usage_report(self, report_id: str) -> None:
+        if self.state.usage_outbox and self.state.usage_outbox.get("report_id") == report_id:
+            self.state.usage_outbox = None
+            self.store.save(self.state)
 
     async def reconcile(self) -> None:
         """On startup: keep our tracked instance, terminate any other instance with our prefix."""
@@ -230,7 +322,7 @@ class GpuController:
     # ------------------------------------------------------------------ state handlers
 
     async def _tick_cold(self, now: datetime) -> None:
-        if not self.windows or self._cap_reached():
+        if not self.windows or self._cap_reached() or self._cost_cap_reached():
             return
         local = now.astimezone(self.tz)
         lead = timedelta(minutes=self.settings.gpu_prewarm_lead_minutes)
@@ -282,6 +374,9 @@ class GpuController:
     async def _tick_ready(self, now: datetime) -> None:
         if self._cap_reached():
             await self._begin_drain("daily_runtime_cap")
+            return
+        if self._cost_cap_reached():
+            await self._begin_drain("daily_cost_cap")
             return
         if await self._probe():
             self.state.probe_failures = 0
@@ -442,28 +537,38 @@ class GpuController:
         if s.instance_id is None or last is None:
             return
         delta = max(0.0, (now - last).total_seconds())
+        cost = delta / 3600.0 * s.hourly_cents
         s.runtime_s_today += delta
-        s.cost_cents_today += delta / 3600.0 * s.hourly_cents
+        s.cost_cents_today += cost
+        s.pending_runtime_s += delta
+        s.pending_cost_cents += cost
         self.metrics.gpu_seconds.inc(delta)
         self.metrics.gpu_cost_today.set(s.cost_cents_today / 100.0)
 
     def _cap_reached(self) -> bool:
         return self.state.runtime_s_today >= self.settings.gpu_max_runtime_hours_per_day * 3600.0
 
+    def _cost_cap_reached(self) -> bool:
+        cap = self.ops_policy.daily_cost_cap_cents
+        return cap is not None and self.state.cost_cents_today >= cap
+
+    def _idle_minutes(self) -> int:
+        return self.ops_policy.idle_minutes or self.settings.gpu_idle_minutes
+
+    def _hold(self) -> bool:
+        """Keep warm inside the schedule: always for a panel schedule, opt-in for the env schedule."""
+        return bool(self.ops_policy.schedule) or self.settings.gpu_schedule_hold
+
     def _idle_terminate_at(self) -> datetime | None:
         s = self.state
         if s.state != "ready":
             return None
         now = self.clock()
-        if (
-            self.settings.gpu_schedule_hold
-            and self.windows
-            and in_window(self.windows, now.astimezone(self.tz))
-        ):
+        if self._hold() and self.windows and in_window(self.windows, now.astimezone(self.tz)):
             return None
         activity_at = _parse(s.active_sessions_at)
         if s.active_sessions > 0 and activity_at and (now - activity_at).total_seconds() < ACTIVITY_FRESH_S:
             return None
         anchors = [t for t in (_parse(s.last_used_at), _parse(s.ready_at)) if t]
         base = max(anchors) if anchors else now
-        return base + timedelta(minutes=self.settings.gpu_idle_minutes)
+        return base + timedelta(minutes=self._idle_minutes())

@@ -31,6 +31,7 @@ const SCREENS = [
   { path: "/ses", title: "Ses", ranged: true, headline: /./ },
   { path: "/modeller", title: "Modeller", ranged: false, headline: /./ },
   { path: "/erisim", title: "Erişim", ranged: false, headline: /./ },
+  { path: "/api-ayarlari", title: "API ayarları", ranged: false, headline: /./ },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -117,7 +118,7 @@ test("screenshots", async ({ page }) => {
 test("Modeller at 1280×800: the model registry table stays inside its card", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page, "/modeller");
-  const table = page.getByRole("table", { name: "Hatlara göre model ayarları ve sağlık" });
+  const table = page.getByRole("table", { name: "Hatlara göre model ayarları ve kullanım" });
   await expect(table).toBeVisible();
   const card = page.locator("section.ops-card", { has: table });
   const [cb, rb] = [await card.boundingBox(), await page.getByRole("region", { name: "Model kaydı tablosu" }).boundingBox()];
@@ -127,7 +128,7 @@ test("Modeller at 1280×800: the model registry table stays inside its card", as
   // No page-level horizontal overflow.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // The GPU is never terminated by a single click.
-  await page.getByRole("button", { name: "Kapat" }).click();
+  await page.getByRole("button", { name: "Şimdi kapat" }).click();
   await expect(page.getByRole("group", { name: "GPU kapatılsın mı?" })).toBeVisible();
   await expectNoAxeViolations(page);
 });

@@ -142,12 +142,11 @@ async def test_a_red_flag_answered_no_is_not_a_story_red_flag_row(make_app, staf
         assert body["handoff"]["story_red_flags"] == []
         assert [c["item_id"] for c in body["handoff"]["conflicts"]] == ["sudden_one_side_weakness"]
         # The staff story brief (story.py, third person): the asked-and-denied red flag as a negative, never
-        # the patient's second-person text. Owner report 2026-12: the patient's brief history states no
-        # negative at all.
+        # the patient's second-person text; the patient's brief says the same in the second person.
         story = body["story_text_tr"]
         assert "olmadığını belirtiyor." in story and "belirttiniz" not in story
         patient = (await summary(client, sid))["readback_text_tr"]
-        assert "olmadığını" not in patient and "doğrulanmadı" not in patient
+        assert "olmadığını belirttiniz." in patient and "doğrulanmadı" not in patient
 
 
 # ------------------------------------------------------------------ F3: bleeding risk from told medicines

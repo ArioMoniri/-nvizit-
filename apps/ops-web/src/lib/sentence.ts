@@ -2,7 +2,7 @@ import { fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { RANGE_PHRASE } from "./range";
 import { departmentLabel } from "./labels";
 import type {
-  Access, BandPoint, Fatigue, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, Safety, Slo, Voice,
+  Access, BandPoint, Fatigue, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, ProviderKey, Safety, Slo, Voice,
 } from "./types";
 import type { HighlightTone } from "@onvizit/ui";
 
@@ -195,6 +195,13 @@ export function modelsSentence(lanes: ModelLane[], gpu: Gpu | null): Sentence {
   const state = gpu?.status?.state;
   if (!state) return [...head, "; GPU durumu alınamadı."];
   return [...head, "; GPU ", hl(gpuStateLabel(state), state === "ready" ? "green" : "orange"), "."];
+}
+
+export function secretsSentence(providers: ProviderKey[]): Sentence {
+  if (!providers.length) return ["Anahtar deposundan bilgi yok."];
+  const set = providers.filter((p) => p.set).length;
+  const tone = set === providers.length ? "green" : "orange";
+  return ["Sağlayıcı anahtarlarından ", hl(`${set}/${providers.length}`, tone), " ayarlı; değerler hiçbir zaman gösterilmez."];
 }
 
 export function accessSentence(access: Access | null, pending: PendingAction[], now: Date): Sentence {

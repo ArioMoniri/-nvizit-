@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -31,6 +32,7 @@ import httpx
 from onvizit_inference.config import TTS_SEED_MAX, TTS_SPEED_MAX, TTS_SPEED_MIN, Settings
 from onvizit_inference.hashing import clip_key, normalise_for_hash, sha256_json
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.provider_keys import KeyRef, key_value
 from onvizit_inference.voice.spoken import SpokenFn
 from onvizit_inference.voice.storage import ClipStore
 
@@ -125,13 +127,14 @@ class Voice:
 
 
 class ElevenLabsTts:
-    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: str) -> None:
+    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: KeyRef) -> None:
         self._client = client
         self._base = base_url.rstrip("/")
         self._key = api_key
 
     async def synthesize(self, text: str, voice: Voice, language: str = "tr") -> bytes:
-        if not self._key:
+        key = key_value(self._key)
+        if not key:
             raise TtsError("no_api_key")
         body: dict[str, object] = {
             "text": text,
@@ -147,7 +150,7 @@ class ElevenLabsTts:
                 f"{self._base}/v1/text-to-speech/{voice.voice_id}",
                 params={"output_format": voice.output_format},
                 json=body,
-                headers={"xi-api-key": self._key, "accept": "audio/mpeg"},
+                headers={"xi-api-key": key, "accept": "audio/mpeg"},
                 timeout=30.0,
             )
         except httpx.HTTPError as exc:
@@ -167,7 +170,11 @@ class ClipService:
         spoken: SpokenFn,
         metrics: Metrics,
         spoken_by_language: Mapping[str, SpokenFn] | None = None,
+        on_synth: Callable[[str, int, int], None] | None = None,
     ) -> None:
+        # Usage record per synthesis call (outcome, characters, latency ms) for the ops panel; counts
+        # only, never the text.
+        self.on_synth = on_synth
         self.tts = tts
         self.store = store
         self.spoken = spoken
@@ -183,6 +190,10 @@ class ClipService:
         if _DIGIT.search(spoken):
             raise TtsError("numeral_after_normalisation")
         return spoken
+
+    def _usage(self, outcome: str, characters: int, started: float) -> None:
+        if self.on_synth is not None:
+            self.on_synth(outcome, characters, int((time.perf_counter() - started) * 1000))
 
     def key_for(self, text: str, language: str = "tr") -> str:
         return clip_key(self.spoken_text(text, language), language)
@@ -201,7 +212,13 @@ class ClipService:
                 self.metrics.clip_cache.labels(result="hit").inc()
                 return sha, True
             self.metrics.clip_cache.labels(result="miss" if stored is None else "stale").inc()
-            audio = await self.tts.synthesize(spoken, voice, language)
+            started = time.perf_counter()
+            try:
+                audio = await self.tts.synthesize(spoken, voice, language)
+            except TtsError as exc:
+                self._usage(exc.code, 0, started)
+                raise
+            self._usage("ok", len(spoken), started)
             self.metrics.tts_characters.inc(len(spoken))
             await self.store.put(sha, audio, fingerprint)
         self._locks.pop(sha, None)

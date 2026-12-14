@@ -15,7 +15,7 @@ import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query
 from fastapi.responses import Response
 from onvizit_obs import SafeError, health_router, install_exception_handlers, setup_telemetry
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, SecretStr, model_validator
 
 from . import __version__, catalogue, views
 from .auth import AuthError, JwksCache, Principal, authenticate
@@ -31,6 +31,11 @@ OPERATOR = ("platform_operator",)
 FOUR_EYES_WINDOW = timedelta(minutes=15)
 _ID = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
 RangeName = Literal["day", "week", "month", "6m"]
+Day = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+HHMM = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+StatsGroup = Literal["models", "gpu", "voice", "funnel"]
+Provider = Literal["elevenlabs", "llm", "lambda", "glitchtip"]
+GPU_TARGET = "llm_gpu"
 
 
 class PromoteBody(BaseModel):
@@ -43,6 +48,32 @@ class ModelBody(BaseModel):
     model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:/\-]+$")
     timeout_ms: int = Field(ge=50, le=120_000)
     enabled: bool
+
+
+class GpuWindowBody(BaseModel):
+    days: list[Day] = Field(min_length=1, max_length=7)
+    start: str = Field(pattern=HHMM)
+    end: str = Field(pattern=HHMM)
+
+    @model_validator(mode="after")
+    def _ends_after_start(self) -> "GpuWindowBody":
+        if self.end <= self.start:
+            raise ValueError("a window must end after it starts")
+        return self
+
+
+class GpuPolicyBody(BaseModel):
+    """Weekly keep-warm windows (Europe/Istanbul), idle shutdown minutes, daily cost cap (USD)."""
+
+    schedule: list[GpuWindowBody] = Field(default_factory=list, max_length=14)
+    idle_minutes: int | None = Field(default=None, ge=5, le=240)
+    daily_cost_cap_usd: float | None = Field(default=None, ge=0, le=1000)
+
+
+class SecretBody(BaseModel):
+    """A provider key typed in the panel: passed to services/api (→ OpenBao) and never logged."""
+
+    value: SecretStr = Field(min_length=8, max_length=4096)
 
 
 def _err(exc: AuthError | UpstreamError) -> SafeError:
@@ -236,19 +267,60 @@ def create_app(
 
     @r.get("/gpu")
     async def gpu(p: Reader) -> dict:
-        return await run("prometheus", views.gpu(ctx))
+        return await run("event_store", views.gpu(ctx, p.token))
+
+    async def four_eyes(p: Principal, kind: str, target: str, payload: dict) -> dict:
+        """Request a four-eyes action in services/api (audited there); a second operator approves."""
+        body = {"kind": kind, "target": target, "payload": payload}
+        return await run(
+            "event_store", ctx.api.send("POST", "/internal/ops/actions", json=body, user_token=p.token)
+        )
 
     @r.post("/gpu/warm", status_code=202)
     async def gpu_warm(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
-        await audit(p, "gpu.warm", "llm_gpu")
-        return await run("prometheus", ctx.inference.send("POST", "/internal/gpu/warm", user_token=p.token))
+        """ "Şimdi başlat": a four-eyes action; the GPU controller starts it once approved."""
+        return await four_eyes(p, "gpu.start", GPU_TARGET, {})
 
     @r.post("/gpu/terminate", status_code=202)
     async def gpu_terminate(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
-        await audit(p, "gpu.terminate", "llm_gpu")
+        """ "Şimdi kapat": a four-eyes action; the GPU controller stops it once approved."""
+        return await four_eyes(p, "gpu.stop", GPU_TARGET, {})
+
+    @r.put("/gpu/policy", status_code=202)
+    async def gpu_policy(body: GpuPolicyBody, p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
+        return await four_eyes(p, "gpu.policy", GPU_TARGET, body.model_dump(mode="json"))
+
+    @r.get("/voice/elevenlabs")
+    async def voice_elevenlabs(p: Reader) -> dict:
+        return await run("event_store", views.elevenlabs(ctx, p.token))
+
+    @r.get("/secrets")
+    async def secrets(p: Annotated[Principal, Depends(require(*ACCESS_READ))]) -> dict:
+        return await run("openbao", views.secrets(ctx, p.token))
+
+    @r.put("/secrets/{provider}", status_code=202)
+    async def put_secret(
+        body: SecretBody, provider: Provider, p: Annotated[Principal, Depends(require(*OPERATOR))]
+    ) -> dict:
+        """Write-only: the key goes to services/api, which stages it in OpenBao for four-eyes approval.
+        It is never logged, stored here or returned."""
         return await run(
-            "prometheus", ctx.inference.send("POST", "/internal/gpu/terminate", user_token=p.token)
+            "openbao",
+            ctx.api.send(
+                "POST",
+                f"/internal/ops/secrets/{provider}",
+                json={"value": body.value.get_secret_value()},
+                user_token=p.token,
+            ),
         )
+
+    @r.get("/stats/resets")
+    async def stats_resets(p: Reader) -> dict:
+        return await run("event_store", views.stats_resets(ctx, p.token))
+
+    @r.post("/stats/{group}/reset", status_code=202)
+    async def stats_reset(group: StatsGroup, p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
+        return await four_eyes(p, "stats.reset", group, {})
 
     @r.get("/access")
     async def access(p: Annotated[Principal, Depends(require(*ACCESS_READ))]) -> dict:

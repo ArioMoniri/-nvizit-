@@ -170,6 +170,14 @@ class Settings:
     rank_plan_deadline_ms: int = 15000
     plan_max_additions: int = 5
     extract_max_chars: int = 4000
+    # Provider keys re-read from OpenBao at runtime (onvizit_inference.provider_keys): a key changed in
+    # the ops panel applies without a redeploy. Empty address or token file: the start-up env only.
+    openbao_addr: str = ""
+    openbao_token_file: str = ""
+    openbao_kv_mount: str = "secret"
+    secrets_ttl_s: float = 60.0
+    # Ops panel sync with services/api (onvizit_inference.ops_sync): model lines, usage, GPU policy.
+    ops_sync_interval_s: float = 15.0
 
     @property
     def user_data_template_path(self) -> Path:
@@ -270,4 +278,9 @@ def load_settings() -> Settings:
         rank_plan_deadline_ms=_env_int("ONVIZIT_RANK_PLAN_DEADLINE_MS", 15000),
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
+        openbao_addr=_env("ONVIZIT_OPENBAO_ADDR"),
+        openbao_token_file=_env("ONVIZIT_OPENBAO_TOKEN_FILE"),
+        openbao_kv_mount=_env("ONVIZIT_OPENBAO_KV_MOUNT", "secret"),
+        secrets_ttl_s=_env_float("ONVIZIT_SECRETS_TTL_S", 60.0),
+        ops_sync_interval_s=_env_float("ONVIZIT_OPS_SYNC_INTERVAL_S", 15.0),
     )

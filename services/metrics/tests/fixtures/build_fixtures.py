@@ -533,6 +533,179 @@ def main() -> None:
             {"lane": "secret", "provider": "x"},
         ],
     )
+    envelope = lambda data: {"source": "event_store", "updated_at": "2026-12-09T11:20:00Z", "data": data}  # noqa: E731
+    usage = lambda c1, e1, p1, c24, e24, p24, c7, e7, p7: {  # noqa: E731
+        "1h": {"calls": c1, "errors": e1, "p95_ms": p1},
+        "24h": {"calls": c24, "errors": e24, "p95_ms": p24},
+        "7d": {"calls": c7, "errors": e7, "p95_ms": p7},
+    }
+    dump(
+        "api/model_lines.json",
+        envelope(
+            {
+                "lines": [
+                    {
+                        "lane": "extraction",
+                        "provider": "lambda_managed",
+                        "endpoint_host": "managed:lambda",
+                        "model": "served-llm",
+                        "timeout_ms": 20000,
+                        "enabled": True,
+                        "source": "config",
+                        "registered_at": "2026-12-09T07:00:00Z",
+                        "status": "ok",
+                        "usage": usage(42, 1, 2210.0, 380, 6, 2350.5, 2100, 31, 2290.0),
+                        "last_used_at": "2026-12-09T11:18:02Z",
+                    },
+                    {
+                        "lane": "ranker",
+                        "provider": "lambda_managed",
+                        "endpoint_host": "managed:lambda",
+                        "model": "served-llm",
+                        "timeout_ms": 800,
+                        "enabled": True,
+                        "source": "override",
+                        "registered_at": "2026-12-09T07:00:00Z",
+                        "status": "errors",
+                        "usage": usage(30, 6, 912.0, 300, 20, 870.0, 1500, 61, 845.0),
+                        "last_used_at": "2026-12-09T11:19:40Z",
+                    },
+                    {
+                        "lane": "stt",
+                        "provider": "elevenlabs",
+                        "endpoint_host": "api.elevenlabs.io",
+                        "model": "scribe_v2_realtime",
+                        "timeout_ms": 30000,
+                        "enabled": True,
+                        "source": "config",
+                        "registered_at": "2026-12-09T07:00:00Z",
+                        "status": "idle",
+                        "usage": usage(0, 0, None, 0, 0, None, 12, 0, 640.0),
+                        "last_used_at": "2026-12-07T15:02:11Z",
+                    },
+                    {"lane": "secret", "provider": "x"},
+                ],
+                "reset": {
+                    "reset_at": "2026-12-01T09:00:00Z",
+                    "requested_by": "u-ops-1",
+                    "approved_by": "u-ops-2",
+                },
+            }
+        ),
+    )
+    dump(
+        "api/gpu_usage.json",
+        envelope(
+            {
+                "today": {"hours": 2.7, "cost_usd": 3.48},
+                "last_7d": {"hours": 14.2, "cost_usd": 18.32},
+                "since_reset": {"hours": 31.5, "cost_usd": 40.64},
+                "usd_per_hour": 1.29,
+                "policy": {
+                    "schedule": [
+                        {"days": ["mon", "tue", "wed", "thu", "fri"], "start": "08:00", "end": "17:30"}
+                    ],
+                    "idle_minutes": 30,
+                    "daily_cost_cap_usd": 15.0,
+                    "updated_by": "u-ops-1",
+                    "updated_at": "2026-12-08T09:00:00Z",
+                },
+                "reset": None,
+            }
+        ),
+    )
+    dump(
+        "api/voice_usage.json",
+        envelope(
+            {
+                "by_day": [
+                    {"day": "2026-12-07", "characters": 18240, "clips": 212, "errors": 0},
+                    {"day": "2026-12-08", "characters": 9655, "clips": 118, "errors": 2},
+                    {"day": "2026-12-09", "characters": 2410, "clips": 31, "errors": 0},
+                ],
+                "total_characters": 30305,
+                "total_clips": 361,
+                "days": 30,
+                "reset": None,
+            }
+        ),
+    )
+    dump(
+        "api/elevenlabs_subscription.json",
+        {
+            "tier": "creator",
+            "status": "active",
+            "character_count": 41250,
+            "character_limit": 100000,
+            "next_reset_at": "2026-12-28T00:00:00+00:00",
+        },
+    )
+    dump(
+        "api/secrets.json",
+        {
+            "source": "openbao",
+            "updated_at": "2026-12-09T11:20:00Z",
+            "data": {
+                "providers": [
+                    {
+                        "provider": "elevenlabs",
+                        "set": True,
+                        "version": 3,
+                        "updated_at": "2026-12-08T10:00:00Z",
+                        "fingerprint": "3f9a01c2",
+                        "set_by": {
+                            "requested_by": "u-ops-1",
+                            "approved_by": "u-ops-2",
+                            "at": "2026-12-08T10:00:00Z",
+                        },
+                        "error": None,
+                    },
+                    {
+                        "provider": "llm",
+                        "set": False,
+                        "version": None,
+                        "updated_at": None,
+                        "fingerprint": None,
+                        "set_by": None,
+                        "error": None,
+                    },
+                    {
+                        "provider": "lambda",
+                        "set": True,
+                        "version": 1,
+                        "updated_at": "2026-12-01T08:00:00Z",
+                        "fingerprint": None,
+                        "set_by": None,
+                        "error": None,
+                    },
+                    {
+                        "provider": "glitchtip",
+                        "set": False,
+                        "version": None,
+                        "updated_at": None,
+                        "fingerprint": None,
+                        "set_by": None,
+                        "error": None,
+                    },
+                ]
+            },
+        },
+    )
+    dump(
+        "api/stats_resets.json",
+        envelope(
+            {
+                "models": {
+                    "reset_at": "2026-12-01T09:00:00Z",
+                    "requested_by": "u-ops-1",
+                    "approved_by": "u-ops-2",
+                },
+                "gpu": None,
+                "voice": None,
+                "funnel": None,
+            }
+        ),
+    )
     dump(
         "api/gpu_status.json",
         {
@@ -543,6 +716,12 @@ def main() -> None:
             "hourly_cents": 75,
             "last_used_at": "2026-12-09T11:19:40Z",
             "idle_terminate_at": "2026-12-09T11:49:40Z",
+            "schedule": "mon,tue,wed,thu,fri 08:00-17:30",
+            "schedule_source": "panel",
+            "idle_minutes": 30,
+            "daily_cost_cap_cents": 1500,
+            "cost_cap_reached": False,
+            "cap_reached": False,
         },
     )
     dump(

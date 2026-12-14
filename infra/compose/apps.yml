@@ -139,6 +139,10 @@ services:
       ONVIZIT_GPU_SCHEDULE_HOLD: ${ONVIZIT_GPU_SCHEDULE_HOLD:-true}
       # Fixed synthetic voice for research audio anonymisation (empty = the TTS voice).
       ONVIZIT_RESEARCH_VOICE_ID: ${ONVIZIT_RESEARCH_VOICE_ID:-SAz9YHcvj6GT2YYXdXww}
+      # Provider keys rotated from the ops panel are re-read from OpenBao (short cache, no redeploy);
+      # the env values below are the start-up fallback.
+      ONVIZIT_OPENBAO_ADDR: http://openbao:8200
+      ONVIZIT_OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       OPENBAO_KV_ENV: >-

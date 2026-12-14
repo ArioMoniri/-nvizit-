@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RefreshProvider } from "@/lib/useOps";
 import { AccessScreen } from "@/screens/Access";
+import { ApiSettingsScreen } from "@/screens/ApiSettings";
 import { CapacityScreen } from "@/screens/Capacity";
 import { LoadScreen } from "@/screens/Load";
 import { MedlogScreen } from "@/screens/Medlog";
@@ -30,7 +31,7 @@ function fixtureName(url: URL): string {
   return range ? `${path}-${range}` : path.replace("/", "-");
 }
 
-let calls: Array<{ url: string; method: string }> = [];
+let calls: Array<{ url: string; method: string; body?: unknown }> = [];
 
 function serve(variant: Variant, overrides: Record<string, () => Response> = {}) {
   calls = [];
@@ -39,7 +40,7 @@ function serve(variant: Variant, overrides: Record<string, () => Response> = {})
     vi.fn(async (input: string, init?: RequestInit) => {
       const url = new URL(input, "https://ops.test");
       const method = init?.method ?? "GET";
-      calls.push({ url: url.pathname + url.search, method });
+      calls.push({ url: url.pathname + url.search, method, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
       const name = method === "GET" ? fixtureName(url) : `${method} ${url.pathname.replace("/bff/ops/", "")}`;
       if (overrides[name]) return overrides[name]();
       if (method !== "GET") return new Response(JSON.stringify({ source: "event_store", updated_at: "2026-12-09T11:20:05Z", data: {} }), { status: 202 });
@@ -68,6 +69,7 @@ const SCREENS: Array<[string, () => React.JSX.Element, string]> = [
   ["A7", VoiceScreen, "Ses"],
   ["A8", ModelsScreen, "Modeller"],
   ["A9", AccessScreen, "Erişim"],
+  ["A10", ApiSettingsScreen, "API ayarları"],
 ];
 
 describe.each(SCREENS)("%s page anatomy", (_id, C, title) => {
@@ -156,8 +158,8 @@ describe("A8 GPU card", () => {
   it("shows state and allows only valid actions", async () => {
     renderScreen(ModelsScreen);
     expect(await screen.findByText("GPU hazır")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Başlat" })).toBeDisabled();
-    const stop = screen.getByRole("button", { name: "Kapat" });
+    expect(screen.getByRole("button", { name: "Şimdi başlat" })).toBeDisabled();
+    const stop = screen.getByRole("button", { name: "Şimdi kapat" });
     expect(stop).toBeEnabled();
     // One click only asks; nothing is sent until the operator confirms.
     fireEvent.click(stop);
@@ -166,9 +168,9 @@ describe("A8 GPU card", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Vazgeç" }));
     expect(screen.queryByRole("group", { name: "GPU kapatılsın mı?" })).toBeNull();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Şimdi kapat" }));
     fireEvent.click(within(screen.getByRole("group", { name: "GPU kapatılsın mı?" })).getByRole("button", { name: "Evet, kapat" }));
-    expect(await screen.findByText("GPU kapatma isteği gönderildi.")).toBeInTheDocument();
+    expect(await screen.findByText(/GPU kapatma isteği onaya gönderildi/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(true);
   });
 
@@ -185,6 +187,153 @@ describe("A8 GPU card", () => {
     const region = await screen.findByRole("region", { name: "Model kaydı tablosu" });
     expect(region).toHaveClass("ops-table-scroll");
     expect(within(region).getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("A8 model registry from the server configuration", () => {
+  it("shows provider, host only, model, timeout, status, usage windows and last use", async () => {
+    renderScreen(ModelsScreen);
+    const region = await screen.findByRole("region", { name: "Model kaydı tablosu" });
+    const rows = within(region).getAllByRole("row");
+    const ext = rows.find((r) => r.textContent?.includes("Çıkarım"))!;
+    expect(ext.textContent).toContain("lambda_managed");
+    expect(ext.textContent).toContain("managed:lambda");
+    expect(ext.textContent).toContain("20.000 ms");
+    expect(ext.textContent).toContain("42 / 1");
+    expect(ext.textContent).toContain("2.100 / 31");
+    expect(ext.textContent).toContain("2.210 ms");
+    const ranker = rows.find((r) => r.textContent?.includes("Sıralayıcı"))!;
+    expect(within(ranker).getByText("Hata var")).toBeInTheDocument();
+    expect(ranker.textContent).toContain("panelden");
+    expect(region.textContent).not.toMatch(/https?:\/\//);
+    const card = region.closest("section")!;
+    expect(within(card).getByText(/Son sıfırlama: .*1 Aralık.*u-ops-1 · onay u-ops-2/)).toBeInTheDocument();
+  });
+
+  it("says honestly that nothing is registered when the registry is empty", async () => {
+    serve("ops-empty");
+    renderScreen(ModelsScreen);
+    expect(await screen.findByText(/Model kaydında hat yok/)).toBeInTheDocument();
+    expect(screen.getAllByText("Son sıfırlama: hiç sıfırlanmadı").length).toBeGreaterThan(0);
+  });
+
+  it("asks for a four-eyes stats reset only after confirmation", async () => {
+    renderScreen(ModelsScreen);
+    const card = (await screen.findByRole("region", { name: "Model kaydı tablosu" })).closest("section")!;
+    fireEvent.click(within(card).getByRole("button", { name: "İstatistikleri sıfırla" }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(within(card).getByRole("button", { name: "Evet, sıfırla" }));
+    expect(await within(card).findByText(/onaya gönderildi/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/stats/models/reset")).toBe(true);
+  });
+});
+
+describe("A8 GPU schedule", () => {
+  it("shows the current schedule, previews the cost and sends a four-eyes policy", async () => {
+    renderScreen(ModelsScreen);
+    const card = (await screen.findByRole("heading", { name: "GPU takvimi" })).closest("section")!;
+    expect(within(card).getByText("Pzt, Sal, Çar, Per, Cum 08:00–17:30")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Takvimi düzenle" }));
+    expect(within(card).getByText(/47,5 sa\/hafta/)).toBeInTheDocument();
+    expect(within(card).getByText(/\$61,27/)).toBeInTheDocument();
+    fireEvent.change(within(card).getByLabelText("Boşta kapanma (dk)"), { target: { value: "20" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Onaya gönder" }));
+    expect(await within(card).findByText(/onaya gönderildi/)).toBeInTheDocument();
+    const put = calls.find((c) => c.method === "PUT" && c.url === "/bff/ops/gpu/policy");
+    expect(put?.body).toEqual({
+      schedule: [{ days: ["mon", "tue", "wed", "thu", "fri"], start: "08:00", end: "17:30" }],
+      idle_minutes: 20,
+      daily_cost_cap_usd: 15,
+    });
+  });
+
+  it("refuses a window that ends before it starts without sending", async () => {
+    renderScreen(ModelsScreen);
+    const card = (await screen.findByRole("heading", { name: "GPU takvimi" })).closest("section")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Takvimi düzenle" }));
+    fireEvent.change(within(card).getByLabelText("1. pencere bitiş"), { target: { value: "07:00" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Onaya gönder" }));
+    expect(await within(card).findByText(/bitiş saati başlangıçtan sonra olmalı/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("says there is no schedule when none is set", async () => {
+    serve("ops-empty");
+    renderScreen(ModelsScreen);
+    const card = (await screen.findByRole("heading", { name: "GPU takvimi" })).closest("section")!;
+    expect(await within(card).findByText("Takvim yok (isteğe bağlı açılır)")).toBeInTheDocument();
+  });
+});
+
+describe("A7 Ses (ElevenLabs)", () => {
+  it("shows the subscription usage, reset date, tier and our own counts by day", async () => {
+    renderScreen(VoiceScreen);
+    const card = (await screen.findByRole("heading", { name: "Ses (ElevenLabs)" })).closest("section")!;
+    await within(card).findByText(/41\.250 \/ 100\.000 karakter/);
+    expect(card.textContent).toContain("creator");
+    expect(card.textContent).toMatch(/28 Aralık/);
+    expect(card.textContent).toContain("30.305");
+    expect(card.textContent).toContain("361");
+    expect(within(card).getAllByRole("row").length).toBe(4);
+  });
+
+  it("keeps our records when the subscription cannot be read", async () => {
+    serve("ops", {
+      "voice-elevenlabs": () =>
+        new Response(
+          JSON.stringify({
+            ...envelope("voice-elevenlabs"),
+            data: { ...(envelope("voice-elevenlabs").data as object), subscription: null, subscription_error: "inference_http_503" },
+          }),
+          { status: 200 },
+        ),
+    });
+    renderScreen(VoiceScreen);
+    const card = (await screen.findByRole("heading", { name: "Ses (ElevenLabs)" })).closest("section")!;
+    expect(await within(card).findByText(/ElevenLabs kullanım bilgisi alınamadı/)).toBeInTheDocument();
+    expect(card.textContent).toContain("30.305");
+  });
+
+  it("is honest when there are no records", async () => {
+    serve("ops-empty");
+    renderScreen(VoiceScreen);
+    const card = (await screen.findByRole("heading", { name: "Ses (ElevenLabs)" })).closest("section")!;
+    expect(await within(card).findByText(/Henüz seslendirme kaydı yok/)).toBeInTheDocument();
+  });
+});
+
+describe("A10 API ayarları", () => {
+  it("shows only set / not set, fingerprint and who; never a key", async () => {
+    renderScreen(ApiSettingsScreen);
+    const table = await screen.findByRole("table", { name: /Sağlayıcı anahtarları/ });
+    const el = within(table).getAllByRole("row").find((r) => r.textContent?.includes("ElevenLabs"))!;
+    expect(el.textContent).toContain("Ayarlı");
+    expect(el.textContent).toContain("3f9a01c2");
+    expect(el.textContent).toContain("u-ops-1");
+    const llm = within(table).getAllByRole("row").find((r) => r.textContent?.includes("LLM"))!;
+    expect(llm.textContent).toContain("Ayarlı değil");
+  });
+
+  it("sends a write-only four-eyes key change and clears the field", async () => {
+    renderScreen(ApiSettingsScreen);
+    await screen.findByRole("table", { name: /Sağlayıcı anahtarları/ });
+    fireEvent.click(screen.getByRole("button", { name: "ElevenLabs anahtarını değiştir" }));
+    const input = screen.getByLabelText("Yeni anahtar") as HTMLInputElement;
+    expect(input.type).toBe("password");
+    expect(input.getAttribute("autocomplete")).toBe("off");
+    fireEvent.change(input, { target: { value: "sk-test-0123456789abcdef" } });
+    fireEvent.click(screen.getByRole("button", { name: "Onaya gönder" }));
+    expect(await screen.findByText(/onaya gönderildi/)).toBeInTheDocument();
+    const put = calls.find((c) => c.method === "PUT" && c.url === "/bff/ops/secrets/elevenlabs");
+    expect(put?.body).toEqual({ value: "sk-test-0123456789abcdef" });
+    expect(document.body.textContent).not.toContain("sk-test-0123456789abcdef");
+    expect((screen.queryByLabelText("Yeni anahtar") as HTMLInputElement | null)?.value ?? "").toBe("");
+  });
+
+  it("is honest when the key store cannot be read", async () => {
+    serve("ops-empty");
+    renderScreen(ApiSettingsScreen);
+    expect(await screen.findByText(/Anahtar deposundan bilgi yok/)).toBeInTheDocument();
   });
 });
 
