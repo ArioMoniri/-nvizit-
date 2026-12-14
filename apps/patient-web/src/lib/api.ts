@@ -42,6 +42,8 @@ export class ApiError extends Error {
   readonly messageTr: string | null;
   /** The patient's text in the session language (`message`, non-Turkish sessions) and its language. */
   readonly patient: { text: string; language: string } | null;
+  /** `value_out_of_range` (owner report 2026-12): the item's own bounds the server refused the number by. */
+  readonly bounds: { min: number; max: number } | null;
 
   constructor(
     status: number,
@@ -49,6 +51,7 @@ export class ApiError extends Error {
     messageTr: string | null,
     retryable: boolean,
     patient: { text: string; language: string } | null = null,
+    bounds: { min: number; max: number } | null = null,
   ) {
     super(code);
     this.name = "ApiError";
@@ -57,6 +60,7 @@ export class ApiError extends Error {
     this.messageTr = messageTr;
     this.retryable = retryable;
     this.patient = patient;
+    this.bounds = bounds;
   }
 }
 
@@ -73,7 +77,9 @@ async function parseError(res: Response): Promise<ApiError> {
   if (parsed.success) {
     const e = parsed.data.error;
     const patient = e.message && e.language ? { text: e.message, language: e.language } : null;
-    return new ApiError(res.status, e.code, e.message_tr, e.retryable, patient);
+    const [min, max] = [Number(e.min), Number(e.max)];
+    const bounds = e.min != null && e.max != null && Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
+    return new ApiError(res.status, e.code, e.message_tr, e.retryable, patient, bounds);
   }
   return new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429);
 }

@@ -186,7 +186,10 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         assert summary["language"] == "en"
         assert "record_tr" not in summary  # no separate Turkish copy
-        assert "You said you do not have: " in summary["readback_text_tr"]  # explicit negatives, grouped
+        # Owner report 2026-12: the read-back is a brief history of today's visit: no negatives, never
+        # the complaint's raw words (they are in the complaint's own row).
+        assert summary["readback_text_tr"] and "You said you do not have: " not in summary["readback_text_tr"]
+        assert "It hurts" not in summary["readback_text_tr"]
         answered = [i for s in summary["sections"] for i in s["items"] if i["status"] == "answered"]
         assert answered and all(i["confirmed"] is True for i in answered)
         # The complaint comes from the narrative in the patient's own words; the rest were asked.
