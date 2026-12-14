@@ -8,8 +8,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
-from onvizit_api import consent, languages, research
-from onvizit_api.booth_service import BoothService, conflict
+from onvizit_api import consent, languages, patient_records, research
+from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
     booth_guard,
@@ -42,6 +42,7 @@ from onvizit_api.schemas import (
     Language,
     ModeBody,
     NarrativeBody,
+    PatientRecords,
     Phrases,
     ReadbackResult,
     ResearchBody,
@@ -124,6 +125,19 @@ async def staff_summary(session_id: uuid.UUID, request: Request) -> dict[str, An
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).staff_summary(db, session_id, staff.sub)
+
+
+@router.get("/sessions/{session_id}/records", response_model=PatientRecords)
+async def session_records(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """Staff: the patient's acceptance (each consent entry with terms version, time and language) and
+    signature for this session, each verified again (audit chain, Ed25519, event chain), and its
+    retention due date. The staff JWT is the credential (audited as ``session.records_viewed``)."""
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        found = await patient_records.records(services(request), db, session_id, staff.sub)
+    if found is None:
+        raise not_found()
+    return found
 
 
 @router.post("/booth/warm", status_code=status.HTTP_202_ACCEPTED, response_model=WarmResult)

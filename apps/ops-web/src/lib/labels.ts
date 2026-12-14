@@ -49,6 +49,7 @@ const ROLES: Record<string, string> = {
   content_author: "İçerik yazarı",
   content_reviewer: "İçerik denetçisi",
   auditor: "Denetçi",
+  researcher: "Araştırmacı",
 };
 
 const DIMENSIONS: Record<string, string> = {
@@ -77,3 +78,30 @@ export const SOURCE_LABEL: Record<string, string> = {
   event_store: "Olay deposu",
   medlog: "MEDLOG",
 };
+
+const LANGUAGES: Record<string, string> = { tr: "Türkçe", en: "İngilizce", ar: "Arapça", ru: "Rusça" };
+export const languageLabel = (c: string | null | undefined) => pick(LANGUAGES, c);
+
+/** Anonymisation rules of services/api anonymise.RULES: counts are shown, never the matched text. */
+const REDACTIONS: Record<string, string> = {
+  patient_identifier: "Hasta kimliği",
+  birth_date: "Doğum tarihi",
+  date: "Tarih",
+  address: "Adres",
+  email: "E-posta",
+  tc_kimlik: "TC kimlik no",
+  phone: "Telefon",
+  name_like: "Ad benzeri",
+  long_number: "Uzun numara",
+};
+export const redactionLabel = (c: string | null | undefined) => pick(REDACTIONS, c);
+
+/** Voice conversion outcome of a research record. */
+const VOICE: Record<string, string> = {
+  converted: "Ses dönüştürüldü",
+  no_recordings: "Ses kaydı yok",
+  voice_anonymiser_unavailable: "Ses saklanmadı (dönüştürücü yok)",
+  voice_anonymiser_failed: "Ses saklanmadı (dönüştürme başarısız)",
+  unknown: "Ses durumu bilinmiyor",
+};
+export const voiceLabel = (c: string | null | undefined) => pick(VOICE, c);

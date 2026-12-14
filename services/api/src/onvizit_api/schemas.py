@@ -739,6 +739,53 @@ class StaffSummary(BaseModel):
     story_text_tr: str = ""
 
 
+class ConsentEntry(BaseModel):
+    scope: str
+    action: Literal["granted", "withdrawn"]
+    terms_version: str | None
+    language: str | None
+    text_sha256: str | None
+    at: str
+    actor: str
+    #: The ledger row matches its entry in the hash-chained data_access audit stream.
+    verified: bool
+
+
+class SignatureRecord(BaseModel):
+    signed_document_id: str
+    signed_at: str
+    document_hash: str
+    payload_sha256: str
+    key_id: str
+    signature_image_sha256: str | None
+    consents_signed: list[str]
+    readback_mode: str | None
+    valid: bool
+
+
+class RecordIntegrity(BaseModel):
+    events_chain: bool
+    consents_audited: bool
+    signature: bool | None
+
+
+class RecordRetention(BaseModel):
+    record_retention_years: int | None
+    due: str | None
+    destruction: Literal["manual"]
+
+
+class PatientRecords(BaseModel):
+    """Staff: a session's acceptance and signature (GET /sessions/{id}/records). No name or protocol."""
+
+    session_id: str
+    language: str | None
+    consents: list[ConsentEntry]
+    signature: SignatureRecord | None
+    integrity: RecordIntegrity
+    retention: RecordRetention
+
+
 class SiteAskBody(Strict):
     """The tapped options of the booth's site question (ONVIZIT_SITE_ASK)."""
 

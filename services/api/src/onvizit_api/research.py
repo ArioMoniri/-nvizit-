@@ -14,15 +14,16 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit, consent
-from onvizit_api.anonymise import anonymise
+from onvizit_api.anonymise import ANONYMISER_VERSION, anonymise_report
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.engine_adapter import department_code, get, to_plain, triage_of
 from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_PASSAGES, RESEARCH_RECORDS
@@ -122,13 +123,20 @@ async def build_record(
 ) -> dict[str, Any]:
     idents = await booth.known_identifiers(db, loaded)
     vault = booth.s.vault
+    hits: Counter[str] = Counter()
+
+    def anonymise(text: str) -> str:
+        out, found = anonymise_report(text, idents)
+        hits.update(found)
+        return out
+
     narrative: list[str] = []
     for e in loaded.events:
         ref = parse_text_ref(e.payload.get("text_ref")) if e.type == "narrative_submitted" else None
         if ref is not None:
-            narrative.append(anonymise(str(await vault.get(db, ref)), idents))
+            narrative.append(anonymise(str(await vault.get(db, ref))))
     answers = {
-        item_id: anonymise(str(await vault.resolve_refs(db, ref)), idents)
+        item_id: anonymise(str(await vault.resolve_refs(db, ref)))
         for item_id, ref in free_text_refs(loaded.state).items()
     }
     summary = await booth.summary(db, loaded.session_id, loaded)
@@ -149,7 +157,10 @@ async def build_record(
         "language": language,
     }
     # The patient's read-back: ``summary_text_tr`` for Turkish sessions, ``summary_text`` otherwise.
-    out["summary_text_tr" if language == "tr" else "summary_text"] = anonymise(readback, idents)
+    out["summary_text_tr" if language == "tr" else "summary_text"] = anonymise(readback)
+    # Which redactions ran (counts per rule, never the matched text); ``voice`` is set once the audio
+    # is converted (research.store).
+    out["anonymisation"] = {"version": ANONYMISER_VERSION, "text_redactions": dict(sorted(hits.items()))}
     return out
 
 
@@ -207,6 +218,7 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID) 
         clips = [(r.object_key, r.content_type) for r in await intake_for_session(db, job.session_id)]
     audio, reason = await _convert_audio(booth, research_id, clips)
     record["audio"] = audio if reason is None else {"omitted": reason}
+    record["anonymisation"]["voice"] = "converted" if reason is None else reason
     keys = [*audio, record_key]
     await services.storage.put(
         record_key, json.dumps(record, ensure_ascii=False, sort_keys=True).encode(), "application/json"
@@ -367,6 +379,35 @@ async def process_passage(booth: BoothService, job: PassageJob) -> None:
                     row.object_keys = [k for k in row.object_keys if k not in (audio_key, meta_key)]
         except Exception as exc2:  # noqa: BLE001
             logger.warning("research_passage_cleanup_failed error=%s", type(exc2).__name__)
+
+
+async def purge_expired_records(
+    db: AsyncSession, storage: ObjectStorage, retention_days: int | None, today: date | None = None
+) -> int:
+    """Delete research records past the retention period (ONVIZIT_RESEARCH_RETENTION_DAYS); none when
+    the period is not set. Called at session creation, like :func:`purge_intake`."""
+    if retention_days is None:
+        return 0
+    cutoff = (today or utcnow().date()) - timedelta(days=retention_days)
+    query = select(ResearchRecord).where(ResearchRecord.created_at < cutoff).with_for_update(skip_locked=True)
+    rows = list((await db.execute(query)).scalars())
+    for row in rows:
+        for key in row.object_keys:
+            await storage.delete(key)
+        await db.delete(row)
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub="api",
+            actor_realm="system",
+            action="research.record_expired",
+            target_type="research_record",
+            target_id=str(row.research_id),
+            details={"objects_deleted": len(row.object_keys), "retention_days": retention_days},
+        )
+    if rows:
+        RESEARCH_RECORDS.labels(outcome="expired").inc(len(rows))
+    return len(rows)
 
 
 async def withdraw_record(db: AsyncSession, storage: ObjectStorage, code: str) -> bool:

@@ -178,6 +178,29 @@ class Internal:
             )
         return r.text
 
+    async def get_bytes(self, path: str, *, user_token: str | None = None) -> tuple[bytes, str]:
+        """(body, content type) of a binary GET; refusals are raised like :meth:`send`'s."""
+        try:
+            r = await self._c.get(f"{self._base}{path}", headers=self._headers(user_token))
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
+        if r.status_code >= 400:
+            raise _refusal(self._name, r)
+        return r.content, r.headers.get("content-type", "application/octet-stream")
+
+    async def get_checked(self, path: str, *, user_token: str | None = None) -> Any:
+        """A JSON GET whose refusal (4xx code and message) is passed on to the operator."""
+        try:
+            r = await self._c.get(f"{self._base}{path}", headers=self._headers(user_token))
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
+        if r.status_code >= 400:
+            raise _refusal(self._name, r)
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise UpstreamError(f"{self._name}_bad_json", f"{self._name} yanıtı okunamadı.") from exc
+
     async def send(self, method: str, path: str, *, json: Any = None, user_token: str | None = None) -> Any:
         try:
             r = await self._c.request(
@@ -200,6 +223,21 @@ class Internal:
                 retryable=retryable,
             )
         return r.json() if r.content else None
+
+
+def _refusal(name: str, r: httpx.Response) -> UpstreamError:
+    message = f"{name} isteği reddetti ({r.status_code})."
+    try:
+        err = r.json().get("error", {})
+        message = err.get("message_tr") or message
+    except (ValueError, AttributeError):
+        err = {}
+    return UpstreamError(
+        err.get("code") or f"{name}_http_{r.status_code}",
+        message,
+        status=r.status_code if r.status_code < 500 else 502,
+        retryable=r.status_code >= 500,
+    )
 
 
 async def fetch_build_info(client: httpx.AsyncClient, url: str) -> Any:

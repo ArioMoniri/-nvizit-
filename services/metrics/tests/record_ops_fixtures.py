@@ -24,7 +24,7 @@ from onvizit_metrics.app import create_app  # noqa: E402
 
 OUT = HERE.parents[2] / "apps" / "ops-web" / "tests" / "fixtures"
 RANGED = ["overview", "slo", "load", "funnel", "fatigue", "safety", "medlog", "voice"]
-PLAIN = ["events", "monitors", "packs", "models", "gpu", "access", "actions/pending"]
+PLAIN = ["events", "monitors", "packs", "models", "gpu", "access", "actions/pending", "research"]
 
 
 def main() -> None:

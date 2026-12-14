@@ -1655,6 +1655,7 @@ class BoothService:
                 ids={"language": language},
             )
         await research.purge_intake(db, self.s.storage)
+        await research.purge_expired_records(db, self.s.storage, self.s.settings.research_retention_days)
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
             db,
@@ -1762,11 +1763,13 @@ class BoothService:
         for scope in scopes:
             if scope not in consent.SCOPES:
                 raise invalid("unknown_scope")
+        if {consent.RESEARCH, consent.RESEARCH_PASSAGE} & set(scopes):
+            # The research record is not linked to the session: only the withdrawal code reaches it
+            # (POST /research/withdraw). Withdrawing here would leave the record without its consent.
+            raise invalid("research_withdraw_needs_code", "Araştırma onayı geri çekme koduyla geri çekilir.")
+        for scope in scopes:
             if scope in current:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
-        if consent.RESEARCH in scopes and consent.RESEARCH_PASSAGE in current:
-            # the passage line hangs on the research consent
-            await consent.record(db, session_id, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient")
         if consent.VOICE in scopes or consent.HEALTH_DATA in scopes:
             await research.delete_session_intake(db, self.s.storage, session_id)
         if consent.HEALTH_DATA in scopes:

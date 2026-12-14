@@ -28,6 +28,10 @@ ALL_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor
 ACCESS_READ = ("platform_operator", "auditor")
 PROMOTE = ("platform_operator", "content_author", "content_reviewer")
 OPERATOR = ("platform_operator",)
+# The "Araştırma" screen: counts and metadata for every ops role; transcripts and clips for researchers.
+RESEARCH_READ = (*ALL_ROLES, "researcher")
+RESEARCHER = ("researcher",)
+_UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 FOUR_EYES_WINDOW = timedelta(minutes=15)
 _ID = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
 RangeName = Literal["day", "week", "month", "6m"]
@@ -287,6 +291,37 @@ def create_app(
                 "Cache-Control": "no-store",
             },
         )
+
+    @r.get("/research")
+    async def research(p: Annotated[Principal, Depends(require(*RESEARCH_READ))]) -> dict:
+        return await run("event_store", views.research(ctx, p.token))
+
+    @r.get("/research/{research_id}/transcript")
+    async def research_transcript(
+        p: Annotated[Principal, Depends(require(*RESEARCHER))],
+        research_id: Annotated[str, Path(pattern=_UUID)],
+    ) -> dict:
+        try:
+            return await ctx.api.get_checked(
+                f"/internal/ops/research/{research_id}/transcript", user_token=p.token
+            )
+        except UpstreamError as exc:
+            raise _err(exc) from exc
+
+    @r.get("/research/{research_id}/audio/{clip}")
+    async def research_audio(
+        p: Annotated[Principal, Depends(require(*RESEARCHER))],
+        research_id: Annotated[str, Path(pattern=_UUID)],
+        clip: Annotated[str, Path(pattern=r"^(\d{1,3}|passage)$")],
+    ) -> Response:
+        try:
+            body, _ = await ctx.api.get_bytes(
+                f"/internal/ops/research/{research_id}/audio/{clip}", user_token=p.token
+            )
+        except UpstreamError as exc:
+            raise _err(exc) from exc
+        # Only voice-converted MP3 is ever served (services/api checks the key shape).
+        return Response(body, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
     @r.get("/actions/pending")
     async def pending(p: Reader) -> dict:

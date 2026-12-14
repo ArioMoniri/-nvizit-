@@ -369,9 +369,21 @@ Consent errors: `403 { "error": { "code": "consent_required", "scope": "<scope>"
 ### `POST /sessions/{id}/consent/withdraw`
 `{ "scopes": ["voice_recording" | "ai_processing_cross_border" | "health_data_processing" | "research"] }` → `SessionState`.
 Withdrawing `health_data_processing` closes the session and clears the cookie. Withdrawing `voice_recording` or
-`health_data_processing` deletes the session's raw intake recordings. Withdrawing `research` here records the
-withdrawal only (and withdraws `research_passage` with it); a stored research record is deleted with its code
-(`POST /research/withdraw`), because it carries no session link.
+`health_data_processing` deletes the session's raw intake recordings. `research` is refused here (`422
+research_withdraw_needs_code`): the research record carries no session link, so this route could only record the
+withdrawal and leave the record behind; research is withdrawn with its code (`POST /research/withdraw`), which
+deletes the record. Every consent ledger row (grant or withdrawal, here or at `/consent`, `/research`,
+`/research/withdraw`) is also written to `data_access.v1` as `consent.granted|consent.withdrawn` with `{ledger_id,
+scope, terms_version, text_sha256, language, at}`, so a changed ledger row is detectable.
+
+### `GET /sessions/{id}/records` → `PatientRecords` (staff JWT, role `booth_staff`)
+The patient's acceptance and signature for this session, for staff (no name or protocol number):
+`{ session_id, language, consents: [{scope, action, terms_version, language, text_sha256, at, actor, verified}],
+signature: null | {signed_document_id, signed_at, document_hash, payload_sha256, key_id, signature_image_sha256,
+consents_signed, readback_mode, valid}, integrity: {events_chain, consents_audited, signature}, retention:
+{record_retention_years, due, destruction: "manual"} }`. `verified`: the ledger row matches its `data_access.v1`
+entry; `valid`: the Ed25519 signature and payload hash check again; `due`: signing date +
+`ONVIZIT_RECORD_RETENTION_YEARS` (null when unset). Audited as `session.records_viewed`; `404 session_not_found`.
 
 ### `POST /sessions/{id}/department`
 `{ "code": "string" }` → `SessionState`
@@ -1143,6 +1155,9 @@ The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS)
 - `GET /ops/v1/voice`
 - `GET /ops/v1/models`, `PUT /ops/v1/models/{lane}` (four-eyes) — lane → {provider, endpoint, model, timeout_ms, enabled}
 - `GET /ops/v1/access`, `GET /ops/v1/actions/pending`, `POST /ops/v1/actions/{id}/approve`
+- `GET /ops/v1/research` (every ops role and `researcher`): the research corpus monitor ("Araştırma").
+  `GET /ops/v1/research/{research_id}/transcript` and `GET /ops/v1/research/{research_id}/audio/{n|passage}`
+  (`researcher` only; audio is `audio/mpeg`, `Cache-Control: no-store`).
 Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog", "updated_at": "ts", "data": ... }`. Empty data is `[]`/`null`, never invented.
 
 `services/api` serves the event-store/MEDLOG side to `services/metrics` under `/internal/*` (header
@@ -1176,6 +1191,18 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 - `POST /internal/ops/actions/{id}/approve` `{}` → executed action; `pack.*` may be approved by platform_operator or
   content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
   `410 action_expired`.
+- `GET /internal/ops/research` (ops user JWT required, any ops role or `researcher`; audited
+  `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days,
+  active_consents, totals: {records, with_audio, with_passage}, by_day, by_language, by_department, items:
+  [{research_id, created_at, language, department, terms_version, status, anonymisation: {version,
+  text_redactions: {rule: count}, voice}, audio_clips, passage, retention_due}], errors: [{code, research_id?}]}`.
+  Error codes: `consent_count_mismatch` (more records than currently granted research consents: no item is listed
+  or served until resolved), `consent_version_missing`, `record_incomplete` (no record.json after a day),
+  `record_unreadable`, `unexpected_object` (anything under the record but `record.json`, `audio/NNN.mp3`,
+  `passage/passage.json`, `passage/audio.mp3`), `retention_overdue`. Records with an error are never listed.
+- `GET /internal/ops/research/{id}/transcript` and `GET /internal/ops/research/{id}/audio/{n|passage}`
+  (`researcher` only; `404`, `409 research_consent_unverified`): the anonymised transcript (passed through the
+  anonymiser again) and one voice-converted clip; audited `research.transcript_viewed` / `research.audio_played`.
 - `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
   enveloped).
