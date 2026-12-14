@@ -109,6 +109,7 @@ from onvizit_api import (
     research,
     site_localise,
     staff_view,
+    static_speech,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
@@ -4517,7 +4518,19 @@ class BoothService:
         summary = await self.summary(db, session_id, loaded)
         return str(summary["readback_text_tr"]), str(summary["language"])
 
-    async def speak_readback(self, text: str, language: str) -> dict[str, str]:
+    async def session_speech(self, db: AsyncSession, session_id: uuid.UUID, text: str) -> tuple[str, str]:
+        """Other speech of a session (chat bubbles, the RED script fallback), in the session language.
+        With the AI / cross-border consent any text is spoken; without it only a signed static text
+        (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing leaves the pod."""
+        loaded = await self.load(db, session_id)
+        language = self.language_of(loaded)
+        if consent.AI_CROSS_BORDER in await self.scopes(db, session_id):
+            return text, language
+        if static_speech.is_static(self.s.settings, language, text):
+            return static_speech.norm(text), language
+        raise consent_required(consent.AI_CROSS_BORDER)
+
+    async def speak(self, text: str, language: str) -> dict[str, str]:
         url = await self.s.inference.tts(text, language)
         if url is None:
             raise SafeError(

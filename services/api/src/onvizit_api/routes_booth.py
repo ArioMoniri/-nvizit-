@@ -54,6 +54,7 @@ from onvizit_api.schemas import (
     SignatureBody,
     SignatureResult,
     SiteAskBody,
+    SpeechBody,
     SpeechClip,
     StaffCallAccepted,
     StaffCallBody,
@@ -374,7 +375,18 @@ async def post_summary_tts(session_id: uuid.UUID, request: Request) -> dict[str,
     await booth_guard(request, session_id)
     async with tx(request) as db:
         text, language = await booth(request).readback_speech(db, session_id)
-    return await booth(request).speak_readback(text, language)
+    return await booth(request).speak(text, language)
+
+
+@router.post("/sessions/{session_id}/tts", response_model=SpeechClip)
+async def post_session_tts(session_id: uuid.UUID, body: SpeechBody, request: Request) -> dict[str, str]:
+    """Other booth speech of this session (chat bubbles, RED script fallback), in the session language.
+    Without the AI / cross-border consent only a signed static text is spoken; any other text is refused
+    with 403 ``consent_required`` and nothing is sent."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        text, language = await booth(request).session_speech(db, session_id, body.text_tr)
+    return await booth(request).speak(text, language)
 
 
 @router.post("/sessions/{session_id}/summary/edits")

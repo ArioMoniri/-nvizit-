@@ -1004,6 +1004,13 @@ gün", r8 F17) keeps those words as `note` evidence (staff see "Hastanın sözle
 patient confirmed, and the interpret candidates for such words are always `needs_check`. The summary is shown to the patient only;
 it is not sent to a doctor, the hospital (HIS) or anywhere else.
 
+### `POST /sessions/{id}/tts`
+`{ "text_tr": "string", "language": "ignored" }` → `{ "clip_url": "string" }`. Other booth speech of the session (chat
+bubbles, RED script fallback), always in the session language. With `ai_processing_cross_border` any text is spoken;
+without it only a signed static text (non-template phrases of `content/phrases`, pack questions, options, clarify
+texts and RED scripts, and their translations); otherwise `403 consent_required` and nothing is sent.
+`503 voice_unavailable` when the speech service fails.
+
 ### `POST /sessions/{id}/summary/tts`
 `{}` → `{ "clip_url": "/api/v1/clips/<sha256>.mp3?v=<voice fingerprint>" }`. "Dinle": the patient's read-back
 spoken in the session language. The api builds the text itself (the booth sends none) and calls `services/inference`
@@ -1146,7 +1153,9 @@ already_withdrawn`). No cookie needed. Records the withdrawal in the consent led
   change and the clip is re-synthesised; the server ignores it) (dynamic text, e.g. a booth phrase or a question without a rendered clip; normalised by the language's number
   expander first; cached per language by `sha256("<lang>:<spoken>")`, Turkish by `sha256(spoken)`;
   `422 language_unavailable` for a language not in the inference `ONVIZIT_BOOTH_LANGUAGES`).
-  Booth cookie required at the BFF; served by `services/inference` `POST /tts` with the BFF's `booth_bff` caller token.
+  Booth cookie required at the BFF. The BFF sends the booth's own fixed texts (intro steps, the RED screen's fallback
+  line) to `services/inference` `POST /tts` with its `booth_bff` caller token; any other text goes to services/api
+  `POST /sessions/{id}/tts` (below), which applies the AI / cross-border consent rule.
 
 ## Signed documents — realm `ops`
 The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS) link or FHIR export.

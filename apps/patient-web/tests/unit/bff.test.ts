@@ -85,6 +85,7 @@ function api(req: IncomingMessage, res: ServerResponse) {
   if (!cookie) return send(res, 401, { error: { code: "booth_cookie_missing" } });
   if (cookie !== API_TOKEN || m[1] !== SID) return send(res, 401, { error: { code: "booth_cookie_invalid" } });
   if (m[2] === "state") return send(res, 200, startSession.state);
+  if (m[2] === "tts" && req.method === "POST") return send(res, 200, { clip_url: "/api/v1/clips/" + "e".repeat(64) + ".mp3" });
   if (m[2] === "red/acknowledge" && req.method === "POST") {
     if (req.headers["x-staff-authorization"] !== "Bearer staff-jwt") return send(res, 401, { error: { code: "unauthorized" } });
     return send(res, 200, redState);
@@ -210,10 +211,22 @@ describe("finding 4: the booth BFF relays the API booth cookie", () => {
     expect([sent.method, sent.path, boothCookieOf(sent.headers)]).toEqual(["POST", `/api/v1/sessions/${SID}/recordings/intake`, API_TOKEN]);
   });
 
-  it("serves /tts and /clips from services/inference with the booth BFF's caller token", async () => {
+  it("sends session text to services/api, which checks the AI consent; nothing of it goes to inference", async () => {
     await startPatientSession();
     const tts = await import("@/app/api/v1/tts/route");
-    const r = await tts.POST(post("/api/v1/tts", { text_tr: "Merhaba" }));
+    const before = infSeen.length;
+    const r = await tts.POST(post("/api/v1/tts", { text_tr: "Göğüs ağrısı dediniz, doğru mu?", language: "tr" }));
+    expect(r.status).toBe(200);
+    const sent = apiSeen.at(-1)!;
+    expect([sent.method, sent.path, boothCookieOf(sent.headers)]).toEqual(["POST", `/api/v1/sessions/${SID}/tts`, API_TOKEN]);
+    expect(infSeen.slice(before).some((s) => s.path === "/tts")).toBe(false);
+  });
+
+  it("serves the booth's own static texts (intro steps) and /clips from services/inference with the booth BFF's caller token", async () => {
+    await startPatientSession();
+    const tts = await import("@/app/api/v1/tts/route");
+    const { introSpeech } = await import("@/lib/staticSpeech");
+    const r = await tts.POST(post("/api/v1/tts", { text_tr: introSpeech("tr", "morning", 1), language: "tr" }));
     expect(r.status).toBe(200);
     const { clip_url } = (await r.json()) as { clip_url: string };
     const t = infSeen.at(-1)!;
@@ -226,7 +239,7 @@ describe("finding 4: the booth BFF relays the API booth cookie", () => {
     expect(c.headers.get("content-type")).toBe("audio/mpeg");
     expect(c.headers.get("cache-control")).toContain("immutable");
     expect(infSeen.at(-1)!.path).toBe(`/clips/${file}`);
-    expect(apiSeen.some((s) => s.path.includes("/tts") || s.path.includes("/clips"))).toBe(false);
+    expect(apiSeen.some((s) => s.path.includes("/clips"))).toBe(false);
   });
 
   it("warms the GPU with the booth_bff role", async () => {

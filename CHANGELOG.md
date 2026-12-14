@@ -30,6 +30,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   the speech provider abroad whatever the patient chose. The booth now offers "Dinle" only when the session has
   `ai_processing_cross_border`, and asks the api (`POST /api/v1/sessions/{id}/summary/tts`), which builds the text
   itself and refuses without that consent (`403 consent_required`, nothing sent). No new patient-facing text.
+- **Chat speech needs the AI / abroad consent too (gap G14, owner decision 2026-12-14).** The chat speaker toggle is
+  shown, and bubbles are spoken, only with `ai_processing_cross_border`. The booth's `POST /api/v1/tts` now sends
+  only its own fixed texts (intro steps, RED fallback line) straight to inference; any other text goes to the new
+  `POST /api/v1/sessions/{id}/tts`, which speaks it with that consent, or without it only when it is a signed static
+  text (booth phrases, pack questions and RED scripts), and otherwise refuses with nothing sent. No new
+  patient-facing text.
 - **On-demand speech clips expire.** Clips rendered by `POST /tts` are marked as session clips, served
   `Cache-Control: private, no-store` and deleted after `ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (default 30; purge at
   start and every `ONVIZIT_CLIP_PURGE_INTERVAL_S`). Pre-rendered static clips are not touched.

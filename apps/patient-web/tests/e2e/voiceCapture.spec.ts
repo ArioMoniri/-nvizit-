@@ -70,7 +70,7 @@ test("voice capture: the STT socket receives non-silent PCM16 16 kHz frames at ~
   const api = new FixtureApi({ resumeAt: "narrative", mode: "voice" });
   await api.install(page);
   await page.addInitScript(() => {
-    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border", "voice_recording"]));
   });
   const frames: Buffer[] = [];
   const texts: string[] = [];
@@ -120,7 +120,7 @@ test("voice capture: on a resumed question, a tap on the mic streams audio (no l
   const api = new FixtureApi({ resumeAt: "question_1", mode: "voice" });
   await api.install(page);
   await page.addInitScript(() => {
-    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border", "voice_recording"]));
   });
   const frames: Buffer[] = [];
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws) => {
@@ -141,7 +141,7 @@ test("voice capture: an STT error from the server is shown, not silent listening
   const api = new FixtureApi({ resumeAt: "narrative", mode: "voice" });
   await api.install(page);
   await page.addInitScript(() => {
-    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border", "voice_recording"]));
   });
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws) => {
     ws.send(JSON.stringify({ type: "error", code: "upstream_unavailable", stt_run_id: "run-x" }));

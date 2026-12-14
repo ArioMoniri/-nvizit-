@@ -629,8 +629,22 @@ describe("conversation page", () => {
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ value: "unknown" }));
   });
 
+  it("no speaker toggle and no speech without the AI / abroad consent, even with voice consent", async () => {
+    const q1 = await stateFixture("question_1");
+    q1.consents = ["health_data_processing", "voice_recording"];
+    const calls = mockApi(q1);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/kolunuza/);
+    await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
+    expect(screen.getByRole("button", { name: "Yazıyı büyüt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sesli okuma" })).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/tts"))).toBe(false);
+  });
+
   it("header: progress by section and staff call; text size and speaker sit in the composer's '+'", async () => {
-    mockApi(await stateFixture("question_1"));
+    const q1 = await stateFixture("question_1");
+    q1.consents = ["health_data_processing", "ai_processing_cross_border"];
+    mockApi(q1);
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular · 4/12");

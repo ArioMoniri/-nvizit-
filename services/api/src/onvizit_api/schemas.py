@@ -514,6 +514,13 @@ class WarmResult(BaseModel):
     ai: AiStatus
 
 
+class SpeechBody(BaseModel):
+    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used)."""
+
+    text_tr: str = Field(min_length=1, max_length=2000)
+    language: str | None = Field(default=None, max_length=8)
+
+
 class SpeechClip(BaseModel):
     """``POST /sessions/{id}/summary/tts``: where the booth fetches the spoken read-back."""
 
