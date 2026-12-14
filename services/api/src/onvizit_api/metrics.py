@@ -110,6 +110,11 @@ KEYCLOAK_ADMIN_ERRORS = Counter(
 )
 # OpenBao service token (infra/openbao/init.sh issues a 72 h periodic token): renew-self outcomes
 # (renewed | failed) and the TTL seen at the last renew or lookup. Never the token or its accessor.
+AUDIT_CHECKPOINTS = Counter(
+    "onvizit_api_audit_checkpoints",
+    "Daily audit chain-head checkpoints: written, stamped, stamp_failed, failed",
+    ["outcome"],
+)
 OPENBAO_TOKEN_RENEWALS = Counter(
     "onvizit_api_openbao_token_renewals", "OpenBao service token renew-self attempts", ["outcome"]
 )

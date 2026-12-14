@@ -12,8 +12,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, languages
-from onvizit_api.canonical import iso, sha256_hex, utcnow
+from onvizit_api import audit, codehash, languages
+from onvizit_api.canonical import iso, utcnow
+from onvizit_api.codehash import CodeHasher
 from onvizit_api.metrics import CONSENT_CHANGES
 from onvizit_api.models import AuditRecord, ConsentRecord
 
@@ -34,10 +35,6 @@ def new_withdrawal_code() -> str:
     return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
 
 
-def code_hash(code: str) -> str:
-    return sha256_hex(code.strip().upper().encode())
-
-
 async def record(
     db: AsyncSession,
     session_id: uuid.UUID,
@@ -47,9 +44,17 @@ async def record(
     terms_version: str | None = None,
     text_sha256: str | None = None,
     withdrawal_code: str | None = None,
+    *,
+    hasher: CodeHasher | None = None,
 ) -> None:
+    """Append a ledger row. A withdrawal code is stored only as its keyed hash (``hasher``, G6)."""
     if scope not in SCOPES:
         raise ValueError(f"unknown consent scope {scope}")
+    code_hash: str | None = None
+    if withdrawal_code:
+        if hasher is None:
+            raise ValueError("a withdrawal code needs the keyed code hasher")
+        code_hash = await codehash.consent_hash(hasher, withdrawal_code)
     row = ConsentRecord(
         session_id=session_id,
         scope=scope,
@@ -57,7 +62,7 @@ async def record(
         actor=actor,
         terms_version=terms_version,
         text_sha256=text_sha256,
-        withdrawal_code_hash=code_hash(withdrawal_code) if withdrawal_code else None,
+        withdrawal_code_hash=code_hash,
         at=utcnow(),
     )
     db.add(row)
@@ -155,11 +160,15 @@ async def latest(db: AsyncSession, session_id: uuid.UUID, scope: str) -> Consent
     ).scalar_one_or_none()
 
 
-async def session_for_withdrawal_code(db: AsyncSession, code: str) -> uuid.UUID | None:
+async def session_for_withdrawal_code(db: AsyncSession, code: str, hasher: CodeHasher) -> uuid.UUID | None:
+    """The session whose ledger holds ``code``: the keyed hash, or the unkeyed hash of a row written before
+    G6 was fixed (the ledger is append-only, so old rows keep it; see :mod:`onvizit_api.codehash`)."""
+    candidates = (await codehash.consent_hash(hasher, code), codehash.legacy_consent_hash(code))
     row = (
         await db.execute(
             select(ConsentRecord.session_id)
-            .where(ConsentRecord.withdrawal_code_hash == code_hash(code))
+            .where(ConsentRecord.withdrawal_code_hash.in_(candidates))
+            .order_by(ConsentRecord.id)
             .limit(1)
         )
     ).scalar_one_or_none()

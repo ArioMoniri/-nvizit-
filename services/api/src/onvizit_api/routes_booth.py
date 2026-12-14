@@ -524,7 +524,8 @@ async def post_research_passage(
 @router.post("/research/withdraw")
 async def research_withdraw(body: ResearchWithdrawBody, request: Request) -> dict[str, bool]:
     async with tx(request) as db:
-        sid = await consent.session_for_withdrawal_code(db, body.withdrawal_code)
+        hasher = services(request).code_hasher
+        sid = await consent.session_for_withdrawal_code(db, body.withdrawal_code, hasher)
         if sid is None:
             raise SafeError("withdrawal_code_unknown", "Kod bulunamadı.", status_code=404)
         if consent.RESEARCH not in await consent.current_scopes(db, sid):
@@ -532,7 +533,7 @@ async def research_withdraw(body: ResearchWithdrawBody, request: Request) -> dic
         await consent.record(db, sid, consent.RESEARCH, "withdrawn", actor="patient_code")
         if consent.RESEARCH_PASSAGE in await consent.current_scopes(db, sid):
             await consent.record(db, sid, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient_code")
-        await research.withdraw_record(db, services(request).storage, body.withdrawal_code)
+        await research.withdraw_record(db, services(request).storage, body.withdrawal_code, hasher)
     return {"withdrawn": True}
 
 

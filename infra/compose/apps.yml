@@ -75,6 +75,11 @@ services:
       ONVIZIT_OPENBAO_ADDR: http://openbao:8200
       ONVIZIT_OPENBAO_PII_KEY: pii-data
       ONVIZIT_OPENBAO_SIGN_KEY: doc-signing
+      # Keyed withdrawal-code hashes (transit HMAC, key version 1; compliance review G6).
+      ONVIZIT_OPENBAO_CODE_HMAC_KEY: withdrawal-codes
+      # Daily audit chain-head checkpoints, time-stamped by a qualified time-stamp authority when set
+      # (a Turkish ESHS; infra/aws/README.md "Qualified time-stamps"). Empty: not configured.
+      ONVIZIT_TSA_URL: ${ONVIZIT_TSA_URL:-}
       # Re-read when OpenBao answers 403 (token re-issued by openbao-init / openbao-unsealer).
       ONVIZIT_OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       ONVIZIT_STORAGE_BACKEND: ${ONVIZIT_STORAGE_BACKEND:-filesystem}
@@ -99,6 +104,11 @@ services:
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       OPENBAO_TOKEN_ENV: ONVIZIT_OPENBAO_TOKEN
+      # Time-stamp authority basic-auth credentials, only when the provider uses them (not provisioned:
+      # the variables stay unset and requests go without credentials).
+      OPENBAO_KV_ENV: >-
+        ONVIZIT_TSA_USERNAME=secret/onvizit/tsa#username,
+        ONVIZIT_TSA_PASSWORD=secret/onvizit/tsa#password
     volumes:
       - ./infra/openbao/exec_with_secrets.py:/opt/onvizit-shim/exec_with_secrets.py:ro
       - openbao-token-api:/run/secrets/openbao:ro
