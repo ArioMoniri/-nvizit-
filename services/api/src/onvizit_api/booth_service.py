@@ -3535,7 +3535,7 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
-        if kind == "yes_no" and stored in {"yes", "no"} and not (spec.get("red_flag") and stored == "yes"):
+        if kind == "yes_no" and stored in ("yes", "no") and not (spec.get("red_flag") and stored == "yes"):
             # Sim review r14 (M2, M8): a hedged yes/no ("öksürünce artıyo galiba", "yok galiba") or a yes
             # read past a premise correction ("haftalardır değil. bu 5 günde biraz arttı gibi").
             terms = self.reader_terms(loaded, spec, dict(question))
@@ -3561,7 +3561,7 @@ class BoothService:
     ) -> bool:
         """Sim review r14 M8: the words gave the stored yes/no only with a hedge ("galiba", "sanki",
         "bilmiyorum. yok galiba"); never for a tapped answer (no words) or "unknown"."""
-        if not isinstance(text, str) or not text.strip() or stored not in {"yes", "no"}:
+        if not isinstance(text, str) or not text.strip() or stored not in ("yes", "no"):
             return False
         try:
             spec = self.item_spec(loaded, item_id)
