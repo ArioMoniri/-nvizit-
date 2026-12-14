@@ -61,7 +61,11 @@ async def test_m4_a_denied_list_answers_its_parent_no_and_stores_no_list(make_ap
         assert listed is None or listed.get("status") != "answered", listed
 
 
-async def test_m9_the_part_named_redness_is_kept_and_the_edit_keeps_it(make_app, staff_headers, inference):
+# Pack revision 15 (sign-off item 20) split "Kırmızı ve kabarık" into "Kırmızı" and "Kabarık": the redness the
+# r16 patient said is now an option named in full, so an end-check edit naming it applies it.
+
+
+async def test_m9_the_redness_edit_applies_the_split_option(make_app, staff_headers, inference):
     app = make_app()
     async with client_for(app) as client:
         sid, state = await _p2(client, staff_headers)
@@ -80,14 +84,14 @@ async def test_m9_the_part_named_redness_is_kept_and_the_edit_keeps_it(make_app,
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         assert r.status_code == 200, r.text
         for result in r.json()["edit_results"]:
-            assert result["noted"] and result["value"] == ["kuru_catlak"], result
+            assert result["status"] == "applied" and result["value"] == ["kuru_catlak", "kirmizi"], result
         await _finish(client, sid, r.json())
         rows = staff_rows(await staff(client, sid, staff_headers))
         shown = str(rows["skin_appearance"]["value_tr"])
-        assert "Kuru" in shown and "Kırmızı ve kabarık" not in shown and "kirmizi" in shown, shown
+        assert "Kuru" in shown and "Kırmızı" in shown and "Kabarık" not in shown, shown
 
 
-async def test_m9_an_edit_naming_no_option_is_noted(make_app, staff_headers, inference):
+async def test_m9_an_edit_naming_only_the_redness_adds_it(make_app, staff_headers, inference):
     app = make_app()
     async with client_for(app) as client:
         sid, state = await _p2(client, staff_headers)
@@ -105,4 +109,4 @@ async def test_m9_an_edit_naming_no_option_is_noted(make_app, staff_headers, inf
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         assert r.status_code == 200, r.text
         for result in r.json()["edit_results"]:
-            assert result["status"] == "noted" and result["value"] == ["kuru_catlak"], result
+            assert result["status"] == "applied" and result["value"] == ["kuru_catlak", "kirmizi"], result

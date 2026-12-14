@@ -155,7 +155,8 @@ def test_m5_the_unnamed_pill_is_one_the_clarification_digs_for() -> None:
 def test_m5_a_painkiller_taken_in_the_past_is_kept_as_the_note(said: str) -> None:
     found = {i: v for i, v, _ in medicine_facts_from_narrative(said, _specs("noroloji"), False, LEX)}
     assert found.get("medicine_list") == "Ara sıra: ağrı kesici", found
-    assert found.get("current_medicines") != "yes"
+    # Pack revision 15 (sign-off item 24, reverses R7-m5): an as-needed note goes with a "yes".
+    assert found.get("current_medicines") == "yes"
 
 
 def test_m5_the_past_painkiller_after_a_no_to_regular_use_is_kept() -> None:
@@ -201,25 +202,27 @@ def test_m6_other_lists_keep_the_note_after_the_entries() -> None:
 # ------------------------------------------------------------------ M9 partial options in an edit
 
 
-def test_m9_the_redness_said_in_part_is_kept_not_coded() -> None:
+# Pack revision 15 (sign-off item 20) split "Kırmızı ve kabarık" into "Kırmızı" and "Kabarık": the redness
+# the r16 patient said is now an option named in full, so it is coded; "kabarık değil" still adds nothing.
+
+
+def test_m9_the_redness_said_is_its_own_option_in_revision_15() -> None:
     terms = item_terms(_REPO.pack("dermatoloji"), "skin_appearance")
-    edit = read_choice_edit(
-        terms, ["kuru_catlak", "kirmizi_kabarik"], "kirmizi, kuru ve catlak; kabarik degil"
-    )
-    assert edit.codes == ["kuru_catlak"], edit
-    assert "kirmizi" in edit.unmatched, edit
+    edit = read_choice_edit(terms, ["kuru_catlak"], "kirmizi, kuru ve catlak; kabarik degil")
+    assert edit.codes == ["kuru_catlak", "kirmizi"], edit
+    assert not edit.unmatched, edit
 
 
-def test_m9_an_edit_naming_only_part_of_an_option_codes_nothing() -> None:
+def test_m9_an_edit_naming_the_redness_adds_it() -> None:
     terms = item_terms(_REPO.pack("dermatoloji"), "skin_appearance")
     edit = read_choice_edit(terms, ["kuru_catlak"], "kirmizi")
-    assert edit.codes is None and edit.unmatched == ("kirmizi",), edit
+    assert edit.codes == ["kuru_catlak", "kirmizi"], edit
 
 
-def test_m9_an_option_named_in_full_is_still_read() -> None:
+def test_m9_both_split_options_named_are_both_read() -> None:
     terms = item_terms(_REPO.pack("dermatoloji"), "skin_appearance")
     edit = read_choice_edit(terms, ["kuru_catlak"], "kirmizi ve kabarik")
-    assert edit.codes == ["kuru_catlak", "kirmizi_kabarik"], edit
+    assert edit.codes == ["kuru_catlak", "kirmizi", "kabarik"], edit
 
 
 # ------------------------------------------------------------------ M8 / m9 the other words, for staff
