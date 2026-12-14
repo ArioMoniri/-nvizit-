@@ -34,6 +34,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   flag, rule input or protected item). No signed table or pack changed. The progress fraction and the estimated
   total count only the optional questions the question budget leaves room for (P1: 0.448 for many questions, then
   0.976). A RED core that ran out of questions before its time limit reports `closed_reason: "done"`.
+- **Rules-only reader safety, sim review r16 (C1, M1, M2, M3, m6).** The booth's last lane (the keyword reader, used
+  when the deterministic reader gave nothing and the model lane is cold) never answers a red flag or a yes/no about a
+  time window (`keyword_fallback`): "yorgun var ama kafa iyi" was a red "Evet" and "geçen hafta … vardı şimdi yok" a
+  fever "Hayır"; the first is now asked again and the second, read as a question about a time window, is a checked
+  "Evet" (a property test keeps the fallback from adding a red-flag value).
+  A question back about the item's own words ("kafa karisik ne?", "diski ne demek? kan yok") is set aside and the
+  rest read, checked; fatigue words are never the drowsiness flag's yes, and a red-flag yes beside "kafa iyi"
+  abstains. A duration said against the question's threshold ("10 dk sonra açılıyo" to "yarım saatten uzun …?",
+  "15 dakika sürdü" to "20 dakikadan uzun …?") is a checked no (above it a checked yes), kept as a note and in the
+  end check. "başka yere geçmedi" denies a spread, "çok değil" leaves a denial of a severe flag standing, and a reply
+  that is exactly an option once respelled ("hic kullanmiyom") is confident on a non-red item.
+
 - **Rules-only reader, sim review r15 (C1, C2, M1, M5, M6, m4).** The dialect negative "-mıyı(m)" needs a verb-stem
   ending, so "ev hanımıyım" (a noun with a copula) is never a "no"; a "no" read only from an ambiguous verb ending is
   checked, and a negation that agrees with a negative question ("hiç dışkılayamıyor musunuz?" → "tuvalete
