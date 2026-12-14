@@ -9,8 +9,9 @@ import type { SessionState } from "@/lib/schemas";
 export const FEW_LEFT = 3;
 
 /**
- * Anlatım · Sorular · Özet as three thin bars (never backwards when the estimate grows), with a count
- * inside the questions section ("Sorular 3/8") and "Birkaç soru kaldı" near the end. Never a percent.
+ * Anlatım · Sorular · Özet as three thin bars (never backwards when the estimate grows) and "Birkaç soru
+ * kaldı" near the end. Never a percent and never a question total: the estimate moves as answers open
+ * or close blocks (Sim review r14 m14), so a patient sees no "n / N".
  */
 export function ChatProgress({ state }: { state: SessionState }) {
   const { t } = useI18n();
@@ -20,17 +21,15 @@ export function ChatProgress({ state }: { state: SessionState }) {
     setPeak(Object.fromEntries(SECTIONS.map((s) => [s, Math.max(now[s], peak[s])])) as Record<Section, number>);
   }
   const { answered, estimated_total: total } = state.progress;
-  const asking = state.screen === "question" && total > 0; // never a count on the RED core
-  const shown = Math.min(answered + 1, total);
+  const asking = state.screen === "question" && total > 0; // never on the RED core
   const few = asking && total - answered <= FEW_LEFT;
-  // Eyebrow: the section now, and "n / N" only while the server counts questions (never invented).
+  // Eyebrow: the section now.
   const current = SECTIONS.find((s) => peak[s] > 0 && peak[s] < 1) ?? [...SECTIONS].reverse().find((s) => peak[s] > 0) ?? SECTIONS[0];
   const section = state.screen === "question" ? "questions" : current;
   return (
     <div className="pw-progress">
       <p className="chatx-eyebrow" aria-hidden="true">
         <span className="chatx-eyebrow__section">{t.chat.sections[section]}</span>
-        {asking ? <span className="chatx-eyebrow__count"> · {t.chatx.count(shown, total)}</span> : null}
       </p>
       <ol className="pw-legend pw-legend--header" aria-label={t.chat.progress}>
         {SECTIONS.map((s) => {
@@ -40,7 +39,6 @@ export function ChatProgress({ state }: { state: SessionState }) {
             <li key={s} className={st ? `is-${st}` : undefined} data-section={s} aria-current={st === "now" ? "step" : undefined}>
               <span className="pw-legend__name">
                 {t.chat.sections[s]}
-                {s === "questions" && asking ? <span className="pw-legend__count"> · {t.chat.count(shown, total)}</span> : null}
               </span>
               <span className="pw-legend__bar" aria-hidden="true">
                 <span className="pw-legend__fill" style={{ transform: `scaleX(${f})` }} />

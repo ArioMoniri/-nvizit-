@@ -30,6 +30,7 @@ ENGINE_EVENT_TYPES = frozenset(
         "question_presented",
         "answer_recorded",
         "item_covered",
+        "answers_retracted",
         "plan_merged",
         "finish_early_requested",
         "told_check_requested",

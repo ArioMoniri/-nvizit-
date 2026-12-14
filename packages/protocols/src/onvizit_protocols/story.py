@@ -947,13 +947,18 @@ def story_text(
     location_words = (
         words("pain_location", [value_of("pain_location")]) if "pain_location" in answered else []
     )
-    site_words = site_only + location_words
+    # Sim review r14 m14: "diz" beside "sağ diz" names the same site again.
+    in_sites = {x for w in site_only for x in [w, *w.split()]}
+    site_words = site_only + [w for w in location_words if w not in in_sites]
 
     def number_of(item_id: str) -> int | float | None:
         v = value_of(item_id)
         ok = item_id in answered and isinstance(v, int | float) and not isinstance(v, bool)
         return v if ok else None
 
+    # Sim review r14 m14: a pain score equal to the severity (derived from it) says the number again.
+    if number_of("pain_score") is not None and number_of("pain_score") == number_of("severity"):
+        skip.add("pain_score")
     # Obstetric numbers: one sentence, said at the first of them.
     obstetric = [
         t[key].format(value=_number(number_of(i), lang))

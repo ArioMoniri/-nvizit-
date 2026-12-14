@@ -647,7 +647,8 @@ describe("conversation page", () => {
     mockApi(q1);
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
-    expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular · 4/12");
+    expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular");
+    expect(screen.getByRole("list", { name: "İlerleme" })).not.toHaveTextContent("4/12");
     expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
