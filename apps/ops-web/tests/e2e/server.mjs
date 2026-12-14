@@ -50,6 +50,8 @@ function fixtureName(url) {
   if (url.searchParams.get("run_id")) return "medlog-run";
   if (path === "access/review.csv") return null;
   const range = url.searchParams.get("range");
+  const panel = url.searchParams.get("panel");
+  if (panel) return `${path}-${panel}-${range ?? "24h"}`;
   return range ? `${path}-${range}` : path.replace("/", "-");
 }
 

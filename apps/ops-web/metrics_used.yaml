@@ -1,0 +1,7 @@
+# Metrics apps/ops-web emits at /metrics (src/server/metrics.ts); all listed in /metrics_catalog.yaml.
+metrics:
+  - name: onvizit_http_requests_total
+  - name: onvizit_http_request_duration_seconds
+  - name: onvizit_http_requests_in_flight
+  - name: onvizit_build_info
+  - name: onvizit_bff_upstream_requests_total

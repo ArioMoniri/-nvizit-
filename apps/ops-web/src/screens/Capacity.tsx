@@ -1,9 +1,10 @@
 "use client";
-import { InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
+import { KpiCard, StatusBadge } from "@onvizit/ui";
 import { ForecastBand } from "@onvizit/ui/charts/ForecastBand";
 import { Sparkline } from "@onvizit/ui/charts/Sparkline";
 import { fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
+import { TrendPanels } from "@/components/TrendPanels";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { actualPoints, values } from "@/lib/charts";
@@ -32,7 +33,7 @@ export function CapacityScreen() {
       source={slo.status === "ready" ? slo.data : null}
       focal={
         slo.status === "error"
-          ? { state: "error", error: <InlineError reason={slo.error.message} onRetry={slo.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={slo.error} onRetry={slo.reload} /> }
           : d
             ? {
                 state: "ready",
@@ -95,6 +96,7 @@ export function CapacityScreen() {
         </>
       }
     >
+      <TrendPanels panels={["api_latency", "error_rate"]} />
       <DataCard id="slo-tablosu" title="Tüm SLO'lar" meta="28 günlük pencere, yanma hızı 1 sa / 6 sa" state={slo} skeleton="row">
         {(s) =>
           s.slos.length ? (

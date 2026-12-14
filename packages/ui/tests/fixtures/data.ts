@@ -108,3 +108,20 @@ export function anomalyEvents(): ChartEvent[] {
 export const forecastThresholds: ForecastThreshold[] = [{ value: 48, label: "Kapasite 48", style: "dashed", role: "red" }];
 
 export const sparkTrend = [31, 33, 32, 36, 35, 39, 42];
+
+export const timeSeriesSeries = [
+  { key: "p50", label: "p50 (ortanca)" },
+  { key: "p95", label: "p95" },
+];
+
+/** Two latency lines over the last 24 hours; p95 has one gap (null). */
+export function timeSeries() {
+  const hour = 3600_000;
+  return timeSeriesSeries.map((s, si) => ({
+    ...s,
+    points: Array.from({ length: 24 }, (_, i) => ({
+      t: new Date(NOW.getTime() - (23 - i) * hour),
+      value: si === 1 && i === 5 ? null : (si === 0 ? 40 : 180) + (i % 5) * (si === 0 ? 2 : 30),
+    })),
+  }));
+}

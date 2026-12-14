@@ -120,10 +120,12 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LAMBDA_API_KEY: ${LAMBDA_API_KEY:-}
+      GLITCHTIP_API_TOKEN: ${GLITCHTIP_API_TOKEN:-}
     volumes:
       - ./infra/openbao:/init:ro
       - openbao-token-api:/tokens/api
       - openbao-token-inference:/tokens/inference
+      - openbao-token-metrics:/tokens/metrics
     depends_on:
       openbao: { condition: service_healthy }
 
@@ -214,3 +216,4 @@ volumes:
   postgres-data:
   openbao-token-api:
   openbao-token-inference:
+  openbao-token-metrics:

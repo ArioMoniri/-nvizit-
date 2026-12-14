@@ -11,6 +11,12 @@ authenticator" is checked against the credential Keycloak itself recorded:
 A confidential service-account client (roles view-users, view-events) authenticates with
 client_credentials. Only the credential id is kept; event details such as username or IP address
 are never stored or logged.
+
+The realm comes from the issuer, but the token and ``/admin`` calls go to ``admin_base``
+(``ONVIZIT_KEYCLOAK_ADMIN_URL``, the Keycloak service on the internal network): the public issuer host
+is behind Caddy, which deliberately does not route ``/admin`` (pod finding 2026-12-14). A failing admin
+call is a configuration or reachability problem, not a rejected credential: it is counted in
+``onvizit_api_keycloak_admin_errors_total{reason}``, never in ``onvizit_api_auth_failures_total``.
 """
 
 from __future__ import annotations
@@ -25,7 +31,7 @@ from urllib.parse import quote
 
 import httpx
 
-from onvizit_api.metrics import AUTH_FAILURES
+from onvizit_api.metrics import KEYCLOAK_ADMIN_ERRORS
 
 logger = logging.getLogger("onvizit.keycloak")
 
@@ -34,7 +40,15 @@ EVENT_DETAIL = "public_key_credential_id"
 
 
 class CredentialLookupError(Exception):
-    """The admin API could not be reached or answered unexpectedly."""
+    """The admin API could not be reached or answered unexpectedly.
+
+    ``reason`` is a short code safe to return and to use as a metric label: ``http_<status>``,
+    ``token_http_<status>``, ``unreachable`` or ``bad_response``.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -59,10 +73,13 @@ class KeycloakCredentialResolver:
         client_secret: str,
         client: httpx.AsyncClient,
         *,
+        admin_base: str = "",
         event_lookback: int = 20,
         timeout_s: float = 3.0,
     ) -> None:
-        self.base, self.realm = split_issuer(issuer)
+        issuer_base, self.realm = split_issuer(issuer)
+        # Empty admin_base (tests, single-host dev) falls back to the issuer's own base.
+        self.base = (admin_base or issuer_base).rstrip("/")
         self.client_id = client_id
         self.client_secret = client_secret
         self._client = client
@@ -88,7 +105,7 @@ class KeycloakCredentialResolver:
             timeout=self.timeout_s,
         )
         if resp.status_code != 200:
-            raise CredentialLookupError(f"token endpoint status {resp.status_code}")
+            raise CredentialLookupError(f"token_http_{resp.status_code}")
         body = resp.json()
         self._token = str(body["access_token"])
         self._token_exp = time.monotonic() + max(0, int(body.get("expires_in", 60)) - 30)
@@ -107,26 +124,39 @@ class KeycloakCredentialResolver:
                 self._token = None
                 continue
             if resp.status_code != 200:
-                raise CredentialLookupError(f"admin api status {resp.status_code}")
+                raise CredentialLookupError(f"http_{resp.status_code}")
             return resp.json()
-        raise CredentialLookupError("admin api unauthorized")
+        raise CredentialLookupError("http_401")
+
+    async def _guarded(self, call: Any) -> Any:
+        """Runs one admin read; every failure becomes a counted CredentialLookupError."""
+        try:
+            return await call
+        except CredentialLookupError as exc:
+            KEYCLOAK_ADMIN_ERRORS.labels(reason=exc.reason).inc()
+            raise
+        except httpx.HTTPError as exc:
+            KEYCLOAK_ADMIN_ERRORS.labels(reason="unreachable").inc()
+            raise CredentialLookupError("unreachable") from exc
+        except (ValueError, KeyError, TypeError) as exc:
+            KEYCLOAK_ADMIN_ERRORS.labels(reason="bad_response").inc()
+            raise CredentialLookupError("bad_response") from exc
 
     async def resolve(self, sub: str, session_id: str | None) -> ResolvedCredential | None:
-        try:
-            if session_id:
-                events = await self._get(
-                    "/events",
-                    {"user": sub, "type": "LOGIN", "max": self.event_lookback},
-                )
-                for event in events if isinstance(events, list) else []:
-                    details = event.get("details") or {}
-                    cred = details.get(EVENT_DETAIL)
-                    if event.get("sessionId") == session_id and event.get("userId") == sub and cred:
-                        return ResolvedCredential(str(cred), "login_event")
-            creds = await self._get(f"/users/{quote(sub, safe='')}/credentials")
-        except (httpx.HTTPError, ValueError, KeyError) as exc:
-            AUTH_FAILURES.labels(realm=self.realm, reason="admin_api").inc()
-            raise CredentialLookupError(type(exc).__name__) from exc
+        return await self._guarded(self._resolve(sub, session_id))
+
+    async def _resolve(self, sub: str, session_id: str | None) -> ResolvedCredential | None:
+        if session_id:
+            events = await self._get(
+                "/events",
+                {"user": sub, "type": "LOGIN", "max": self.event_lookback},
+            )
+            for event in events if isinstance(events, list) else []:
+                details = event.get("details") or {}
+                cred = details.get(EVENT_DETAIL)
+                if event.get("sessionId") == session_id and event.get("userId") == sub and cred:
+                    return ResolvedCredential(str(cred), "login_event")
+        creds = await self._get(f"/users/{quote(sub, safe='')}/credentials")
         ids = []
         for c in creds if isinstance(creds, list) else []:
             if c.get("type") not in WEBAUTHN_TYPES:
@@ -144,35 +174,34 @@ class KeycloakCredentialResolver:
     async def accounts(self, inactivity_days: int, limit: int = 500) -> list[dict[str, Any]]:
         """Access-review rows: account id, username, realm roles, last LOGIN and the date the
         inactivity job disables the account. Username is staff identity, never patient data."""
-        try:
-            users = await self._get("/users", {"max": limit, "briefRepresentation": "true"})
-            out = []
-            for u in users if isinstance(users, list) else []:
-                uid = str(u["id"])
-                mappings = await self._get(f"/users/{quote(uid, safe='')}/role-mappings/realm")
-                roles = sorted(
-                    str(r["name"])
-                    for r in (mappings if isinstance(mappings, list) else [])
-                    if r.get("name") in OPS_REALM_ROLES
-                )
-                logins = await self._get("/events", {"user": uid, "type": "LOGIN", "max": 1})
-                last = logins[0].get("time") if isinstance(logins, list) and logins else None
-                basis = last or u.get("createdTimestamp")
-                out.append(
-                    {
-                        "account_id": uid,
-                        "username": u.get("username"),
-                        "roles": roles,
-                        "last_login_at": _ms_iso(last),
-                        "disabled": not u.get("enabled", True),
-                        "inactivity_disable_at": _ms_iso(basis + inactivity_days * 86_400_000)
-                        if isinstance(basis, int)
-                        else None,
-                    }
-                )
-        except (httpx.HTTPError, ValueError, KeyError) as exc:
-            AUTH_FAILURES.labels(realm=self.realm, reason="admin_api").inc()
-            raise CredentialLookupError(type(exc).__name__) from exc
+        return await self._guarded(self._accounts(inactivity_days, limit))
+
+    async def _accounts(self, inactivity_days: int, limit: int) -> list[dict[str, Any]]:
+        users = await self._get("/users", {"max": limit, "briefRepresentation": "true"})
+        out = []
+        for u in users if isinstance(users, list) else []:
+            uid = str(u["id"])
+            mappings = await self._get(f"/users/{quote(uid, safe='')}/role-mappings/realm")
+            roles = sorted(
+                str(r["name"])
+                for r in (mappings if isinstance(mappings, list) else [])
+                if r.get("name") in OPS_REALM_ROLES
+            )
+            logins = await self._get("/events", {"user": uid, "type": "LOGIN", "max": 1})
+            last = logins[0].get("time") if isinstance(logins, list) and logins else None
+            basis = last or u.get("createdTimestamp")
+            out.append(
+                {
+                    "account_id": uid,
+                    "username": u.get("username"),
+                    "roles": roles,
+                    "last_login_at": _ms_iso(last),
+                    "disabled": not u.get("enabled", True),
+                    "inactivity_disable_at": _ms_iso(basis + inactivity_days * 86_400_000)
+                    if isinstance(basis, int)
+                    else None,
+                }
+            )
         return sorted(out, key=lambda a: a["account_id"])
 
 

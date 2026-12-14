@@ -1,0 +1,183 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "window_start": "2026-12-08T11:20:00Z",
+  "counts": {
+   "ok": 9,
+   "warning": 2,
+   "error": 1,
+   "unknown": 0
+  },
+  "components": [
+   {
+    "id": "api",
+    "name_tr": "API (hasta ve personel servisi)",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı, ölçümler okunuyor.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "inference",
+    "name_tr": "Yapay zekâ servisi",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı, ölçümler okunuyor.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "metrics",
+    "name_tr": "İzleme servisi",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı, ölçümler okunuyor.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "patient-web",
+    "name_tr": "Hasta ekranı",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı, ölçümler okunuyor.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "ops-web",
+    "name_tr": "İzleme merkezi",
+    "state": "warning",
+    "reason_tr": "Prometheus, İzleme merkezi servisinin ölçümlerini okuyamıyor (ops-web:3000).",
+    "since": "2026-12-09T08:10:00Z",
+    "since_exact": true,
+    "action_tr": "Servisin /metrics yolunun yanıt verdiğini ve Prometheus hedef ayarını kontrol edin.",
+    "alerts": [
+     "ScrapeTargetDown"
+    ]
+   },
+   {
+    "id": "keycloak",
+    "name_tr": "Kimlik doğrulama (Keycloak)",
+    "state": "warning",
+    "reason_tr": "Kimlik doğrulama hedefi: Keycloak sağlık yoklaması son saatlerde ara ara başarısız oldu, hata bütçesi yavaş tükeniyor.",
+    "since": "2026-12-09T06:45:00Z",
+    "since_exact": true,
+    "action_tr": "Keycloak konteynerinin yeniden başlama sayısına ve /health/ready yanıt süresine bakın; 6 saat sorunsuz geçerse alarm kendiliğinden kapanır.",
+    "alerts": [
+     "PlatformIdentityErrorBudgetBurnSlow",
+     "KeycloakAdminApiFailing"
+    ]
+   },
+   {
+    "id": "openbao",
+    "name_tr": "Anahtar kasası (OpenBao)",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "unleash",
+    "name_tr": "Özellik bayrakları (Unleash)",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "glitchtip",
+    "name_tr": "Hata izleme (GlitchTip)",
+    "state": "error",
+    "reason_tr": "Sağlık yoklamasına yanıt vermiyor (/healthz).",
+    "since": "2026-12-09T10:30:00Z",
+    "since_exact": true,
+    "action_tr": "Konteynerin çalıştığını ve son günlüklerini kontrol edin; gerekirse yeniden başlatın.",
+    "alerts": []
+   },
+   {
+    "id": "otel-collector",
+    "name_tr": "Telemetri toplayıcı",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "caddy",
+    "name_tr": "Giriş kapısı (Caddy)",
+    "state": "ok",
+    "reason_tr": "Sağlık yoklaması başarılı.",
+    "since": "2026-12-08T11:20:00Z",
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   },
+   {
+    "id": "prometheus",
+    "name_tr": "Prometheus",
+    "state": "ok",
+    "reason_tr": "Prometheus ölçümlerini okuyor.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Bir şey yapmanız gerekmiyor.",
+    "alerts": []
+   }
+  ],
+  "alerts": [
+   {
+    "name": "PlatformIdentityErrorBudgetBurnSlow",
+    "state": "firing",
+    "severity": "ticket",
+    "component": "keycloak",
+    "since": "2026-12-09T06:45:00Z",
+    "text_tr": "Kimlik doğrulama hedefi: Keycloak sağlık yoklaması son saatlerde ara ara başarısız oldu, hata bütçesi yavaş tükeniyor.",
+    "action_tr": "Keycloak konteynerinin yeniden başlama sayısına ve /health/ready yanıt süresine bakın; 6 saat sorunsuz geçerse alarm kendiliğinden kapanır.",
+    "labels": {
+     "service": "platform",
+     "slo": "platform/identity"
+    }
+   },
+   {
+    "name": "ScrapeTargetDown",
+    "state": "firing",
+    "severity": "ticket",
+    "component": "ops-web",
+    "since": "2026-12-09T08:10:00Z",
+    "text_tr": "Prometheus, İzleme merkezi servisinin ölçümlerini okuyamıyor (ops-web:3000).",
+    "action_tr": "Servisin /metrics yolunun yanıt verdiğini ve Prometheus hedef ayarını kontrol edin.",
+    "labels": {
+     "job": "ops-web",
+     "instance": "ops-web:3000",
+     "service": "platform",
+     "slo": "platform/telemetry"
+    }
+   },
+   {
+    "name": "KeycloakAdminApiFailing",
+    "state": "pending",
+    "severity": "ticket",
+    "component": "keycloak",
+    "since": "2026-12-09T11:16:00Z",
+    "text_tr": "API, Keycloak yönetim arayüzünü okuyamıyor: Erişim ekranı ve dört göz anahtar kontrolü çalışmaz.",
+    "action_tr": "ONVIZIT_KEYCLOAK_ADMIN_URL ayarının iç Keycloak adresini (http://keycloak:8080) gösterdiğini kontrol edin.",
+    "labels": {
+     "service": "platform",
+     "slo": "platform/identity"
+    }
+   }
+  ]
+ }
+}

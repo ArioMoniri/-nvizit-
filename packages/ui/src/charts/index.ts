@@ -6,4 +6,5 @@ export { HeatMap, heatColumnTicks, type HeatMapProps, type HeatTick } from "./He
 export { Histogram, type HistogramProps, type HistogramBin, type Percentiles } from "./Histogram";
 export { Timeline, type TimelineProps, type TimelineItem } from "./Timeline";
 export { Sparkline, type SparklineProps } from "./Sparkline";
+export { TimeSeries, type TimeSeriesProps, type TimeSeriesLine, type TimeSeriesPoint } from "./TimeSeries";
 export { Funnel, type FunnelProps, type FunnelStep } from "./Funnel";
