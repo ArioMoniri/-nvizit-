@@ -1,0 +1,3 @@
+# Known false positives (test-only fake values, never real keys), by gitleaks fingerprint.
+18e5313326ccf06202b5f09221fc544e746e007f:services/api/tests/test_ops_control.py:generic-api-key:20
+18e5313326ccf06202b5f09221fc544e746e007f:services/metrics/tests/test_auth_and_writes.py:generic-api-key:193

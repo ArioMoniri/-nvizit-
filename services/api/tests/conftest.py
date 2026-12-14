@@ -100,6 +100,7 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         oidc_staff_issuer=f"{ISSUER_BASE}/staff",
         keycloak_admin_client_id="onvizit-api-admin",
         keycloak_admin_client_secret="kc-secret",  # noqa: S106
+        keycloak_admin_url=ISSUER_BASE.rsplit("/realms", 1)[0],
         phrases_dir=str(Path(__file__).resolve().parents[3] / "content" / "phrases"),
         decision_model=True,
         med_clarify=True,

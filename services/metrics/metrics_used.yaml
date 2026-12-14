@@ -2,7 +2,7 @@
 # `requested` lists names or labels the ops console needs that are not yet catalogued. Histograms are listed by
 # base name.
 consumer: services/metrics
-builtin: [ALERTS]
+builtin: [ALERTS, up, probe_success]
 recording_rules: [slo:objective:ratio, slo:sli_error:ratio_rate1h, slo:sli_error:ratio_rate6h,
                   slo:sli_error:ratio_rate1d, slo:sli_error:ratio_rate28d, slo:error_budget_remaining:ratio]
 metrics:
@@ -13,6 +13,7 @@ metrics:
   - {name: onvizit_session_screen_transitions_total, type: counter}
   - {name: onvizit_finish_early_total, type: counter}
   - {name: onvizit_http_request_duration_seconds, type: histogram}
+  - {name: onvizit_http_requests_total, type: counter}
   - {name: onvizit_inference_lane_duration_seconds, type: histogram}
   - {name: onvizit_inference_lane_requests_total, type: counter}
   - {name: onvizit_ranker_decisions_total, type: counter}

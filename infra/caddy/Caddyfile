@@ -80,6 +80,10 @@ http://ops.{$ONVIZIT_DOMAIN}, http://ops.internal {
 Disallow: /
 " 200
 	}
+	# Prometheus scrapes ops-web:3000/metrics on the internal network only.
+	handle /metrics {
+		respond 404
+	}
 	reverse_proxy ops-web:3000 {
 		header_up X-Forwarded-Proto {$ONVIZIT_PUBLIC_SCHEME:http}
 		header_down -Server

@@ -43,6 +43,7 @@ services:
       - ${OPENBAO_KEYS_DIR:-/opt/onvizit/openbao-keys}:/keys:ro
       - openbao-token-api:/tokens/api
       - openbao-token-inference:/tokens/inference
+      - openbao-token-metrics:/tokens/metrics
     depends_on:
       openbao-init: { condition: service_completed_successfully }
 

@@ -72,3 +72,9 @@
 .ov-chart__table tbody th { font-weight: 600; }
 .ov-chart__foot { display: flex; align-items: center; gap: var(--s-3); min-height: 0; }
 .ov-chart__foot:empty { display: none; }
+
+.ov-chart__crosshair { stroke: var(--c-text-3); stroke-width: 1px; stroke-dasharray: 3 3; }
+.ov-chart__tip > rect { fill: var(--c-surface); stroke: var(--c-hairline-strong); stroke-width: 1px; }
+.ov-chart__tip text { fill: var(--c-text); font: 600 11px var(--font-sans); font-variant-numeric: tabular-nums; dominant-baseline: middle; }
+.ov-chart__tip .ov-chart__tip-title { fill: var(--c-text-2); font-weight: 700; }
+.ov-chart__hover { cursor: crosshair; }

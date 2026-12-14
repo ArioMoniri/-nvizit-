@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -16,14 +17,68 @@ INFERENCE_CALLER = "metrics"
 
 
 class UpstreamError(Exception):
-    """An upstream call failed. ``code`` is stable; ``message_tr`` is shown to operators."""
+    """An upstream call failed. ``code`` is stable; ``message_tr`` is shown to operators.
 
-    def __init__(self, code: str, message_tr: str, *, status: int = 502, retryable: bool = True) -> None:
+    ``source`` names the system that failed (prometheus, loki, tempo, api, inference, glitchtip, or the
+    more specific source an internal service reported, e.g. keycloak_admin); ``reason`` is a short code
+    such as ``http_503`` or ``unreachable``. Both are returned to the panel so an error box can say which
+    source failed and why.
+    """
+
+    def __init__(
+        self,
+        code: str,
+        message_tr: str,
+        *,
+        status: int = 502,
+        retryable: bool = True,
+        source: str | None = None,
+        reason: str | None = None,
+    ) -> None:
         super().__init__(code)
         self.code = code
         self.message_tr = message_tr
         self.status = status
         self.retryable = retryable
+        self.source = source or code.split("_", 1)[0]
+        self.reason = reason
+
+
+_CODE = re.compile(r"^[a-z0-9_]{1,64}$")
+_LABEL_TR = {
+    "prometheus": "Prometheus",
+    "loki": "Loki",
+    "tempo": "Tempo",
+    "api": "API",
+    "inference": "Yapay zekâ servisi",
+    "glitchtip": "GlitchTip",
+    "build_info": "Derleme bilgisi",
+}
+
+
+def _http_error(name: str, r: httpx.Response) -> UpstreamError:
+    """Keeps an internal service's own error code, message and source; otherwise names the service."""
+    label = _LABEL_TR.get(name, name)
+    code, message, source, reason = (
+        f"{name}_http_{r.status_code}",
+        f"{label} hata döndürdü ({r.status_code}).",
+        name,
+        f"http_{r.status_code}",
+    )
+    try:
+        err = r.json().get("error") or {}
+    except (ValueError, AttributeError):
+        err = {}
+    if isinstance(err, dict):
+        if isinstance(err.get("code"), str) and _CODE.match(err["code"]):
+            code = err["code"]
+        if isinstance(err.get("message_tr"), str) and err["message_tr"].strip():
+            message = err["message_tr"].strip()[:200]
+        if isinstance(err.get("source"), str) and _CODE.match(err["source"]):
+            source = err["source"]
+        if isinstance(err.get("reason"), str) and _CODE.match(err["reason"]):
+            reason = err["reason"]
+    return UpstreamError(code, message, source=source, reason=reason)
 
 
 def _num(raw: str) -> float | None:
@@ -44,18 +99,21 @@ class Series:
 
 
 async def _get_json(client: httpx.AsyncClient, url: str, name: str, **kw: Any) -> Any:
+    label = _LABEL_TR.get(name, name)
     try:
         r = await client.get(url, **kw)
     except httpx.HTTPError as exc:
-        raise UpstreamError(f"{name}_unreachable", f"{name} kaynağına ulaşılamadı.") from exc
-    if r.status_code >= 400:
         raise UpstreamError(
-            f"{name}_http_{r.status_code}", f"{name} kaynağı hata döndürdü ({r.status_code})."
-        )
+            f"{name}_unreachable", f"{label} kaynağına ulaşılamadı.", source=name, reason="unreachable"
+        ) from exc
+    if r.status_code >= 400:
+        raise _http_error(name, r)
     try:
         return r.json()
     except ValueError as exc:
-        raise UpstreamError(f"{name}_bad_json", f"{name} yanıtı okunamadı.") from exc
+        raise UpstreamError(
+            f"{name}_bad_json", f"{label} yanıtı okunamadı.", source=name, reason="bad_json"
+        ) from exc
 
 
 class Prometheus:
@@ -66,7 +124,9 @@ class Prometheus:
     async def _call(self, path: str, params: dict[str, Any]) -> Any:
         body = await _get_json(self._c, f"{self._base}{path}", "prometheus", params=params)
         if body.get("status") != "success":
-            raise UpstreamError("prometheus_query_failed", "Prometheus sorgusu başarısız oldu.")
+            raise UpstreamError(
+                "prometheus_query_failed", "Prometheus sorgusu başarısız oldu.", reason="query_failed"
+            )
         return body["data"]
 
     async def query(self, expr: str, at: datetime | None = None) -> list[Sample]:
@@ -95,6 +155,11 @@ class Prometheus:
     async def rules(self) -> list[dict]:
         data = await self._call("/api/v1/rules", {"type": "alert"})
         return [rule for g in data.get("groups", []) for rule in g.get("rules", [])]
+
+    async def alerts(self) -> list[dict]:
+        """Active (pending and firing) alerts with labels, annotations and activeAt."""
+        data = await self._call("/api/v1/alerts", {})
+        return [a for a in data.get("alerts", []) if isinstance(a, dict)]
 
 
 class Loki:
@@ -171,11 +236,14 @@ class Internal:
         try:
             r = await self._c.get(f"{self._base}{path}", headers=self._headers(user_token))
         except httpx.HTTPError as exc:
-            raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
-        if r.status_code >= 400:
             raise UpstreamError(
-                f"{self._name}_http_{r.status_code}", f"{self._name} hata döndürdü ({r.status_code})."
-            )
+                f"{self._name}_unreachable",
+                f"{_LABEL_TR.get(self._name, self._name)} kaynağına ulaşılamadı.",
+                source=self._name,
+                reason="unreachable",
+            ) from exc
+        if r.status_code >= 400:
+            raise _http_error(self._name, r)
         return r.text
 
     async def send(self, method: str, path: str, *, json: Any = None, user_token: str | None = None) -> Any:
@@ -184,21 +252,19 @@ class Internal:
                 method, f"{self._base}{path}", json=json, headers=self._headers(user_token)
             )
         except httpx.HTTPError as exc:
-            raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
-        if r.status_code >= 400:
-            message = f"{self._name} isteği reddetti ({r.status_code})."
-            try:
-                err = r.json().get("error", {})
-                message = err.get("message_tr") or message
-            except (ValueError, AttributeError):
-                err = {}
-            retryable = r.status_code >= 500
             raise UpstreamError(
-                err.get("code") or f"{self._name}_http_{r.status_code}",
-                message,
-                status=r.status_code if r.status_code < 500 else 502,
-                retryable=retryable,
-            )
+                f"{self._name}_unreachable",
+                f"{_LABEL_TR.get(self._name, self._name)} kaynağına ulaşılamadı.",
+                source=self._name,
+                reason="unreachable",
+            ) from exc
+        if r.status_code >= 400:
+            err = _http_error(self._name, r)
+            if err.code == f"{self._name}_http_{r.status_code}":
+                err.message_tr = f"{_LABEL_TR.get(self._name, self._name)} isteği reddetti ({r.status_code})."
+            err.status = r.status_code if r.status_code < 500 else 502
+            err.retryable = r.status_code >= 500
+            raise err
         return r.json() if r.content else None
 
 

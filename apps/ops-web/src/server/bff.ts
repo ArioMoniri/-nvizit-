@@ -1,13 +1,15 @@
 import "server-only";
 import { env } from "./env";
+import { bffRoute, recordUpstream } from "./metrics";
 import { refresh } from "./oidc";
 import { readSession, writeSession, type OpsSession } from "./session";
 
 const PATH_OK = /^[a-z0-9][a-z0-9\-/@._]{0,200}$/i;
-const QUERY_KEYS = new Set(["range", "lane", "run_id", "limit", "topic"]);
+/** Query parameters forwarded upstream. Fixed names only: the browser can never send a raw Prometheus query. */
+export const QUERY_KEYS: ReadonlySet<string> = new Set(["range", "lane", "run_id", "limit", "topic", "panel"]);
 
-const errorBody = (code: string, message_tr: string, retryable: boolean) =>
-  JSON.stringify({ error: { code, message_tr, retryable } });
+const errorBody = (code: string, message_tr: string, retryable: boolean, source = "ops-web", reason?: string) =>
+  JSON.stringify({ error: { code, message_tr, retryable, source, ...(reason ? { reason } : {}) } });
 
 const json = (status: number, body: string) =>
   new Response(body, { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -57,8 +59,10 @@ export async function forward(request: Request, segments: string[]): Promise<Res
   try {
     upstream = await fetch(target, init);
   } catch {
-    return json(502, errorBody("metrics_unreachable", "İzleme servisine ulaşılamadı.", true));
+    recordUpstream("metrics", bffRoute(segments), 502);
+    return json(502, errorBody("metrics_unreachable", "İzleme servisine ulaşılamadı.", true, "metrics", "unreachable"));
   }
+  recordUpstream("metrics", bffRoute(segments), upstream.status);
   const headers = new Headers({ "Cache-Control": "no-store" });
   for (const h of ["content-type", "content-disposition"]) {
     const v = upstream.headers.get(h);

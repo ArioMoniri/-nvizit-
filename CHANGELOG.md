@@ -4,8 +4,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **Ops panel health, alerts, error tracking and trend charts.** İzleme merkezi shows a "Sistem durumu"
+  card (each component Çalışıyor / Uyarı / Hata / Bilinmiyor with a one-line reason, since when and what to
+  do) and "Etkin alarmlar" (firing and pending Prometheus alerts by rule name with Turkish text), both built
+  server-side for ops roles only. A new "Hatalar" screen lists recent GlitchTip issues (type-only title,
+  count, first/last seen, level, service, release) read server-side with a write-only token from OpenBao
+  (`secret/onvizit/glitchtip`), with a link out to GlitchTip. API, metrics, patient-web and ops-web send
+  server errors to GlitchTip when a DSN is set; events are scrubbed before sending (no request bodies,
+  query strings, user data, messages or local variables). Overview, Kapasite and Hasta yükü get line/area
+  charts (API p50/p95 latency, 5xx error rate by service, sessions) with a 1 saat / 24 saat / 7 gün
+  selector, crosshair tooltips and honest empty states, fed by fixed allow-listed Prometheus queries
+  (`/ops/v1/timeseries?panel=…`); the browser cannot send a query.
+
 ### Fixed
 
+- **Ops panel: Erişim no longer answers 503, and the ops-web scrape alert clears.** The API now calls the
+  Keycloak admin API on the internal base `ONVIZIT_KEYCLOAK_ADMIN_URL` (default `http://keycloak:8080`;
+  realm still read from the issuer) instead of the public issuer host. Admin-API failures are counted as
+  `onvizit_api_keycloak_admin_errors_total{reason}` (alert `KeycloakAdminApiFailing`), not as login
+  failures, and the 503 names the source and reason. ops-web serves an unauthenticated, PHI-free
+  Prometheus `/metrics` (request counts and latency by fixed route template, BFF upstream status, build
+  info), blocked at the public Caddy host like the other services.
+- **"Veri alınamadı" boxes say which source failed and why.** Errors from the metrics service carry
+  `source` and `reason` (e.g. Prometheus, unreachable; Keycloak yönetim arayüzü, HTTP 404) next to the
+  error code, and every ops screen shows them.
 - **Owner report 2026-12: wrong topic lead-in, out-of-range numbers, long read-back.** A follow-up's
   lead-in ("… hakkında birkaç şey daha soracağım") names a told fact only when the question really
   follows it up (same module, the fact's trigger opened it, a told chief complaint before its onset or

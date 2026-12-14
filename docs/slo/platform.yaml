@@ -16,6 +16,14 @@ slos:
         for: 2m
         severity: page
         summary: Keycloak not ready
+      # Admin API reads (access review, four-eyes credential lookup) failing is a configuration or
+      # routing problem (ONVIZIT_KEYCLOAK_ADMIN_URL), not an identity outage: it never feeds the SLI
+      # above, and it resolves 15 minutes after the last failed read.
+      - alert: KeycloakAdminApiFailing
+        expr: sum(increase(onvizit_api_keycloak_admin_errors_total[15m])) > 0
+        for: 5m
+        severity: ticket
+        summary: The api cannot read the Keycloak admin API (access review, four-eyes credential lookup)
   - name: secrets
     description: OpenBao reachable and unsealed (identifier encryption and document signing).
     objective: 99.9
