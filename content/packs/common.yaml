@@ -218,7 +218,8 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
-    why_tr: "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."
+    # Pack revision 15: owner-approved wording 2026-12-14 (the question is no longer asked of everyone).
+    why_tr: "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için."
   # Never asked: filled only from the patient's own words in the onset answer ("6 gündür").
   - id: onset_unit
     kind: single_choice

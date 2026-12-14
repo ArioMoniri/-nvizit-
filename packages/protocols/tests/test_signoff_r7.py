@@ -175,11 +175,14 @@ def test_a1b_severity_still_asks_about_now_and_keeps_its_rule(repo: PackRegistry
 
 # --------------------------------------------------------------------------- C1: why_tr
 
+# Pack revision 15: owner-approved wording 2026-12-14 (the bleeding question is asked with a context only).
 WHY_ADULT = {
-    "tr": "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için.",
-    "en": "We ask everyone this question, so that we do not miss anything urgent.",
-    "ar": "نطرح هذا السؤال على الجميع، حتى لا يفوتنا أي أمر عاجل.",
-    "ru": "Мы задаём этот вопрос всем, чтобы не пропустить ничего срочного.",
+    "tr": "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için.",
+    "en": "We ask because what you have told us may raise the risk of bleeding, so that we do not miss "
+    "anything urgent.",
+    "ar": "نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.",
+    "ru": "Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не "
+    "пропустить ничего срочного.",
 }
 WHY_CHILD = {
     "tr": "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için.",

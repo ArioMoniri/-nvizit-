@@ -311,7 +311,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   R7-m5), the gastro RED-core orthostatic question, the fingerstick glucose staff note, the onset context on
   the RED handoff, the premise note on by default, "Yaklaşık {n} soru kaldı.", and the signed body-site and
   research consent wording (research stays off until the ethics approval reference is set). English, Arabic
-  and Russian translations signed by Vivax Teknoloji on the owner's instruction.
+  and Russian translations signed by Vivax Teknoloji on the owner's instruction. The bleeding question's why
+  line has owner-approved wording (2026-12-14): "Anlattıklarınız kanama riskini artırabileceği için soruyoruz,
+  acil bir durumu kaçırmamak için."
 - **Pack revision 13 (owner-approved, 2026-12-13).** Headache: new T2 questions `ha_morning_worse`,
   `ha_vomiting` and `ha_visual`, asked after the progressive/changed-headache questions and protected with
   the other raised-pressure questions once either is yes; `ha_progressive` is T1 in noroloji and

@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 41374fe450fb90e954894ad2423655950bfb1f542cb6354061cd42717f13f288
+source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
@@ -86,7 +86,7 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
-    why: We ask everyone this question, so that we do not miss anything urgent.
+    why: We ask because what you have told us may raise the risk of bleeding, so that we do not miss anything urgent.
     clarify: Is any part of your body bleeding right now and not stopping?
   onset_unit:
     label: Unit of time since it started

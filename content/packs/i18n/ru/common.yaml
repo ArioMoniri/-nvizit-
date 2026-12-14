@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 41374fe450fb90e954894ad2423655950bfb1f542cb6354061cd42717f13f288
+source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
@@ -86,7 +86,7 @@ items:
   severe_bleeding:
     label: Кровотечение, которое не останавливается
     text: Есть ли у Вас сейчас где-нибудь на теле кровотечение, которое не останавливается?
-    why: Мы задаём этот вопрос всем, чтобы не пропустить ничего срочного.
+    why: Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не пропустить ничего срочного.
     clarify: Есть ли сейчас место на теле, которое кровоточит и не перестаёт?
   onset_unit:
     label: Единица времени с начала

@@ -500,5 +500,8 @@ async def test_question_carries_the_signed_why(real_app, staff_headers, inferenc
                 body["text"] = value  # the typed list words (the blood-thinner marker reads them)
             r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
             state = r.json()
-        assert seen["severe_bleeding"] == "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."
+        # Pack revision 15: owner-approved wording 2026-12-14.
+        assert seen["severe_bleeding"] == (
+            "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için."
+        )
         assert all(v == pack.items[k].why_tr for k, v in seen.items()), seen

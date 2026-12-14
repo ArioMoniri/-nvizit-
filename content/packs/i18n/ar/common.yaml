@@ -3,7 +3,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 41374fe450fb90e954894ad2423655950bfb1f542cb6354061cd42717f13f288
+source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
@@ -86,7 +86,7 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
-    why: نطرح هذا السؤال على الجميع، حتى لا يفوتنا أي أمر عاجل.
+    why: نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
   onset_unit:
     label: وحدة الزمن منذ البدء

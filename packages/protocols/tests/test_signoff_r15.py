@@ -278,6 +278,22 @@ def test_item_4_the_bleeding_screen_needs_a_context(repo: PackRegistry, engine: 
             dept
         )
     assert repo.pack("hematoloji").items["severe_bleeding"].module is None  # ask_always
+    # Its why line, owner-approved wording 2026-12-14 (no longer "we ask everyone"), in every language.
+    why = {
+        "tr": "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak "
+        "için.",
+        "en": "We ask because what you have told us may raise the risk of bleeding, so that we do not miss "
+        "anything urgent.",
+        "ar": "نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.",
+        "ru": "Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не "
+        "пропустить ничего срочного.",
+    }
+    assert pack.items["severe_bleeding"].why_tr == why["tr"]
+    for lang in ("en", "ar", "ru"):
+        assert repo.localized("genel", lang).why["severe_bleeding"] == why[lang], lang
+    assert "herkese" not in pack.items["severe_bleeding"].why_tr
+    review = REVIEW.read_text(encoding="utf-8")
+    assert "| 4a |" in review and "owner-approved wording 2026-12-14" in review
     # Its RED rule is unchanged (P6 for the screen when it is asked).
     level, _ = _fires(repo, "genel", {"severe_bleeding": "yes"})
     assert level == "RED"

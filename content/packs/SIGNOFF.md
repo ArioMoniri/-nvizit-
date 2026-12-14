@@ -304,31 +304,31 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `4d3def15e2bc02eebd97b30963ae96b1b358edfd337e0fee4bf6bdcb2eb0c361` |
 | `tibbi_onkoloji` | `bec190592f235fb37a0afe0909a19e38d7c737681bc33aec7d2be81b755a9e0c` |
 | `uroloji` | `cab1293634cbc35cbfb301ecfe7ddb68c0065bda4189b9f55ec11a202e504f02` |
-| `beyin_cerrahisi` | `22684c8284783ce777a450e23b88721d9111a5e7ee637e925d725be23d112206` |
-| `dahiliye` | `c205638f8edc70012ad64798b2e8a8bcca230c1c81ce7a72e4c1379eb2ac6073` |
-| `dermatoloji` | `8ab545de622fadeef026dc8a48c93429b1715173fb4069cead791e03357e003c` |
-| `dis_hekimligi` | `3b86df5214dd96dd45b6c36d28186369b7b6f32796558a5039ddca2091d10730` |
-| `endokrinoloji` | `d1882dd138109d9035d597f225934e4e33da06cf73570907dfb008c452d95e97` |
-| `enfeksiyon_hastaliklari` | `78ff1925dd446fdb0c5a84edad038ae2099fefb4ab8cafbdaedb1930abf2c36f` |
-| `fiziksel_tip_rehabilitasyon` | `ed1a4d7fd858467e135baab890cb4a27b1033b4f04937729b68e07b2732d32aa` |
-| `gastroenteroloji` | `1c62c9ac410056325354408e15b7429d70e514a2284f099a52ba2bbe73b0717f` |
-| `genel` | `6898e775e7c5cf0f6382968e4003cea6da13a39c6df71733780240de16fa52bf` |
-| `genel_cerrahi` | `aaffd9c138e7e5062f241a04933618fb4ad39b8e2e8f2f6ec40db344acce6b55` |
-| `gogus_hastaliklari` | `2d9b8f78609ed525f826290ce33df37e6dd76dacd5dae85a7f8f6d029d9cd6f9` |
-| `goz_hastaliklari` | `5dffaa24f537f2fcceb14cfc1e5e0faebb21e6584f1f126f2a2ac06a1f63fdf5` |
-| `hematoloji` | `26a276fb40d803e9cbd2aaf896b43620a73f285a854892faaac7d56786f70557` |
-| `kadin_dogum` | `4a9fbb716cb64183fd0ff606a4ed4ca65e7d53da8848faaf7a08120b4b799551` |
-| `kalp_damar_cerrahisi` | `66d186cfa629fb88dc966aef21223851e385a2abefb16df10b0f75d0579dd8bd` |
-| `kardiyoloji` | `d46c144285715aa019014feca5116ad256a554e33cac02a1b881ed5320d4cb66` |
-| `kulak_burun_bogaz` | `1afd9c18b4018519267666cdaba09a5a7e5028c31b09e22ecb80ddeebbed58e0` |
-| `nefroloji` | `2fabb065ec5f7c2914814f9ce5e15e71b97976701319b019bb9a7d96bb19c395` |
-| `noroloji` | `536208916f89de282c06194f471429df4ca7f6ff21361d630a9162f601cb18db` |
-| `ortopedi` | `1a6a0731125700d87144e69cadb20ef98c8854c4888ad2b2aa4b1e570aadd486` |
-| `plastik_cerrahi` | `e38a80fea0b6556c1ca99b561f748fa7f0017c34193f4fb44b631996e418f041` |
-| `psikiyatri` | `f8a806e9f21cabadb41c8168324460fd3681a07b2be482f77d900131e65c5841` |
-| `romatoloji` | `0efa83db293520407148f6f1ded42ab984e0ee60da10c662166785913f20610e` |
-| `tibbi_onkoloji` | `65f106f1eb498fb1fef6ec5f47761e8b9db635a749b72ca88c457dfd859d4f87` |
-| `uroloji` | `f2cc085609c19dec47bdfbf4d84441c066f7e8b48c4de41798847a4fc7d6ecda` |
+| `beyin_cerrahisi` | `fb1fc810a2550587c0194df29249130d90e27852e41e8fcadfc2abe7ff87e60b` |
+| `dahiliye` | `11b487bf64b7326fb81f0141507572c79663c995f9acb8bdb68490640bfbffb1` |
+| `dermatoloji` | `f9146f3d7fafebbf3d1616877f7f932babf23fdc172119b34787e410d8f5a4d0` |
+| `dis_hekimligi` | `0a9013a445c06e513b3519146dc5193504a47065b1fc76baf426e2bae6cb5d4c` |
+| `endokrinoloji` | `f7b23c7832b21ca57216af2e987d2a35504552be9127a2469a32be9ac4f0c634` |
+| `enfeksiyon_hastaliklari` | `6c2ce2be2fd468be35e3e97e3407d1e10ad948c9fa8a5e4a54153dac31862849` |
+| `fiziksel_tip_rehabilitasyon` | `3ca0f263b5be33026e7e50ebe6add083e5ac195e628532325dc5f2e5e7e09537` |
+| `gastroenteroloji` | `492f27610ce897353167cc67c4802ac5940ab7c4e19dd17bd4aa3431dcc115fa` |
+| `genel` | `0589a433ea9595b03fc32ebfceb9cd34478a1368caac336a6bb8c51053d4e76a` |
+| `genel_cerrahi` | `cdeb36e90fe186542dc70808355b7fa22f3593422e19c7392ae68b90d17f77fa` |
+| `gogus_hastaliklari` | `9b3dab7c3fee1b4bb49b00ea63258a4575a1731c3ebb4b7f8947a15c4d1c0e7b` |
+| `goz_hastaliklari` | `b9e1e363f3108b261d11c5fa6867e3156090ef597c33266874dc56ffeb5e72e0` |
+| `hematoloji` | `c432737dc494937799eaf48f15c4988ceef29c1cb9d297fc875edc59f84d769d` |
+| `kadin_dogum` | `14ec659a3224b9d151c578248a52354d8fe8b5cc9986b358de05f6f03fff8dc3` |
+| `kalp_damar_cerrahisi` | `ab3009f4ff85c2e6ec2d38d60e7741c9ebc4398ce0e7839a8278f49c30c620d8` |
+| `kardiyoloji` | `eb589d0d3f156b1b44a5aba2612b405fdaf52276dfbb36f816893bdf4dc18c46` |
+| `kulak_burun_bogaz` | `8329166a122d75223456f5c83a21e27c9412688043080f72fbd3cae08d86ed27` |
+| `nefroloji` | `4469f3cfbef01f47fc4b1f30fc1457b36d939773551d1823684fac286a9cf24b` |
+| `noroloji` | `7e2aae55c65ba069fc726e092b88223cd95a5e8b8d573b8f998feb469b4d8f2d` |
+| `ortopedi` | `39dfe9705a6674cc7f8b48530e5fa5232306fcd142024f05d67c6e9dd4281973` |
+| `plastik_cerrahi` | `d82452b94dc8b6ef78cd5d4e0353731d40bb6a511d665717945687659185acf9` |
+| `psikiyatri` | `a0225f2ded08fc87c5921f466b9f902a59974c242cae512158d5c76f49c95ef0` |
+| `romatoloji` | `32d08774aae30b995b34515ba4d0dc89d74db7a82ce771c138402cd94b078a1f` |
+| `tibbi_onkoloji` | `a20cca723bb11895cc2aec59a26c62b569d18068e7e89aca9f62485e0c540e7c` |
+| `uroloji` | `29ec66e326c63e740b2a74801f99a2bf8ad4b1433088c59796db89fd37e3cd9f` |
 
 ## Pending re-signoff
 
@@ -857,7 +857,9 @@ for a patient under 40 (signed number 40), except in kardiyoloji, endokrinoloji 
 **3. Gating (items 4, 6, 7).** `severe_bleeding` is in module `bleeding_screen`, opened by a told bleeding, a blood
 thinner (`on_blood_thinner`) or a department's injury or bleeding answer (`recent_injury`, `ha_head_injury`,
 `blood_vomit_stool`, `abd_vaginal_bleeding`, `cp_haemoptysis`); hematoloji asks it always (`tier_overrides`). The
-staff view still lists it (not asked). `periods_stopped`: `t_ddx_menstrual` and `p_periods_from_40` from 45 (was
+staff view still lists it (not asked). Its why line, owner-approved wording 2026-12-14: "Anlattıklarınız kanama
+riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için." (was "Bu soruyu herkese soruyoruz, …"; the
+pediatri line is unchanged). `periods_stopped`: `t_ddx_menstrual` and `p_periods_from_40` from 45 (was
 40), and a gynaecological complaint opens it (`t_ddx_menstrual_gyn` in kadin_dogum, `t_ddx_menstrual_abd_bleeding`).
 `why_tr`: `diabetes` "Şeker hastalığı birçok şikâyeti etkileyebilir, bu yüzden soruyoruz.", `hypertension` "Yüksek
 tansiyon birçok şikâyeti etkileyebilir, bu yüzden soruyoruz.", `high_cholesterol` "Kolesterol, kalp ve damar

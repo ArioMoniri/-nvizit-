@@ -317,7 +317,7 @@ round-3 sign-off, F1: the owner has not chosen between its options): the engine'
 }
 ```
 `why_tr` (pack revision 7, C1): the signed reason the booth says when the patient asks why the question is
-asked ("Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."), in the session language; null for an
+asked (e.g. "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için."), in the session language; null for an
 item without one (the booth then says its generic catalogue line). Never model text.
 `told` is set when the patient already told this item (a pending fact) and it is still asked directly: a red
 flag, an item a RED rule reads or an item whose trigger opens red-flag questions (sim review r3 M6). The booth
