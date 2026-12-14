@@ -118,11 +118,19 @@ def told_derivations(
     skipped = set(_field(state, "skipped") or [])
     taken = set(answers) | set(told) | skipped | set(_field(state, "waived") or {}) | asked
 
+    # Sim review r14 M3: a pain the patient said (answered, or told in their own words, not implied).
+    pain_said = any(
+        v not in (None, "no", [], *_SPECIAL)
+        for k, v in {**{k: told.get(k) for k in told if k not in implied}, **answers}.items()
+        if k in PAIN_ITEMS
+    )
+
     def said(item_id: str) -> Any:
         value = answers.get(item_id, told.get(item_id))
-        if item_id in PAIN_ITEMS and item_id not in answers and item_id in implied:
-            # Sim review r14 M3: a derived pain fact never derives further ("Sağ el" implied as a pain
-            # site never makes a pain now, a derived pain now never makes the severity a pain score).
+        if item_id in PAIN_ITEMS and item_id not in answers and item_id in implied and not pain_said:
+            # Sim review r14 M3: a derived pain fact never derives further unless the patient said a
+            # pain themselves ("Sağ el" implied as a pain site never makes a pain now; "başım çatlıyor"
+            # told still makes the pain now and the severity its score).
             return None
         return None if isinstance(value, str) and value in _SPECIAL else value
 

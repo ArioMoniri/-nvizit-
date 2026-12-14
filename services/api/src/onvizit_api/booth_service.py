@@ -1028,13 +1028,6 @@ class BoothService:
             out.append((item_id, value, source))
 
         sites = answers.get("pain_sites", told.get("pain_sites"))
-        derived = {
-            str(f.get("item_id"))
-            for f in to_plain(get(state, "pending_confirmations")) or []
-            if isinstance(f, Mapping) and f.get("origin") == "implied"
-        }
-        if "pain_sites" not in answers and "pain_sites" in derived:
-            sites = None  # Sim review r14 M3: an implied pain site derives no complaint
         if isinstance(sites, list) and sites:
             for item_id, value in site_complaints(pack, [str(c) for c in sites]).items():
                 # A complaint item opens its own set when told ("follow the complaint", pack revision
@@ -3470,9 +3463,19 @@ class BoothService:
             await self._list_to_check(db, loaded, item_id, value, entries, mode)
         if told_red_flag and stored == "no":
             await self._reopen_story(db, loaded, item_id)
-        if not skipped and item_id in PAIN_GATES and stored == "no":
-            # Sim review r14 M4: a pain gate answered "no" (asked again after the end check rejected it)
-            # takes back what its module alone opened.
+        if (
+            not skipped
+            and item_id in PAIN_GATES
+            and stored == "no"
+            and any(
+                e.type == "answer_recorded"
+                and e.payload.get("item_id") == item_id
+                and e.payload.get("value") == "yes"
+                for e in loaded.events
+            )
+        ):
+            # Sim review r14 M4: a pain gate corrected from "yes" to "no" takes back the answers its
+            # module alone opened (a first "no" beside told details leaves them to the end check, P2).
             await self.retract_after_gate(db, loaded, item_id, "gate_no")
         return await self.finish(db, loaded, *before)
 
