@@ -1040,13 +1040,14 @@ def test_r4_yes_no_with_a_relative_or_not_told_is_checked(item, text, expected):
     assert read(item, text) == expected
 
 
-# R4-m1: "yok … bilmiyorum" is not a confident unknown: the explicit no is read, checked.
+# R4-m1: "yok … bilmiyorum" is not a confident unknown. Sim review r15 m4 (supersedes R4-m1 for the
+# allergy question): the patient does not know of an allergy, so it is unknown, checked, never a firm no.
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("alerji yok bilmiyorum, hiç olmadı", [("no", N)]),  # P7, verbatim
-        ("yok bilmeyrum alerji", [("no", N)]),  # P1, verbatim
-        ("bilmiyorum yok", [("no", N)]),
+        ("alerji yok bilmiyorum, hiç olmadı", [("unknown", N)]),  # P7, verbatim
+        ("yok bilmeyrum alerji", [("unknown", N)]),  # P1, verbatim
+        ("bilmiyorum yok", [("unknown", N)]),
         # unchanged: unknown alone, or unknown beside a yes
         ("bilmiyorum", [("unknown", C)]),
         ("emin değilim", [("unknown", C)]),

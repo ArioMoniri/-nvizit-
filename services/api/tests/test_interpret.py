@@ -404,8 +404,9 @@ R4_CASES = [
     ("dahiliye", "chronic_conditions", "bana söylenmedi", [], "negated_option"),
     ("dahiliye", "chronic_conditions", "şeker hastalığı yok", [], "negated_option"),
     ("dahiliye", "chronic_conditions", "bende tansiyon var, babamda şeker", OWN_HTN, None),
-    ("dahiliye", "allergies", "alerji yok bilmiyorum, hiç olmadı", CHECKED_NO, None),
-    ("dahiliye", "allergies", "yok bilmeyrum alerji", CHECKED_NO, None),
+    # Sim review r15 m4 (supersedes R4-m1 for allergies): not knowing of an allergy is unknown, checked.
+    ("dahiliye", "allergies", "alerji yok bilmiyorum, hiç olmadı", [("unknown", "needs_check")], None),
+    ("dahiliye", "allergies", "yok bilmeyrum alerji", [("unknown", "needs_check")], None),
 ]  # fmt: skip
 
 

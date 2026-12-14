@@ -108,6 +108,7 @@ from onvizit_protocols.understand import (
     Premise,
     asks_now,
     bounded_number,
+    number_words_kept,
     partial_options,
     premise_label,
     says_not_known,
@@ -3510,10 +3511,12 @@ class BoothService:
             and question.get("kind") in {"number", "scale"}
             and isinstance(stored, int | float)
             and isinstance(text, str)
-            and bounded_number(text)
+            and (bounded_number(text) or number_words_kept(text))
         ):
             # Sim review r8 F17: "20 günden fazla, neredeyse her gün" is not exactly 20: the words go
             # with the answer as a note (staff see "Hastanın sözleri: …"), the value stays as confirmed.
+            # Sim review r15 (M1, m4): so do a range ("üç dört ay") and numbers said for different times
+            # ("şimdi bir şey yok, çıkarken olsa 6 7 olur"): the episode's numbers are never lost.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         elif not skipped and isinstance(text, str) and other_words(question, stored, text):
             # A choice answered "Diğer" / "Başka bir hastalık" in the patient's own words ("babamda
@@ -3791,6 +3794,8 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             if any(c.value == stored and c.end_check for c in read):
                 return True
+            if any(c.value == "unknown" and c.end_check for c in read):
+                return True  # Sim review r15 m4: a yes/no confirmed over a not-known reading ("bilmiyorum")
         if kind in ("scale", "number") and isinstance(stored, int | float) and not isinstance(stored, bool):
             # Sim review r14 M6: "şu an 3 falan, geceleri 7 8 oluyo" to a question about now: the number
             # for now was picked from several, so it waits in the end check too.
@@ -3827,8 +3832,11 @@ class BoothService:
         if spec.get("kind") != "yes_no":
             return False
         terms = self.reader_terms(loaded, spec, dict(question))
+        # Sim review r15 m4: "bilmiyorum. yok galiba" to the allergy question reads "unknown" (hedged); a
+        # "no" the patient confirms over it keeps the hedge.
         return any(
-            c.value == stored and c.hedged for c in understand(terms, text, lexicon=self.lexicons).candidates
+            c.hedged and c.value in (stored, "unknown")
+            for c in understand(terms, text, lexicon=self.lexicons).candidates
         )
 
     def _told_red_flag(self, loaded: Loaded, item_id: str) -> bool:

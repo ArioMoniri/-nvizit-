@@ -85,18 +85,22 @@ _STOP = frozenset(
 #: verb ending: past bayıl-ma-dım, progressive ağrı-mı-yor (spoken -mıyo, -mıyom; dialect -mıyı), aorist
 #: ol-maz / iç-mez (first person kullan-mam, a stem of 3+ letters), reported iç-me-miş, future
 #: ol-ma-yacak. Sim review r10 C1: "pamador" (a tomato, pa-ma-d-or), "kırmızı" (red), "temiz", "tamam",
-#: "simit" end in no verb ending and are never a denial. Shared by the reply reader (``understand``) and
-#: the story reader (``narrative_fill._DENY``).
+#: "simit" end in no verb ending and are never a denial (dialect -mıyı(m): r15 C1 below). Shared by the
+#: reply reader (``understand``) and the story reader (``narrative_fill._DENY``).
 TR_NEG_VERB = re.compile(
     r"^(?:\w{2,}?(?:"
     r"m[ae]d[iu](?:m|n|k|n[iu]z|lar|ler)?"
     r"|m[iu]yo(?:r)?(?:[iu]?m|uz|z|s[iu]n|sunuz|n[iu]z|n|lar|du|dum|duk|di|dim|mus|mis)?"
-    r"|m[iu]y[iu]m?"
     r"|m[ae]z(?:s[iu]n|s[iu]n[iu]z|lar|ler|d[iu]|d[iu]m|m[iu]s|sa|se)?"
     r"|m[ae]m[iu]s(?:t[iu]m?|t[iu]k|[iu]m|s[iu]n|lar|ler)?"
     r"|m[ae]y[ae]c[ae]k\w{0,4}"
     r"|m[ae]y[iu]z"
-    r")|\w{3,}m[ae]m)(?:ki|ya)?$"
+    r")|\w{3,}m[ae]m"
+    # Sim review r15 C1: the dialect -mıyı(m) only after a verb-stem ending (a consonant, -la/-le,
+    # -ste, or the stems de-/ye-): "olmuyi", "bilmiyim", "anlamiyim". A noun plus copula
+    # ("hanımıyım", "adamıyım") ends the stem in a vowel and is never a denial.
+    r"|(?:\w+[^aeiou\W\d]|\w*l[ae]|\w*ste|[dy]e)m[iu]y[iu]m?"
+    r")(?:ki|ya)?$"
 )
 
 

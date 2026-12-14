@@ -3,6 +3,22 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-14 — sim review r15, answer reader
+
+The deterministic reader after sim round 15 (rules only): a noun with a copula read as a negated verb,
+a denied alternative taken over an affirmed one, clause scope, multi-part answers, not-knowing.
+
+### New cases
+
+- `answers_tr.yaml` `r15-01` … `r15-17`: the round's replies as typed, with their questions.
+
+### Gold changes
+
+- `r4-13`, `r4-14`, `r6-06`, `r14-07` (allergies): "no" → "unknown" (checked). The r15 panel (m4) found that a
+  "no" said beside "bilmiyorum" was auto-confirmed as a firm no; not knowing of an allergy is unknown.
+- `r13-09` (pain_qualities, "bilmiyom. sızlıyor işte"): "unknown" → "diger" (checked). The r15 panel (M6):
+  "bilmiyom" followed by a description is no "unknown"; the booth keeps the words as the "Diğer" note.
+
 ## 2026-12-14 — sim review r14, answer reader
 
 The deterministic answer reader after sim round 14 (rules-only path): the posture question read the

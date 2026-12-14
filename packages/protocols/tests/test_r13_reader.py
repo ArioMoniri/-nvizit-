@@ -232,9 +232,15 @@ def test_m1_ha_fever_with_a_told_headache_still_reads() -> None:
 # --------------------------------------------------------------------------- m5 multi-choice unknown
 
 
-@pytest.mark.parametrize("text", ["bilmiyorum", "bilmiyom. sizliyo iste"])  # P3, as typed
+@pytest.mark.parametrize("text", ["bilmiyorum"])
 def test_m5_not_knowing_a_multi_choice_is_unknown(text: str) -> None:
     assert values(QUALITIES, text) == ["unknown"], text
+
+
+def test_m5_not_knowing_then_a_description_is_other() -> None:
+    # Sim review r15 M6 (supersedes r13 m5 for this reply): the patient went on to say what it is like;
+    # "Diğer", checked, with the words kept as its note by the booth.
+    assert values(QUALITIES, "bilmiyom. sizliyo iste") == ["diger"]  # P3, as typed
 
 
 def test_m5_an_option_with_not_knowing_keeps_the_option() -> None:

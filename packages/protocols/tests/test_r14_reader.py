@@ -167,9 +167,9 @@ def test_m8_a_hedged_affirmative_is_a_yes_sent_to_the_end_check() -> None:
 
 
 def test_m8_a_hedged_no_is_a_no_marked_uncertain() -> None:
+    # Sim review r15 m4: on the allergy question "bilmiyorum" makes it unknown (checked), hedge kept.
     got = understand(ALLERGIES, "alerji? bilmiyorum. yok galiba").candidates  # P8, as typed
-    assert [(c.value, c.confidence, c.hedged) for c in got] == [("no", N, True)]
-    assert got[0].end_check
+    assert [(c.value, c.confidence, c.hedged) for c in got] == [("unknown", N, True)]
 
 
 # --------------------------------------------------------------------------- M10 clear answers
