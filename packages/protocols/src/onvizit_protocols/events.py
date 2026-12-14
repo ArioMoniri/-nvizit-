@@ -200,6 +200,20 @@ class ItemCovered(_Base):
     rule: StrictStr | None = None
 
 
+class AnswersRetracted(_Base):
+    """Sim review r14 M3/M4: a pain gate (``gate``: "Şu anda ağrı", "Göğüs ağrısı") is no longer "yes"
+    (``reason``: rejected or changed at the end check, answered "no", or a denied pain,
+    ``premise_denied``): the answers and pending facts of the items its module alone opened
+    (``item_ids``) no longer apply and are taken back, so the summary never holds "Şu anda ağrı: Hayır"
+    beside "Ağrının sıklığı: Gelip gidiyor" (P7). The engine checks each again (the gate not "yes", the
+    module opened by nothing else, never a red flag). Audit and replay (P15)."""
+
+    type: Literal["answers_retracted"]
+    gate: StrictStr
+    item_ids: list[StrictStr] = Field(min_length=1)
+    reason: StrictStr | None = None
+
+
 class PlanMerged(_Base):
     type: Literal["plan_merged"]
     added: list[StrictStr]
@@ -299,6 +313,7 @@ Event = Annotated[
     | QuestionPresented
     | AnswerRecorded
     | ItemCovered
+    | AnswersRetracted
     | PlanMerged
     | FinishEarlyRequested
     | ToldCheckRequested

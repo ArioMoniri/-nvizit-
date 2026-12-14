@@ -128,7 +128,8 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   // Questions. A tap is the patient's own answer: taken at once, with a receipt and "Düzelt".
   await expect(said(page, /Şimdi birkaç kısa soru soracağım/)).toBeVisible();
   await expect(said(page, "Ağrı kolunuza, çenenize ya da sırtınıza yayılıyor mu?")).toBeVisible();
-  await expect(page.getByRole("list", { name: "İlerleme" })).toContainText("Sorular · 4/12");
+  await expect(page.getByRole("list", { name: "İlerleme" })).toContainText("Sorular");
+  await expect(page.getByRole("list", { name: "İlerleme" })).not.toContainText("4/12");
   await expect(page.getByRole("button", { name: "Bu soruyu geçeyim" })).toHaveCount(0);
   await expectNoAxeViolations(page, "Sohbet: evet/hayır sorusu");
   await designShot(page, "chat-chips");

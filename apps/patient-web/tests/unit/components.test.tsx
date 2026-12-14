@@ -16,11 +16,12 @@ describe("Milestone", () => {
 });
 
 describe("ChatProgress", () => {
-  it("shows sections with a question count, never a percent", () => {
+  it("shows sections, never a percent and never a question total (Sim review r14 m14)", () => {
     const state = SessionState.parse(q1);
     render(<ChatProgress state={state} />);
     const list = screen.getByRole("list", { name: "İlerleme" });
-    expect(list).toHaveTextContent("Sorular · 4/12");
+    expect(list).toHaveTextContent("Sorular");
+    expect(list).not.toHaveTextContent("4/12");
     expect(list).not.toHaveTextContent("%");
     expect(list.querySelector('[data-section="story"]')).toHaveClass("is-done");
     expect(screen.queryByText("Birkaç soru kaldı")).toBeNull();
