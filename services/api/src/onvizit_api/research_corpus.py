@@ -4,8 +4,9 @@ Records carry no session id, name or protocol number (research.py). This module 
 
 - the listing shows per record its date, language, department, consent (terms) version, which
   anonymisation rules ran, the voice conversion outcome and the retention due date;
-- the anonymised transcript and the voice-converted clips are read by the ``researcher`` role only,
-  and the transcript passes the anonymiser once more before it leaves;
+- the anonymised transcript and the voice-converted clips are read by the admin role
+  ``platform_operator`` only (owner decision 2026-12-14: there is no separate researcher role), every
+  view and play audited, and the transcript passes the anonymiser once more before it leaves;
 - only keys of the known shapes are ever served: raw intake audio never lives under ``research/``,
   and any other object found there is reported as an error, never served.
 

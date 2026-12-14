@@ -1,7 +1,7 @@
 /** Pure checks on OIDC claims. Kept free of server imports so they can be unit-tested. */
 
-/** `researcher` opens the "Araştırma" screen only (anonymised transcripts and voice-converted clips). */
-export const OPS_ROLES = ["platform_operator", "content_author", "content_reviewer", "auditor", "researcher"] as const;
+/** Research transcripts and clips are read by `platform_operator` (the admin role); there is no researcher role. */
+export const OPS_ROLES = ["platform_operator", "content_author", "content_reviewer", "auditor"] as const;
 export type OpsRole = (typeof OPS_ROLES)[number];
 
 export type Refusal = "webauthn" | "role";

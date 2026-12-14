@@ -34,9 +34,10 @@ ALL_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor
 ACCESS_READ = ("platform_operator", "auditor")
 PROMOTE = ("platform_operator", "content_author", "content_reviewer")
 OPERATOR = ("platform_operator",)
-# The "Araştırma" screen: counts and metadata for every ops role; transcripts and clips for researchers.
-RESEARCH_READ = (*ALL_ROLES, "researcher")
-RESEARCHER = ("researcher",)
+# The "Araştırma" screen: counts and metadata for every ops role; transcripts and clips for the admin role
+# (owner decision 2026-12-14: research access is the admin role, every read audited by services/api).
+RESEARCH_READ = ALL_ROLES
+RESEARCH_READER = OPERATOR
 _UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 FOUR_EYES_WINDOW = timedelta(minutes=15)
 _ID = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
@@ -408,7 +409,7 @@ def create_app(
 
     @r.get("/research/{research_id}/transcript")
     async def research_transcript(
-        p: Annotated[Principal, Depends(require(*RESEARCHER))],
+        p: Annotated[Principal, Depends(require(*RESEARCH_READER))],
         research_id: Annotated[str, Path(pattern=_UUID)],
     ) -> dict:
         try:
@@ -420,7 +421,7 @@ def create_app(
 
     @r.get("/research/{research_id}/audio/{clip}")
     async def research_audio(
-        p: Annotated[Principal, Depends(require(*RESEARCHER))],
+        p: Annotated[Principal, Depends(require(*RESEARCH_READER))],
         research_id: Annotated[str, Path(pattern=_UUID)],
         clip: Annotated[str, Path(pattern=r"^(\d{1,3}|passage)$")],
     ) -> Response:

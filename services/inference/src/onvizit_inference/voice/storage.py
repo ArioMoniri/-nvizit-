@@ -55,6 +55,10 @@ class ClipStore(Protocol):
 
     async def delete(self, sha: str) -> None: ...
 
+    async def list_clips(self) -> list[str]:
+        """Sha of every clip object under the prefix (static and session alike)."""
+        ...
+
     async def fingerprint(self, sha: str) -> str | None:
         """Voice fingerprint of the stored clip; None when there is no clip or it has none."""
         ...
@@ -125,6 +129,12 @@ class FsClipStore:
         path = self._path(sha)
         for p in (path, path.with_suffix(".voice"), path.with_suffix(".session")):
             p.unlink(missing_ok=True)
+
+    async def list_clips(self) -> list[str]:
+        folder = self.root / self.prefix
+        if not folder.is_dir():
+            return []
+        return sorted(p.stem for p in folder.glob("*.mp3") if SHA_RE.match(p.stem) and p.is_file())
 
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
@@ -217,6 +227,24 @@ class S3ClipStore:
     async def delete(self, sha: str) -> None:
         key = object_key(self.prefix, sha)
         await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+
+    async def list_clips(self) -> list[str]:
+        def _all() -> list[str]:
+            found: list[str] = []
+            token: str | None = None
+            while True:
+                extra = {"ContinuationToken": token} if token else {}
+                page = self.client.list_objects_v2(Bucket=self.bucket, Prefix=self.prefix, **extra)
+                for obj in page.get("Contents") or []:
+                    name = str(obj["Key"])[len(self.prefix) :]
+                    sha = name.removesuffix(".mp3")
+                    if name.endswith(".mp3") and SHA_RE.match(sha):
+                        found.append(sha)
+                if not page.get("IsTruncated"):
+                    return sorted(found)
+                token = page.get("NextContinuationToken")
+
+        return await asyncio.to_thread(_all)
 
 
 async def purge_session_clips(store: ClipStore, retention_days: int, now: datetime | None = None) -> int:

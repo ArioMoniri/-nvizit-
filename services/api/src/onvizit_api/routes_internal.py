@@ -36,9 +36,10 @@ router = APIRouter(prefix="/internal", tags=["internal"])
 Range = Literal["day", "week", "month", "6m"]
 # Ops realm roles (infra/keycloak/ops-realm.json).
 OPS_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
-# Reads anonymised research transcripts and voice-converted clips (ops "Araştırma" screen); nothing else.
-RESEARCHER = ("researcher",)
 OPERATOR = ("platform_operator",)
+# Reads anonymised research transcripts and voice-converted clips (ops "Araştırma" screen). Owner decision
+# 2026-12-14: research access is the admin role; there is no separate researcher role. Every read is audited.
+RESEARCH_READER = OPERATOR
 PROMOTE = ("platform_operator", "content_author", "content_reviewer")
 APPROVERS = ("platform_operator", "content_reviewer")
 MODEL_LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
@@ -297,7 +298,7 @@ async def ops_research(request: Request) -> dict[str, Any]:
     """The research corpus: counts, per-record metadata (no transcript, no audio) and the consent check.
     Every view is attributed to the ops user and audited."""
     require_internal(request, "ops")
-    who = await principal(request, "ops", *OPS_ROLES, *RESEARCHER)
+    who = await principal(request, "ops", *OPS_ROLES)
     svc = services(request)
     today = utcnow().date()
     async with tx(request) as db:
@@ -317,7 +318,7 @@ async def ops_research(request: Request) -> dict[str, Any]:
 @router.get("/ops/research/{research_id}/transcript")
 async def ops_research_transcript(research_id: uuid.UUID, request: Request) -> dict[str, Any]:
     require_internal(request, "ops")
-    who = await principal(request, "ops", *RESEARCHER)
+    who = await principal(request, "ops", *RESEARCH_READER)
     async with tx(request) as db:
         item = await _readable_research(db, request, research_id)
         await _research_audit(db, who, "research.transcript_viewed", "research_record", str(research_id))
@@ -328,7 +329,7 @@ async def ops_research_transcript(research_id: uuid.UUID, request: Request) -> d
 async def ops_research_audio(research_id: uuid.UUID, clip: str, request: Request) -> Response:
     """One voice-converted clip (never raw audio: only ``audio/NNN.mp3`` and ``passage/audio.mp3``)."""
     require_internal(request, "ops")
-    who = await principal(request, "ops", *RESEARCHER)
+    who = await principal(request, "ops", *RESEARCH_READER)
     if not research_corpus.CLIP.match(clip):
         raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
     async with tx(request) as db:

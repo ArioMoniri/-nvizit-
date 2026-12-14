@@ -6,11 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
+  called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
+  service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
+  the projects api, metrics, inference, patient-web and ops-web, and one API token with read scopes only
+  (`project:read`, `event:read`, `org:read`). The token goes straight from the GlitchTip container into OpenBao
+  (`secret/onvizit/glitchtip#api_token`; the OpenBao token is passed on stdin) and is never printed, logged or
+  written to `.env`; a stored token GlitchTip still accepts is kept. The server-side DSNs
+  (`http://…@glitchtip-web:8000/<id>`, including the new `GLITCHTIP_DSN_INFERENCE`) and `GLITCHTIP_ORG` are
+  written to `.env`; services whose env changed are recreated and metrics restarts when a new token was stored.
+- **Legacy TTS clip clean-up (compliance A7):** `python -m onvizit_inference.voice.purge_legacy --manifest …`
+  deletes clip objects that are neither static (in `content/clips/manifest.json`) nor session-marked. Dry run by
+  default, `--apply` deletes, prints counts only, refuses without a non-empty manifest. Command in
+  `infra/aws/README.md`.
 - **Ops "Araştırma" screen: research corpus monitor.** Counts by day, language and department, and per record its
   consent (terms) version, which anonymisation rules ran (counts per rule, never the text; `anonymise_report`,
   `text-anon.v1` stored with each new record), the voice conversion outcome and the retention due date. The
-  anonymised transcript and voice-converted clips open only for the new ops realm role `researcher` (role
-  definition only, no account), one request per read or play, each written to `data_access.v1`
+  anonymised transcript and voice-converted clips open only for the admin role `platform_operator` (owner decision
+  2026-12-14: research is the admin panel; there is no `researcher` role), one request per read or play, each
+  written to `data_access.v1`
   (`research.corpus_viewed`, `research.transcript_viewed`, `research.audio_played`); only keys of the known shapes are
   served, never raw audio. A consent check reports records without valid research consent as errors and hides
   them: a missing consent version, an unfinished record, an unexpected object, an overdue record, and more records
@@ -24,7 +38,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   protection officer (KVKK, cross-border transfer, Ministry of Health, research, e-signature, medical device,
   audit and accessibility), with open actions by role. Not legal advice and not a sign-off.
 
+### Changed
+
+- **Research access is the admin role** (owner decision 2026-12-14). The "Araştırma" transcripts and
+  voice-converted clips are read by `platform_operator`; the `researcher` role is removed from the ops realm,
+  ops-web, services/metrics and services/api. Consent check, per-view and per-play audit, ethics reference
+  requirement and no-store headers are unchanged. Compliance review: A15 resolved, A7 tooling ready.
+
 ### Fixed
+
+- **GlitchTip could not reach Valkey.** GlitchTip v5.1 reads `REDIS_URL`, not `VALKEY_URL`; the compose env set only
+  the latter, so its cache, Celery worker and event processing pointed at a host `redis` that does not exist.
+  `infra/compose/core.yml` now sets `REDIS_URL: redis://valkey:6379/0` (found while verifying the provisioning
+  against the v5.1 image).
 
 - **Rules-only reader safety, sim review r16 (C1, M1, M2, M3, m6).** The booth's last lane (the keyword reader, used
   when the deterministic reader gave nothing and the model lane is cold) never answers a red flag or a yes/no about a

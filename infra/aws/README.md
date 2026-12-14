@@ -20,6 +20,7 @@ own status through EC2 tags and an S3 object.
 |---|---|
 | `launch-pod.sh` | Resolves the latest Canonical Ubuntu 24.04 LTS amd64 AMI (`describe-images`, owner 099720109477), renders `pod-userdata.sh` with the parameters, gzips it and calls `run-instances` with the launch template, `--image-id` override, `m7i.2xlarge`, IMDSv2, tags `t3:pod=onvizit`, `Name=<name>`. `--dry-run` validates permissions only. |
 | `pod-userdata.sh` | Bootstrap: Docker Engine + compose plugin from Docker's apt repo, AWS CLI v2, clone of `https://github.com/ArioMoniri/-nvizit-` at the ref, `.env` from `infra/scripts/gen-env.sh` (random secrets, mode 600, never in git), prod compose profile, tunnel, systemd units, self-report. |
+| `glitchtip-provision.sh` | Runs `infra/glitchtip/provision.py` in a one-off GlitchTip container on every deploy and boot (below, "GlitchTip"). |
 | `keycloak_set_origins.py` | Re-points the `patient-web`/`ops-web` Keycloak clients at the current quick-tunnel origins (they change every boot). |
 | `iam-policy-recommended.json` | The least-privilege policy to grant for a proper production setup (below). |
 
@@ -66,6 +67,7 @@ way is exposed to those principals. With the recommended policy the token moves 
 5. **Reboot:** `onvizit-pod.service` brings everything back; quick-tunnel URLs change, so `.env` and the
    Keycloak clients are updated and the new URL is re-reported.
 6. **Daily:** `onvizit-keycloak-inactivity.timer` disables ops accounts inactive for 60 days.
+7. **GlitchTip** (every firstboot and boot, after the stack is up): see "GlitchTip" below.
 
 Read the status from a workstation:
 
@@ -140,6 +142,52 @@ token is invalid (`ApiReadyzProbeFailing`); `onvizit_api_openbao_token_renewals_
    provider keys only at start: `... restart inference` after step 1.
 3. Check `docker compose ... logs openbao-unsealer` for `token maintenance failed` (sealed OpenBao, root
    token file missing) and fix the cause.
+
+## GlitchTip
+
+`pod-userdata.sh` (`bring_up` → `provision_glitchtip`) runs `infra/aws/glitchtip-provision.sh` after
+`compose up`, on the first boot, on every deploy (the deploy re-runs `firstboot`) and on every reboot.
+It is idempotent and never fails the deploy (a failure is logged in `/var/log/onvizit-pod.log`):
+
+1. A one-off container of the GlitchTip image (`compose run --rm --no-deps -T glitchtip-web python
+   /provision/provision.py`, `infra/glitchtip` mounted read-only) creates, if missing: a service identity
+   that cannot log in (unusable password, not staff, no alert mail; not a person's account), the
+   organisation `onvizit`, the projects `api`, `metrics`, `inference`, `patient-web`, `ops-web`, and one
+   API token with the read scopes `project:read`, `event:read`, `org:read` only.
+2. The token is written by that container straight into OpenBao (`secret/onvizit/glitchtip#api_token`).
+   The OpenBao root token reaches it on stdin only. The API token is never printed, logged or written to
+   `.env`. A token already stored there that GlitchTip still accepts (for example one rotated from the
+   ops panel) is kept.
+3. The per-service DSNs (`GLITCHTIP_DSN_API`, `_METRICS`, `_INFERENCE`, `_PATIENT_WEB`, `_OPS_WEB`, all
+   `http://<key>@glitchtip-web:8000/<id>`) and `GLITCHTIP_ORG=onvizit` go into `.env` (mode 600) and
+   `/opt/onvizit/env`; the app services whose env changed are recreated, and `metrics` is restarted when
+   a new token was stored (it reads OpenBao at start). On a steady box nothing is restarted.
+
+The web apps report server-side only (Next.js `onRequestError`, `src/server/errorReport.ts`), from their
+containers to `glitchtip-web:8000`, so no browser traffic reaches GlitchTip and Caddy has no route to it.
+GlitchTip checks the token scopes on its issue, event and project API; a few per-user endpoints
+(own profile, uptime monitors) are not scope-checked by GlitchTip v5.1.
+
+Run it by hand (as root on the box): `cd /opt/onvizit/src && infra/aws/glitchtip-provision.sh`.
+
+## One-off: legacy TTS clip clean-up (compliance A7)
+
+Clips rendered by `POST /tts` before session marking carry no mark, so the 30-day purge never deletes
+them. `onvizit_inference.voice.purge_legacy` deletes every clip object that is neither listed in
+`content/clips/manifest.json` (static clips) nor session-marked. Dry run by default; `--apply` deletes;
+it prints counts only (`clips`, `static`, `session`, `legacy`, `deleted`) and refuses to run without a
+non-empty manifest. Run once, four-eyes (platform operator plus a second operator watching), as root on
+the box:
+
+```bash
+cd /opt/onvizit/src
+C=(docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod)
+"${C[@]}" run --rm --no-deps -T --entrypoint python -v "$PWD/content/clips:/app/clip-manifest:ro" \
+  inference -m onvizit_inference.voice.purge_legacy --manifest /app/clip-manifest/manifest.json
+# check the counts (static should equal the clips the booth uses), then:
+"${C[@]}" run --rm --no-deps -T --entrypoint python -v "$PWD/content/clips:/app/clip-manifest:ro" \
+  inference -m onvizit_inference.voice.purge_legacy --manifest /app/clip-manifest/manifest.json --apply
+```
 
 ## Troubleshooting without console access
 
