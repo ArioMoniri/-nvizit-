@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
@@ -176,16 +177,32 @@ def readback_text(rows: Iterable[Mapping[str, Any]]) -> str:
         if sites.get("status") == "answered":
             words = [p.strip() for p in str(sites["value_tr"]).split(",")]
             extra = str(location["value_tr"]).strip()
-            if extra.casefold() not in {w.casefold() for w in words}:
+            # Sim review r14 m14: "Diz" beside "Sağ diz" says the same site again.
+            said = {x.casefold() for w in words for x in [w, *w.split()]}
+            if extra.casefold() not in said:
                 merged["pain_sites"] = f"{sites['value_tr']}, {extra}"
             skip.add("pain_location")
+    # Sim review r14 m14: the pain score derived from the same severity says the same number again.
+    severity, score = by_id.get("severity"), by_id.get("pain_score")
+    if (
+        severity is not None
+        and score is not None
+        and severity.get("status") == score.get("status") == "answered"
+        and str(severity["value_tr"]) == str(score["value_tr"])
+    ):
+        skip.add("pain_score")
     lines = []
     for r in shown:
         item_id = str(r.get("item_id"))
         if item_id in skip:
             continue
-        lines.append(f"{r['label_tr']}: {merged.get(item_id, r['value_tr'])}.")
+        # Sim review r14 m14: the patient's own closing stop is the line's ("merdivende.." never).
+        value = _LINE_END.sub("", str(merged.get(item_id, r["value_tr"])))
+        lines.append(f"{r['label_tr']}: {value}.")
     return " ".join(lines)
+
+
+_LINE_END = re.compile(r"[\s.]+$")
 
 
 def item_status(

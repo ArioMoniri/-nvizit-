@@ -70,6 +70,9 @@ if TYPE_CHECKING:
     from .medicines import Lexicons
 
 __all__ = [
+    "asthma_story",
+    "chest_tightness_only",
+    "tightness_named",
     "SiteReading",
     "site_facts_from_text",
     "site_unsupported",
@@ -997,6 +1000,8 @@ def _child_named(words: list[str]) -> bool:
     return False
 
 
+#: Sim review r14 M5: the items a chest tightness in a breathing story never tells.
+_CHEST_ITEMS = frozenset({"chest_pain_present", "cp_trigger", "cp_relief_rest", "cp_radiation"})
 _SPLIT = re.compile(r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
 # Pain words and the body words of ``pain_sites`` (a side is needed for an arm, a leg or a foot). The
@@ -1115,6 +1120,36 @@ def dizziness_not_head_pain(words: list[str]) -> bool:
 
 def _pain_named(words: list[str]) -> bool:
     return any(w.startswith(_PAIN) for w in words)
+
+
+#: Sim review r14 M5: words that make the story a breathing (asthma, COPD, wheeze) story: "astımım var",
+#: "hırıltı yapıyor", "KOAH". Folded word starts.
+_ASTHMA_WORDS = ("astim", "astm", "hiril", "hirilt", "koah", "bronsit", "vizil", "wheez", "asthma")
+#: Pain words proper (a tightness or a pressure is not one of them in a breathing story).
+_PAIN_PROPER = ("agri", "sizl", "sanci", "zonk", "aciy", "acit", "yaniy", "batiy", "catliy", "catlay")
+#: A tightness or pressure word ("sıkışıyor", "baskı", "ağırlık", "darlık").
+_TIGHT = ("sikis", "sikist", "bask", "basinc", "agirl", "darl")
+
+
+def asthma_story(clauses: Iterable[list[str]]) -> bool:
+    """Sim review r14 M5: does a clause of the story name asthma, COPD or a wheeze?"""
+    return any(any(w.startswith(_ASTHMA_WORDS) for w in words) for words in clauses)
+
+
+def tightness_named(words: Sequence[str]) -> bool:
+    """Sim review r14 M5: a tightness or pressure word ("sıkışma", "baskı") among ``words`` (folded)."""
+    return any(w.startswith(_TIGHT) for w in words)
+
+
+def chest_tightness_only(words: list[str]) -> bool:
+    """Sim review r14 M5: a clause that names the chest with a tightness or pressure word and no pain word
+    proper ("bi de göğsüm sıkışıyor gibi oluyor"): in a breathing story, asthma tightness, never a told
+    chest pain or a pain site (no tightness item yet: the words stay in the complaint, a note)."""
+    return (
+        any(w in _SITES["gogus"] or w.startswith(("gogs", "gogus")) for w in words)
+        and any(w.startswith(_TIGHT) for w in words)
+        and not any(w.startswith(_PAIN_PROPER) for w in words)
+    )
 
 
 def _only_sites(words: list[str]) -> bool:
@@ -1364,6 +1399,8 @@ def cue_facts_from_narrative(
     denied: dict[str, tuple[str, Any, int, int]] = {}
     said_yes = {i for _, _, words in _clauses(before) if own(words) for i in deniable if told_yes(words, i)}
     pain_before = any(own(words) and _pain_named(words) for _, _, words in _clauses(before))
+    # Sim review r14 M5: a breathing story (asthma, COPD, a wheeze, this turn or an earlier one).
+    breathing = asthma_story(w for _, _, w in [*_clauses(before), *_clauses(text)] if own(w))
     for start, end, words in _clauses(text):
         # Sim review r12 (M6): "ateş gibi yanıyor" is a burning, never a told fever (nor a denied one).
         simile = {k for a, b in fever_simile_spans(words) for k in range(a, b)}
@@ -1375,15 +1412,22 @@ def cue_facts_from_narrative(
                     denied[item_id] = (item_id, "no", start, end)
         if not own(words):
             continue
+        # Sim review r14 M5: "göğsüm sıkışıyor" in a breathing story is asthma tightness: no chest pain,
+        # no chest pain site, no pain carried to the next clause.
+        tight = breathing and chest_tightness_only(words)
         radiating = pain_before
-        pain_before = pain_before or _pain_named(words)
+        pain_before = pain_before or (_pain_named(words) and not tight)
         for item_id, spec in allowed.items():
             codes = {str(o.get("code")) for o in spec.get("options") or []}
+            if tight and item_id in _CHEST_ITEMS:
+                continue
             if item_id == "pain_sites":
                 # A site-only clause carries the story's pain (sim round 10, C2); never in a reply to
                 # another question ("sağ kolum" to the weakness question is not a pain site).
                 found = (_site_code(c, codes) for c in _sites(words, radiating, carry=not reply))
-                sites = list(dict.fromkeys(c for c in found if c is not None))
+                sites = list(
+                    dict.fromkeys(c for c in found if c is not None and not (tight and c == "gogus"))
+                )
                 if sites:
                     old = out.get(item_id)
                     if old is not None:
@@ -1538,7 +1582,9 @@ def _detail_cues(
         return {}
     own = [(s, e, w) for s, e, w in _clauses(text) if _own_words(w, pediatric)]
     context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
-    chest_told = any(_any(w, _CHEST) for w in context)
+    # Sim review r14 M5: a chest tightness in a breathing story tells no chest pain detail.
+    breathing = asthma_story(context)
+    chest_told = any(_any(w, _CHEST) and not (breathing and chest_tightness_only(w)) for w in context)
     headache_told = any(_any(w, _HEADACHE) for w in context)
     out: dict[str, tuple[str, Any, int, int]] = {}
 
@@ -1554,7 +1600,7 @@ def _detail_cues(
         any(x.startswith(_AT_REST) for x in w) and not any(_EASES.match(x) for x in w) for w in context
     )
     for start, end, words in own:
-        chest = _any(words, _CHEST)
+        chest = _any(words, _CHEST) and not (breathing and chest_tightness_only(words))
         feel = any(x.startswith(_CHEST_FEEL) for x in words)
         exertion = any(x.startswith(_EXERTION) for x in words)
         about_other = any(x.startswith(_NOT_CHEST) for x in words)
@@ -2516,6 +2562,7 @@ def site_facts_from_text(
     pediatric: bool = False,
     sites: Any = None,
     correction: bool = False,
+    reply: bool = False,
 ) -> SiteReading:
     """Localise the complaint in ``text`` (a story turn or a reply) with the body-site table.
 
@@ -2533,7 +2580,11 @@ def site_facts_from_text(
       read the reply as one): then the fact ``replaces`` the told one.
 
     Never someone else's or a denied clause ("dizim ağrımıyor"); ``specs`` are the items it may fill
-    (the API leaves out red flags, derived items and answered ones)."""
+    (the API leaves out red flags, derived items and answered ones).
+
+    ``reply`` (sim review r14 M3): ``text`` is a reply to a question; a clause that names only a site
+    ("sadece ellerde" to the fever-with-rash question) gives a pain its site only when the clause has a
+    pain word itself: an itch's hands are never "Ağrının yeri"."""
     from .body_sites import load_body_sites
 
     table = sites if sites is not None else load_body_sites()
@@ -2612,6 +2663,8 @@ def site_facts_from_text(
                     waiting.append(name)
         elif hits and _site_only(words, said_sites, symptoms):
             targets = list(waiting) or ([*done] if correction else [])
+            if reply and not _pain_named(words):
+                targets = [n for n in targets if n != _PAIN_SYMPTOM]
             for name in targets:
                 if place(name, hits, start, end, correction):
                     done.add(name)
@@ -2637,6 +2690,8 @@ def site_facts_from_text(
 
 
 _NOT_WORDS_SITE = frozenset("degil degildi deyil".split())
+#: The body-site table's pain symptom (``body_sites_tr.yaml`` ``symptoms``).
+_PAIN_SYMPTOM = "pain"
 
 
 def site_unsupported(item_id: str, value: Any, text: str, sites: Any = None) -> bool:

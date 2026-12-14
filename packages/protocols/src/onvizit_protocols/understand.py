@@ -2329,7 +2329,10 @@ _TIME_CLAUSE = re.compile(r"[;:!?\n]+|[.,](?!\d)|\b(?:ama|fakat|ancak|lakin|but)
 _NOW_CUE_WORDS = frozenset({"simdi", "suan", "artik", "now", "currently"})
 _NOW_CUE_PHRASES = (("su", "an"), ("su", "anda"), ("bu", "an"), ("bu", "anda"), ("right", "now"))
 # A peak or a situation: "merdivende olunca", "ağrı tutunca", "en kötü", "atak", "yürüyünce".
-_PEAK_CUE_WORDS = frozenset({"worst", "attack", "olunca", "tutunca", "oldugunda", "tuttugunda"})
+_PEAK_CUE_WORDS = frozenset({"worst", "attack", "olunca", "tutunca", "oldugunda", "tuttugunda"}) | frozenset(
+    # Sim review r14 M6: "geceleri 7 8 oluyor" is the night's number, never the one for now.
+    {"gece", "geceleri", "gecede", "geceler", "gecelerde", "night", "nights", "atakta", "kriz", "krizde"}
+)
 _PEAK_CUE_STEMS = ("merdiven", "atak", "kriz", "nobet")
 _PEAK_CUE_PHRASES = (("en", "kotu"), ("en", "kotusu"), ("en", "kotu", "oldugunda"), ("en", "fazla"))
 _WHEN_CONVERB = re.compile(r"^\w{2,}(?:unca|ince|unce|inca)$")  # -ince: "when …" (kalk-ınca, yürü-yünce)
@@ -3828,6 +3831,65 @@ def _premise(item: ItemTerms, words: Sequence[str], text: str) -> Premise | None
     return Premise(denied, " ".join(said))
 
 
+#: Sim review r14 M3: the words that say a pain denial is insisted on ("ağrı yok ki", "ağrım yok diyorum
+#: ya!", "ne alakası var, ağrımıyor", "ağrı değil dedim kaç kere", "sadece kaşınıyor"). Folded.
+_INSIST_WORDS = frozenset(
+    "ki yokki degilki zaten sadece yalniz ne alaka alakasi alakas kac kere defa diyorum diyom dedim "
+    "dedimya demistim soyledim soyluyorum".split()
+)
+#: Words a pain denial's own clause may hold beside the denial and the insistence (no other content: "gece
+#: ağrı yok" says when, never that there is no pain at all).
+_PAIN_DENIAL_GLUE = _PREMISE_GLUE | _INSIST_WORDS | _PREMISE_SAID | frozenset({"ya", "!"})
+
+
+def _pain_denial(item: ItemTerms, words: Sequence[str], text: str) -> Premise | None:
+    """Sim review r14 M3: a question that takes a pain for granted ("Ağrınız nerede?", "Ağrınız sürekli
+    mi …?", "… göğüs ağrınız artıyor mu?") answered with an insisted denial of the pain itself: "agri yok
+    ki, kasinti var dedim. ellerde", "agrim yok diyorum ya! kasinti", "ne alakasi var, agrimiyo. sadece
+    kasiniyo", "ya agrı yok diyorum, hayır". The pain is denied (``Premise.denied``: ``"agri"``, or the
+    presupposed part, "gogus" for "göğüs ağrınız"), the other complaint named is restated (``said``),
+    read again by the caller with the story rules. Conservative: an insistence word or the restated
+    complaint must be there, the denial's own clause holds nothing else (a time: "gece ağrı yok"), no yes
+    word, no relative, no reported speech, no pain affirmed elsewhere, and nothing that names the item."""
+    part = presupposition(item.question)
+    if part is None or item.kind == "free_text" or not words:
+        return None
+    if _has_kin(words) or reported_speech(words) or any(w in _YES_WORDS - _HAS_WORDS_P for w in words):
+        return None
+    clauses = _clauses(_marked(words, text))
+    denied_at: int | None = None
+    said: list[str] = []
+    for n, clause in enumerate(clauses):
+        span = _denial(clause, PAIN)
+        if span is not None and denied_at is None:
+            left = [w for k, w in enumerate(clause) if not span[0] <= k < span[1]]
+            if any(w not in _PAIN_DENIAL_GLUE and w not in _NONE_WORDS and w not in _NO_WORDS for w in left):
+                return None  # "gece ağrı yok": the denial is scoped, the reply may answer the question
+            denied_at = n
+            continue
+        if any(_PAIN_AFFIRM.match(w) and not _PAIN_NEG.match(w) for w in clause):
+            return None  # "ağrı yok ama dizim ağrıyor": not a denial of the pain
+        said += [
+            w
+            for w in clause
+            if w not in _PAIN_DENIAL_GLUE
+            and w not in _NONE_WORDS
+            and w not in _NO_WORDS
+            and w not in _HAS_WORDS_P
+            and w not in _NOT_WORDS
+        ]
+    if denied_at is None:
+        return None
+    insisted = "!" in text or any(w in _INSIST_WORDS for w in words)
+    if not insisted and not said:
+        return None
+    if any(_names_item(w, item.item_id, item.labels) for w in said):
+        return None
+    if any(_cue_spans(words, stems, ordered) for stems, ordered in _flag_cues(item)):
+        return None
+    return Premise(part, " ".join(said))
+
+
 # Sim review r4 (R4-M1): items that ask about *regular* use ("Her gün ya da düzenli kullandığınız bir ilaç
 # var mı?"). There "ara sıra … yok" is a no with detail and "her gün/sürekli/düzenli" a yes, not an
 # abstention. Folded words; ``_regular_use`` reads them.
@@ -4201,6 +4263,11 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
     if not [t for t in toks if t != "?"] and "?" not in text:
         return Understanding()
     words = [t for t in toks if t != "?"]
+    # Sim review r14 M3: an insisted denial of the pain the question takes for granted is a correction
+    # of the booth before any "why do you ask" ("ne alakası var, ağrımıyor. sadece kaşınıyor").
+    denial = _pain_denial(item, words, text)
+    if denial is not None:
+        return Understanding(intent=PREMISE_DENIED, premise=denial)
     said = _intent_at(words, item.labels) if words else None
     intent = detect_intent(text, item.labels)
     if intent is not None:

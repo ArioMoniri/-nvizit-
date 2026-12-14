@@ -268,12 +268,12 @@ describe("thinking and progress", () => {
     expect([...thinking.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())).toHaveLength(0);
   });
 
-  it("the header shows the section as an eyebrow with n / N during the questions", async () => {
+  it("the header shows the section as an eyebrow, with no n / N during the questions (Sim review r14 m14)", async () => {
     mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" });
     const eyebrow = document.querySelector(".chatx-eyebrow");
-    expect(eyebrow).toHaveTextContent(`Sorular · ${tr.chatx.count(4, 12)}`);
+    expect(eyebrow).toHaveTextContent(/^Sorular$/);
   });
 
   it("no count is invented before the questions", async () => {
