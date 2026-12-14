@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Owner report 2026-12: wrong topic lead-in, out-of-range numbers, long read-back.** A follow-up's
+  lead-in ("… hakkında birkaç şey daha soracağım") names a told fact only when the question really
+  follows it up (same module, the fact's trigger opened it, a told chief complaint before its onset or
+  severity, or a told pain before a pain question); told diabetes no longer leads into the dermatology
+  atopy question. A number outside the item's signed min/max ("yaş 567") is refused on every path: the
+  answer and correction endpoints return 422 `value_out_of_range` with the bounds and the booth asks again
+  with its signed "between {min} and {max}" message (the RED core's age too); the keyword reader and the
+  model lane never offer it. The patient's read-back is a brief history of today's visit (`brief_text`:
+  today's complaint first by its signed label, when it started once, the other told findings, regular
+  medicines, allergies; at most five
+  sentences from the signed templates), never the raw story or a name in it; every answer stays a summary
+  row to check and edit, and staff keep the full story brief.
 - **Full medicine and condition lists with codes (revision 14, "full lists + codes").** The public TİTCK
   licensed medicines list (published 2026-12-11) is generated into `content/lexicon/medicines_titck_tr.yaml` by
   `scripts/gen_titck_medicines.py` (5,535 brands: 1,745 extend 212 hand ingredients, 3,790 name 1,540 TİTCK
