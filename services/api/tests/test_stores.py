@@ -12,12 +12,14 @@ from sqlalchemy.exc import DBAPIError
 from onvizit_api import audit, consent, eventstore, medlog
 from onvizit_api.cli import main as cli_main
 from onvizit_api.cli import verify_all
+from onvizit_api.codehash import LocalCodeHasher
 from onvizit_api.crypto import LocalKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.vault import PiiVault, parse_text_ref
 
 pytestmark = pytest.mark.integration
+HASHER = LocalCodeHasher(b"h" * 32)
 
 
 @pytest.fixture
@@ -230,15 +232,23 @@ async def test_consent_ledger_current_and_withdrawal_codes(sm):
     async with sm() as db, db.begin():
         await consent.record(db, sid, consent.HEALTH_DATA, "granted", "patient", "v1", "a" * 64)
         await consent.record(
-            db, sid, consent.RESEARCH, "granted", "patient", "r1", "b" * 64, withdrawal_code=code
+            db,
+            sid,
+            consent.RESEARCH,
+            "granted",
+            "patient",
+            "r1",
+            "b" * 64,
+            withdrawal_code=code,
+            hasher=HASHER,
         )
         await consent.record(db, sid, consent.HEALTH_DATA, "withdrawn", "patient")
         with pytest.raises(ValueError):
             await consent.record(db, sid, "care", "granted", "patient")
     async with sm() as db:
         assert await consent.current_scopes(db, sid) == {consent.RESEARCH}
-        assert await consent.session_for_withdrawal_code(db, code.lower()) == sid
-        assert await consent.session_for_withdrawal_code(db, "XXXX-XXXX-XXXX") is None
+        assert await consent.session_for_withdrawal_code(db, code.lower(), HASHER) == sid
+        assert await consent.session_for_withdrawal_code(db, "XXXX-XXXX-XXXX", HASHER) is None
         summary = await consent.ledger_summary(db, sid)
     assert summary == [{"scope": "research", "terms_version": "r1", "text_sha256": "b" * 64}]
 

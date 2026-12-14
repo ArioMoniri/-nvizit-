@@ -21,6 +21,8 @@ from onvizit_obs import (
 from onvizit_api import __version__, errors_i18n
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
+from onvizit_api.checkpoints import CheckpointJob
+from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
@@ -81,6 +83,16 @@ def build_signer(settings: Settings, token: OpenBaoToken | None = None) -> Signe
     )
 
 
+def build_code_hasher(settings: Settings, token: OpenBaoToken | None = None) -> CodeHasher:
+    if settings.vault_backend == "local":
+        return LocalCodeHasher(base64.b64decode(settings.local_kek_b64))
+    token = token or build_openbao_token(settings)
+    assert token is not None  # noqa: S101 - vault_backend is openbao here
+    return OpenBaoCodeHasher(
+        token.client, settings.openbao_code_hmac_key, settings.openbao_transit_mount, token=token
+    )
+
+
 def build_provider_keys(settings: Settings, token: OpenBaoToken | None) -> ProviderKeyStore | None:
     """Provider API keys go to OpenBao KV v2 (mount ``secret``); none without an OpenBao backend."""
     if settings.vault_backend != "openbao" or token is None:
@@ -126,6 +138,7 @@ def create_app(
     telemetry: bool = True,
     stt_connect: Callable[[str, dict[str, str]], Any] | None = None,
     provider_keys: ProviderKeyStore | None = None,
+    code_hasher: CodeHasher | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     if engine is None or registry is None:
@@ -133,7 +146,11 @@ def create_app(
     http = http_client or httpx.AsyncClient()
     db_engine = make_engine(settings.database_url, settings.db_pool)
     # Built only when the process talks to OpenBao itself (tests inject local providers).
-    openbao = build_openbao_token(settings) if key_provider is None or signer is None else None
+    openbao = (
+        build_openbao_token(settings)
+        if key_provider is None or signer is None or code_hasher is None
+        else None
+    )
     inference = InferenceClient(
         settings.inference_url,
         settings.inference_token,
@@ -177,7 +194,16 @@ def create_app(
         decision=DecisionTables.build(settings, registry),
         ddx=DdxWeights.build(settings, registry),
         provider_keys=provider_keys or build_provider_keys(settings, openbao),
+        code_hasher=code_hasher or build_code_hasher(settings, openbao),
     )
+    checkpoint_job = CheckpointJob(
+        services.sessionmaker,
+        http,
+        settings.tsa,
+        services.code_hasher,
+        interval_s=settings.audit_checkpoint_interval_s,
+    )
+    services.checkpoints = checkpoint_job
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -186,9 +212,11 @@ def create_app(
             setup_error_tracking("api", release=settings.commit, environment=settings.env)
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
+        checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
         try:
             yield
         finally:
+            await checkpoint_job.stop()
             if openbao is not None:
                 await openbao.stop()
             await services.rank_plans.close()

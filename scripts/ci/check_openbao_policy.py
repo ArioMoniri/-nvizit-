@@ -30,8 +30,9 @@ TOKEN_PATHS = {
     "renew_self": "auth/token/renew-self",
     "lookup_self": "auth/token/lookup-self",
 }
-# Which transit key each module works with (crypto: patient identifiers, signing: summary documents).
-KEYS = {"crypto.py": "pii-data", "signing.py": "doc-signing"}
+# Which transit key each module works with (crypto: patient identifiers, signing: summary documents,
+# codehash: keyed withdrawal-code hashes).
+KEYS = {"crypto.py": "pii-data", "signing.py": "doc-signing", "codehash.py": "withdrawal-codes"}
 
 
 def main() -> int:

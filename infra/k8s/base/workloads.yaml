@@ -74,6 +74,8 @@ spec:
           value: pii-data
         - name: ONVIZIT_OPENBAO_SIGN_KEY
           value: doc-signing
+        - name: ONVIZIT_OPENBAO_CODE_HMAC_KEY
+          value: withdrawal-codes
         - name: ONVIZIT_STORAGE_BACKEND
           value: s3
         - name: ONVIZIT_OIDC_AUDIENCE
@@ -128,6 +130,8 @@ spec:
           value: pii-data
         - name: ONVIZIT_OPENBAO_SIGN_KEY
           value: doc-signing
+        - name: ONVIZIT_OPENBAO_CODE_HMAC_KEY
+          value: withdrawal-codes
         - name: ONVIZIT_STORAGE_BACKEND
           value: s3
         - name: ONVIZIT_OIDC_AUDIENCE

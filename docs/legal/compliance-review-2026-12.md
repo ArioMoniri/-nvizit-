@@ -202,6 +202,7 @@ Gaps:
 - **G6 Withdrawal-code hashes are unkeyed.** The 12-character code (about 58 bits) is hashed with plain sha256.
   Someone with full database access and a large compute budget could brute-force a code from the consent ledger
   and so link a session to its research record. A keyed hash (HMAC with a key held in OpenBao) would close this.
+  **Fixed 2026-12-14** (keyed hashes, see section 9).
 - Research data is transferred abroad for voice conversion (F7); the ethics application must say so.
 
 ---
@@ -262,9 +263,17 @@ alone.
   PostgreSQL, append-only by trigger, kept forever. `GET /internal/ops/chains` verifies them.
 - New in this change: every consent ledger row is in `data_access.v1`; staff reading a patient's record and
   every research view or play are audited.
-- Gaps: timestamps come from the server clock. Nothing anchors the chain heads outside the database, so someone
-  with database superuser rights could rewrite a whole chain consistently. Operational logs (Loki) are kept 30
-  days; there is no decision on how long audit logs must be kept.
+- Write-once (added 2026-12-14): besides the refusal triggers, the application role that owns these tables holds no
+  `UPDATE`, `DELETE` or `TRUNCATE` privilege on them (migration 0007), so a change needs a deliberate DDL step or the
+  database superuser. No AWS resource (no S3 Object Lock) is involved.
+- Daily chain-head checkpoints (added 2026-12-14): the head of every chain is recorded once a day in a write-once
+  table and checked against the chains by `GET /internal/ops/chains`, so a consistent rewrite of a whole chain
+  after a checkpoint is detected. With `ONVIZIT_TSA_URL` set, each day's checkpoint digest gets an RFC 3161
+  time-stamp from a qualified time-stamp provider, which anchors it outside the database (A18 tooling ready;
+  the provider subscription is not in place yet, so the status is "not configured").
+- Gaps: event timestamps come from the server clock. Until a time-stamp provider is configured, the checkpoints
+  sit in the same database, so a superuser could rewrite chains and checkpoints together. Operational logs (Loki)
+  are kept 30 days; there is no decision on how long audit logs must be kept.
 
 ### 8.2 Law 5651 and BTK-approved timestamps
 
@@ -299,7 +308,7 @@ hospital; **counsel to confirm** which standard (WCAG 2.1 AA is the usual refere
 | G14 | Assistant chat bubbles, which can repeat the patient's words, were spoken through the same speech service without checking the AI consent | **Fixed** (owner decision 2026-12-14: same rule). Speaker toggle shown only with the consent; the booth BFF sends only its own fixed texts to the speech service directly; any other text goes through the api, which speaks it with the consent or, without it, only when it is a signed static text |
 | G4 | Ethics approval scope not encoded; any reference enables research | Open |
 | G5 | Anonymisation is pattern-based; quasi-identifiers kept; spoken names stay in converted audio | Open |
-| G6 | Withdrawal-code hashes are unkeyed (brute-force link possible with full DB access) | Open |
+| G6 | Withdrawal-code hashes are unkeyed (brute-force link possible with full DB access) | **Fixed** (2026-12-14: HMAC from the OpenBao transit key `withdrawal-codes`, domain-separated per table; codes issued before still work; old research records are re-keyed by the daily job or at next use, which breaks the link; the ledger's old rows keep their unkeyed hash because the ledger is write-once) |
 | G7 | No destruction mechanism for care records (append-only tables, one transit key) | Open (due date shown; destruction manual) |
 | G8 | No data-subject access, export or correction tooling | Open |
 | G9 | All traffic decrypted at the Cloudflare edge; quick tunnels without a contract | Open (config and contract) |
@@ -327,11 +336,11 @@ hospital; **counsel to confirm** which standard (WCAG 2.1 AA is the usual refere
 | A11 | Obtain a medical-device qualification and classification opinion (MDR Rule 11, MDCG 2019-11); until then limit use to a supervised study approved by an ethics committee (and TİTCK if required) | Klinik sorumlu hekim, hukuk müşaviri, kalite birimi |
 | A12 | Obtain ethics committee approval for the research corpus naming: data items, cross-border voice conversion, retention, who holds the `researcher` role; then set `ONVIZIT_ETHICS_APPROVAL_REF` and the retention period | Araştırma yürütücüsü, etik kurul |
 | A13 | Approve an anonymisation method (coarser dates, k-anonymity threshold, audio content redaction or text-only corpus) before any data leaves the research team (G5) | Araştırma yürütücüsü, veri koruma görevlisi; yazılım ekibi |
-| A14 | Key the withdrawal-code hashes (HMAC with an OpenBao key) (G6) | Yazılım ekibi |
+| A14 | Key the withdrawal-code hashes (HMAC with an OpenBao key) (G6). **Done in code** (2026-12-14); the platform operator runs `openbao-init` once on deploy (creates the key) | Yazılım ekibi |
 | A15 | Create the `researcher` role in the live ops realm and assign it only to people named in the ethics approval (role definition is in `infra/keycloak/ops-realm.json`; no account is created by the code) | Platform operatörü (four-eyes), araştırma yürütücüsü |
 | A16 | Data-subject request procedure and tooling (access, export, correction, deletion) (G8); breach response procedure (72 h) | Veri koruma görevlisi; yazılım ekibi |
 | A17 | Confirm the staff second factor in the staff identity provider | Bilgi işlem müdürü |
-| A18 | Decide audit log retention; consider daily qualified timestamps on chain heads from a Turkish ESHS | Veri koruma görevlisi, bilgi işlem müdürü |
+| A18 | Decide audit log retention; consider daily qualified timestamps on chain heads from a Turkish ESHS. **Tooling ready** (2026-12-14): write-once tables, daily chain-head checkpoints and an RFC 3161 client; to do: choose an ESHS (BTK-authorised) time-stamp subscription and set `ONVIZIT_TSA_URL` (and credentials) as in `infra/aws/README.md`; the retention decision stays open | Veri koruma görevlisi, bilgi işlem müdürü; platform operatörü for the configuration |
 | A19 | Confirm 5651 duties sit with the hospital network (guest Wi-Fi), not the booth | Hukuk müşaviri, bilgi işlem müdürü |
 | A20 | Accessibility: choose the conformance target, test with assistive-technology users, decide on sign language support | Kalite birimi, hasta hakları birimi |
 | A21 | Set `ONVIZIT_ENV=production` on any deployment that serves real patients, and replace the `*.saglik.example` hostnames in `infra/k8s/overlays/*/params.env` | Platform operatörü |
