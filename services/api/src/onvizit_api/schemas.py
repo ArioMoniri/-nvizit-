@@ -316,7 +316,10 @@ class InterpretResult(BaseModel):
     # untold option ("şeker hastalığı yok", "bana söylenmedi": ``negated_option``), sim review r4 R4-C1;
     # a red flag only asked about or feared ("felç mi bu?": ``question``), sim review r7 R7-C1; one
     # attribute of a two-attribute option ("kırmızı" for "Kırmızı ve kabarık": ``partial_option``, the
-    # patient chooses), sim review r12 M7. None otherwise (and on older servers).
+    # patient chooses), sim review r12 M7. Sim review r14: a reply that supports two options that exclude
+    # each other (``conflicting_options``, M1), a two-part red flag affirmed in one part and denied in the
+    # other (``mixed_parts``, M7), and a negation that only corrects the question's time frame
+    # ("haftalardır değil": ``premise_correction``, M2). None otherwise (and on older servers).
     abstain: (
         Literal[
             "symptom_negation",
@@ -327,6 +330,9 @@ class InterpretResult(BaseModel):
             "negated_option",
             "question",
             "partial_option",
+            "conflicting_options",
+            "mixed_parts",
+            "premise_correction",
         ]
         | None
     ) = None

@@ -166,3 +166,5 @@ cases:
   - {id: r12-n04, text: "suramda", expected: "suramda", tags: [keep]}
   - {id: r12-n05, text: "yok yayilmayi", expected: "yok yayılmıyor", tags: [deascii, dialect]}
   - {id: r12-n06, text: "yok, bi yere vurmayi, ortada", expected: "yok, bir yere vurmuyor, ortada", tags: [dialect, colloquial]}
+  - {id: r14-n01, text: "burda kaliyi ortada", expected: "burda kalıyor ortada", tags: [deascii, dialect]}
+  - {id: r14-n02, text: "cok uyumak istemek", expected: "çok uyumak istemek", tags: [keep]}

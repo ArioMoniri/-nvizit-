@@ -159,7 +159,8 @@ ak kana sancı düş ısın ateşlen yorul acı bat zorlan uyu iç gid gel ol al
 çık gir sor söyle de di ed et kızar morar geç kırıl burkul çarp tıkan aksır hapşır sarar çek dinlen
 yürü koş konuş duy unut hatırla uyan dur başla kes sür yüksel yutkun yut kullan kaşı kaldır dökül
 seğir karış çınla kuru ağırlaş daral yayıl vur
-""".split()
+kal
+""".split()  # "kal" (sim review r14 m3): the Karadeniz "kaliyi" → "kalıyor"
 
 # Front-harmony exceptions (suffixes take e/i/ü): "ishal-im", "saat-i", "kalb-im".
 _FRONT_STEMS = frozenset(
@@ -696,7 +697,13 @@ def _partly_typed(word: str) -> str | None:
 
 # Words of a medicine's name that are not Turkish (sim review r12, minor: "aspirin kardiyo" was shown
 # "kardıyor"): never changed.
-_PROTECTED = frozenset("kardiyo cardio forte fort plus retard depot sr xr cr er mr junior pediatrik".split())
+_PROTECTED = frozenset(
+    "kardiyo cardio forte fort plus retard depot sr xr cr er mr junior pediatrik".split()
+) | frozenset(
+    # Sim review r14 m13: "istemek" (to want) was restored as "iştemek" ("işte" + "-mek"): its forms
+    # are never changed.
+    "istemek istemem istemez isteme istemeyen istemiyor istemiyorum istemiyom".split()
+)
 
 
 def _normalise_word(original: str, previous_key: str, next_key: str, final: bool = False) -> str:

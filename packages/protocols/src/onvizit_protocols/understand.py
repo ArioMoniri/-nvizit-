@@ -83,6 +83,9 @@ from .answer_support import (
     count_follows,
     fold,
     leads_with_yes,
+    posture_codes,
+    posture_sides,
+    posture_time_spans,
     tr_negative_verb,
 )
 from .item_vocab import (
@@ -1190,6 +1193,12 @@ def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[
 # offers the explicit choices; it never asks the model lane or the keyword reader instead, which would
 # read a bare "yok" in the reply as an absolute no (sim-review r2, R2-C1).
 # "question" (sim review r7, R7-C1): the reply only asks whether it is the flag ("felç mi bu?").
+# "conflicting_options" (sim review r14 M1): the reply supports two options that exclude each other
+# ("yatınca artıyor, ayağa kalkınca da artıyor"): the patient chooses. "mixed_parts" (sim review r14
+# M7): a red flag whose label joins two parts with "ya da" ("Aşırı uyku hâli ya da kafa karışıklığı"),
+# one part affirmed and the other denied ("uykulu biraz evet … kafa karışmak yok"): asked again.
+# "premise_correction" (sim review r14 M2): the only negation corrects the question's time frame
+# ("haftalardır değil") and nothing else in the reply answers it.
 Abstain = Literal[
     "symptom_negation",
     "episodic",
@@ -1199,6 +1208,9 @@ Abstain = Literal[
     "negated_option",
     "question",
     "partial_option",
+    "conflicting_options",
+    "mixed_parts",
+    "premise_correction",
 ]
 
 # Affirmative Turkish verb forms (``answer_support.TR_AFFIRM_VERB``, shared with the keyword reader); a
@@ -1948,6 +1960,10 @@ class Understood:
     #: The patient hedged the reading ("bilmiyorum. yok galiba", "4 5 ay olur herhalde", sim review
     #: r11b m5): always ``needs_check``; the caller may keep the qualifier next to the confirmed value.
     hedged: bool = False
+    #: Sim review r14 (M2, M8): the reading waits in the end check even once confirmed inline: a hedged
+    #: yes/no ("öksürünce artıyo galiba", "yok galiba") or a yes read past a premise correction
+    #: ("haftalardır değil. bu 5 günde biraz arttı gibi").
+    end_check: bool = False
 
 
 @dataclass(frozen=True)
@@ -2196,6 +2212,50 @@ def _option_match(c: _Ctx) -> list[Understood]:
         hits = {k: v for k, v in hits.items() if v == longest}
     conf = "confident" if exact and len(hits) == 1 else "needs_check"
     return [Understood(code, c.text.strip(), conf) for code in hits]
+
+
+def _option_after_unknown(c: _Ctx) -> list[Understood]:
+    """Sim review r14 m9: "bilmiyom ilaç içiyom hemen, birkaç saat sürüyo" to "… ne kadar sürüyor?": a
+    clause without the not-knowing words that names an option (the deterministic match, else the keyword
+    reading) beats the leading "bilmiyom"; each option checked. Empty when no such clause names one."""
+    from .answer_support import interpret_answer  # local: the keyword reader, as the booth's fallback
+
+    codes: list[str] = []
+    for clause in _clauses(_marked(c.toks, c.text)):
+        if _yes_no(clause) is not None or _other_voice(clause):
+            continue
+        text = " ".join(clause)
+        sub = _option_match(_Ctx(c.item, text, clause)) or interpret_answer(c.item, text)
+        codes += [str(u.value) for u in sub if u.value not in codes]
+    return [Understood(code, c.text.strip(), "needs_check") for code in codes]
+
+
+def _posture_reading(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
+    """Sim review r14 M1: a reply to the posture question (``answer_support.posture_codes``). The time
+    phrases ("sabah kalkınca", "uyanınca") are set aside; each clause says which posture is worse
+    (``posture_sides``: "yatınca daha kötü" lying, "ayağa kalkınca artıyor, uzanınca azalıyor"
+    standing). One posture: its option, checked (the option text said exactly stays as it reads). Both:
+    ``conflicting_options``, never one of them. None: the options read as usual, without the time words."""
+    codes = posture_codes(c.item)
+    when = posture_time_spans(c.toks)
+    kept = [w for k, w in enumerate(c.toks) if k not in when]
+    plain = _option_match(_Ctx(c.item, " ".join(kept), kept)) if kept else []
+    plain = [replace(u, quote=c.text.strip()) for u in plain]
+    marked = _marked(c.toks, c.text)
+    sides: set[str] = set()
+    k = 0
+    for clause in _clauses(marked):
+        own = [w for j, w in enumerate(clause) if k + j not in when]
+        k += len(clause)
+        sides |= posture_sides(own)
+    if len(sides) > 1:
+        return [], "conflicting_options"
+    if not sides:
+        return plain, None
+    code = codes[next(iter(sides))]
+    if [u.value for u in plain] == [code]:
+        return plain, None
+    return [Understood(code, c.text.strip(), "needs_check", hedged=_hedged(c.toks))], None
 
 
 def _understand_onset(c: _Ctx, d: Duration) -> list[Understood]:
@@ -2618,6 +2678,9 @@ def _choice_guard(c: _Ctx) -> tuple[_Ctx, Abstain | None]:
     kept: list[list[str]] = []
     reason: Abstain | None = None
     for clause in clauses:
+        clause = _before_exclusive(clause, kept, real_words)
+        if not clause:
+            continue
         if kin_ok and _other_voice(clause):
             reason = "other_person"
             clause = _own_part(clause)  # "babam gibi bende de şeker var" (R5-M3): read, checked
@@ -2645,6 +2708,36 @@ def _choice_guard(c: _Ctx) -> tuple[_Ctx, Abstain | None]:
     kept = [cl for cl in kept if cl]
     text = ", ".join(" ".join(cl) for cl in kept)
     return _Ctx(c.item, text, [w for cl in kept for w in cl]), reason
+
+
+# Sim review r14 M10: "başka yer yok", "başka bir şey yok", "başka yerde yok" after a named option.
+_EXCLUSIVE_LEAD = frozenset({"baska", "diger"})
+_EXCLUSIVE_REST = frozenset(
+    "yer yere yerde yerim yerimde yeri bir bi sey seyim hic de da yok yoktur degil olmuyor olmuyo".split()
+)
+
+
+def _names_site(words: Sequence[str]) -> bool:
+    """A body site the site table reads in ``words`` ("başım"), for a site item's options."""
+    from .body_sites import load_body_sites
+
+    return bool(words) and bool(load_body_sites().sites_in(list(words)))
+
+
+def _before_exclusive(clause: list[str], kept: Sequence[Sequence[str]], option_words: set[str]) -> list[str]:
+    """Sim review r14 M10: "başım, başka yer yok" names "Baş" only: "başka (yer|bir şey) yok" after an
+    option named before it (in its clause or an earlier one) is an exclusivity marker, never an option
+    negated (``negated_option``). The clause up to that marker; the clause unchanged otherwise."""
+    for b, w in enumerate(clause):
+        rest = clause[b + 1 :]
+        if w not in _EXCLUSIVE_LEAD or not rest or not all(v in _EXCLUSIVE_REST for v in rest):
+            continue
+        if not any(v in _OPTION_NEGATIONS for v in rest):
+            continue
+        before = [v for cl in (*kept, clause[:b]) for v in cl]
+        if any(_names_word(v, option_words) for v in before) or _names_site(before):
+            return clause[:b]
+    return clause
 
 
 def _negated_after(clause: Sequence[str], k: int, option_words: set[str]) -> bool:
@@ -3059,7 +3152,179 @@ def _red_flag_cue_said(c: _Ctx) -> bool:
     return False
 
 
+# Sim review r14 M2: a negation whose scope is a time word ("haftalardır değil", "aylardır değil",
+# "yıllardır değildi") corrects the question's premise (how long), it does not answer it.
+_TIME_SCOPE_WORD = re.compile(r"^(?:gun|hafta|ay|yil|sene)(?:lar|ler)?(?:d[iu]r|t[iu]r|ca|ce)$")
+
+
+def _time_premise_spans(toks: Sequence[str]) -> list[tuple[int, int]]:
+    """r14 M2: the (start, end) spans of "<time word> değil" in ``toks``, a said-word between allowed
+    ("haftalardır dedim mi, değil")."""
+    out: list[tuple[int, int]] = []
+    for k, w in enumerate(toks):
+        if not _TIME_SCOPE_WORD.match(w):
+            continue
+        j = k + 1
+        while j < len(toks) and toks[j] in _SAID_WORDS:
+            j += 1
+        if j < len(toks) and toks[j] in _NOT_FINE:
+            out.append((k, j + 1))
+    return out
+
+
+def _time_premise_reading(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
+    """Sim review r14 M2: "5 gündür var dedim, haftalardır değil. bu 5 günde biraz arttı gibi" to "…
+    son haftalarda giderek daha sık … hâle geldi mi?". The "değil" is a premise correction, never the
+    answer: the reply is read again without it. A yes there is checked and also waits in the end check;
+    nothing left to read abstains (``premise_correction``), so no reader takes the "değil" for a no."""
+    if c.item.kind != "yes_no" or _other_voice(c.toks):
+        return None
+    spans = _time_premise_spans(c.toks)
+    if not spans:
+        return None
+    words, text = list(c.toks), c.text
+    for a, b in reversed(spans):
+        words, text = _without_span(words, text, a, b)
+    if not words:
+        return [], "premise_correction"
+    found, abstain = _guarded_yes_no(_Ctx(c.item, text, words))
+    if not found:
+        return [], abstain or "premise_correction"
+    return [
+        replace(u, quote=c.text.strip(), confidence="needs_check", end_check=True) for u in found
+    ], abstain
+
+
+# Sim review r14 M7: words of a label part that name nothing on their own ("Aşırı uyku hâli").
+_PART_GENERIC = frozenset({"asiri", "hali", "cok", "siddetli", "ani", "yeni", "olan", "gibi", "veya", "olma"})
+
+
+def _label_parts(item: ItemTerms) -> list[list[str]]:
+    """r14 M7: the stems of each part of a red flag's Turkish label joined with "ya da" ("Aşırı uyku hâli
+    ya da kafa karışıklığı" → [["uyku"], ["kafa", "karis"]]); empty for any other item."""
+    if not item.red_flag or item.kind != "yes_no" or not item.labels:
+        return []
+    parts = re.split(r"\s+ya da\s+", fold(item.labels[0]))
+    if len(parts) != 2:
+        return []
+    out = [{w[:5] for w in tokens(part) if len(w) >= 4 and w not in _PART_GENERIC} for part in parts]
+    # A stem both parts share ("bayıl" in "bayılma ya da bayılacak gibi olma") or a pain word names
+    # neither part on its own.
+    shared = out[0] & out[1]
+    out = [{st for st in stems if st not in shared and not st.startswith("agri")} for stems in out]
+    return [sorted(stems) for stems in out] if all(out) else []
+
+
+def _mixed_parts(c: _Ctx) -> bool:
+    """Sim review r14 M7: a two-part red flag (``_label_parts``) answered by affirming one part in a
+    clause of its own and denying the other ("uykulu biraz evet, yorgun olduğu için. kafa karışmak
+    yok"): neither a yes nor a no. The flow and the end-check edit both read through ``understand``, so
+    the same words give the same abstention (they gave "Hayır" and then "Evet", and a RED)."""
+    parts = _label_parts(c.item)
+    if not parts or _other_voice(c.toks) or "?" in c.text:
+        return False
+    if _flag_cues(c.item) and _red_flag_cue_said(c):
+        return False  # a signed cue of the flag said and not denied: the cue reading decides (R5-C1)
+    said: list[set[bool]] = [set(), set()]
+    labels = list(c.item.labels)
+    for clause in _clauses(_marked(c.toks, c.text)):
+        # "kafa tamam", "kafam yerinde": a part said to be fine is denied, like "yok".
+        denied = bool(_negations(clause, labels)) or any(
+            w in _NOT_FINE or w in _FINE_WORDS or w in _STATE_WORDS for w in clause
+        )
+        for k, stems in enumerate(parts):
+            if any(w.startswith(st) for w in clause for st in stems):
+                said[k].add(not denied)
+    return (said[0] == {True} and said[1] == {False}) or (said[0] == {False} and said[1] == {True})
+
+
 def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
+    if (premise := _time_premise_reading(c)) is not None:
+        return premise
+    if (clear := _clear_r14(c)) is not None:
+        return [clear], None
+    return _guarded_yes_no_plain(c)
+
+
+# Sim review r14 M10: clear answers the reader abstained on ("episodic").
+_LEAD_NO = frozenset({"yok", "hayir", "hayr", "yoo", "yo", "no"})
+_MILD_OR_SLOW = frozenset("biraz az azcik azicik hafif hafiften yavas yavastan yavasca azar".split())
+
+
+def _question_word(word: str, item: ItemTerms) -> bool:
+    return len(word) >= 4 and any(q[:4] == word[:4] for q in tokens(item.question) if len(q) >= 4)
+
+
+def _clear_r14(c: _Ctx) -> Understood | None:
+    """Sim review r14 M10, each a checked reading (never with a relative's words or a question back):
+
+    * a leading no with a reassurance and no affirmative verb ("yok gözüm iyi"): no;
+    * a leading no whose other words only deny the question's own words or say it was slow or mild
+      ("yok, birden değil. yavaş yavaş. çok değil, biraz" to "… birden başladı ve çok mu şiddetli?"): no;
+    * not a red flag: every clause that names the item denies it, every other clause names another
+      symptom ("kusmak yok. bazen mide bulantı biraz, ama kusmak yok"): no; "bazen" is about the nausea;
+    * a leading explicit yes whose first clause names the item in the question's words, undenied
+      ("evet dedim ya sıkışma oluyo, ağrı değil tam" to "… ağrı, baskı ya da sıkışma oluyor mu?"): yes.
+    None otherwise: the usual reading decides."""
+    item, toks = c.item, c.toks
+    if not toks or "?" in c.text or _other_voice(toks) or reported_speech(toks):
+        return None
+    labels = list(item.labels)
+    quote = c.text.strip()
+    no = Understood("no", quote, "needs_check")
+    clauses = _clauses(_marked(toks, c.text))
+    cue_said = bool(_flag_cues(item)) and _red_flag_cue_said(c)
+    if toks[0] in _LEAD_NO and not cue_said and not leads_with_yes(toks):
+        rest = toks[1:]
+        calm = not any(w in _SOMETIMES_WORDS or w in CONTRAST_WORDS for w in rest)
+        verbs = [
+            w for w in rest if _affirmative_verb(w) and not _is_negation(w, labels) and w not in _FINE_WORDS
+        ]
+        fine = [k for k, w in enumerate(rest) if w in _FINE_WORDS or w in _STATE_WORDS]
+        if calm and fine and not verbs and not any(v in _NOT_FINE for k in fine for v in rest[k + 1 : k + 2]):
+            return no
+        # "biraz" is a filler only to a severity question ("çok değil, biraz"); "yok, biraz" to any other
+        # question may mean "a little", never read here.
+        severity = bool(_SEVERE_QUESTION.search(fold(item.question)))
+        only_denied, denied_word = True, False
+        for k, w in enumerate(rest):
+            nxt = rest[k + 1] if k + 1 < len(rest) else ""
+            if w in _GRADUAL:
+                denied_word = True
+                continue
+            if w in _NO_WORDS or w in _NOT_FINE or w in _GLUE or (severity and w in _MILD_OR_SLOW):
+                continue
+            if nxt in _NOT_FINE and (_question_word(w, item) or w in {"cok", "oyle", "boyle"}):
+                denied_word = denied_word or _question_word(w, item)
+                continue
+            only_denied = False
+            break
+        if calm and only_denied and denied_word:
+            return no
+    # Never on a red flag: there another clause may be the flag itself ("ateşim yok, ama boynum kaskatı").
+    if not item.red_flag and not leads_with_yes(toks) and not any(w in _YES_SAID for w in toks):
+        named = [cl for cl in clauses if any(_names_item(w, item.item_id, labels) for w in cl)]
+        others = [cl for cl in clauses if cl not in named]
+        if (
+            named
+            and all(_negations(cl, labels) for cl in named)
+            and not any(
+                _affirmative_verb(w) and _names_item(w, item.item_id, labels) for cl in named for w in cl
+            )
+            and others
+            and all(any(_other_item_symptom(w, item.item_id) for w in cl) for cl in others)
+        ):
+            return no
+    if leads_with_yes(toks) or toks[0] in _YES_SAID:
+        first = clauses[0]
+        if not _negations(first, labels) and any(
+            _question_word(w, item) and not _is_negation(w, labels) for w in first[1:]
+        ):
+            return Understood("yes", quote, "needs_check")
+    return None
+
+
+def _guarded_yes_no_plain(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     """r11b C2 safety invariant on ``_guarded_yes_no_inner``: a reply that starts with an explicit yes
     word ("evet …") is never a "no"; a reading that says "no", or none beside a negation (which the
     keyword reader would take as a "no"), abstains.
@@ -3986,7 +4251,10 @@ def _denied_question_none(c: _Ctx) -> Understood | None:
     bare = all(w in _NO_WORDS or w in _GLUE or w in _FILLERS for w in c.toks)
     if not (denied or bare or stays) or not (stays or any(w in _NO_WORDS or _is_negation(w) for w in c.toks)):
         return None
-    if any(_affirmative_verb(w) and not _is_negation(w) for w in c.toks):
+    # Sim review r14 m3: "burda kalıyor" (it stays here) is the pain staying put, no spreading verb.
+    if any(
+        _affirmative_verb(w) and not _is_negation(w) and not (spread and w.startswith("kal")) for w in c.toks
+    ):
         return None
     return Understood(none[0], c.text.strip(), "needs_check")
 
@@ -4215,7 +4483,7 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         if not found and abstain is None and (other := _kin_other(c)) is not None:
             found = [other]  # r9, C3: "annemde migren var" is another illness, never a kin-word option
     elif item.kind == "single_choice":
-        found = _option_match(c)
+        found, abstain = _posture_reading(c) if posture_codes(item) else (_option_match(c), None)
         codes = set(item.options)
         if not found and (always := _continuous(c)) is not None:
             found = [always]  # r13 m6: "hep var, sabahları daha çok" is "Sürekli"
@@ -4230,12 +4498,12 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 found = [Understood(_UNIT_CODE[duration.unit], text.strip(), _conf(duration.typo))]
         if not found and (none := _denied_question_none(c)) is not None:
             found = [none]  # r12, M2: "yok, bi yere vurmayı" to "… vuruyor mu?" is "Yayılmıyor"
-        if not found:
+        if not found and abstain is None:
             yn = _yes_no(c.toks)  # "bilmiyorum": offered only where the question allows unknown
             if yn and yn[0] == "unknown":
-                found = [Understood("unknown", text.strip(), _conf(yn[1]))]
+                found = _option_after_unknown(c) or [Understood("unknown", text.strip(), _conf(yn[1]))]
     elif item.kind == "yes_no":
-        found, abstain = _guarded_yes_no(c)
+        found, abstain = ([], "mixed_parts") if _mixed_parts(c) else _guarded_yes_no(c)
     elif item.kind in {"number", "scale"}:
         yn = _yes_no(c.toks)
         if yn is not None and yn[0] == "unknown" and not _numbers(c.toks):
@@ -4247,6 +4515,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 # a bound ("20 günden fazla", sim review r8 F17); a hedge is kept (r11b m5)
                 hedge = _hedged(c.toks)
                 found = [replace(u, confidence="needs_check", hedged=u.hedged or hedge) for u in found]
+    if abstain == "conflicting_options":
+        found = []  # r14 M1: the patient chooses; no later reading picks one of the two
     if not found and abstain is None and item.kind in _CHOICE_KINDS:
         found = _site_reply(item, words, text)
     if not found and abstain is None and item.kind == "yes_no":
@@ -4271,6 +4541,10 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         # Sim review r13 M2: a yes on an item that guards a red flag, said without an explicit yes word
         # ("5 gündür var …" to the progressive headache question), is always checked.
         found = [replace(u, confidence="needs_check") if u.value == "yes" else u for u in found]
+    if item.kind == "yes_no":
+        # Sim review r14 M8: a hedged yes ("öksürünce artıyo galiba") or no ("yok galiba") is kept with
+        # its hedge and also waits in the end check, never turned into "unknown" or a firm answer.
+        found = [replace(u, end_check=True) if u.hedged and u.value in {"yes", "no"} else u for u in found]
     return Understanding(candidates=tuple(found), duration=duration, abstain=abstain)
 
 

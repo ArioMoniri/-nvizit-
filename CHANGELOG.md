@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Reply reader (sim review r14 M1, M2, M7, M8, M10, m3, m9, m13).** On the posture question, "yatınca" /
+  "uzanınca" is lying and "ayağa kalkınca" / "dikilince" standing; "sabah kalkınca", "uyanınca" and
+  "kalktığımda" are times, never posture ("yatınca daha kötü sanki, sabah kalkınca çok" is no longer the
+  standing option); a reply that supports both options abstains (`conflicting_options`). "Haftalardır değil"
+  corrects the question's time frame and is never the answer: the rest is read ("bu 5 günde biraz arttı gibi"
+  is a checked yes, also sent to the end check). A two-part red flag ("aşırı uyku hâli ya da kafa
+  karışıklığı") with one part affirmed and the other denied abstains (`mixed_parts`) in the flow and in the
+  end-check edit alike (they gave "Hayır" and then "Evet", and a RED). A hedged yes or no ("öksürünce artıyo
+  galiba", "yok galiba") is kept as said, marked `uncertain` on the answer and also checked at the end. "yok
+  gözüm iyi", "yok, birden değil, yavaş yavaş", "kusmak yok. bazen mide bulantı biraz" and "evet sıkışma
+  oluyo, ağrı değil tam" now read; "başım, başka yer yok" is "Baş". The Karadeniz "kaliyi" reads "kalıyor"
+  ("burda kalıyor" to the spread question is "Yayılmıyor"); a clause naming an option beats a leading
+  "bilmiyom"; "istemek" is no longer shown as "iştemek".
 - **Full medicine and condition lists with codes (revision 14, "full lists + codes").** The public TİTCK
   licensed medicines list (published 2026-12-11) is generated into `content/lexicon/medicines_titck_tr.yaml` by
   `scripts/gen_titck_medicines.py` (5,535 brands: 1,745 extend 212 hand ingredients, 3,790 name 1,540 TİTCK

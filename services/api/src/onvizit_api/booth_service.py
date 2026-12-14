@@ -3419,6 +3419,9 @@ class BoothService:
         if not skipped and not in_core and self.end_check_needed(loaded, item_id, question, stored, text):
             # Sim review r13 M4: an answer read from words with a check also waits in the end check.
             payload["check"] = True
+        if not skipped and self.hedged_answer(loaded, item_id, question, stored, text):
+            # Sim review r14 M8: "galiba", "sanki": the hedge is kept with the answer (audit, P15).
+            payload["uncertain"] = True
         told_red_flag = self._told_red_flag(loaded, item_id)
         try:
             await self.append(db, loaded, "answer_recorded", payload)
@@ -3516,8 +3519,10 @@ class BoothService:
         """Sim review r13 M4: an answer the patient's words gave only with a check goes to the end check
         too, so a wrong reading confirmed inline ("Yani …, doğru mu?" → "Evet") can still be fixed: a
         multi-choice value the deterministic reader does not give confidently and exactly from the
-        words, and a red-flag "no" the words gave only with a check. Nothing without the words (a tapped
-        option), never "unknown", never a red-flag "yes" (RED decides at once)."""
+        words, and a red-flag "no" the words gave only with a check. Since sim review r14 (M2, M8), also a
+        yes/no the reader marks ``end_check`` (a hedged answer, a yes read past a premise correction).
+        Nothing without the words (a tapped option), never "unknown", never a red-flag "yes" (RED
+        decides at once)."""
         if not isinstance(text, str) or not text.strip() or stored == "unknown":
             return False
         try:
@@ -3530,6 +3535,13 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
+        if kind == "yes_no" and stored in {"yes", "no"} and not (spec.get("red_flag") and stored == "yes"):
+            # Sim review r14 (M2, M8): a hedged yes/no ("öksürünce artıyo galiba", "yok galiba") or a yes
+            # read past a premise correction ("haftalardır değil. bu 5 günde biraz arttı gibi").
+            terms = self.reader_terms(loaded, spec, dict(question))
+            read = understand(terms, text, lexicon=self.lexicons).candidates
+            if any(c.value == stored and c.end_check for c in read):
+                return True
         if spec.get("red_flag") and kind == "yes_no" and stored == "no":
             if yes_no_reply(text) == "no":
                 return False
@@ -3543,6 +3555,24 @@ class BoothService:
                 c.value == "no" for c in interpret_answer(terms, text)
             )
         return False
+
+    def hedged_answer(
+        self, loaded: Loaded, item_id: str, question: Mapping[str, Any], stored: Any, text: str | None
+    ) -> bool:
+        """Sim review r14 M8: the words gave the stored yes/no only with a hedge ("galiba", "sanki",
+        "bilmiyorum. yok galiba"); never for a tapped answer (no words) or "unknown"."""
+        if not isinstance(text, str) or not text.strip() or stored not in {"yes", "no"}:
+            return False
+        try:
+            spec = self.item_spec(loaded, item_id)
+        except SafeError:
+            return False
+        if spec.get("kind") != "yes_no":
+            return False
+        terms = self.reader_terms(loaded, spec, dict(question))
+        return any(
+            c.value == stored and c.hedged for c in understand(terms, text, lexicon=self.lexicons).candidates
+        )
 
     def _told_red_flag(self, loaded: Loaded, item_id: str) -> bool:
         """Sim review r13 M6: ``item_id`` is a red flag the story told "yes" and closed on (a pending told

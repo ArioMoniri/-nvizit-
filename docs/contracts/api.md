@@ -743,7 +743,7 @@ safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admi
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ] } ],
 "needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|premise_denied|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
-"abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|question|partial_option|null",
+"abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|question|partial_option|conflicting_options|mixed_parts|premise_correction|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
 "premise": { "skip": bool, "noted": ["string"] } | null,
 "entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
@@ -822,7 +822,12 @@ about an event ("… oldu mu?", "… yaşadınız mı?", or a red flag whose tex
 `other_person`: only a relative's history ("babam şeker var", "annemde tansiyon var"); `negated_option`: on a
 multi-choice item, only negated or untold options ("şeker hastalığı yok", "bana söylenmedi"), sim-review r4
 R4-C1; `partial_option`: on a multi-choice item, one attribute of a two-attribute option ("kırmızı" for
-"Kırmızı ve kabarık"), never taken or confirmed, sim review r12 M7. The booth asks again (the clarify reply with the explicit choices); it never records a value from it.
+"Kırmızı ve kabarık"), never taken or confirmed, sim review r12 M7; `conflicting_options`: on a single
+choice, the reply supports two options that exclude each other ("yatınca artıyor, ayağa kalkınca da
+artıyor"), sim review r14 M1; `mixed_parts`: a red flag whose label joins two parts with "ya da", one part
+affirmed and the other denied ("uykulu biraz evet … kafa karışmak yok"), sim review r14 M7;
+`premise_correction`: the only negation corrects the question's time frame ("haftalardır değil") and nothing
+else answers it, sim review r14 M2. The booth asks again (the clarify reply with the explicit choices); it never records a value from it.
 
 `confidence`: `confident` only when the deterministic reader matched unambiguously (folded option text, a clear
 duration/number/yes-no in a single onset bucket); `needs_check` for typo-corrected matches, ranges ("8-9 arası",
