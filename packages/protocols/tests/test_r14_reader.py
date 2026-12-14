@@ -121,7 +121,8 @@ def test_m2_a_time_scoped_degil_is_a_premise_correction_and_the_rest_is_read() -
     got = understand(PROGRESSIVE, text)
     assert [(c.value, c.confidence) for c in got.candidates] == [("yes", N)]
     assert got.candidates[0].end_check
-    assert read_yes_no_edit(PROGRESSIVE, text).value == "yes"
+    # Sim review r15 M2 (b): as an end-check edit the denied time frame is neither yes nor no (asked again).
+    assert read_yes_no_edit(PROGRESSIVE, text).value is None
     assert flow_values(PROGRESSIVE, text)[0] == ["yes"]
 
 

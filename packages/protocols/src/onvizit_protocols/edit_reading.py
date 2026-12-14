@@ -32,7 +32,14 @@ from .item_mentions import term_score, tokens
 from .item_vocab import term_word
 from .understand import KIN, _about_kin, understand
 
-__all__ = ["ChoiceEdit", "YesNoEdit", "edit_residue", "read_choice_edit", "read_yes_no_edit"]
+__all__ = [
+    "ChoiceEdit",
+    "YesNoEdit",
+    "edit_residue",
+    "premise_denied",
+    "read_choice_edit",
+    "read_yes_no_edit",
+]
 
 _NONE_CODES = frozenset({"none", "hicbiri"})
 # Folded word starts that take the clause's options out of the list.
@@ -55,6 +62,9 @@ class ChoiceEdit:
     codes: list[str] | None
     #: Clauses (the patient's words) with content no option explains.
     unmatched: tuple[str, ...] = ()
+    #: Sim review r15 M2 (c): a relative named on an item about relatives ("Babam şeker hastası"): whose
+    #: illness it is, which no option holds; the booth keeps the words as a note.
+    kin: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,11 +94,16 @@ def _clause_codes(item: ItemTerms, words: Sequence[str]) -> list[str]:
     found += [c.value for c in interpret_answer(item, text)]
     # A site with no option of its own reads as "Diğer" in a reply (body-site table, panel 2.3); an edit
     # keeps the patient's words as the note instead ("sol el"), unless they said the option itself.
-    found = [v for v in found if v not in _FALLBACK or _explained_by(item, v, words)]
+    # Sim review r15 M2 (c): a generic head word ("hasta", "hastalık", "sorun") never names "Başka bir
+    # hastalık" beside the illness it heads ("babam şeker hastası" is diabetes only).
+    named = [w for w in words if not w.startswith(_GENERIC)]
+    found = [v for v in found if v not in _FALLBACK or _explained_by(item, v, named)]
     return list(dict.fromkeys(v for v in found if isinstance(v, str) and v in item.options))
 
 
 _FALLBACK = frozenset({"diger", "other"})
+#: Generic head words, folded starts: they say "an illness", never which one.
+_GENERIC = ("hasta", "rahatsiz", "sorun", "problem")
 
 
 def _explained_by(item: ItemTerms, code: object, words: Sequence[str]) -> bool:
@@ -109,6 +124,7 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
     add: list[str] = []
     remove: set[str] = set()
     unmatched: list[str] = []
+    kin = False
     for clause in _CLAUSE.split(text):
         if not clause or not clause.strip():
             continue
@@ -116,6 +132,7 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
         removal = any(_is_removal(w) for w in words)
         kept = [w for w in words if not _is_removal(w)]
         codes = _clause_codes(item, kept)
+        kin = kin or bool(codes and not removal and _about_kin(item) and any(KIN.match(w) for w in kept))
         if removal:
             remove.update(codes)
         else:
@@ -141,12 +158,42 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
     else:
         merged = [c for c in add if c in _NONE_CODES][:1]
     merged = [c for c in merged if c not in remove]
-    return ChoiceEdit(merged or None, tuple(unmatched))
+    return ChoiceEdit(merged or None, tuple(unmatched), kin)
+
+
+#: Sim review r15 M2 (b): label words that set the question's time frame ("Haftalar içinde …"), folded
+#: starts. Said with "değil" ("haftalardır değil, 5 gündür var") they deny the question's premise.
+_PREMISE_STARTS = ("hafta", "gun", "ay", "yil", "sene", "saat", "dakika", "ani", "surekli")
+_DENY = frozenset({"degil", "degildi", "degildir", "degilki"})
+_DENY_GAP = frozenset({"de", "da", "ki", "hic", "yani", "ya"})
+
+
+def premise_denied(item: ItemTerms, text: str) -> bool:
+    """Sim review r15 M2 (b): does the edit deny a time-frame word of the fact's label ("Haftalar içinde
+    artan baş ağrısı" edited "haftalardır değil, 5 gündür var")? Then neither yes nor no: the booth asks
+    again about that fact."""
+    label = [t for lb in item.labels for t in _support._tokens(lb) if t.startswith(_PREMISE_STARTS)]
+    if not label:
+        return False
+    for clause in _CLAUSE.split(text):
+        words = _support._tokens(clause or "")
+        for k, w in enumerate(words):
+            if not any(_support._token_match(t, w) for t in label):
+                continue
+            j = k + 1
+            while j < len(words) and words[j] in _DENY_GAP:
+                j += 1
+            if j < len(words) and words[j] in _DENY:
+                return True
+    return False
 
 
 def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
     """``understand``'s single reading; a typed abstention (``Understanding.abstain``) is None; no
-    reading at all with an item term is "yes" (noted), else None."""
+    reading at all with an item term is "yes" (noted), else None. An edit that denies the label's time
+    frame (``premise_denied``) is None (sim review r15 M2)."""
+    if premise_denied(item, text):
+        return YesNoEdit(None)
     reading = understand(item, text)
     if reading.abstain is not None:
         return YesNoEdit(None)  # a typed abstention ("şimdi yok" to a past event): ask again

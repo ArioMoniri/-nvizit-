@@ -82,6 +82,7 @@ __all__ = [
     "parse_conditions",
     "parse_list",
     "unmatched_parts",
+    "list_display_tr",
     "parse_medicines",
     "phonetic",
     "plausible_name",
@@ -2032,6 +2033,143 @@ def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str
             continue
         out.append(words)
     return list(dict.fromkeys(out))
+
+
+#: Sim review r15 M3: discourse fillers around a told list ("dur aklıma geldi", "işte"), folded word runs.
+_DISPLAY_FILLER = (("dur", "aklima", "geldi"), ("aklima", "geldi"), ("iste",), ("hani",))
+#: Words never at the edge of a note: glue, "ben", "var", "adı" ("tansiyon hapının adı belok").
+_NOTE_EDGE = frozenset(
+    "ve ile veya yada hem ayrica sonra de da bi bir bide birde ben benim ya yani ki var onu onun onlari bunu "
+    "sunu".split()
+)
+#: A note of these words alone says nothing ("tansiyon hapının adı belok" without the names: "adı").
+_NAME_WORDS = frozenset("adi adini ismi ismini".split())
+#: "içtim", "kullandım", "aldım": took it, nothing of its own in a note.
+_TOOK = re.compile(r"^(?:ict|kulland|ald)\w*$")
+_JOINER_EDGE = frozenset("de da ve ile ya ki".split())
+#: When and how often, kept in a note though the entry reader treats them as filler ("ara sıra").
+_NOTE_TIME = ("ara", "sira", "sabah", "aksam", "gece", "ogle", "gunde", "haftada", "ayda", "bazen", "her")
+_CLAUSE_SPAN = re.compile(r"[^.,;!?\n]+")
+
+
+def _taken(e: Entry) -> bool:
+    """The reader takes the lexicon name: said exactly or as the lexicon's own sound (``ok``)."""
+    return bool(e.name) and e.status == "ok" and e.reason != "ambiguous"
+
+
+def _entry_shown(kind: ListKind, e: Entry, text: str) -> str:
+    """An entry as the patient's list shows it: the lexicon name when the reader takes it, an allergen
+    or condition with the patient's word beside it ("Domates (pamador)", "Diyabet (şeker)", also when the
+    stored text already says it so: "Yumuşatıcı (yumos)"), else the patient's own words as said."""
+    span = text[e.start : e.end]
+    if not _taken(e) or e.name is None:
+        return span.strip(" .,;:") or e.said or e.heard or ""
+    if kind == "medicines":
+        return e.name
+    said = re.search(r"\(([^()]*)$", span)
+    if said and text[e.end : e.end + 1] == ")" and said.group(1).strip():
+        return f"{e.name} ({said.group(1).strip()})"
+    return allergen_display(e.name, e.said)
+
+
+def _list_notes(text: str, entries: Sequence[Entry]) -> list[str]:
+    """The words of each clause that no entry names, said filler and glue at the edges left out; a
+    clause that adds nothing (only filler, denied, someone else's, "bilmiyorum") gives none."""
+    from .understand import says_not_known
+
+    spans = [(e.start, e.end) for e in entries]
+    dicts = [e.as_dict() for e in entries]
+    out: list[str] = []
+    for m in _CLAUSE_SPAN.finditer(text):
+        toks = [t for t in _tokens(m.group()) if not any(a <= m.start() + t.start < b for a, b in spans)]
+        keys = [t.key for t in toks]
+        drop = {k for k in range(len(keys)) if _said_filler(keys, k)}
+        for k in range(len(keys)):
+            for run in _DISPLAY_FILLER:
+                if tuple(keys[k : k + len(run)]) == run:
+                    drop.update(range(k, k + len(run)))
+        kept = [t for k, t in enumerate(toks) if k not in drop]
+
+        def edge(t: _Tok) -> bool:
+            return t.key in _NOTE_EDGE
+
+        while kept and edge(kept[0]):
+            kept.pop(0)
+        while kept and edge(kept[-1]):
+            kept.pop()
+        if not kept or all(t.key in _NAME_WORDS for t in kept):
+            continue
+        note = " ".join(m.group()[t.start : t.end] for t in kept)
+        timed = any(t.key.startswith(_NOTE_TIME) for t in kept)
+        content = any(
+            not _filler(t.key) and t.key not in _SHORT_STOP and not _TOOK.match(t.key) for t in kept
+        )
+        # "adını bilmem" stays: staff read that the patient does not know the name.
+        if (content and (unmatched_parts(note, dicts) or says_not_known(note))) or timed:
+            out.append(note)
+    return list(dict.fromkeys(out))
+
+
+def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None = None) -> str:
+    """Sim review r15 M3: a told or answered list as the patient checks and signs it: the entries the
+    lexicon reader takes (its names, a class-only word such as "ağrı kesici" as said), then, after "; ",
+    the words no entry names as the patient's own note, said filler ("dedim ya", "dur aklıma geldi",
+    "işte") left out. A class-only word in the same reply as exactly one named medicine of its class is
+    that medicine ("tansiyon hapı … adı belok" → "Beloc (tansiyon hapı)"). Display only (P2): the stored
+    words stay the evidence and triage never reads this. ``text`` unchanged when no entry is read."""
+    if kind is None or not text.strip():
+        return text
+    try:
+        entries = parse_list(kind, text, lexicon)
+    except LexiconError:
+        return text
+    if not entries:
+        return text
+    named: dict[str, list[Entry]] = {}
+    for e in entries:
+        if e.drug_class and e.reason != "class_only" and _taken(e):
+            named.setdefault(e.drug_class, []).append(e)
+
+    def linked(e: Entry) -> Entry | None:
+        found = named.get(e.drug_class or "", [])
+        return found[0] if e.reason == "class_only" and len(found) == 1 else None
+
+    def extra(e: Entry) -> str:
+        """The dose and frequency words said with the name ("ara sıra parol" → "ara sıra")."""
+        span = text[e.start : e.end]
+        at = span.find(e.heard) if e.heard else -1
+        rest = span[:at] + " " + span[at + len(e.heard) :] if at >= 0 else ""
+        toks = _tokens(rest)
+        while toks and toks[-1].key in _JOINER_EDGE:
+            toks.pop()
+        while toks and toks[0].key in _JOINER_EDGE:
+            toks.pop(0)
+        return " ".join(rest[t.start : t.end] for t in toks)
+
+    said_as: dict[int, str] = {}
+    for e in entries:
+        if (m := linked(e)) is not None:
+            said_as.setdefault(id(m), e.said or e.heard)
+    shown: list[str] = []
+    placed: set[int] = set()
+    for e in entries:
+        target = linked(e) or e
+        if id(target) in placed:
+            continue
+        placed.add(id(target))
+        name = _entry_shown(kind, target, text)
+        said = [x for x in (said_as.get(id(target)), extra(target) if _taken(target) else "") if x]
+        if said and kind == "medicines" and fold(" ".join(said)) != fold(name):
+            name = f"{name} ({', '.join(said)})"
+        same = next((k for k, x in enumerate(shown) if fold(name).startswith(fold(x))), None)
+        if same is not None:
+            shown[same] = name  # the same name again with the patient's word: the fuller one
+        elif name and not any(fold(x).startswith(fold(name)) for x in shown):
+            shown.append(name)
+    if not shown:
+        return text
+    notes = _list_notes(text, entries)
+    return "; ".join([", ".join(shown), *notes])
 
 
 # --------------------------------------------------------------------------- ICD-10 codes

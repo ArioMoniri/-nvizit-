@@ -231,9 +231,11 @@ class _Acc:
     finish_early: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
-    #: The question count's estimated total as shown, moved at most ``_TOTAL_STEP`` per event once the
-    #: questions began (sim review r9 m5: "37 → 27" jumps); None before.
+    #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
+    #: 27" jumps; r15 m6: never down, up by at most ``_TOTAL_STEP`` per question); None before.
     total_shown: int | None = None
+    #: Sim review r15 m6: questions answered or skipped when ``total_shown`` last moved.
+    total_done: int = 0
     approved: set[str] = field(default_factory=set)
     readback_id: str | None = None
     signed_id: str | None = None
@@ -1425,14 +1427,16 @@ class SessionEngine:
             acc.stop_at = acc.last_at
         acc.progress_max = max(acc.progress_max, self._raw_fraction(acc, frontier))
         acc.total_shown = self._total(acc, frontier, questioning_done)
+        acc.total_done = len(set(acc.answers) | set(acc.skipped))
         return frontier
 
     @staticmethod
     def _total(acc: _Acc, frontier: Frontier, done_asking: bool) -> int | None:
         """Sim review r9 m5: the question count's estimated total (questions answered or skipped plus
-        those still askable), moved at most ``_TOTAL_STEP`` per event once the questions began, never
-        below the next question; the count itself once nothing is left. Display only (P15: from the
-        log alone)."""
+        those still askable), never below the next question; the count itself once nothing is left.
+        Sim review r15 m6 ("22 → 39 → 28", "25 → 45 → 28 → 41"): while questions are left it never goes
+        down (finishing sooner than shown is no surprise) and goes up by at most ``_TOTAL_STEP`` per
+        question answered or skipped, never per event. Display only (P15: from the log alone)."""
         done = len(set(acc.answers) | set(acc.skipped))
         raw = done + len(frontier.askable)
         if not acc.extraction_done:
@@ -1441,7 +1445,8 @@ class SessionEngine:
             return done
         if acc.total_shown is None:
             return raw
-        moved = min(max(raw, acc.total_shown - _TOTAL_STEP), acc.total_shown + _TOTAL_STEP)
+        answered = max(0, done - acc.total_done)
+        moved = max(acc.total_shown, min(raw, acc.total_shown + _TOTAL_STEP * answered))
         return max(moved, done + 1)
 
     @staticmethod
@@ -1972,7 +1977,7 @@ def _predicate_items(p: Predicate) -> set[str]:
     return out
 
 
-#: How far the question count's estimated total moves per event (sim review r9 m5).
+#: How far the question count's estimated total may rise per question answered (sim review r9 m5, r15 m6).
 _TOTAL_STEP = 2
 
 #: Review code (pack revision 9, E1): a red flag the story told ("yes" extracted from the narrative) that

@@ -36,6 +36,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   söylemedi. babam şeker hastası" and "tuvalet normal" give checked answers instead of a re-ask. "tırda oturunca",
   "batıyo" and "kızarık" (partial, end check) keep every part; "bilmiyom" followed by a description is never
   "unknown"; "bilmiyorum" in an allergy reply is unknown (checked).
+- **Sim review r15: end-check edits, stored lists, the complaint and the read-back (rules only).** (M2) A severity or
+  number edit in words ("şu an 3, gece 7-8", "şimdi yok, merdivende olunca 6-7") is read as the number for now with the
+  words kept as a note and the peak derived, never a dead end; an edit is "noted" only when words were kept; a yes/no
+  edit that denies the label's time frame ("haftalardır değil, 5 gündür var") needs clarification; "Babam şeker
+  hastası" on "Ailede hastalık" is diabetes only (a generic "hasta" never names "Başka bir hastalık") with the relative
+  kept as a note. (M3) Told and answered medicine, allergy and condition lists show the lexicon entries in the end check
+  and the summary ("Beloc (tansiyon hapı), Ator; …"), the rest as the patient's note, filler left out; display only.
+  (M4) A piece without a symptom right after a history piece in a later story turn ("…, bırakamadım.") stays out of
+  the complaint, and the complaint to check has no ".,". (m5) "göğsüm hırıltı yapıyor" is no chest pain; "şeker yok"
+  is a told "no" for the diabetes item; "Uzun süreli hastalıklar" names the known conditions answered "yes". (m6) The
+  question total never goes down while questions are left and rises at most two per question; the read-back keeps the
+  complaint and the told findings when its list sentences read the summary rows.
 - **Sim review r15: question selection and told facts (rules only).** M8: a reply to a question put as the
   told check ("Anlattığınıza göre: …: Evet. Doğru mu?") that reads exactly the told value is the patient's
   explicit confirmation (`interpret` returns `told_confirmed: true`, the candidate `confident`): no second
