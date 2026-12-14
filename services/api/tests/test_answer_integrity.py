@@ -114,7 +114,8 @@ async def test_the_medicine_list_keeps_metformin(make_app, staff_headers, infere
         inference.extract_facts = [fact("chief_complaint", "halsizim"), listed]
         state = await say(client, sid, text=text, done=True)
         medicines = pending(state)["medicine_list"]
-        assert medicines["value_tr"].startswith("aspirin, ağrı kesici")
+        # Sim review r14 m7: the told list shows names as the lexicon writes them ("Aspirin").
+        assert medicines["value_tr"].casefold().startswith("aspirin, ağrı kesici")
         assert "metformin" in medicines["value_tr"]
 
 

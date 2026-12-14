@@ -48,6 +48,7 @@ __all__ = [
     "clarify_notes",
     "clarify_step",
     "mark_clarify",
+    "mark_uncertain",
     "confirmed_entries",
     "event_meta",
     "interpret_entries",
@@ -290,6 +291,31 @@ def unconfirmed_entries(lex: Lexicons | None, item_id: str, language: str, text:
     ]
 
 
+def mark_uncertain(
+    lex: Lexicons | None,
+    item_id: str,
+    entries: list[dict[str, Any]],
+    said: str | None,
+    names: Iterable[str] = (),
+) -> list[dict[str, Any]]:
+    """Sim review r14 M8: the medicine entries whose name the patient hedged in ``said`` ("belok
+    galiba"; ``medicines.parse_medicines`` marks the entry ``uncertain``) keep the flag, matched by the
+    lexicon name, whatever the booth's card sent (the stored text drops the hedge). ``names``: names
+    hedged earlier (an answer's entries, when the end check confirms the same list). Any other list or
+    entry unchanged."""
+    if lex is None or list_kind(item_id) != "medicines" or not entries:
+        return entries
+    hedged = {med.fold(n) for n in names if n}
+    if said:
+        hedged |= {med.fold(e.name) for e in med.parse_medicines(said, lex) if e.uncertain and e.name}
+    if not hedged:
+        return entries
+    return [
+        {**e, "uncertain": True} if isinstance(e.get("name"), str) and med.fold(e["name"]) in hedged else e
+        for e in entries
+    ]
+
+
 def as_told_entries(text: str, entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The parts of a list or free-text answer that no entry names (``medicines.unmatched_parts``), each
     an entry in the patient's words as typed, decision ``as_told``: staff read the patient's own words,
@@ -368,6 +394,9 @@ def staff_lines(
                 "category_tr": CATEGORY_TR.get(str(e.get("category"))),
                 "decision": decision,
                 "decision_tr": DECISION_TR.get(decision, DECISION_TR["unconfirmed"]),
+                # Sim review r14 M8: the patient hedged the name ("belok galiba"); the line says
+                # "(doğrulayınız)".
+                "uncertain": bool(e.get("uncertain")),
             }
         )
     return out

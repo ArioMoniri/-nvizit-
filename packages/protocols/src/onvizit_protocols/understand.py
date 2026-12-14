@@ -107,6 +107,7 @@ from .item_vocab import term_word as _term_word
 from .normalise_tr import collapse_repeats, respell_folded
 
 __all__ = [
+    "partial_options",
     "ANSWER_WITH_INTENT",
     "INTENTS",
     "Abstain",
@@ -2785,7 +2786,15 @@ def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         # gibi oldu": "Kuru ya da çatlak") is kept, checked; the partial one is dropped (never guessed).
         # With nothing else named, the patient chooses (``partial_option``).
         kept_ctx, reason = _choice_guard(c)
-        whole = [u for u in (_option_match(kept_ctx) if kept_ctx.toks else []) if u.value not in partial]
+        # Sim review r14 m4: the full option may be named by its head word only ("kirmizi, bi de kuruyup
+        # catliyo": "Kuru ya da çatlak"), read as everywhere else; the partial option goes to the end
+        # check (``partial_options``), never the whole reply abstained.
+        matched = (
+            (_option_match(kept_ctx) or _head_noun_match(kept_ctx) or _around_match(kept_ctx))
+            if kept_ctx.toks
+            else []
+        )
+        whole = [u for u in matched if u.value not in partial]
         if whole and reason is None:
             return [replace(u, quote=c.text.strip(), confidence="needs_check") for u in whole], None
         return [], "partial_option"
@@ -4404,6 +4413,23 @@ def _continuous(c: _Ctx) -> Understood | None:
         w == "hep" and k + 1 < len(toks) and _HEP_THERE.match(toks[k + 1]) for k, w in enumerate(toks)
     )
     return Understood(_CONTINUOUS_CODE, c.text.strip(), "needs_check") if said else None
+
+
+def partial_options(item: ItemTerms, text: str) -> list[str]:
+    """Sim review r14 m4: the two-attribute options of a multi-choice item the reply names only in part
+    ("kırmızı" for "Kırmızı ve kabarık", ``_partial_options``) beside an option it names in full, so the
+    booth sends them to the end check for the patient to confirm (the full option is the answer). Empty
+    for any other item or reply, or when no option is named in full."""
+    if item.kind != "multi_choice" or not text.strip():
+        return []
+    c = _Ctx(item, text, [t for t in tokens(text) if t != "?"])
+    partial = _partial_options(c)
+    if not partial:
+        return []
+    named = {str(u.value) for u in understand(item, text).candidates}
+    if not named - set(partial):
+        return []
+    return [p for p in partial if p not in named]
 
 
 def understand(

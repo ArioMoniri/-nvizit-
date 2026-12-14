@@ -64,7 +64,8 @@ class Fact(BaseModel):
     #: Sim review r12 M4: a reply named another medicine after the free-text list was answered ("ha
     #: aklıma geldi, tansiyon hapının adı belok"): the value is the whole list (the answer's text and
     #: the new names). Pending over the answer until the patient's check (P2): confirmed, it replaces
-    #: the answer; rejected, the answer stands. Only on a reply fact of an answered free-text item.
+    #: the answer; rejected, the answer stands. Only on a reply fact of an answered free-text item (sim
+    #: review r14 m4: or a multi-choice answer, an option the reply named only in part).
     #: Older logs have none.
     appends: StrictBool = False
 

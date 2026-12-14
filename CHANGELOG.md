@@ -65,6 +65,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **What the patient volunteers is kept (sim review r14, M9/M11/M8/m1/m4/m5/m7/m8; rules-only path).** A
+  painkiller named after a "no" to the regular-medicine question ("yok sadece ağrı kesici içiyom baş için") is
+  kept as the told list's note "Ara sıra: ağrı kesici" (the no stands); a volunteered swelling ("akşam şişiyo
+  dedim") fills the joint-swelling item and is not asked again; nausea keeps filling the existing nausea items.
+  The staff quote of a yes that also denies part of the item starts with the item's cue ("kapkara", "kömür
+  gibi"). A hedged medicine name ("belok galiba") is flagged `uncertain` and staff see "(doğrulayınız)". A
+  medicine list told in part keeps its told names when the list question is answered with others (end check).
+  A multi-choice reply naming one option in full and one in part reads the full one and sends the partial one
+  to the end check. Dust and animals in the story fill the chest-diseases exposure options (pisik, toz). A
+  unique truncated brand ("largo", "coras") is read as a check; end-check edits and told medicine lists show
+  the lexicon names ("majesik" → Majezik, "ator" → Ator). The yes to the surgery question that names the
+  surgery fills the told surgery list; "sezaryen dedim ya" is stored as "sezaryen". A replay of persona 6
+  asserts the staff "Doktor dikkatine" penicillin/Largopen check for that exact order of replies.
 - **Ops panel "Modeller" showed no lines.** The model registry was filled only by a four-eyes model change, so
   nothing configured on the server was ever listed. services/inference now registers its configured lines at
   start-up (and every 10 minutes) through `POST /internal/models/lines`, sending hosts only, never a URL with
