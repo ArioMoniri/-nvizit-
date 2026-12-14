@@ -207,4 +207,8 @@ async def test_e8_an_illness_outside_the_history_list_is_still_recorded(
         assert "chronic_illness" in [e["item_id"] for e in covered]
         items = await summary_items(client, sid)
         guatr = items["chronic_illness_list"]
-        assert (guatr["value_tr"], guatr["status"], guatr["confirmed"]) == ("guatr", "answered", True)
+        assert (guatr["status"], guatr["confirmed"]) == ("answered", True)
+        # Sim review r15 M3, m5: the condition by its lexicon name; a known condition answered "yes" on its
+        # own row is named beside it.
+        assert guatr["value_tr"].endswith("Guatr"), guatr
+        assert ("Diyabet" in guatr["value_tr"]) == ("diabetes" in listed), guatr

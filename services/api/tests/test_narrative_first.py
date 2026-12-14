@@ -137,7 +137,8 @@ async def test_narrative_ends_after_the_signed_turn_limit(real_app, staff_header
         # (sim review r2 m4), and waits for the end.
         assert state["screen"] == "question" and state["deferred"] == ["chief_complaint"]
         assert [f["value_tr"] for f in state["pending_confirmations"]] == [
-            "Anlatım 0., Anlatım 1., Anlatım 2., Anlatım 3."
+            # Sim review r15 M4: the joined turns without doubled punctuation (".," never).
+            "Anlatım 0. Anlatım 1. Anlatım 2. Anlatım 3."
         ]
         r = await say(client, sid, text="Bir şey daha.")
         assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_screen"

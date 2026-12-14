@@ -72,6 +72,7 @@ if TYPE_CHECKING:
 __all__ = [
     "asthma_story",
     "chest_tightness_only",
+    "chest_wheeze_only",
     "tightness_named",
     "SiteReading",
     "site_facts_from_text",
@@ -336,7 +337,14 @@ def complaint_from_narrative(
     def piece_words(p: re.Match[str]) -> list[str]:
         return [w for w in tokens(p.group()) if w != "?"]
 
-    off = [aside(p) or _history_piece(piece_words(p)) or _other_person(piece_words(p)) for p in pieces]
+    history = [_history_piece(piece_words(p)) for p in pieces]
+    for k in range(1, len(pieces) if not history_alone else 0):
+        # Sim review r15 M4: in a later turn (the complaint already told), a piece with no symptom or site
+        # word right after a history piece goes on with it ("sigara içiyorum kırk senedir, bırakamadım."):
+        # history too, never a complaint fragment. A first turn keeps "şekerim var, kontrole geldim".
+        if history[k - 1] and not history[k] and not _symptom_words(piece_words(pieces[k])):
+            history[k] = True
+    off = [aside(p) or history[k] or _other_person(piece_words(p)) for k, p in enumerate(pieces)]
     if all(off) and not history_alone:
         return None
     # A turn of history alone keeps its history words, never someone else's clause or an aside.
@@ -1152,6 +1160,25 @@ def chest_tightness_only(words: list[str]) -> bool:
     )
 
 
+#: Sim review r15 m5: wheeze words ("hırıltı", "vızıltı", "ıslık gibi"). Folded word starts.
+_WHEEZE = ("hiril", "vizil", "wheez")
+
+
+def chest_wheeze_only(words: Sequence[str]) -> bool:
+    """Sim review r15 m5: a clause that names the chest with a wheeze word and no pain word proper
+    ("göğsüm hırıltı yapıyor"): a wheeze, never a told chest pain or a chest pain site."""
+    return (
+        any(w in _SITES["gogus"] or w.startswith(("gogs", "gogus")) for w in words)
+        and any(w.startswith(_WHEEZE) for w in words)
+        and not any(w.startswith(_PAIN_PROPER) for w in words)
+    )
+
+
+def _chest_not_pain(words: list[str], breathing: bool) -> bool:
+    """The chest named for tightness in a breathing story (r14 M5) or for a wheeze (r15 m5)."""
+    return (breathing and chest_tightness_only(words)) or chest_wheeze_only(words)
+
+
 def _only_sites(words: list[str]) -> bool:
     """A clause that is only a site ("sağ dizim", "göğsümün ortası", "karın, biraz"): sim round 10 (C2),
     the pain an earlier clause or turn named with no site is there, as a radiation verb carries it."""
@@ -1414,7 +1441,7 @@ def cue_facts_from_narrative(
             continue
         # Sim review r14 M5: "göğsüm sıkışıyor" in a breathing story is asthma tightness: no chest pain,
         # no chest pain site, no pain carried to the next clause.
-        tight = breathing and chest_tightness_only(words)
+        tight = _chest_not_pain(words, breathing)
         radiating = pain_before
         pain_before = pain_before or (_pain_named(words) and not tight)
         for item_id, spec in allowed.items():
@@ -1584,7 +1611,7 @@ def _detail_cues(
     context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
     # Sim review r14 M5: a chest tightness in a breathing story tells no chest pain detail.
     breathing = asthma_story(context)
-    chest_told = any(_any(w, _CHEST) and not (breathing and chest_tightness_only(w)) for w in context)
+    chest_told = any(_any(w, _CHEST) and not _chest_not_pain(w, breathing) for w in context)
     headache_told = any(_any(w, _HEADACHE) for w in context)
     out: dict[str, tuple[str, Any, int, int]] = {}
 
@@ -1600,7 +1627,7 @@ def _detail_cues(
         any(x.startswith(_AT_REST) for x in w) and not any(_EASES.match(x) for x in w) for w in context
     )
     for start, end, words in own:
-        chest = _any(words, _CHEST) and not (breathing and chest_tightness_only(words))
+        chest = _any(words, _CHEST) and not _chest_not_pain(words, breathing)
         feel = any(x.startswith(_CHEST_FEEL) for x in words)
         exertion = any(x.startswith(_EXERTION) for x in words)
         about_other = any(x.startswith(_NOT_CHEST) for x in words)
@@ -1921,7 +1948,24 @@ def _story_cues(
             minutes = _minutes(words)
             if minutes is not None and 1 <= minutes <= _CP_DURATION_MAX:
                 put("cp_duration", minutes, start, end)
+    if kind("diabetes") == "yes_no" and "diabetes" not in out:
+        # Sim review r15 m5: a known diabetes denied in so many words ("şeker yok", "şeker hastası
+        # değilim") is a told "no" for the end check, unless the story says it "yes" anywhere.
+        said_yes = any(
+            any(x.startswith(_DIABETES_WORDS) for x in w) and any(_DIABETES_KNOWN.match(x) for x in w)
+            for w in context
+        )
+        for start, end, words in _clauses(text):
+            if said_yes or any(_KIN.match(w) for w in words) or reported_speech(words):
+                continue
+            if any(_denied_cue(words, stems) for stems in _DIABETES_DENIED):
+                put("diabetes", "no", start, end)
+                break
     return out
+
+
+#: Sim review r15 m5: the words of a denied known diabetes ("şeker yok", "şeker hastası değilim").
+_DIABETES_DENIED = (("seker",), ("diyabet",), ("seker", "hasta"), ("diyabet", "hasta"))
 
 
 #: Words that deny an alert phrase said in the same clause ("kanama durmuyor değil", "öyle bir şey yok").

@@ -112,9 +112,13 @@ async def test_every_free_text_item_reaches_all_three_outputs(
             sid, _ = await to_question(client, staff_headers, inference, item_id)
             await reply(client, sid, item_id, words, words, f"f{n}")
             got = await outputs(client, sid, staff_headers, item_id)
-            assert got["summary"] == got["staff"] == words, got
+            assert got["staff"] == words, got
+            # Sim review r15 M3: the summary shows the lexicon's entries, anything else in the patient's
+            # words as typed (never dropped).
+            assert keeps_patient_words(got["summary"], [unmatched] if n else []), got
+            assert line.split(" · ")[0].split(" (")[0] in got["summary"], got
             if item_id in BRIEF_LISTS:
-                assert words in got["readback"], got  # the brief words the line; the text is kept
+                assert keeps_patient_words(got["readback"], [words]), got  # the text is kept
             else:
                 # Owner report 2026-12: the patient's read-back is a brief history (medicines and
                 # allergies); the other lists read in their own summary row (above) and the staff brief.

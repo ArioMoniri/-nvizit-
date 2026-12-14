@@ -38,6 +38,7 @@ from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
     lexicon_named_text,
+    list_display_tr,
     list_kind,
     medicine_classes,
     parse_conditions,
@@ -85,7 +86,12 @@ from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
 from onvizit_protocols.story import tidy_story_text
-from onvizit_protocols.summary import composed_value, readback_text
+from onvizit_protocols.summary import (
+    brief_with_list_rows,
+    composed_value,
+    condition_list_shown,
+    readback_text,
+)
 from onvizit_protocols.told_derivations import (
     PAIN_GATES,
     gate_of,
@@ -1645,15 +1651,15 @@ class BoothService:
         # Vaulted free text (the complaint filled from the narrative), also inside story fragments
         # the engine joined into one fact.
         value_tr = await self.s.vault.resolve_refs(db, value_tr)
-        if (
-            language == "tr"
-            and isinstance(value_tr, str)
-            and list_capture.list_kind(str(fact.get("item_id"))) == "medicines"
-            and self.lexicons is not None
-        ):
-            # Sim review r14 m7: a told medicine list shows the names the reader takes as the lexicon
-            # writes them ("ator" → "Ator"); display only, the told words stay the evidence.
-            value_tr = lexicon_named_text(value_tr, self.lexicons)
+        kind = list_capture.list_kind(str(fact.get("item_id")))
+        if language == "tr" and isinstance(value_tr, str) and kind is not None and self.lexicons is not None:
+            # Sim review r14 m7, r15 M3: a told medicine, allergy or condition list shows the entries the
+            # reader takes, as the lexicon writes them ("Beloc (tansiyon hapı), Ator"), the rest as the
+            # patient's note, filler left out; display only, the told words stay the evidence.
+            value_tr = list_display_tr(kind, value_tr, self.lexicons)
+        if fact.get("item_id") == COMPLAINT_ITEM and isinstance(value_tr, str):
+            # Sim review r15 M4: the joined story fragments without doubled punctuation (".," never).
+            value_tr = tidy_joins(value_tr)
         return {
             "fact_id": fact.get("fact_id"),
             "item_id": fact.get("item_id"),
@@ -3318,7 +3324,9 @@ class BoothService:
             }
             shown = composed_value(str(item_id), shown, stated, "tr")
         result |= {
-            "status": "noted" if unchanged else "applied",
+            # Sim review r15 M2 (a): "noted" only when words were kept; the same value said again with
+            # nothing more is applied as it stands.
+            "status": "noted" if unchanged and note is not None else "applied",
             "value": reading.value,
             "value_tr": shown,
             "noted": note is not None,
@@ -3354,7 +3362,9 @@ class BoothService:
             codes = choice.codes if choice.codes and value_fits(spec, choice.codes) else None
             if codes is None and value_fits(spec, exact):
                 codes = exact
-            return EditReading(codes, choice.unmatched, bool(codes) and bool(choice.unmatched))
+            # Sim review r15 M2 (c): "Babam şeker hastası" on the family item keeps whose illness it is.
+            noted = bool(codes) and (bool(choice.unmatched) or choice.kin)
+            return EditReading(codes, choice.unmatched, noted)
         if value_fits(spec, exact):
             return EditReading(exact)
         if kind == "yes_no":
@@ -3365,6 +3375,8 @@ class BoothService:
             return EditReading(yn.value if fits else None, (), fits and (yn.noted or detail))
         reading = understand(terms, text, lexicon=self.lexicons).candidates
         derived = any(c.related for c in reading)
+        if kind in ("scale", "number"):
+            return self.number_edit(spec, terms, text, reading)
         for values in ([c.value for c in reading], [c.value for c in interpret_answer(terms, text)]):
             if len(set(map(repr, values))) == 1 and value_fits(spec, values[0]):
                 # "evet kirk senedur iciyrum" is ``current`` smoking, "haftada 3" ``weekly``: the same
@@ -3373,6 +3385,23 @@ class BoothService:
                 detail = coded and bool(edit_residue(terms, values[0], text, numbers_used=derived))
                 return EditReading(values[0], (), detail)
         return EditReading(None)
+
+    @staticmethod
+    def number_edit(spec: dict[str, Any], terms: ItemTerms, text: str, reading: Sequence[Any]) -> EditReading:
+        """Sim review r15 M2 (a, d): a scale or number edit in words. One number read: that number;
+        several ("şu an 3, gece 7-8", "şimdi yok, merdivende olunca 6-7"): the reader's first (for a
+        question about now, the number said for now), never a dead end. Words the number does not say
+        (the night's 7-8, "merdivende olunca") are kept as a note, so the edit never reads "noted"
+        without one; the peak said beside it is the derived value (``derived_values``)."""
+        values = [c.value for c in reading if value_fits(spec, c.value)]
+        if not values:
+            values = [v for v in (c.value for c in interpret_answer(terms, text)) if value_fits(spec, v)]
+        if not values:
+            return EditReading(None)
+        value = values[0]
+        several = len(set(map(repr, values))) > 1
+        residue = [w for w in edit_residue(terms, value, text, numbers_used=True) if not _UNIT_WORD.match(w)]
+        return EditReading(value, (), several or bool(residue))
 
     async def typed_edit_value(
         self, db: AsyncSession, session_id: uuid.UUID, spec: dict[str, Any], body: dict[str, Any]
@@ -4868,6 +4897,9 @@ class BoothService:
             # The story brief with the patient's own words put in: no doubled full stop (display only).
             base["readback_text_tr"] = tidy_story_text(base["readback_text_tr"])
         base.setdefault("sections", [])
+        rows = [i for sec in base["sections"] for i in sec.get("items") or [] if isinstance(i, dict)]
+        if language == "tr":
+            self.list_rows_shown(rows)
         for section in base["sections"]:
             for item in section.get("items") or []:
                 notes = [
@@ -4880,14 +4912,39 @@ class BoothService:
                     # kanser vardı)"): in the summary they read and sign and in the read-back, never dropped.
                     item["value_tr"] = f"{item.get('value_tr')} ({'; '.join(notes)})"
         text = base.get("readback_text_tr")
-        if isinstance(text, str) and text and not keeps_patient_words(text, self._own_words(loaded, base)):
-            # The brief reads the medicines from the lexicon entries, so it can leave out a word the
-            # lexicon does not know ("zırtapozin"): read it again from the rows, which carry every word
-            # (never dropped). Owner report 2026-12: only the rows the brief history reads.
-            READBACK_DROPPED.inc()
-            base["readback_text_tr"] = deterministic_readback(base, BRIEF_ROWS)
+        own = self._own_words(loaded, base)
+        if isinstance(text, str) and text and not keeps_patient_words(text, own):
+            # Sim review r15 m6: first the brief with its medicine and allergy sentences reading the rows
+            # (the complaint, the onset and the told findings stay); only when that still drops a word
+            # the old fallback below, which reads the onset and the lists alone.
+            swapped = brief_with_list_rows(text, rows, language)
+            if keeps_patient_words(swapped, own):
+                base["readback_text_tr"] = swapped
+            else:
+                # The brief reads the medicines from the lexicon entries, so it can leave out a word the
+                # lexicon does not know ("zırtapozin"): read it again from the rows, which carry every
+                # word (never dropped). Owner report 2026-12: only the rows the brief history reads.
+                READBACK_DROPPED.inc()
+                base["readback_text_tr"] = deterministic_readback(base, BRIEF_ROWS)
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
+
+    def list_rows_shown(self, rows: list[dict[str, Any]]) -> None:
+        """Sim review r15 M3, m5: the answered medicine, allergy and condition rows show the entries the
+        lexicon reader takes, the rest as the patient's note ("Beloc (tansiyon hapı), Ator; …"), and
+        "Uzun süreli hastalıklar" names the known conditions answered "yes" on their own rows. Display
+        only: the stored words stay the evidence, triage never reads these."""
+        for row in rows:
+            kind = list_capture.list_kind(str(row.get("item_id")))
+            if kind is None or row.get("status") != "answered" or not isinstance(row.get("value_tr"), str):
+                continue
+            if self.lexicons is not None:
+                row["value_tr"] = list_display_tr(kind, row["value_tr"], self.lexicons)
+        shown = condition_list_shown(rows)
+        if shown is not None:
+            for row in rows:
+                if row.get("item_id") == "chronic_illness_list":
+                    row["value_tr"] = shown
 
     async def _provenance(self, db: AsyncSession, loaded: Loaded, summary: dict[str, Any]) -> None:
         """Where each answered fact came from (``narrative`` or ``answer``) and whether the patient
@@ -5947,6 +6004,11 @@ RED_SCREENS = frozenset({"red_core", "red"})
 SUMMARY_SCREENS = frozenset({"confirm", "summary", "readback", "research", "done"})
 #: Screens with a question the patient answers through ``POST /answers``.
 ASKING_SCREENS = frozenset({"question", "red_core"})
+#: Sim review r15 M2: unit words of a number edit ("75 kilo", "45 yaşındayım"): the number's own, no note.
+_UNIT_WORD = re.compile(
+    r"^(?:(?:kilo|kg|cm|santim|metre|yas|sene|yil|gun|hafta|saat|dakika|tane|kez|kere|defa|puan)\w*"
+    r"|ay(?:dir|dur|da|lik)?|boy\w{0,3}|uzerinden|olarak)$"
+)
 #: Sim review r14 m8: free-text lists outside the lexicon lists whose stored text drops the said filler
 #: too ("sezaryen dedim ya" → "sezaryen").
 SAID_FILLER_LISTS = frozenset({"surgery_list"})

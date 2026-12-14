@@ -26,6 +26,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r15: end-check edits, stored lists, the complaint and the read-back (rules only).** (M2) A severity or
+  number edit in words ("şu an 3, gece 7-8", "şimdi yok, merdivende olunca 6-7") is read as the number for now with the
+  words kept as a note and the peak derived, never a dead end; an edit is "noted" only when words were kept; a yes/no
+  edit that denies the label's time frame ("haftalardır değil, 5 gündür var") needs clarification; "Babam şeker
+  hastası" on "Ailede hastalık" is diabetes only (a generic "hasta" never names "Başka bir hastalık") with the relative
+  kept as a note. (M3) Told and answered medicine, allergy and condition lists show the lexicon entries in the end check
+  and the summary ("Beloc (tansiyon hapı), Ator; …"), the rest as the patient's note, filler left out; display only.
+  (M4) A piece without a symptom right after a history piece in a later story turn ("…, bırakamadım.") stays out of
+  the complaint, and the complaint to check has no ".,". (m5) "göğsüm hırıltı yapıyor" is no chest pain; "şeker yok"
+  is a told "no" for the diabetes item; "Uzun süreli hastalıklar" names the known conditions answered "yes". (m6) The
+  question total never goes down while questions are left and rises at most two per question; the read-back keeps the
+  complaint and the told findings when its list sentences read the summary rows.
 - **Erişim account list: Keycloak refused the admin client (403).** `onvizit-api-admin` has `fullScopeAllowed: false`, so
   its service-account token carried no `realm-management` roles and `GET /admin/realms/ops/users` answered 403. The ops
   realm now maps `view-users` and `view-events` into the client's scope (`clientScopeMappings`). Realm import does not
