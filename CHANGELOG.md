@@ -26,6 +26,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Question order and progress, sim review r16 (M7, m12).** Exertional chest pain relieved by rest (stable angina
+  picture): where the pain goes (`cp_radiation`) and how long an episode lasts (`cp_duration`) are asked as soon as
+  the slice reaches them (code flow policy `decision_model.CORE_DESCRIPTORS`; the hidden DDx and the early stops
+  wait for them), and once the decision table's stable angina / ACS mass reaches its stop confidence the non-cardiac
+  chest-pain discriminators (palpation, movement, reflux …) are no longer asked (`settled_capped`; never a red
+  flag, rule input or protected item). No signed table or pack changed. The progress fraction and the estimated
+  total count only the optional questions the question budget leaves room for (P1: 0.448 for many questions, then
+  0.976). A RED core that ran out of questions before its time limit reports `closed_reason: "done"`.
 - **Rules-only reader, sim review r15 (C1, C2, M1, M5, M6, m4).** The dialect negative "-mıyı(m)" needs a verb-stem
   ending, so "ev hanımıyım" (a noun with a copula) is never a "no"; a "no" read only from an ambiguous verb ending is
   checked, and a negation that agrees with a negative question ("hiç dışkılayamıyor musunuz?" → "tuvalete
