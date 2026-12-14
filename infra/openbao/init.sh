@@ -13,11 +13,13 @@
 #   secret/onvizit/elevenlabs api_key       (kv v2; written only when ELEVENLABS_API_KEY is given)
 #   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
 #   secret/onvizit/lambda     api_key (GPU lifecycle; written only when LAMBDA_API_KEY is given)
-#   secret/onvizit/glitchtip  api_token (set from the ops panel only)
+#   secret/onvizit/glitchtip  api_token (ops "Hatalar" screen reads issues; written here only when
+#                             GLITCHTIP_API_TOKEN is given, otherwise set from the ops panel)
 #   The ops panel ("API ayarları") sets or rotates these keys with a four-eyes action: services/api
 #   stages the new value at secret/onvizit/pending/<action_id>, writes it to the provider path on
 #   approval and destroys the staged copy. inference re-reads keys with a short cache (no redeploy).
-#   policies onvizit-api, onvizit-inference and one periodic token each in /tokens/<svc>/token
+#   policies onvizit-api, onvizit-inference, onvizit-metrics and one periodic token each in
+#   /tokens/<svc>/token (metrics only when its token volume is mounted)
 #
 # Service tokens are periodic (72 h): valid only while renewed at least once per period. They are
 # renewed by the api itself (renew-self every ~12 h), by exec_with_secrets.py at every service start
@@ -84,7 +86,7 @@ maintain_tokens() (
   BAO_TOKEN="$(root_token)" && [ -n "$BAO_TOKEN" ] || { log "no root token for token maintenance"; exit 1; }
   export BAO_TOKEN
   rc=0
-  for svc in api inference; do
+  for svc in api inference metrics; do
     [ -d "/tokens/$svc" ] || continue
     issue_token "$svc" || rc=1
   done
@@ -149,6 +151,10 @@ if [ -n "${LAMBDA_API_KEY:-}" ]; then
   bao kv put -mount=secret onvizit/lambda api_key="$LAMBDA_API_KEY" > /dev/null
   log "stored lambda key"
 fi
+if [ -n "${GLITCHTIP_API_TOKEN:-}" ]; then
+  bao kv put -mount=secret onvizit/glitchtip api_token="$GLITCHTIP_API_TOKEN" > /dev/null
+  log "stored glitchtip api token"
+fi
 
 bao policy write onvizit-api - <<'HCL'
 path "transit/datakey/plaintext/pii-data" { capabilities = ["update"] }
@@ -182,7 +188,16 @@ path "auth/token/renew-self"  { capabilities = ["update"] }
 path "auth/token/lookup-self" { capabilities = ["read"] }
 HCL
 
+bao policy write onvizit-metrics - <<'HCL'
+path "secret/data/onvizit/glitchtip" { capabilities = ["read"] }
+path "auth/token/renew-self"  { capabilities = ["update"] }
+path "auth/token/lookup-self" { capabilities = ["read"] }
+HCL
+
 issue_token api
 issue_token inference
+if [ -d /tokens/metrics ]; then
+  issue_token metrics
+fi
 
 log "done (mode=$mode)"

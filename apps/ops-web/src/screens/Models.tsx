@@ -1,8 +1,8 @@
 "use client";
 import { Button, Card, CardHeader, CompareTable, Drawer, InlineError, KpiCard, Skeleton, SourceFooter, StatusBadge, type Status } from "@onvizit/ui";
-import { fmtDateTime, fmtDuration, fmtNumber } from "@onvizit/ui/format";
+import { fmtDateTime, fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { ResetStats } from "@/components/ResetStats";
 import { DAYS, estimatePlan, scheduleText, validWindows } from "@/lib/gpuPlan";
 import { Screen } from "@/components/Screen";
@@ -29,7 +29,7 @@ export function ModelsScreen() {
       source={models.status === "ready" ? models.data : null}
       focal={
         models.status === "error"
-          ? { state: "error", error: <InlineError reason={models.error.message} onRetry={models.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={models.error} onRetry={models.reload} /> }
           : models.status === "ready"
             ? {
                 state: "ready",
@@ -207,7 +207,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
     <Card as="section" aria-labelledby="gpu-title" className="ops-card glass-thick" id="gpu">
       <CardHeader title="LLM GPU" id="gpu-title" meta="İsteğe bağlı, boşta kapanır; başlatma ve kapatma denetim kaydına yazılır" />
       {state.status === "loading" ? <Skeleton variant="kpi" label="GPU durumu yükleniyor" /> : null}
-      {state.status === "error" ? <InlineError reason={state.error.message} onRetry={state.reload} /> : null}
+      {state.status === "error" ? <OpsErrorBox error={state.error} onRetry={state.reload} /> : null}
       {state.status === "ready" ? (
         (() => {
           const g = state.data.data;

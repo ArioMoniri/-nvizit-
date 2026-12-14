@@ -186,10 +186,23 @@ async def ops_access(request: Request) -> dict[str, Any]:
         accounts = await svc.credentials.accounts(svc.settings.ops_inactivity_days)
     except CredentialLookupError as exc:
         raise SafeError(
-            "auth_unavailable", "Kimlik sağlayıcısına ulaşılamadı.", status_code=503, retryable=True
+            "auth_unavailable",
+            f"Kimlik sağlayıcısının yönetim arayüzü yanıt vermedi ({_admin_reason_tr(exc.reason)}).",
+            status_code=503,
+            retryable=True,
+            ids={"source": "keycloak_admin", "reason": exc.reason},
         ) from exc
     realms = [{"realm": svc.credentials.realm, "accounts": accounts}]
     return {"realms": realms, "inactivity_days": svc.settings.ops_inactivity_days}
+
+
+def _admin_reason_tr(reason: str) -> str:
+    if reason == "unreachable":
+        return "bağlantı kurulamadı"
+    if reason == "bad_response":
+        return "yanıt okunamadı"
+    status = reason.rsplit("_", 1)[-1]
+    return f"giriş anahtarı alınamadı, {status}" if reason.startswith("token_") else status
 
 
 @router.get("/ops/data-access")

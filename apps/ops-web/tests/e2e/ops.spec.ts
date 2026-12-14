@@ -32,6 +32,7 @@ const SCREENS = [
   { path: "/modeller", title: "Modeller", ranged: false, headline: /./ },
   { path: "/erisim", title: "Erişim", ranged: false, headline: /./ },
   { path: "/api-ayarlari", title: "API ayarları", ranged: false, headline: /./ },
+  { path: "/hatalar", title: "Hatalar", ranged: false, headline: /hata türü/ },
 ];
 
 test.beforeEach(async ({ page }) => {

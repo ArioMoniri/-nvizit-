@@ -1,9 +1,10 @@
 "use client";
-import { CompareTable, InlineError, KpiCard } from "@onvizit/ui";
+import { CompareTable, KpiCard } from "@onvizit/ui";
 import { Funnel as FunnelChart } from "@onvizit/ui/charts/Funnel";
 import { Sparkline } from "@onvizit/ui/charts/Sparkline";
 import { fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
+import { TrendPanels } from "@/components/TrendPanels";
 import { Screen } from "@/components/Screen";
 import { SentenceText } from "@/components/Sentence";
 import { useRange } from "@/components/useRange";
@@ -44,7 +45,7 @@ export function LoadScreen() {
       source={load.status === "ready" ? load.data : null}
       focal={
         load.status === "error"
-          ? { state: "error", error: <InlineError reason={load.error.message} onRetry={load.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={load.error} onRetry={load.reload} /> }
           : d
             ? {
                 state: "ready",
@@ -110,6 +111,7 @@ export function LoadScreen() {
         </>
       }
     >
+      <TrendPanels panels={["sessions"]} />
       <DataCard id="huni" title="Tamamlama hunisi" meta="Bağlantı → onam → anlatım → temel → ek → gözden geçirme → onay" state={funnel}>
         {(x) => (
           <FunnelChart

@@ -20,6 +20,11 @@ metrics:
     help: "Rejected credentials"
     labels: [realm, reason]
     service: api
+  - name: onvizit_api_keycloak_admin_errors_total
+    type: counter
+    help: "Failed Keycloak admin API reads"
+    labels: [reason]
+    service: api
   - name: onvizit_api_booth_cookies_expired_total
     type: counter
     help: "Booth cookies destroyed"

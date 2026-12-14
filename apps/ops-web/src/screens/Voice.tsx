@@ -1,8 +1,8 @@
 "use client";
-import { EmptyState, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
+import { EmptyState, KpiCard, StatusBadge } from "@onvizit/ui";
 import { Histogram } from "@onvizit/ui/charts/Histogram";
 import { fmtDate, fmtDateTime, fmtNumber, fmtPercent } from "@onvizit/ui/format";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { ResetStats } from "@/components/ResetStats";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
@@ -34,7 +34,7 @@ export function VoiceScreen() {
       source={voice.status === "ready" ? voice.data : null}
       focal={
         voice.status === "error"
-          ? { state: "error", error: <InlineError reason={voice.error.message} onRetry={voice.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={voice.error} onRetry={voice.reload} /> }
           : d
             ? {
                 state: "ready",

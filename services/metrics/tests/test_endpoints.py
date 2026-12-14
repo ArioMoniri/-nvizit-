@@ -303,5 +303,7 @@ def test_elevenlabs_card(client, auth, upstreams):
         return_value=httpx.Response(503, json={"error": {"code": "elevenlabs_no_api_key"}})
     )
     d = client.get("/ops/v1/voice/elevenlabs", headers=auth()).json()["data"]
-    assert d["subscription"] is None and d["subscription_error"] == "inference_http_503"
+    assert (
+        d["subscription"] is None and d["subscription_error"] == "elevenlabs_no_api_key"
+    )  # inference keeps its own code
     assert d["total_clips"] == 361  # our own records still show

@@ -148,3 +148,26 @@ describe("GPU keep-warm plan (Europe/Istanbul)", () => {
     expect(validWindows([{ days: [], start: "08:00", end: "09:00" }])).toBe(false);
   });
 });
+
+describe("since-when phrases", () => {
+  it("uses the right Turkish ablative suffix for the clock time", async () => {
+    const { sinceText } = await import("@/lib/health");
+    expect(sinceText("2026-12-09T08:10:00Z", true)).toBe("9 Aralık 11:10'dan beri");
+    expect(sinceText("2026-12-08T11:20:00Z", false)).toBe("en az 8 Aralık 14:20'den beri");
+    expect(sinceText("2026-12-09T00:43:00Z", true)).toBe("9 Aralık 03:43'ten beri");
+    expect(sinceText("2026-12-09T09:00:00Z", true)).toBe("9 Aralık 12:00'den beri");
+    expect(sinceText("2026-12-09T03:06:00Z", true)).toBe("9 Aralık 06:06'dan beri");
+    expect(sinceText(null, false)).toBe("başlangıç bilinmiyor");
+  });
+
+  it("explains error reasons in plain Turkish", async () => {
+    const { reasonLabel, sourceLabel } = await import("@/lib/health");
+    expect(reasonLabel("unreachable")).toBe("bağlantı kurulamadı");
+    expect(reasonLabel("http_502")).toBe("HTTP 502 yanıtı");
+    expect(reasonLabel("token_http_401")).toBe("erişim belirteci alınamadı (HTTP 401)");
+    expect(reasonLabel("bad_response")).toBe("beklenmeyen yanıt biçimi");
+    expect(reasonLabel("weird")).toBe("weird");
+    expect(sourceLabel("glitchtip")).toBe("GlitchTip");
+    expect(sourceLabel("keycloak_admin")).toBe("Keycloak yönetim arayüzü");
+  });
+});

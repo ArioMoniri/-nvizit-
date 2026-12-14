@@ -1,6 +1,6 @@
 /** Shapes returned by services/metrics under /ops/v1. Nullable fields stay null when there is no data. */
 
-export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "openbao";
+export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "openbao" | "glitchtip";
 export type Envelope<T> = { source: Source; updated_at: string; data: T };
 export type RangeName = "day" | "week" | "month" | "6m";
 
@@ -256,4 +256,60 @@ export type PendingAction = {
   requested_authenticator?: string | null;
   requested_at: string;
   expires_at: string;
+};
+
+export type ComponentState = "ok" | "warning" | "error" | "unknown";
+export type HealthComponent = {
+  id: string;
+  name_tr: string;
+  state: ComponentState;
+  reason_tr: string;
+  since: string | null;
+  /** False when the state did not change inside the observed window: "at least since". */
+  since_exact: boolean;
+  action_tr: string;
+  alerts: string[];
+};
+export type Health = {
+  window_start: string;
+  counts: Record<ComponentState, number>;
+  components: HealthComponent[];
+};
+
+export type FiringAlert = {
+  name: string;
+  state: "firing" | "pending";
+  severity: string | null;
+  component: string | null;
+  since: string | null;
+  text_tr: string;
+  action_tr: string | null;
+  labels: Record<string, string>;
+};
+export type Alerts = { alerts: FiringAlert[] };
+
+export type ErrorIssue = {
+  id: string;
+  title: string;
+  culprit: string | null;
+  count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  level: string;
+  service: string | null;
+  release: string | null;
+  link: string | null;
+};
+export type Errors = { configured: boolean; issues: ErrorIssue[]; link: string | null };
+
+export type TsPanel = "api_latency" | "error_rate" | "sessions";
+export type TsRange = "1h" | "24h" | "7d";
+export type TimeSeriesData = {
+  panel: TsPanel;
+  range: TsRange;
+  start: string;
+  end: string;
+  step_s: number;
+  unit: "ms" | "ratio" | "count";
+  series: Array<{ key: string; label_tr: string; points: Point[] }>;
 };

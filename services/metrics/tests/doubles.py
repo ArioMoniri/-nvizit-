@@ -16,6 +16,7 @@ TEMPO = "http://tempo.test"
 API = "http://api.test"
 INFERENCE = "http://inference.test"
 BUILD_INFO = "http://ci.test/build-info.json"
+GLITCHTIP = "http://glitchtip.test"
 ISSUER = "http://keycloak.test/realms/ops"
 JWKS = f"{ISSUER}/protocol/openid-connect/certs"
 
@@ -32,6 +33,8 @@ def _has(*parts: str) -> Callable[[str], bool]:
 
 
 INSTANT_RULES: list[Rule] = [
+    (_has("probe_success"), "health_probe"),
+    (lambda q: q.startswith("up{"), "health_up"),
     (_has("onvizit_question_dwell_seconds_bucket"), "question_time_buckets"),
     (_has("onvizit_sessions_completed_total", "by (department)"), "intakes_by_department"),
     (_has("onvizit_sessions_completed_total"), "intakes_total"),
@@ -64,6 +67,12 @@ INSTANT_RULES: list[Rule] = [
 ]
 
 RANGE_RULES: list[Rule] = [
+    (_has("probe_success"), "health_probe_range"),
+    (_has("histogram_quantile(0.5,", 'job="api"}'), "api_latency_p50"),
+    (_has("histogram_quantile(0.95,", 'job="api"}'), "api_latency_p95"),
+    (_has("onvizit_http_requests_total", "5xx"), "error_rate_range"),
+    (_has("onvizit_sessions_active"), "active_sessions_range"),
+    (_has("sum(increase(onvizit_sessions_started_total"), "sessions_started_range"),
     (_has("onvizit_sessions_completed_total"), "intakes_range"),
     (_has("onvizit_sessions_started_total"), "sessions_by_mode"),
     (_has("onvizit_http_request_duration_seconds_bucket"), "turn_latency_p95"),
@@ -86,6 +95,16 @@ class Upstreams:
         router.get(f"{PROM}/api/v1/query").mock(side_effect=self._instant)
         router.get(f"{PROM}/api/v1/query_range").mock(side_effect=self._range)
         router.get(f"{PROM}/api/v1/rules").mock(side_effect=lambda r: self._file("prometheus/rules.json"))
+        router.get(f"{PROM}/api/v1/alerts").mock(side_effect=lambda r: self._file("prometheus/alerts.json"))
+        self.glitchtip_issues = router.get(f"{GLITCHTIP}/api/0/organizations/onvizit/issues/").mock(
+            side_effect=lambda r: self._file("glitchtip/issues.json")
+        )
+        router.get(f"{GLITCHTIP}/api/0/issues/101/events/latest/").mock(
+            side_effect=lambda r: self._file("glitchtip/latest_event_101.json")
+        )
+        router.get(url__regex=rf"{GLITCHTIP}/api/0/issues/\d+/events/latest/").mock(
+            return_value=httpx.Response(404)
+        )
         router.get(f"{LOKI}/loki/api/v1/query_range").mock(
             side_effect=lambda r: self._file("loki/ops_events.json")
         )
@@ -177,6 +196,8 @@ def _emptied(rel: str, body: dict | list) -> dict | list:
         return {"traces": []}
     if rel == "prometheus/rules.json":
         return {"status": "success", "data": {"groups": []}}
+    if rel == "prometheus/alerts.json":
+        return {"status": "success", "data": {"alerts": []}}
     if rel == "api/access.json":
         return {"realms": [], "inactivity_days": 60}
     if isinstance(body, list):

@@ -88,6 +88,19 @@ async def _validation_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def _report(exc: Exception, error_id: str) -> None:
+    """Sends the exception to GlitchTip when error tracking is on (scrubbed by error_tracking)."""
+    try:
+        import sentry_sdk
+    except ImportError:  # pragma: no cover - sentry-sdk is a dependency of onvizit-obs
+        return
+    if not sentry_sdk.get_client().is_active():
+        return
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("error_id", error_id)
+        sentry_sdk.capture_exception(exc)
+
+
 async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     error_id = uuid.uuid4().hex
     route = getattr(request.scope.get("route"), "path", "unknown")
@@ -98,6 +111,7 @@ async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
         route,
         safe_traceback(type(exc), exc.__traceback__),
     )
+    _report(exc, error_id)
     # Sim review r11 (M1): an unexpected failure is not transient as far as anyone knows, so it is never
     # offered as retryable; the booth offers the staff call instead.
     return JSONResponse(

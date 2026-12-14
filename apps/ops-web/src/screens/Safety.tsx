@@ -1,8 +1,8 @@
 "use client";
-import { InlineError, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
+import { KpiCard, StatusBadge, type Status } from "@onvizit/ui";
 import { Timeline } from "@onvizit/ui/charts/Timeline";
 import { fmtDateTime, fmtDuration, fmtNumber, fmtPercent, fmtTime } from "@onvizit/ui/format";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { departmentLabel } from "@/lib/labels";
@@ -43,7 +43,7 @@ export function SafetyScreen() {
       source={safety.status === "ready" ? safety.data : null}
       focal={
         safety.status === "error"
-          ? { state: "error", error: <InlineError reason={safety.error.message} onRetry={safety.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={safety.error} onRetry={safety.reload} /> }
           : d
             ? {
                 state: "ready",

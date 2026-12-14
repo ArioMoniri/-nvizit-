@@ -10,6 +10,7 @@ dependencies = [
   "opentelemetry-exporter-otlp-proto-http>=1.46",
   "prometheus-client>=0.20",
   "pyyaml>=6.0",
+  "sentry-sdk>=2.20,<3",
 ]
 
 [dependency-groups]

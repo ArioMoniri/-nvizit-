@@ -18,7 +18,7 @@ import jwt  # noqa: E402
 import respx  # noqa: E402
 from conftest import NOW  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
-from doubles import ISSUER, Upstreams  # noqa: E402
+from doubles import GLITCHTIP, ISSUER, Upstreams  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from onvizit_metrics.app import create_app  # noqa: E402
 
@@ -35,7 +35,11 @@ PLAIN = [
     "voice/elevenlabs",
     "secrets",
     "stats/resets",
+    "health",
+    "alerts",
+    "errors",
 ]
+PANELS = ["api_latency", "error_rate", "sessions"]
 
 
 def main() -> None:
@@ -60,7 +64,15 @@ def main() -> None:
         headers={"kid": "rec"},
     )
     headers = {"Authorization": f"Bearer {token}"}
-    settings = conftest.settings.__wrapped__()
+    from dataclasses import replace
+
+    settings = replace(
+        conftest.settings.__wrapped__(),
+        glitchtip_url=GLITCHTIP,
+        glitchtip_org="onvizit",
+        glitchtip_token="recording-token",  # noqa: S106
+        glitchtip_public_url="https://glitchtip.example.test",
+    )
     for variant in ("ops", "ops-empty"):
         with respx.mock(assert_all_called=False) as router:
             ups = Upstreams(router, jwks)
@@ -72,6 +84,11 @@ def main() -> None:
                     for r in ("day", "week", "month", "6m")
                 ]
                 calls += [(n.replace("/", "-"), f"/ops/v1/{n}") for n in PLAIN]
+                calls += [
+                    (f"timeseries-{p}-{r}", f"/ops/v1/timeseries?panel={p}&range={r}")
+                    for p in PANELS
+                    for r in ("1h", "24h", "7d")
+                ]
                 calls += [
                     ("medlog-run", "/ops/v1/medlog?range=day&run_id=0193a1b2-0000-7000-8000-0000000000aa"),
                     ("pack-diff", "/ops/v1/packs/kardiyoloji@2.5.0/diff"),

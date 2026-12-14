@@ -137,6 +137,9 @@ class Settings(BaseSettings):
     # server-side through the Keycloak admin API with the service-account client below.
     oidc_credential_claim: str = ""
     keycloak_admin_client_id: str = ""
+    # Base URL for the admin client's token and /admin calls: the Keycloak service on the internal
+    # network. The realm still comes from the ops issuer, whose public host does not route /admin.
+    keycloak_admin_url: str = "http://keycloak:8080"
     keycloak_admin_client_secret: str = ""
     ops_required_acr: str = "webauthn"
     ops_required_amr: str = "hwk"

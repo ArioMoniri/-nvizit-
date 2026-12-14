@@ -1,0 +1,49 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "alerts": [
+   {
+    "name": "PlatformIdentityErrorBudgetBurnSlow",
+    "state": "firing",
+    "severity": "ticket",
+    "component": "keycloak",
+    "since": "2026-12-09T06:45:00Z",
+    "text_tr": "Kimlik doğrulama hedefi: Keycloak sağlık yoklaması son saatlerde ara ara başarısız oldu, hata bütçesi yavaş tükeniyor.",
+    "action_tr": "Keycloak konteynerinin yeniden başlama sayısına ve /health/ready yanıt süresine bakın; 6 saat sorunsuz geçerse alarm kendiliğinden kapanır.",
+    "labels": {
+     "service": "platform",
+     "slo": "platform/identity"
+    }
+   },
+   {
+    "name": "ScrapeTargetDown",
+    "state": "firing",
+    "severity": "ticket",
+    "component": "ops-web",
+    "since": "2026-12-09T08:10:00Z",
+    "text_tr": "Prometheus, İzleme merkezi servisinin ölçümlerini okuyamıyor (ops-web:3000).",
+    "action_tr": "Servisin /metrics yolunun yanıt verdiğini ve Prometheus hedef ayarını kontrol edin.",
+    "labels": {
+     "job": "ops-web",
+     "instance": "ops-web:3000",
+     "service": "platform",
+     "slo": "platform/telemetry"
+    }
+   },
+   {
+    "name": "KeycloakAdminApiFailing",
+    "state": "pending",
+    "severity": "ticket",
+    "component": "keycloak",
+    "since": "2026-12-09T11:16:00Z",
+    "text_tr": "API, Keycloak yönetim arayüzünü okuyamıyor: Erişim ekranı ve dört göz anahtar kontrolü çalışmaz.",
+    "action_tr": "ONVIZIT_KEYCLOAK_ADMIN_URL ayarının iç Keycloak adresini (http://keycloak:8080) gösterdiğini kontrol edin.",
+    "labels": {
+     "service": "platform",
+     "slo": "platform/identity"
+    }
+   }
+  ]
+ }
+}
