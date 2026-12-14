@@ -19,7 +19,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.rank_planner import RankPlanner
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
-from onvizit_api.vault import PiiVault
+from onvizit_api.vault import PiiVault, ProviderKeyStore
 
 
 @dataclass
@@ -41,3 +41,5 @@ class Services:
     decision: DecisionTables = field(default_factory=lambda: DecisionTables({}))
     ddx: DdxWeights = field(default_factory=lambda: DdxWeights(None))
     rank_plans: RankPlanner = field(default_factory=RankPlanner)
+    # Write-only provider API keys in OpenBao KV; None without an OpenBao backend (panel shows 503).
+    provider_keys: ProviderKeyStore | None = None

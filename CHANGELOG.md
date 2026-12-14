@@ -74,6 +74,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   the lexicon names ("majesik" → Majezik, "ator" → Ator). The yes to the surgery question that names the
   surgery fills the told surgery list; "sezaryen dedim ya" is stored as "sezaryen". A replay of persona 6
   asserts the staff "Doktor dikkatine" penicillin/Largopen check for that exact order of replies.
+- **Ops panel "Modeller" showed no lines.** The model registry was filled only by a four-eyes model change, so
+  nothing configured on the server was ever listed. services/inference now registers its configured lines at
+  start-up (and every 10 minutes) through `POST /internal/models/lines`, sending hosts only, never a URL with
+  credentials. The panel lists provider, endpoint host, model, timeout, status, and calls / errors / p95 over
+  1 h, 24 h and 7 d from Postgres (MEDLOG runs and new TTS usage records), plus the last use; panel overrides
+  are marked. Tests: `test_inference_registers_its_configured_lines`,
+  `test_model_usage_windows_from_medlog_and_usage_events`, `test_models_and_gpu`,
+  "A8 model registry from the server configuration".
 - **Reply reader (sim review r14 M1, M2, M7, M8, M10, m3, m9, m13).** On the posture question, "yatınca" /
   "uzanınca" is lying and "ayağa kalkınca" / "dikilince" standing; "sabah kalkınca", "uyanınca" and
   "kalktığımda" are times, never posture ("yatınca daha kötü sanki, sabah kalkınca çok" is no longer the
@@ -297,6 +305,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   own sentences now say, so it checks for the premise note itself.
 
 ### Added
+
+- **Ops panel: GPU schedule, ElevenLabs usage, API keys and persistent stats with reset.**
+  - **GPU schedule.** A weekly keep-warm schedule (Europe/Istanbul), an idle-shutdown setting and a daily cost
+    cap that forces shutdown. These are four-eyes actions (`gpu.policy`) and audited, and the estimated cost
+    is shown before approval, using the observed hourly price. The existing GPU controller enforces the
+    schedule by polling `GET /internal/gpu/policy`. The default stays on demand with no schedule.
+  - **"Şimdi başlat" / "Şimdi kapat".** One ops admin may do these alone (owner decision 2026-12-14), through
+    `POST /internal/ops/gpu/{start,stop}`. Each is audited with who, when and the estimated cost (hourly price,
+    today's spend, cap). A start is refused with `daily_cost_cap_reached` once today's spend reaches the cap,
+    and the controller checks the cap again before launching. Tests:
+    `test_gpu_start_stop_single_admin_audited_and_capped`, `test_gpu_start_stop_by_one_admin_audited_in_the_api`,
+    `test_gpu_start_refused_at_the_daily_cost_cap`,
+    `test_single_admin_start_is_refused_once_the_cost_cap_is_reached`, vitest "A8 GPU start by one admin".
+  - **GPU ledger.** GPU hours and cost are recorded in Postgres (`gpu_usage`, idempotent by report id from a
+    controller outbox).
+  - **"Ses (ElevenLabs)" card.** Shows character usage against the limit, the reset date and the tier, read
+    server-side from the read-only subscription endpoint. Also shows our own characters and clips per day.
+  - **"API ayarları" screen.** Sets or rotates the ElevenLabs, LLM, Lambda and GlitchTip keys. Write-only,
+    four-eyes, audited with a fingerprint only, and stored only in OpenBao. inference re-reads keys with a
+    60 s cache, so no redeploy is needed.
+  - **Stats reset.** "İstatistikleri sıfırla" per group (models, GPU, voice, funnel) records an append-only
+    baseline (time and who) and never deletes raw events or the audit log. Each card shows "Son sıfırlama".
+  - **Migration.** `0006` adds `model_line`, `usage_event`, `gpu_usage`, `gpu_policy`, `gpu_command` and
+    `stats_reset`.
+  - **Tests.** `tests/test_ops_control.py` (api), `tests/test_ops_sync.py` and the new GPU controller tests
+    (inference), the metrics tests for the new endpoints, and the ops-web vitest blocks "A8 GPU schedule",
+    "A7 Ses (ElevenLabs)", "A10 API ayarları" and "GPU keep-warm plan".
 
 - Revision 12 clips: 38 Turkish clips rendered (Derya, eleven_v4, seed 20260101) for the new dermatology items, the sided pain-site options and the new clarify template; `content/clips/manifest.json` covers every revision-12 text (P11).
 

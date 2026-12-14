@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from onvizit_inference.provider_keys import KeyRef, key_value
+
 # Accepted input media types (codecs parameters allowed) -> upload filename extension.
 MEDIA_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mpeg": "mp3"}
 
@@ -36,7 +38,7 @@ class TargetVoice:
 
 
 class ElevenLabsVoiceChanger:
-    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: str, timeout_s: float) -> None:
+    def __init__(self, client: httpx.AsyncClient, base_url: str, api_key: KeyRef, timeout_s: float) -> None:
         self._client = client
         self._base = base_url.rstrip("/")
         self._key = api_key
@@ -44,7 +46,7 @@ class ElevenLabsVoiceChanger:
 
     @property
     def configured(self) -> bool:
-        return bool(self._key)
+        return bool(key_value(self._key))
 
     async def convert(self, audio: bytes, mtype: str, voice: TargetVoice) -> bytes:
         try:
@@ -53,7 +55,7 @@ class ElevenLabsVoiceChanger:
                 params={"output_format": voice.output_format},
                 files={"audio": (f"audio.{MEDIA_TYPES[mtype]}", audio, mtype)},
                 data={"model_id": voice.model_id, "remove_background_noise": "true"},
-                headers={"xi-api-key": self._key, "accept": "audio/mpeg"},
+                headers={"xi-api-key": key_value(self._key), "accept": "audio/mpeg"},
                 timeout=self._timeout,
             )
         except httpx.TimeoutException as exc:

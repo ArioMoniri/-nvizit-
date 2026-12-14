@@ -10,7 +10,7 @@ from onvizit_obs import SafeError
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, medlog
+from onvizit_api import audit, medlog, ops_control
 from onvizit_api.auth import Principal
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.engine_adapter import departments_list, get
@@ -26,6 +26,7 @@ from onvizit_api.models import (
     SessionProjection,
 )
 from onvizit_api.projections import SCREEN_ORDER
+from onvizit_api.vault import ProviderKeyStore, SecretStoreError
 
 RANGES = {
     "day": timedelta(days=1),
@@ -33,7 +34,13 @@ RANGES = {
     "month": timedelta(days=30),
     "6m": timedelta(days=182),
 }
-ACTION_KINDS = ("model.update", "pack.promote")
+ACTION_KINDS = (
+    "model.update",
+    "pack.promote",
+    "gpu.policy",
+    "stats.reset",
+    "secret.rotate",
+)
 
 
 def since(range_: str) -> datetime:
@@ -45,10 +52,12 @@ def envelope(source: str, data: Any) -> dict[str, Any]:
 
 
 async def funnel(db: AsyncSession, range_: str) -> dict[str, Any]:
+    baseline = await ops_control.baseline_at(db, "funnel")
+    start = max(since(range_), baseline) if baseline else since(range_)
     rows = (
         await db.execute(
             select(SessionProjection.furthest_screen, func.count())
-            .where(SessionProjection.started_at >= since(range_))
+            .where(SessionProjection.started_at >= start)
             .group_by(SessionProjection.furthest_screen)
         )
     ).all()
@@ -63,12 +72,16 @@ async def funnel(db: AsyncSession, range_: str) -> dict[str, Any]:
         (
             await db.execute(
                 select(SessionProjection.status, func.count())
-                .where(SessionProjection.started_at >= since(range_))
+                .where(SessionProjection.started_at >= start)
                 .group_by(SessionProjection.status)
             )
         ).all()
     )
-    return {"reached": [{"screen": s, "sessions": reached[s]} for s in SCREEN_ORDER], "status": statuses}
+    return {
+        "reached": [{"screen": s, "sessions": reached[s]} for s in SCREEN_ORDER],
+        "status": statuses,
+        "reset": (await ops_control.baselines(db))["funnel"],
+    }
 
 
 async def durations(db: AsyncSession, range_: str) -> dict[str, Any] | None:
@@ -246,7 +259,9 @@ def _distinct_authenticators(a: dict[str, Any], b: Principal) -> bool:
     return a["credential_id"] != b.credential_id
 
 
-async def approve_action(db: AsyncSession, action_id: uuid.UUID, approver: Principal) -> dict[str, Any]:
+async def approve_action(
+    db: AsyncSession, action_id: uuid.UUID, approver: Principal, provider_keys: ProviderKeyStore | None = None
+) -> dict[str, Any]:
     action = (
         await db.execute(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
     ).scalar_one_or_none()
@@ -268,6 +283,12 @@ async def approve_action(db: AsyncSession, action_id: uuid.UUID, approver: Princ
             target_type=action.kind,
             target_id=str(action.id),
         )
+        if action.kind == "secret.rotate" and provider_keys is not None:
+            try:
+                await provider_keys.discard(action.id)
+            except SecretStoreError:
+                # The staged copy stays in OpenBao under onvizit/pending/; nothing reads it.
+                PENDING_ACTIONS.labels(kind=action.kind, outcome="discard_failed").inc()
         return action_dict(action) | {"error": "expired"}
     if not action.kind.startswith("pack.") and "platform_operator" not in approver.roles:
         raise SafeError("forbidden", "Bu işlemi yalnızca platform operatörü onaylayabilir.", status_code=403)
@@ -289,7 +310,7 @@ async def approve_action(db: AsyncSession, action_id: uuid.UUID, approver: Princ
         target_id=str(action.id),
         details={"requester": action.requested_by, "approver": approver.assertion()},
     )
-    await _execute(db, action, now)
+    await _execute(db, action, now, approver, provider_keys)
     action.status = "executed"
     action.approved_by = approver.assertion()
     action.decided_at = now
@@ -307,8 +328,40 @@ async def approve_action(db: AsyncSession, action_id: uuid.UUID, approver: Princ
     return action_dict(action)
 
 
-async def _execute(db: AsyncSession, action: PendingAction, now: datetime) -> None:
+async def _execute(
+    db: AsyncSession,
+    action: PendingAction,
+    now: datetime,
+    approver: Principal,
+    provider_keys: ProviderKeyStore | None,
+) -> None:
     p = action.payload
+    if action.kind == "secret.rotate":
+        if provider_keys is None:
+            raise SafeError("secret_store_unavailable", "Anahtar deposuna ulaşılamıyor.", status_code=503)
+        try:
+            await provider_keys.promote(action.id, action.target, str(p.get("fingerprint")))
+        except SecretStoreError:
+            raise SafeError(
+                "secret_store_unavailable", "Anahtar deposuna yazılamadı.", status_code=502, retryable=True
+            ) from None
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=approver.sub,
+            actor_realm=approver.realm,
+            action="secret.rotated",
+            target_type="provider_key",
+            target_id=action.target,
+            details={
+                "fingerprint": p.get("fingerprint"),
+                "requested_by": action.requested_by.get("sub"),
+                "approved_by": approver.sub,
+            },
+        )
+        return
+    if await ops_control.execute(db, action, approver.sub, now):
+        return
     if action.kind == "model.update":
         existing = await db.get(ModelRegistryEntry, action.target)
         values = {k: p[k] for k in ("provider", "endpoint", "model", "timeout_ms", "enabled")}
@@ -334,6 +387,25 @@ async def _execute(db: AsyncSession, action: PendingAction, now: datetime) -> No
             )
         )
     await db.flush()
+
+
+async def secret_setters(db: AsyncSession) -> dict[str, dict[str, Any]]:
+    """Who last changed each provider key and when (admin audit), by provider name."""
+    rows = (
+        await db.execute(
+            select(AuditRecord)
+            .where(AuditRecord.stream == audit.ADMIN, AuditRecord.action == "secret.rotated")
+            .order_by(AuditRecord.id)
+        )
+    ).scalars()
+    return {
+        r.target_id: {
+            "requested_by": (r.details or {}).get("requested_by"),
+            "approved_by": (r.details or {}).get("approved_by"),
+            "at": iso(r.at),
+        }
+        for r in rows
+    }
 
 
 async def packs(db: AsyncSession) -> list[dict[str, Any]]:
@@ -630,6 +702,9 @@ async def pack_diff(registry: Any, pack_id: str) -> dict[str, Any] | None:
 
 
 def summary_tr(kind: str, target: str, payload: dict[str, Any]) -> str:
+    control = ops_control.summary_tr(kind, target, payload)
+    if control is not None:
+        return control
     if kind == "pack.promote":
         return f"{target} → %{payload.get('canary_percent')} kanarya"
     return f"{target} modeli: {payload.get('model')} ({payload.get('timeout_ms')} ms)"

@@ -47,6 +47,8 @@ class EgressPolicy:
             hosts.add(host_of(settings.llm_base_url))
         if settings.gpu_enabled:
             hosts.add(host_of(settings.lambda_base_url))
+        if settings.openbao_addr:
+            hosts.add(host_of(settings.openbao_addr))
         if settings.clip_store == "s3":
             if settings.s3_endpoint_url:
                 hosts.add(host_of(settings.s3_endpoint_url))

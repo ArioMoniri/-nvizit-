@@ -37,7 +37,7 @@ from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
 from onvizit_api.stt import router as stt_router
-from onvizit_api.vault import PiiVault
+from onvizit_api.vault import PiiVault, ProviderKeyStore
 
 SERVICE_NAME = "onvizit-api"
 
@@ -81,6 +81,13 @@ def build_signer(settings: Settings, token: OpenBaoToken | None = None) -> Signe
     )
 
 
+def build_provider_keys(settings: Settings, token: OpenBaoToken | None) -> ProviderKeyStore | None:
+    """Provider API keys go to OpenBao KV v2 (mount ``secret``); none without an OpenBao backend."""
+    if settings.vault_backend != "openbao" or token is None:
+        return None
+    return ProviderKeyStore(token.client, mount=settings.openbao_kv_mount, token=token)
+
+
 def readiness_checks(db_engine: Any, openbao: OpenBaoToken | None) -> dict[str, Callable[[], Any]]:
     """/readyz: the database and, with the OpenBao backend, a valid service token (lookup-self)."""
     checks: dict[str, Callable[[], Any]] = {"database": lambda: ping(db_engine)}
@@ -118,6 +125,7 @@ def create_app(
     http_client: httpx.AsyncClient | None = None,
     telemetry: bool = True,
     stt_connect: Callable[[str, dict[str, str]], Any] | None = None,
+    provider_keys: ProviderKeyStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     if engine is None or registry is None:
@@ -168,6 +176,7 @@ def create_app(
         ),
         decision=DecisionTables.build(settings, registry),
         ddx=DdxWeights.build(settings, registry),
+        provider_keys=provider_keys or build_provider_keys(settings, openbao),
     )
 
     @asynccontextmanager

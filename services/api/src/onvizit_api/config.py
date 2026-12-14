@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     openbao_retry_interval_s: float = Field(default=300, ge=5, le=3600)
     openbao_check_cache_s: float = Field(default=60, ge=0, le=600)
     openbao_transit_mount: str = "transit"
+    # KV v2 mount holding provider API keys (infra/openbao/init.sh: secret/onvizit/<provider>).
+    openbao_kv_mount: str = "secret"
     openbao_pii_key: str = "onvizit-pii"
     openbao_sign_key: str = "onvizit-signing"
     local_kek_b64: str = ""

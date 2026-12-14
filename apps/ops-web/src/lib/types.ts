@@ -1,6 +1,6 @@
 /** Shapes returned by services/metrics under /ops/v1. Nullable fields stay null when there is no data. */
 
-export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "glitchtip";
+export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "openbao" | "glitchtip";
 export type Envelope<T> = { source: Source; updated_at: string; data: T };
 export type RangeName = "day" | "week" | "month" | "6m";
 
@@ -150,17 +150,37 @@ export type Voice = {
   }>;
 };
 
+/** When a stats group was last reset (a four-eyes baseline; raw events are never deleted). */
+export type StatsReset = { reset_at: string; requested_by: string; approved_by: string | null } | null;
+export type StatsGroup = "models" | "gpu" | "voice" | "funnel";
+export type StatsResets = Partial<Record<StatsGroup, StatsReset>>;
+
+export type UsageWindow = "1h" | "24h" | "7d";
+export type LaneUsage = { calls: number | null; errors: number | null; p95_ms: number | null };
 export type ModelLane = {
   lane: string;
   provider: string | null;
-  endpoint: string | null;
+  /** Host only (or "managed:lambda"); never a URL with credentials. */
+  endpoint_host: string | null;
   model: string | null;
   timeout_ms: number | null;
   enabled: boolean | null;
-  success_ratio: number | null;
-  p95_ms: number | null;
+  /** "config": registered by inference from its configuration; "override": changed from the panel. */
+  source: "config" | "override" | null;
+  status: "ok" | "errors" | "idle" | "disabled" | null;
+  last_used_at: string | null;
+  usage: Record<UsageWindow, LaneUsage>;
 };
+export type ModelLines = { lines: ModelLane[]; reset: StatsReset };
 
+export type GpuWindow = { days: string[]; start: string; end: string };
+export type GpuPolicy = {
+  schedule: GpuWindow[];
+  idle_minutes: number | null;
+  daily_cost_cap_usd: number | null;
+  updated_by: string | null;
+  updated_at: string | null;
+};
 export type GpuState = "cold" | "launching" | "loading" | "ready" | "draining";
 export type Gpu = {
   status: {
@@ -171,11 +191,50 @@ export type Gpu = {
     hourly_cents: number | null;
     last_used_at: string | null;
     idle_terminate_at: string | null;
+    schedule?: string | null;
+    schedule_source?: string | null;
+    idle_minutes?: number | null;
+    daily_cost_cap_cents?: number | null;
+    cost_cap_reached?: boolean | null;
   } | null;
   today_hours: number | null;
   today_cost_usd: number | null;
+  week_hours?: number | null;
+  week_cost_usd?: number | null;
+  total_hours?: number | null;
+  total_cost_usd?: number | null;
+  usd_per_hour?: number | null;
+  policy?: GpuPolicy | null;
+  reset?: StatsReset;
   degraded_today: number | null;
 };
+
+export type ElevenLabs = {
+  subscription: {
+    tier: string | null;
+    status: string | null;
+    character_count: number | null;
+    character_limit: number | null;
+    next_reset_at: string | null;
+  } | null;
+  subscription_error: string | null;
+  by_day: Array<{ day: string; characters: number; clips: number; errors: number }>;
+  total_characters: number | null;
+  total_clips: number | null;
+  days: number | null;
+  reset: StatsReset;
+};
+
+export type ProviderKey = {
+  provider: string;
+  set: boolean;
+  version: number | null;
+  updated_at: string | null;
+  fingerprint: string | null;
+  set_by: { requested_by: string; approved_by: string | null; at: string } | null;
+  error: string | null;
+};
+export type Secrets = { providers: ProviderKey[] };
 
 export type Account = {
   account_id: string;

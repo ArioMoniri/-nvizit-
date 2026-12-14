@@ -37,6 +37,13 @@ class GpuState:
     last_error: str | None = None
     last_cold_start_s: float | None = None
     drain_reason: str | None = None
+    # Usage ledger outbox for services/api (gpu_usage): runtime/cost not yet reported, and the frozen
+    # report being sent (same report_id on every retry until acknowledged).
+    pending_runtime_s: float = 0.0
+    pending_cost_cents: float = 0.0
+    usage_outbox: dict | None = None
+    # Last ops-panel start/stop command applied (each command runs once, also across restarts).
+    last_command_id: str | None = None
 
 
 class StateStore:

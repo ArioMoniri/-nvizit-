@@ -1,3 +1,4 @@
+import httpx
 import pytest
 
 ENDPOINTS = [
@@ -14,6 +15,8 @@ ENDPOINTS = [
     "/ops/v1/voice",
     "/ops/v1/models",
     "/ops/v1/gpu",
+    "/ops/v1/voice/elevenlabs",
+    "/ops/v1/stats/resets",
     "/ops/v1/access",
     "/ops/v1/actions/pending",
 ]
@@ -273,11 +276,34 @@ def test_voice(client, auth):
 
 
 def test_models_and_gpu(client, auth):
-    rows = client.get("/ops/v1/models", headers=auth()).json()["data"]
-    assert [r["lane"] for r in rows] == ["ranker", "extraction", "stt"]
-    assert rows[0]["p95_ms"] == pytest.approx(912) and rows[0]["success_ratio"] == 0.991
-    assert rows[2]["p95_ms"] is None
+    d = client.get("/ops/v1/models", headers=auth()).json()["data"]
+    rows = d["lines"]
+    assert [r["lane"] for r in rows] == ["extraction", "ranker", "stt"]
+    ext = rows[0]
+    assert ext["endpoint_host"] == "managed:lambda" and "endpoint" not in ext
+    assert ext["usage"]["1h"] == {"calls": 42, "errors": 1, "p95_ms": 2210.0}
+    assert ext["usage"]["7d"]["calls"] == 2100 and ext["last_used_at"] == "2026-12-09T11:18:02Z"
+    assert rows[1]["status"] == "errors" and rows[1]["source"] == "override"
+    assert rows[2]["usage"]["24h"]["p95_ms"] is None
+    assert d["reset"]["reset_at"] == "2026-12-01T09:00:00Z"
     g = client.get("/ops/v1/gpu", headers=auth(roles=("auditor",))).json()["data"]
-    assert g["status"]["state"] == "ready"
-    assert g["today_hours"] == pytest.approx(4.2) and g["today_cost_usd"] == pytest.approx(3.15)
+    assert g["status"]["state"] == "ready" and g["status"]["schedule_source"] == "panel"
+    assert g["today_hours"] == pytest.approx(2.7) and g["today_cost_usd"] == pytest.approx(3.48)
+    assert g["week_hours"] == pytest.approx(14.2) and g["usd_per_hour"] == pytest.approx(1.29)
+    assert g["policy"]["idle_minutes"] == 30 and g["reset"] is None
     assert g["degraded_today"] == 3
+
+
+def test_elevenlabs_card(client, auth, upstreams):
+    d = client.get("/ops/v1/voice/elevenlabs", headers=auth()).json()["data"]
+    assert d["subscription"]["character_count"] == 41250 and d["subscription"]["tier"] == "creator"
+    assert d["subscription_error"] is None
+    assert d["total_characters"] == 30305 and d["by_day"][-1]["clips"] == 31
+    upstreams.subscription.mock(
+        return_value=httpx.Response(503, json={"error": {"code": "elevenlabs_no_api_key"}})
+    )
+    d = client.get("/ops/v1/voice/elevenlabs", headers=auth()).json()["data"]
+    assert (
+        d["subscription"] is None and d["subscription_error"] == "elevenlabs_no_api_key"
+    )  # inference keeps its own code
+    assert d["total_clips"] == 361  # our own records still show

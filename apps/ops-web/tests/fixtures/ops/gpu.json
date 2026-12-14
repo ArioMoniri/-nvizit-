@@ -1,5 +1,5 @@
 {
- "source": "prometheus",
+ "source": "event_store",
  "updated_at": "2026-12-09T11:20:05Z",
  "data": {
   "status": {
@@ -9,10 +9,41 @@
    "region": "europe-central-1",
    "hourly_cents": 75,
    "last_used_at": "2026-12-09T11:19:40Z",
-   "idle_terminate_at": "2026-12-09T11:49:40Z"
+   "idle_terminate_at": "2026-12-09T11:49:40Z",
+   "schedule": "mon,tue,wed,thu,fri 08:00-17:30",
+   "schedule_source": "panel",
+   "idle_minutes": 30,
+   "daily_cost_cap_cents": 1500,
+   "cost_cap_reached": false,
+   "cap_reached": false
   },
-  "today_hours": 4.2,
-  "today_cost_usd": 3.15,
+  "today_hours": 2.7,
+  "today_cost_usd": 3.48,
+  "week_hours": 14.2,
+  "week_cost_usd": 18.32,
+  "total_hours": 31.5,
+  "total_cost_usd": 40.64,
+  "usd_per_hour": 1.29,
+  "policy": {
+   "schedule": [
+    {
+     "days": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "start": "08:00",
+     "end": "17:30"
+    }
+   ],
+   "idle_minutes": 30,
+   "daily_cost_cap_usd": 15.0,
+   "updated_by": "u-ops-1",
+   "updated_at": "2026-12-08T09:00:00Z"
+  },
+  "reset": null,
   "degraded_today": 3.0
  }
 }

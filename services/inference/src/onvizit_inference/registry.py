@@ -96,7 +96,10 @@ class ModelRegistry:
         managed_endpoint: Callable[[], tuple[str, str] | None] = lambda: None,
         monotonic: Callable[[], float] = time.monotonic,
         remote: bool = True,
+        llm_key: Callable[[], str] | None = None,
     ) -> None:
+        # The external LLM key, re-read per call (provider_keys: rotated in the ops panel, no redeploy).
+        self.llm_key = llm_key or (lambda: settings.llm_api_key)
         self.remote = remote
         self.settings = settings
         self.client = client
@@ -153,5 +156,5 @@ class ModelRegistry:
             if ep is None:
                 return None
             return ResolvedLane(cfg, ep[0], ep[1], managed=True)
-        key = os.environ.get(f"ONVIZIT_LLM_API_KEY_{name.upper()}", "") or self.settings.llm_api_key
+        key = os.environ.get(f"ONVIZIT_LLM_API_KEY_{name.upper()}", "") or self.llm_key()
         return ResolvedLane(cfg, cfg.endpoint.rstrip("/"), key, managed=False)

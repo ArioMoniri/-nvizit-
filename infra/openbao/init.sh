@@ -13,8 +13,11 @@
 #   secret/onvizit/elevenlabs api_key       (kv v2; written only when ELEVENLABS_API_KEY is given)
 #   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
 #   secret/onvizit/lambda     api_key (GPU lifecycle; written only when LAMBDA_API_KEY is given)
-#   secret/onvizit/glitchtip  api_token (ops "Hatalar" screen reads issues; only when GLITCHTIP_API_TOKEN
-#                             is given)
+#   secret/onvizit/glitchtip  api_token (ops "Hatalar" screen reads issues; written here only when
+#                             GLITCHTIP_API_TOKEN is given, otherwise set from the ops panel)
+#   The ops panel ("API ayarları") sets or rotates these keys with a four-eyes action: services/api
+#   stages the new value at secret/onvizit/pending/<action_id>, writes it to the provider path on
+#   approval and destroys the staged copy. inference re-reads keys with a short cache (no redeploy).
 #   policies onvizit-api, onvizit-inference, onvizit-metrics and one periodic token each in
 #   /tokens/<svc>/token (metrics only when its token volume is mounted)
 #
@@ -161,6 +164,18 @@ path "transit/hmac/pii-data"    { capabilities = ["update"] }
 path "transit/sign/doc-signing"   { capabilities = ["update"] }
 path "transit/verify/doc-signing" { capabilities = ["update"] }
 path "transit/keys/doc-signing"   { capabilities = ["read"] }
+# Write-only provider keys from the ops panel (four-eyes); the api never reads a provider key back.
+path "secret/data/onvizit/elevenlabs" { capabilities = ["create", "update"] }
+path "secret/data/onvizit/llm"        { capabilities = ["create", "update"] }
+path "secret/data/onvizit/lambda"     { capabilities = ["create", "update"] }
+path "secret/data/onvizit/glitchtip"  { capabilities = ["create", "update"] }
+path "secret/metadata/onvizit/elevenlabs" { capabilities = ["read", "update"] }
+path "secret/metadata/onvizit/llm"        { capabilities = ["read", "update"] }
+path "secret/metadata/onvizit/lambda"     { capabilities = ["read", "update"] }
+path "secret/metadata/onvizit/glitchtip"  { capabilities = ["read", "update"] }
+# Staged keys awaiting the second approver; destroyed on approval or expiry.
+path "secret/data/onvizit/pending/*"     { capabilities = ["create", "update", "read"] }
+path "secret/metadata/onvizit/pending/*" { capabilities = ["delete"] }
 path "auth/token/renew-self"  { capabilities = ["update"] }
 path "auth/token/lookup-self" { capabilities = ["read"] }
 HCL
