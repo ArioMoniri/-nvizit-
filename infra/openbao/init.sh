@@ -10,9 +10,13 @@
 # Provisions:
 #   transit/keys/pii-data     aes256-gcm96, column-level encryption of patient identifiers
 #   transit/keys/doc-signing  ed25519, signs canonical summary documents
+#   transit/keys/withdrawal-codes  keyed hashes (HMAC, key version 1) of research withdrawal codes; never
+#                             rotated for HMAC (the api pins version 1 so stored hashes stay findable)
 #   secret/onvizit/elevenlabs api_key       (kv v2; written only when ELEVENLABS_API_KEY is given)
 #   secret/onvizit/llm        api_key, provider (written only when LLM_API_KEY is given)
 #   secret/onvizit/lambda     api_key (GPU lifecycle; written only when LAMBDA_API_KEY is given)
+#   secret/onvizit/tsa        username, password (qualified time-stamp authority basic auth; written
+#                             only when TSA_USERNAME is given; the api reads it at start via the shim)
 #   secret/onvizit/glitchtip  api_token (ops "Hatalar" screen reads issues; written here only when
 #                             GLITCHTIP_API_TOKEN is given, otherwise set from the ops panel)
 #   The ops panel ("API ayarları") sets or rotates these keys with a four-eyes action: services/api
@@ -135,9 +139,12 @@ bao read transit/keys/pii-data > /dev/null 2>&1 \
   || bao write -f transit/keys/pii-data type=aes256-gcm96 exportable=false allow_plaintext_backup=false
 bao read transit/keys/doc-signing > /dev/null 2>&1 \
   || bao write -f transit/keys/doc-signing type=ed25519 exportable=false allow_plaintext_backup=false
+bao read transit/keys/withdrawal-codes > /dev/null 2>&1 \
+  || bao write -f transit/keys/withdrawal-codes type=aes256-gcm96 exportable=false allow_plaintext_backup=false
 # Keys are never deleted by accident.
 bao write transit/keys/pii-data/config deletion_allowed=false > /dev/null
 bao write transit/keys/doc-signing/config deletion_allowed=false > /dev/null
+bao write transit/keys/withdrawal-codes/config deletion_allowed=false > /dev/null
 
 if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
   bao kv put -mount=secret onvizit/elevenlabs api_key="$ELEVENLABS_API_KEY" > /dev/null
@@ -151,6 +158,10 @@ if [ -n "${LAMBDA_API_KEY:-}" ]; then
   bao kv put -mount=secret onvizit/lambda api_key="$LAMBDA_API_KEY" > /dev/null
   log "stored lambda key"
 fi
+if [ -n "${TSA_USERNAME:-}" ]; then
+  bao kv put -mount=secret onvizit/tsa username="$TSA_USERNAME" password="${TSA_PASSWORD:-}" > /dev/null
+  log "stored time-stamp authority credentials"
+fi
 if [ -n "${GLITCHTIP_API_TOKEN:-}" ]; then
   bao kv put -mount=secret onvizit/glitchtip api_token="$GLITCHTIP_API_TOKEN" > /dev/null
   log "stored glitchtip api token"
@@ -161,6 +172,8 @@ path "transit/datakey/plaintext/pii-data" { capabilities = ["update"] }
 path "transit/encrypt/pii-data" { capabilities = ["update"] }
 path "transit/decrypt/pii-data" { capabilities = ["update"] }
 path "transit/hmac/pii-data"    { capabilities = ["update"] }
+# Keyed withdrawal-code hashes (G6); the key never leaves OpenBao.
+path "transit/hmac/withdrawal-codes" { capabilities = ["update"] }
 path "transit/sign/doc-signing"   { capabilities = ["update"] }
 path "transit/verify/doc-signing" { capabilities = ["update"] }
 path "transit/keys/doc-signing"   { capabilities = ["read"] }
@@ -173,6 +186,8 @@ path "secret/metadata/onvizit/elevenlabs" { capabilities = ["read", "update"] }
 path "secret/metadata/onvizit/llm"        { capabilities = ["read", "update"] }
 path "secret/metadata/onvizit/lambda"     { capabilities = ["read", "update"] }
 path "secret/metadata/onvizit/glitchtip"  { capabilities = ["read", "update"] }
+# Qualified time-stamp authority credentials, read once at start by exec_with_secrets.py.
+path "secret/data/onvizit/tsa" { capabilities = ["read"] }
 # Staged keys awaiting the second approver; destroyed on approval or expiry.
 path "secret/data/onvizit/pending/*"     { capabilities = ["create", "update", "read"] }
 path "secret/metadata/onvizit/pending/*" { capabilities = ["delete"] }

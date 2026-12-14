@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
+from onvizit_api.checkpoints import CheckpointJob
+from onvizit_api.codehash import CodeHasher
 from onvizit_api.config import Settings
 from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
@@ -38,8 +40,12 @@ class Services:
     stt_connect: Callable[[str, dict[str, str]], Any]
     credentials: KeycloakCredentialResolver
     ai: AiReadiness
+    # Keyed hashes of research withdrawal codes (OpenBao transit HMAC; local key in test/dev).
+    code_hasher: CodeHasher
     decision: DecisionTables = field(default_factory=lambda: DecisionTables({}))
     ddx: DdxWeights = field(default_factory=lambda: DdxWeights(None))
     rank_plans: RankPlanner = field(default_factory=RankPlanner)
     # Write-only provider API keys in OpenBao KV; None without an OpenBao backend (panel shows 503).
     provider_keys: ProviderKeyStore | None = None
+    # Daily audit checkpoints and their time-stamps; set by create_app, started in its lifespan.
+    checkpoints: CheckpointJob | None = None

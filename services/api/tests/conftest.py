@@ -106,6 +106,7 @@ def make_settings(db_url: str, tmp_path: Any, **overrides: Any) -> Settings:
         med_clarify=True,
         ai_status_cache_s=0.0,
         ai_warm_interval_s=0.0,
+        audit_checkpoint_interval_s=0.0,
     )
     values.update(overrides)
     return Settings(**values)

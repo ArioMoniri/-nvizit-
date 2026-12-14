@@ -82,3 +82,112 @@ def test_0005_research_passage_scope_round_trip(db_url, raw_dsn):
     assert "research_passage" not in asyncio.run(_scope_check(raw_dsn))
     command.upgrade(cfg, "head")
     assert "research_passage" in asyncio.run(_scope_check(raw_dsn))
+
+
+#: Tables that are write-once at the database (WORM): triggers refuse UPDATE, DELETE and TRUNCATE, and the
+#: owner (the role the api and the migrations run as) holds no UPDATE, DELETE or TRUNCATE privilege.
+WORM_TABLES = (
+    "events",
+    "consent_ledger",
+    "medlog",
+    "audit_log",
+    "pii_vault",
+    "signed_documents",
+    "pack_promotions",
+    "recordings",
+    "stats_reset",
+    "gpu_usage",
+    "audit_checkpoints",
+    "audit_checkpoint_timestamps",
+)
+
+
+async def _worm_state(dsn: str) -> dict[str, tuple[set[str], set[str]]]:
+    """table → (its trigger names, privileges its owner holds)."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        out: dict[str, tuple[set[str], set[str]]] = {}
+        for table in WORM_TABLES:
+            triggers = await conn.fetch(
+                "SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal", table
+            )
+            privs = await conn.fetch(
+                "SELECT a.privilege_type FROM pg_class c,"
+                " aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a"
+                " WHERE c.oid = $1::regclass AND a.grantee = c.relowner",
+                table,
+            )
+            out[table] = ({r["tgname"] for r in triggers}, {r["privilege_type"] for r in privs})
+    finally:
+        await conn.close()
+    return out
+
+
+def test_0007_worm_round_trip(db_url, raw_dsn):
+    state = asyncio.run(_worm_state(raw_dsn))
+    for table, (triggers, privs) in state.items():
+        assert {f"{table}_append_only", f"{table}_no_truncate"} <= triggers, table
+        assert not {"UPDATE", "DELETE", "TRUNCATE"} & privs, table
+        assert {"SELECT", "INSERT"} <= privs, table
+    cfg = alembic_config(db_url)
+    command.downgrade(cfg, "0006")
+    tables = asyncio.run(_tables(raw_dsn))
+    assert not {"audit_checkpoints", "audit_checkpoint_timestamps"} & tables
+    assert "code_hash_scheme" not in asyncio.run(_column_names(raw_dsn, "research_records"))
+    command.upgrade(cfg, "head")
+    assert "code_hash_scheme" in asyncio.run(_column_names(raw_dsn, "research_records"))
+
+
+async def _column_names(dsn: str, table: str) -> set[str]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        rows = await conn.fetch(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema='public' AND table_name=$1",
+            table,
+        )
+    finally:
+        await conn.close()
+    return {r["column_name"] for r in rows}
+
+
+async def _as_app_role() -> None:
+    """Production shape: a non-superuser role owns the database and runs the migrations and the api.
+    Even that role cannot change a write-once row: no privilege, and the trigger behind it."""
+    import uuid
+
+    from onvizit_api.db import upgrade_head
+    from tests.conftest import ADMIN_DSN, _admin
+
+    suffix = uuid.uuid4().hex[:10]
+    role, db, pw = f"onvizit_worm_{suffix}", f"onvizit_worm_{suffix}", f"pw{suffix}"
+    await _admin(f"CREATE ROLE {role} LOGIN PASSWORD '{pw}'")
+    await _admin(f"CREATE DATABASE {db} OWNER {role}")
+    host = ADMIN_DSN.split("@", 1)[1].rsplit("/", 1)[0]
+    dsn = f"postgresql://{role}:{pw}@{host}/{db}"
+    try:
+        await asyncio.to_thread(upgrade_head, dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+        conn = await asyncpg.connect(dsn)
+        try:
+            await conn.execute(
+                "INSERT INTO audit_log (stream, actor_sub, actor_realm, action, target_type, target_id,"
+                " details, at, prev_hash, hash) VALUES ('admin_audit.v1', 'a', 'ops', 'x.y', 't', '1', '{}',"
+                " now(), repeat('0', 64), repeat('1', 64))"
+            )
+            for sql in ("UPDATE audit_log SET action='z'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
+                with pytest.raises(asyncpg.InsufficientPrivilegeError, match="permission denied"):
+                    await conn.execute(sql)
+            # the owner could grant itself the privilege back: the trigger still refuses
+            await conn.execute(f"GRANT UPDATE, DELETE ON audit_log TO {role}")
+            with pytest.raises(asyncpg.InsufficientPrivilegeError, match="append-only table audit_log"):
+                await conn.execute("UPDATE audit_log SET action='z'")
+            assert await conn.fetchval("SELECT count(*) FROM audit_log WHERE action='x.y'") == 1
+        finally:
+            await conn.close()
+    finally:
+        await _admin(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)")
+        await _admin(f"DROP ROLE IF EXISTS {role}")
+
+
+def test_worm_holds_for_the_owning_application_role():
+    asyncio.run(_as_app_role())

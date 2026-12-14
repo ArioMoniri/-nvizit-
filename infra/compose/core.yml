@@ -121,6 +121,9 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LAMBDA_API_KEY: ${LAMBDA_API_KEY:-}
       GLITCHTIP_API_TOKEN: ${GLITCHTIP_API_TOKEN:-}
+      # Qualified time-stamp authority basic auth (optional): stored once in secret/onvizit/tsa.
+      TSA_USERNAME: ${TSA_USERNAME:-}
+      TSA_PASSWORD: ${TSA_PASSWORD:-}
     volumes:
       - ./infra/openbao:/init:ro
       - openbao-token-api:/tokens/api

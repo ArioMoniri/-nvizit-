@@ -141,6 +141,44 @@ token is invalid (`ApiReadyzProbeFailing`); `onvizit_api_openbao_token_renewals_
 3. Check `docker compose ... logs openbao-unsealer` for `token maintenance failed` (sealed OpenBao, root
    token file missing) and fix the cause.
 
+## Audit trail: write-once tables and qualified time-stamps
+
+No S3 Object Lock bucket or other AWS resource is used: write-once (WORM) storage is enforced inside the
+stack.
+
+- **Database.** The audit, ledger and hash-chain tables (`audit_log` with `admin_audit.v1` and
+  `data_access.v1`, `events`, `medlog`, `consent_ledger`, `pii_vault`, `signed_documents`, `recordings`,
+  `pack_promotions`, `stats_reset`, `gpu_usage`, `audit_checkpoints`, `audit_checkpoint_timestamps`) refuse
+  `UPDATE`, `DELETE` and `TRUNCATE` by trigger, and the `onvizit` role that owns them (the api and the
+  migrations run as it) holds no `UPDATE`, `DELETE` or `TRUNCATE` privilege on them (migration 0007). Changing
+  a row would need a deliberate DDL step (`GRANT`, `DISABLE TRIGGER`) or the Postgres superuser.
+- **Daily checkpoints.** Once a day (checked hourly, `ONVIZIT_AUDIT_CHECKPOINT_INTERVAL_S`) the api writes the
+  head of every chain (last id, count, head hash; for the per-session event chains one digest over all
+  session heads) to `audit_checkpoints`, with the sha256 of that document. `GET /internal/ops/chains`
+  (`checkpoints`) checks every checkpoint against the chains: a later rewrite of a whole chain, even a
+  consistent one by the superuser, no longer matches. Metric: `onvizit_api_audit_checkpoints_total{outcome}`.
+- **Qualified time-stamps (BTK / ESHS).** The checkpoint digest is sent as an RFC 3161 time-stamp query to
+  `ONVIZIT_TSA_URL` and the returned token is kept in `audit_checkpoint_timestamps` (its message imprint and
+  signature are checked on receipt and at every verification). This anchors the trail outside the database
+  and outside AWS. The URL and, if the provider uses HTTP basic authentication, a user name and password
+  come with a subscription to a time-stamp service of a Turkish electronic certificate service provider
+  (ESHS) authorised by BTK. To turn it on (hand step, needs the subscription):
+  1. put `ONVIZIT_TSA_URL=<provider endpoint>` in `.env`;
+  2. if the provider gave credentials, put `TSA_USERNAME` / `TSA_PASSWORD` in `.env` for one `openbao-init`
+     run (it stores them in `secret/onvizit/tsa`), then remove them from `.env`; the api reads them from
+     OpenBao at start (`exec_with_secrets.py`) and sends them only over https outside dev;
+  3. redeploy (`up -d --wait`). The ops chains view then shows `timestamp.status` `stamped` (else
+     `pending`, retried hourly for 7 days) instead of `not_configured`.
+  The client speaks standard RFC 3161 over HTTP(S) with optional basic authentication. A provider that
+  authenticates subscribers with its own scheme (for example a customer number in a custom header) needs a
+  small adapter in `services/api/src/onvizit_api/tsa.py` first. Keep the provider's root certificate with
+  the evidence: the api checks the token's signature with the certificate inside it, not the chain to the
+  provider's root.
+- **Keyed withdrawal codes.** Research withdrawal codes are stored as HMAC under the OpenBao transit key
+  `withdrawal-codes` (created by `openbao-init`, policy `transit/hmac/withdrawal-codes`), always key version 1:
+  do not rotate that key. `openbao-init` must run once after this change before research answers are
+  taken (every `up` runs it).
+
 ## Troubleshooting without console access
 
 The account cannot read the instance console. The instance profile allows SSM Run Command (`aws ssm send-command`, document `AWS-RunShellScript`) for read-only checks such as `tail /var/log/onvizit-pod.log`. Otherwise read the tags: `onvizit:status`,
