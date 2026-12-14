@@ -137,7 +137,8 @@ async def test_m3_the_medicine_list_shows_entries_and_the_readback_keeps_the_com
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         rows = staff_rows(summary)
         shown = str(rows["medicine_list"]["value_tr"])
-        assert shown.startswith("Beloc (tansiyon hapı), Ator"), shown
+        # Sim review r16 M6: Beloc's own words are inside its entry.
+        assert shown.startswith("Beloc (tansiyon hapı; ") and shown.endswith(", Ator"), shown
         for filler in ("dedim", "aklıma geldi"):
             assert filler not in shown, shown
         readback = summary["readback_text_tr"]

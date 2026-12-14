@@ -57,6 +57,7 @@ from .understand import (
     KIN,
     Duration,
     _numbers,
+    detect_intent,
     onset_buckets,
     parse_duration,
     reported_speech,
@@ -291,6 +292,14 @@ def _vocative_piece(words: list[str]) -> bool:
     )
 
 
+def _filler_piece(words: list[str], said: str) -> bool:
+    """Sim review r16 m4: a piece with no symptom or site word, no condition word ("şekerim yükseldi")
+    and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.")."""
+    if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words):
+        return False
+    return parse_duration(said) is None
+
+
 def complaint_from_narrative(
     text: str, limit: int = FREE_TEXT_MAX, history_alone: bool = True, pediatric: bool = False
 ) -> tuple[str, int, int] | None:
@@ -369,6 +378,10 @@ def complaint_from_narrative(
             (r for r in runs if any(_symptom_words(piece_words(p)) for p in pieces[r[0] : r[1] + 1])),
             runs[0],
         )
+        while first < last and _filler_piece(piece_words(pieces[first]), pieces[first].group()):
+            # Sim review r16 m4: a filler piece before the first symptom piece, with no symptom, site,
+            # condition or time word ("o olmasa gelemezdim valla."), is no part of the complaint.
+            first += 1
         pieces = pieces[first : last + 1]
     start = pieces[0].start() + len(pieces[0].group()) - len(pieces[0].group().lstrip())
     end = pieces[-1].end()
@@ -508,6 +521,18 @@ def _use_verb(text: str) -> bool:
     return any(_USE_VERB.match(w) for w in tokens(text))
 
 
+#: Sim review r16 M5: negative verbs of a medicine clause that deny no use: not knowing or remembering
+#: the name ("adını bilmiyorum", "hatırlamıyorum") or the medicine not helping ("pek geçmedi",
+#: "yaramadı"). Folded starts.
+_NOT_USE_DENIAL = ("bil", "hatirla", "gec", "yara", "isle", "fayda")
+
+
+def _use_denied(words: Sequence[str]) -> bool:
+    """A medicine clause that denies (``_DENY``) other than by not knowing the name or the medicine not
+    helping (sim review r16 M5: "hap içiyorum adını bilmiyorum", "ağrı kesici içtim pek geçmedi")."""
+    return any(_DENY.match(w) and not w.startswith(_NOT_USE_DENIAL) for w in words)
+
+
 def medicine_clauses(
     text: str, lexicon: Lexicons | None = None, pediatric: bool = True
 ) -> list[tuple[int, int]]:
@@ -524,7 +549,7 @@ def medicine_clauses(
     for n, (start, end, words) in enumerate(parts):
         if not any(w.startswith(_MEDICINE_CUE) for w in words) and not _named(text[start:end], lexicon):
             continue
-        if any(_DENY.match(w) for w in words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+        if _use_denied(words) or any(_KIN.match(w) for w in words) or reported_speech(words):
             continue
         if any(w.startswith(_ALLERGY) for w in words) or any(_STOPPED.match(w) for w in words):
             continue
@@ -604,6 +629,8 @@ _ANTIPYRETIC = (("ates", "dusur"),)
 #: Sim review r13 M5: "bir kere", "bi kez", "bir defa", said with no period word ("günde", "haftada").
 _ONCE_WORDS = frozenset({"kere", "kez", "defa", "sefer", "kerre"})
 _PERIOD_WORDS = frozenset({"gunde", "haftada", "ayda", "yilda", "her"})
+#: Sim review r16 M5: a use said in the past ("içtim", "aldım", "kullandım"; folded).
+_PAST_USE = re.compile(r"^(?:ic|al|kullan)(?:d|t)(?:i|im|ik|in|iniz|imiz)$")
 #: Sim review r13 C1: a use said in the present ("içiyorum", "kullanıyom"): the medicine is taken now.
 _ONGOING = re.compile(r"^(?:ic|kullan)\w*(?:iyor|iyo|iyr|eyr|uyor|uyo)\w*$")
 
@@ -631,6 +658,10 @@ def _use_kind(text: str) -> str:
         return "regular"
     if any(_ONE_OFF.match(w) for w in words):
         return "once"
+    if any(_PAST_USE.match(w) for w in words):
+        # Sim review r16 M5: "ağrı kesici içtim (sadece)": a use in the past, no regular word: kept as the
+        # told list's note for staff, as the present-tense occasional use (sim review r15 m4).
+        return "occasional"
     return "regular"
 
 
@@ -667,6 +698,18 @@ def _also_parts(text: str, span: tuple[int, int], lexicon: Lexicons | None) -> l
     return parts
 
 
+#: Sim review r16 M5: a take verb in any tense ("içiyorum", "içtim", "alıyom", "kullanıyorum"; folded).
+_TAKE = re.compile(r"^(?:ic(?:iy|ey|iyo|ti|er|mis)|al(?:iy|ey|iyo|di|ir)|kullan)\w*$")
+#: Sim review r16 M5: a pill or medicine word without a name ("hap", "ilacı", "haplarım").
+_PILL_WORD = re.compile(r"^(?:hap(?:i|im|imi|imin|ini|lar\w*)?|ilac\w*)$")
+
+
+def _pill_taken(words: Sequence[str]) -> bool:
+    """Sim review r16 M5: "hap/ilaç + iç-/al-/kullan-" in any tense ("hap içiyorum adını bilmiyorum")
+    opens a medicine clause even with no name: a told entry the medicine clarification asks about."""
+    return any(_PILL_WORD.match(w) for w in words) and any(_TAKE.match(w) for w in words)
+
+
 def medicine_facts_from_narrative(
     text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, lexicon: Lexicons | None = None
 ) -> list[tuple[str, Any, list[tuple[int, int]]]]:
@@ -691,7 +734,9 @@ def medicine_facts_from_narrative(
     clauses = [
         (start, end)
         for start, end in medicine_clauses(text, lexicon, pediatric)
-        if _named(text[start:end], lexicon) or any(w.startswith(_USE) for w in tokens(text[start:end]))
+        if _named(text[start:end], lexicon)
+        or any(w.startswith(_USE) for w in tokens(text[start:end]))
+        or _pill_taken(tokens(text[start:end]))
     ]
     if not clauses:
         return []
@@ -915,6 +960,8 @@ DETAIL_CUE_ITEMS = (
 STORY_CUE_ITEMS = (
     "ear_pain",
     "cough",
+    # Sim review r16 m7: "bi de öksürük var gece" tells the adult cough item too.
+    "cough_present",
     # Sim review r13 m4: "kuru öksürük" tells no sputum.
     "sputum",
     "diabetes",
@@ -1877,7 +1924,11 @@ def _story_cues(
         if kind("pain_qualities") == "multi_choice" and any(x.startswith(_THROB) for x in words):
             if "zonklayici" in {str(o.get("code")) for o in wanted["pain_qualities"].get("options") or []}:
                 put("pain_qualities", ["zonklayici"], start, end)
-        if any(x.startswith(_OTHER_CONDITION) for x in words) and any(_KNOWN.match(x) for x in words):
+        if (
+            any(x.startswith(_OTHER_CONDITION) for x in words)
+            and any(_KNOWN.match(x) for x in words)
+            and not _idiom_clause(words)
+        ):
             if kind("chronic_illness") == "yes_no":
                 put("chronic_illness", "yes", start, end)
             if kind("chronic_illness_list") == "free_text":
@@ -1925,6 +1976,8 @@ def _story_cues(
             put("ear_pain", "yes", start, end)
         if kind("cough") == "yes_no" and not medicine and any(x.startswith(_COUGH) for x in words):
             put("cough", "yes", start, end)
+        if kind("cough_present") == "yes_no" and not medicine and any(x.startswith(_COUGH) for x in words):
+            put("cough_present", "yes", start, end)  # sim review r16 m7
         if (
             kind("diabetes") == "yes_no"
             and any(x.startswith(_DIABETES_WORDS) for x in words)
@@ -1964,6 +2017,18 @@ def _story_cues(
                 put("diabetes", "no", start, end)
                 break
     return out
+
+
+#: Sim review r16 M4: the word of an objection ("ne alakası var kolesterolle"): the "var" of the idiom
+#: never tells a condition. Folded start ("ne ilgisi var" is read by the why-asked phrases).
+_IDIOM_STARTS = ("alaka",)
+
+
+def _idiom_clause(words: Sequence[str]) -> bool:
+    """Sim review r16 M4: a clause that objects to the question ("ne alakası var kolesterolle?", a
+    why-asked phrase of the reply reader) or names "alaka": its "var" is the idiom's, never a
+    known condition's."""
+    return any(w.startswith(_IDIOM_STARTS) for w in words) or detect_intent(" ".join(words)) == "why_asked"
 
 
 #: Sim review r15 m5: the words of a denied known diabetes ("şeker yok", "şeker hastası değilim").
@@ -2192,6 +2257,10 @@ def reply_facts_from_text(
     to the allergy question fills the told allergy list from the reply (``allergy_list_from_reply``)."""
     specs = list(specs)
     out: dict[str, tuple[str, Any, list[tuple[int, int]]]] = {}
+    if detect_intent(text) == "why_asked":
+        # Sim review r16 M4: a reply that asks why the question is asked ("ne alakası var kolesterolle?
+        # yok bilmiyom") fills no other item: its words object to the question, they tell nothing else.
+        return []
     for item_id, value, start, end in cue_facts_from_narrative(text, specs, pediatric, story, reply=True):
         if item_id not in CUE_RED_FLAGS:
             out[item_id] = (item_id, value, [(start, end)])

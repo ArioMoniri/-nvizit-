@@ -1112,6 +1112,17 @@ def story_text(
     return " ".join(out)
 
 
+#: Sim review r16 m8: yes/no findings that say the same thing ("Eforla nefes darlığı" and "Göğüs ağrısıyla
+#: nefes darlığı" from "nefesim daralıyı yokuşta"): with both "yes", the short brief does not name the
+#: second (the full story and its summary row still read it).
+SAME_FINDING = (("exertional_dyspnea", "cp_breathless"),)
+
+
+def _said_twice(is_yes: Any) -> set[str]:
+    """Sim review r16 m8: the second item of each ``SAME_FINDING`` pair when both are "yes"."""
+    return {b for a, b in SAME_FINDING if is_yes(a) and is_yes(b)}
+
+
 #: Owner report 2026-12 (end-check read-back too long and raw): at most this many told findings are named
 #: in the patient's brief; every one of them stays in the summary rows the patient checks one by one.
 BRIEF_FINDINGS_MAX = 4
@@ -1172,9 +1183,12 @@ def brief_text(
     # main symptoms, "Göğüs ağrısı", "Çarpıntı", "Kaşıntı") and the other symptoms, red flags first.
     complaint: list[tuple[bool, str]] = []
     others: list[tuple[bool, str]] = []
+    said_twice = _said_twice(lambda i: i in by_id and value_of(i) == "yes")
     for item_id, r in by_id.items():
         item = pack.items[item_id]
         if _step_of(item_id, item.section) not in ("complaint", "symptoms") or item_id in _YES_NO_OWN:
+            continue
+        if item_id in said_twice:
             continue
         into = complaint if item.section == "complaint" else others
         value = value_of(item_id)
@@ -1190,9 +1204,11 @@ def brief_text(
     # 1. Today's complaint first, by its signed labels: its presence answers, else where the pain is, else
     # that there is pain now. (Coordinator follow-up 2026-12: the brief names the complaint first.)
     sites = value_of("pain_sites")
-    site_words = (words("pain_sites", sites) if "pain_sites" in by_id and isinstance(sites, list) else []) + (
-        words("pain_location", [value_of("pain_location")]) if "pain_location" in by_id else []
-    )
+    site_only = words("pain_sites", sites) if "pain_sites" in by_id and isinstance(sites, list) else []
+    location_words = words("pain_location", [value_of("pain_location")]) if "pain_location" in by_id else []
+    # Sim review r16 m8: the same fold as the read-back ("sağ diz" beside "diz" names one site once).
+    in_sites = {x for w in site_only for x in [w, *w.split()]}
+    site_words = site_only + [w for w in location_words if w not in in_sites]
     named = first(complaint, BRIEF_COMPLAINT_MAX)
     if named:
         out.append(say("yes", value=_join(named, lang)))
