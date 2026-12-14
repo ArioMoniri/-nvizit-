@@ -347,6 +347,10 @@ class InterpretResult(BaseModel):
     # mu?") put instead of the same question again; the one candidate ("yes", quoting those words) is
     # taken only on an explicit "Evet, doğru". None otherwise.
     told_check: str | None = None
+    # Sim review r15 M8: the question was put as the told check (``question.confirm_tr``) and the reply
+    # reads exactly the told value: the explicit confirmation, its candidate ``confident`` (no second
+    # "Yani …, doğru mu?", no red-flag re-ask). False otherwise and on older servers.
+    told_confirmed: bool = False
     # With ``intent: "premise_denied"``: skip or ask again, and what is noted. None otherwise.
     premise: InterpretPremise | None = None
     # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,

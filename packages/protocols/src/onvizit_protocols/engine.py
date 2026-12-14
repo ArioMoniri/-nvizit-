@@ -38,6 +38,7 @@ from .summary import (
     told_from_pending,
     told_related_from_pending,
 )
+from .told_derivations import same_site
 from .triage import TriageResult, evaluate, evaluate_predicate
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -1238,7 +1239,25 @@ class SessionEngine:
         asked to check it now. A told value of an item a red-flag trigger reads ("Baş" among the pain
         sites) is still checked at once: the check is where the patient adds the site that opens the red
         flags ("bel"), so it never waits for the end check (sim review r13 follow-up)."""
-        return fact.item_id in acc.early_checks or fact.item_id in self.urgent_items(pack)
+        if fact.item_id in acc.early_checks:
+            return True
+        if self._site_answered(acc, fact):
+            # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
+            # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
+            return False
+        return fact.item_id in self.urgent_items(pack)
+
+    @staticmethod
+    def _site_answered(acc: _Acc, fact: _Fact) -> bool:
+        """Sim review r15 M8: ``fact`` is a told ``pain_sites`` (``pain_location``) value naming the
+        place the patient already answered for ``pain_location`` (``pain_sites``)."""
+        other = {"pain_sites": "pain_location", "pain_location": "pain_sites"}.get(fact.item_id)
+        answer = acc.answers.get(other) if other else None
+        if answer is None or _special(answer["value"]):
+            return False
+        if fact.item_id == "pain_sites":
+            return same_site(answer["value"], fact.value)
+        return same_site(fact.value, answer["value"])
 
     @staticmethod
     def _described(acc: _Acc) -> list[_Fact]:

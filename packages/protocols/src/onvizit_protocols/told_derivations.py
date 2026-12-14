@@ -29,7 +29,7 @@ from typing import Any
 from .compiler import CompiledPack
 from .medicines import DIABETES_CLASSES
 
-__all__ = ["FEVER_FROM_C", "PAIN_ITEMS", "SAME_ANSWER", "site_covers", "told_derivations"]
+__all__ = ["FEVER_FROM_C", "PAIN_ITEMS", "SAME_ANSWER", "same_site", "site_covers", "told_derivations"]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
 _SITE_TO_LOCATION = {"bel": "back", "boyun": "neck", "sag_ayak": "foot_ankle", "sol_ayak": "foot_ankle"}
@@ -77,6 +77,19 @@ _SPECIAL = frozenset({"unknown", "not_understood"})
 
 def _value(answer: Any) -> Any:
     return answer.get("value") if isinstance(answer, Mapping) else answer
+
+
+def same_site(location: Any, sites: Any) -> bool:
+    """Sim review r15 M8: whether every ``pain_sites`` code of ``sites`` names the orthopaedic
+    ``pain_location`` ``location`` ("Sağ diz" and "Diz"; "Bel" and "Bel"), by the code tables above.
+    False for an empty list, a special value or a site of another place."""
+    if not isinstance(location, str) or not isinstance(sites, list) or not sites:
+        return False
+    sided = _LOCATION_SIDE_TO_SITE.get(location)
+    named = {sided.format(side=s) for s in ("sag", "sol")} if sided else set()
+    if location in _LOCATION_TO_SITE:
+        named.add(_LOCATION_TO_SITE[location])
+    return all(s in named or _SITE_TO_LOCATION.get(s) == location for s in sites)
 
 
 def _field(state: Any, name: str) -> Any:

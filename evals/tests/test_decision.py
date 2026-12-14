@@ -170,3 +170,28 @@ def test_r9_told_items_plan_their_modules_and_are_not_asked(result: dict) -> Non
     assert "diabetes" not in runs["s9-52"]["after_asked"]
     assert not {"ear_pain", "cough", "antipyretic_given"} & set(runs["s9-53"]["after_asked"])
     assert not {"smoking_years", "cp_duration"} & set(runs["s9-54"]["after_asked"])
+
+
+def test_r15_m8_reasked_told_items_are_counted_per_session(result: dict) -> None:
+    """Sim review r15 M8: the "dedim ya" metric, per scripted session and on average."""
+    for run in result["scripts"]:
+        assert run["after_reasked_told"] == len(run["after_checked"]), run["id"]
+        assert run["before_reasked_told"] == len(run["before_checked"]), run["id"]
+    assert result["mean_reasked_told_after"] >= 0
+
+
+def test_r15_m8_the_knee_told_once_is_put_to_the_patient_once(harness: Harness) -> None:
+    """P3: "sag dizim" told; the orthopaedic "where" is checked, the same knee among the pain sites is
+    not asked again (it waits for the end check)."""
+    from onvizit_evals.decision import Script
+
+    script = Script(
+        id="r15_p3_knee",
+        department="ortopedi",
+        narrative="agrim var. sag dizim. 2 aydir. merdivende beter oluyo",
+        facts={"pain_present": "yes", "pain_location": "knee", "pain_sites": ["sag_diz"], "onset": "months"},
+        answers={"pain_location": "knee", "pain_sites": ["sag_diz"]},
+    )
+    run = harness.run(script, decision_model=True)
+    assert "pain_sites" not in run.checked and "pain_sites" not in run.asked, run.checked
+    assert run.reasked_told == len(run.checked) <= 2, run.checked

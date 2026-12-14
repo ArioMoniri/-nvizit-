@@ -87,6 +87,12 @@ class Run:
     def questions(self) -> int:
         return len(self.asked) + len(self.checked)
 
+    @property
+    def reasked_told(self) -> int:
+        """Sim review r15 M8 ("dedim ya" metric): the questions whose item the patient had already told,
+        put to them again (as the told check) before the end check."""
+        return len(self.checked)
+
 
 def load_cases(path: Path = DATA / "cases.yaml") -> list[NextCase]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -313,6 +319,9 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
                 "after_asked": after.asked,
                 "before_checked": before.checked,
                 "after_checked": after.checked,
+                # Sim review r15 M8: told items put to the patient again, per session.
+                "before_reasked_told": before.reasked_told,
+                "after_reasked_told": after.reasked_told,
                 "same_triage": before.triage == after.triage and before.red == after.red,
             }
         )
@@ -321,6 +330,7 @@ def report(harness: Harness | None = None) -> dict[str, Any]:
         "cases": per_case,
         "mean_questions_before": mean(r["before"] for r in runs),
         "mean_questions_after": mean(r["after"] for r in runs),
+        "mean_reasked_told_after": mean(r["after_reasked_told"] for r in runs),
         "scripts": runs,
     }
 

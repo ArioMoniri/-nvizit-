@@ -26,6 +26,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r15: question selection and told facts (rules only).** M8: a reply to a question put as the
+  told check ("Anlattığınıza göre: …: Evet. Doğru mu?") that reads exactly the told value is the patient's
+  explicit confirmation (`interpret` returns `told_confirmed: true`, the candidate `confident`): no second
+  "Yani …, doğru mu?" and no red-flag re-ask with its options ("evet dogru, sag el. ama gecti"). Once the
+  orthopaedic `pain_location` is answered, a told `pain_sites` naming the same place ("Diz" / "Sağ diz")
+  waits for the end check instead of being asked again (a told site elsewhere is still checked at once).
+  The decision eval reports the told items put to the patient again per session (`*_reasked_told`). M7: a
+  mild pain told after another complaint ("agri var biraz" after the thirst) asks at most two abdominal
+  discriminators (`decision_model.minor_capped`); its red flags, rule inputs and protected items stay
+  asked. m1: the menopause question for a woman under 40 outside a required department or belly pain no
+  longer comes first by default (code-side ordering cost; no table changed). New regression tests pin what
+  already worked on main: a story red flag alerts staff in the story turn's own request (m2), and Coraspin
+  told in a neuro RED core is a staff bleeding risk (m3).
 - **Erişim account list: Keycloak refused the admin client (403).** `onvizit-api-admin` has `fullScopeAllowed: false`, so
   its service-account token carried no `realm-management` roles and `GET /admin/realms/ops/users` answered 403. The ops
   realm now maps `view-users` and `view-events` into the client's scope (`clientScopeMappings`). Realm import does not
