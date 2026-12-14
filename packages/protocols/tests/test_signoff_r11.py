@@ -378,10 +378,18 @@ def test_the_settled_differential_ends_the_optional_questions(engine: SessionEng
     """Exertional pain relieved by rest, confirmed: stable angina leads well; the optional
     discriminators stop and only the required questions follow (T0/T1 and red flags still asked)."""
     pack = engine.registry.pack("kardiyoloji")
-    asked, state = _session(engine, "kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}, steps=60)
+    # Sim review r16 M7: an episode of minutes (a fleeting pain of seconds moves the differential away).
+    answers = {"chest_pain_present": "yes", "cp_duration": 5, "cp_radiation": "none"}
+    asked, state = _session(engine, "kardiyoloji", EXERTIONAL, answers, steps=60)
     # Settled (finish_early by the scorer) or the budget left no optional question: either way none.
     after_trigger = asked[asked.index("cp_relief_rest") + 1 :]
-    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag for i in after_trigger), after_trigger
+    # Sim review r16 M7: except the core descriptors of exertional pain relieved by rest (where the pain
+    # goes, how long an episode lasts), asked before the stop.
+    core = {"cp_radiation", "cp_duration"}
+    assert core <= set(after_trigger), after_trigger
+    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag or i in core for i in after_trigger), (
+        after_trigger
+    )
     for flag in ("cp_rest_20min", "cp_cold_sweat", "cp_abrupt_tearing", "cp_crescendo", "syncope"):
         assert flag in asked
 
@@ -441,5 +449,45 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
         log.answer(item, value)
     state = engine.replay(log.events)
     assert not any(pack.items[i].red_flag for i in state.eligible)
+    assert any(pack.items[i].tier == "T2" for i in state.eligible)
+    # Sim review r16 M7: not before the core descriptors of exertional pain relieved by rest.
+    assert not ddx.settled(model, pack, state)
+    # Once they are answered the optional questions end: settled, or (as here, at the 25-question
+    # budget) no optional question is left to stop.
+    log.answer("cp_radiation", "none")
+    log.answer("cp_duration", 5)
+    state = engine.replay(log.events)
+    optional = [i for i in state.eligible if pack.items[i].tier == "T2"]
+    assert not optional or ddx.settled(model, pack, state), optional
+    # The adaptive stop itself, where the core rule does not apply (exertion and rest both):
+    log = Log()
+    log.add("session_started", department_booked="kardiyoloji", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kardiyoloji")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {"fact_id": f"s{n}", "item_id": i, "value": v, "spans": [{"start": 0, "end": 5}]}
+            for n, (i, v) in enumerate(told)
+        ],
+    )
+    log.add("narrative_finished", reason="patient_done")
+    for item, value in [
+        ("chest_pain_present", "yes"),
+        *((i, "no") for i in no),
+        ("severe_bleeding", "no"),
+        ("cp_trigger", "both"),
+        ("cp_relief_rest", "yes"),
+        ("age_years", 58),
+        ("sex", "erkek"),
+        ("severity", 5),
+        ("allergies", "no"),
+        ("current_medicines", "no"),
+    ]:
+        log.answer(item, value)
+    state = engine.replay(log.events)
     assert any(pack.items[i].tier == "T2" for i in state.eligible)
     assert ddx.settled(model, pack, state)

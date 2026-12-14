@@ -119,12 +119,39 @@ def _explained(word: str, item: ItemTerms, codes: Sequence[str]) -> bool:
     return False
 
 
+#: Option words that name no attribute of a two-attribute option (``_named_in_part``).
+_PART_GENERIC = frozenset({"yuksek", "dusuk", "hastaligi", "hastalik", "sorunu", "agrisi", "diger", "baska"})
+
+
+def _named_in_part(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
+    """Sim review r16 M9 (as ``understand._partial_options``): an option of two attributes joined by "ve"
+    ("Kırmızı ve kabarık") whose words name one attribute and not the other ("kırmızı")."""
+    for text in item.options.get(code, ())[:1]:
+        toks = _support._tokens(text)
+        if "ve" not in toks:
+            return False
+        attrs = [t for t in toks if t != "ve" and len(t) >= 4 and t not in _PART_GENERIC]
+        named = [a for a in attrs if any(_support._token_match(a, w) for w in words)]
+        return bool(named) and len(named) < len(attrs)
+    return False
+
+
 def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit:
     """The edit's words → the new option list (see the module docstring)."""
     add: list[str] = []
     remove: set[str] = set()
     unmatched: list[str] = []
     kin = False
+    # Sim review r16 M9: the words of the clauses that add (a clause cut at "ve" may name one attribute
+    # of "Kırmızı ve kabarık" while the next names the other).
+    said = [
+        w
+        for clause in _CLAUSE.split(text)
+        if clause and clause.strip()
+        for words in [_support._tokens(clause)]
+        if not any(_is_removal(w) for w in words)
+        for w in words
+    ]
     for clause in _CLAUSE.split(text):
         if not clause or not clause.strip():
             continue
@@ -133,6 +160,12 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
         kept = [w for w in words if not _is_removal(w)]
         codes = _clause_codes(item, kept)
         kin = kin or bool(codes and not removal and _about_kin(item) and any(KIN.match(w) for w in kept))
+        partial = [] if removal else [c for c in codes if _named_in_part(item, c, said)]
+        if partial:
+            # Sim review r16 M9: "kırmızı" names "Kırmızı ve kabarık" only in part: never the coded option;
+            # the words stay the patient's note (``unmatched``).
+            codes = [c for c in codes if c not in partial]
+            unmatched.append(clause.strip())
         if removal:
             remove.update(codes)
         else:
@@ -147,7 +180,7 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
             and not _explained(w, item, codes)
             and not (codes and KIN.match(w) and _about_kin(item))  # "babamda şeker var": whose it is
         ]
-        if left:
+        if left and not partial:
             unmatched.append(clause.strip())
     if not add and not remove:
         return ChoiceEdit(None, tuple(unmatched))

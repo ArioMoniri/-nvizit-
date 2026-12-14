@@ -67,6 +67,12 @@ _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
 _SETTLED = frozenset({"superseded", "merged", "retracted"})
+#: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
+#: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
+#: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
+#: "Bilinen uzun süreli hastalık: Hayır" beside a disease list. Not the medicine list: a "no" to regular
+#: use keeps the occasional medicines for staff (sim review r9 M7, ``OCCASIONAL_NOTE``).
+_LIST_OF_PARENT = {"chronic_illness": "chronic_illness_list", "allergies": "allergy_list"}
 #: Without signed narrative limits in the log the narrative is one turn (the behaviour before
 #: multi-turn narratives; old logs replay unchanged).
 _LEGACY_NARRATIVE_TURNS = 1
@@ -665,6 +671,8 @@ class SessionEngine:
                 if e.decision == "reject":
                     fact.status = "rejected"
                     self._retract_source(acc, fact, f"event:{e.seq}")
+                    if fact.value == "yes" and acc.answers.get(fact.item_id, {}).get("value") != "yes":
+                        self._drop_child_list(acc, fact.item_id)
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
                     evidence = self._span_evidence(fact)
@@ -685,6 +693,8 @@ class SessionEngine:
                     if e.note is not None:
                         evidence.append({"kind": "note", "ref": e.note})
                     self._record(acc, fact.item_id, e.value, evidence, "narrative_edit")
+                    if fact.value == "yes" and e.value != "yes":
+                        self._drop_child_list(acc, fact.item_id)  # sim review r16 M4
                     self._implied_facts(acc, pack, fact.item_id, e.value, f"event:{e.seq}")
                     if e.value != "unknown":
                         # The edit's own words, read like an answer's ("2 ay önce" → unit, amount).
@@ -831,7 +841,10 @@ class SessionEngine:
             evidence = [{"kind": "answer", "ref": f"event:{e.seq}"}]
             if e.note is not None and e.value != "unknown":
                 evidence.append({"kind": "note", "ref": e.note})
+            was_yes = self._said_yes(acc, e.item_id)
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if was_yes and e.value != "yes":
+                self._drop_child_list(acc, e.item_id)
             if e.check:
                 self._answer_check(acc, e)
             if core:
@@ -844,6 +857,36 @@ class SessionEngine:
             self._reject(acc, e, "invalid_value")
         if e.related:
             self._reject(acc, e, "related_dropped")
+
+    @staticmethod
+    def _said_yes(acc: _Acc, item_id: str) -> bool:
+        """Sim review r16 M4: ``item_id`` (a list's parent) was answered "yes" or told "yes" (a fact
+        pending, confirmed, edited or rejected) before this answer."""
+        if item_id not in _LIST_OF_PARENT:
+            return False
+        if acc.answers.get(item_id, {}).get("value") == "yes":
+            return True
+        return any(
+            f.item_id == item_id
+            and f.value == "yes"
+            and f.status in ("pending", "confirmed", "edited", "rejected")
+            for f in acc.facts.values()
+        )
+
+    @staticmethod
+    def _drop_child_list(acc: _Acc, item_id: str) -> None:
+        """Sim review r16 M4: the parent ``item_id`` is no longer "yes": its list's answer is removed and
+        its pending facts set aside (``retracted``), so neither reaches the summary or the end check. From
+        the log only (P15)."""
+        child = _LIST_OF_PARENT.get(item_id)
+        if child is None:
+            return
+        acc.answers.pop(child, None)
+        if child in acc.skipped:
+            acc.skipped.remove(child)
+        for f in acc.facts.values():
+            if f.item_id == child and f.status == "pending":
+                f.status = "retracted"
 
     @staticmethod
     def _answer_check(acc: _Acc, e: ev.AnswerRecorded) -> None:
@@ -1438,7 +1481,7 @@ class SessionEngine:
         down (finishing sooner than shown is no surprise) and goes up by at most ``_TOTAL_STEP`` per
         question answered or skipped, never per event. Display only (P15: from the log alone)."""
         done = len(set(acc.answers) | set(acc.skipped))
-        raw = done + len(frontier.askable)
+        raw = done + _left(frontier)
         if not acc.extraction_done:
             return None
         if acc.red is not None or done_asking or not frontier.askable:
@@ -1471,7 +1514,7 @@ class SessionEngine:
             return 1.0
         assert acc.department is not None
         answered = self._answered_count(acc, self.registry.pack(acc.department))
-        return round(answered / (answered + len(frontier.askable)), 4)
+        return round(answered / (answered + _left(frontier)), 4)
 
     # ----------------------------------------------------------------- projection
     def _screen(self, acc: _Acc, frontier: Frontier | None, pack: CompiledPack | None) -> Screen:
@@ -1975,6 +2018,13 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
+
+
+def _left(frontier: Frontier) -> int:
+    """Sim review r16 m12: the questions still to come for the progress display: the askable items the
+    question budget leaves room for (``Frontier.expected_left``), else every askable item."""
+    left = frontier.expected_left
+    return len(frontier.askable) if left is None else min(left, len(frontier.askable))
 
 
 #: How far the question count's estimated total may rise per question answered (sim review r9 m5, r15 m6).
