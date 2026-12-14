@@ -45,6 +45,7 @@ from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
     lexicon_named_text,
+    list_denied,
     list_display_tr,
     list_kind,
     medicine_classes,
@@ -115,7 +116,6 @@ from onvizit_protocols.understand import (
     asks_now,
     bounded_number,
     number_words_kept,
-    partial_options,
     premise_label,
     says_not_known,
     strip_said_words,
@@ -335,6 +335,10 @@ class Loaded:
         """The item the engine shows (state.question), which is what the patient answers."""
         question = to_plain(get(self.state, "question")) or {}
         return question.get("item_id") or self.outstanding_question()
+
+
+#: Sim review r16 M4: a denied list reply of at most this many words is a bare "no" (no note kept).
+_BARE_DENIAL_WORDS = 3
 
 
 class BoothService:
@@ -3395,6 +3399,16 @@ class BoothService:
             codes = choice.codes if choice.codes and value_fits(spec, choice.codes) else None
             if codes is None and value_fits(spec, exact):
                 codes = exact
+            if (
+                codes is None
+                and choice.unmatched
+                and isinstance(previous, list)
+                and value_fits(spec, previous)
+            ):
+                # Sim review r16 M9: words that name no option ("kırmızı" said of "Kırmızı ve kabarık" in
+                # part) keep the fact as it was and go with it as the patient's note (status ``noted``),
+                # never lost and never a coded option.
+                return EditReading(list(previous), choice.unmatched, True)
             # Sim review r15 M2 (c): "Babam şeker hastası" on the family item keeps whose illness it is.
             noted = bool(codes) and (bool(choice.unmatched) or choice.kin)
             return EditReading(codes, choice.unmatched, noted)
@@ -3487,7 +3501,7 @@ class BoothService:
         for e in loaded.events:
             if (
                 e.type == "answer_recorded"
-                and e.payload.get("item_id") == item_id
+                and item_id in {e.payload.get("item_id"), e.payload.get("list_denied")}
                 and e.payload.get("client_ts") == client_ts
             ):
                 return await self.render_state(db, loaded)
@@ -3505,6 +3519,9 @@ class BoothService:
             await self.end_red_core_if_due(db, loaded)
         if premise:
             return await self._premise_answer(db, loaded, item_id, question, mode, client_ts, text)
+        parent = self._denied_list_parent(loaded, item_id, question, value, text, skipped)
+        if parent is not None:
+            return await self._list_denied_answer(db, loaded, item_id, parent, mode, client_ts, text, value)
         # A free-text answer is stored in its standard written form (display, read-back, summary); the
         # patient's verbatim words are kept as the quote (evidence).
         verbatim = value
@@ -3601,13 +3618,6 @@ class BoothService:
             await self._core_told_list(db, loaded, item_id, said, mode)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             await self._list_to_check(db, loaded, item_id, value, entries, mode, told_names)
-        if (
-            not skipped
-            and not in_core
-            and question.get("kind") == "multi_choice"
-            and isinstance(stored, list)
-        ):
-            await self._partial_to_check(db, loaded, item_id, question, stored, text, mode)
         if told_red_flag and stored == "no":
             await self._reopen_story(db, loaded, item_id)
         if (
@@ -3624,6 +3634,70 @@ class BoothService:
             # Sim review r14 M4: a pain gate corrected from "yes" to "no" takes back the answers its
             # module alone opened (a first "no" beside told details leaves them to the end check, P2).
             await self.retract_after_gate(db, loaded, item_id, "gate_no")
+        return await self.finish(db, loaded, *before)
+
+    def _denied_list_parent(
+        self,
+        loaded: Loaded,
+        item_id: str,
+        question: Mapping[str, Any],
+        value: Any,
+        text: str | None,
+        skipped: bool,
+    ) -> str | None:
+        """Sim review r16 M4: the list's yes/no parent (``LIST_OPENERS``: ``chronic_illness`` for
+        ``chronic_illness_list``) when the free-text reply to the list denies having anything to list
+        ("ne hastalığı? benim hastalığım yok ki", ``list_denied``); None otherwise."""
+        kind = list_kind(item_id)
+        if skipped or kind is None or question.get("kind") != "free_text":
+            return None
+        if get(loaded.state, "screen") != "question":
+            return None  # the RED core counts its own list question: answered as it stands
+        said = text if isinstance(text, str) and text.strip() else value
+        if not isinstance(said, str) or not list_denied(kind, said, self.lexicons):
+            return None
+        parent = next((p for p, child in LIST_OPENERS.items() if child == item_id), None)
+        if parent is None:
+            return None
+        try:
+            spec = self.item_spec(loaded, parent)
+        except SafeError:
+            return None
+        return parent if spec.get("kind") == "yes_no" else None
+
+    async def _list_denied_answer(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        parent: str,
+        mode: str,
+        client_ts: str,
+        text: str | None,
+        value: Any,
+    ) -> dict[str, Any]:
+        """Sim review r16 M4: a list reply that denies having anything ("benim hastalığım yok ki") sets
+        the parent to "no" (the list item no longer applies) and stores no list; the patient's words go
+        with the "no" as a note for staff ("Hastanın sözleri"). The engine drops a list told before
+        (``_drop_child_list``)."""
+        said = text if isinstance(text, str) and text.strip() else str(value)
+        payload: dict[str, Any] = {
+            "item_id": parent,
+            "value": "no",
+            "skipped": False,
+            "mode": mode,
+            "client_ts": client_ts,
+            "list_denied": item_id,
+        }
+        if len(said.split()) > _BARE_DENIAL_WORDS:
+            # A bare "yok" / "ek bilgim yok" adds nothing to the "no"; longer words go with it for staff.
+            payload["note"] = await self.s.vault.put_text(db, loaded.session_id, "answer_note", said)
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        try:
+            await self.append(db, loaded, "answer_recorded", payload)
+        except eventstore.DuplicateAnswer:
+            raise conflict("duplicate_answer") from None
+        ANSWERS.labels(mode=mode, skipped="false").inc()
         return await self.finish(db, loaded, *before)
 
     async def _list_to_check(
@@ -3691,65 +3765,6 @@ class BoothService:
             "item_id": item_id,
             "value": await self.s.vault.put_text(db, loaded.session_id, "answer_text", checked),
             "spans": [{"start": 0, "end": len(value)}],
-            "source_text_ref": ref,
-            "run_id": None,
-            "filled_by": "reply_text",
-            "appends": True,
-        }
-        await self.append(
-            db,
-            loaded,
-            "facts_extracted",
-            {
-                "run_id": None,
-                "facts": [fact],
-                "yellow_review": [],
-                "skipped": None,
-                "origin": "reply",
-                "reply_to": item_id,
-                "text_ref": ref,
-                "source": "voice" if mode == "voice" else "typed",
-            },
-        )
-
-    async def _partial_to_check(
-        self,
-        db: AsyncSession,
-        loaded: Loaded,
-        item_id: str,
-        question: Mapping[str, Any],
-        stored: list[Any],
-        text: str | None,
-        mode: str,
-    ) -> None:
-        """Sim review r14 m4: a multi-choice reply that named one option in full and another only in part
-        ("kirmizi, bi de kuruyup catliyo": "Kuru ya da çatlak" in full, "Kırmızı ve kabarık" in part) keeps
-        the full one as the answer and sends the partial one to the end check: a pending reply fact over
-        the answer (``Fact.appends``: confirmed, the answer gets the option too; rejected, the answer
-        stands). Deterministic; no model run; never on a RED or once the end check has begun."""
-        if not isinstance(text, str) or not text.strip():
-            return
-        state = loaded.state
-        if get(state, "red") is not None or get(state, "final_check") or get(state, "screen") != "question":
-            return
-        try:
-            spec = self.item_spec(loaded, item_id)
-        except SafeError:
-            return
-        terms = self.reader_terms(loaded, spec, dict(question))
-        partial = [p for p in partial_options(terms, text) if p not in stored]
-        if not partial:
-            return
-        value = [*stored, *partial]
-        validate = getattr(self.s.engine, "validate_answer", None)
-        if callable(validate) and not validate(state, item_id, value):
-            return
-        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
-        fact = {
-            "fact_id": str(uuid7()),
-            "item_id": item_id,
-            "value": value,
-            "spans": [{"start": 0, "end": len(text)}],
             "source_text_ref": ref,
             "run_id": None,
             "filled_by": "reply_text",
@@ -3982,10 +3997,19 @@ class BoothService:
         answer's own words), as the patient wrote them; None for a free-text answer or nothing left."""
         if not isinstance(text, str) or not text.strip():
             return None
+        chosen = value if isinstance(value, list) else [value]
+        choice = question.get("kind") in ("single_choice", "multi_choice")
         labels = [
             str(question.get("label_tr") or ""),
             str(question.get("text_tr") or ""),
-            *(str(o.get("text_tr") or "") for o in question.get("options") or [] if isinstance(o, Mapping)),
+            *(
+                str(o.get("text_tr") or "")
+                for o in question.get("options") or []
+                # Sim review r16 M9: on a choice, only the chosen options' words are the answer's own; a
+                # word of an option not taken ("kırmızı" of "Kırmızı ve kabarık" said in part) stays in
+                # the staff words.
+                if isinstance(o, Mapping) and (not choice or o.get("code") in chosen)
+            ),
         ]
         return reply_residue(text, item_id, labels, question.get("kind"), value)
 
