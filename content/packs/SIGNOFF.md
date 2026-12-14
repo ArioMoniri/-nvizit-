@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–13: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction |
-| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–13) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–14: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 14 (lexicons and one UI string) by the pharmacist and the clinician (roles only) on the clinical owner's instruction |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–14) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 13).** Every shipped pack hash is in the signed table, signed off by
+**Signed (revision 14).** Every shipped pack hash is in the signed table, signed off by
 `Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
 revision 7 on 2026-12-11 with clinician review, revision 8 on 2026-12-11 (the round-4 rows signed by the
 pharmacist, the clinician and Vivax Teknoloji, see
@@ -33,6 +33,7 @@ Revision 12 (2026-12-13) builds the clinical owner's decisions on the sim review
 m3 and m4 in the roles of revision 11 (the clinician and Vivax Teknoloji; no medicine item changed, so no
 pharmacist row); see "Lexicons, decision tables, DDx weights, staff text and UI strings — revision 12" below.
 Revision 13 (2026-12-13) builds the clinical owner's approved changes from the sim review of 2026-12-13 (headache raised-pressure questions, dermatology likelihoods and wet work, the RED scripts, a medicine brand spelling, the body-site lexicon, an orthopaedic joint-swelling question and a staff pre-alert) in the roles of revision 11 (the clinician, the pharmacist for the medicine lexicon line, and Vivax Teknoloji); see "Lexicons, decision tables, DDx weights, staff text and UI strings — revision 13" below.
+Revision 14 (2026-12-13) signs the clinical owner's "full lists + codes" instruction: the TİTCK licensed medicines list with ATC codes, ICD-10 codes on the conditions, and the follow-up for vague answers, in the roles of the pharmacist and the clinician; no pack changed; see "Lexicons, staff codes and UI strings — revision 14" below.
 
 ## Signed pack hashes
 
@@ -328,6 +329,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 11 | The ddx-depth proposal (docs/proposals/ddx-depth.md, content/proposals/ddx-depth, removed now that it is signed): every drafted item, red flag, RED/YELLOW rule, script, change C1–C13, decision-table row and DDx weight as written, moved into `content/packs` (`ddx_chest_pain`, `ddx_headache`, `ddx_abdominal_pain`, `ddx_obgyn`, new items in `common` and the department packs), `content/decision` and `content/ddx` (`weights.yaml`, `ehr_map.yaml`). The core is shortened (C12) and the hidden DDx scorer is on. Owner follow-up decisions of the same day: the beyin_cerrahisi bladder/bowel red flag only with back or leg pain ("only with back pain", narrows P6 coverage for that item); the chest-pain, headache and abdominal-pain sets follow the told complaint into every adult department ("follow the complaint"); the signed items are a question bank, the next question chosen by the hidden differential across tiers after red flags. No differential, score or "relevant features" list is shown, returned, logged or measured. Owner decision "shorten the core": a signed question budget of 20 (empty story) and 25 (complaint) for every chooser, examination-page items left to the doctor ("Doktor tamamlar"), the complaint discriminators optional, an adaptive stop once the hidden differential is separated, told facts checked early; red flags, RED-rule inputs and T0/T1 always asked. No existing RED or YELLOW rule was lowered; every new red flag has a RED rule, a script and an unknown-answer YELLOW (P6) | `Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
 | 12 | Sim review r11b findings, owner decisions of 2026-12-13: C3 the headache raised-pressure questions (`ha_wakes_from_sleep`, `ha_positional`, `ha_valsalva`) are never cut by the budget, the time cap, fatigue or the adaptive stop once a progressive or changed headache is confirmed (new DSL field `protected`, row `p_ha_raised_pressure` in `ddx_headache`) and are T1 in noroloji and beyin_cerrahisi; the DDx headache set is also written for beyin_cerrahisi (weights unchanged). M6 dermatology: new T0 red flag `rash_fever_widespread` (RED `r_rash_fever_widespread`, script `s_red_dermatoloji`, unknown in `y_red_flag_unknown`, clarify template) and seven optional T2 skin items (`skin_sites`, `skin_appearance`, `skin_spreading`, `skin_itch`, `skin_new_contact`, `skin_wet_work`, `atopy_history`; site, appearance and contact protected from the adaptive stop, `p_skin_core`). m3 `periods_stopped` T2, required from age 40 (`p_periods_from_40`), in kadin_dogum, gastroenteroloji, dahiliye and hematoloji (`tier_overrides`) and with a confirmed abdominal pain (`p_periods_abdominal_pain`). m4 `severe_bleeding` stays T0, asked after dermatology's new red flag too. m1 `pain_sites` gains shoulder, hand or wrist, hip and knee by side. A told check is not a new question against the budget. No RED or YELLOW rule was lowered or removed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (clinician and Vivax Teknoloji, roles only) |
 | 13 | Sim review of 2026-12-13, changes approved by the clinical owner: (1) headache: new T2 items `ha_morning_worse`, `ha_vomiting`, `ha_visual` in `ddx_headache`, asked after `ha_progressive` and `ha_pattern_change`, added to the protected row `p_ha_raised_pressure`; `ha_progressive` T1 in noroloji and beyin_cerrahisi; new YELLOW `y_ha_new_pattern_raised_pressure` (a changed headache with any raised-pressure answer yes or unknown); DDx features for the new items. (2) Dermatology decision table likelihoods for the seven skin items; `skin_wet_work` required when `skin_sites` names a hand (`p_skin_wet_work_hand`). (3) Every RED script opens with "Görevliye haber verildi." (the staff are already told) in all four languages. (4) Medicine lexicon: "glukofen"/"glikofen" read as Glucophage (metformin), signed by the pharmacist. (5) Body-site lexicon v0.4.0 (draft): "iki elde de", "parmak arası". (6) ortopedi: new T2 `joint_swelling` with decision-table likelihoods. (7) Staff pre-alert for an unconfirmed red flag told in the story (staff wording only). No RED or YELLOW rule was lowered or removed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
+| 14 | The clinical owner's "full lists + codes" instruction of 2026-12-13: (1) the public TİTCK licensed medicines list (Ruhsatlı Beşeri Tıbbi Ürünler Listesi, published 2026-12-11) imported as `content/lexicon/medicines_titck_tr.yaml` by `scripts/gen_titck_medicines.py`, brands only, the hand lexicon authoritative; (2) WHO ATC codes on every medicine (`medicines_tr.yaml` 1.1.0) and WHO ICD-10 categories on every condition (`conditions_tr.yaml` 1.1.0, new common chronic conditions); (3) a follow-up for vague answers: the class words ("kalp ilacı", "tiroit ilacı", ...) offer medicines by ATC class, the organ words ("kalp", "tiroit", "böbrek", "karaciğer", "romatizma", "akciğer") ask "Hangisi? Bilmiyorsanız da olur." with the signed condition names; (4) staff see the ATC and ICD-10 codes, the patient never does. No pack, question, RED or YELLOW rule changed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (pharmacist and clinician, roles only) |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -788,6 +790,72 @@ by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of t
 
 **Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
+
+## Lexicons, staff codes and UI strings — revision 14
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-13 on the clinical owner's instruction ("full lists +
+codes"), in the roles of the pharmacist (the medicine files) and the clinician (the medicine files, the condition
+lexicon and the new patient text). No person's name is recorded on anyone's behalf. No pack, question, triage rule,
+cap, weight or threshold changed; the pack hashes above are unchanged. No text is generated by a model.
+
+**1. TİTCK licensed medicines (`content/lexicon/medicines_titck_tr.yaml` version 2026-12-11, sha256
+`e39b4699d0e77010259e1c432d14d7c3101efcc0593d7ed93a51ecca3c563a2a`), signed by the pharmacist and the clinician.**
+Generated by `scripts/gen_titck_medicines.py` (version 1) from the public TİTCK "Ruhsatlı Beşeri Tıbbi Ürünler
+Listesi" published 2026-12-11 (the Excel file's URL and sha256
+`4defd468a8e35870834cc58cbee6bae46ba0fbbbc6e4970ec68865179b9c94e7` are in the file's header; 22,460 licensed, not
+suspended products of 23,304 rows; the raw file is not committed). 1,745 brands extend 212 ingredients of the hand
+lexicon (the hand entry stays authoritative: class, aliases and brands unchanged); 3,790 brands name 1,540 TİTCK
+ingredients, classed by their ATC code with `class_atc`. Infusions, anaesthetics, muscle relaxants for
+anaesthesia, immune sera, vaccines and group V are left out; short names, ordinary Turkish and English words
+(word-frequency lists), names of the hand lexicon and first words of several ingredients are left out; 455 frequent
+words a TİTCK name would otherwise read are listed in `not_names` ("eczane" is never a medicine). TİTCK names are
+matched more strictly than hand names, and a TİTCK name heard a little differently is always asked, never taken.
+
+**2. Medicine lexicon (`content/lexicon/medicines_tr.yaml` v1.1.0, sha256
+`9a59aa929a034e8730f9cd02bd7b44b46597691ec33fabd0a30c51c190e52a41`), signed by the pharmacist and the clinician.**
+Every ingredient carries its WHO ATC code (`atc`; a group code where the entry is a group: penisilin J01CE,
+sülfonamid J01E, kalsiyum A12AA, demir B03A, magnezyum A12CC); `class_atc` maps each class to ATC groups; new
+classes `dermatological`, `eye_ear`, `oncology` and `other` for TİTCK ingredients only. No hand name changed.
+
+**3. Medicine checks (`content/lexicon/medicine_checks_tr.yaml` v1.1.0, sha256
+`101bab4890870aebf53b744b5812f335b8c4cb4a45f273f755384bd5a9794450`), signed by the pharmacist and the clinician.**
+`nsaid_kidney` names chronic kidney disease (`ckd`) beside `kidney`. The medicines offered for a class word ("kalp
+ilacı", "şeker ilacı", "tiroit ilacı", "kan sulandırıcı", "mide ilacı", "romatizma ilacı") are the lexicon's
+medicines of the classes of that use, the class word's own first, taking turns across the classes, the hand
+medicines before the TİTCK ones and each by its number of licensed products; a class word's use is its most
+specific one ("kan sulandırıcı" → kan sulandırıcı, no longer kalp).
+
+**4. Condition lexicon (`content/lexicon/conditions_tr.yaml` v1.1.0, sha256
+`8fc25bd89fef6511b97e40142e399fb96cdb45584d38f9e63d888fc37080f982`), signed by the clinician.** Every condition
+carries its WHO ICD-10 categories (`icd10`, three-character categories or ranges; staff only, never a diagnosis).
+New entries (59 conditions, was 50): `heart` "Kalp hastalığı", `valve` "Kalp kapak hastalığı", `ckd` "Böbrek
+yetmezliği", `fatty_liver` "Karaciğer yağlanması", `cirrhosis` "Siroz", `rheumatic` "Romatizmal hastalık",
+`ankylosing_spondylitis` "Ankilozan spondilit", `lung` "Akciğer hastalığı", `bronchiectasis` "Bronşektazi". The
+vague words "kalp", "tiroit", "böbrek", "karaciğer", "romatizma" and "akciğer" read as their own entry with
+`specific` conditions (heart: koroner, kalp yetmezliği, ritim bozukluğu, kapak; thyroid: hipotiroidi,
+hipertiroidi, guatr; kidney: böbrek yetmezliği, böbrek taşı; liver: yağlanma, siroz, hepatit; rheumatic:
+romatoid artrit, kireçlenme, ankilozan spondilit, gut, FMF, lupus; lung: astım, KOAH, bronşektazi, tüberküloz);
+a specific condition said in the same answer replaces the vague one. The ICD-10 table (`icd10.py`) maps N18–N19 to
+`ckd` and adds I05–I08, I34–I37, J47, K74 and M45.
+
+**5. New patient text (UI string `meds.whichCondition`), signed by the clinician.** Shown for a vague condition
+with the specific condition names to tap and "Bilmiyorum" (keeps the vague condition as said):
+
+- Turkish: "Hangisi? Bilmiyorsanız da olur."
+- English: "Which one? It's fine if you don't know."
+- Arabic: "أيّها؟ لا بأس إن كنت لا تعرف."
+- Russian: "Какое именно? Ничего страшного, если не знаете."
+
+The translations were drafted by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the clinical owner's
+instruction.
+
+**6. Staff codes.** The staff summary's list entries carry `atc` (a medicine's ingredient) and `icd10` (a
+condition) from the signed files above; the patient's screens, the interpret reply and the signed document never
+show them.
+
+**Voice clips.** No clip was generated. The clip build (`python -m onvizit_inference.clipbuild --dry-run`) reads
+the packs and `content/phrases`, which revision 14 did not change: no new clip text there. The one new Turkish UI
+string ("Hangisi? Bilmiyorsanız da olur.", 31 characters) is a patient-web string outside the clip build.
 
 ## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 13
 

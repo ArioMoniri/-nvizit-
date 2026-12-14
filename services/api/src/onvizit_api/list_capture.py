@@ -335,11 +335,21 @@ def panel_name(entry: Mapping[str, Any]) -> str:
     return name
 
 
-def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Staff view of the entries (Turkish): the line, the fields and how it came to be."""
+def staff_lines(
+    entries: Sequence[Mapping[str, Any]], lexicons: Lexicons | None = None, kind: str | None = None
+) -> list[dict[str, Any]]:
+    """Staff view of the entries (Turkish): the line, the fields and how it came to be. Revision 14: with
+    the lexicons, the signed ATC code of a medicine's ingredient and the signed ICD-10 categories of a
+    condition (``kind`` "conditions"), staff only: never on the patient's entries or the interpret reply."""
     out = []
     for e in entries:
         decision = str(e.get("decision") or "unconfirmed")
+        ingredient, code = e.get("ingredient"), e.get("code")
+        atc = icd10 = None
+        if lexicons is not None and isinstance(ingredient, str) and kind != "conditions":
+            atc = lexicons.medicines.atc_of(ingredient)
+        if lexicons is not None and isinstance(code, str) and kind == "conditions":
+            icd10 = lexicons.conditions.icd10_of(code)
         out.append(
             {
                 "line_tr": clarified_line_tr(e) or entry_line_tr(e),
@@ -351,6 +361,8 @@ def staff_lines(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "unit": e.get("unit"),
                 "frequency_tr": frequency_tr(e.get("frequency")),
                 "icd": e.get("icd"),
+                "atc": atc,  # revision 14: staff only
+                "icd10": icd10,  # revision 14: staff only, "E10–E14"
                 # Allergy list: the allergen category ("besin", "temas / ev ürünü", "ilaç").
                 "category": e.get("category"),
                 "category_tr": CATEGORY_TR.get(str(e.get("category"))),

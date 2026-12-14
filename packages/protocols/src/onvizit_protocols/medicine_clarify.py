@@ -199,13 +199,17 @@ class Checks:
         return self.ingredient_forms.get(ingredient) or self.forms.get(cls) or _DEFAULT_FORMS
 
     def indication_of(self, cls: str | None) -> str | None:
-        """The indication a class word says ("tansiyon ilacı" → blood_pressure): the first code
-        listing the class."""
+        """The indication a class word says ("tansiyon ilacı" → blood_pressure): the code listing the
+        class with the fewest classes, the first such code on a tie. Revision 14: the most specific one
+        ("kan sulandırıcı" → blood_thinner, "kolesterol ilacı" → cholesterol; was the first code, heart)."""
         if not cls:
             return None
-        return next(
-            (code for code, classes in self.indications.items() if cls in classes and code != "other"), None
-        )
+        listing = [
+            (len(classes), n, code)
+            for n, (code, classes) in enumerate(self.indications.items())
+            if cls in classes and code != "other"
+        ]
+        return min(listing)[2] if listing else None
 
 
 def _require(cond: bool, message: str) -> None:
@@ -503,12 +507,17 @@ class Candidate:
         return {"name": self.name, "ingredient": self.ingredient}
 
 
-def _name_words(text: str) -> list[str]:
-    """Folded words of the patient's text that could be (part of) a name."""
+def _name_words(text: str, lexicon: Lexicons | None = None) -> list[str]:
+    """Folded words of the patient's text that could be (part of) a name. Revision 14: never a word of a
+    class phrase ("kalp" of "kalp ilacı" is not the start of a brand)."""
+    hint_words = {w for h in lexicon.medicines.hints for w in h.words} if lexicon is not None else set()
     return [
         t.key
         for t in _tokens(text)
-        if len(t.key) >= 3 and t.key.isalpha() and not t.key.startswith(_MED_WORDS)
+        if len(t.key) >= 3
+        and t.key.isalpha()
+        and not t.key.startswith(_MED_WORDS)
+        and not any(t.key == w or (len(w) >= 4 and t.key.startswith(w)) for w in hint_words)
     ]
 
 
@@ -541,12 +550,13 @@ def candidates(
 ) -> list[Candidate]:
     """The lexicon medicines the patient may mean, best first: names matching their words that fit
     everything they said (:func:`mismatches`) and a class word they used; with no name in their words,
-    every fitting medicine of the classes their answers name, in lexicon order. Rejected ingredients
-    are left out. Deterministic: ties go to lexicon order."""
+    every fitting medicine of the classes their answers name (:func:`_by_class`). Rejected ingredients
+    are left out. Deterministic: ties go to lexicon order. Revision 14: of the TİTCK list, only the names
+    that start with the same sounds as a word of the patient's are compared."""
     lex = lexicon.medicines
     gone = set(rejected)
     order = {ing: i for i, ing in enumerate(lex.ingredients)}
-    words = _name_words(said)
+    words = _name_words(said, lexicon)
 
     def fits(ingredient: str, cls: str) -> bool:
         if drug_class and cls != drug_class and not answers.get("indication"):
@@ -554,7 +564,10 @@ def candidates(
         return not mismatches(ingredient, cls, answers, checks)
 
     best: dict[str, Candidate] = {}
-    for n in lex.names:
+    pool = [n for n in lex.names if not n.titck]
+    for w in dict.fromkeys(words):
+        pool += lex.titck_near(w)
+    for n in pool:
         if n.ingredient in gone or not fits(n.ingredient, n.cls):
             continue
         score = max((_similarity(w, nw) for w in words for nw in n.words), default=0.0)
@@ -571,14 +584,45 @@ def candidates(
         narrowed.add(drug_class)
     if found or not narrowed:
         return found
-    # No name in the words: the fitting medicines of the classes the answers name, shown by brand.
-    out: list[Candidate] = []
-    for ing in lex.ingredients:
-        names = [n for n in lex.names if n.ingredient == ing]
-        if ing in gone or not names or names[0].cls not in narrowed or not fits(ing, names[0].cls):
+    return _by_class(lexicon, narrowed, drug_class, gone, fits)
+
+
+def _by_class(
+    lexicon: Lexicons,
+    narrowed: set[str],
+    drug_class: str | None,
+    gone: set[str],
+    fits: Any,
+) -> list[Candidate]:
+    """No name in the words (revision 14, "kalp ilacı", "tiroit ilacı"): the fitting medicines of the
+    classes the answers name, shown by brand: the first two of the class word's own class, then taking
+    turns across the classes (the class word's own first, then the lexicon's class order) so the first
+    options span them. Within a class the signed hand-written medicines come first, then the TİTCK ones;
+    each by its number of licensed TİTCK products (its ATC code's market), then lexicon order."""
+    lex = lexicon.medicines
+    classes = sorted(
+        narrowed, key=lambda c: (c != drug_class, lex.classes.index(c) if c in lex.classes else 99)
+    )
+    per_class: dict[str, list[tuple[tuple[bool, int, int], Candidate]]] = {c: [] for c in classes}
+    for i, ing in enumerate(lex.ingredients):
+        names = lex.names_of(ing)
+        if ing in gone or not names or names[0].cls not in per_class or not fits(ing, names[0].cls):
             continue
-        brand = next((n.display for n in names if fold(n.display) != fold(ing)), ing)
-        out.append(Candidate(brand, ing, names[0].cls, 0.0))
+        brand = next(
+            (n.display for n in names if n.brand),
+            next((n.display for n in names if fold(n.display) != fold(ing)), ing),
+        )
+        rank = (lex.is_titck(ing), -lex.products.get(ing, 0), i)
+        per_class[names[0].cls].append((rank, Candidate(brand, ing, names[0].cls, 0.0)))
+    queues = [[c for _, c in sorted(per_class[cls], key=lambda rc: rc[0])] for cls in classes]
+    out: list[Candidate] = []
+    if drug_class in per_class and len(classes) > 1:
+        out += queues[0][:2]
+        del queues[0][:2]
+    while any(queues):
+        for q in queues:
+            if q:
+                out.append(q.pop(0))
     return out
 
 
@@ -703,7 +747,7 @@ class _Walk:
 
 
 def _class_of(lexicon: Lexicons, ingredient: str) -> str | None:
-    return next((n.cls for n in lexicon.medicines.names if n.ingredient == ingredient), None)
+    return lexicon.medicines.class_of(ingredient)
 
 
 def _check_pick(walk: _Walk, lexicon: Lexicons, checks: Checks) -> None:
@@ -723,8 +767,10 @@ def _check_pick(walk: _Walk, lexicon: Lexicons, checks: Checks) -> None:
 
 def _pool(answers: Mapping[str, Any], lexicon: Lexicons, checks: Checks) -> frozenset[str]:
     """The lexicon medicines that fit every answer so far (:func:`mismatches`)."""
-    names = lexicon.medicines.names
-    return frozenset(n.ingredient for n in names if not mismatches(n.ingredient, n.cls, answers, checks))
+    lex = lexicon.medicines
+    return frozenset(
+        ing for ing in lex.ingredients if not mismatches(ing, lex.class_of(ing) or "", answers, checks)
+    )
 
 
 def _walk(
@@ -807,7 +853,7 @@ def next_step(
 
 
 def _display(lexicon: Lexicons, ingredient: str, offered_name: str | None = None) -> str:
-    names = [n.display for n in lexicon.medicines.names if n.ingredient == ingredient]
+    names = [n.display for n in lexicon.medicines.names_of(ingredient)]
     if offered_name and offered_name in names:
         return offered_name
     return next((n for n in names if fold(n) != fold(ingredient)), ingredient)
@@ -1007,7 +1053,7 @@ def staff_checks(
     medicine of a class with a signed condition check (an NSAID and a told ulcer). Each line says
     "doğrulanmadı" when either side was only told. Never shown to the patient, never triage, never
     advice; deterministic, in the order given, each line once."""
-    cls_of = {n.ingredient: n.cls for n in lexicon.medicines.names}
+    cls_of = {ing: lexicon.medicines.class_of(ing) for ing in lexicon.medicines.ingredients}
     cond_name = {c.code: c.display for c in lexicon.conditions.conditions}
     meds = list(medicines)
     out: list[str] = []

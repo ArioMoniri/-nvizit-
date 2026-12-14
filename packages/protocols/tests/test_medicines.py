@@ -44,21 +44,26 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     Teknoloji on the clinical owner's instruction; no person's name is recorded on their behalf."""
     lex = load_lexicons()
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
-    assert lex.medicines.version == "1.0.2"  # revision 9, P5: "ateş düşürücü"; revision 13: "glukofen"
-    assert lex.conditions.version == "1.0.0"
-    assert lex.version == "medicines_tr@1.0.2+conditions_tr@1.0.0+allergens_tr@1.1.0"
-    for signoff, at, revision in (
-        (lex.medicines.signoff, "2026-12-13", 13),  # revision 9 (P5), revision 13 (sim review r12 M5)
-        (lex.conditions.signoff, "2026-12-11", 7),
+    assert lex.medicines.version == "1.1.0"  # revision 9 (P5), 13 ("glukofen"), 14 (ATC codes, TİTCK list)
+    assert lex.conditions.version == "1.1.0"  # revision 14: ICD-10 codes, vague words
+    assert (
+        lex.version
+        == "medicines_tr@1.1.0+medicines_titck_tr@2026-12-11+conditions_tr@1.1.0+allergens_tr@1.1.0"
+    )
+    for signoff, at, revision, role in (
+        (lex.medicines.signoff, "2026-12-13", 14, "pharmacist and clinician"),
+        (lex.conditions.signoff, "2026-12-13", 14, "clinician"),
     ):
         assert signoff == {
-            "role": "pharmacist",
+            "role": role,
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
             "at": at,
             "revision": revision,
         }
-    assert 150 <= lex.medicines.size <= 250
+    hand = [i for i in lex.medicines.ingredients if not lex.medicines.is_titck(i)]
+    assert 150 <= len(hand) <= 250  # revision 14: plus the TİTCK list's ingredients
+    assert 1500 <= lex.medicines.size <= 2500
     assert lex.conditions.size >= 40
     assert lex.version.startswith("medicines_tr@") and "+conditions_tr@" in lex.version
     assert len(lex.medicines.sha256) == 64
@@ -128,6 +133,9 @@ def test_signing_changes_no_match(tmp_path: Path) -> None:
         data.update(status="draft", version="0.0.0-draft")
         data.pop("signoff")
         (tmp_path / name).write_text(yaml.safe_dump(data, allow_unicode=True), "utf-8")
+    # revision 14: the TİTCK list is read beside either copy
+    titck = default_lexicon_dir() / "medicines_titck_tr.yaml"
+    (tmp_path / titck.name).write_bytes(titck.read_bytes())
     draft = load_lexicons(tmp_path)
     assert draft.medicines.status == "draft" and draft.medicines.names == signed.medicines.names
     texts = [

@@ -17,7 +17,7 @@ from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import match_alerts
 from onvizit_protocols.frontier import active_modules
-from onvizit_protocols.medicines import parse_allergies, parse_conditions, parse_medicines
+from onvizit_protocols.medicines import list_kind, parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.summary import told_from_pending
@@ -328,9 +328,11 @@ async def list_entries(
     out = []
     for item in order:
         e, entries = stored.get(item, (None, []))
-        rows = list_capture.staff_lines(entries)
+        # Revision 14: with the lexicons, staff see each entry's ATC or ICD-10 code (never the patient).
+        lex, kind = getattr(svc, "lexicons", None), list_kind(item)
+        rows = list_capture.staff_lines(entries, lex, kind)
         if item in answered:
-            rows += list_capture.staff_lines(list_capture.as_told_entries(answered[item], entries))
+            rows += list_capture.staff_lines(list_capture.as_told_entries(answered[item], entries), lex, kind)
         if not rows:
             continue
         out.append(

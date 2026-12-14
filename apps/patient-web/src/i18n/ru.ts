@@ -539,6 +539,8 @@ export const ru: Dict = {
     save: "Сохранить",
     done: "Хорошо, дальше",
     suggestions: "Может быть, одно из этих?",
+    /** Revision 14 (content/packs/SIGNOFF.md, clinician): a vague condition ("kalp", "tiroit") asks which one, with the signed names and "Bilmiyorum". */
+    whichCondition: "Какое именно? Ничего страшного, если не знаете.",
     medicineName: "Название лекарства",
     conditionName: "Название болезни",
     nameUnknown: "Название неизвестно",

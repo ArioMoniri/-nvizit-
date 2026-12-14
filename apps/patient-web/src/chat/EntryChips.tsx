@@ -14,7 +14,8 @@ import { MedicineClarify, type ClarifyFetch, type ClarifyOutcome } from "./Medic
  * "Düzelt" opens a field prefilled with what was heard and the lexicon's spellings to tap. A nameless one
  * asks for the name ("Kutunun üstünde yazar") and can be skipped with "Bilmiyorum". With `voice` the first
  * unsure name opens for typing at once (the fixed prompt is said by the conversation, never by a model).
- * "Tamam, devam" sends the list once every chip is settled.
+ * "Tamam, devam" sends the list once every chip is settled. A vague condition (revision 14: "kalp", "tiroit")
+ * asks "Hangisi?" with the signed specific names to tap; "Bilmiyorum" keeps it as said.
  *
  * Medicine clarification (`clarify`, newer api): a medicine the lexicon did not hit exactly (`entry.clarify`
  * "dig") opens `MedicineClarify` instead (lexicon names to pick, "Ne için kullanıyorsunuz?", a few short
@@ -66,7 +67,9 @@ export function EntryChips({
         )
       : {},
   );
-  const firstOpen = drafts.findIndex((d, i) => d.decision === null && d.entry.status === "check" && !(i in clarifying));
+  const firstOpen = drafts.findIndex(
+    (d, i) => d.decision === null && d.entry.status === "check" && d.entry.reason !== "vague" && !(i in clarifying),
+  );
   const [editing, setEditing] = useState<number | null>(voice && firstOpen >= 0 ? firstOpen : null);
   const [text, setText] = useState(() => (voice && firstOpen >= 0 ? heardOf(drafts[firstOpen]!) : ""));
   const nameLabel = kind === "conditions" ? m.conditionName : m.medicineName;
@@ -117,7 +120,9 @@ export function EntryChips({
         {drafts.map((d, i) => {
           const asking = d.decision === null ? clarifying[i] : undefined;
           const unknown = d.entry.status === "unknown" && d.decision === null && !asking;
-          const check = d.entry.status === "check" && d.decision === null && !asking;
+          // Revision 14: a vague condition ("kalp", "tiroit") asks "Hangisi?" with the signed specific names.
+          const vague = kind === "conditions" && d.entry.reason === "vague" && d.entry.status === "check" && d.decision === null && !asking;
+          const check = d.entry.status === "check" && d.decision === null && !asking && !vague;
           // A matched name is shown too and kept only on the patient's tap ("Evet" pre-selected).
           const matched = d.entry.status === "ok" && d.decision === null && !asking;
           const open = editing === i || unknown;
@@ -141,6 +146,26 @@ export function EntryChips({
                   <div className="chatx-entry__acts">
                     <button type="button" className={matched ? "pw-chip pw-chip--primary" : "pw-chip"} onClick={() => yes(i, d)}>
                       {m.yes}
+                    </button>
+                    <button type="button" className="pw-chip pw-chip--quiet" onClick={() => edit(i)}>
+                      {m.fix}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+              {vague && !open ? (
+                <>
+                  <p className="chatx-entry__ask">{m.whichCondition}</p>
+                  <div className="chatx-entry__suggest" role="group" aria-label={m.whichCondition}>
+                    {d.entry.suggestions.map((s) => (
+                      <button key={s} type="button" className="pw-chip" onClick={() => settle(i, "corrected", s)}>
+                        <bdi dir="auto">{s}</bdi>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="chatx-entry__acts">
+                    <button type="button" className="pw-chip pw-chip--quiet" onClick={() => settle(i, "confirmed", d.entry.name)}>
+                      {m.dontKnow}
                     </button>
                     <button type="button" className="pw-chip pw-chip--quiet" onClick={() => edit(i)}>
                       {m.fix}

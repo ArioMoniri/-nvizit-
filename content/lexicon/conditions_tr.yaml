@@ -2,60 +2,80 @@
 # Assembled from general knowledge; signed off by the pharmacist (recorded by Vivax Teknoloji on the
 # clinical owner's instruction, 2026-12-11, content/packs/SIGNOFF.md revision 7). Used only to recognise
 # what the patient said in the chronic-illness list and to offer spellings to choose from. Never a diagnosis.
+#
+# 1.1.0 (2026-12-13, revision 14, "full lists + codes"), signed by the clinician (roles only):
+# - `icd10`: the WHO ICD-10 categories of each condition (three-character categories, a range written
+#   "E10-E14"), as used in Türkiye; for staff only, never shown to the patient, never a diagnosis.
+# - `specific`: a vague word ("kalp", "tiroit", "böbrek", "karaciğer", "romatizma", "akciğer") is read as its
+#   own entry, and the booth asks "Hangisi?" with the names of these specific conditions and "Bilmiyorum"
+#   (patient-web `meds.whichCondition`). A specific condition said in the same answer replaces the vague one.
+# - New entries: heart (Kalp hastalığı), valve, ckd, fatty_liver, cirrhosis, rheumatic, ankylosing_spondylitis,
+#   lung, bronchiectasis. "romatizma" moved from rheumatoid to rheumatic; "böbrek yetmezliği", "kronik böbrek"
+#   and "diyaliz" moved from kidney to ckd; "karaciğer yağlanması" and "siroz" moved from liver; organ cancers
+#   ("akciğer kanseri") read as cancer, never as the vague organ word.
 schema: onvizit.lexicon.conditions/1
 lexicon: conditions_tr
-version: "1.0.0"
+version: "1.1.0"
 status: signed
-signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 14}
 language: tr
 conditions:
-  - {code: diabetes, name: Diyabet, synonyms: [diyabet, diabet, şeker, şeker hastalığı, diyabetik, insülin direnci]}
-  - {code: hypertension, name: Hipertansiyon, synonyms: [hipertansiyon, tansiyon, yüksek tansiyon, kan basıncı yüksekliği]}
-  - {code: hypotension, name: Düşük tansiyon, synonyms: [düşük tansiyon, hipotansiyon]}
-  - {code: goitre, name: Guatr, synonyms: [guatr, guatir, tiroit nodülü, tiroid nodülü]}
-  - {code: hypothyroidism, name: Hipotiroidi, synonyms: [hipotiroidi, hipotiroidizm, haşimoto, hashimoto, tiroit tembelliği, tiroid tembelliği]}
-  - {code: hyperthyroidism, name: Hipertiroidi, synonyms: [hipertiroidi, hipertiroidizm, zehirli guatr, guatr zehirlenmesi, tiroit fazlalığı]}
-  - {code: thyroid, name: Tiroit hastalığı, synonyms: [tiroit, tiroid]}
-  - {code: asthma, name: Astım, synonyms: [astım, astim, bronşiyal astım]}
-  - {code: copd, name: KOAH, synonyms: [koah, kronik bronşit, amfizem, kronik obstrüktif akciğer]}
-  - {code: heart_failure, name: Kalp yetmezliği, synonyms: [kalp yetmezliği, kalp büyümesi, büyük kalp]}
-  - {code: coronary, name: Koroner arter hastalığı, synonyms: [koroner, kalp damar tıkanıklığı, damar tıkanıklığı, kalp krizi, enfarktüs, stent, bypass, baypas, anjina]}
-  - {code: arrhythmia, name: Ritim bozukluğu, synonyms: [ritim bozukluğu, aritmi, çarpıntı hastalığı, atriyal fibrilasyon, kalp ritim]}
-  - {code: kidney, name: Böbrek hastalığı, synonyms: [böbrek yetmezliği, böbrek hastalığı, kronik böbrek, diyaliz, böbrek]}
-  - {code: kidney_stone, name: Böbrek taşı, synonyms: [böbrek taşı, kum dökme]}
-  - {code: hepatitis, name: Hepatit, synonyms: [hepatit, sarılık, hepatit b, hepatit c]}
-  - {code: liver, name: Karaciğer hastalığı, synonyms: [karaciğer yağlanması, siroz, karaciğer hastalığı, karaciğer]}
-  - {code: epilepsy, name: Epilepsi, synonyms: [epilepsi, sara, havale, nöbet hastalığı]}
-  - {code: migraine, name: Migren, synonyms: [migren]}
-  - {code: stroke, name: İnme, synonyms: [inme, felç, beyin kanaması, beyin krizi]}
-  - {code: parkinson, name: Parkinson, synonyms: [parkinson]}
-  - {code: dementia, name: Demans, synonyms: [alzheimer, demans, bunama, unutkanlık hastalığı]}
-  - {code: ms, name: Multipl skleroz, synonyms: [multipl skleroz, ms hastalığı]}
-  - {code: depression, name: Depresyon, synonyms: [depresyon, bunalım]}
-  - {code: anxiety, name: Anksiyete, synonyms: [anksiyete, panik atak, kaygı bozukluğu]}
-  - {code: bipolar, name: Bipolar bozukluk, synonyms: [bipolar, manik depresif]}
-  - {code: schizophrenia, name: Şizofreni, synonyms: [şizofreni]}
-  - {code: cholesterol, name: Yüksek kolesterol, synonyms: [kolesterol, yüksek kolesterol, hiperlipidemi, yağ yüksekliği, trigliserit]}
-  - {code: gastritis, name: Gastrit, synonyms: [gastrit, mide iltihabı, ülser, mide ülseri, reflü, mide yanması]}
-  - {code: ibd, name: İltihabi bağırsak hastalığı, synonyms: [crohn, ülseratif kolit, kolit]}
-  - {code: rheumatoid, name: Romatoid artrit, synonyms: [romatoid artrit, romatizma, iltihaplı romatizma]}
-  - {code: osteoarthritis, name: Kireçlenme, synonyms: [kireçlenme, osteoartrit, eklem kireçlenmesi]}
-  - {code: osteoporosis, name: Kemik erimesi, synonyms: [kemik erimesi, osteoporoz]}
-  - {code: gout, name: Gut, synonyms: [gut hastalığı, gut, ürik asit yüksekliği]}
-  - {code: fmf, name: Ailevi Akdeniz ateşi, synonyms: [fmf, ailevi akdeniz ateşi, akdeniz ateşi]}
-  - {code: behcet, name: Behçet, synonyms: [behçet, behcet]}
-  - {code: lupus, name: Lupus, synonyms: [lupus, sle]}
-  - {code: cancer, name: Kanser, synonyms: [kanser, tümör, lenfoma, lösemi]}
-  - {code: anaemia, name: Kansızlık, synonyms: [kansızlık, anemi, demir eksikliği, akdeniz anemisi, talasemi]}
-  - {code: prostate, name: Prostat büyümesi, synonyms: [prostat]}
-  - {code: obesity, name: Obezite, synonyms: [obezite, aşırı kilo]}
-  - {code: sleep_apnoea, name: Uyku apnesi, synonyms: [uyku apnesi, horlama hastalığı]}
-  - {code: hiv, name: HIV, synonyms: [hiv]}
-  - {code: tuberculosis, name: Tüberküloz, synonyms: [tüberküloz, verem]}
-  - {code: psoriasis, name: Sedef hastalığı, synonyms: [sedef, sedef hastalığı, psoriazis]}
-  - {code: eczema, name: Egzama, synonyms: [egzama, atopik dermatit]}
-  - {code: glaucoma, name: Glokom, synonyms: [glokom, göz tansiyonu]}
-  - {code: allergy, name: Alerjik hastalık, synonyms: [alerjik rinit, saman nezlesi]}
-  - {code: varicose, name: Varis, synonyms: [varis]}
-  - {code: dvt, name: Pıhtı, synonyms: [pıhtı, derin ven trombozu, emboli]}
-  - {code: hernia, name: Fıtık, synonyms: [bel fıtığı, boyun fıtığı, fıtık]}
+  - {code: diabetes, name: Diyabet, icd10: [E10-E14], synonyms: [diyabet, diabet, şeker, şeker hastalığı, diyabetik, insülin direnci]}
+  - {code: hypertension, name: Hipertansiyon, icd10: [I10-I15], synonyms: [hipertansiyon, tansiyon, yüksek tansiyon, kan basıncı yüksekliği]}
+  - {code: hypotension, name: Düşük tansiyon, icd10: [I95], synonyms: [düşük tansiyon, hipotansiyon]}
+  - {code: goitre, name: Guatr, icd10: [E01, E04], synonyms: [guatr, guatir, tiroit nodülü, tiroid nodülü]}
+  - {code: hypothyroidism, name: Hipotiroidi, icd10: [E03, E06], synonyms: [hipotiroidi, hipotiroidizm, haşimoto, hashimoto, tiroit tembelliği, tiroid tembelliği]}
+  - {code: hyperthyroidism, name: Hipertiroidi, icd10: [E05], synonyms: [hipertiroidi, hipertiroidizm, zehirli guatr, guatr zehirlenmesi, tiroit fazlalığı]}
+  - {code: thyroid, name: Tiroit hastalığı, icd10: [E00-E07], specific: [hypothyroidism, hyperthyroidism, goitre], synonyms: [tiroit, tiroid]}
+  - {code: asthma, name: Astım, icd10: [J45-J46], synonyms: [astım, astim, bronşiyal astım]}
+  - {code: copd, name: KOAH, icd10: [J41-J44], synonyms: [koah, kronik bronşit, amfizem, kronik obstrüktif akciğer]}
+  - {code: bronchiectasis, name: Bronşektazi, icd10: [J47], synonyms: [bronşektazi, bronşiektazi]}
+  - {code: lung, name: Akciğer hastalığı, icd10: [J98], specific: [asthma, copd, bronchiectasis, tuberculosis], synonyms: [akciğer, akciğer hastalığı, akciğerlerim, ciğerlerim]}
+  - {code: heart_failure, name: Kalp yetmezliği, icd10: [I50], synonyms: [kalp yetmezliği, kalp büyümesi, büyük kalp]}
+  - {code: coronary, name: Koroner arter hastalığı, icd10: [I20-I25], synonyms: [koroner, kalp damar tıkanıklığı, damar tıkanıklığı, kalp krizi, enfarktüs, stent, bypass, baypas, anjina]}
+  - {code: arrhythmia, name: Ritim bozukluğu, icd10: [I47-I49], synonyms: [ritim bozukluğu, aritmi, çarpıntı hastalığı, atriyal fibrilasyon, kalp ritim]}
+  - {code: valve, name: Kalp kapak hastalığı, icd10: [I05-I08, I34-I37], synonyms: [kalp kapak hastalığı, kalp kapağı, kapak hastalığı, kapak darlığı, kapak yetmezliği, kalp kapak]}
+  - {code: heart, name: Kalp hastalığı, icd10: [I51], specific: [coronary, heart_failure, arrhythmia, valve], synonyms: [kalp, kalbim, kalp hastalığı, kalp rahatsızlığı]}
+  - {code: ckd, name: Böbrek yetmezliği, icd10: [N18-N19], synonyms: [böbrek yetmezliği, kronik böbrek, kronik böbrek hastalığı, diyaliz]}
+  - {code: kidney, name: Böbrek hastalığı, icd10: [N28], specific: [ckd, kidney_stone], synonyms: [böbrek hastalığı, böbrek, böbreklerim]}
+  - {code: kidney_stone, name: Böbrek taşı, icd10: [N20], synonyms: [böbrek taşı, kum dökme]}
+  - {code: hepatitis, name: Hepatit, icd10: [B15-B19], synonyms: [hepatit, sarılık, hepatit b, hepatit c]}
+  - {code: fatty_liver, name: Karaciğer yağlanması, icd10: [K76], synonyms: [karaciğer yağlanması, yağlı karaciğer]}
+  - {code: cirrhosis, name: Siroz, icd10: [K74], synonyms: [siroz]}
+  - {code: liver, name: Karaciğer hastalığı, icd10: [K70-K77], specific: [fatty_liver, cirrhosis, hepatitis], synonyms: [karaciğer hastalığı, karaciğer]}
+  - {code: epilepsy, name: Epilepsi, icd10: [G40-G41], synonyms: [epilepsi, sara, havale, nöbet hastalığı]}
+  - {code: migraine, name: Migren, icd10: [G43], synonyms: [migren]}
+  - {code: stroke, name: İnme, icd10: [I60-I64, I69], synonyms: [inme, felç, beyin kanaması, beyin krizi]}
+  - {code: parkinson, name: Parkinson, icd10: [G20], synonyms: [parkinson]}
+  - {code: dementia, name: Demans, icd10: [F00-F03, G30], synonyms: [alzheimer, demans, bunama, unutkanlık hastalığı]}
+  - {code: ms, name: Multipl skleroz, icd10: [G35], synonyms: [multipl skleroz, ms hastalığı]}
+  - {code: depression, name: Depresyon, icd10: [F32-F33], synonyms: [depresyon, bunalım]}
+  - {code: anxiety, name: Anksiyete, icd10: [F41], synonyms: [anksiyete, panik atak, kaygı bozukluğu]}
+  - {code: bipolar, name: Bipolar bozukluk, icd10: [F31], synonyms: [bipolar, manik depresif]}
+  - {code: schizophrenia, name: Şizofreni, icd10: [F20], synonyms: [şizofreni]}
+  - {code: cholesterol, name: Yüksek kolesterol, icd10: [E78], synonyms: [kolesterol, yüksek kolesterol, hiperlipidemi, yağ yüksekliği, trigliserit]}
+  - {code: gastritis, name: Gastrit, icd10: [K21, K25-K29], synonyms: [gastrit, mide iltihabı, ülser, mide ülseri, reflü, mide yanması]}
+  - {code: ibd, name: İltihabi bağırsak hastalığı, icd10: [K50-K51], synonyms: [crohn, ülseratif kolit, kolit]}
+  - {code: rheumatoid, name: Romatoid artrit, icd10: [M05-M06], synonyms: [romatoid artrit, iltihaplı romatizma]}
+  - {code: ankylosing_spondylitis, name: Ankilozan spondilit, icd10: [M45], synonyms: [ankilozan spondilit, ankilozan, bel romatizması]}
+  - {code: osteoarthritis, name: Kireçlenme, icd10: [M15-M19], synonyms: [kireçlenme, osteoartrit, eklem kireçlenmesi]}
+  - {code: osteoporosis, name: Kemik erimesi, icd10: [M80-M81], synonyms: [kemik erimesi, osteoporoz]}
+  - {code: gout, name: Gut, icd10: [M10], synonyms: [gut hastalığı, gut, ürik asit yüksekliği]}
+  - {code: fmf, name: Ailevi Akdeniz ateşi, icd10: [M04, E85], synonyms: [fmf, ailevi akdeniz ateşi, akdeniz ateşi]}
+  - {code: behcet, name: Behçet, icd10: [M35], synonyms: [behçet, behcet]}
+  - {code: lupus, name: Lupus, icd10: [M32], synonyms: [lupus, sle]}
+  - {code: rheumatic, name: Romatizmal hastalık, icd10: [M79], specific: [rheumatoid, osteoarthritis, ankylosing_spondylitis, gout, fmf, lupus], synonyms: [romatizma, romatizmal hastalık]}
+  - {code: cancer, name: Kanser, icd10: [C00-C97], synonyms: [kanser, tümör, lenfoma, lösemi, akciğer kanseri, karaciğer kanseri, böbrek kanseri, tiroit kanseri, tiroid kanseri]}
+  - {code: anaemia, name: Kansızlık, icd10: [D50-D64], synonyms: [kansızlık, anemi, demir eksikliği, akdeniz anemisi, talasemi]}
+  - {code: prostate, name: Prostat büyümesi, icd10: [N40], synonyms: [prostat]}
+  - {code: obesity, name: Obezite, icd10: [E66], synonyms: [obezite, aşırı kilo]}
+  - {code: sleep_apnoea, name: Uyku apnesi, icd10: [G47], synonyms: [uyku apnesi, horlama hastalığı]}
+  - {code: hiv, name: HIV, icd10: [B20-B24], synonyms: [hiv]}
+  - {code: tuberculosis, name: Tüberküloz, icd10: [A15-A19], synonyms: [tüberküloz, verem]}
+  - {code: psoriasis, name: Sedef hastalığı, icd10: [L40], synonyms: [sedef, sedef hastalığı, psoriazis]}
+  - {code: eczema, name: Egzama, icd10: [L20], synonyms: [egzama, atopik dermatit]}
+  - {code: glaucoma, name: Glokom, icd10: [H40], synonyms: [glokom, göz tansiyonu]}
+  - {code: allergy, name: Alerjik hastalık, icd10: [J30], synonyms: [alerjik rinit, saman nezlesi]}
+  - {code: varicose, name: Varis, icd10: [I83], synonyms: [varis]}
+  - {code: dvt, name: Pıhtı, icd10: [I80, I26], synonyms: [pıhtı, derin ven trombozu, emboli]}
+  - {code: hernia, name: Fıtık, icd10: [M50-M51, K40-K46], synonyms: [bel fıtığı, boyun fıtığı, fıtık]}

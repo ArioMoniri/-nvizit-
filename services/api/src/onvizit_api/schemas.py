@@ -623,6 +623,8 @@ class StaffListEntry(BaseModel):
     unit: str | None = None
     frequency_tr: str | None = None
     icd: str | None = None  # an ICD-10 code as the patient gave it ("E11", or one the table does not map)
+    atc: str | None = None  # revision 14: the signed ATC code of the medicine's ingredient (staff only)
+    icd10: str | None = None  # revision 14: the condition's signed ICD-10 categories, "E10–E14" (staff only)
     category: str | None = None  # allergy list: food | environment | contact | drug_class | other
     category_tr: str | None = None  # "besin", "çevresel", "temas / ev ürünü", "ilaç", "diğer"
     decision: str

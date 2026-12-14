@@ -321,7 +321,7 @@ def test_insulin_heard_any_way_is_yes_plus_an_insulin_entry(text) -> None:
         ("je kırk beş", "asthma", "J45"),
         ("J44", "copd", "J44"),
         ("e sıfır üç", "hypothyroidism", "E03"),
-        ("ne on sekiz", "kidney", "N18"),
+        ("ne on sekiz", "ckd", "N18"),  # revision 14: N18 is chronic kidney disease, its own entry
         ("ı kırk sekiz", "arrhythmia", "I48"),
         ("kodu ı yirmi beş", "coronary", "I25"),
         ("diyabet E11", "diabetes", "E11"),

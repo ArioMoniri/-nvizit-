@@ -34,6 +34,24 @@ function leaves(node: unknown, prefix: string): string[] {
   return Object.entries(node).flatMap(([k, v]) => leaves(v, `${prefix}.${k}`));
 }
 
+/** Revision 14 ("full lists + codes"): the vague-condition follow-up, signed by the clinician. */
+const SECTION_R14 = "## Lexicons, staff codes and UI strings — revision 14";
+const LATER_MEDS = ["meds.whichCondition"];
+
+describe("UI strings signed in revision 14", () => {
+  it("records meds.whichCondition in four languages, by role only", () => {
+    const start = signoff.indexOf(SECTION_R14);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rest = signoff.slice(start + SECTION_R14.length);
+    const text = rest.slice(0, rest.search(/^## /m));
+    expect(text).toContain("`meds.whichCondition`");
+    const owner = /Revisions 1–2: `([^`]+)`/.exec(signoff)?.[1]; // the only person named in the record
+    expect(owner).toBeTruthy();
+    expect(text).not.toContain(owner!);
+    for (const lang of LANGS) expect(text).toContain(DICTS[lang].meds.whichCondition);
+  });
+});
+
 describe("UI strings signed in revision 7", () => {
   it("records the sign-off: revision 7, Vivax Teknoloji on the clinical owner's instruction, 2026-12-11", () => {
     const text = section();
@@ -45,7 +63,9 @@ describe("UI strings signed in revision 7", () => {
 
   it("lists every string of the collected and meds groups, and staff.handoffLists", () => {
     const keys = signedKeys();
-    const expected = [...leaves(tr.collected, "collected"), ...leaves(tr.meds, "meds"), "staff.handoffLists"];
+    // Strings signed in a later revision are listed in that revision's section (revision 14: meds.whichCondition).
+    const later = new Set(LATER_MEDS);
+    const expected = [...leaves(tr.collected, "collected"), ...leaves(tr.meds, "meds").filter((k) => !later.has(k)), "staff.handoffLists"];
     expect([...keys].sort()).toEqual([...expected].sort());
   });
 

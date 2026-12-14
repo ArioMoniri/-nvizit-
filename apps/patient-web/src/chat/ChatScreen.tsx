@@ -17,7 +17,7 @@ import { asksConfirm, chatReducer, deptName, factDecisions, factValue, factsRead
 import { Composer, type ComposerHandle, type Outgoing } from "./Composer";
 import { EntryChips } from "./EntryChips";
 import { ListReplyCard } from "./ListReplyCard";
-import { applyToText, displayName, forFixing, listKind, toConfirmed, type EntryDraft } from "./entries";
+import { applyToText, displayName, forFixing, hasVague, listKind, toConfirmed, type EntryDraft } from "./entries";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
@@ -635,8 +635,15 @@ export default function ChatScreen({
           />
         );
       case "listReply":
-        return a.fixing ? (
-          <EntryChips key={`fix:${a.q.item_id}:${a.said}`} entries={forFixing(a.reply.entries)} kind={a.reply.kind} voice={false} onDone={(drafts) => listYes(a, drafts.filter((d) => d.decision !== "dont_know"))} />
+        // Revision 14: a vague condition ("kalp", "tiroit") skips "Evet, bu" and asks "Hangisi?" at once.
+        return a.fixing || hasVague(a.reply.entries, a.reply.kind) ? (
+          <EntryChips
+            key={`fix:${a.q.item_id}:${a.said}`}
+            entries={a.fixing ? forFixing(a.reply.entries) : a.reply.entries}
+            kind={a.reply.kind}
+            voice={false}
+            onDone={(drafts) => listYes(a, drafts.filter((d) => d.decision !== "dont_know"))}
+          />
         ) : (
           <ListReplyCard entries={a.reply.entries} onYes={(drafts) => listYes(a, drafts)} onFix={() => dispatch({ type: "listFix" })} />
         );
