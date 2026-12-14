@@ -199,6 +199,40 @@ export type PendingAction = {
   expires_at: string;
 };
 
+/** /ops/v1/research (services/api research_corpus): counts and per-record metadata; never a name or session. */
+export type ResearchItem = {
+  research_id: string;
+  created_at: string;
+  language: string;
+  department: string | null;
+  terms_version: string | null;
+  status: "complete" | "building";
+  anonymisation: { version: string | null; text_redactions: Record<string, number> | null; voice: string | null };
+  audio_clips: number;
+  passage: boolean;
+  retention_due: string | null;
+};
+export type ResearchError = { code: string; research_id?: string; records?: number; active_consents?: number };
+export type Research = {
+  research_available: boolean;
+  ethics_approval_ref_set: boolean;
+  retention_days: number | null;
+  active_consents: number;
+  totals: { records: number; with_audio: number; with_passage: number };
+  by_day: Array<{ day: string; count: number }>;
+  by_language: Array<{ language: string; count: number }>;
+  by_department: Array<{ department: string | null; count: number }>;
+  items: ResearchItem[];
+  errors: ResearchError[];
+};
+export type ResearchTranscript = {
+  research_id: string;
+  language: string;
+  narrative: string[];
+  free_text_answers: Record<string, string>;
+  summary_text: string | null;
+};
+
 export type ComponentState = "ok" | "warning" | "error" | "unknown";
 export type HealthComponent = {
   id: string;

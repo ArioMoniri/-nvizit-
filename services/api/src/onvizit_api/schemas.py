@@ -514,6 +514,19 @@ class WarmResult(BaseModel):
     ai: AiStatus
 
 
+class SpeechBody(BaseModel):
+    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used)."""
+
+    text_tr: str = Field(min_length=1, max_length=2000)
+    language: str | None = Field(default=None, max_length=8)
+
+
+class SpeechClip(BaseModel):
+    """``POST /sessions/{id}/summary/tts``: where the booth fetches the spoken read-back."""
+
+    clip_url: str
+
+
 class SessionCreated(BaseModel):
     session_id: str
     resume_until: str
@@ -737,6 +750,53 @@ class StaffSummary(BaseModel):
     #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
     #: "doğrulanmadı". Never part of the patient's summary or signed document.
     story_text_tr: str = ""
+
+
+class ConsentEntry(BaseModel):
+    scope: str
+    action: Literal["granted", "withdrawn"]
+    terms_version: str | None
+    language: str | None
+    text_sha256: str | None
+    at: str
+    actor: str
+    #: The ledger row matches its entry in the hash-chained data_access audit stream.
+    verified: bool
+
+
+class SignatureRecord(BaseModel):
+    signed_document_id: str
+    signed_at: str
+    document_hash: str
+    payload_sha256: str
+    key_id: str
+    signature_image_sha256: str | None
+    consents_signed: list[str]
+    readback_mode: str | None
+    valid: bool
+
+
+class RecordIntegrity(BaseModel):
+    events_chain: bool
+    consents_audited: bool
+    signature: bool | None
+
+
+class RecordRetention(BaseModel):
+    record_retention_years: int | None
+    due: str | None
+    destruction: Literal["manual"]
+
+
+class PatientRecords(BaseModel):
+    """Staff: a session's acceptance and signature (GET /sessions/{id}/records). No name or protocol."""
+
+    session_id: str
+    language: str | None
+    consents: list[ConsentEntry]
+    signature: SignatureRecord | None
+    integrity: RecordIntegrity
+    retention: RecordRetention
 
 
 class SiteAskBody(Strict):

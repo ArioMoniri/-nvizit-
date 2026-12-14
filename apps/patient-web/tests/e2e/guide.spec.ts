@@ -119,6 +119,10 @@ test("'A− | A+': küçült is disabled at the default, büyüt at the maximum;
 test("P7 composer: [+] [field] [mic]; '+' holds text size, read aloud and skip; header keeps 'Görevli çağır'; RTL mirrors", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
+  // Read aloud is offered only with the AI / abroad consent (owner decision, G14).
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"]));
+  });
   await page.goto("/");
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
   const header = page.locator("header");

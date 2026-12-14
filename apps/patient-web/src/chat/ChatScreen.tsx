@@ -52,6 +52,7 @@ export default function ChatScreen({
   refresh,
   busy,
   voiceAllowed,
+  consents,
   presence,
   phrases,
   children,
@@ -59,7 +60,10 @@ export default function ChatScreen({
   const { t, lang } = useI18n();
   const reduced = usePrefersReducedMotion();
   const [chat, dispatch] = useReducer(chatReducer, initialChat);
-  const [speakerOn, setSpeakerOn] = useState(voiceAllowed);
+  // Bubbles are spoken by a speech service abroad: only with the AI / abroad consent (owner decision, G14).
+  const speechAllowed = consents.includes("ai_processing_cross_border");
+  const [speakerChoice, setSpeakerOn] = useState(voiceAllowed);
+  const speakerOn = speechAllowed && speakerChoice;
   const [recording, setRecording] = useState(false);
   const [tired, setTired] = useState(false);
   // Bumped to open the staff-call sheet from the conversation ("görevli çağırın").
@@ -845,7 +849,7 @@ export default function ChatScreen({
           helpers={(close) => (
             <>
               <TextSizeToggle />
-              <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} />
+              {speechAllowed ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
               {skippable ? (
                 <button
                   type="button"

@@ -73,7 +73,7 @@ function mockApi() {
       ? summary
       : url.endsWith("/tts")
         ? { clip_url: "/clips/x.mp3" }
-        : (await import("../fixtures/states/readback.json")).default;
+        : { ...(await import("../fixtures/states/readback.json")).default, consents: ["health_data_processing", "ai_processing_cross_border"] };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
 }

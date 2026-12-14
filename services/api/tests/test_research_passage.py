@@ -185,9 +185,13 @@ async def test_passage_upload_checks(app_factory, staff_headers, tmp_path):
         assert (await passage(client, sid, code, passage_id="../x")).status_code == 422
         assert (await passage(client, sid, code, passage_version="")).status_code == 422
         assert [f for f in files(tmp_path, "research") if "/passage/" in f] == []
-        # research withdrawn at the booth: the passage is refused
+        # research withdrawn at the booth: only with the code (the session route cannot reach the
+        # unlinked record, so it refuses), then the passage is refused
         r = await client.post(f"/api/v1/sessions/{sid}/consent/withdraw", json={"scopes": [RESEARCH]})
-        assert r.status_code == 200
+        assert r.status_code == 422 and r.json()["error"]["code"] == "research_withdraw_needs_code"
+        assert (
+            await client.post("/api/v1/research/withdraw", json={"withdrawal_code": code})
+        ).status_code == 200
         r = await passage(client, sid, code)
         assert r.status_code == 403 and r.json()["error"]["code"] == "consent_required"
         client.cookies.clear()

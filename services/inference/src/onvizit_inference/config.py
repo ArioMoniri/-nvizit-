@@ -135,6 +135,9 @@ class Settings:
     s3_endpoint_url: str = ""
     s3_region: str = "eu-central-1"
     clip_url_prefix: str = "/api/v1/clips/"
+    # Clips rendered on demand (session text) are deleted after this many days; static clips never.
+    session_clip_retention_days: int = 30
+    clip_purge_interval_s: float = 3600.0
     # Lambda Cloud GPU lifecycle
     lambda_api_key: str = ""
     lambda_base_url: str = "https://cloud.lambdalabs.com"
@@ -241,6 +244,8 @@ def load_settings() -> Settings:
         s3_endpoint_url=_env("ONVIZIT_S3_ENDPOINT_URL"),
         s3_region=_env("ONVIZIT_S3_REGION", "eu-central-1"),
         clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
+        session_clip_retention_days=int(_env_bounded("ONVIZIT_SESSION_CLIP_RETENTION_DAYS", 30, 1, 3650)),
+        clip_purge_interval_s=_env_bounded("ONVIZIT_CLIP_PURGE_INTERVAL_S", 3600.0, 60.0, 86400.0),
         lambda_api_key=_env("LAMBDA_API_KEY"),
         lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambdalabs.com"),
         gpu_instance_types=_env_list(

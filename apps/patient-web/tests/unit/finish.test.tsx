@@ -95,19 +95,33 @@ describe("Readback: checklist, confirm, then sign", () => {
     vi.stubGlobal("Audio", function FakeAudio(this: Record<string, unknown>) {
       Object.assign(this, { play, pause, onended: null });
     });
-    const calls = mockApi(await stateFixture("readback"), { "/summary": summary, "/tts": { clip_url: "/clips/x.mp3" } });
+    const state = { ...(await stateFixture("readback")), consents: ["health_data_processing", "ai_processing_cross_border"] };
+    const calls = mockApi(state, { "/summary": summary, "/summary/tts": { clip_url: "/clips/x.mp3" } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
     expect(screen.getByText(tr.readback.listenHint)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: tr.readback.listen }));
     await waitFor(() => expect(play).toHaveBeenCalled());
-    const tts = calls.find((c) => c.url.endsWith("/tts"))!;
-    expect(tts.body).toMatchObject({ text_tr: summary.readback_text_tr });
+    // The api reads its own copy of the summary: the booth sends no text, only asks for this session.
+    const tts = calls.filter((c) => c.url.endsWith("/tts"));
+    expect(tts.map((c) => c.url)).toEqual([`/api/v1/sessions/${sid}/summary/tts`]);
+    expect(JSON.stringify(tts[0]?.body ?? {})).not.toContain(summary.readback_text_tr);
     expect(calls.some((c) => c.url.endsWith("/readback"))).toBe(false);
     await userEvent.click(await screen.findByRole("button", { name: tr.readback.listenStop }));
     expect(pause).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: tr.readback.listen })).toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it("offers no 'Dinle' without the AI / abroad consent, and asks for no speech", async () => {
+    const state = { ...(await stateFixture("readback")), consents: ["health_data_processing", "voice_recording"] };
+    const calls = mockApi(state, { "/summary": summary });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
+    expect(document.querySelector(".pw-readback-text")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tr.readback.listen })).toBeNull();
+    expect(screen.queryByText(tr.readback.listenHint)).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/tts"))).toBe(false);
   });
 
   it("lists every answer, shows skipped ones as 'Atlandı', and keeps the pad off until 'Evet, doğru'", async () => {

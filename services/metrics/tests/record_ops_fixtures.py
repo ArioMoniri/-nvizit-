@@ -35,6 +35,7 @@ PLAIN = [
     "health",
     "alerts",
     "errors",
+    "research",
 ]
 PANELS = ["api_latency", "error_rate", "sessions"]
 

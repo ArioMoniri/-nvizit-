@@ -352,7 +352,8 @@ describe("P9 yes/no and severity as tray variants", () => {
 
 describe("P7 composer: [+] [field] [mic]; header keeps only staff call and 'Yoruldum'", () => {
   it("the header has no text size or speaker; '+' opens text size, read aloud and skip; Escape closes and refocuses '+'", async () => {
-    mockApi(await stateFixture("question_2"));
+    // Read aloud is offered only with the AI / abroad consent (owner decision, G14).
+    mockApi({ ...(await stateFixture("question_2")), consents: ["health_data_processing", "ai_processing_cross_border"] });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
     const header = document.querySelector("header") as HTMLElement;

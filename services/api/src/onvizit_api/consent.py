@@ -1,4 +1,8 @@
-"""Consent ledger: append-only grants and withdrawals per scope."""
+"""Consent ledger: append-only grants and withdrawals per scope.
+
+Every ledger row is also written to the hash-chained ``data_access.v1`` audit stream (scope, terms
+version, text hash, language, ledger row id), so a changed or removed ledger row is detectable
+(:func:`verify_against_audit`)."""
 
 from __future__ import annotations
 
@@ -8,9 +12,10 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api.canonical import sha256_hex, utcnow
+from onvizit_api import audit, languages
+from onvizit_api.canonical import iso, sha256_hex, utcnow
 from onvizit_api.metrics import CONSENT_CHANGES
-from onvizit_api.models import ConsentRecord
+from onvizit_api.models import AuditRecord, ConsentRecord
 
 HEALTH_DATA = "health_data_processing"
 AI_CROSS_BORDER = "ai_processing_cross_border"
@@ -45,20 +50,85 @@ async def record(
 ) -> None:
     if scope not in SCOPES:
         raise ValueError(f"unknown consent scope {scope}")
-    db.add(
-        ConsentRecord(
-            session_id=session_id,
-            scope=scope,
-            action=action,
-            actor=actor,
-            terms_version=terms_version,
-            text_sha256=text_sha256,
-            withdrawal_code_hash=code_hash(withdrawal_code) if withdrawal_code else None,
-            at=utcnow(),
-        )
+    row = ConsentRecord(
+        session_id=session_id,
+        scope=scope,
+        action=action,
+        actor=actor,
+        terms_version=terms_version,
+        text_sha256=text_sha256,
+        withdrawal_code_hash=code_hash(withdrawal_code) if withdrawal_code else None,
+        at=utcnow(),
     )
+    db.add(row)
     await db.flush()
+    await audit.write(
+        db,
+        audit.DATA_ACCESS,
+        actor_sub=actor,
+        actor_realm="booth",
+        action=f"consent.{action}",
+        target_type="session",
+        target_id=str(session_id),
+        details=_audit_details(row),
+    )
     CONSENT_CHANGES.labels(scope=scope, action=action).inc()
+
+
+def terms_language(terms_version: str | None) -> str | None:
+    """The language of the consent text: ``<base>:<lang>`` for non-Turkish texts, Turkish otherwise."""
+    if not terms_version:
+        return None
+    suffix = terms_version.rpartition(":")[2] if ":" in terms_version else "tr"
+    return suffix if suffix in languages.ORDER else "tr"
+
+
+def _audit_details(r: ConsentRecord) -> dict[str, str | int | None]:
+    return {
+        "ledger_id": r.id,
+        "scope": r.scope,
+        "terms_version": r.terms_version,
+        "text_sha256": r.text_sha256,
+        "language": terms_language(r.terms_version),
+        "at": iso(r.at),
+    }
+
+
+async def history(db: AsyncSession, session_id: uuid.UUID) -> list[ConsentRecord]:
+    rows = await db.execute(
+        select(ConsentRecord).where(ConsentRecord.session_id == session_id).order_by(ConsentRecord.id)
+    )
+    return list(rows.scalars())
+
+
+async def verify_against_audit(db: AsyncSession, rows: list[ConsentRecord]) -> dict[int, bool]:
+    """Ledger row id → whether the row matches its audit-chain entry (the chain itself is verified by
+    :func:`onvizit_api.audit.verify`)."""
+    if not rows:
+        return {}
+
+    audited = (
+        await db.execute(
+            select(AuditRecord).where(
+                AuditRecord.stream == audit.DATA_ACCESS,
+                AuditRecord.target_type == "session",
+                AuditRecord.target_id.in_({str(r.session_id) for r in rows}),
+                AuditRecord.action.in_(("consent.granted", "consent.withdrawn")),
+            )
+        )
+    ).scalars()
+    by_id = {a.details.get("ledger_id"): a for a in audited}
+    out: dict[int, bool] = {}
+    for r in rows:
+        a = by_id.get(r.id)
+        out[r.id] = (
+            a is not None
+            and a.action == f"consent.{r.action}"
+            and a.actor_sub == r.actor
+            and a.target_id == str(r.session_id)
+            and a.details == _audit_details(r)
+        )
+    return out
 
 
 async def current_scopes(db: AsyncSession, session_id: uuid.UUID) -> set[str]:

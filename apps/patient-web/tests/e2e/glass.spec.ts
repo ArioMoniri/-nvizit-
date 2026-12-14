@@ -19,7 +19,7 @@ const composer = (page: Page) => page.getByRole("textbox", { name: "Mesajınız"
 
 async function voiceConsent(page: Page) {
   await page.addInitScript(() => {
-    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border", "voice_recording"]));
   });
 }
 

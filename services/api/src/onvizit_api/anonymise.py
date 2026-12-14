@@ -8,9 +8,25 @@ Durations and clinical words stay ("2 gündür", "göğüs ağrısı").
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable
 
-from onvizit_obs.redaction import redact_text
+from onvizit_obs.redaction import _EMAIL, _NAME_LIKE, _PHONE, _TC_KIMLIK, REDACTED
+
+#: Bumped whenever a rule below changes; stored with each research record (ops "Araştırma" screen).
+ANONYMISER_VERSION = "text-anon.v1"
+#: The redaction rules, in the order they run. Counts per rule are recorded, never the matched text.
+RULES = (
+    "patient_identifier",
+    "birth_date",
+    "date",
+    "address",
+    "email",
+    "tc_kimlik",
+    "phone",
+    "name_like",
+    "long_number",
+)
 
 PLACEHOLDERS = {
     "name": "[AD]",
@@ -46,12 +62,12 @@ def fold_tr(text: str) -> str:
     return "".join(c.lower() if len(c.lower()) == 1 else c for c in folded)
 
 
-def _scrub_identifiers(text: str, identifiers: Iterable[str]) -> str:
+def _scrub_identifiers(text: str, identifiers: Iterable[str]) -> tuple[str, int]:
     """Replace whole-word occurrences of the patient's identifiers, matched diacritic- and
     case-insensitively ("Ayşe Çelik" also removes "AYSE celik"). Multi-word identifiers are split."""
     tokens = {fold_tr(t) for i in identifiers if i for t in re.split(r"\s+", i.strip()) if len(t) >= 2}
     if not tokens:
-        return text
+        return text, 0
     folded = fold_tr(text)
     spans: list[tuple[int, int]] = []
     for token in sorted(tokens, key=len, reverse=True):
@@ -61,14 +77,30 @@ def _scrub_identifiers(text: str, identifiers: Iterable[str]) -> str:
     out = text
     for start, end in sorted(spans, reverse=True):
         out = out[:start] + PLACEHOLDERS["name"] + out[end:]
-    return out
+    return out, len(spans)
+
+
+def anonymise_report(text: str, known_identifiers: Iterable[str] = ()) -> tuple[str, Counter[str]]:
+    """The anonymised text and how many times each rule (:data:`RULES`) replaced something."""
+    hits: Counter[str] = Counter()
+    out, hits["patient_identifier"] = _scrub_identifiers(text, known_identifiers)
+    out, hits["birth_date"] = _BIRTH.subn(PLACEHOLDERS["date"], out)
+    for pattern in _DATES:
+        out, n = pattern.subn(PLACEHOLDERS["date"], out)
+        hits["date"] += n
+    out, hits["address"] = _ADDRESS.subn(PLACEHOLDERS["address"], out)
+    # onvizit_obs.redaction.redact_text, rule by rule so each is counted
+    for rule, pattern in (
+        ("email", _EMAIL),
+        ("tc_kimlik", _TC_KIMLIK),
+        ("phone", _PHONE),
+        ("name_like", _NAME_LIKE),
+    ):
+        out, hits[rule] = pattern.subn(REDACTED, out)
+    out = out.replace(REDACTED, PLACEHOLDERS["id"])
+    out, hits["long_number"] = _LONG_NUMBER.subn(PLACEHOLDERS["id"], out)
+    return out, +hits
 
 
 def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
-    out = _scrub_identifiers(text, known_identifiers)
-    out = _BIRTH.sub(PLACEHOLDERS["date"], out)
-    for pattern in _DATES:
-        out = pattern.sub(PLACEHOLDERS["date"], out)
-    out = _ADDRESS.sub(PLACEHOLDERS["address"], out)
-    out = redact_text(out).replace("[redacted]", PLACEHOLDERS["id"])
-    return _LONG_NUMBER.sub(PLACEHOLDERS["id"], out)
+    return anonymise_report(text, known_identifiers)[0]
