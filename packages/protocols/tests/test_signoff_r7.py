@@ -175,11 +175,14 @@ def test_a1b_severity_still_asks_about_now_and_keeps_its_rule(repo: PackRegistry
 
 # --------------------------------------------------------------------------- C1: why_tr
 
+# Pack revision 15: owner-approved wording 2026-12-14 (the bleeding question is asked with a context only).
 WHY_ADULT = {
-    "tr": "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için.",
-    "en": "We ask everyone this question, so that we do not miss anything urgent.",
-    "ar": "نطرح هذا السؤال على الجميع، حتى لا يفوتنا أي أمر عاجل.",
-    "ru": "Мы задаём этот вопрос всем, чтобы не пропустить ничего срочного.",
+    "tr": "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için.",
+    "en": "We ask because what you have told us may raise the risk of bleeding, so that we do not miss "
+    "anything urgent.",
+    "ar": "نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.",
+    "ru": "Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не "
+    "пропустить ничего срочного.",
 }
 WHY_CHILD = {
     "tr": "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için.",
@@ -206,6 +209,9 @@ def test_c1_why_texts(repo: PackRegistry, lang: str) -> None:
         assert texts(repo, "pediatri", lang, item_id)["why"] == WHY_CHILD[lang], item_id
 
 
+REVISION_15_WHY = frozenset({"high_cholesterol", "hypertension", "diabetes", "periods_stopped"})
+
+
 def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
     """C1g (self-harm) was left open in revision 7; revision 9 (C6) reuses its help text as `why_tr`."""
     for d in repo.departments():
@@ -215,6 +221,7 @@ def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
         if d.code != "pediatri":  # pack revision 10 (round-8 F12): four common history items
             want |= {"previous_surgery", "family_history", "fall_risk", "blood_group"}
             want |= {"onset_days_count", "alcohol_use"}  # pack revision 11 (ddx-depth EHR core)
+            want |= REVISION_15_WHY & set(pack.items)  # pack revision 15 (sign-off item 7)
         if "self_harm_thoughts" in pack.items and d.code != "pediatri":
             want.add("self_harm_thoughts")
         assert carried == want, d.code
@@ -228,6 +235,9 @@ def test_c1_question_carries_why_in_the_session_language(engine: SessionEngine) 
         log.add("department_set", code="genel")
         log.add("narrative_submitted", text_ref="narr-1", source="typed")
         log.add("facts_extracted", facts=[], yellow_review=[])
+        # Pack revision 15 (sign-off item 4): the bleeding screen is asked with a blood thinner (the
+        # API's medicine marker) or injury or bleeding context only.
+        log.answer("on_blood_thinner", "yes")
         state = engine.replay(log.events)
         for _ in range(60):
             q = state.question
@@ -235,7 +245,9 @@ def test_c1_question_carries_why_in_the_session_language(engine: SessionEngine) 
             if q["item_id"] == "severe_bleeding":
                 assert q["why_tr"] == want
                 break
-            assert q["why_tr"] is None, q["item_id"]
+            # Pack revision 15 (sign-off item 7): four history rows carry a why too.
+            if q["item_id"] not in REVISION_15_WHY:
+                assert q["why_tr"] is None, q["item_id"]
             log.answer(q["item_id"], _safe(q))
             state = engine.replay(log.events)
         else:

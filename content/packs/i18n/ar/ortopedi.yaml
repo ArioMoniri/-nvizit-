@@ -1,11 +1,11 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: 56963bad0fc78b06a73bfc043051086962eed5527226b55eb462d84ec5d66dc4
+source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: جراحة العظام والكسور
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -43,6 +43,7 @@ items:
     label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
     text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
     clarify: منذ أن بدأ ألم الظهر، هل وجدتم صعوبة في حبس البول أو البراز؟
+    simple: مع ألم الظهر، هل بدأت مشكلة جديدة في حبس البول أو البراز؟
   saddle_anaesthesia:
     label: خدر في منطقة العجان
     text: هل يوجد خدر جديد بين الفخذين أو في المنطقة التي تجلسون عليها؟
@@ -97,5 +98,15 @@ items:
       sitting_driving: الجلوس أو قيادة السيارة
       other: غير ذلك
       none: لا شيء مما سبق
+  aggravating_activity:
+    label: الحركات التي تزيد الألم
+    text: متى يزداد ألمكم؟ يمكنكم اختيار أكثر من إجابة.
+    options:
+      yurume: عند المشي
+      merdiven: عند صعود الدرج أو نزوله
+      kalkma: عند النهوض من الجلوس
+      kaldirma: عند رفع شيء ما
+      dinlenme: يزداد أثناء الراحة أيضًا
+      hicbiri: لا شيء مما سبق
 red_scripts:
   s_red_ortho: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

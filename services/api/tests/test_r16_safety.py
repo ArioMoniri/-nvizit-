@@ -21,7 +21,8 @@ async def _interpret(client, sid: str, item_id: str, text: str) -> dict:
 
 async def test_c1_the_keyword_fallback_never_answers_a_red_flag(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
-        sid, _ = await to_question(client, staff_headers, inference, "severe_bleeding")
+        # Pack revision 15 (item 4): the bleeding red flag is asked in hematoloji without a context.
+        sid, _ = await to_question(client, staff_headers, inference, "severe_bleeding", dept="hematoloji")
         got = await _interpret(client, sid, "severe_bleeding", "yorgun var ama kafa iyi")  # P8's words
         assert got["candidates"] == [] and got["source"] == "none"
 

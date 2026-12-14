@@ -1,11 +1,11 @@
-# Translation (ar) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ar
-source_sha256: 69d827e6936d6c78d51ce3f6e352143677f0239881e0703c54e83e7b49e3033e
+source_sha256: 7b4c38a351d9ad5d7c6f2b0e4d1d6e7ea2e6eadd39a1b18a17714c829feaeca9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: الأمراض الصدرية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -15,11 +15,8 @@ groups:
   g_exposure: الغبار والمواد في محيطكم
 modules:
   cough: السعال
+  asthma_control: السيطرة على الربو
 items:
-  breathless_at_rest:
-    label: ضيق شديد في التنفس أثناء الراحة
-    text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
-    clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
   coughing_blood:
     label: خروج دم مع السعال
     text: هل خرج دم من فمكم أثناء السعال؟
@@ -55,7 +52,32 @@ items:
     options:
       dust: الغبار
       chemicals: مواد كيميائية
-      animals: طيور أو حيوانات أخرى
+      animals: قطط أو كلاب أو طيور أو حيوانات أخرى
       none: لا شيء مما سبق
+  wheeze:
+    label: أزيز في التنفس
+    text: عندما تتنفسون شهيقًا وزفيرًا، هل يصدر من صدركم صوت أزيز أو صفير؟
+  chest_tightness:
+    label: ضيق أو انقباض في الصدر
+    text: عندما تتنفسون، هل تشعرون بضيق أو انقباض في صدركم؟
+  reliever_per_week:
+    label: استخدام بخاخ الإسعاف (أسبوعيًا)
+    text: كم مرة في الأسبوع تستخدمون بخاخ موسّع القصبات (بخاخ الإسعاف)؟
+    help: إذا كنتم لا تستخدمونه، قولوا صفر.
+    unit: مرة
+  night_waking_per_week:
+    label: الاستيقاظ ليلًا (أسبوعيًا)
+    text: كم ليلة في الأسبوع تستيقظون بسبب ضيق التنفس أو السعال أو الأزيز؟
+    unit: ليلة
+  controller_inhaler:
+    label: بخاخ وقائي منتظم
+    text: هل لديكم بخاخ وقائي للتنفس تستخدمونه بانتظام كل يوم؟
+  asthma_ed_visits_12m:
+    label: زيارات الطوارئ أو الدخول إلى المستشفى بسبب ضيق التنفس خلال السنة الماضية
+    text: خلال السنة الماضية، كم مرة ذهبتم إلى الطوارئ أو دخلتم المستشفى بسبب ضيق التنفس؟
+    unit: مرة
+  oral_steroid_12m:
+    label: أقراص أو شراب الكورتيزون للتنفس خلال السنة الماضية
+    text: خلال السنة الماضية، هل تناولتم أقراص أو شراب الكورتيزون بسبب ضيق التنفس؟
 red_scripts:
   s_red_chest: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

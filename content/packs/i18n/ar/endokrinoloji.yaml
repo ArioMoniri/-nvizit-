@@ -1,11 +1,11 @@
-# Translation (ar) of endokrinoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of endokrinoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ar
-source_sha256: 8eeb070ef39f77f2c05d90104c221f91b4ef6f3e12cd9093f9b1b9697d2528b2
+source_sha256: 8e5ab1519d3e370dbf2ef7da9d2da71f949b229b31023f610a1539c91395bb1c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: الغدد الصماء والاستقلاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -26,8 +26,19 @@ items:
   drowsy_confused:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
+    simple: في الأيام الأخيرة، هل كنتم نعسانين جدًا، أو اختلط عليكم ما تفعلونه أو أين أنتم؟
+    clarify: هل تشعرون بالتشوش، أو تجدون صعوبة كبيرة في البقاء مستيقظين؟
   dka_vomiting:
     label: قيء في اليوم أو اليومين الأخيرين
     text: هل تقيأتم في اليوم أو اليومين الأخيرين؟
+  nocturia:
+    label: الاستيقاظ ليلًا للتبول
+    text: هل تستيقظون من النوم ليلًا للتبول؟
+  dry_mouth:
+    label: جفاف الفم
+    text: هل تشعرون كثيرًا بجفاف في الفم؟
+  polyphagia:
+    label: كثرة الأكل
+    text: في الفترة الأخيرة، هل تأكلون أكثر بكثير من المعتاد؟
 red_scripts:
   s_red_endokrinoloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

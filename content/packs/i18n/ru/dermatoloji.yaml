@@ -1,11 +1,11 @@
-# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of dermatoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: ru
-source_sha256: 39154fdf44eebde80d626b32377b89812287ce1a19698734a77e91e4c30145ac
+source_sha256: 84b711789122e80e1244e79a102aaa8972b9d0052a2fa3af024162043b85472d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Дерматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -15,9 +15,6 @@ items:
   rash_with_mouth_eye_sores:
     label: Сыпь с язвочками во рту или глазах
     text: Вместе с сыпью на коже есть ли у Вас язвочки или пузыри во рту, в глазах или в интимной области?
-  sudden_face_swelling:
-    label: Внезапный отёк лица, губ или языка
-    text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
   rash_fever_widespread:
     label: Температура и сыпь по всему телу
     text: Есть ли у Вас температура вместе с сыпью, которая распространилась по многим частям тела?
@@ -41,6 +38,7 @@ items:
       cinsel_bolge: Интимная область
       tum_vucut: Всё тело
       diger: Другое место
+      parmak_arasi: Между пальцами рук
   skin_appearance:
     label: Как выглядит изменение кожи
     text: Как выглядит изменение на Вашей коже? Можно выбрать несколько вариантов.
@@ -48,10 +46,11 @@ items:
       kuru_catlak: Сухая или потрескавшаяся
       su_toplamis: Пузырьки или мокнет
       pullu: Шелушится
-      kirmizi_kabarik: Красная и припухшая
       duz_leke: Плоское пятно
       yara_kabuk: Ранка или корочка
       diger: По-другому
+      kirmizi: Красная
+      kabarik: Припухшая
   skin_spreading:
     label: Изменение кожи растёт или распространяется
     text: Это изменение увеличивается или распространяется на другие части тела?

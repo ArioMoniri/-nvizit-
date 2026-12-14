@@ -311,7 +311,8 @@ async def test_r4_a_not_understood_keeps_the_item_and_asks_the_signed_clarify(
 @pytest.mark.parametrize(
     ("text", "value"),
     [
-        ("yok. agri kesici iciyom ara sira", "no"),
+        # Revision 15 (item 24): occasional use is "yes" with a check.
+        ("yok. agri kesici iciyom ara sira", "yes"),
         ("dedim ya agri kesici iciyorum neredeyse hergun parol majezik", "yes"),
         ("her gün içiyorum", "yes"),
     ],

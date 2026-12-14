@@ -96,6 +96,7 @@ export const ru: Dict = {
     help: "Что это значит?",
     count: (a: number, total: number) => `${a}/${total}`,
     fewLeft: "Осталось несколько вопросов",
+    remaining: (n: number) => `Осталось вопросов: примерно ${n}.`,
     retry: "Конечно. Как Вы хотели бы это сказать?",
     choose: "Что из этого Вы имели в виду?",
     examples: "Например",
@@ -392,9 +393,10 @@ export const ru: Dict = {
     decline: "Я не хочу участвовать",
     withdrawalTitle: "Спасибо за участие",
     withdrawalBody: "Вы можете в любое время отказаться от участия с помощью этого кода. Запишите код:",
-    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
-    // patient text: the owner signs it together with the research consent wording once the ethics approval
-    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    // Signed 2026-12-14 (content/packs/SIGNOFF.md, revision 15, sign-off item 35): the research consent wording
+    // and the read-aloud passage step (passageConsent, passageConsentHint, passage.*), on the clinical owner's
+    // instruction. Research still stays off until the ethics approval reference is configured
+    // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "Я также согласен(на) прочитать вслух короткий текст и на хранение этой записи для исследования.",
     passageConsentHint:
       "Это добровольно. Это повседневный текст примерно на 30 секунд, одинаковый для всех. Ваш голос преобразуется в искусственный, запись не связывается с Вашей личностью, и Вы можете отозвать её тем же кодом. Если Вы не будете читать, это не влияет на Ваше лечение.",

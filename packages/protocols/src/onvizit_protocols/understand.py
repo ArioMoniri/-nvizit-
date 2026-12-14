@@ -2854,6 +2854,10 @@ def _negated_after(clause: Sequence[str], k: int, option_words: set[str]) -> boo
 _ATTR_KIN: dict[str, tuple[str, ...]] = {"kirmizi": ("kizar",)}
 
 
+#: Items whose two-attribute option was split in pack revision 15 (sign-off item 20).
+_SPLIT_OPTION_ITEMS: frozenset[str] = frozenset({"skin_appearance"})
+
+
 def _partial_options(c: _Ctx) -> list[str]:
     """Options of two attributes ("Kırmızı ve kabarık") the reply names only in part ("kırmızı"): sim
     review r12 (M7). The option's Turkish text joins its attributes with "ve"; a reply that names one
@@ -2906,6 +2910,14 @@ def _guarded_choices(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     kept, reason = _choice_guard(c)
     if reason is None:
         found = _option_match(c) or _head_noun_match(c) or _around_match(c)
+        if found and c.item.item_id in _SPLIT_OPTION_ITEMS:
+            # Pack revision 15 (2026-12-14, item 20): "Kırmızı ve kabarık" was split, so "kırmızı" is a
+            # full option now; an option named by its head word beside it ("kirmizi, bi de kuruyup
+            # catliyo": "Kuru ya da çatlak") is still read, checked, as when "kırmızı" was partial.
+            seen = {u.value for u in found}
+            extra = [u for u in _head_noun_match(c) if u.value not in seen]
+            if extra:
+                found = [replace(u, quote=c.text.strip(), confidence="needs_check") for u in (*found, *extra)]
     else:
         found = (_option_match(kept) or _head_noun_match(kept) or _around_match(kept)) if kept.toks else []
         if not found:
@@ -3474,6 +3486,18 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         if _repeats_negative_question_verb(c):
             return [Understood("yes", c.text.strip(), "needs_check")], None  # "gaz çıkaramıyorum"
         return [], "symptom_negation"
+    if (
+        c.item.item_id in _REGULAR_USE_ITEMS
+        and c.toks
+        and not _other_voice(c.toks)
+        and occasional_use(c.text)
+        and not _stopped_medicine(c)
+        and (regular := _regular_use(c.toks, c.text, c.item.labels)) is not None
+        and regular.value == "yes"
+    ):
+        # Pack revision 15 (sign-off item 24, reverses R7-m5): "düzenli yok, ağrı kesici içiyom arada"
+        # is a checked yes, with the as-needed note on the medicine entry (never a "no" from "yok").
+        return [Understood("yes", c.text.strip(), "needs_check")], None
     if (clear := _clear_r14(c)) is not None:
         return [clear], None
     return _guarded_yes_no_plain(c)
@@ -4524,7 +4548,9 @@ def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesN
     word denied in its clause is a checked no ("düzenli yok, sadece …"). With no regular-use word,
     occasional use ("ara sıra", "arada", "bazen", "lazım olunca", "nadiren") is a checked no, with or
     without a "yok" ("yok. agri kesici iciyom ara sira", "agri kesici iciyom ara sira", sim review r7
-    R7-m5). None when there is neither, or both."""
+    R7-m5). Pack revision 15 (sign-off item 24, reverses R7-m5): occasional or as-needed use is a
+    checked yes, with the "only when needed" note on the medicine entry. None when there is neither,
+    or both."""
     affirmed = denied = occasional = False
     for clause in _clauses(_marked(toks, text)):
         negated = bool(_negations(clause, labels))
@@ -4532,10 +4558,11 @@ def _regular_use(toks: Sequence[str], text: str, labels: Sequence[str]) -> _YesN
         occasional |= _occasional(clause)
         affirmed |= regular and not negated
         denied |= regular and negated
+    if occasional and not affirmed:
+        # Pack revision 15 (sign-off item 24): "düzenli yok, ağrı kesici içiyom arada" is a yes too.
+        return _YesNo("yes", True)
     if affirmed != denied:
         return _YesNo("yes" if affirmed else "no", True)
-    if occasional and not affirmed:
-        return _YesNo("no", True)
     return None
 
 
@@ -5049,6 +5076,10 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
             # "bilmiyom. sızlıyor işte": a description no option names is "Diğer", checked; the booth
             # keeps the patient's words with it as the note (``other_words``).
             found = [Understood(other[0], text.strip(), "needs_check")]
+    if found and item.kind == "multi_choice" and says_not_known(text):
+        # Pack revision 15 (sign-off item 22): "sızlıyo" and "batıyo" read their option by an alias now;
+        # after "bilmiyom" the reading stays checked with the patient, as before the aliases.
+        found = [replace(u, confidence="needs_check") for u in found]
     if (
         item.kind == "yes_no"
         and (item.red_flag or item.item_id in RED_FLAG_GUARDS)

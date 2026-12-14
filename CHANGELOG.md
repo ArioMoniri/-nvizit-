@@ -301,6 +301,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 15 (owner-approved, 2026-12-14).** The 35 items of the consolidated sign-off list, signed by
+  roles only (the clinician, the pharmacist and Vivax Teknoloji) on the clinical owner's instruction
+  (docs/review/clinical-signoff-r15-2026-12-14.md, content/packs/SIGNOFF.md). An allergy-group clash between a
+  medicine and an allergy asks the current-reaction red flags (hives, face/lip/tongue swelling, breathlessness
+  at rest; RED) and is YELLOW at least. A T1 question that would complete a half-armed RED rule is asked
+  first; exertional chest pain protects radiation and duration. The bleeding question needs an injury,
+  bleeding or blood-thinner context; the cardiometabolic screen comes last under 40 outside cardiology,
+  endocrinology and nephrology; the menopause question from 45 or with a gynaecological complaint. New
+  questions: headache nausea, asthma control, nocturia, dry mouth, polyphagia, wheeze, worst severity,
+  "Başka alerjiniz var mı?" (adds to the allergy list), long-standing cough, what makes joint pain worse.
+  Plain-language and recent-onset wordings, clarify templates, `why_tr` lines, the "Kırmızı"/"Kabarık" split,
+  quality aliases, "kireç" as osteoarthritis, the signed allergen lexicon v1.1.0, occasional medicine use read
+  as a checked yes with the "Ara sıra" note and the "Kullandığınızı söylediğiniz ilaçlar" read-back (reverses
+  R7-m5), the gastro RED-core orthostatic question, the fingerstick glucose staff note, the onset context on
+  the RED handoff, the premise note on by default, "Yaklaşık {n} soru kaldı.", and the signed body-site and
+  research consent wording (research stays off until the ethics approval reference is set). English, Arabic
+  and Russian translations signed by Vivax Teknoloji on the owner's instruction. The bleeding question's why
+  line has owner-approved wording (2026-12-14): "Anlattıklarınız kanama riskini artırabileceği için soruyoruz,
+  acil bir durumu kaçırmamak için."
 - **Pack revision 13 (owner-approved, 2026-12-13).** Headache: new T2 questions `ha_morning_worse`,
   `ha_vomiting` and `ha_visual`, asked after the progressive/changed-headache questions and protected with
   the other raised-pressure questions once either is yes; `ha_progressive` is T1 in noroloji and

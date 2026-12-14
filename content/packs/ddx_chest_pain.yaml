@@ -7,7 +7,7 @@
 dsl_version: 2
 kind: common
 pack_id: ddx_chest_pain
-version: "0.1.1"
+version: "0.1.2"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in kardiyoloji (tier_overrides ask_always) and only
@@ -141,6 +141,14 @@ items:
     section: details
     label_tr: "Ateş ya da balgamlı öksürük"
     text_tr: "Son günlerde ateşiniz ya da balgamlı öksürüğünüz oldu mu?"
+  # Pack revision 15 (sign-off item 31, sim review r14 M9): a long-standing cough; record only.
+  - id: chronic_cough
+    kind: yes_no
+    tier: T2
+    module: cp_ddx
+    section: details
+    label_tr: "Uzun süredir devam eden öksürük"
+    text_tr: "Haftalardır ya da daha uzun süredir devam eden bir öksürüğünüz var mı?"
   - id: cp_recent_viral
     kind: yes_no
     tier: T2
@@ -155,6 +163,10 @@ triggers:
   - id: t_cp_ddx
     when: {item: chest_pain_present, eq: "yes"}
     activate_modules: [cp_ddx]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_cp
+    when: {item: cp_haemoptysis, eq: "yes"}
+    activate_modules: [bleeding_screen]
 precedence:
   # The red-flag question first; the onset question right after it.
   - {before: cp_abrupt_tearing, after: cp_onset_speed}

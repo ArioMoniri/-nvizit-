@@ -97,6 +97,7 @@ export const ar: Dict = {
     help: "ماذا يعني هذا؟",
     count: (a: number, total: number) => `${a}/${total}`,
     fewLeft: "بقيت بعض الأسئلة",
+    remaining: (n: number) => `بقي تقريبًا ${n} من الأسئلة.`,
     retry: "بالطبع. كيف تودّ أن تقولها؟",
     choose: "أيّها تقصد؟",
     examples: "مثلًا",
@@ -388,9 +389,10 @@ export const ar: Dict = {
     decline: "لا أريد المشاركة",
     withdrawalTitle: "شكرًا لمشاركتك",
     withdrawalBody: "يمكنك سحب مشاركتك في أي وقت بهذا الرمز. يُرجى تدوين الرمز:",
-    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
-    // patient text: the owner signs it together with the research consent wording once the ethics approval
-    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    // Signed 2026-12-14 (content/packs/SIGNOFF.md, revision 15, sign-off item 35): the research consent wording
+    // and the read-aloud passage step (passageConsent, passageConsentHint, passage.*), on the clinical owner's
+    // instruction. Research still stays off until the ethics approval reference is configured
+    // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "أوافق أيضًا على قراءة نص قصير بصوت عالٍ وعلى حفظ هذا التسجيل لأغراض البحث.",
     passageConsentHint:
       "هذا اختياري. إنه نص يومي مدته نحو 30 ثانية يقرؤه الجميع. يُحوَّل صوتك إلى صوت اصطناعي، ولا يُربط التسجيل بهويتك، ويمكنك سحبه بالرمز نفسه. إذا لم تقرأه فلن يؤثر ذلك على رعايتك.",

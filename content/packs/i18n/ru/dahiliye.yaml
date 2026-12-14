@@ -1,11 +1,11 @@
-# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 65fa9ec9b811c784703165abe841754ac0a1002e1fc0c2a724e5269ddaf6e23a
+source_sha256: be2f5bb9dfe903c2aff941e6f4128b8fc29fe2842d54af1c357bc81686c4bd9a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Терапия (внутренние болезни)
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -21,9 +21,10 @@ modules:
   weight_loss_detail: Потеря веса без причины
 items:
   blood_vomit_stool:
-    label: Кровь в рвоте или стуле
+    label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
     text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
     clarify: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный стул?
+    simple: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный кал?
   fever_present:
     label: Температура
     text: Есть ли у Вас температура, или была ли она в последние дни?
@@ -38,6 +39,7 @@ items:
   abd_sudden_severe:
     label: Внезапная и очень сильная боль в животе
     text: Боль в животе началась внезапно и она очень сильная?
+    clarify: Боль в животе началась внезапно и она очень сильная?
   digestive_symptoms:
     label: Жалобы со стороны желудка и кишечника
     text: Что из этого у Вас есть? Можно выбрать несколько вариантов.
@@ -72,6 +74,8 @@ items:
   drowsy_confused:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+    simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
+    clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:
     label: Рвота за последние день-два
     text: Была ли у Вас рвота за последние день-два?
@@ -98,5 +102,15 @@ items:
       liver: Болезнь печени
       none: Ничего из этого
       other_chronic: Другое хроническое заболевание
+    clarify: Говорил ли Вам врач, что у Вас есть одно из этих заболеваний? Можете выбрать те, что есть.
+  nocturia:
+    label: Ночные подъёмы в туалет
+    text: Просыпаетесь ли Вы ночью, чтобы помочиться?
+  dry_mouth:
+    label: Сухость во рту
+    text: Часто ли у Вас бывает сухость во рту?
+  polyphagia:
+    label: Повышенный аппетит
+    text: В последнее время Вы едите намного больше обычного?
 red_scripts:
   s_red_internal: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

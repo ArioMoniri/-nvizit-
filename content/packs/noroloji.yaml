@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.5"
+version: "0.1.6"
 department: {code: noroloji, name_tr: "Nöroloji"}
 # Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -236,6 +236,15 @@ yellow_rules:
         - {item: sudden_one_side_weakness, eq: "unknown"}
         - {item: sudden_speech_difficulty, eq: "unknown"}
         - {item: worst_headache, eq: "unknown"}
+  # Pack revision 15 (sign-off item 29): staff note only; the RED rules are unchanged.
+  - id: y_neuro_red_diabetes_glucose
+    staff_note_tr: "Kapiller kan şekeri: şeker hastası, nörolojik acil belirti (düşük şeker inmeyi taklit edebilir)"
+    when:
+      all:
+        - {item: diabetes, eq: "yes"}
+        - any:
+            - {item: sudden_one_side_weakness, eq: "yes"}
+            - {item: sudden_speech_difficulty, eq: "yes"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

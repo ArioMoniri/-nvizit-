@@ -18,12 +18,14 @@ from .dsl import (
     Group,
     Item,
     Module,
+    OrderLast,
     PackSpec,
     Predicate,
     Protection,
     RedRule,
     Section,
     Signed,
+    TextVariant,
     TriageTexts,
     Trigger,
     YellowRule,
@@ -37,6 +39,7 @@ __all__ = [
     "UnsignedValue",
     "clip_sha256",
     "compile_pack",
+    "derived_sources",
     "load_pack_file",
     "normalise_clip_text",
 ]
@@ -98,6 +101,17 @@ class CompiledPack:
     precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
     #: Conditionally required items (``protected`` rows of every part, pack revision 12).
     protections: tuple[Protection, ...] = ()
+    #: Pack revision 15: the tiers whose RED-completing items are asked first (``red_completion``).
+    red_completion_tiers: frozenset[str] = frozenset()
+    #: Pack revision 15: the ``order_last`` rows that apply in this department.
+    order_last: tuple[OrderLast, ...] = ()
+    #: Pack revision 15: plain-language wordings (``text_simple_tr``) and conditional wordings
+    #: (``text_variants``) by item id.
+    simple: Mapping[str, str] = field(default_factory=dict)
+    variants: Mapping[str, tuple[TextVariant, ...]] = field(default_factory=dict)
+    #: Pack revision 15: items asked directly when the story told them, although a closed module holds
+    #: them: their module is opened by a trigger on the item itself (the bleeding screen).
+    self_opening: frozenset[str] = frozenset()
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -105,7 +119,7 @@ class CompiledPack:
 
     def derived_items(self, source: str) -> tuple[str, ...]:
         """Items filled only from the values an answer to ``source`` states (never asked)."""
-        return tuple(i for i in self.item_order if self.items[i].derived_from == source)
+        return tuple(i for i in self.item_order if source in derived_sources(self.items[i]))
 
     def is_derived(self, item_id: str) -> bool:
         item = self.items.get(item_id)
@@ -118,6 +132,13 @@ class CompiledPack:
         item = self.items[item_id]
         signed = item.cost_s if item.cost_s is not None else self.budget.tier_costs[item.tier]
         return float(signed.value)
+
+
+def derived_sources(item: Item) -> tuple[str, ...]:
+    """The items an answer to which may record ``item`` (``derived_from`` and ``derived_also_from``)."""
+    if item.derived_from is None:
+        return ()
+    return (item.derived_from, *(item.derived_also_from or ()))
 
 
 def normalise_clip_text(text: str, language: str = "tr") -> str:
@@ -225,15 +246,23 @@ def _check_derived(
     """A derived item is never asked: no module, group, red flag, trigger or precedence may make it
     a question, and its source is another item of the pack."""
     derived = {i.id for i in items.values() if i.derived_from is not None}
+    for item in items.values():
+        if item.derived_from is None and (item.derived_also_from or item.staff_only):
+            raise PackCompileError(
+                f"{pack_id}: item '{item.id}': derived_also_from and staff_only need derived_from"
+            )
+        if item.derived_from is not None and (item.text_simple_tr or item.text_variants):
+            raise PackCompileError(f"{pack_id}: derived item '{item.id}' is never asked: no other wording")
     for item_id in sorted(derived):
         item = items[item_id]
         where = f"{pack_id}: derived item '{item_id}'"
-        if item.derived_from == item_id:
-            raise PackCompileError(f"{where} is derived from itself")
-        if item.derived_from not in items:
-            raise PackCompileError(f"{where} names unknown item '{item.derived_from}'")
-        if items[item.derived_from].derived_from is not None:
-            raise PackCompileError(f"{where} is derived from another derived item")
+        for source in derived_sources(item):
+            if source == item_id:
+                raise PackCompileError(f"{where} is derived from itself")
+            if source not in items:
+                raise PackCompileError(f"{where} names unknown item '{source}'")
+            if items[source].derived_from is not None:
+                raise PackCompileError(f"{where} is derived from another derived item")
         if item.module is not None or item.group_id is not None:
             raise PackCompileError(f"{where} may not sit in a module or group (it is never asked)")
         if item.red_flag:
@@ -293,6 +322,12 @@ def _collect_unsigned(dept: PackSpec, parts: list[PackSpec]) -> tuple[UnsignedVa
         owners += [(f"red_rules.{r.id}.when", r.when) for r in part.red_rules]
         owners += [(f"yellow_rules.{r.id}.when", r.when) for r in part.yellow_rules]
         owners += [(f"protected.{r.id}.when", r.when) for r in part.protected or ()]
+        owners += [(f"order_last.{r.id}.when", r.when) for r in part.order_last or ()]
+        owners += [
+            (f"items.{item.id}.text_variants[{n}].when", v.when)
+            for item in part.items
+            for n, v in enumerate(item.text_variants or ())
+        ]
         for owner, pred in owners:
             for p, path in _walk_predicate(pred, owner):
                 for op in ("gte", "gt", "lte", "lt"):
@@ -352,6 +387,8 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     clarify_l = [c for p in parts for c in p.clarify_templates]
     edges = [(e.before, e.after) for p in parts for e in p.precedence]
     protections = [r for p in parts for r in p.protected or ()]
+    completions = [r for p in parts for r in p.red_completion or ()]
+    last_rows = [r for p in parts for r in p.order_last or ()]
 
     _unique(pid, "section", (s.id for s in sections))
     _unique(pid, "group", (g.id for g in groups_l))
@@ -362,6 +399,8 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     _unique(pid, "red script", (s.id for s in scripts))
     _unique(pid, "protected row", (r.id for r in protections))
     _unique(pid, "clarify template", (c.item_id for c in clarify_l))
+    _unique(pid, "red_completion row", (r.id for r in completions))
+    _unique(pid, "order_last row", (r.id for r in last_rows))
 
     groups = {g.id: g for g in groups_l}
     modules = {m.id: m for m in modules_l}
@@ -406,6 +445,30 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     for c in clarify_l:
         if c.item_id not in items:
             raise PackCompileError(f"{pid}: clarify template for unknown item '{c.item_id}'")
+    for r in last_rows:
+        _check_predicate(pid, f"order_last row '{r.id}'", r.when, items)
+        for i in r.items:
+            if i not in items or items[i].derived_from is not None:
+                raise PackCompileError(f"{pid}: order_last row '{r.id}' names '{i}', not an asked item")
+            if items[i].red_flag:
+                raise PackCompileError(f"{pid}: order_last row '{r.id}' names red flag '{i}' (P6)")
+    for item in items_l:
+        for n, v in enumerate(item.text_variants or ()):
+            _check_predicate(pid, f"item '{item.id}' text variant {n}", v.when, items)
+    last_here = tuple(
+        r
+        for r in last_rows
+        if spec.department is None or spec.department.code not in (r.except_departments or ())
+    )
+    self_opening = frozenset(
+        i.id
+        for i in items_l
+        if i.module is not None
+        and any(
+            i.module in t.activate_modules and i.id in {p.item for p, _ in _walk_predicate(t.when, t.id)}
+            for t in triggers
+        )
+    )
 
     _check_derived(pid, items, triggers, edges)
     order = tuple(i.id for i in items_l)
@@ -426,6 +489,10 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:help"] = _clip(item.help_tr)
         if item.why_tr:
             clips[f"item:{item.id}:why"] = _clip(item.why_tr)
+        if item.text_simple_tr:
+            clips[f"item:{item.id}:simple"] = _clip(item.text_simple_tr)
+        for n, v in enumerate(item.text_variants or ()):
+            clips[f"item:{item.id}:variant:{n}"] = _clip(v.text_tr)
         for o in item.options:
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)
     for c in clarify_l:
@@ -450,6 +517,11 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         predecessors=predecessors,
         precedence_waivers=waivers,
         protections=tuple(protections),
+        red_completion_tiers=frozenset(t for r in completions for t in r.tiers),
+        order_last=last_here,
+        simple={i.id: i.text_simple_tr for i in items_l if i.text_simple_tr},
+        variants={i.id: tuple(i.text_variants) for i in items_l if i.text_variants},
+        self_opening=self_opening,
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),

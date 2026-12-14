@@ -164,7 +164,7 @@ def test_m5_body_weight_floor_by_age(value: Any, age: Any, pediatric: bool, ok: 
 
 def test_m7_occasional_painkiller_is_no_regular_use_kept_for_staff() -> None:
     found = _meds("agri kesici iciyom arada", "ortopedi")
-    assert found["current_medicines"] == "no"
+    assert found["current_medicines"] == "yes"  # pack revision 15, sign-off item 24 (reverses R7-m5)
     assert found["medicine_list"] == f"{OCCASIONAL_NOTE}: ağrı kesici"
 
 

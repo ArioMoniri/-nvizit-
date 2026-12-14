@@ -1,11 +1,11 @@
-# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: cb4f05cc861be06c1c821d60ad13f3ae01cddcf7cc64e22e02bc1050fa696934
+source_sha256: 5e214b8801631a2a8d9892e91c67588161346c2e59838f1b6fac51f0d6745c7a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Neurology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

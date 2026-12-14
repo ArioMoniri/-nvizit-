@@ -1,11 +1,11 @@
-# Translation (ar) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ar
-source_sha256: d19169966c930011d4d682052f4c7e9757c0179491de54aa3cc3f0db30a28dbe
+source_sha256: 54fffab540795445fc356298ab8eced0e08612722410b622297675ad5682c28c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   abd_complaint: ألم البطن
   abd_ddx: ألم البطن
@@ -57,6 +57,8 @@ items:
   abd_no_stool_gas:
     label: عدم القدرة على إخراج الريح أو البراز
     text: منذ بدء الألم، هل لا تستطيعون إخراج أي ريح أو التبرّز أبدًا؟
+    simple: منذ بدء الألم، هل لم تتمكنوا إطلاقًا من إخراج الغازات أو من التبرز؟
+    clarify: منذ بدء ألمكم، ألم تخرج منكم أي غازات، أو لم تتمكنوا من الذهاب إلى المرحاض إطلاقًا؟
   abd_distension:
     label: انتفاخ واضح في البطن
     text: هل في بطنكم انتفاخ أو توتّر واضح؟
@@ -66,12 +68,14 @@ items:
   abd_dark_urine:
     label: بول داكن أو براز فاتح
     text: هل أصبح البول داكنًا بلون الشاي، أو أصبح لون البراز فاتحًا؟
+    simple: هل أصبح لون البول داكنًا مثل الشاي، أو أصبح لون البراز فاتحًا؟
   abd_red_urine:
     label: بول أحمر
     text: هل رأيتم أن لون البول أحمر أو وردي؟
   abd_diarrhoea:
     label: إسهال مع الألم
     text: مع الألم، هل يتكرّر لديكم البراز المائي؟
+    simple: مع الألم، هل تذهبون كثيرًا إلى المرحاض ببراز مائي؟
   abd_vaginal_bleeding:
     label: نزيف مهبلي خارج الدورة الشهرية
     text: في الأيام الأخيرة، هل حدث لديكم نزيف من المهبل غير دم الدورة الشهرية؟

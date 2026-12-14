@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 07a21d720bdcee1e8f86c127431dff9e187df25bd8b6418a37d84c62571e3858
+source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -29,6 +29,10 @@ modules:
   ddx_diabetes_detail: Diabetes
   ddx_rh_negative: Blood group
   smoking_detail: Smoking
+  allergy_reaction: Allergy symptoms
+  bleeding_screen: Bleeding
+  severity_worst: Your complaint at its worst
+  allergy_more: Other allergies
 items:
   chief_complaint:
     label: Main concern
@@ -82,7 +86,7 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
-    why: We ask everyone this question, so that we do not miss anything urgent.
+    why: We ask because what you have told us may raise the risk of bleeding, so that we do not miss anything urgent.
     clarify: Is any part of your body bleeding right now and not stopping?
   onset_unit:
     label: Unit of time since it started
@@ -98,6 +102,7 @@ items:
   pain_present:
     label: Pain right now
     text: Do you have pain anywhere in your body right now?
+    clarify: Right now, at this moment, does any part of your body hurt?
   pain_score:
     label: Pain score
     text: From zero to ten, how many points would you give your pain? Zero is no pain, ten is unbearable.
@@ -159,9 +164,11 @@ items:
   diabetes:
     label: Diabetes
     text: Have you ever been told that you have diabetes?
+    why: Diabetes can affect many complaints, so we ask about it.
   hypertension:
     label: High blood pressure
     text: Have you ever been told that you have high blood pressure?
+    why: High blood pressure can affect many complaints, so we ask about it.
   previous_surgery:
     label: Past operations
     text: Have you had an operation before?
@@ -280,6 +287,7 @@ items:
     label: Periods stopped completely
     text: Have your periods stopped completely for more than a year?
     help: If they stopped because you are pregnant, say No.
+    why: Whether your periods continue helps us understand some complaints correctly, so we ask about it.
   periods_regular:
     label: Period pattern
     text: Do your periods usually come regularly?
@@ -297,6 +305,7 @@ items:
   high_cholesterol:
     label: High cholesterol
     text: Have you ever been told that your cholesterol is high?
+    why: Cholesterol is important for judging the health of your heart and blood vessels, so we ask about it.
   alcohol_use:
     label: Alcohol use
     text: Do you drink alcohol?
@@ -309,5 +318,28 @@ items:
   anti_d_received:
     label: Earlier injection for blood group mismatch
     text: In an earlier pregnancy or after a birth, were you given an injection for blood group mismatch?
+  severity_worst:
+    label: Severity at its worst (asked)
+    text: When your problem is at its worst, how strong is it? Zero means not at all, ten means the worst it could be.
+  allergy_more:
+    label: Other allergies
+    text: Do you have any other allergy? If so, you can say its name.
+  allergy_group_clash:
+    label: Taking a medicine from an allergy group
+    text: Is one of the medicines you take from a medicine group you are allergic to?
+  on_blood_thinner:
+    label: Taking a blood thinner or antiplatelet medicine
+    text: Do you take a blood-thinning medicine?
+  allergy_hives:
+    label: Hives right now
+    text: Right now, do you have hives on your body, that is, itchy raised patches?
+  sudden_face_swelling:
+    label: Sudden swelling of the face, lips or tongue
+    text: Do you have swelling of your face, lips or tongue that started suddenly?
+  breathless_at_rest:
+    label: Severe breathlessness at rest
+    text: Right now, is it very hard to breathe even while sitting?
+    clarify: Even when you sit completely still, is breathing very hard for you?
 red_scripts:
   s_red_bleeding: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_allergy: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

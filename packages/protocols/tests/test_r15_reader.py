@@ -214,7 +214,9 @@ def test_m6_sitting_in_the_truck_is_sitting_or_driving() -> None:
 
 
 def test_m6_a_quality_verb_after_not_knowing_is_read() -> None:
-    assert read(QUALITIES, "bilmiyom. sizliyo iste, bazen batiyo") == [("batici", N)]  # P3, as typed
+    # Revision 15 (item 22): "batıyo" and "sızlıyo" are aliases now (batici; diger).
+    got = [v for v, _ in read(QUALITIES, "bilmiyom. sizliyo iste, bazen batiyo")]  # P3, as typed
+    assert "batici" in got and "unknown" not in got
 
 
 def test_m6_not_knowing_then_a_description_is_never_unknown() -> None:
@@ -224,8 +226,10 @@ def test_m6_not_knowing_then_a_description_is_never_unknown() -> None:
 
 def test_m6_redness_beside_dry_cracks_goes_to_the_end_check() -> None:
     text = "kizarik, parmak aralari kuru kuru catliyo"  # P2, as typed
-    assert read(SKIN_LOOK, text) == [("kuru_catlak", N)]
-    assert partial_options(SKIN_LOOK, text) == ["kirmizi_kabarik"]
+    # Revision 15 (items 20 and 22): "kızarık" reads the new "Kırmızı" option.
+    assert ("kuru_catlak", N) in read(SKIN_LOOK, text)
+    assert "kirmizi" in [v for v, _ in read(SKIN_LOOK, text)]
+    assert partial_options(SKIN_LOOK, text) == []
 
 
 # --------------------------------------------------------------------------- m4 uncertainty
@@ -248,10 +252,10 @@ def test_m4_a_spoken_range_keeps_its_words() -> None:
 
 
 def test_m4_an_occasional_painkiller_is_kept_as_a_note() -> None:
-    # Main already keeps it (sim review r9 M7 / r14 M9): "no" to regular use, the medicine as the told
-    # list's note "Ara sıra: ağrı kesici" for the end check. Turning it into "yes" reverses R7-m5.
+    # Sim review r9 M7 / r14 M9: the medicine is the told list's note "Ara sıra: ağrı kesici" for the end
+    # check. Pack revision 15 (sign-off item 24) reverses R7-m5: the regular-use question reads a yes.
     text = "duzenli yok, agrı kesici iciyom arada"  # P7, as typed
-    assert read(MEDICINES, text) == [("no", N)]
+    assert read(MEDICINES, text) == [("yes", N)]
     specs = [{"item_id": "medicine_list", "kind": "free_text", "label_tr": "Kullanılan ilaçlar"}]
     facts = medicine_facts_from_narrative(text, specs, False, load_lexicons())
     assert [(i, v) for i, v, _ in facts] == [("medicine_list", "Ara sıra: ağrı kesici")]

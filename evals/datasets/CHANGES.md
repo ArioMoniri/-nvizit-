@@ -3,6 +3,23 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-14 — pack revision 15 (clinical sign-off)
+
+The clinical owner approved the revision-15 list on 2026-12-14 ("sign off approved";
+`docs/review/clinical-signoff-r15-2026-12-14.md`). Gold labels follow the signed behaviour.
+
+### Gold changes
+
+- `sim-14`, `r4-a01`, `r6-05`, `r7-33`, `r7-34`, `s8-11`, `s8-12`, `r15-17` (current_medicines): "no" → "yes"
+  (checked). Item 24 reverses R7-m5: occasional or as-needed use is a checked yes with the "Ara sıra" note.
+- `r12-19`, `r13-08`, `r15-14` (skin_appearance): `kuru_catlak` → `kuru_catlak`, `kirmizi` (checked); `r12-20`
+  ("kirmizi"): abstain `partial_option` → `kirmizi` (confident). Item 20 split "Kırmızı ve kabarık" into
+  "Kırmızı" and "Kabarık", so "kırmızı" and "kızarık" name a whole option.
+- `r15-13` (pain_qualities, "bilmiyom. sizliyo iste, bazen batiyo"): `batici` → `batici`, `diger` (checked).
+  Item 22 makes "sızlıyo" an alias of "Diğer"; after "bilmiyom" every option read stays checked.
+- `story_brief.yaml` `sb-dah-01`: the `blood_vomit_stool` label is "Kusmukta kan / dışkıda kan ya da kapkara
+  (siyah) dışkı" (item 31, round-14 M11), in all four languages and the staff voice.
+
 ## 2026-12-14 — sim review r16, reader safety
 
 The deterministic reader and the booth's keyword fallback after sim round 16 (rules only): a red flag and a

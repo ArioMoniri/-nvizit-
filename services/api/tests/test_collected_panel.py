@@ -38,8 +38,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for the owner report 2026-12 (read-back too long and raw): only `readback_text_tr` changed (the
 # brief history of today's visit, story.brief_text, the complaint first); every other field is identical
 # to the previous golden.
-GOLDEN_SUMMARY_SHA256 = "3d95971a5593610a9d35cdcea9c1aba9333220d05186cc2648249b7911b3a67e"
-GOLDEN_DOCUMENT_HASH = "ecdb398fe4e5db6da4ed966688b378c6a211fd23b806b1e415866e81bdcfd265"
+# Regenerated for pack revision 15 (2026-12-14, item 12): the new "worst severity" item is asked and sits in
+# the complaint section, so the answer event numbers after it shift; the readback text is unchanged.
+GOLDEN_SUMMARY_SHA256 = "c5c8d2ef11522da84a97bb01a12384b16e67a37481baf0694f6f744bf51ff3f4"
+GOLDEN_DOCUMENT_HASH = "9fe75e8a49a45b67e800351d450f85fc49620601c9154464f824796cd6035d32"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

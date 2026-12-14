@@ -88,11 +88,12 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         r9 = code in REVISION_9_TABLES
         revision = 11 if code in REVISION_11_TABLES else 9 if r9 else 7
         revision = 13 if code in REVISION_13_TABLES else revision
+        revision = 15 if code == "dermatoloji" else revision  # revision 15: skin_appearance split (item 20)
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": {7: "2026-12-11", 13: "2026-12-13"}.get(revision, "2026-12-12"),
+            "at": {7: "2026-12-11", 13: "2026-12-13", 15: "2026-12-14"}.get(revision, "2026-12-12"),
             "revision": revision,
         }, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")

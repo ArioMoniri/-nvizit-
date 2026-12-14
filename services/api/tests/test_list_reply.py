@@ -40,15 +40,23 @@ async def test_a_misspelt_medicine_is_yes_plus_a_suggestion(make_app, staff_head
         assert "/internal/list-name" not in inference.paths()
 
 
-@pytest.mark.parametrize(
-    "text", ["ilaç yok", "hiç kullanmıyorum", "ara sıra ağrı kesici", "metformin kullanmıyorum", "parol yok"]
-)
+@pytest.mark.parametrize("text", ["ilaç yok", "hiç kullanmıyorum", "metformin kullanmıyorum", "parol yok"])
 async def test_denials_keep_their_reading(make_app, staff_headers, inference, text):
     async with client_for(make_app()) as client:
         sid, _ = await to_question(client, staff_headers, inference, "current_medicines")
         body = await interpret(client, sid, "current_medicines", text)
         assert body["list_reply"] is None
         assert [c["code"] for c in body["candidates"]] == ["no"]
+
+
+async def test_occasional_use_is_a_checked_yes_in_revision_15(make_app, staff_headers, inference):
+    # Revision 15 (item 24): an as-needed medicine is "yes" with a check, not a denial.
+    async with client_for(make_app()) as client:
+        sid, _ = await to_question(client, staff_headers, inference, "current_medicines")
+        body = await interpret(client, sid, "current_medicines", "ara sıra ağrı kesici")
+        assert body["list_reply"] is None
+        assert [c["code"] for c in body["candidates"]] == ["yes"]
+        assert body["candidates"][0]["confidence"] == "needs_check"
 
 
 async def test_a_named_yes_with_a_dose_carries_the_dose(make_app, staff_headers, inference):

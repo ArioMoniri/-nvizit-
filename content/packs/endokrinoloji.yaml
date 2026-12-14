@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: endokrinoloji, name_tr: "Endokrinoloji ve Metabolizma"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -55,6 +55,8 @@ items:
     section: warning_signs
     label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
+    text_simple_tr: "Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?"
   - id: dka_vomiting
     kind: yes_no
     tier: T0
@@ -62,6 +64,28 @@ items:
     section: warning_signs
     label_tr: "Son bir iki günde kusma"
     text_tr: "Son bir iki günde kustunuz mu?"
+  # Pack revision 15 (sign-off items 10 and 31): follow-ups in the module; record only.
+  - id: nocturia
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Gece idrara kalkma"
+    text_tr: "Gece idrara çıkmak için uykudan kalkıyor musunuz?"
+  - id: dry_mouth
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Ağız kuruluğu"
+    text_tr: "Ağzınızda sık sık kuruluk oluyor mu?"
+  - id: polyphagia
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Çok yemek yeme"
+    text_tr: "Son zamanlarda her zamankinden çok daha fazla yemek yiyor musunuz?"
 triggers:
   - id: t_hyperglycaemia
     when:
@@ -100,3 +124,7 @@ yellow_rules:
 red_scripts:
   - id: s_red_endokrinoloji
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+clarify_templates:
+  # Pack revision 15 (sign-off item 14).
+  - item_id: drowsy_confused
+    text_tr: "Kafanız karışık mı, ya da uyanık kalmakta çok mu zorlanıyorsunuz?"

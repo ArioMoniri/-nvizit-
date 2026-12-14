@@ -4,6 +4,9 @@ import { matchSpoken, metaIntent, spokenNumber, parseDecimal, fmtNumber, toggleM
 import { Interpretation, PatientSummary, RedScript, SessionState, type Question } from "@/lib/schemas";
 import { answerText } from "@/components/AnswerChecklist";
 import { tr } from "@/i18n/tr";
+import { en } from "@/i18n/en";
+import { ar } from "@/i18n/ar";
+import { ru } from "@/i18n/ru";
 
 const q = (over: Partial<Question>): Question => ({
   item_id: "x",
@@ -91,6 +94,11 @@ describe("metaIntent", () => {
     ["tekrar eder misiniz", "repeat"],
     ["görevli", "call_staff"],
     ["yoruldum", "stop"],
+    // Pack revision 15 (sign-off item 18): answered with "Yaklaşık {n} soru kaldı."
+    ["kaç soru kaldı", "remaining"],
+    ["kac soru kaldi", "remaining"],
+    ["daha kaç soru var", "remaining"],
+    ["how many questions are left", "remaining"],
   ])("%s → %s", (said, intent) => {
     expect(metaIntent(said)).toBe(intent);
   });
@@ -98,6 +106,12 @@ describe("metaIntent", () => {
     expect(matchSpoken(q({}), "ne alakası var")).toBe("not_understood");
     expect(matchSpoken(q({}), "alakası yok")).toBe("not_understood");
     expect(matchSpoken(q({ kind: "single_choice", options: [{ code: "a", text_tr: "Var" }] }), "ne alakası var")).toBeNull();
+  });
+  it("says about how many questions are left in every language (revision 15, item 18)", () => {
+    expect(tr.chat.remaining(4)).toBe("Yaklaşık 4 soru kaldı.");
+    expect(en.chat.remaining(4)).toBe("About 4 questions are left.");
+    expect(ar.chat.remaining(4)).toContain("4");
+    expect(ru.chat.remaining(4)).toBe("Осталось вопросов: примерно 4.");
   });
   it("leaves answers alone", () => {
     for (const said of ["evet", "yok", "3 gündür", "biraz"]) expect(metaIntent(said)).toBeNull();

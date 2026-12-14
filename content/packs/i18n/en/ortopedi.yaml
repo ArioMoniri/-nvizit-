@@ -1,11 +1,11 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: 56963bad0fc78b06a73bfc043051086962eed5527226b55eb462d84ec5d66dc4
+source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -43,6 +43,7 @@ items:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
     clarify: Since your back pain started, have you had trouble holding it in when you need the toilet?
+    simple: Together with your back pain, has a new problem started with holding in your wee or your poo?
   saddle_anaesthesia:
     label: Numbness in the saddle area
     text: Is there new numbness between your legs or in the area you sit on?
@@ -97,5 +98,15 @@ items:
       sitting_driving: Sitting or driving
       other: Other
       none: None of these
+  aggravating_activity:
+    label: Movements that make the pain worse
+    text: When does your pain get worse? You can choose more than one.
+    options:
+      yurume: When walking
+      merdiven: When going up or down stairs
+      kalkma: When getting up from sitting
+      kaldirma: When lifting something
+      dinlenme: It gets worse at rest too
+      hicbiri: None of these
 red_scripts:
   s_red_ortho: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

@@ -112,7 +112,7 @@ def test_m5_parol_now_and_then_and_majesik_once_are_both_kept() -> None:
     told = {i: v for i, v, _ in medicine_facts_from_narrative(text, _specs("ortopedi"), False, LEX)}
     listed = told["medicine_list"]
     assert f"{OCCASIONAL_NOTE}: Parol" in listed and "majesik" in listed.casefold(), listed
-    assert told.get("current_medicines") == "no"
+    assert told.get("current_medicines") == "yes"  # pack revision 15, sign-off item 24
     names = {e.name for e in parse_medicines(listed, LEX)}
     assert {"Parol", "Majezik"} <= names
 

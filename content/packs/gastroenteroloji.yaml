@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: gastroenteroloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: gastroenteroloji, name_tr: "Gastroenteroloji"}
 # Revision 11 (ddx-depth C11): abdominal pain and its discriminators (ddx_abdominal_pain).
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -28,8 +28,10 @@ items:
     tier: T0
     red_flag: true
     section: warning_signs
-    label_tr: "Kusmukta veya dışkıda kan"
+    # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
+    label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
   - id: abd_sudden_severe
     kind: yes_no
     tier: T0
@@ -70,3 +72,12 @@ tier_overrides:
   # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
   # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
   - {item: periods_stopped, tier: T1}
+triggers:
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_gastro
+    when: {item: blood_vomit_stool, eq: "yes"}
+    activate_modules: [bleeding_screen]
+clarify_templates:
+  # Pack revision 15 (sign-off item 14).
+  - item_id: abd_sudden_severe
+    text_tr: "Karnınızdaki ağrı bir anda mı başladı ve çok mu kuvvetli?"

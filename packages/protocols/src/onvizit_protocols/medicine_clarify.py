@@ -56,6 +56,8 @@ from .medicines import (
 from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
+    "BLOOD_THINNER_CLASSES",
+    "allergy_group_clash",
     "APPEARANCE_COLOURS",
     "APPEARANCE_SHAPES",
     "DURATIONS",
@@ -1085,3 +1087,24 @@ def staff_checks(
                     shown = cond_name.get(cond.key, cond.name)
                     out.append(f"{CHECK_PREFIX_TR}: {c.text_tr}: {m.name} / {shown}{mark(cond, m)}")
     return list(dict.fromkeys(out))
+
+
+#: Pack revision 15 (sign-off item 4): the medicine classes that open the bleeding question
+#: (``on_blood_thinner``): anticoagulants and antiplatelets only (an NSAID alone does not).
+BLOOD_THINNER_CLASSES = frozenset({"antiplatelet", "anticoagulant"})
+
+
+def allergy_group_clash(
+    medicines: Iterable[str], allergies: Iterable[str], lexicon: Lexicons, checks: Checks
+) -> bool:
+    """Pack revision 15 (sign-off item 1): is a medicine (ingredient key) in the same signed allergy
+    group as an allergy (ingredient or allergen code key)? The pharmacist's groups of
+    ``staff_checks``; the marker ``allergy_group_clash`` opens the current-reaction red flags.
+    Deterministic; never triage by itself (the pack's rules read the marker)."""
+    cls_of = {ing: lexicon.medicines.class_of(ing) for ing in lexicon.medicines.ingredients}
+    meds, alls = list(medicines), list(allergies)
+
+    def in_group(g: _AllergyGroup, key: str) -> bool:
+        return key in g.ingredients or key in g.allergens or cls_of.get(key) in g.classes
+
+    return any(in_group(g, a) and in_group(g, m) for g in checks.allergy_groups for a in alls for m in meds)

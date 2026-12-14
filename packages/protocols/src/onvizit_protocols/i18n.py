@@ -77,6 +77,10 @@ class ItemTranslation(_Strict):
     clarify: Text | None = None
     options: dict[str, Text] = Field(default_factory=dict)
     unit: Text | None = None
+    #: Pack revision 15: the plain-language wording (``text_simple_tr``) and the conditional wordings
+    #: (``text_variants``, same order as the Turkish pack).
+    simple: Text | None = None
+    variants: list[Text] | None = None
 
 
 class PackTranslation(_Strict):
@@ -154,9 +158,12 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
             ("why", item.why_tr is not None, t.why is not None),
             ("unit", item.unit is not None, t.unit is not None),
             ("clarify", item.id in clarified, t.clarify is not None),
+            ("simple", item.text_simple_tr is not None, t.simple is not None),
         ):
             if has_tr != has_t:
                 problems.append(f"{iw}: {name} {'missing' if has_tr else 'not in the Turkish pack'}")
+        if len(item.text_variants or ()) != len(t.variants or ()):
+            problems.append(f"{iw}: variants do not match the Turkish pack")
     return problems
 
 
@@ -258,6 +265,10 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
             clips[f"item:{item_id}:help"] = localized_clip(t.help, language)
         if t.why:
             clips[f"item:{item_id}:why"] = localized_clip(t.why, language)
+        if t.simple:
+            clips[f"item:{item_id}:simple"] = localized_clip(t.simple, language)
+        for n, variant in enumerate(t.variants or ()):
+            clips[f"item:{item_id}:variant:{n}"] = localized_clip(variant, language)
         for code in (o.code for o in pack.items[item_id].options):
             clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
         if t.clarify:

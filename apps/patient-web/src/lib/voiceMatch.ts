@@ -27,7 +27,7 @@ const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (lang: Lang, ws: readonly string[]) =>
   new RegExp(`(?:^|\\s)(?:${ws.map((w) => escape(fold(w, lang))).join("|")})(?=\\s|$)`);
 
-export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop";
+export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "remaining";
 
 /** Meta replies (mirrors the server's deterministic reader: tr incl. ASCII, en, ru, ar basics). */
 const META: [MetaIntent, readonly string[]][] = [
@@ -36,6 +36,8 @@ const META: [MetaIntent, readonly string[]][] = [
   ["repeat", ["tekrar eder misiniz", "tekrar eder misin", "bir daha söyler misiniz", "ne dediniz", "say that again", "повторите", "ещё раз"]],
   ["call_staff", ["görevli", "yardım istiyorum", "yardım edin", "i need help", "call staff", "позовите", "помогите", "ساعدني"]],
   ["stop", ["yoruldum", "bitirmek istiyorum", "i want to stop", "хватит", "تعبت"]],
+  // Pack revision 15 (sign-off item 18): "how many questions are left?", answered with the estimate.
+  ["remaining", ["kaç soru kaldı", "daha kaç soru var", "daha çok soru var mı", "daha soru var mı", "çok soru kaldı mı", "how many questions are left", "how many more questions", "сколько вопросов осталось", "كم سؤالا بقي", "كم سؤالًا بقي"]],
 ];
 const META_RE: [MetaIntent, RegExp][] = META.map(([k, ws]) => [k, words("tr", ws)]);
 

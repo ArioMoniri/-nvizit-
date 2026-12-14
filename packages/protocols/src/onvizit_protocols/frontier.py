@@ -28,8 +28,10 @@ __all__ = [
     "compute_frontier",
     "follow_up_group",
     "follow_up_order",
+    "order_last_items",
     "protected_items",
     "question_budget",
+    "red_completing_items",
     "red_rule_inputs",
     "rank_with_deadline",
     "static_order",
@@ -75,6 +77,49 @@ def protected_items(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset
     return frozenset(
         i for row in pack.protections if evaluate_predicate(row.when, answers) for i in row.items
     )
+
+
+def _trial_values(item: Any) -> list[Any]:
+    """The answers an item can take, to try against a RED rule (numbers: their signed bounds)."""
+    if item.kind == "yes_no":
+        return ["yes", "no", "unknown"]
+    if item.kind == "single_choice":
+        return [o.code for o in item.options] + ["unknown"]
+    if item.kind == "multi_choice":
+        return [[o.code] for o in item.options]
+    if item.kind in ("number", "scale"):
+        return [v for v in (item.min, item.max) if v is not None]
+    return []
+
+
+def red_completing_items(
+    pack: CompiledPack, answers: Mapping[str, Any], ids: Iterable[str]
+) -> frozenset[str]:
+    """Pack revision 15 (sign-off item 2, ``red_completion``): the unanswered items of ``ids`` of a listed
+    tier whose answer alone would make a RED rule fire that does not fire on the confirmed answers (the
+    rule is half armed). Ordering only (they join the urgent pool); triage reads confirmed answers (P2)."""
+    tiers = pack.red_completion_tiers
+    if not tiers:
+        return frozenset()
+    out: set[str] = set()
+    reads = red_rule_inputs(pack)
+    for i in ids:
+        item = pack.items.get(i)
+        if item is None or i in answers or i not in reads or item.tier not in tiers:
+            continue
+        for rule in pack.red_rules:
+            if evaluate_predicate(rule.when, answers):
+                continue
+            if any(evaluate_predicate(rule.when, {**answers, i: v}) for v in _trial_values(item)):
+                out.add(i)
+                break
+    return frozenset(out)
+
+
+def order_last_items(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset[str]:
+    """Pack revision 15 (sign-off item 5, ``order_last``): items asked after every other question while
+    their row holds on confirmed answers (P2). Ordering only: never cut, never a red flag."""
+    return frozenset(i for row in pack.order_last if evaluate_predicate(row.when, answers) for i in row.items)
 
 
 def question_budget(pack: CompiledPack, complaint: bool) -> int:
@@ -201,6 +246,9 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             # asked directly even where its own module is closed, so the story's complaint is checked
             # first and its answer opens the set (P2, P6). A told red flag still waits for its opener.
             or (i in inp.urgent and not pack.items[i].red_flag)
+            # Pack revision 15 (sign-off item 4): a told item whose own "yes" opens its module (the
+            # bleeding screen) is asked at once, as every told red flag (P6, P9).
+            or (i in inp.urgent and i in pack.self_opening)
         )
     )
     covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)
@@ -265,13 +313,23 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         "t2": t2_cov,
     }
     ordered = tuple(follow_up_order(pack, eligible, inp.related))
+    # Pack revision 15 (sign-off item 5): rows of ``order_last`` move their items behind every other
+    # eligible question (never out of the frontier: a required one is still asked, P8).
+    last = order_last_items(pack, inp.answers)
+    if last and any(i not in last for i in ordered):
+        ordered = tuple(i for i in ordered if i not in last) + tuple(i for i in ordered if i in last)
     candidates = ordered
     if inp.related and ordered:
         head = follow_up_group(pack, inp.related, ordered[0])
         candidates = tuple(i for i in ordered if follow_up_group(pack, inp.related, i) == head)
-    first = tuple(i for i in ordered if i in inp.urgent)
+    if last and any(i not in last for i in candidates):
+        candidates = tuple(i for i in candidates if i not in last)
+    # Pack revision 15 (sign-off item 2): an item whose answer would complete a half-armed RED rule is
+    # urgent: asked first, with what the patient mentioned.
+    urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
+    first = tuple(i for i in ordered if i in urgent)
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
-        ordered = first + tuple(i for i in ordered if i not in inp.urgent)
+        ordered = first + tuple(i for i in ordered if i not in urgent)
         candidates = first
     return Frontier(
         active=active,

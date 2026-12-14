@@ -13,6 +13,7 @@ import pytest
 from tests.conftest import client_for, make_settings
 from tests.flows import give_consent, start
 from tests.stubs import network
+from tests.test_confirm_redflag import confirm, confirm_all
 
 protocols = pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
@@ -477,24 +478,30 @@ async def test_story_onset_duration_is_recorded_only_when_the_patient_confirms(
 
 
 async def test_question_carries_the_signed_why(real_app, staff_headers, inference):
-    """Pack revision 7 (C1a): the universal bleeding red flag says why it is asked."""
+    """Pack revision 7 (C1a): the bleeding red flag says why it is asked. Pack revision 15 (items 4 and 7):
+    it is asked with a context (here a blood thinner in the medicine list), and the other questions carry
+    only their own signed why line."""
     inference.rank_status = 500
+    picks = {"current_medicines": "yes", "medicine_list": "Coumadin"}
+    pack = real_app.state.services.engine.registry.pack("kardiyoloji")
     async with client_for(real_app) as client:
         sid = await at_narrative(client, staff_headers)
         state = (await say(client, sid, text="Halsizim.", done=True)).json()
         seen: dict[str, Any] = {}
-        while state["screen"] == "question" and "severe_bleeding" not in seen:
+        while state["screen"] in ("question", "confirm") and "severe_bleeding" not in seen:
+            if state["screen"] == "confirm":
+                state = (await confirm(client, sid, confirm_all(state))).json()
+                continue
             q = state["question"]
             seen[q["item_id"]] = q.get("why_tr", "missing")
-            r = await client.post(
-                f"/api/v1/sessions/{sid}/answers",
-                json={
-                    "item_id": q["item_id"],
-                    "value": safe_value(q),
-                    "mode": "typed",
-                    "client_ts": str(len(seen)),
-                },
-            )
+            value = picks.get(q["item_id"], safe_value(q))
+            body = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": str(len(seen))}
+            if q["item_id"] == "medicine_list":
+                body["text"] = value  # the typed list words (the blood-thinner marker reads them)
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
             state = r.json()
-        assert seen["severe_bleeding"] == "Bu soruyu herkese soruyoruz, acil bir durumu kaçırmamak için."
-        assert all(v is None for k, v in seen.items() if k != "severe_bleeding")
+        # Pack revision 15: owner-approved wording 2026-12-14.
+        assert seen["severe_bleeding"] == (
+            "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için."
+        )
+        assert all(v == pack.items[k].why_tr for k, v in seen.items()), seen

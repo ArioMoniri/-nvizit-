@@ -379,20 +379,33 @@ def test_f18_the_bleeding_screen_waits_for_the_departments_red_flags(repo: PackR
         assert "severe_bleeding" in pack.precedence_waivers[(before, "severe_bleeding")]
 
 
+#: Pack revision 15 (sign-off item 4): the bleeding screen is asked only with injury, bleeding or
+#: blood-thinner context, except where a pack asks it always (hematoloji) and in the child pack.
+BLEEDING_ALWAYS = {"hematoloji", "pediatri"}
+
+
 @pytest.mark.parametrize("code", sorted({d.code for d in PackRegistry.load(REPO_PACKS).departments()}))
 def test_f18_the_bleeding_screen_is_still_always_asked(engine: SessionEngine, code: str) -> None:
-    """P6: every department's session that answers everything "no" (or the first option) asks the
-    bleeding screen before it stops."""
+    """P6, as changed by pack revision 15 (item 4): a session that answers everything "no" (or the
+    first option) asks the bleeding screen only where it is always asked; with a blood thinner (the
+    API's medicine marker) every department asks it before it stops. Every red flag is answered."""
     log = start(code)
     asked = asked_in_order(engine, log, code, {})
     state = engine.replay(log.events)
-    assert "severe_bleeding" in asked and state.screen != "question", code
+    assert ("severe_bleeding" in asked) == (code in BLEEDING_ALWAYS) and state.screen != "question", code
     flags = [i for i in state.active_items if engine.registry.pack(code).items[i].red_flag]
     assert all(i in state.answers for i in flags), code
+    if code == "pediatri" or "on_blood_thinner" not in engine.registry.pack(code).items:
+        return
+    log = start(code)
+    log.answer("on_blood_thinner", "yes")
+    asked = asked_in_order(engine, log, code, {})
+    assert "severe_bleeding" in asked, code
 
 
 def test_f18_noroloji_asks_its_red_flags_first(engine: SessionEngine) -> None:
     log = start("noroloji")
+    log.answer("on_blood_thinner", "yes")  # pack revision 15 (item 4): the screen needs a context
     asked = asked_in_order(engine, log, "noroloji", {})
     for flag in ("sudden_one_side_weakness", "sudden_speech_difficulty", "headache_present"):
         assert asked.index(flag) < asked.index("severe_bleeding"), flag
@@ -473,13 +486,15 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         path = REPO_PACKS / "i18n" / lang / f"{pack}.yaml"
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        # Pack revisions 11, 12 and 13 re-signed every translation whose Turkish pack they changed
-        # (test_signoff_r11, test_signoff_r12, test_signoff_r13).
-        assert re.search(r"pack revision 1[0-3] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        # Pack revisions 11, 12, 13 and 15 re-signed every translation whose Turkish pack they changed
+        # (test_signoff_r11, test_signoff_r12, test_signoff_r13, test_signoff_r15).
+        assert re.search(r"pack revision 1[0-35] and signed off by Vivax Teknoloji", raw.splitlines()[0]), (
+            path
+        )
         assert doc["draft"] is False
         assert doc["signoff"]["by"] == "Vivax Teknoloji"
         assert doc["signoff"]["role"] == "clinical sign-off (organisation)"
-        assert doc["signoff"]["at"] in ("2026-12-12", "2026-12-13")
+        assert doc["signoff"]["at"] in ("2026-12-12", "2026-12-13", "2026-12-14")
         assert f"`i18n/{lang}/{pack}.yaml`" in section, path
     assert repo.language_status(lang).complete
 

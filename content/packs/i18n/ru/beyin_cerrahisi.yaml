@@ -1,11 +1,11 @@
-# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of beyin_cerrahisi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: beyin_cerrahisi
 language: ru
-source_sha256: 9e9925891be21ae96b2193bc41e3bb52a88c850cc7341f10e72ecf4f751ef690
+source_sha256: a7b889102dfc5dbb793f941664fb714f257029a1ba5ac27f7185b460df3e92ee
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Нейрохирургия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -20,5 +20,6 @@ items:
   bladder_bowel_change:
     label: Новые проблемы с удержанием мочи или стула при боли в пояснице
     text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
+    simple: Вместе с болью в спине появилась ли новая проблема с удержанием мочи или кала?
 red_scripts:
   s_red_beyin_cerrahisi: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

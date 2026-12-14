@@ -21,15 +21,18 @@ __all__ = [
     "ItemKind",
     "Module",
     "Option",
+    "OrderLast",
     "PackSpec",
     "Precedence",
     "Predicate",
     "Protection",
+    "RedCompletion",
     "RedRule",
     "RedScript",
     "Section",
     "SignOff",
     "Signed",
+    "TextVariant",
     "Tier",
     "TierOverride",
     "TriageTexts",
@@ -139,6 +142,15 @@ class Unit(_Strict):
     text_tr: TextTr
 
 
+class TextVariant(_Strict):
+    """Pack revision 15 (sign-off item 16): another signed wording of the same question, shown (and
+    spoken) instead of ``text_tr`` while ``when`` holds over confirmed answers. Same meaning, same
+    answers, same rules: only the words change (the first variant that holds wins)."""
+
+    when: Predicate
+    text_tr: TextTr
+
+
 class Item(_Strict):
     id: Ident
     kind: ItemKind
@@ -164,6 +176,18 @@ class Item(_Strict):
     #: (source) item states in the patient's own words ("6 gündür" on ``onset`` → ``onset_amount`` 6).
     #: It is never active, eligible or planned; it shows in the summary only once filled.
     derived_from: Ident | None = None
+    #: Pack revision 15: a derived item read from the answers to more than one source item (the
+    #: allergy-group check reads the medicine list and the allergy list). Recorded with an answer to any
+    #: of them (``derived_from`` or one of these), never asked. Absent (None) when there is none.
+    derived_also_from: list[Ident] | None = None
+    #: Pack revision 15: a derived context item the booth records for the staff and the rules only. Never
+    #: shown, read back or spoken to the patient (a patient-facing warning would be advice). Derived only.
+    staff_only: bool | None = None
+    #: Pack revision 15 (sign-off item 15): a plain-language wording of the same question, shown (and
+    #: spoken) the first time the patient says they did not understand it ("dışkı" → "büyük tuvalet").
+    text_simple_tr: TextTr | None = None
+    #: Pack revision 15 (sign-off item 16): conditional wordings of the question (:class:`TextVariant`).
+    text_variants: list[TextVariant] | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a
@@ -232,6 +256,26 @@ class Protection(_Strict):
     id: Ident
     items: Annotated[list[Ident], Field(min_length=1)]
     when: Predicate
+
+
+class RedCompletion(_Strict):
+    """Pack revision 15 (sign-off item 2): an unanswered item of one of ``tiers`` whose answer would make
+    a RED rule fire (every other condition of the rule already holds on confirmed answers) is asked
+    first, with the red flags (the urgent pool). Ordering only: triage still reads confirmed answers."""
+
+    id: Ident
+    tiers: Annotated[list[Tier], Field(min_length=1)]
+
+
+class OrderLast(_Strict):
+    """Pack revision 15 (sign-off item 5): while ``when`` holds over confirmed answers, the listed items
+    are asked after every other question of the department (ordering only, never cut: a required item
+    is still asked). ``except_departments``: departments where the row does not apply."""
+
+    id: Ident
+    items: Annotated[list[Ident], Field(min_length=1)]
+    when: Predicate
+    except_departments: list[Ident] | None = None
 
 
 class ClarifyTemplate(_Strict):
@@ -321,6 +365,10 @@ class PackSpec(_Strict):
     #: Pack revision 12: conditionally required items (:class:`Protection`). Absent (None) when there
     #: is none, so a pack without it keeps its hash.
     protected: list[Protection] | None = None
+    #: Pack revision 15: :class:`RedCompletion` and :class:`OrderLast` rows. Absent (None) when there is
+    #: none, so a pack without them keeps its hash.
+    red_completion: list[RedCompletion] | None = None
+    order_last: list[OrderLast] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:

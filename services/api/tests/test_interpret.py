@@ -9,6 +9,7 @@ import pytest
 
 from tests.conftest import client_for
 from tests.flows import patient_summary
+from tests.test_confirm_redflag import confirm, confirm_all
 from tests.test_languages import ALL, _app, answer, safe_value, to_questions_in
 
 pytest.importorskip("onvizit_protocols")
@@ -221,11 +222,25 @@ async def to_item_in(
     """A session in ``dept`` at question ``item_id``; earlier questions answered safely or from ``picks``."""
     sid, state = await to_questions_in(client, staff_headers, "tr", dept=dept)
     n = 0
-    while state["question"]["item_id"] != item_id:
+    while state["screen"] != "question" or state["question"]["item_id"] != item_id:
         n += 1
-        assert n < 80 and state["screen"] == "question", (item_id, state.get("screen"))
+        assert n < 80 and state["screen"] in ("question", "confirm"), (item_id, state.get("screen"))
+        if state["screen"] == "confirm":
+            state = (await confirm(client, sid, confirm_all(state))).json()
+            continue
         q = state["question"]
         value = (picks or {}).get(q["item_id"], safe_value(q))
+        if isinstance(value, str) and q["kind"] not in ("yes_no", "single_choice"):
+            # a typed list reply keeps its words (the medicine markers read them)
+            body = {
+                "item_id": q["item_id"],
+                "value": value,
+                "mode": "typed",
+                "client_ts": f"t{n}",
+                "text": value,
+            }
+            state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+            continue
         state = (await answer(client, sid, q, value, n)).json()
     return sid
 
@@ -234,6 +249,8 @@ CHECKED_YES, CHECKED_NO = [("yes", "needs_check")], [("no", "needs_check")]
 ANGINA = "dedim ya merdiven cikinca sikisiyi. su an yok"
 WORRIED = "yok pek sanmam, ama bunlar tumor belirtisi mi neden soruyosunuz"
 BACK = {"pain_location": "back"}
+# Pack revision 15 (sign-off item 4): the bleeding question is asked with a context, here a blood thinner.
+THINNER = {"current_medicines": "yes", "medicine_list": "Coumadin"}
 R2_CASES = [
     # (dept, item, picks, text, expected candidates [(code, confidence)], intent, abstain)
     # R2-C1: the angina reply; an affirmed item term beside "şu an yok" is a checked yes.
@@ -241,9 +258,17 @@ R2_CASES = [
     # R2-C1: no item term: a typed abstention, nothing else asked.
     ("kardiyoloji", "chest_pain_present", {}, "dün oldu geçti", [], None, "episodic"),
     # R2-C3: a clear answer with "why are you asking?": the answer and the intent.
-    ("dahiliye", "severe_bleeding", {}, "yok. ne alakasi var kanamaynan", CHECKED_NO, "why_asked", None),
-    ("dahiliye", "severe_bleeding", {}, "hayir kanama yok, ne alakasi var ki", CHECKED_NO, "why_asked", None),
-    ("ortopedi", "severe_bleeding", {}, "yok. ne alakasi var", CHECKED_NO, "why_asked", None),
+    ("dahiliye", "severe_bleeding", THINNER, "yok. ne alakasi var kanamaynan", CHECKED_NO, "why_asked", None),
+    (
+        "dahiliye",
+        "severe_bleeding",
+        THINNER,
+        "hayir kanama yok, ne alakasi var ki",
+        CHECKED_NO,
+        "why_asked",
+        None,
+    ),
+    ("ortopedi", "severe_bleeding", THINNER, "yok. ne alakasi var", CHECKED_NO, "why_asked", None),
     ("noroloji", "memory_change", {}, WORRIED, CHECKED_NO, "why_asked", None),
     # R2-M6: "şimdi yok" to a past-event question is no answer; "hiç olmadı" still is a no.
     ("noroloji", "sudden_one_side_weakness", {}, "hayır, şimdi yok", [], None, "past_event"),
@@ -278,7 +303,7 @@ async def test_an_abstention_never_reaches_the_model_or_the_keyword_reader(app_a
     """R2-C1: before, the double's "no" (or the keyword reader's, with the model down) was offered."""
     app, inference = app_and_inference
     async with client_for(app) as client:
-        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding")
+        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding", THINNER)
         for status in (200, 503):
             inference.interpret_status = status
             inference.interpret_out = MODEL_SAYS_NO
@@ -292,7 +317,7 @@ async def test_answers_without_an_abstention_still_use_the_model(app_and_inferen
     app, inference = app_and_inference
     inference.interpret_out = MODEL_SAYS_NO
     async with client_for(app) as client:
-        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding")
+        sid = await to_item_in(client, staff_headers, "dahiliye", "severe_bleeding", THINNER)
         inference.calls.clear()
         # "öyle" (a yes word) beside "sayılmaz" (a no): no rule reading. Sim review r6 (R6-M6): "öyle bir
         # şey" is glue now, so "pek sayılmaz öyle bir şey" is read like "pek sayılmaz", a checked no.

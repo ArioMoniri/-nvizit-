@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 07a21d720bdcee1e8f86c127431dff9e187df25bd8b6418a37d84c62571e3858
+source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -29,6 +29,10 @@ modules:
   ddx_diabetes_detail: داء السكري
   ddx_rh_negative: فصيلة الدم
   smoking_detail: التدخين
+  allergy_reaction: أعراض الحساسية
+  bleeding_screen: النزيف
+  severity_worst: الشكوى في أسوأ حالاتها
+  allergy_more: حساسيات أخرى
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -82,7 +86,7 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
-    why: نطرح هذا السؤال على الجميع، حتى لا يفوتنا أي أمر عاجل.
+    why: نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
   onset_unit:
     label: وحدة الزمن منذ البدء
@@ -98,6 +102,7 @@ items:
   pain_present:
     label: ألم الآن
     text: هل تشعرون الآن بألم في أي مكان من جسمكم؟
+    clarify: الآن، في هذه اللحظة، هل يؤلمكم أي مكان في جسمكم؟
   pain_score:
     label: درجة الألم
     text: من صفر إلى عشرة، كم درجة تعطون ألمكم؟ صفر يعني لا ألم، وعشرة تعني ألمًا لا يُحتمل.
@@ -159,9 +164,11 @@ items:
   diabetes:
     label: السكري
     text: هل قيل لكم من قبل إنكم مصابون بالسكري؟
+    why: يمكن أن يؤثر مرض السكري في كثير من الشكاوى، لذلك نسأل عنه.
   hypertension:
     label: ارتفاع ضغط الدم
     text: هل قيل لكم من قبل إن ضغط دمكم مرتفع؟
+    why: يمكن أن يؤثر ارتفاع ضغط الدم في كثير من الشكاوى، لذلك نسأل عنه.
   previous_surgery:
     label: عمليات جراحية سابقة
     text: هل أُجريت لكم عملية جراحية من قبل؟
@@ -280,6 +287,7 @@ items:
     label: انقطاع الدورة الشهرية تمامًا
     text: هل انقطعت الدورة الشهرية لديكم تمامًا منذ أكثر من سنة؟
     help: إذا انقطعت بسبب الحمل، فأجيبوا بلا.
+    why: تساعدنا معرفة حالة الدورة الشهرية على فهم بعض الشكاوى بشكل صحيح، لذلك نسأل عنها.
   periods_regular:
     label: انتظام الدورة الشهرية
     text: هل تأتي الدورة الشهرية لديكم عادةً بانتظام؟
@@ -297,6 +305,7 @@ items:
   high_cholesterol:
     label: ارتفاع الكوليسترول
     text: هل قيل لكم سابقًا إن الكوليسترول لديكم مرتفع؟
+    why: الكوليسترول معلومة مهمة لتقييم صحة القلب والأوعية الدموية، لذلك نسأل عنه.
   alcohol_use:
     label: تناول الكحول
     text: هل تتناولون الكحول؟
@@ -309,5 +318,28 @@ items:
   anti_d_received:
     label: حقنة سابقة لعدم توافق فصيلة الدم
     text: هل أُعطيتم في حمل سابق أو بعد ولادة حقنة لعدم توافق فصيلة الدم؟
+  severity_worst:
+    label: الشدة في أسوأ حالاتها (سؤال)
+    text: ما مدى شدة شكواكم عندما تكون في أسوأ حالاتها؟ صفر يعني لا شيء، وعشرة تعني أسوأ ما يمكن.
+  allergy_more:
+    label: حساسيات أخرى
+    text: هل لديكم حساسية أخرى؟ إن وُجدت، يمكنكم ذكر اسمها.
+  allergy_group_clash:
+    label: استخدام دواء من مجموعة يُعاني من حساسية تجاهها
+    text: هل أحد الأدوية التي تستخدمونها من مجموعة أدوية لديكم حساسية تجاهها؟
+  on_blood_thinner:
+    label: استخدام دواء مميّع للدم أو مضاد للصفائح
+    text: هل تستخدمون دواءً مميّعًا للدم؟
+  allergy_hives:
+    label: شرى في الوقت الحالي
+    text: هل لديكم الآن شرى على جسمكم، أي بقع بارزة تسبب الحكة؟
+  sudden_face_swelling:
+    label: تورم مفاجئ في الوجه أو الشفتين أو اللسان
+    text: هل لديكم تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
+  breathless_at_rest:
+    label: ضيق شديد في التنفس أثناء الراحة
+    text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
+    clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
 red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+  s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

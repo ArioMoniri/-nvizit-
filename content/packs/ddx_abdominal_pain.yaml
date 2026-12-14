@@ -8,7 +8,7 @@
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.2"
+version: "0.1.3"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -107,6 +107,8 @@ items:
     section: details
     label_tr: "Gaz ya da dışkı çıkaramama"
     text_tr: "Ağrı başladığından beri hiç gaz çıkaramıyor ya da hiç dışkılayamıyor musunuz?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
+    text_simple_tr: "Ağrı başladığından beri hiç gaz çıkaramıyor ya da hiç büyük tuvalete çıkamıyor musunuz?"
   - id: abd_distension
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
@@ -130,6 +132,7 @@ items:
     section: details
     label_tr: "Koyu idrar ya da açık renkli dışkı"
     text_tr: "İdrarınız çay rengi gibi koyulaştı mı, ya da dışkınızın rengi açıldı mı?"
+    text_simple_tr: "Çişiniz çay rengi gibi koyulaştı mı, ya da kakanızın rengi açıldı mı?"
   - id: abd_red_urine
     kind: yes_no
     tier: T2
@@ -144,6 +147,7 @@ items:
     section: details
     label_tr: "Ağrıyla birlikte ishal"
     text_tr: "Ağrınızla birlikte sık sık sulu dışkılama oluyor mu?"
+    text_simple_tr: "Ağrınızla birlikte sık sık sulu sulu büyük tuvalete çıkıyor musunuz?"
   - id: abd_vaginal_bleeding
     kind: yes_no
     tier: T1
@@ -173,6 +177,14 @@ triggers:
         - {item: age_years, gte: {value: 12, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
         - {item: age_years, lte: {value: 55, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
     activate_modules: [abd_ddx_gyn]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_abd
+    when: {item: abd_vaginal_bleeding, eq: "yes"}
+    activate_modules: [bleeding_screen]
+  # Pack revision 15 (sign-off items 6 and 27): a gynaecological complaint opens the menstrual module.
+  - id: t_ddx_menstrual_abd_bleeding
+    when: {item: abd_vaginal_bleeding, eq: "yes"}
+    activate_modules: [ddx_menstrual]
 precedence:
   - {before: abd_faint, after: abd_location}
   - {before: abd_location, after: abd_migration}
@@ -187,6 +199,9 @@ protected:
 clarify_templates:
   - item_id: abd_faint
     text_tr: "Ağrı sırasında kendinizi kaybettiniz mi, ya da gözünüz kararıp düşecek gibi oldunuz mu?"
+  # Pack revision 15 (sign-off item 14): same polarity as the question.
+  - item_id: abd_no_stool_gas
+    text_tr: "Ağrınız başladığından beri gazınız hiç çıkmadı mı, ya da hiç tuvalete çıkamadınız mı?"
 red_rules:
   - id: r_abd_faint
     when: {item: abd_faint, eq: "yes"}

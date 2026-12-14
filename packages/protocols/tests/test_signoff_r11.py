@@ -44,7 +44,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[1-4]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[1-5]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
     ]
@@ -384,10 +384,12 @@ def test_the_settled_differential_ends_the_optional_questions(engine: SessionEng
     # Settled (finish_early by the scorer) or the budget left no optional question: either way none.
     after_trigger = asked[asked.index("cp_relief_rest") + 1 :]
     # Sim review r16 M7: except the core descriptors of exertional pain relieved by rest (where the pain
-    # goes, how long an episode lasts), asked before the stop.
+    # goes, how long an episode lasts), asked before the stop. Pack revision 15: they are protected for this
+    # pattern (item 3), and the worst severity is an asked item of its own (item 12).
     core = {"cp_radiation", "cp_duration"}
+    kept = core | {"severity_worst"}
     assert core <= set(after_trigger), after_trigger
-    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag or i in core for i in after_trigger), (
+    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag or i in kept for i in after_trigger), (
         after_trigger
     )
     for flag in ("cp_rest_20min", "cp_cold_sweat", "cp_abrupt_tearing", "cp_crescendo", "syncope"):
@@ -478,12 +480,14 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
     for item, value in [
         ("chest_pain_present", "yes"),
         *((i, "no") for i in no),
-        ("severe_bleeding", "no"),
+        # Pack revision 15 (item 4): no bleeding question without a context.
         ("cp_trigger", "both"),
         ("cp_relief_rest", "yes"),
         ("age_years", 58),
         ("sex", "erkek"),
         ("severity", 5),
+        # Pack revision 15 (item 12): the worst severity is a follow-up, asked before the stop.
+        ("severity_worst", 6),
         ("allergies", "no"),
         ("current_medicines", "no"),
     ]:

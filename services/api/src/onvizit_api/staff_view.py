@@ -102,9 +102,10 @@ QUOTE_LABEL_TR = "Hastanın kendi sözleri"
 #: Sim review r10 M3: story red flags of a possible stroke. Staff see them as a high-priority alert at
 #: once, before the patient confirms them; the patient's triage still waits for the answer (P2).
 STROKE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "sudden_speech_difficulty", "sudden_vision_loss"})
-#: DRAFT for clinical sign-off (sim review r10 M2), behind ``ONVIZIT_PREMISE_NOTE`` (off by default): a
-#: red flag the booth had to ask again after the patient denied its premise ("Bel ağrınızla birlikte …"
-#: answered "belim ağrımıyor"); its answer is labelled with what the patient said. Turkish only.
+#: Signed 2026-12-14 (revision 15, sign-off item 32; sim review r10 M2), behind ``ONVIZIT_PREMISE_NOTE``
+#: (on by default): a red flag the booth had to ask again after the patient denied its premise ("Bel
+#: ağrınızla birlikte …" answered "belim ağrımıyor"); its answer is labelled with what the patient said.
+#: Turkish only.
 PREMISE_NOTE_TR = "(hasta {what} olmadığını belirtti)"
 #: The denied premise (``understand.Premise.denied``, folded) as the note words it.
 _PREMISE_WHAT_TR = {
@@ -853,7 +854,7 @@ async def handoff(
     ]
     rows = story_red_flags + [alert_row(i) for i in dict.fromkeys(closing)]
 
-    return {
+    out = {
         "level": level,
         "trigger": trigger,
         "complaint": _entry(shown[_COMPLAINT]) if _COMPLAINT in shown else None,
@@ -875,6 +876,49 @@ async def handoff(
         "core_status": core_status,
         "doctor_completes": doctor_rows,
     }
+    onset = onset_for(summary, trigger, level)
+    if onset is not None:
+        out["onset"] = onset
+    return out
+
+
+#: Pack revision 15 (sign-off item 19, sim review r15 m3): staff wording only. On a RED, the onset the
+#: patient gave belongs to the complaint they came with, not to the red flag ("Birkaç gün önce (baş
+#: dönmesi için)" beside a weakness that started this morning).
+ONSET_FOR_TR = "({complaint} için)"
+
+
+def onset_for(
+    summary: Mapping[str, Any], trigger: Mapping[str, Any] | None, level: Any
+) -> dict[str, Any] | None:
+    """The onset row with the complaint it was given for, on a RED whose trigger is not that complaint:
+    the first confirmed "yes" of the summary's complaint section that is not a red flag of the trigger.
+    None otherwise. Staff only, never triage."""
+    if level != "RED" or not trigger:
+        return None
+    rows = {str(i.get("item_id")): i for s in summary.get("sections") or [] for i in s.get("items") or []}
+    onset = rows.get("onset")
+    if not onset or onset.get("status") in ("not_asked", "unknown"):
+        return None
+    fired = {str(i.get("item_id")) for i in trigger.get("items") or [] if isinstance(i, Mapping)}
+    complaint = next(
+        (
+            i
+            for s in summary.get("sections") or []
+            if s.get("section_id") == "complaint"
+            for i in s.get("items") or []
+            if i.get("value_tr") == "Evet"
+            and i.get("status") == "answered"
+            and str(i.get("item_id")) not in fired
+            and i.get("label_tr")
+        ),
+        None,
+    )
+    if complaint is None:
+        return None
+    label = str(complaint["label_tr"])
+    label = label[:1].lower() + label[1:] if label[:1] != "İ" else "i" + label[1:]
+    return {**_entry(onset), "context_tr": ONSET_FOR_TR.format(complaint=label)}
 
 
 #: Sim review r12 M11: the signed onset staff note ("Belirtilerin başlama saati / son normal görülme:

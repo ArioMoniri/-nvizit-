@@ -74,8 +74,9 @@ def test_r6_m3_a_medicine_named_with_a_use_verb_is_a_checked_yes(text: str) -> N
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("yok. agrikesici iciyom arada", [("no", N)]),  # R4-M1 stays: occasional use is no
-        ("yok. ağrı kesici içiyom ara sıra", [("no", N)]),
+        # Pack revision 15 (sign-off item 24, reverses R7-m5): occasional use is a checked yes.
+        ("yok. agrikesici iciyom arada", [("yes", N)]),
+        ("yok. ağrı kesici içiyom ara sıra", [("yes", N)]),
         ("tansiyon hapı içmiyorum dedim ya", [("no", N)]),
         ("hayır, ilaç kullanmıyorum", [("no", "confident")]),
     ],

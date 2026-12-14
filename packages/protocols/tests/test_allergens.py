@@ -28,18 +28,25 @@ def read(text: str) -> list[tuple]:
 # --------------------------------------------------------------------------- the lexicon
 
 
-def test_allergen_lexicon_v1_1_0_is_a_draft_awaiting_the_pharmacist() -> None:
+def test_allergen_lexicon_v1_1_0_is_signed_by_the_pharmacist_in_revision_15() -> None:
     """Version 1.1.0 (brand and product names, 2026-12-12) changed the signed 1.0.0: a draft without a
     sign-off record until the pharmacist signs the new version (README "Changing a signed lexicon";
     content/packs/SIGNOFF.md "Allergen lexicon v1.1.0"). A draft loads and reads the same way."""
     lex = load_lexicons()
     a = lex.allergens
-    assert a is not None and a.status == "draft" and a.version == "1.1.0"
-    assert a.signoff is None
-    # revision 14: medicines 1.1.0 and conditions 1.1.0, with the TİTCK list's date
+    # Revision 15 (2026-12-14, sign-off item 33): the pharmacist signed v1.1.0 (roles only).
+    assert a is not None and a.status == "signed" and a.version == "1.1.0"
+    assert a.signoff == {
+        "role": "pharmacist",
+        "recorded_by": "Vivax Teknoloji",
+        "on_instruction_of": "clinical owner",
+        "at": "2026-12-14",
+        "revision": 15,
+    }
+    # revision 14: medicines 1.1.0, with the TİTCK list's date; revision 15: conditions 1.1.1 ("kireç")
     assert (
         lex.version
-        == "medicines_tr@1.1.0+medicines_titck_tr@2026-12-11+conditions_tr@1.1.0+allergens_tr@1.1.0"
+        == "medicines_tr@1.1.0+medicines_titck_tr@2026-12-11+conditions_tr@1.1.1+allergens_tr@1.1.0"
     )
     assert 80 <= a.size <= 110
     cats = {x.category for x in a.allergens}

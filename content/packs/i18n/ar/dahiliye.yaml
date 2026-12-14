@@ -1,11 +1,11 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: 65fa9ec9b811c784703165abe841754ac0a1002e1fc0c2a724e5269ddaf6e23a
+source_sha256: be2f5bb9dfe903c2aff941e6f4128b8fc29fe2842d54af1c357bc81686c4bd9a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: الأمراض الباطنية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -21,9 +21,10 @@ modules:
   weight_loss_detail: فقدان الوزن دون قصد
 items:
   blood_vomit_stool:
-    label: دم في القيء أو البراز
+    label: دم في القيء / دم في البراز أو براز أسود قاتم (أسود)
     text: هل رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز؟
     clarify: هل خرج دم عندما تقيأتم، أو رأيتم في المرحاض دمًا أو برازًا أسود تمامًا؟
+    simple: هل خرج دم عندما تقيأتم، أو رأيتم دمًا أو برازًا أسود قاتمًا عندما ذهبتم إلى المرحاض؟
   fever_present:
     label: الحمّى
     text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
@@ -38,6 +39,7 @@ items:
   abd_sudden_severe:
     label: ألم بطن مفاجئ وشديد جدًا
     text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟
+    clarify: هل بدأ ألم البطن فجأة، وهل هو قوي جدًا؟
   digestive_symptoms:
     label: شكاوى المعدة والأمعاء
     text: أيٌّ من هذه لديكم؟ يمكنكم اختيار أكثر من واحد.
@@ -72,6 +74,8 @@ items:
   drowsy_confused:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
+    simple: في الأيام الأخيرة، هل كنتم نعسانين جدًا، أو اختلط عليكم ما تفعلونه أو أين أنتم؟
+    clarify: هل تشعرون بالتشوش، أو تجدون صعوبة كبيرة في البقاء مستيقظين؟
   dka_vomiting:
     label: قيء في اليوم أو اليومين الأخيرين
     text: هل تقيأتم في اليوم أو اليومين الأخيرين؟
@@ -98,5 +102,15 @@ items:
       liver: مرض الكبد
       none: لا شيء مما سبق
       other_chronic: مرض آخر طويل الأمد
+    clarify: هل أخبركم طبيب بأن لديكم أحد هذه الأمراض؟ يمكنكم اختيار ما لديكم منها.
+  nocturia:
+    label: الاستيقاظ ليلًا للتبول
+    text: هل تستيقظون من النوم ليلًا للتبول؟
+  dry_mouth:
+    label: جفاف الفم
+    text: هل تشعرون كثيرًا بجفاف في الفم؟
+  polyphagia:
+    label: كثرة الأكل
+    text: في الفترة الأخيرة، هل تأكلون أكثر بكثير من المعتاد؟
 red_scripts:
   s_red_internal: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

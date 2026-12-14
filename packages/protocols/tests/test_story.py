@@ -147,6 +147,7 @@ def test_order_follows_the_anamnez() -> None:
         "smoking": a("current"),
         "family_history": a(["diabetes"]),
         "allergies": a("no"),
+        "current_medicines": a("yes"),  # pack revision 15 (item 17): "regularly" needs a yes
         "medicine_list": a("Beloc"),
         "hypertension": a("yes"),
         "chest_pain_present": a("no"),

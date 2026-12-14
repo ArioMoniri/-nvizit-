@@ -1,11 +1,11 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 65fa9ec9b811c784703165abe841754ac0a1002e1fc0c2a724e5269ddaf6e23a
+source_sha256: be2f5bb9dfe903c2aff941e6f4128b8fc29fe2842d54af1c357bc81686c4bd9a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Internal Medicine
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -21,9 +21,10 @@ modules:
   weight_loss_detail: Weight loss without trying
 items:
   blood_vomit_stool:
-    label: Blood in vomit or stool
+    label: Blood in vomit / blood in stool or pitch-black (black) stool
     text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
     clarify: When you vomited, was there blood, or have you seen blood or jet-black stool in the toilet?
+    simple: When you vomited, was there blood, or have you seen blood or very dark black poo when you went to the toilet?
   fever_present:
     label: Fever
     text: Do you have a fever, or have you had one in the last few days?
@@ -38,6 +39,7 @@ items:
   abd_sudden_severe:
     label: Sudden, very strong tummy pain
     text: Did your tummy pain start suddenly, and is it very strong?
+    clarify: Did your abdominal pain start all at once, and is it very strong?
   digestive_symptoms:
     label: Stomach and bowel complaints
     text: Which of these do you have? You can choose more than one.
@@ -72,6 +74,8 @@ items:
   drowsy_confused:
     label: Very drowsy or muddled
     text: In the last few days, have you felt very drowsy or muddled?
+    simple: In the last few days, have you been very sleepy, or mixed up what you were doing or where you were?
+    clarify: Are you confused, or is it very hard for you to stay awake?
   dka_vomiting:
     label: Vomiting in the last day or two
     text: In the last day or two, have you vomited?
@@ -98,5 +102,15 @@ items:
       liver: Liver disease
       none: None of these
       other_chronic: Another long-term illness
+    clarify: Has a doctor told you that you have one of these illnesses? You can choose the ones you have.
+  nocturia:
+    label: Getting up at night to pass urine
+    text: Do you wake up at night to pass urine?
+  dry_mouth:
+    label: Dry mouth
+    text: Does your mouth often feel dry?
+  polyphagia:
+    label: Eating a lot
+    text: Lately, are you eating much more than usual?
 red_scripts:
   s_red_internal: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

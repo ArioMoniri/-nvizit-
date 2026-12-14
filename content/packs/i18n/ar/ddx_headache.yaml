@@ -1,11 +1,11 @@
-# Translation (ar) of ddx_headache.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ddx_headache.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: ar
-source_sha256: f0c8faf446c3f0b5df387fd984b976226930382d6692d9735906bdfa559cf3eb
+source_sha256: 14b697f36b80c7f0703935cea632db12c5a1e2b404db49d8ddee55410e88b125
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   ha_complaint: الصداع
   ha_ddx: الصداع
@@ -32,7 +32,9 @@ items:
     help: إذا لم يسبق لكم أن أُصبتم بالصداع، يمكنكم الإجابة بنعم.
   ha_progressive:
     label: صداع يزداد خلال أسابيع
-    text: خلال الأسابيع الأخيرة، هل أصبح الصداع أكثر تكرارًا أو أشدّ؟
+    text: خلال الأيام أو الأسابيع الأخيرة، هل أصبح الصداع أكثر تكرارًا أو أشدّ؟
+    variants:
+    - منذ أن بدأ الصداع، هل أصبح أكثر تكرارًا أو أشدّ؟
   ha_valsalva:
     label: ألم يبدأ أو يزداد مع السعال أو الحزق أو الانحناء
     text: هل يبدأ الصداع أو يزداد عندما تسعلون أو تعطسون أو تحزقون أو تنحنون إلى الأمام؟
@@ -87,5 +89,8 @@ items:
   ha_scalp_tenderness:
     label: ألم عند لمس الصدغ أو فروة الرأس
     text: هل تؤلمكم لمسة الصدغ أو فروة الرأس، مثلًا عند تمشيط الشعر؟
+  ha_nausea:
+    label: غثيان مع الصداع
+    text: هل تشعرون بالغثيان مع الصداع؟
 red_scripts:
   s_red_ha_ddx: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from onvizit_evals.decision import Harness, Script
+from onvizit_protocols import decision_model as dm
 
 #: Anonymised, rewritten P1 story (dialect kept: "bogrum", "geliyi", "geciyi").
 P1_STORY = (
@@ -56,12 +57,29 @@ def harness() -> Harness:
     return Harness()
 
 
-def test_m7_p1_asks_radiation_and_duration_within_budget(harness: Harness) -> None:
+def test_m7_p1_asks_radiation_and_duration_within_budget(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each pick with whether the stable angina / ACS mass was at the table's stop confidence then.
+    picks: list[tuple[str | None, bool]] = []
+    pick_of = harness.booth_pick
+
+    def booth_pick(table, pack, state, text):  # type: ignore[no-untyped-def]
+        post = dm.posterior(table, dm.evidence_of(state, text))
+        at_stop = sum(post[h] for h in dm.SETTLED_HYPOTHESES) >= table.stop_confidence
+        out = pick_of(table, pack, state, text)
+        picks.append((out[0], at_stop))
+        return out
+
+    monkeypatch.setattr(harness, "booth_pick", booth_pick)
     script = Script("r16_p1", "kardiyoloji", P1_STORY, dict(P1_FACTS), dict(P1_ANSWERS))
     run = harness.run(script, decision_model=True)
     assert run.stopped_by == "summary"
     assert {"cp_radiation", "cp_duration"} <= set(run.asked), run.asked
-    assert not NON_CARDIAC & set(run.asked), run.asked
+    # Pack revision 15 (item 2) asks the RED-rule input ``pain_present`` early, so the DDx scorer lane
+    # (no longer held back by it) may pick a non-cardiac discriminator before the cardiac picture is
+    # settled; once the mass is at the stop confidence none is asked (the M7 cap).
+    assert not [i for i, at_stop in picks if at_stop and i in NON_CARDIAC], picks
     # within the signed complaint budget (told checks are not new questions)
     assert len(run.asked) <= 25
 

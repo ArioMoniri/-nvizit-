@@ -1,11 +1,11 @@
-# Translation (en) of gastroenteroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of gastroenteroloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gastroenteroloji
 language: en
-source_sha256: f6e675ddb7be537ccc082d7131c7b3d7be231dd83ed937bea3213ec9b0f89254
+source_sha256: 5205cbac83658a45ecedd82d848b119fbcc122f13da5371efdb9a593d11247df
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Gastroenterology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -13,10 +13,12 @@ triage_texts:
   RED: Please tell a staff member right away. We will help you straight away.
 items:
   blood_vomit_stool:
-    label: Blood in vomit or stool
+    label: Blood in vomit / blood in stool or pitch-black (black) stool
     text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
+    simple: When you vomited, was there blood, or have you seen blood or very dark black poo when you went to the toilet?
   abd_sudden_severe:
     label: Sudden, very strong tummy pain
     text: Do you have very strong tummy pain that started suddenly?
+    clarify: Did the pain in your abdomen start all at once, and is it very strong?
 red_scripts:
   s_red_gastroenteroloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

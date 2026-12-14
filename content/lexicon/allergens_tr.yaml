@@ -6,12 +6,13 @@
 # in the allergy list ("pamador" → Domates) and to offer spellings to choose from. Never a diagnosis,
 # never advice. See README.md.
 #
-# Version 1.1.0 (draft, 2026-12-12): brand and product names patients say instead of the category
+# Version 1.1.0 (2026-12-12; signed 2026-12-14 by the pharmacist, recorded by Vivax Teknoloji on the
+# clinical owner's instruction, content/packs/SIGNOFF.md revision 15, sign-off item 33): brand and
+# product names patients say instead of the category
 # ("yumos" → Yumuşatıcı, "Omo" → Çamaşır deterjanı, "Koleston" → Saç boyası, "Nutella" → Fındıklı kakao
 # kreması), asked for by the clinical owner after the live "yumos" report. Brand names are aliases for
 # matching only: the entry still shows its category name with the patient's word ("Yumuşatıcı (yumos)"),
-# never a product judgement, never advice. Awaiting the pharmacist's sign-off (content/packs/SIGNOFF.md
-# "Allergen lexicon v1.1.0").
+# never a product judgement, never advice.
 #
 # Aliases: regional and colloquial forms and spellings without Turkish letters, listed only where the
 # author was confident they are real. Matching folds Turkish letters itself ("fistik" = "fıstık"), so a
@@ -21,7 +22,8 @@
 schema: onvizit.lexicon.allergens/1
 lexicon: allergens_tr
 version: "1.1.0"
-status: draft
+status: signed
+signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-14", revision: 15}
 language: tr
 categories: [food, environment, contact, drug_class, other]
 allergens:

@@ -272,18 +272,19 @@ def test_m6_a_real_fever_still_reads() -> None:
 
 
 def test_m7_a_partial_hit_on_a_two_attribute_option_needs_a_choice() -> None:
+    # Revision 15 (2026-12-14, item 20) split "Kırmızı ve kabarık" into two options, so "kırmızı"
+    # alone is now an option of its own; see test_signoff_r15.
     got = understand(APPEARANCE, "kirmizi")
-    assert not got.candidates and got.abstain == "partial_option"
+    assert [c.value for c in got.candidates] == ["kirmizi"] and got.abstain is None
     got = understand(APPEARANCE, "kirmizi, bi de kurudu catladi")  # P2, as typed
     assert "kirmizi_kabarik" not in [c.value for c in got.candidates]
-    # Sim review r13 M3: the option named in full is kept (checked), the partial one dropped.
-    assert [(c.value, c.confidence) for c in got.candidates] == [("kuru_catlak", N)]
+    assert "kuru_catlak" in [c.value for c in got.candidates]
     assert got.abstain is None
 
 
 def test_m7_both_attributes_or_an_or_option_still_read() -> None:
-    assert values(APPEARANCE, "kırmızı ve kabarık") == ["kirmizi_kabarik"]
-    assert values(APPEARANCE, "kirmizi kabarik") == ["kirmizi_kabarik"]
+    assert values(APPEARANCE, "kırmızı ve kabarık") == ["kirmizi", "kabarik"]
+    assert values(APPEARANCE, "kirmizi kabarik") == ["kirmizi", "kabarik"]
     assert read(APPEARANCE, "kurudu catladi") == [("kuru_catlak", N)]
     assert values(APPEARANCE, "kurudu") == ["kuru_catlak"]
     assert values(APPEARANCE, "çatladı") == ["kuru_catlak"]

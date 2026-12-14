@@ -91,7 +91,8 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 13 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
-    assert "**Signed (revision 13).**" in text or "**Signed (revision 14).**" in text  # revision 14: lexicons
+    # revision 14: lexicons; revision 15: the 2026-12-14 approved list
+    assert any(f"**Signed (revision {n}).**" in text for n in (13, 14, 15))
     section = _section()
     for words in (
         "ha_morning_worse",
@@ -118,9 +119,10 @@ def test_translations_of_revision_13_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 13" in raw.splitlines()[0], path
+        # Pack revision 15 re-signed every translation whose Turkish pack it changed (test_signoff_r15).
+        assert re.search(r"pack revision 1[35]", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-14"}), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     assert repo.language_status(lang).complete
 
@@ -128,7 +130,9 @@ def test_translations_of_revision_13_are_signed(repo: PackRegistry, lang: str) -
 def test_pack_versions_are_bumped() -> None:
     for name, version in VERSIONS.items():
         doc = yaml.safe_load((REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8"))
-        assert doc["version"] == version, name
+        # Pack revision 15 bumped some again (test_signoff_r15): at least the revision-13 version.
+        have = tuple(int(x) for x in doc["version"].split("."))
+        assert have >= tuple(int(x) for x in version.split(".")), name
 
 
 # --------------------------------------------------------------------------- C3: headache
@@ -234,7 +238,7 @@ def test_dermatology_table_has_likelihoods_for_the_skin_items(repo: PackRegistry
     for item in SKIN:
         assert item in table.items, item
     raw = yaml.safe_load((REPO / "content" / "decision" / "dermatoloji.yaml").read_text(encoding="utf-8"))
-    assert raw["version"] == "0.1.2" and raw["signoff"]["revision"] == 13
+    assert raw["version"] >= "0.1.2" and raw["signoff"]["revision"] in (13, 15)  # 15: weal split (r15-20)
     lk = raw["likelihoods"]
     assert lk["skin_wet_work"]["p_yes"]["eczema_dermatitis"] > lk["skin_wet_work"]["p_yes"]["default"]
     atopy = lk["atopy_history"]["p_yes"]
@@ -242,7 +246,7 @@ def test_dermatology_table_has_likelihoods_for_the_skin_items(repo: PackRegistry
     look = lk["skin_appearance"]
     pullu = look["options"].index("pullu")
     assert max(look["p_each"], key=lambda h: look["p_each"][h][pullu]) == "psoriasis"
-    weal = look["options"].index("kirmizi_kabarik")
+    weal = look["options"].index("kabarik")  # r15: kirmizi_kabarik split into kirmizi and kabarik
     assert max(look["p_each"], key=lambda h: look["p_each"][h][weal]) == "urticaria_allergy"
     dry = look["options"].index("kuru_catlak")
     assert max(look["p_each"], key=lambda h: look["p_each"][h][dry]) == "eczema_dermatitis"

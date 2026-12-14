@@ -176,9 +176,10 @@ def test_m3_the_nausea_is_told_through_the_reply_facts() -> None:
 
 
 def test_m3_a_full_option_beside_a_partial_one_is_kept() -> None:
-    assert read(APPEARANCE, "kirmizi, biraz da kuru catlak gibi oldu") == [("kuru_catlak", N)]  # P2
-    # The partial word alone still lets the patient choose (r12 M7).
-    assert understand(APPEARANCE, "kırmızı").abstain == "partial_option"
+    got = read(APPEARANCE, "kirmizi, biraz da kuru catlak gibi oldu")  # P2
+    assert ("kuru_catlak", N) in got
+    # Revision 15 (item 20): "kırmızı" is an option of its own since the split.
+    assert understand(APPEARANCE, "kırmızı").abstain is None
 
 
 # --------------------------------------------------------------------------- M1 fever simile

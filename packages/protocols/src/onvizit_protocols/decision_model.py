@@ -86,7 +86,9 @@ STATUS = "signed"
 #: Fields every table's ``signoff`` record must carry.
 SIGNOFF_FIELDS = ("role", "recorded_by", "at")
 DEFAULT = "default"
-_MAX_MULTI_OPTIONS = 6
+#: Pack revision 15 (sign-off item 20): 7, so the split "Kırmızı" / "Kabarık" options both keep the
+#: likelihoods of the old "Kırmızı ve kabarık" option (2^7 outcomes per multi-choice item).
+_MAX_MULTI_OPTIONS = 7
 _SUM_TOLERANCE = 0.05
 _NEGATIONS = frozenset({"yok", "yoktu", "degil", "olmadi", "olmuyor", "olmaz", "no", "not", "нет"})
 _NEGATION_BEFORE = frozenset({"hic", "never", "no"})
@@ -930,6 +932,10 @@ def _mild_secondary(state: Any, text: str) -> bool:
     return any(set(toks) & _MILD for toks in clauses)
 
 
+#: Pack revision 15 (sign-off item 25): both confirmed yes cap the abdominal discriminators.
+HYPERGLYCAEMIA_CAP_ITEMS = ("polyuria", "polydipsia")
+
+
 def minor_capped(pack: CompiledPack, state: Any, text: str = "") -> frozenset[str]:
     """Sim review r15 M7: the optional discriminators of a mild pain told after another complaint that
     are not to be asked: once ``MINOR_DISCRIMINATOR_CAP`` of them are answered or skipped, the rest of
@@ -938,7 +944,10 @@ def minor_capped(pack: CompiledPack, state: Any, text: str = "") -> frozenset[st
     answers = {k: _value(v) for k, v in (state.answers or {}).items()}
     told = _told(state)
     modules = {m for gate, m in MINOR_COMPLAINT_MODULES.items() if answers.get(gate, told.get(gate)) == "yes"}
-    if not modules or not _mild_secondary(state, text):
+    # Pack revision 15 (sign-off item 25): with polyuria and polydipsia both confirmed yes (the
+    # hyperglycaemia picture) the abdominal discriminators are capped too, whatever the story's words.
+    hyperglycaemia = all(answers.get(i) == "yes" for i in HYPERGLYCAEMIA_CAP_ITEMS)
+    if not modules or not (hyperglycaemia or _mild_secondary(state, text)):
         return frozenset()
     keep = rule_items(pack) | {i for p in pack.protections for i in p.items}
     optional = [

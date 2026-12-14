@@ -1,11 +1,11 @@
-# Translation (ru) of ddx_chest_pain.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ddx_chest_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_chest_pain
 language: ru
-source_sha256: 41bf30c5b97b27037a4abcf88239756fec8e4d11f40a7bb0904b0a4307498b8e
+source_sha256: aa12c2f8acd841f9fef504bdcdf1d7fa55adb6511799ac7a6a71bd6c9267cc4b
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   cp_complaint: Боль в груди
   cp_ddx: Боль в груди
@@ -67,5 +67,8 @@ items:
   cp_recent_viral:
     label: Болезнь, похожая на грипп, в последние недели
     text: За последние несколько недель Вы болели чем-то вроде гриппа или диареи?
+  chronic_cough:
+    label: Длительный кашель
+    text: Есть ли у Вас кашель, который длится неделями или дольше?
 red_scripts:
   s_red_cp_ddx: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

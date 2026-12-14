@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.5"
+version: "0.1.6"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -38,8 +38,10 @@ items:
     tier: T0
     red_flag: true
     section: warning_signs
-    label_tr: "Kusmukta veya dışkıda kan"
+    # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
+    label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
   - id: fever_present
     kind: yes_no
     tier: T0
@@ -150,6 +152,8 @@ items:
     section: warning_signs
     label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
+    text_simple_tr: "Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?"
   - id: dka_vomiting
     kind: yes_no
     tier: T0
@@ -157,6 +161,28 @@ items:
     section: warning_signs
     label_tr: "Son bir iki günde kusma"
     text_tr: "Son bir iki günde kustunuz mu?"
+  # Pack revision 15 (sign-off items 10 and 31): follow-ups in the module; record only.
+  - id: nocturia
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Gece idrara kalkma"
+    text_tr: "Gece idrara çıkmak için uykudan kalkıyor musunuz?"
+  - id: dry_mouth
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Ağız kuruluğu"
+    text_tr: "Ağzınızda sık sık kuruluk oluyor mu?"
+  - id: polyphagia
+    kind: yes_no
+    tier: T2
+    module: hyperglycaemia
+    section: details
+    label_tr: "Çok yemek yeme"
+    text_tr: "Son zamanlarda her zamankinden çok daha fazla yemek yiyor musunuz?"
   # Revision 9 (round-4 B8): follow-ups in the module; record only.
   - id: hyperglycaemia_symptoms
     kind: multi_choice
@@ -222,6 +248,10 @@ triggers:
         - {item: polyuria, eq: "yes"}
         - {item: polydipsia, eq: "yes"}
     activate_modules: [hyperglycaemia]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_dahiliye
+    when: {item: blood_vomit_stool, eq: "yes"}
+    activate_modules: [bleeding_screen]
 precedence:
   - {before: fever_max, after: fever_days}
   - {before: hyperglycaemia_symptoms, after: known_glucose}
@@ -241,6 +271,13 @@ precedence:
 clarify_templates:
   - item_id: blood_vomit_stool
     text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"
+  # Pack revision 15 (sign-off item 14).
+  - item_id: drowsy_confused
+    text_tr: "Kafanız karışık mı, ya da uyanık kalmakta çok mu zorlanıyorsunuz?"
+  - item_id: abd_sudden_severe
+    text_tr: "Karın ağrınız bir anda mı başladı ve çok mu kuvvetli?"
+  - item_id: chronic_conditions
+    text_tr: "Bir doktor size bu hastalıklardan birinin olduğunu söyledi mi? Olanları seçebilirsiniz."
 red_rules:
   - id: r_blood_vomit_stool
     when: {item: blood_vomit_stool, eq: "yes"}

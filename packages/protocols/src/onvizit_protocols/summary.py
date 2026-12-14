@@ -321,6 +321,10 @@ def build_patient_summary(
                 told_shown[item_id] = shown_value
                 told_text[item_id] = f"{told_label.get(lang, told_label['tr'])}: {shown_value}"
     shown = _shown_items(pack, active, answers, skipped, told_text)
+    if voice != "staff":
+        # Pack revision 15: a staff-only context item (the allergy-group check) is never shown, read back
+        # or signed by the patient (a patient-facing warning would be advice).
+        shown = [i for i in shown if not pack.items[i].staff_only]
     sections: list[dict[str, Any]] = []
     for section in pack.sections:
         items = []
@@ -450,6 +454,7 @@ def build_collected(
     later = set(order)
     unneeded = {k: v for k, v in (not_needed or {}).items() if k in pack.items}
     shown = set(answers) | set(skipped) | set(told) | later | ({asking} if asking else set()) | set(unneeded)
+    shown = {i for i in shown if not pack.items[i].staff_only}  # pack revision 15: staff only
 
     def label(item_id: str) -> str:
         return localized.labels[item_id] if localized is not None else pack.items[item_id].label_tr

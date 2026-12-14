@@ -1,11 +1,11 @@
-# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: en
-source_sha256: 69d827e6936d6c78d51ce3f6e352143677f0239881e0703c54e83e7b49e3033e
+source_sha256: 7b4c38a351d9ad5d7c6f2b0e4d1d6e7ea2e6eadd39a1b18a17714c829feaeca9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Chest Diseases
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -15,11 +15,8 @@ groups:
   g_exposure: Dust and substances around you
 modules:
   cough: Cough
+  asthma_control: Asthma control
 items:
-  breathless_at_rest:
-    label: Severe breathlessness at rest
-    text: Right now, is it very hard to breathe even while sitting?
-    clarify: Even when you sit completely still, is breathing very hard for you?
   coughing_blood:
     label: Coughing up blood
     text: Have you coughed up blood?
@@ -55,7 +52,32 @@ items:
     options:
       dust: Dust
       chemicals: Chemicals
-      animals: Birds or other animals
+      animals: Cats, dogs, birds or other animals
       none: None of these
+  wheeze:
+    label: Wheezing
+    text: When you breathe in and out, is there a wheezing or whistling sound from your chest?
+  chest_tightness:
+    label: Tightness or constriction in the chest
+    text: When you breathe, do you feel tightness or constriction in your chest?
+  reliever_per_week:
+    label: Reliever inhaler use (per week)
+    text: How many times a week do you use your reliever (rescue) inhaler?
+    help: If you do not use one, say zero.
+    unit: times
+  night_waking_per_week:
+    label: Night waking (per week)
+    text: On how many nights a week do you wake up because of breathlessness, cough or wheezing?
+    unit: nights
+  controller_inhaler:
+    label: Regular preventer inhaler
+    text: Do you have a preventer inhaler that you use regularly every day?
+  asthma_ed_visits_12m:
+    label: Emergency visits or admissions for breathlessness in the past year
+    text: In the past year, how many times did you go to the emergency department or stay in hospital because of breathlessness?
+    unit: times
+  oral_steroid_12m:
+    label: Cortisone tablets or syrup for breathing in the past year
+    text: In the past year, did you take cortisone tablets or syrup for your breathlessness?
 red_scripts:
   s_red_chest: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

@@ -1,11 +1,11 @@
-# Translation (en) of dermatoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dermatoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: 39154fdf44eebde80d626b32377b89812287ce1a19698734a77e91e4c30145ac
+source_sha256: 84b711789122e80e1244e79a102aaa8972b9d0052a2fa3af024162043b85472d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Dermatology (Skin)
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -15,9 +15,6 @@ items:
   rash_with_mouth_eye_sores:
     label: Rash with sores in the mouth or eyes
     text: Along with the rash on your skin, do you have sores or blisters in your mouth, eyes or private parts?
-  sudden_face_swelling:
-    label: Sudden swelling of the face, lips or tongue
-    text: Do you have swelling of your face, lips or tongue that started suddenly?
   rash_fever_widespread:
     label: Fever with a widespread rash
     text: Do you have a fever together with a rash that has spread over many parts of your body?
@@ -41,6 +38,7 @@ items:
       cinsel_bolge: Private parts
       tum_vucut: Whole body
       diger: Somewhere else
+      parmak_arasi: Between the fingers
   skin_appearance:
     label: What the skin change looks like
     text: What does the change on your skin look like? You can choose more than one.
@@ -48,10 +46,11 @@ items:
       kuru_catlak: Dry or cracked
       su_toplamis: Blisters or weeping
       pullu: Flaking or scaly
-      kirmizi_kabarik: Red and raised
       duz_leke: A flat patch
       yara_kabuk: A sore or a crust
       diger: Something else
+      kirmizi: Red
+      kabarik: Raised
   skin_spreading:
     label: Skin change getting bigger or spreading
     text: Is this change getting bigger or spreading to other parts of your body?
