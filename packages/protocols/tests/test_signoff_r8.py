@@ -274,7 +274,7 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 13  # pack revision 13 (sim review r12): skin and joint-swelling rows; test_signoff_r13
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
-    assert lex["version"] == "1.0.2" and lex["signoff"]["revision"] == 13  # revision 13: "glukofen"
+    assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes
 
 
 def test_rows_open_in_revision_8_are_built_in_revision_9(repo: PackRegistry) -> None:

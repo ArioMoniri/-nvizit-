@@ -40,9 +40,11 @@ ICD_RANGES: tuple[tuple[str, str, str], ...] = (
     ("G40", "G40", "epilepsy"),
     ("G43", "G43", "migraine"),
     ("H40", "H40", "glaucoma"),
+    ("I05", "I08", "valve"),  # chronic rheumatic heart diseases (revision 14)
     ("I10", "I15", "hypertension"),
     ("I20", "I25", "coronary"),  # ischaemic heart diseases
     ("I47", "I49", "arrhythmia"),  # I48 atrial fibrillation and flutter
+    ("I34", "I37", "valve"),  # non-rheumatic valve disorders (revision 14)
     ("I50", "I50", "heart_failure"),
     ("I61", "I64", "stroke"),
     ("I83", "I83", "varicose"),
@@ -50,9 +52,11 @@ ICD_RANGES: tuple[tuple[str, str, str], ...] = (
     ("J30", "J30", "allergy"),  # allergic rhinitis
     ("J41", "J44", "copd"),  # chronic bronchitis, emphysema, other COPD
     ("J45", "J46", "asthma"),
+    ("J47", "J47", "bronchiectasis"),  # revision 14
     ("K21", "K21", "gastritis"),  # reflux (the lexicon's gastritis entry holds reflü)
     ("K25", "K29", "gastritis"),  # ulcers, gastritis
     ("K50", "K51", "ibd"),
+    ("K74", "K74", "cirrhosis"),  # fibrosis and cirrhosis of liver (revision 14; before the liver range)
     ("K70", "K76", "liver"),
     ("L20", "L20", "eczema"),  # atopic dermatitis
     ("L40", "L40", "psoriasis"),
@@ -60,8 +64,9 @@ ICD_RANGES: tuple[tuple[str, str, str], ...] = (
     ("M10", "M10", "gout"),
     ("M15", "M19", "osteoarthritis"),
     ("M32", "M32", "lupus"),
+    ("M45", "M45", "ankylosing_spondylitis"),  # revision 14
     ("M80", "M81", "osteoporosis"),
-    ("N18", "N19", "kidney"),  # chronic kidney disease
+    ("N18", "N19", "ckd"),  # chronic kidney disease (revision 14: its own lexicon entry)
     ("N20", "N20", "kidney_stone"),
     ("N40", "N40", "prostate"),
 )

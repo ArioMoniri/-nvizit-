@@ -616,6 +616,8 @@ export const tr = {
     save: "Kaydet",
     done: "Tamam, devam",
     suggestions: "Bunlardan biri mi?",
+    /** Revision 14 (content/packs/SIGNOFF.md, clinician): a vague condition ("kalp", "tiroit") asks which one, with the signed names and "Bilmiyorum". */
+    whichCondition: "Hangisi? Bilmiyorsanız da olur.",
     medicineName: "İlacın adı",
     conditionName: "Hastalığın adı",
     nameUnknown: "Adı bilinmiyor",

@@ -27,9 +27,10 @@ import hashlib
 import os
 import re
 import unicodedata
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
@@ -151,9 +152,11 @@ _PHONETIC = (
 )
 
 
+@lru_cache(maxsize=1 << 16)
 def phonetic(word: str) -> str:
     """A name as it sounds to a Turkish ear ("Coumadin" → "kumadin", "Cymbalta" → "simbalta",
-    "Xanax" → "ksanaks"): the key fuzzy matching compares."""
+    "Xanax" → "ksanaks"): the key fuzzy matching compares. Cached (revision 14: the same names are
+    compared for every word; pure, so the cache changes nothing but the time)."""
     w = fold(word).replace(" ", "").replace("-", "")
     for a, b in _PHONETIC:
         w = w.replace(a, b)
@@ -174,6 +177,19 @@ class _Name:
     cls: str
     words: tuple[str, ...]  # folded
     key: str  # phonetic key of the whole name
+    #: Revision 14: a brand or ingredient of the generated TİTCK list (``medicines_titck_tr.yaml``), never
+    #: one of the hand-written lexicon (which stays authoritative and is always read first).
+    titck: bool = False
+    #: Revision 14: a brand (never the ingredient or one of its aliases): what an option card shows.
+    brand: bool = False
+
+
+#: Revision 14: a TİTCK name is read exactly (or with a Turkish ending) from this many letters, and heard a
+#: little differently only from :data:`TITCK_FUZZY_MIN` letters of its sound key with the same first sound.
+TITCK_EXACT_MIN = 5
+TITCK_FUZZY_MIN = 7
+#: The WHO ATC code by form: a full code ("A10BA02") or one of its groups ("J01CE", "B03A", "D").
+ATC_FORM = re.compile(r"^[A-Z](?:\d{2}(?:[A-Z](?:[A-Z](?:\d{2})?)?)?)?$")
 
 
 @dataclass(frozen=True)
@@ -189,23 +205,101 @@ class MedicineLexicon:
     status: str
     sha256: str
     classes: tuple[str, ...]
-    names: tuple[_Name, ...]
-    hints: tuple[_Hint, ...]
-    ingredients: tuple[str, ...]
+    # Revision 14: thousands of names with the TİTCK list; the hash is the files' sha256, never the names.
+    names: tuple[_Name, ...] = field(hash=False)
+    hints: tuple[_Hint, ...] = field(hash=False)
+    ingredients: tuple[str, ...] = field(hash=False)
     #: The sign-off record (``role``, ``recorded_by``, ``at``, ...) of a signed lexicon; None for a draft.
     signoff: Mapping[str, Any] | None = field(default=None, hash=False)
+    #: Revision 14: ingredient → its WHO ATC code (staff only), ingredient → the number of TİTCK licensed
+    #: products (ranking only), class → its ATC groups, and the TİTCK list's version and sha256.
+    atc: Mapping[str, str] = field(default_factory=dict, hash=False, compare=False)
+    products: Mapping[str, int] = field(default_factory=dict, hash=False, compare=False)
+    class_atc: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False, compare=False)
+    titck_version: str | None = None
+    titck_sha256: str | None = None
+    titck_signoff: Mapping[str, Any] | None = field(default=None, hash=False, compare=False)
+    #: Frequent everyday words a TİTCK name would read ("benzeri" ~ Benseri): never a TİTCK name.
+    titck_stop: frozenset[str] = field(default=frozenset(), hash=False, compare=False)
 
     @property
     def size(self) -> int:
         return len(self.ingredients)
 
+    @cached_property
+    def _by_words(self) -> dict[str, _Name]:
+        return {" ".join(n.words): n for n in reversed(self.names)}
+
+    @cached_property
+    def _by_ingredient(self) -> dict[str, tuple[_Name, ...]]:
+        out: dict[str, list[_Name]] = defaultdict(list)
+        for n in self.names:
+            out[n.ingredient].append(n)
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def _by_first_word(self) -> dict[str, tuple[_Name, ...]]:
+        """Every name by its first folded word (the exact step reads a name from its first word)."""
+        out: dict[str, list[_Name]] = defaultdict(list)
+        for n in self.names:
+            out[n.words[0]].append(n)
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def _titck_sounds(self) -> dict[tuple[str, int], tuple[tuple[str, str, _Name], ...]]:
+        """The one-word TİTCK names of at least :data:`TITCK_FUZZY_MIN` sound letters by (first sound,
+        length): ``(folded, sound key, name)``. The fuzzy step only compares a word with the names of its
+        own first sound and of a length within the edit limit."""
+        out: dict[tuple[str, int], list[tuple[str, str, _Name]]] = defaultdict(list)
+        for n in self.names:
+            if n.titck and len(n.words) == 1 and len(n.key) >= TITCK_FUZZY_MIN:
+                out[(n.key[0], len(n.key))].append((n.words[0], n.key, n))
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def _titck_by_start(self) -> dict[str, tuple[_Name, ...]]:
+        """The one-word TİTCK names by the first two letters of their sound key (the clarification's
+        partial and looser spellings all keep them)."""
+        out: dict[str, list[_Name]] = defaultdict(list)
+        for n in self.names:
+            if n.titck and len(n.words) == 1:
+                out[n.key[:2]].append(n)
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def _hand_singles(self) -> tuple[tuple[str, str, str, str], ...]:
+        return tuple(
+            (" ".join(n.words), n.display, n.ingredient, n.cls)
+            for n in self.names
+            if len(n.words) == 1 and not n.titck
+        )
+
     def ingredient_of(self, name: str) -> str | None:
         """The active ingredient of a lexicon name (brand, alias or ingredient), or None."""
-        key = fold(name).strip()
-        for n in self.names:
-            if " ".join(n.words) == key:
-                return n.ingredient
-        return None
+        n = self._by_words.get(fold(name).strip())
+        return n.ingredient if n is not None else None
+
+    def names_of(self, ingredient: str) -> tuple[_Name, ...]:
+        """The names of an ingredient: the ingredient, its aliases and brands, hand-written first."""
+        return self._by_ingredient.get(ingredient, ())
+
+    def class_of(self, ingredient: str) -> str | None:
+        names = self._by_ingredient.get(ingredient)
+        return names[0].cls if names else None
+
+    def atc_of(self, ingredient: str | None) -> str | None:
+        """The WHO ATC code of an ingredient (staff only, never shown to the patient), or None."""
+        return self.atc.get(ingredient) if ingredient else None
+
+    def is_titck(self, ingredient: str) -> bool:
+        """An ingredient only the TİTCK list has (not one of the hand-written lexicon)."""
+        names = self._by_ingredient.get(ingredient)
+        return bool(names) and all(n.titck for n in names)
+
+    def titck_near(self, word: str) -> tuple[_Name, ...]:
+        """The one-word TİTCK names whose sound key starts like ``word``'s (the clarification compares
+        only these, never all of them)."""
+        return self._titck_by_start.get(phonetic(word)[:2], ())
 
 
 @dataclass(frozen=True)
@@ -213,6 +307,10 @@ class _Condition:
     code: str
     display: str
     words: tuple[tuple[str, ...], ...]  # each synonym, folded words
+    #: Revision 14: the WHO ICD-10 categories of the condition ("E10-E14", "K21"), staff only.
+    icd10: tuple[str, ...] = ()
+    #: Revision 14: a vague word ("kalp", "tiroit"): the specific conditions the booth offers ("Hangisi?").
+    specific: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -234,6 +332,15 @@ class ConditionLexicon:
             if fold(c.display) == key or any(" ".join(s) == key for s in c.words):
                 return c.code
         return None
+
+    def by_code(self, code: str | None) -> _Condition | None:
+        return next((c for c in self.conditions if c.code == code), None) if code else None
+
+    def icd10_of(self, code: str | None) -> str | None:
+        """The ICD-10 categories of a condition code for staff ("E10–E14"), or None. Never shown to the
+        patient."""
+        c = self.by_code(code)
+        return ", ".join(x.replace("-", "–") for x in c.icd10) if c is not None and c.icd10 else None
 
 
 @dataclass(frozen=True)
@@ -284,9 +391,12 @@ class Lexicons:
 
     @property
     def version(self) -> str:
-        """``medicines_tr@<v>+conditions_tr@<v>[+allergens_tr@<v>]``: what an answer's event records
-        (P15)."""
-        out = f"medicines_tr@{self.medicines.version}+conditions_tr@{self.conditions.version}"
+        """``medicines_tr@<v>[+medicines_titck_tr@<v>]+conditions_tr@<v>[+allergens_tr@<v>]``: what an
+        answer's event records (P15)."""
+        out = f"medicines_tr@{self.medicines.version}"
+        if self.medicines.titck_version is not None:
+            out += f"+medicines_titck_tr@{self.medicines.titck_version}"
+        out += f"+conditions_tr@{self.conditions.version}"
         return out + (f"+allergens_tr@{self.allergens.version}" if self.allergens is not None else "")
 
 
@@ -357,15 +467,31 @@ def _medicines(path: Path) -> MedicineLexicon:
     version, status, signoff = _header(data, _SCHEMA_MED, path)
     classes = data.get("classes")
     _require(isinstance(classes, list) and all(isinstance(c, str) for c in classes), "classes: a list")
+    # Revision 14: the ATC groups of each class (``class_atc``) and each ingredient's ATC code (``atc``).
+    class_atc_raw = data.get("class_atc") or {}
+    _require(isinstance(class_atc_raw, Mapping), "class_atc: a mapping")
+    class_atc: dict[str, tuple[str, ...]] = {}
+    for cls_name, groups in class_atc_raw.items():
+        _require(cls_name in classes, f"class_atc: {cls_name!r} not in classes")
+        _require(
+            isinstance(groups, list) and all(isinstance(g, str) and ATC_FORM.match(g) for g in groups),
+            f"class_atc.{cls_name}: ATC groups",
+        )
+        class_atc[str(cls_name)] = tuple(groups)
     names: list[_Name] = []
     seen: dict[tuple[str, ...], str] = {}
     ingredients: list[str] = []
+    atc: dict[str, str] = {}
     for i, ing in enumerate(data.get("ingredients") or []):
         _require(isinstance(ing, Mapping), f"ingredients[{i}]: a mapping")
         name, cls = ing.get("name"), ing.get("class")
         _require(isinstance(name, str) and bool(name.strip()), f"ingredients[{i}]: name")
         _require(cls in classes, f"ingredients[{i}] {name}: class {cls!r} not in classes")
         _require(name not in ingredients, f"ingredients: {name} twice")
+        code = ing.get("atc")
+        _require(code is None or (isinstance(code, str) and bool(ATC_FORM.match(code))), f"{name}: atc")
+        if code is not None:
+            atc[str(name)] = str(code)
         ingredients.append(name)
         for kind in ("aliases", "brands"):
             _require(isinstance(ing.get(kind, []), list), f"{name}: {kind} must be a list")
@@ -381,13 +507,14 @@ def _medicines(path: Path) -> MedicineLexicon:
             _require(isinstance(spoken, list), f"{name}: brand_aliases of {brand} must be a list")
             said += [(str(brand), s) for s in spoken]
         displays = [name, *ing.get("aliases", []), *ing.get("brands", [])]
+        brands = set(ing.get("brands", []))
         for display, form in [*((d, d) for d in displays), *said]:
             _require(isinstance(form, str) and bool(form.strip()), f"{name}: empty name")
             words = _words(form)
             if words in seen and seen[words] != name:
                 raise LexiconError(f"{form}: maps to both {seen[words]} and {name}")
             seen[words] = name
-            names.append(_Name(display, name, str(cls), words, phonetic(form)))
+            names.append(_Name(display, name, str(cls), words, phonetic(form), brand=display in brands))
     _require(bool(ingredients), "ingredients: empty")
     hints = []
     for h in data.get("class_hints") or []:
@@ -402,6 +529,93 @@ def _medicines(path: Path) -> MedicineLexicon:
         tuple(hints),
         tuple(ingredients),
         signoff,
+        atc=atc,
+        class_atc=class_atc,
+    )
+
+
+_SCHEMA_TITCK = "onvizit.lexicon.medicines_titck/1"
+
+
+def _yaml(raw: bytes) -> Any:
+    """YAML with the C loader when there is one (the TİTCK list is large)."""
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    return yaml.load(raw, Loader=loader)  # noqa: S506 - a safe loader
+
+
+def atc_class(code: str, class_atc: Mapping[str, Sequence[str]]) -> str | None:
+    """The class of an ATC code: the class of the longest ATC group it starts with, or None."""
+    best: tuple[int, str] | None = None
+    for cls, groups in class_atc.items():
+        for g in groups:
+            if code.startswith(g) and (best is None or len(g) > best[0]):
+                best = (len(g), cls)
+    return best[1] if best else None
+
+
+def _medicines_titck(path: Path, base: MedicineLexicon) -> MedicineLexicon:
+    """``base`` with the brands and ingredients of the generated TİTCK list (revision 14). The hand
+    lexicon stays authoritative: a TİTCK name it already reads is left out (``base`` keeps its own), a
+    TİTCK ingredient is classed by its ATC code with ``class_atc``, and every TİTCK name is read only by
+    the stricter rules of :func:`_medicine_anchors` (``titck``)."""
+    raw = path.read_bytes()
+    data = _yaml(raw)
+    version, _status, signoff = _header(data, _SCHEMA_TITCK, path)
+    names = list(base.names)
+    ingredients = list(base.ingredients)
+    atc = dict(base.atc)
+    products: dict[str, int] = {}
+    seen: dict[tuple[str, ...], str] = {n.words: n.ingredient for n in base.names}
+    seen.update({h.words: "(class word)" for h in base.hints})
+
+    def add(ingredient: str, cls: str, forms: Iterable[Any], brand: bool) -> None:
+        for form in forms:
+            _require(isinstance(form, str) and bool(form.strip()), f"{path.name}: {ingredient}: empty name")
+            words = _words(form)
+            if words in seen:
+                continue  # the hand lexicon (or an earlier TİTCK entry) reads it already
+            seen[words] = ingredient
+            names.append(_Name(form, ingredient, cls, words, phonetic(form), titck=True, brand=brand))
+
+    for i, e in enumerate(data.get("extends") or []):
+        _require(isinstance(e, Mapping), f"{path.name}: extends[{i}]: a mapping")
+        ing = e.get("ingredient")
+        _require(ing in base.ingredients, f"{path.name}: extends {ing!r}: not in medicines_tr")
+        _require(isinstance(e.get("brands", []), list), f"{path.name}: {ing}: brands must be a list")
+        cls = base.class_of(str(ing)) or ""
+        products[str(ing)] = int(e.get("products") or 0)
+        add(str(ing), cls, e.get("brands") or [], brand=True)
+    for i, e in enumerate(data.get("ingredients") or []):
+        _require(isinstance(e, Mapping), f"{path.name}: ingredients[{i}]: a mapping")
+        name, cls, code = e.get("name"), e.get("class"), e.get("atc")
+        _require(isinstance(name, str) and bool(name.strip()), f"{path.name}: ingredients[{i}]: name")
+        _require(name not in ingredients, f"{path.name}: ingredient {name} twice")
+        _require(isinstance(code, str) and bool(ATC_FORM.match(code)), f"{path.name}: {name}: atc")
+        _require(cls in base.classes, f"{path.name}: {name}: class {cls!r} not in classes")
+        _require(
+            atc_class(str(code), base.class_atc) == cls,
+            f"{path.name}: {name}: class {cls} is not that of {code}",
+        )
+        for kind in ("aliases", "brands"):
+            _require(isinstance(e.get(kind, []), list), f"{path.name}: {name}: {kind} must be a list")
+        before = len(names)
+        add(str(name), str(cls), [name, *(e.get("aliases") or [])], brand=False)
+        add(str(name), str(cls), e.get("brands") or [], brand=True)
+        if len(names) == before:
+            continue  # every name of it is read already: nothing to add
+        ingredients.append(str(name))
+        atc[str(name)] = str(code)
+        products[str(name)] = int(e.get("products") or 0)
+    return replace(
+        base,
+        names=tuple(names),
+        ingredients=tuple(ingredients),
+        atc=atc,
+        products=products,
+        titck_stop=frozenset(fold(str(w)) for w in (data.get("not_names") or [])),
+        titck_version=version,
+        titck_sha256=hashlib.sha256(raw).hexdigest(),
+        titck_signoff=signoff,
     )
 
 
@@ -420,10 +634,30 @@ def _conditions(path: Path) -> ConditionLexicon:
         _require(isinstance(syn, list) and bool(syn), f"{code}: synonyms")
         codes.add(code)
         words = tuple(dict.fromkeys(_words(str(s)) for s in [name, *syn] if str(s).strip()))
-        out.append(_Condition(code, name, words))
+        # Revision 14: ICD-10 categories (staff only) and, for a vague word, its specific conditions.
+        icd = c.get("icd10", [])
+        _require(
+            isinstance(icd, list) and all(isinstance(x, str) and _ICD_FORM.match(x) for x in icd),
+            f"{code}: icd10 must be a list of ICD-10 categories or ranges",
+        )
+        specific = c.get("specific", [])
+        _require(
+            isinstance(specific, list) and all(isinstance(x, str) for x in specific), f"{code}: specific"
+        )
+        out.append(_Condition(code, name, words, tuple(icd), tuple(specific)))
     _require(bool(out), "conditions: empty")
+    known = {c.code for c in out}
+    for c in out:
+        _require(
+            set(c.specific) <= known - {c.code}
+            and not any(by.specific for by in out if by.code in c.specific),
+            f"{c.code}: specific names an unknown or a vague condition",
+        )
     return ConditionLexicon(version, status, hashlib.sha256(raw).hexdigest(), tuple(out), signoff)
 
+
+#: An ICD-10 category ("E11") or a range of categories ("E10-E14").
+_ICD_FORM = re.compile(r"^[A-TV-Z]\d{2}(?:-[A-TV-Z]\d{2})?$")
 
 _ALLERGEN_KEYS = frozenset({"code", "name", "category", "aliases", "medicine"})
 
@@ -481,6 +715,9 @@ def _allergens(path: Path, medicines: MedicineLexicon) -> AllergenLexicon:
 def _load(directory: str) -> Lexicons:
     root = Path(directory)
     medicines = _medicines(root / "medicines_tr.yaml")
+    titck = root / "medicines_titck_tr.yaml"
+    if titck.is_file():  # revision 14: the generated TİTCK list, when it is there
+        medicines = _medicines_titck(titck, medicines)
     allergens = root / "allergens_tr.yaml"
     return Lexicons(
         medicines,
@@ -790,7 +1027,7 @@ class Entry:
     score: float = 0.0
     status: Status = "unknown"
     # fuzzy | ambiguous | stt | class_only | no_name | not_in_lexicon | relative | icd | icd_unmapped
-    # | model | unverified
+    # | model | unverified | vague (revision 14: a condition word the booth asks "Hangisi?" about)
     reason: str | None = None
     drug_class: str | None = None
     suggestions: tuple[str, ...] = ()
@@ -915,8 +1152,11 @@ def _score(word: str, name: str) -> float:
     a, b = phonetic(word), phonetic(name)
     if a == b or _voiced_alike(a) == _voiced_alike(b):
         return 0.95
+    limit = _limit(len(b))
+    if abs(len(a) - len(b)) > limit:  # revision 14: checked before the distance (the same result, faster)
+        return 0.0
     d = edit_distance(a, b)
-    if d > _limit(len(b)) or abs(len(a) - len(b)) > _limit(len(b)):
+    if d > limit:
         return 0.0
     return 1.0 - d / max(len(a), len(b))
 
@@ -977,8 +1217,9 @@ def _near_start(
     if key in _FUZZY_STOP:
         return 0.0, []
     hits: list[tuple[int, tuple[str, str, str | None, str | None]]] = []
+    stems = _stems(key)
     for n in names:
-        d = min((near_start_distance(w, n[0]) for w in _stems(key)), key=lambda x: 99 if x is None else x)
+        d = min((near_start_distance(w, n[0]) for w in stems), key=lambda x: 99 if x is None else x)
         if d is not None:
             hits.append((d, n))
     if not hits:
@@ -1045,7 +1286,7 @@ def _entries_from(text: str, toks: Sequence[_Tok], anchors: list[_Anchor], with_
             taken |= mark
         lo, hi = min(span), max(span)
         start, end = toks[lo].start, toks[hi].end
-        if a.reason in ("relative", "icd", "icd_unmapped"):
+        if a.reason in ("relative", "icd", "icd_unmapped", "vague"):
             status: Status = "check"
         elif a.match == "exact" or (a.match == "fuzzy" and a.score >= OK_SCORE and a.reason is None):
             status = "ok"
@@ -1134,19 +1375,28 @@ def _medicine_anchors(
     """The medicine names, class words and nameless medicines of ``toks`` (tokens in ``used`` are
     taken already). ``rival``: another lexicon's fuzzy reading of a word; the higher score wins."""
     anchors: list[_Anchor] = []
-    # 1. Lexicon names said exactly (longest first; the last word may carry a Turkish ending).
+    # 1. Lexicon names said exactly (longest first; the last word may carry a Turkish ending). Revision 14:
+    # only the names that start with the word (or, for a one-word name, a stem of it) are compared.
     for i in range(len(toks)):
         if i in used:
             continue
         best: _Name | None = None
-        for nm in lex.names:
+        for nm in _starting_at(lex, keys[i]):
             m = len(nm.words)
             if i + m > len(toks) or any(k in used for k in range(i, i + m)):
                 continue
-            if all(keys[i + q] == nm.words[q] for q in range(m - 1)) and _with_suffix(
-                keys[i + m - 1], nm.words[-1]
-            ):
-                if best is None or m > len(best.words):
+            last = keys[i + m - 1]
+            if nm.titck:
+                said = last == nm.words[-1] or last not in lex.titck_stop
+                fits = said and _titck_fits(last, nm.words[-1])
+            else:
+                fits = _with_suffix(last, nm.words[-1])
+            if all(keys[i + q] == nm.words[q] for q in range(m - 1)) and fits:
+                if (
+                    best is None
+                    or m > len(best.words)
+                    or (m == len(best.words) and best.titck and not nm.titck)
+                ):
                     best = nm
         if best is not None:
             m = len(best.words)
@@ -1201,13 +1451,17 @@ def _medicine_anchors(
             for n in named
         )
     ]
-    # 3. A name heard or spelled a little differently ("metformil", "kumadin").
-    singles = [(" ".join(n.words), n.display, n.ingredient, n.cls) for n in lex.names if len(n.words) == 1]
-    cls_of = {n.ingredient: n.cls for n in lex.names}
+    # 3. A name heard or spelled a little differently ("metformil", "kumadin"): the hand lexicon first;
+    # revision 14, only when it has none, a long TİTCK name with the same first sound (always checked).
+    singles = _hand_singles(lex)
     for i, k in enumerate(keys):
         if i in used or not _candidate(k):
             continue
         score, close = _fuzzy(k, singles)
+        titck = False
+        if not close:
+            score, close = _titck_fuzzy(k, lex)
+            titck = bool(close)
         if not close:
             # A long name misspelled past the edit limit ("metoklioprit"): offered, never taken.
             score, close = _near_start(k, singles)
@@ -1220,7 +1474,7 @@ def _medicine_anchors(
             continue
         ingredients = list(dict.fromkeys(c[2] for c in close))
         top = close[0]
-        reason = "ambiguous" if len(ingredients) > 1 else None if score >= OK_SCORE else "fuzzy"
+        reason = "ambiguous" if len(ingredients) > 1 else None if score >= OK_SCORE and not titck else "fuzzy"
         suggestions = tuple(dict.fromkeys(c[1] for c in close))[:4]
         anchors.append(
             _Anchor(
@@ -1228,7 +1482,7 @@ def _medicine_anchors(
                 i + 1,
                 top[1],
                 top[2],
-                cls_of.get(top[2] or ""),
+                lex.class_of(top[2] or ""),
                 "fuzzy",
                 score,
                 reason,
@@ -1255,6 +1509,66 @@ def _medicine_anchors(
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
     return anchors
+
+
+def _starting_at(lex: MedicineLexicon, key: str) -> list[_Name]:
+    """The names a word may start: every name whose first word is the word, and the one-word names that
+    are the word without a Turkish ending ("metformini" → metformin)."""
+    index = lex._by_first_word
+    out = list(index.get(key, ()))
+    for cut in range(1, min(6, len(key) - 3)):
+        out += [n for n in index.get(key[:-cut], ()) if len(n.words) == 1]
+    return out
+
+
+def _titck_fits(word: str, known: str) -> bool:
+    """Revision 14: a TİTCK name said exactly, or with a common Turkish ending ("Dolveni"); never a word
+    that only starts like it (a short brand inside a longer everyday word)."""
+    if len(known) < TITCK_EXACT_MIN or not word.startswith(known):
+        return False
+    return word == known or word[len(known) :] in _SUFFIXES
+
+
+def _hand_singles(lex: MedicineLexicon) -> tuple[tuple[str, str, str, str], ...]:
+    """The one-word names of the hand-written lexicon ``(folded, display, ingredient, class)``."""
+    return lex._hand_singles
+
+
+def _titck_fuzzy(
+    key: str, lex: MedicineLexicon
+) -> tuple[float, list[tuple[str, str, str | None, str | None]]]:
+    """Revision 14: the long one-word TİTCK names ``key`` may be, heard a little differently: the whole
+    word (never a stem: "diğerinin" is not "Differin"), at least :data:`TITCK_FUZZY_MIN` sound letters,
+    the same first two sounds and at most one letter different (or the same sound). Only the names of
+    the same first sound and a near length are compared (a sound-key index), so the thousands of names
+    cost no more than the hand lexicon. Never a word with a verb ending."""
+    if (
+        not lex.titck_version
+        or len(key) < TITCK_FUZZY_MIN
+        or key in _FUZZY_STOP
+        or key in lex.titck_stop
+        or _VERB_FORM.search(key)
+    ):
+        return 0.0, []
+    a = phonetic(key)
+    if len(a) < TITCK_FUZZY_MIN:
+        return 0.0, []
+    best = 0.0
+    hits: list[tuple[float, tuple[str, str, str | None, str | None]]] = []
+    for length in range(len(a) - 1, len(a) + 2):
+        for folded, sound, n in lex._titck_sounds.get((a[0], length), ()):
+            if sound[:2] != a[:2]:
+                continue
+            same = sound == a or _voiced_alike(sound) == _voiced_alike(a)
+            d = 0 if same else edit_distance(a, sound)
+            if d > 1:
+                continue
+            s = 0.95 if same else 1.0 - d / max(len(a), len(sound))
+            if s >= MIN_SCORE:
+                hits.append((s, (folded, n.display, n.ingredient, n.cls)))
+                best = max(best, s)
+    close = [n for s, n in sorted(hits, key=lambda h: (-h[0], h[1][1])) if s >= best - 0.02]
+    return best, list(dict.fromkeys(close))
 
 
 # A use verb in a negative form ("içmiyorum", "içmem", "kullanmadım", "almıyorum"), and words that make a
@@ -1411,7 +1725,26 @@ def parse_conditions(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
         if (a.match != "unknown" or a.icd) and any(w in _NEGATED for w in after):
             continue
         kept.append(a)
-    return _entries_from(text, toks, _not_someone_elses(keys, toks, kept), with_dose=False)
+    return _entries_from(text, toks, _not_someone_elses(keys, toks, _vague(kept, lex)), with_dose=False)
+
+
+def _vague(anchors: list[_Anchor], lex: ConditionLexicon) -> list[_Anchor]:
+    """Revision 14: a vague condition word ("kalp", "tiroit", "böbrek") is ``check`` with reason ``vague``
+    and the names of its specific conditions as suggestions (the booth asks "Hangisi?"); left out when one
+    of those specific conditions is said in the same answer ("kalp ritim bozukluğu")."""
+    said = {a.code for a in anchors}
+    out = []
+    for a in anchors:
+        cond = lex.by_code(a.code)
+        if cond is None or not cond.specific or a.reason in ("icd", "icd_unmapped"):
+            out.append(a)
+            continue
+        if said & set(cond.specific):
+            continue
+        a.reason = "vague"
+        a.suggestions = tuple(c.display for code in cond.specific if (c := lex.by_code(code)) is not None)
+        out.append(a)
+    return out
 
 
 # --------------------------------------------------------------------------- allergens
@@ -1914,9 +2247,10 @@ def unknown_words(
     return words if 0 < len(words) <= UNKNOWN_MAX_WORDS else []
 
 
-def _choices(kind: ListKind, lexicon: Lexicons | None) -> dict[str, list[str]]:
+def _choices(kind: ListKind, lexicon: Lexicons | None, word: str = "") -> dict[str, list[str]]:
     """Display name → the phonetic keys it may be heard as (medicine: the name; condition: its
-    one-word synonyms and its name)."""
+    one-word synonyms and its name). Revision 14: of the TİTCK list, only the names whose sound starts
+    like ``word``'s."""
     lex = lexicon or load_lexicons()
     if kind == "conditions":
         return {
@@ -1924,7 +2258,8 @@ def _choices(kind: ListKind, lexicon: Lexicons | None) -> dict[str, list[str]]:
             for c in lex.conditions.conditions
         }
     out: dict[str, list[str]] = {}
-    for n in lex.medicines.names:
+    names = [n for n in lex.medicines.names if not n.titck]
+    for n in [*names, *lex.medicines.titck_near(word)]:
         if len(n.words) == 1:  # a brand alias adds its sound to the brand (revision 13)
             out.setdefault(n.display, []).append(phonetic(" ".join(n.words)))
     return out
@@ -1937,7 +2272,8 @@ def nearest_names(
     the model lane may choose from."""
     key = phonetic(word)
     ranked = sorted(
-        _choices(kind, lexicon).items(), key=lambda kv: (min(edit_distance(key, k) for k in kv[1]), kv[0])
+        _choices(kind, lexicon, word).items(),
+        key=lambda kv: (min(edit_distance(key, k) for k in kv[1]), kv[0]),
     )
     return [display for display, _ in ranked[:limit]]
 

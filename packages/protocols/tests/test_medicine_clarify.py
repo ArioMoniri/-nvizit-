@@ -171,7 +171,9 @@ def test_tansiyon_ilaci_with_answers_re_ranks_to_antihypertensives() -> None:
     assert mc.known_answers(e, CHECKS)["indication"] == "blood_pressure"
     first = step(e, [])
     assert first.kind == "options"
-    assert {o.drug_class for o in first.options} == {"antihypertensive"}
+    # revision 14: the class word's own class leads, then the classes of its use take turns
+    assert [o.drug_class for o in first.options[:2]] == ["antihypertensive", "antihypertensive"]
+    assert {o.drug_class for o in first.options} <= CHECKS.indications["blood_pressure"]
     nxt = step(e, [none(first)])
     assert (nxt.kind, nxt.question) == ("question", "prescriber")
     # a described pill: "tansiyon" as the answer narrows to the antihypertensives, offered as options

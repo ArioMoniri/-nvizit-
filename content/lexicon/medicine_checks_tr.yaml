@@ -11,11 +11,16 @@
 #   medicine against a told or confirmed drug allergy or chronic condition. Never shown to the patient,
 #   never used in triage, never advice. Not an interaction or contraindication engine: only the obvious
 #   allergy-group and condition-class cases below.
+#
+# 1.1.0 (2026-12-13, revision 14): the conditions lexicon 1.1.0 gives chronic kidney disease its own entry
+# (`ckd`, "böbrek yetmezliği", "diyaliz"); `nsaid_kidney` names it beside the general `kidney`. The names
+# offered for a class word ("kalp ilacı") now take turns across the classes of its use and are ranked by the
+# TİTCK list (medicine_clarify; no change here).
 schema: onvizit.lexicon.medicine_checks/1
 lexicon: medicine_checks_tr
-version: "1.0.0"
+version: "1.1.0"
 status: signed
-signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12"}
+signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 14}
 language: tr
 # Option codes are fixed (the booth words them in each language); each lists lexicon classes.
 indications:
@@ -73,7 +78,7 @@ condition_checks:
     text_tr: "NSAİİ grubu ilaç ve mide (gastrit, ülser, reflü) öyküsü"
   - id: nsaid_kidney
     classes: [nsaid]
-    conditions: [kidney]
+    conditions: [kidney, ckd]
     text_tr: "NSAİİ grubu ilaç ve böbrek hastalığı"
   - id: nsaid_heart_failure
     classes: [nsaid]

@@ -158,6 +158,11 @@ export function forFixing(entries: readonly ListEntry[]): ListEntry[] {
   return entries.map((e) => (e.name ? { ...e, status: "check" as const, suggestions: e.suggestions.length ? e.suggestions : [e.name] } : { ...e, status: "unknown" as const }));
 }
 
+/** Revision 14: a vague condition ("kalp", "tiroit") the patient is asked to name ("Hangisi?"). */
+export function hasVague(entries: readonly ListEntry[], kind: ListKind): boolean {
+  return kind === "conditions" && entries.some((e) => e.reason === "vague" && e.status === "check");
+}
+
 /** What `POST /answers` carries as `entries`. */
 export function toConfirmed(drafts: readonly EntryDraft[]): ConfirmedEntry[] {
   return drafts.map((d) => ({

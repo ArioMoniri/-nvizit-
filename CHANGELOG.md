@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Full medicine and condition lists with codes (revision 14, "full lists + codes").** The public TİTCK
+  licensed medicines list (published 2026-12-11) is generated into `content/lexicon/medicines_titck_tr.yaml` by
+  `scripts/gen_titck_medicines.py` (5,535 brands: 1,745 extend 212 hand ingredients, 3,790 name 1,540 TİTCK
+  ingredients classed by ATC); every hand medicine has its WHO ATC code and every condition its WHO ICD-10
+  categories (nine new chronic conditions). TİTCK names are matched strictly (indexed by sound key; "eczane",
+  "diğerinin", "benzeri" are never medicines; a near TİTCK name is always asked). "kalp ilacı", "şeker ilacı",
+  "tiroit ilacı", "kan sulandırıcı", "mide ilacı" and "romatizma ilacı" offer brands of the classes of that use,
+  ranked by the TİTCK list; "kalp", "tiroit", "böbrek", "karaciğer", "romatizma" and "akciğer" ask "Hangisi?
+  Bilmiyorsanız da olur." with the signed condition names and "Bilmiyorum". Staff see ATC and ICD-10 codes beside
+  each list entry; the patient never does. Parsing is about six times faster (cached sound keys). Signed by role
+  only (pharmacist and clinician), `content/packs/SIGNOFF.md` revision 14.
 - **Headache details told in the story (sim round 13 smoke).** "Sabahları daha kötü", "giderek artıyor",
   "kusuyorum" and "gözüm kararıyor" now fill `ha_morning_worse`, `ha_progressive`, `ha_vomiting` and
   `ha_visual` from the story (confirmed by a yes/no told-check) instead of being asked again; "kusura

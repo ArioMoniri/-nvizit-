@@ -7,6 +7,17 @@ revision}`. These files are data for the booth's medicine and condition capture.
 Nothing under `content/packs/**` changes with them, and they put no new question in front of the
 patient. The sign-off changes no matching: the same text reads the same entries as before.
 
+**Revision 14 (2026-12-13, "full lists + codes").** `medicines_tr.yaml` 1.1.0 gives every ingredient its WHO ATC
+code (`atc`) and maps the classes to ATC groups (`class_atc`); `medicines_titck_tr.yaml` (generated from the public
+TİTCK licensed products list, see below) adds the licensed brands; `conditions_tr.yaml` 1.1.0 gives every condition
+its WHO ICD-10 categories (`icd10`), adds common chronic conditions (bronchiectasis, chronic kidney disease, fatty
+liver, cirrhosis, ankylosing spondylitis, heart valve disease) and marks the organ words patients say ("kalp",
+"tiroit", "böbrek", "karaciğer", "romatizma", "akciğer") as vague, each listing the `specific` conditions the
+booth then offers ("Hangisi? Bilmiyorsanız da olur."). Signed by role only: the medicine files by the pharmacist
+and the clinician, the conditions by the clinician, recorded by `Vivax Teknoloji` on the clinical owner's
+instruction (`content/packs/SIGNOFF.md`, revision 14). Staff see the codes beside each entry; the patient never
+does.
+
 The allergen lexicon (`allergens_tr.yaml`, version 1.0.0) was added on 2026-12-12 and signed the same way
 ("Sign as before"): the pharmacist's sign-off recorded by `Vivax Teknoloji` on the clinical owner's
 instruction on 2026-12-12 (`content/packs/SIGNOFF.md`, "Allergen lexicon and allergy recall"), `signoff:
@@ -23,11 +34,13 @@ pharmacist's sign-off of 1.1.0 is not recorded yet (`content/packs/SIGNOFF.md`, 
 |---|---|---|
 | `medicines_tr.yaml` | about 220 active ingredients common in Turkish primary and secondary care (Turkish spelling, a few international spellings as aliases), their class, the very common Turkish brand names that map to them, and the lay class words patients say instead of a name ("tansiyon hapı", "ağrı kesici") | `version` in the file |
 | `conditions_tr.yaml` | about 50 common chronic conditions with lay Turkish words ("şeker" → diyabet, "tansiyon" → hipertansiyon, "sara" → epilepsi) | `version` in the file |
+| `medicines_titck_tr.yaml` | generated, not edited by hand: the brands of the licensed, not suspended products of the TİTCK "Ruhsatlı Beşeri Tıbbi Ürünler Listesi" (source URL, date and sha256 in the header), as further names of a hand ingredient (`extends`; the hand entry stays authoritative) or of a TİTCK ingredient classed by its ATC code (`ingredients`); `not_names` lists frequent words a TİTCK name would otherwise read. Run `scripts/gen_titck_medicines.py` (see its docstring) to refresh it; the raw Excel file is never committed. TİTCK names are matched more strictly than the hand list: an exact name of at least 5 letters, and a name heard a little differently only when the hand list has nothing, the word has at least 7 sounds and differs by one, and always asked, never taken | `version` in the file (the list's date) |
 | `allergens_tr.yaml` | about 90 allergens common in Türkiye in five categories (`food`, `environment`, `contact` for contact and household products, `drug_class`, `other`), each with regional and colloquial aliases ("pamador", "pomidor", "frenk" → Domates; "fistik" → Yer fıstığı; "toz" → Ev tozu) and, from v1.1.0, the brand and product names patients say instead of the category ("yumos", "Vernel" → Yumuşatıcı; "Omo", "Ariel" → Çamaşır deterjanı; "Ace", "Domestos" → Çamaşır suyu; "Koleston" → Saç boyası; "Nutella"; "yoğurt" → Süt); a drug class the medicine lexicon already reads names its ingredient (`medicine:`) and is never matched here | `version` in the file (1.1.0, draft) |
 
 ## Source
 
-Assembled from general knowledge of Turkish primary and secondary care practice. It is **not**
+`medicines_titck_tr.yaml` is generated from the public TİTCK list (above). The hand-written files were
+assembled from general knowledge of Turkish primary and secondary care practice. It is **not**
 taken from a licensed drug database (İTS, SGK, a pharmacopoeia). Brand names are listed only where
 the author was confident they are real and sold in Türkiye; when in doubt a brand was left out. The
 pharmacist's sign-off (revision 7) took both files out of `draft`. Missing names are expected: an
@@ -84,8 +97,10 @@ classes: [antihypertensive, ...]
 class_hints:               # lay words instead of a name; cue: true needs "ilaç/hap/iğne" after it
   - {phrase: "tansiyon", class: antihypertensive, cue: true}
 ingredients:
-  - {name: metformin, class: antidiabetic, aliases: [], brands: [Glifor, Glucophage, Matofin],
+  - {name: metformin, class: antidiabetic, atc: A10BA02, aliases: [], brands: [Glifor, Glucophage, Matofin],
      brand_aliases: {Glucophage: [glukofen, glikofen]}}   # optional (1.0.2): read and shown as the brand
+class_atc:                 # 1.1.0: the ATC groups of each class (longest prefix wins; TİTCK entries are classed by it)
+  antidiabetic: [A10B, A10X]
 ```
 
 ```yaml
@@ -96,7 +111,9 @@ status: signed
 signoff: {role: "pharmacist", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 language: tr
 conditions:
-  - {code: diabetes, name: Diyabet, synonyms: [diyabet, şeker, şeker hastalığı]}
+  - {code: diabetes, name: Diyabet, icd10: [E10-E14], synonyms: [diyabet, şeker, şeker hastalığı]}
+  - {code: heart, name: Kalp hastalığı, icd10: [I51],     # 1.1.0: `specific` makes it vague: "Hangisi?"
+     specific: [coronary, heart_failure, arrhythmia, valve], synonyms: [kalp, kalp hastalığı]}
 ```
 
 ```yaml
