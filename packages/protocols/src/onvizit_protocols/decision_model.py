@@ -68,6 +68,7 @@ __all__ = [
     "load_tables",
     "match_alerts",
     "match_cues",
+    "minor_capped",
     "parse_table",
     "posterior",
     "rule_items",
@@ -816,14 +817,18 @@ def decide(
     """The decision model's choice on an engine state: inside the candidate slice; red-flag
     mentions in the patient's words first, then urgent mentions and red flags, then EIG."""
     eligible = list(state.eligible or [])
-    slice_ids = [c for c in state.candidates or [] if c in eligible] or eligible
+    # Sim review r15 M7: a mild pain told after the main complaint asks at most
+    # ``MINOR_DISCRIMINATOR_CAP`` of its optional discriminators; the rest never come next.
+    capped = minor_capped(pack, state, text)
+    slice_ids = [c for c in state.candidates or [] if c in eligible and c not in capped]
+    slice_ids = slice_ids or [i for i in eligible if i not in capped]
     slice_ids = [i for i in slice_ids if i in pack.items]
     pending = {str(f.get("item_id")) for f in state.pending_confirmations or [] if isinstance(f, Mapping)}
     alerted = frozenset(match_alerts(table, text)) & frozenset(slice_ids)
     urgent = frozenset(i for i in slice_ids if pack.items[i].red_flag or i in pending)
     evidence = evidence_of(state, text, plan_hypotheses)
-    costs = {i: pack.cost_s(i) for i in slice_ids}
-    return choose(
+    costs = {i: pack.cost_s(i) + _age_cost(pack, state, i) for i in slice_ids}
+    choice = choose(
         table,
         slice_ids,
         evidence,
@@ -832,6 +837,16 @@ def decide(
         fatigue=_fatigue(pack, state),
         last=frozenset(table.order_last) - alerted,
     )
+    if (
+        choice.item_id is None
+        and choice.ranked
+        and (capped or any(_age_cost(pack, state, i) for i in slice_ids))
+    ):
+        # Sim review r15 M7/m1: nothing informative, but the fallback lanes (static order) must not ask a
+        # capped item, nor the menopause question first: the best of the rest, inside the engine's
+        # slice (P3); a penalised item ranks last.
+        return replace(choice, item_id=choice.ranked[0].item_id)
+    return choice
 
 
 def settled(
@@ -849,6 +864,11 @@ def settled(
     eligible = [i for i in state.eligible or [] if i in pack.items]
     if state.screen != "question" or not eligible or state.red is not None:
         return False
+    # Sim review r15 M7: capped discriminators (optional T2, read by no rule) count as asked out.
+    capped = minor_capped(pack, state, text)
+    eligible = [i for i in eligible if i not in capped]
+    if not eligible:
+        return True
     if any(pack.items[i].tier != "T2" or pack.items[i].red_flag for i in eligible):
         return False
     if set(eligible) & rule_items(pack):
@@ -858,6 +878,87 @@ def settled(
         return True
     threshold = table.stop_min_eig * (1.0 + _fatigue(pack, state))
     return max(expected_information_gain(table, post, i) for i in eligible) < threshold
+
+
+# --------------------------------------------------------------------------- flow policy (code)
+
+#: Sim review r15 M7: a complaint gate and the module of its optional discriminators that a mild pain
+#: told after another complaint ("agri var biraz" after the thirst) may only touch on. Flow policy,
+#: not a table: its red flags, rule inputs and protected items are always asked (P6, P8, P10).
+MINOR_COMPLAINT_MODULES: Mapping[str, str] = {"abdominal_pain": "abd_ddx"}
+#: At most this many of those discriminators are asked.
+MINOR_DISCRIMINATOR_CAP = 2
+#: Folded stems of a pain or of the belly in the patient's words.
+_PAIN_STEMS = ("agri", "agriy", "sanci", "sanc", "sizl", "karn", "karin", "mide", "kasik")
+_MILD = frozenset({"biraz", "birazcik", "az", "azcik", "azicik", "hafif", "hafiften", "ufak"})
+_STRONG = frozenset({"cok", "siddetli", "dayanilmaz", "fena", "berbat", "korkunc", "asiri", "feci"})
+#: A severity this high is never a mild pain.
+_MILD_SEVERITY_BELOW = 7
+_CLAUSE = re.compile(r"[.,;!?\n]+")
+
+
+def _pain_words(toks: Sequence[str]) -> bool:
+    return any(t.startswith(_PAIN_STEMS) for t in toks)
+
+
+def _mild_secondary(state: Any, text: str) -> bool:
+    """The story's first turn names no pain and no belly, and every clause that does is mild ("biraz",
+    "az", "hafif") with no strong word; an answered severity of 7 or more is never mild."""
+    turns = [t for t in (text or "").split("\n") if t.strip()]
+    if not turns or _pain_words(_tokens(turns[0])):
+        return False
+    severity = _value((state.answers or {}).get("severity"))
+    if (
+        isinstance(severity, int | float)
+        and not isinstance(severity, bool)
+        and severity >= _MILD_SEVERITY_BELOW
+    ):
+        return False
+    clauses = [toks for c in _CLAUSE.split(text) if (toks := _tokens(c)) and _pain_words(toks)]
+    if not clauses or any(set(toks) & _STRONG for toks in clauses):
+        return False
+    return any(set(toks) & _MILD for toks in clauses)
+
+
+def minor_capped(pack: CompiledPack, state: Any, text: str = "") -> frozenset[str]:
+    """Sim review r15 M7: the optional discriminators of a mild pain told after another complaint that
+    are not to be asked: once ``MINOR_DISCRIMINATOR_CAP`` of them are answered or skipped, the rest of
+    the module's T2 items no red flag, rule, trigger or protected row reads. Empty otherwise. Ordering
+    only: what is never asked stays ``not_asked`` (P9); the story order is the patient's own."""
+    answers = {k: _value(v) for k, v in (state.answers or {}).items()}
+    told = _told(state)
+    modules = {m for gate, m in MINOR_COMPLAINT_MODULES.items() if answers.get(gate, told.get(gate)) == "yes"}
+    if not modules or not _mild_secondary(state, text):
+        return frozenset()
+    keep = rule_items(pack) | {i for p in pack.protections for i in p.items}
+    optional = [
+        i
+        for i, item in pack.items.items()
+        if item.module in modules and item.tier == "T2" and not item.red_flag and i not in keep
+    ]
+    done = set(answers) | set(state.skipped or [])
+    if sum(i in done for i in optional) < MINOR_DISCRIMINATOR_CAP:
+        return frozenset()
+    return frozenset(i for i in optional if i not in done)
+
+
+#: Sim review r15 m1: the menopause question for a woman under 40 outside a gynaecological or
+#: abdominal complaint waits behind the department's own questions (extra seconds of cost; ordering
+#: only, the signed tables and the ``protected`` rows are unchanged).
+_AGE_COSTS: Mapping[str, tuple[float, float]] = {"periods_stopped": (40.0, 600.0)}
+
+
+def _age_cost(pack: CompiledPack, state: Any, item_id: str) -> float:
+    rule = _AGE_COSTS.get(item_id)
+    if rule is None:
+        return 0.0
+    answers = {k: _value(v) for k, v in (state.answers or {}).items()}
+    age = answers.get("age_years")
+    if not isinstance(age, int | float) or isinstance(age, bool) or age >= rule[0]:
+        return 0.0
+    if pack.items[item_id].tier != "T2" or answers.get("abdominal_pain") == "yes":
+        return 0.0  # required in this department (kadin_dogum, dahiliye …) or with a belly pain
+    return rule[1]
 
 
 # --------------------------------------------------------------------------- de-duplication

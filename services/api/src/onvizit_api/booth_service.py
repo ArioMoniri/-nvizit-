@@ -27,6 +27,7 @@ from onvizit_protocols.decision_model import (
     decide,
     dedupe_actions,
     match_alerts,
+    minor_capped,
     settled,
     table_terms,
 )
@@ -693,6 +694,8 @@ class BoothService:
         if decision is not None and decision.item_id is None:
             return  # the decision model settled the optional questions (finish_early_requested)
         targeted = self.ddx_choice(loaded)
+        if targeted is not None and targeted in await self.minor_capped(db, loaded):
+            targeted = None  # sim review r15 M7: a capped discriminator never comes next, whatever lane
         allowed = (
             decision is None and targeted is None and await self.ai_allowed(db, loaded.session_id, "ranker")
         )
@@ -1221,6 +1224,20 @@ class BoothService:
         choice = decide(table, pack, loaded.state, text=text, plan_hypotheses=hypotheses)
         DECISION_MODEL.labels(outcome="used" if choice.item_id else "no_pick").inc()
         return choice if choice.item_id else None
+
+    async def minor_capped(self, db: AsyncSession, loaded: Loaded) -> frozenset[str]:
+        """Sim review r15 M7: the optional discriminators of a mild pain told after the main complaint
+        that are no longer asked (``decision_model.minor_capped``); empty with the decision model off or
+        no compiled pack."""
+        if not self.s.settings.decision_model:
+            return frozenset()
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            return frozenset()
+        if not isinstance(getattr(pack, "items", None), Mapping):
+            return frozenset()
+        return minor_capped(pack, loaded.state, await self.narrative_text(db, loaded))
 
     def plan_hypotheses(self, loaded: Loaded) -> list[str]:
         """The background planner's working hypotheses (an LLM aid): a prior boost for the decision
@@ -4270,6 +4287,13 @@ class BoothService:
                     "related": [r for r in c.get("related") or [] if self.related_ok(loaded, r)],
                 }
             )
+        # Sim review r15 M8: the question was put as the told check ("Anlattığınıza göre: …: Evet. Doğru
+        # mu?") and the reply reads exactly the told value: that reply is the patient's explicit
+        # confirmation (P2), so no second "Yani …, doğru mu?" and no red-flag re-ask with its options.
+        told_confirmed = told_check_confirmed(question, spec, out, intent, abstain, correction, stt_unsure)
+        if told_confirmed:
+            for c in out:
+                c["confidence"], c["confirm_explicitly"] = "confident", False
         # List items: what the words name, each to confirm, correct or type (never stored here).
         entries = None if intent else self.list_entries(language, item_id, spec, text, words)
         # A list-opening yes/no answered by its entries ("metoklioprit"): yes plus those, to confirm.
@@ -4290,6 +4314,8 @@ class BoothService:
             "correction": correction,
             # "dedim ya …" about what the story told (r10 M7): the told-check text, else None.
             "told_check": told_check,
+            # Sim review r15 M8: the reply confirms the told value the question was put as a check of.
+            "told_confirmed": told_confirmed,
             # A correction of the question's premise (``intent: "premise_denied"``): skip or ask again.
             "premise": premise,
             # The reply in standard written form, to show or read back instead of the raw typing.
@@ -5805,6 +5831,31 @@ def render_told(raw: Any) -> dict[str, Any] | None:
     if raw.get("fact_id") is not None and raw.get("value") is not None:
         out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
     return out
+
+
+def told_check_confirmed(
+    question: Mapping[str, Any],
+    spec: Mapping[str, Any],
+    shown: list[dict[str, Any]],
+    intent: Any,
+    abstain: Any,
+    correction: Any,
+    stt_unsure: bool,
+) -> bool:
+    """Sim review r15 M8: whether a reply to a question put as the told check (``question.told`` with
+    its signed ``confirm_tr``: "Anlattığınıza göre: …: Evet. Doğru mu?") reads exactly the told value:
+    one candidate (every option of the told list for a multi-choice), no intent, abstention, correction
+    or unsure number. The check itself was the explicit question, so this reply is its confirmation."""
+    told = render_told(question.get("told"))
+    if told is None or "value" not in told or not str(question.get("confirm_tr") or "").strip():
+        return False
+    if intent or abstain or correction or stt_unsure or not shown:
+        return False
+    value = told["value"]
+    codes = [c.get("code") if c.get("code") is not None else c.get("value") for c in shown]
+    if spec.get("kind") == "multi_choice" and isinstance(value, list):
+        return sorted(map(str, codes)) == sorted(map(str, value))
+    return len(codes) == 1 and codes[0] == value
 
 
 def _terminal_recorded(loaded: Loaded) -> bool:
