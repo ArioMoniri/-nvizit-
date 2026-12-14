@@ -118,7 +118,12 @@ def _summary(onset_status: str = "answered") -> dict[str, Any]:
             {
                 "section_id": "complaint",
                 "items": [
-                    {"item_id": "dizziness", "label_tr": "Baş dönmesi", "value_tr": "Evet", "status": "answered"},
+                    {
+                        "item_id": "dizziness",
+                        "label_tr": "Baş dönmesi",
+                        "value_tr": "Evet",
+                        "status": "answered",
+                    },
                     {
                         "item_id": "sudden_one_side_weakness",
                         "label_tr": "Ani tek taraflı güçsüzlük",
@@ -130,7 +135,12 @@ def _summary(onset_status: str = "answered") -> dict[str, Any]:
             {
                 "section_id": "onset",
                 "items": [
-                    {"item_id": "onset", "label_tr": "Başlangıç", "value_tr": "Birkaç gün önce", "status": onset_status}
+                    {
+                        "item_id": "onset",
+                        "label_tr": "Başlangıç",
+                        "value_tr": "Birkaç gün önce",
+                        "status": onset_status,
+                    }
                 ],
             },
         ]

@@ -11,9 +11,9 @@ from typing import Any
 import pytest
 
 from tests.conftest import client_for, make_settings
-from tests.test_confirm_redflag import confirm, confirm_all
 from tests.flows import give_consent, start
 from tests.stubs import network
+from tests.test_confirm_redflag import confirm, confirm_all
 
 protocols = pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration

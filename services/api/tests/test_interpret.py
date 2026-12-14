@@ -232,7 +232,13 @@ async def to_item_in(
         value = (picks or {}).get(q["item_id"], safe_value(q))
         if isinstance(value, str) and q["kind"] not in ("yes_no", "single_choice"):
             # a typed list reply keeps its words (the medicine markers read them)
-            body = {"item_id": q["item_id"], "value": value, "mode": "typed", "client_ts": f"t{n}", "text": value}
+            body = {
+                "item_id": q["item_id"],
+                "value": value,
+                "mode": "typed",
+                "client_ts": f"t{n}",
+                "text": value,
+            }
             state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
             continue
         state = (await answer(client, sid, q, value, n)).json()
@@ -253,7 +259,15 @@ R2_CASES = [
     ("kardiyoloji", "chest_pain_present", {}, "dün oldu geçti", [], None, "episodic"),
     # R2-C3: a clear answer with "why are you asking?": the answer and the intent.
     ("dahiliye", "severe_bleeding", THINNER, "yok. ne alakasi var kanamaynan", CHECKED_NO, "why_asked", None),
-    ("dahiliye", "severe_bleeding", THINNER, "hayir kanama yok, ne alakasi var ki", CHECKED_NO, "why_asked", None),
+    (
+        "dahiliye",
+        "severe_bleeding",
+        THINNER,
+        "hayir kanama yok, ne alakasi var ki",
+        CHECKED_NO,
+        "why_asked",
+        None,
+    ),
     ("ortopedi", "severe_bleeding", THINNER, "yok. ne alakasi var", CHECKED_NO, "why_asked", None),
     ("noroloji", "memory_change", {}, WORRIED, CHECKED_NO, "why_asked", None),
     # R2-M6: "şimdi yok" to a past-event question is no answer; "hiç olmadı" still is a no.
