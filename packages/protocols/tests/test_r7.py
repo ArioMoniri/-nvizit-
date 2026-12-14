@@ -129,7 +129,8 @@ def test_r7_m1_not_knowing_and_never_tested_is_a_checked_unknown(item: ItemTerms
         (DIABETES, "bilmiyorum", [("unknown", C)]),  # unchanged
         (DIABETES, "yok", [("no", C)]),
         (DIABETES, "hiç test olmadım ama şekerim yok", [("no", N)]),  # the explicit no still counts
-        (term("dahiliye", "allergies"), "yok bilmeyrum oyle bisey", [("no", N)]),  # R6-M6 stays
+        # Sim review r15 m4 (supersedes R6-M6 for allergies): not knowing of an allergy is unknown.
+        (term("dahiliye", "allergies"), "yok bilmeyrum oyle bisey", [("unknown", N)]),
         (term("dahiliye", "fever_present"), "hiç test olmadım", []),  # not a diagnosis item: no unknown
     ],
 )

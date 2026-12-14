@@ -236,9 +236,9 @@ cases:
      expected: {values: ["no"], confidence: needs_check}}
   # R4-m1: "yok … bilmiyorum" is the stated no, checked; never a confident unknown.
   - {id: r4-13, item_id: allergies, text: "alerji yok bilmiyorum, hiç olmadı", layer: rules,
-     tags: [regression, hedge, negation], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, hedge, negation], expected: {values: ["unknown"], confidence: needs_check}}
   - {id: r4-14, item_id: allergies, text: "yok bilmeyrum alerji", layer: rules, tags: [regression, hedge, dialect],
-     expected: {values: ["no"], confidence: needs_check}}
+     expected: {values: ["unknown"], confidence: needs_check}}
   # --- live simulation round 4 (sim review r4, R4-M1): "current_medicines" asks about regular use. The
   # replies abstained (episodic, said_before) and the same question came back; now a checked reading.
   - {id: r4-a01, item_id: current_medicines, layer: rules, text: "yok. agri kesici iciyom ara sira",
@@ -378,7 +378,7 @@ cases:
      tags: [ascii, frequency], expected: {values: ["no"], confidence: needs_check}}
   # R6-M6: "öyle bir şey" is glue, not the yes word "öyle".
   - {id: r6-06, item_id: allergies, text: "yok bilmeyrum oyle bisey", layer: rules,
-     tags: [regression, ascii, dialect, unknown], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, ascii, dialect, unknown], expected: {values: ["unknown"], confidence: needs_check}}
   - {id: r6-07, item_id: allergies, text: "öyle bir şey yok", layer: rules, tags: [negation],
      expected: {values: ["no"], confidence: confident}}
   # R6-M5: the reading stays a checked "Hiçbiri"; the API records it `unsure`, so the engine implies no
@@ -708,7 +708,7 @@ cases:
      text: "kirmizi, biraz da kuru catlak gibi oldu", tags: [regression, partial_option, ascii],
      expected: {values: [kuru_catlak], confidence: needs_check}}
   - {id: r13-09, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyom. sizliyo iste",
-     tags: [regression, unknown, ascii], expected: {values: [unknown], confidence: needs_check}}
+     tags: [regression, unknown, ascii], expected: {values: [diger], confidence: needs_check}}
   - {id: r13-10, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyorum",
      tags: [regression, unknown], expected: {values: [unknown], confidence: needs_check}}
   - {id: r13-11, department: beyin_cerrahisi, item_id: pain_frequency, layer: rules,
@@ -733,7 +733,7 @@ cases:
   - {id: r14-06, department: beyin_cerrahisi, item_id: ha_valsalva, layer: rules, text: "oksurunce artiyo galiba",
      tags: [regression, hedge, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r14-07, item_id: allergies, layer: rules, text: "alerji? bilmiyorum. yok galiba",
-     tags: [regression, hedge], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, hedge], expected: {values: ["unknown"], confidence: needs_check}}
   - {id: r14-08, department: beyin_cerrahisi, item_id: ha_visual, layer: rules, text: "yok gozum iyi",
      tags: [regression, clear_no, ascii], expected: {values: ["no"], confidence: needs_check}}
   - {id: r14-09, item_id: abd_sudden_severe, layer: rules, text: "yok, birden degil. yavas yavas. cok degil, biraz",
@@ -751,3 +751,41 @@ cases:
   - {id: r14-14, department: beyin_cerrahisi, item_id: ha_duration, layer: rules,
      text: "bilmiyom ilac iciyom hemen, birkac saat suruyo", tags: [regression, unknown, ascii],
      expected: {values: [dakikalar], confidence: needs_check}}
+  # --- sim review r15 (rules only): the round's replies as typed (C1, C2, M1, M5, M6, m4).
+  # r15-01: the round's own reply ("ev hanimiyim, …") reads nothing (never "no"); that is asserted in
+  # packages/protocols/tests/test_r15_reader.py, as the answer set needs an expected value.
+  - {id: r15-01, department: dermatoloji, item_id: skin_wet_work, layer: rules,
+     text: "evet ev hanımıyım, bulaşık çamaşır hep elimde", tags: [regression, negation],
+     expected: {values: ["yes"], confidence: confident}}
+  - {id: r15-02, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "agrı yok aslında, sıkısma gibi, nefes alamayınca oluyo",
+     tags: [regression, contrast], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r15-03, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "ağrı değil, baskı var",
+     tags: [regression, contrast], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r15-04, department: kardiyoloji, item_id: severity, layer: rules, text: "simdi bisey yok, cikarken olsa 6 7 olur",
+     tags: [regression, temporal, ascii], expected: {values: [0, 7, 6], confidence: needs_check}}
+  - {id: r15-05, department: kardiyoloji, item_id: severity, layer: rules, text: "su an 3 ama gece olunca 7 8 oluyo",
+     tags: [regression, temporal, ascii], expected: {values: [3, 8, 7], confidence: needs_check}}
+  - {id: r15-06, department: dermatoloji, item_id: rash_fever_widespread, layer: rules, text: "yok, sadece ellerde, atesim yok",
+     tags: [regression, contrast, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r15-07, department: dahiliye, item_id: drowsy_confused, layer: rules, text: "kafa iyi. ama goz biraz bulanik olmak bazen",
+     tags: [regression, other_topic, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r15-08, department: dahiliye, item_id: pain_present, layer: rules, text: "bogazım biraz agrıyodu o da geçti sayılır",
+     tags: [regression, temporal], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r15-09, department: dahiliye, item_id: pain_present, layer: rules, text: "simdi yok, dedim ya merdivende oluyi",
+     tags: [regression, temporal, dialect], expected: {abstain: episodic}}
+  - {id: r15-10, department: dahiliye, item_id: chronic_conditions, layer: rules, text: "bana kimse soylemedi. babam seker hastasi ama",
+     tags: [regression, kin, ascii], expected: {values: [none], confidence: needs_check}}
+  - {id: r15-11, department: dahiliye, item_id: abd_no_stool_gas, layer: rules, text: "ne? tuvalet normal. buyuk tuvalet normal",
+     tags: [regression, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r15-12, department: ortopedi, item_id: daily_limits, layer: rules, text: "merdiven cikmak dedim ya. bi de uzun yol tirda oturunca",
+     tags: [regression, ascii], expected: {values: [stairs, sitting_driving], confidence: needs_check}}
+  - {id: r15-13, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyom. sizliyo iste, bazen batiyo",
+     tags: [regression, unknown, ascii], expected: {values: [batici], confidence: needs_check}}
+  - {id: r15-14, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kizarik, parmak aralari kuru kuru catliyo",
+     tags: [regression, ascii], expected: {values: [kuru_catlak], confidence: needs_check}}
+  - {id: r15-15, department: dahiliye, item_id: allergies, layer: rules, text: "bilmiyorum, yok galiba",
+     tags: [regression, hedge], expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r15-16, department: kardiyoloji, item_id: onset_amount, layer: rules, text: "uc dort ay oldu",
+     tags: [regression, range, ascii], expected: {values: [4, 3], confidence: needs_check}}
+  - {id: r15-17, department: dahiliye, item_id: current_medicines, layer: rules, text: "duzenli yok, agrı kesici iciyom arada",
+     tags: [regression, regular_use], expected: {values: ["no"], confidence: needs_check}}

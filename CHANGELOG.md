@@ -26,6 +26,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Rules-only reader, sim review r15 (C1, C2, M1, M5, M6, m4).** The dialect negative "-mıyı(m)" needs a verb-stem
+  ending, so "ev hanımıyım" (a noun with a copula) is never a "no"; a "no" read only from an ambiguous verb ending is
+  checked, and a negation that agrees with a negative question ("hiç dışkılayamıyor musunuz?" → "tuvalete
+  çıkamıyorum") is never a "no". A reply that denies one of the question's alternatives and names another ("ağrı yok
+  aslında, sıkışma gibi") is a checked yes; a "no" to a told "yes" is checked and kept for the end check. Severity
+  replies with an episode ("çıkarken olsa 6 7") keep the peak and the patient's words as a note, as do spoken ranges
+  ("üç dört ay"). Clause scope: "sadece ellerde, ateşim yok", "göz biraz bulanık", "o da geçti", "bana kimse
+  söylemedi. babam şeker hastası" and "tuvalet normal" give checked answers instead of a re-ask. "tırda oturunca",
+  "batıyo" and "kızarık" (partial, end check) keep every part; "bilmiyom" followed by a description is never
+  "unknown"; "bilmiyorum" in an allergy reply is unknown (checked).
 - **Erişim account list: Keycloak refused the admin client (403).** `onvizit-api-admin` has `fullScopeAllowed: false`, so
   its service-account token carried no `realm-management` roles and `GET /admin/realms/ops/users` answered 403. The ops
   realm now maps `view-users` and `view-events` into the client's scope (`clientScopeMappings`). Realm import does not

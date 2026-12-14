@@ -108,7 +108,9 @@ def test_r6_m3_someone_elses_medicine_is_no_yes(text: str) -> None:
     ],
 )
 def test_r6_m6_oyle_bir_sey_is_glue_a_checked_no(text: str) -> None:
-    assert read(ALLERGY, text) == [("no", N)]
+    # Sim review r15 m4: with "bilmiyorum" the allergy answer is unknown (checked), never "no"; "öyle bir
+    # şey" stays glue (no abstention).
+    assert read(ALLERGY, text) == [("unknown", N)]
 
 
 @pytest.mark.parametrize(
