@@ -1179,9 +1179,10 @@ The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS)
 - `GET /ops/v1/voice`
 - `GET /ops/v1/models`, `PUT /ops/v1/models/{lane}` (four-eyes) — lane → {provider, endpoint, model, timeout_ms, enabled}
 - `GET /ops/v1/access`, `GET /ops/v1/actions/pending`, `POST /ops/v1/actions/{id}/approve`
-- `GET /ops/v1/research` (every ops role and `researcher`): the research corpus monitor ("Araştırma").
+- `GET /ops/v1/research` (every ops role): the research corpus monitor ("Araştırma").
   `GET /ops/v1/research/{research_id}/transcript` and `GET /ops/v1/research/{research_id}/audio/{n|passage}`
-  (`researcher` only; audio is `audio/mpeg`, `Cache-Control: no-store`).
+  (`platform_operator` only, the admin role: owner decision 2026-12-14, there is no researcher role; audio is
+  `audio/mpeg`, `Cache-Control: no-store`).
 - `GET /ops/v1/health` → `{ window_start, counts: {ok, warning, error, unknown}, components: [{id, name_tr, state:
   ok|warning|error|unknown, reason_tr, since, since_exact, action_tr, alerts: [rule names]}] }` (blackbox probes,
   scrape targets and firing alerts, last 24 h; `since_exact: false` = "at least since").
@@ -1228,7 +1229,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 - `POST /internal/ops/actions/{id}/approve` `{}` → executed action; `pack.*` may be approved by platform_operator or
   content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
   `410 action_expired`.
-- `GET /internal/ops/research` (ops user JWT required, any ops role or `researcher`; audited
+- `GET /internal/ops/research` (ops user JWT required, any ops role; audited
   `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days,
   active_consents, totals: {records, with_audio, with_passage}, by_day, by_language, by_department, items:
   [{research_id, created_at, language, department, terms_version, status, anonymisation: {version,
@@ -1238,7 +1239,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   `record_unreadable`, `unexpected_object` (anything under the record but `record.json`, `audio/NNN.mp3`,
   `passage/passage.json`, `passage/audio.mp3`), `retention_overdue`. Records with an error are never listed.
 - `GET /internal/ops/research/{id}/transcript` and `GET /internal/ops/research/{id}/audio/{n|passage}`
-  (`researcher` only; `404`, `409 research_consent_unverified`): the anonymised transcript (passed through the
+  (`platform_operator` only; `404`, `409 research_consent_unverified`): the anonymised transcript (passed through the
   anonymiser again) and one voice-converted clip; audited `research.transcript_viewed` / `research.audio_played`.
 - `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,

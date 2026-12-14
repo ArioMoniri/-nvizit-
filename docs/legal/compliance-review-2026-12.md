@@ -186,7 +186,9 @@ What the code does:
   back is the withdrawal code, stored as two domain-separated hashes.
 - New in this change: the ops "Araştırma" screen lists records with their consent version, which anonymisation
   rules ran, the voice conversion outcome and the retention due date; transcripts and clips open only for the
-  `researcher` role; every view and play is audited; records failing the consent check are hidden and reported.
+  admin role `platform_operator` (owner decision 2026-12-14: research access is the admin role, there is no
+  separate researcher role or panel); every view and play is audited; records failing the consent check are
+  hidden and reported.
 
 Gaps:
 
@@ -329,15 +331,15 @@ hospital; **counsel to confirm** which standard (WCAG 2.1 AA is the usual refere
 | A4 | Decide whether hosting in Frankfurt is acceptable or data must stay in Türkiye (check the Information and Communication Security Guide for this hospital) | Bilgi işlem müdürü, hukuk müşaviri |
 | A5 | Move the GPU to a region the hospital approves (`ONVIZIT_GPU_REGIONS`) or obtain written approval for US processing | Platform operatörü, veri sorumlusu temsilcisi |
 | A6 | Replace quick tunnels with a contracted named tunnel, or end TLS on the hospital's own edge | Platform operatörü, bilgi işlem müdürü |
-| A7 | G3 and G14 are fixed in code. Delete the on-demand clips rendered before the change (clip objects not listed in `content/clips/manifest.json`), once | Platform operatörü (four-eyes) |
+| A7 | G3 and G14 are fixed in code. Delete the on-demand clips rendered before the change (clip objects not listed in `content/clips/manifest.json`), once. **Tooling ready; run once**: `python -m onvizit_inference.voice.purge_legacy` (dry run by default, `--apply` deletes, counts only; command in `infra/aws/README.md`, "One-off: legacy TTS clip clean-up") | Platform operatörü (four-eyes) |
 | A8 | Approve a retention and destruction policy (pre-visit record, signatures, audit logs, research); set `ONVIZIT_RECORD_RETENTION_YEARS` and `ONVIZIT_RESEARCH_RETENTION_DAYS`; design the destruction procedure (G7) | Veri sorumlusu temsilcisi, arşiv birimi, veri koruma görevlisi; yazılım ekibi for G7 |
 | A9 | Update VERBİS and the personal data inventory with the Önvizit activities and recipients | Veri koruma görevlisi |
 | A10 | Decide whether the summary is part of the medical record; if yes, plan an HBYS integration meeting Ministry conformance | Başhekimlik, bilgi işlem müdürü, hukuk müşaviri |
 | A11 | Obtain a medical-device qualification and classification opinion (MDR Rule 11, MDCG 2019-11); until then limit use to a supervised study approved by an ethics committee (and TİTCK if required) | Klinik sorumlu hekim, hukuk müşaviri, kalite birimi |
-| A12 | Obtain ethics committee approval for the research corpus naming: data items, cross-border voice conversion, retention, who holds the `researcher` role; then set `ONVIZIT_ETHICS_APPROVAL_REF` and the retention period | Araştırma yürütücüsü, etik kurul |
+| A12 | Obtain ethics committee approval for the research corpus naming: data items, cross-border voice conversion, retention, who may read transcripts and clips (the admin role `platform_operator`, see A15); then set `ONVIZIT_ETHICS_APPROVAL_REF` and the retention period | Araştırma yürütücüsü, etik kurul |
 | A13 | Approve an anonymisation method (coarser dates, k-anonymity threshold, audio content redaction or text-only corpus) before any data leaves the research team (G5) | Araştırma yürütücüsü, veri koruma görevlisi; yazılım ekibi |
 | A14 | Key the withdrawal-code hashes (HMAC with an OpenBao key) (G6). **Done in code** (2026-12-14); the platform operator runs `openbao-init` once on deploy (creates the key) | Yazılım ekibi |
-| A15 | Create the `researcher` role in the live ops realm and assign it only to people named in the ethics approval (role definition is in `infra/keycloak/ops-realm.json`; no account is created by the code) | Platform operatörü (four-eyes), araştırma yürütücüsü |
+| A15 | ~~Create the `researcher` role in the live ops realm~~ **Resolved by owner decision 2026-12-14**: research access is the admin role `platform_operator`; there is no separate researcher role or panel. Every corpus view, transcript view and clip play is audited with the operator's identity; the consent check, ethics reference requirement and no-store headers are unchanged | Platform operatörü |
 | A16 | Data-subject request procedure and tooling (access, export, correction, deletion) (G8); breach response procedure (72 h) | Veri koruma görevlisi; yazılım ekibi |
 | A17 | Confirm the staff second factor in the staff identity provider | Bilgi işlem müdürü |
 | A18 | Decide audit log retention; consider daily qualified timestamps on chain heads from a Turkish ESHS. **Tooling ready** (2026-12-14): write-once tables, daily chain-head checkpoints and an RFC 3161 client; to do: choose an ESHS (BTK-authorised) time-stamp subscription and set `ONVIZIT_TSA_URL` (and credentials) as in `infra/aws/README.md`; the retention decision stays open | Veri koruma görevlisi, bilgi işlem müdürü; platform operatörü for the configuration |
