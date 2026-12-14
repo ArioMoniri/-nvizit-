@@ -1,0 +1,51 @@
+{
+ "status": "success",
+ "data": {
+  "alerts": [
+   {
+    "labels": {
+     "alertname": "ScrapeTargetDown",
+     "job": "ops-web",
+     "instance": "ops-web:3000",
+     "severity": "ticket",
+     "slo": "platform/telemetry",
+     "service": "platform"
+    },
+    "annotations": {
+     "summary": "Prometheus cannot scrape a service's /metrics"
+    },
+    "state": "firing",
+    "activeAt": "2026-12-09T08:10:00.000000000Z",
+    "value": "0e+00"
+   },
+   {
+    "labels": {
+     "alertname": "PlatformIdentityErrorBudgetBurnSlow",
+     "severity": "ticket",
+     "slo": "platform/identity",
+     "service": "platform"
+    },
+    "annotations": {
+     "summary": "platform identity SLO (99.9 %) burning error budget"
+    },
+    "state": "firing",
+    "activeAt": "2026-12-09T06:45:00.000000000Z",
+    "value": "1e+00"
+   },
+   {
+    "labels": {
+     "alertname": "KeycloakAdminApiFailing",
+     "severity": "ticket",
+     "slo": "platform/identity",
+     "service": "platform"
+    },
+    "annotations": {
+     "summary": "The api cannot read the Keycloak admin API"
+    },
+    "state": "pending",
+    "activeAt": "2026-12-09T11:16:00.000000000Z",
+    "value": "3e+00"
+   }
+  ]
+ }
+}

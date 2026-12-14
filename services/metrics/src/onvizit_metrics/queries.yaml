@@ -1,7 +1,7 @@
 # Ops query catalogue. Every onvizit_* metric referenced here must be listed in services/metrics/metrics_used.yaml
 # and in /metrics_catalog.yaml. SLOs come from the generated recording rules (slo:* series, labels service+slo).
 # Bump `version` on any change to an expression.
-version: 2
+version: 3
 
 targets:
   ranker_latency_budget_ms: 800
@@ -88,6 +88,24 @@ queries:
     expr: slo:error_budget_remaining:ratio
   slo_good_series:
     expr: 1 - slo:sli_error:ratio_rate{window}
+  # Component health (A1 "Sistem sağlığı"): blackbox probes, scrape state.
+  health_probe:
+    expr: min by (target_service, probe) (probe_success{job="probe-healthz"})
+  health_probe_range:
+    expr: min by (target_service) (probe_success{job="probe-healthz"})
+  health_up:
+    expr: up{job=~"api|inference|metrics|patient-web|ops-web|prometheus"}
+  # Time-series panels (/ops/v1/timeseries?panel=): the only expressions the browser can ask for, by name.
+  panel_api_latency_p50:
+    expr: histogram_quantile(0.5, sum by (le) (rate(onvizit_http_request_duration_seconds_bucket{job="api"}[{rate}])))
+  panel_api_latency_p95:
+    expr: histogram_quantile(0.95, sum by (le) (rate(onvizit_http_request_duration_seconds_bucket{job="api"}[{rate}])))
+  panel_error_rate:
+    expr: sum by (job) (rate(onvizit_http_requests_total{status_class="5xx"}[{rate}])) / sum by (job) (rate(onvizit_http_requests_total[{rate}]))
+  panel_sessions_active:
+    expr: sum(onvizit_sessions_active)
+  panel_sessions_started:
+    expr: sum(increase(onvizit_sessions_started_total[{rate}]))
 
 logs:
   ops_events: '{service=~"api|inference|metrics"} | json | ops_event != ""'

@@ -1,0 +1,62 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "job": "api"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "job": "inference"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "job": "metrics"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "job": "patient-web"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "job": "ops-web"
+    },
+    "value": [
+     1796815200,
+     "0"
+    ]
+   },
+   {
+    "metric": {
+     "job": "prometheus"
+    },
+    "value": [
+     1796815200,
+     "1"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "eventID": "e101",
+ "tags": [
+  {
+   "key": "release",
+   "value": "6934160"
+  },
+  {
+   "key": "environment",
+   "value": "production"
+  },
+  {
+   "key": "server_name",
+   "value": "api"
+  }
+ ]
+}

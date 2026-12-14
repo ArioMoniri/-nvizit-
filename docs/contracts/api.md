@@ -1148,7 +1148,20 @@ The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS)
 - `GET /ops/v1/voice`
 - `GET /ops/v1/models`, `PUT /ops/v1/models/{lane}` (four-eyes) — lane → {provider, endpoint, model, timeout_ms, enabled}
 - `GET /ops/v1/access`, `GET /ops/v1/actions/pending`, `POST /ops/v1/actions/{id}/approve`
-Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog", "updated_at": "ts", "data": ... }`. Empty data is `[]`/`null`, never invented.
+- `GET /ops/v1/health` → `{ window_start, counts: {ok, warning, error, unknown}, components: [{id, name_tr, state:
+  ok|warning|error|unknown, reason_tr, since, since_exact, action_tr, alerts: [rule names]}] }` (blackbox probes,
+  scrape targets and firing alerts, last 24 h; `since_exact: false` = "at least since").
+- `GET /ops/v1/alerts` → `{ alerts: [{name, state: firing|pending, severity, component, since, text_tr, action_tr,
+  labels}] }` (labels cut to an infrastructure allow-list; no PromQL).
+- `GET /ops/v1/errors` → `{ configured, issues: [{id, title, culprit, count, first_seen, last_seen, level, service,
+  release, link}], link }` (source `glitchtip`; read server-side with `GLITCHTIP_API_TOKEN`; title is the exception
+  type only, ids in the culprit are masked).
+- `GET /ops/v1/timeseries?panel=api_latency|error_rate|sessions&range=1h|24h|7d` → `{ panel, range, start, end,
+  step_s, unit: ms|ratio|count, series: [{key, label_tr, points: [{t, value}]}] }` (fixed queries from
+  `queries.yaml`; nothing from the browser reaches PromQL).
+Every response carries `{ "source": "prometheus|loki|tempo|event_store|medlog|glitchtip", "updated_at": "ts", "data": ... }`. Empty data is `[]`/`null`, never invented.
+Errors are `{ "error": { "code", "message_tr", "retryable", "source", "reason" } }`: `source` names the upstream that
+failed, `reason` its short failure code (`unreachable`, `http_<status>`, `bad_response`, ...).
 
 `services/api` serves the event-store/MEDLOG side to `services/metrics` under `/internal/*` (header
 `X-Onvizit-Internal-Token`, or `X-Internal-Token`, carrying the `metrics` caller's token; mutating calls also
@@ -1188,9 +1201,12 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 Four-eyes: requester and approver tokens must have `acr=webauthn` and `"hwk"` in `amr` (`services/metrics` checks
 acr/amr, roles, requester ≠ approver and the 15 min window, then forwards; it does not read any authenticator claim). Stock Keycloak puts no
 WebAuthn credential id in tokens, so the API resolves it through the Keycloak admin API (service-account client
-with view-users/view-events, `ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID/SECRET`): the `LOGIN` event whose `sessionId` equals
+with view-users/view-events, `ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID/SECRET`; token and `/admin` calls go to
+`ONVIZIT_KEYCLOAK_ADMIN_URL`, the internal Keycloak base, default `http://keycloak:8080`, while the realm comes
+from the issuer): the `LOGIN` event whose `sessionId` equals
 the token's `sid` (`details.public_key_credential_id`), else the user's only WebAuthn credential; otherwise `403
-authenticator_unresolved` (`503 auth_unavailable` if Keycloak is unreachable). The approver must be a different
+authenticator_unresolved` (`503 auth_unavailable` if Keycloak is unreachable; the error carries `source:
+keycloak_admin` and `reason` `http_<status>|token_http_<status>|unreachable|bad_response`). The approver must be a different
 `sub` with a different credential id, within 15 minutes; both assertions are written to `admin_audit.v1` before
 execution. All realms issue tokens with audience `onvizit-api`, which the API verifies.
 

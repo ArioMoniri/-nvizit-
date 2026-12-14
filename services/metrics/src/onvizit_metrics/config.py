@@ -34,6 +34,13 @@ class Settings:
     band_weeks: int = 8
     band_k: float = 3.0
     request_timeout_s: float = 8.0
+    # GlitchTip (Sentry-compatible) issue list for the "Hatalar" screen, read server-side. The API token
+    # comes from the environment (filled from OpenBao), is sent only to GlitchTip and never returned.
+    glitchtip_url: str = ""
+    glitchtip_org: str = ""
+    glitchtip_token: str = ""
+    # Browser-facing GlitchTip base for "open in GlitchTip" links; empty means no link.
+    glitchtip_public_url: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -56,4 +63,8 @@ class Settings:
             band_weeks=int(_env("OPS_BAND_WEEKS", "8")),
             band_k=float(_env("OPS_BAND_K", "3")),
             request_timeout_s=float(_env("OPS_UPSTREAM_TIMEOUT_S", "8")),
+            glitchtip_url=_env("GLITCHTIP_URL", "http://glitchtip-web:8000").rstrip("/"),
+            glitchtip_org=_env("GLITCHTIP_ORG"),
+            glitchtip_token=_env("GLITCHTIP_API_TOKEN"),
+            glitchtip_public_url=_env("GLITCHTIP_PUBLIC_URL").rstrip("/"),
         )

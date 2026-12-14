@@ -2,7 +2,8 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Envelope } from "./types";
 
-export type OpsError = { code: string; message: string; retryable: boolean };
+/** `source` names the upstream that failed (prometheus, glitchtip, keycloak_admin, ...); `reason` is its short failure code. */
+export type OpsError = { code: string; message: string; retryable: boolean; source?: string; reason?: string };
 export type OpsState<T> =
   | { status: "loading"; data?: undefined; error?: undefined }
   | { status: "ready"; data: Envelope<T>; error?: undefined }
@@ -29,11 +30,14 @@ export function opsUrl(path: string, query: Record<string, string | undefined> =
 
 export async function readError(r: Response): Promise<OpsError> {
   try {
-    const body = (await r.json()) as { error?: { code?: string; message_tr?: string; retryable?: boolean } };
+    const body = (await r.json()) as { error?: { code?: string; message_tr?: string; retryable?: boolean; source?: unknown; reason?: unknown } };
+    const id = (v: unknown) => (typeof v === "string" && /^[a-z0-9_.-]{1,64}$/.test(v) ? v : undefined);
     return {
       code: body.error?.code ?? `http_${r.status}`,
       message: body.error?.message_tr ?? "Veri alınamadı.",
       retryable: body.error?.retryable ?? r.status >= 500,
+      source: id(body.error?.source),
+      reason: id(body.error?.reason),
     };
   } catch {
     return { code: `http_${r.status}`, message: "Veri alınamadı.", retryable: r.status >= 500 };
@@ -76,7 +80,7 @@ export function useOps<T>(path: string | null, query: Record<string, string | un
       .catch((e: unknown) => {
         if ((e as { name?: string }).name === "AbortError") return;
         hasData.current = false;
-        setState({ status: "error", error: { code: "network", message: "Bağlantı kurulamadı.", retryable: true } });
+        setState({ status: "error", error: { code: "network", message: "Bağlantı kurulamadı.", retryable: true, source: "ops-web", reason: "unreachable" } });
       });
     return () => ctrl.abort();
   }, [url, nonce, refreshToken]);

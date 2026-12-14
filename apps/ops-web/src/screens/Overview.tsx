@@ -1,5 +1,5 @@
 "use client";
-import { CompareTable, InlineError, KpiCard, StatusBadge } from "@onvizit/ui";
+import { CompareTable, KpiCard, StatusBadge } from "@onvizit/ui";
 import { AnomalyBand } from "@onvizit/ui/charts/AnomalyBand";
 import { ForecastBand } from "@onvizit/ui/charts/ForecastBand";
 import { HeatMap } from "@onvizit/ui/charts/HeatMap";
@@ -7,7 +7,9 @@ import { Histogram } from "@onvizit/ui/charts/Histogram";
 import { Sparkline } from "@onvizit/ui/charts/Sparkline";
 import { StackedArea } from "@onvizit/ui/charts/StackedArea";
 import { fmtNumber, fmtTime } from "@onvizit/ui/format";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
+import { AlertsCard, HealthCard } from "@/components/HealthCards";
+import { TrendPanels } from "@/components/TrendPanels";
 import { Screen } from "@/components/Screen";
 import { useRange } from "@/components/useRange";
 import { anomalyPoints, cumulative, histBins, latencyHeat, modeStack, percentiles, values } from "@/lib/charts";
@@ -42,7 +44,7 @@ export function OverviewScreen() {
       source={overview.status === "ready" ? overview.data : null}
       focal={
         overview.status === "error"
-          ? { state: "error", error: <InlineError reason={overview.error.message} onRetry={overview.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={overview.error} onRetry={overview.reload} /> }
           : d
             ? {
                 state: "ready",
@@ -107,11 +109,16 @@ export function OverviewScreen() {
         </>
       }
       side={
+        <>
+        <AlertsCard />
         <DataCard id="monitorler" title="Monitörler" meta={monitors.status === "ready" ? `${mons.length} monitör · son 24 saat` : "son 24 saat"} state={monitors} skeleton="row">
           {(rows) => <MonitorTable rows={rows} />}
         </DataCard>
+        </>
       }
     >
+      <HealthCard />
+      <TrendPanels panels={["api_latency", "error_rate", "sessions"]} />
       {d && d.range === "day" ? (
         <DataCard title="Gün sonu tahmini" meta="Birikimli tamamlanan önvizit, belirsizlik aralığıyla" state={overview}>
           {(o) => (

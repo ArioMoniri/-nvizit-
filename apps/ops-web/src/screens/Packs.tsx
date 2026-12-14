@@ -1,8 +1,8 @@
 "use client";
-import { Button, Card, CardHeader, InlineError, KpiCard, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button, Card, CardHeader, KpiCard, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { departmentLabel, pipelineLabel } from "@/lib/labels";
 import { metaLine } from "@/lib/meta";
@@ -61,7 +61,7 @@ export function PacksScreen() {
       source={packs.status === "ready" ? packs.data : null}
       focal={
         packs.status === "error"
-          ? { state: "error", error: <InlineError reason={packs.error.message} onRetry={packs.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={packs.error} onRetry={packs.reload} /> }
           : packs.status === "ready"
             ? {
                 state: "ready",
@@ -182,7 +182,7 @@ export function PacksScreen() {
           diff.status === "loading" ? (
             <Skeleton variant="row" label="Fark yükleniyor" />
           ) : diff.status === "error" ? (
-            <InlineError reason={diff.error.message} onRetry={diff.reload} />
+            <OpsErrorBox error={diff.error} onRetry={diff.reload} />
           ) : diff.data.data.changes?.length ? (
             <>
               <p className="ops-sub">
