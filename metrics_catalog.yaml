@@ -432,6 +432,11 @@ metrics:
     help: Rejected credentials.
     labels: [realm, reason]
     emitted_by: [api]
+  - name: onvizit_api_keycloak_admin_errors_total
+    type: counter
+    help: "Failed Keycloak admin API reads (credential lookup, access review): http_<status>, token_http_<status>, unreachable, bad_response. A configuration or reachability problem, never counted as a rejected credential."
+    labels: [reason]
+    emitted_by: [api]
   - name: onvizit_api_openbao_token_renewals_total
     type: counter
     help: "OpenBao service token renew-self attempts: renewed, failed (the 72 h periodic token expires if never renewed)."

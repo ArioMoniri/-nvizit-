@@ -60,3 +60,12 @@ describe("env", () => {
     expect(() => env.sessionSecret()).toThrow(/32/);
   });
 });
+
+describe("BFF query allow-list", () => {
+  it("forwards the fixed time-series panel name and nothing like a raw query", async () => {
+    const { QUERY_KEYS } = await import("@/server/bff");
+    expect(QUERY_KEYS.has("panel")).toBe(true);
+    expect(QUERY_KEYS.has("range")).toBe(true);
+    for (const k of ["query", "expr", "promql", "match[]"]) expect(QUERY_KEYS.has(k)).toBe(false);
+  });
+});

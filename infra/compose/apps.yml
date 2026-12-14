@@ -20,7 +20,9 @@ x-otel-env: &otel-env
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${ONVIZIT_ENV:-dev}
+  # GlitchTip project DSN (Settings > Projects); per-service DSNs below fall back to this one.
   SENTRY_DSN: ${GLITCHTIP_DSN:-}
+  ONVIZIT_GIT_SHA: ${ONVIZIT_GIT_SHA:-}
   UNLEASH_URL: http://unleash:4242/api
   UNLEASH_API_TOKEN: ${UNLEASH_BACKEND_TOKEN:?}
 
@@ -49,6 +51,7 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: api
+      SENTRY_DSN: ${GLITCHTIP_DSN_API:-${GLITCHTIP_DSN:-}}
       ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       ONVIZIT_COMMIT: ${ONVIZIT_GIT_SHA:-}
       ONVIZIT_DATABASE_URL: postgresql+asyncpg://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
@@ -81,6 +84,9 @@ services:
       ONVIZIT_OIDC_OPS_ISSUER: ${KC_HOSTNAME:-http://auth.localhost:8080}/realms/ops
       ONVIZIT_OIDC_AUDIENCE: onvizit-api
       ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID: onvizit-api-admin
+      # Token and /admin calls go to Keycloak on the compose network: the public issuer host (Caddy,
+      # tunnel) deliberately does not route /admin. The realm still comes from the issuer above.
+      ONVIZIT_KEYCLOAK_ADMIN_URL: ${ONVIZIT_KEYCLOAK_ADMIN_URL:-http://keycloak:8080}
       ONVIZIT_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KC_OPS_ADMIN_CLIENT_SECRET:?}
       ONVIZIT_COOKIE_SECURE: ${ONVIZIT_COOKIE_SECURE:-true}
       # Research capture is live only with both set (Settings.research_available).
@@ -164,6 +170,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: metrics
+      SENTRY_DSN: ${GLITCHTIP_DSN_METRICS:-${GLITCHTIP_DSN:-}}
+      ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       PORT: "8000"
       ONVIZIT_DATABASE_URL: postgresql://onvizit:${ONVIZIT_DB_PASSWORD:?}@postgres:5432/onvizit
       ONVIZIT_API_URL: http://api:8000
@@ -178,7 +186,21 @@ services:
       OPS_OIDC_AUDIENCE: onvizit-api
       OPS_BUILD_INFO_URL: ${OPS_BUILD_INFO_URL:-}
       OPS_TIMEZONE: Europe/Istanbul
+      # "Hatalar" screen: GlitchTip issues read server-side. The API token is read from OpenBao by the
+      # shim (secret/onvizit/glitchtip#api_token), never from .env; the public URL is only for links.
+      GLITCHTIP_URL: http://glitchtip-web:8000
+      GLITCHTIP_ORG: ${GLITCHTIP_ORG:-}
+      GLITCHTIP_PUBLIC_URL: ${GLITCHTIP_PUBLIC_URL:-}
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
+      OPENBAO_KV_ENV: GLITCHTIP_API_TOKEN=secret/onvizit/glitchtip#api_token
+    entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
+    command: ["uvicorn", "onvizit_metrics.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    volumes:
+      - ./infra/openbao/exec_with_secrets.py:/opt/onvizit-shim/exec_with_secrets.py:ro
+      - openbao-token-metrics:/run/secrets/openbao:ro
     depends_on:
+      openbao-init: { condition: service_completed_successfully }
       prometheus: { condition: service_healthy }
       postgres: { condition: service_healthy }
     healthcheck:
@@ -193,6 +215,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: patient-web
+      SENTRY_DSN: ${GLITCHTIP_DSN_PATIENT_WEB:-${GLITCHTIP_DSN:-}}
+      ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
@@ -228,6 +252,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: ops-web
+      SENTRY_DSN: ${GLITCHTIP_DSN_OPS_WEB:-${GLITCHTIP_DSN:-}}
+      ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
@@ -276,3 +302,4 @@ volumes:
   caddy-config:
   openbao-token-api:
   openbao-token-inference:
+  openbao-token-metrics:

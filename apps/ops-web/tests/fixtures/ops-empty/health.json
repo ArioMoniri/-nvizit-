@@ -1,0 +1,136 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "window_start": "2026-12-08T11:20:00Z",
+  "counts": {
+   "ok": 0,
+   "warning": 0,
+   "error": 0,
+   "unknown": 12
+  },
+  "components": [
+   {
+    "id": "api",
+    "name_tr": "API (hasta ve personel servisi)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "inference",
+    "name_tr": "Yapay zekâ servisi",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "metrics",
+    "name_tr": "İzleme servisi",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "patient-web",
+    "name_tr": "Hasta ekranı",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "ops-web",
+    "name_tr": "İzleme merkezi",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "keycloak",
+    "name_tr": "Kimlik doğrulama (Keycloak)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "openbao",
+    "name_tr": "Anahtar kasası (OpenBao)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "unleash",
+    "name_tr": "Özellik bayrakları (Unleash)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "glitchtip",
+    "name_tr": "Hata izleme (GlitchTip)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "otel-collector",
+    "name_tr": "Telemetri toplayıcı",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "caddy",
+    "name_tr": "Giriş kapısı (Caddy)",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   },
+   {
+    "id": "prometheus",
+    "name_tr": "Prometheus",
+    "state": "unknown",
+    "reason_tr": "Bu bileşen için yoklama verisi yok.",
+    "since": null,
+    "since_exact": false,
+    "action_tr": "Prometheus ve blackbox yoklama ayarlarını kontrol edin (infra/observability).",
+    "alerts": []
+   }
+  ],
+  "alerts": []
+ }
+}

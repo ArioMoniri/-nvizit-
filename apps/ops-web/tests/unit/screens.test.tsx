@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup as cleanupScreen, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RefreshProvider } from "@/lib/useOps";
 import { AccessScreen } from "@/screens/Access";
@@ -10,6 +10,7 @@ import { OverviewScreen } from "@/screens/Overview";
 import { PacksScreen } from "@/screens/Packs";
 import { SafetyScreen } from "@/screens/Safety";
 import { VoiceScreen } from "@/screens/Voice";
+import { ErrorsScreen } from "@/screens/Errors";
 import { envelope } from "./fixtures";
 import { toFeed } from "@/components/OpsEventFeed";
 
@@ -27,6 +28,8 @@ function fixtureName(url: URL): string {
   if (path.endsWith("/diff")) return "pack-diff";
   if (url.searchParams.get("run_id")) return "medlog-run";
   const range = url.searchParams.get("range");
+  const panel = url.searchParams.get("panel");
+  if (panel) return `${path}-${panel}-${range ?? "24h"}`;
   return range ? `${path}-${range}` : path.replace("/", "-");
 }
 
@@ -68,6 +71,7 @@ const SCREENS: Array<[string, () => React.JSX.Element, string]> = [
   ["A7", VoiceScreen, "Ses"],
   ["A8", ModelsScreen, "Modeller"],
   ["A9", AccessScreen, "Erişim"],
+  ["A10", ErrorsScreen, "Hatalar"],
 ];
 
 describe.each(SCREENS)("%s page anatomy", (_id, C, title) => {
@@ -296,5 +300,137 @@ describe("A6 İçerik", () => {
     fireEvent.click(screen.getByRole("button", { name: "Onay iste" }));
     expect(await screen.findByText(/Onay isteği oluşturuldu/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/packs/kardiyoloji%402.5.0/promote")).toBe(true);
+  });
+});
+
+const jsonError = (status: number, error: Record<string, unknown>) => () => new Response(JSON.stringify({ error }), { status });
+
+describe("Veri alınamadı boxes name the failing source and the reason", () => {
+  it("shows the source label, a plain reason and the API error code", async () => {
+    serve("ops", {
+      monitors: jsonError(502, { code: "prometheus_unreachable", message_tr: "Prometheus kaynağına ulaşılamadı.", retryable: true, source: "prometheus", reason: "unreachable" }),
+    });
+    renderScreen(OverviewScreen);
+    const card = (await screen.findByRole("heading", { level: 3, name: "Monitörler" })).closest("section")!;
+    await waitFor(() => expect(within(card).getByText("Veri alınamadı")).toBeInTheDocument());
+    expect(within(card).getByText("Prometheus kaynağına ulaşılamadı.")).toBeInTheDocument();
+    expect(card.textContent).toContain("Kaynak: Prometheus");
+    expect(card.textContent).toContain("Neden: bağlantı kurulamadı");
+    expect(card.textContent).toContain("Kod: prometheus_unreachable");
+  });
+
+  it("names an internal service and its HTTP status", async () => {
+    serve("ops", {
+      access: jsonError(503, { code: "auth_unavailable", message_tr: "Kimlik sağlayıcısının yönetim arayüzü yanıt vermedi.", retryable: true, source: "keycloak_admin", reason: "http_404" }),
+    });
+    renderScreen(AccessScreen);
+    await waitFor(() => expect(document.body.textContent).toContain("Kaynak: Keycloak yönetim arayüzü"));
+    expect(document.body.textContent).toContain("Neden: HTTP 404 yanıtı");
+    expect(document.body.textContent).toContain("Kod: auth_unavailable");
+  });
+});
+
+describe("A1 system health", () => {
+  it("gives every component a state, a plain reason, since-when and what to do", async () => {
+    renderScreen(OverviewScreen);
+    const card = (await screen.findByRole("heading", { level: 3, name: "Sistem durumu" })).closest("section")!;
+    await within(card).findByText("İzleme merkezi");
+    expect(card.textContent).toContain("9 çalışıyor · 2 uyarı · 1 hata");
+    expect(within(card).getAllByText("Çalışıyor").length).toBeGreaterThan(0);
+    expect(within(card).getAllByText("Uyarı").length).toBeGreaterThan(0);
+    expect(within(card).getAllByText("Hata").length).toBeGreaterThan(0);
+    const row = within(card).getByText("İzleme merkezi").closest("li")!;
+    expect(row.textContent).toContain("Prometheus, İzleme merkezi servisinin ölçümlerini okuyamıyor");
+    expect(row.textContent).toContain("Ne yapmalı: Servisin /metrics yolunun yanıt verdiğini");
+    expect(row.textContent).toMatch(/9 Aralık 11:10'dan beri/);
+    // A component whose state did not change in the whole window says "at least since".
+    const api = within(card).getByText("API (hasta ve personel servisi)").closest("li")!;
+    expect(api.textContent).toMatch(/en az 8 Aralık 14:20'den beri/);
+  });
+
+  it("lists firing Prometheus alerts by name with human text", async () => {
+    renderScreen(OverviewScreen);
+    const card = (await screen.findByRole("heading", { level: 3, name: "Etkin alarmlar" })).closest("section")!;
+    await within(card).findByText("ScrapeTargetDown");
+    expect(card.textContent).toContain("Prometheus, İzleme merkezi servisinin ölçümlerini okuyamıyor");
+    expect(card.textContent).toContain("PlatformIdentityErrorBudgetBurnSlow");
+    const pending = within(card).getByText("KeycloakAdminApiFailing").closest("li")!;
+    expect(pending.textContent).toContain("Bekliyor");
+    expect(card.textContent).not.toMatch(/increase\(|probe_success|\{/);
+  });
+
+  it("says honestly when nothing is known and nothing fires", async () => {
+    serve("ops-empty");
+    renderScreen(OverviewScreen);
+    const health = (await screen.findByRole("heading", { level: 3, name: "Sistem durumu" })).closest("section")!;
+    await waitFor(() => expect(health.textContent).toContain("12 bilinmiyor"));
+    expect(within(health).getAllByText("Bilinmiyor").length).toBe(12);
+    const alerts = (await screen.findByRole("heading", { level: 3, name: "Etkin alarmlar" })).closest("section")!;
+    await waitFor(() => expect(alerts.textContent).toContain("Şu anda tetiklenmiş alarm yok."));
+  });
+});
+
+describe("time-series panels", () => {
+  it("draws latency, error rate and sessions with a 1 saat / 24 saat / 7 gün selector", async () => {
+    renderScreen(OverviewScreen);
+    await screen.findByRole("heading", { level: 3, name: "API gecikmesi" });
+    await screen.findByRole("heading", { level: 3, name: "Hata oranı" });
+    await screen.findByRole("heading", { level: 3, name: "Oturumlar" });
+    const group = screen.getByRole("radiogroup", { name: "Grafik aralığı" });
+    expect(within(group).getByRole("radio", { name: "24 saat" })).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(calls.some((c) => c.url === "/bff/ops/timeseries?panel=api_latency&range=24h")).toBe(true));
+    fireEvent.click(within(group).getByRole("radio", { name: "7 gün" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/bff/ops/timeseries?panel=api_latency&range=7d")).toBe(true));
+    expect(calls.some((c) => c.url === "/bff/ops/timeseries?panel=sessions&range=7d")).toBe(true);
+    await waitFor(() => expect(screen.getAllByText("p95").length).toBeGreaterThan(0));
+  });
+
+  it("shows capacity latency/error panels and load session panel", async () => {
+    renderScreen(CapacityScreen);
+    await screen.findByRole("heading", { level: 3, name: "API gecikmesi" });
+    await screen.findByRole("heading", { level: 3, name: "Hata oranı" });
+    cleanupScreen();
+    renderScreen(LoadScreen);
+    await screen.findByRole("heading", { level: 3, name: "Oturumlar" });
+    expect(screen.getByRole("radiogroup", { name: "Grafik aralığı" })).toBeInTheDocument();
+  });
+
+  it("has honest empty states", async () => {
+    serve("ops-empty");
+    renderScreen(OverviewScreen);
+    await waitFor(() => expect(document.body.textContent).toContain("Bu aralıkta API isteği ölçülmedi"));
+    expect(document.body.textContent).toContain("Bu aralıkta oturum ölçümü yok");
+  });
+});
+
+describe("A10 Hatalar", () => {
+  it("lists recent issues with count, first/last seen, level, service, release and a link out", async () => {
+    renderScreen(ErrorsScreen);
+    const table = await screen.findByRole("table", { name: "Son hatalar" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows.length).toBe(3);
+    expect(rows[1]!.textContent).toContain("KeyError");
+    expect(rows[1]!.textContent).toContain("14");
+    expect(rows[1]!.textContent).toContain("api");
+    expect(rows[1]!.textContent).toContain("6934160");
+    expect(rows[1]!.textContent).toContain("Hata");
+    expect(rows[2]!.textContent).toContain("Uyarı");
+    expect(within(rows[1]!).getByRole("link", { name: /KeyError/ })).toHaveAttribute("href", "https://glitchtip.example.test/onvizit/issues/101");
+    expect(screen.getByRole("link", { name: "GlitchTip'te aç" })).toHaveAttribute("href", "https://glitchtip.example.test/onvizit/issues");
+  });
+
+  it("says there are no errors when the list is empty", async () => {
+    serve("ops-empty");
+    renderScreen(ErrorsScreen);
+    expect(await screen.findByRole("heading", { level: 2, name: "Son kayıtlarda hata yok." })).toBeInTheDocument();
+  });
+
+  it("says when GlitchTip is not configured", async () => {
+    serve("ops", {
+      errors: () => new Response(JSON.stringify({ source: "glitchtip", updated_at: "2026-12-09T11:20:05Z", data: { configured: false, issues: [], link: null } }), { status: 200 }),
+    });
+    renderScreen(ErrorsScreen);
+    expect(await screen.findByRole("heading", { level: 2, name: "Hata izleme bağlantısı kurulmamış." })).toBeInTheDocument();
+    expect(document.body.textContent).toContain("GLITCHTIP_API_TOKEN");
   });
 });

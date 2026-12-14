@@ -1,17 +1,15 @@
 import { forward } from "@/server/bff";
+import { bffRoute, measured } from "@/server/metrics";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
-export async function GET(request: Request, { params }: Ctx) {
-  return forward(request, (await params).path);
+async function handle(request: Request, { params }: Ctx) {
+  const path = (await params).path;
+  return measured(bffRoute(path), request.method, () => forward(request, path));
 }
 
-export async function POST(request: Request, { params }: Ctx) {
-  return forward(request, (await params).path);
-}
-
-export async function PUT(request: Request, { params }: Ctx) {
-  return forward(request, (await params).path);
-}
+export const GET = handle;
+export const POST = handle;
+export const PUT = handle;

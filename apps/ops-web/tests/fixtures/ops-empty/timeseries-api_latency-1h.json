@@ -1,0 +1,24 @@
+{
+ "source": "prometheus",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "panel": "api_latency",
+  "range": "1h",
+  "start": "2026-12-09T10:20:00Z",
+  "end": "2026-12-09T11:20:00Z",
+  "step_s": 60,
+  "unit": "ms",
+  "series": [
+   {
+    "key": "p50",
+    "label_tr": "p50 (ortanca)",
+    "points": []
+   },
+   {
+    "key": "p95",
+    "label_tr": "p95",
+    "points": []
+   }
+  ]
+ }
+}

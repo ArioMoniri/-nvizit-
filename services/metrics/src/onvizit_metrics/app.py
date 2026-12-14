@@ -14,10 +14,16 @@ from typing import Annotated, Any, Literal
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query
 from fastapi.responses import Response
-from onvizit_obs import SafeError, health_router, install_exception_handlers, setup_telemetry
+from onvizit_obs import (
+    SafeError,
+    health_router,
+    install_exception_handlers,
+    setup_error_tracking,
+    setup_telemetry,
+)
 from pydantic import BaseModel, Field, HttpUrl
 
-from . import __version__, catalogue, views
+from . import __version__, catalogue, health, views
 from .auth import AuthError, JwksCache, Principal, authenticate
 from .config import Settings
 from .upstream import INFERENCE_CALLER, Internal, Loki, Prometheus, Tempo, UpstreamError
@@ -35,6 +41,8 @@ _UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-
 FOUR_EYES_WINDOW = timedelta(minutes=15)
 _ID = re.compile(r"^[A-Za-z0-9_.:@\-]{1,128}$")
 RangeName = Literal["day", "week", "month", "6m"]
+PanelName = Literal["api_latency", "error_rate", "sessions"]
+PanelRange = Literal["1h", "24h", "7d"]
 
 
 class PromoteBody(BaseModel):
@@ -53,7 +61,8 @@ def _err(exc: AuthError | UpstreamError) -> SafeError:
     if isinstance(exc, AuthError):
         headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
         return SafeError(exc.code, exc.message_tr, status_code=exc.status, headers=headers)
-    return SafeError(exc.code, exc.message_tr, status_code=exc.status, retryable=exc.retryable)
+    ids = {"source": exc.source, **({"reason": exc.reason} if exc.reason else {})}
+    return SafeError(exc.code, exc.message_tr, status_code=exc.status, retryable=exc.retryable, ids=ids)
 
 
 def _safe_id(value: str) -> str:
@@ -94,6 +103,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         handles = setup_telemetry("onvizit-metrics", service_version=__version__) if telemetry else None
+        if telemetry:  # GlitchTip, only with SENTRY_DSN; events are scrubbed of PHI before sending
+            setup_error_tracking(
+                "metrics",
+                release=os.environ.get("ONVIZIT_GIT_SHA", "").strip() or None,
+                environment=os.environ.get("ONVIZIT_ENV", "").strip() or None,
+            )
         yield
         await http.aclose()
         if handles is not None:
@@ -170,6 +185,23 @@ def create_app(
     @r.get("/monitors")
     async def monitors(p: Reader) -> dict:
         return await run("prometheus", views.monitors(ctx))
+
+    @r.get("/health")
+    async def health_view(p: Reader) -> dict:
+        return await run("prometheus", health.health(ctx))
+
+    @r.get("/alerts")
+    async def alerts_view(p: Reader) -> dict:
+        return await run("prometheus", health.alerts(ctx))
+
+    @r.get("/errors")
+    async def errors_view(p: Reader) -> dict:
+        return await run("glitchtip", health.errors(ctx))
+
+    @r.get("/timeseries")
+    async def timeseries_view(p: Reader, panel: PanelName, range: PanelRange = "24h") -> dict:
+        # Only named, allow-listed panels: the browser never sends PromQL.
+        return await run("prometheus", health.timeseries(ctx, panel, range))
 
     @r.get("/slo")
     async def slo(p: Reader, range: RangeName = "day") -> dict:

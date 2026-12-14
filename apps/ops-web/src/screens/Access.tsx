@@ -1,8 +1,8 @@
 "use client";
-import { Button, CompareTable, InlineError, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
+import { Button, CompareTable, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
 import { fmtDate, fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState } from "react";
-import { DataCard } from "@/components/DataCard";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { roleLabel } from "@/lib/labels";
 import { metaLine } from "@/lib/meta";
@@ -43,7 +43,7 @@ export function AccessScreen() {
       source={access.status === "ready" ? access.data : null}
       focal={
         access.status === "error"
-          ? { state: "error", error: <InlineError reason={access.error.message} onRetry={access.reload} /> }
+          ? { state: "error", error: <OpsErrorBox error={access.error} onRetry={access.reload} /> }
           : d
             ? {
                 state: "ready",
