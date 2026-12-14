@@ -135,6 +135,10 @@ ANSWER_ABSTAINS = frozenset(
         "negated_option",
         "question",
         "partial_option",
+        # Sim review r14 (M1, M7, M2).
+        "conflicting_options",
+        "mixed_parts",
+        "premise_correction",
     }
 )
 

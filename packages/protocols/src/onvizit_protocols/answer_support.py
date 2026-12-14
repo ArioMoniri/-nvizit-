@@ -36,6 +36,9 @@ __all__ = [
     "leads_with_yes",
     "lexicon_words",
     "count_follows",
+    "posture_codes",
+    "posture_sides",
+    "posture_time_spans",
     "supports",
     "tr_negative_verb",
 ]
@@ -589,6 +592,82 @@ def _quote_of(text: str, start: int, end: int) -> str:
     return text[spans[start][0] : spans[min(end, len(spans)) - 1][1]]
 
 
+# --------------------------------------------------------------------------- posture (sim review r14 M1)
+# "Baş ağrınız duruşunuzla değişiyor mu?": lying is yat-/uzan- ("yatınca", "uzanınca", "yatarken"),
+# standing is "ayağa kalk-", "dikil-", "ayakta". "sabah kalkınca", "uyanınca" and a bare "kalktığımda"
+# say when, never a posture: they are no evidence for "Ayağa kalkınca artıyor" (sim review r14 M1:
+# "yatinca daha kotu sanki, sabah kalkinca cok" was read as the standing option, the opposite).
+_LIE_STEMS = ("yat", "uzan")
+_NOT_LIE = ("yatak", "yatir", "yatis")  # "yatak" the bed ("yataktan kalkınca" is a time phrase)
+_STAND_STEMS = ("dikil", "ayakta")
+_TIME_LEAD = frozenset({"sabah", "sabahlari", "sabahleyin", "sabahtan", "uykudan", "yataktan"})
+_GETTING_UP_WHEN = re.compile(r"^kalkt[iu]g(?:[iu]m|[iu]n|[iu]m[iu]z|[iu])?(?:da|nda)$")
+_POSTURE_WORSE = re.compile(r"^(?:art(?!ik)|kotules|siddetlen|agirlas|fazlalas|beter)\w*$|^kotu\w*$")
+_POSTURE_BETTER = re.compile(r"^(?:azal|rahatl|hafifl|duzel|iyiles|gec(?:iy|er|ti|ip|mis))\w*$|^iyi\w*$")
+_MORE_AFTER_DAHA = ("cok", "fazla", "kotu", "siddetli")
+
+
+def posture_time_spans(words: Sequence[str]) -> set[int]:
+    """r14 M1: the indexes of the time phrases among folded ``words`` ("sabah kalkınca", "uykudan
+    kalkınca", "uyanınca", a bare "kalktığımda"); "ayağa kalktığımda" stays a posture."""
+    out: set[int] = set()
+    for k, w in enumerate(words):
+        prev = words[k - 1] if k > 0 else ""
+        if w.startswith("uyan"):
+            out.add(k)
+            if prev in _TIME_LEAD:
+                out.add(k - 1)
+        elif w.startswith("kalk"):
+            if prev in _TIME_LEAD:
+                out.update((k - 1, k))
+            elif prev != "ayaga" and _GETTING_UP_WHEN.match(w):
+                out.add(k)
+    return out
+
+
+def posture_sides(words: Sequence[str]) -> set[str]:
+    """r14 M1: the posture(s) one clause says is worse: "lie" ("yatınca artıyor", "ayağa kalkınca
+    geçiyor"), "stand" ("dikilince artıyor", "uzanınca azalıyor"). Empty without a posture word, with
+    no direction or both directions, or with the direction verb negated ("yatınca artmıyor"). The
+    caller removes the time phrases first (``posture_time_spans``)."""
+    lie = any(w.startswith(_LIE_STEMS) and not w.startswith(_NOT_LIE) for w in words)
+    stand = any(w.startswith(_STAND_STEMS) or w.startswith("kalk") for w in words)
+    if not (lie or stand):
+        return set()
+    moving = [w for w in words if _POSTURE_WORSE.match(w) or _POSTURE_BETTER.match(w)]
+    if any(tr_negative_verb(w) for w in moving):
+        return set()
+    worse = any(_POSTURE_WORSE.match(w) for w in words) or (
+        "daha" in words and any(w.startswith(_MORE_AFTER_DAHA) for w in words)
+    )
+    better = any(_POSTURE_BETTER.match(w) for w in words)
+    if worse == better:
+        return set()
+    out: set[str] = set()
+    if lie:
+        out.add("lie" if worse else "stand")
+    if stand:
+        out.add("stand" if worse else "lie")
+    return out
+
+
+def posture_codes(item: ItemTerms) -> dict[str, str]:
+    """r14 M1: {"lie": code, "stand": code} for a single choice whose options say which posture is
+    worse (``ha_positional``: "Ayağa kalkınca artıyor, uzanınca azalıyor", "Uzanınca artıyor"), read
+    from the option texts themselves; empty for every other item."""
+    if item.kind != "single_choice":
+        return {}
+    out: dict[str, str] = {}
+    for code, texts in item.options.items():
+        for text in texts[:1]:
+            sides: set[str] = set()
+            for part in re.split(r"[,;]", fold(text)):
+                sides |= posture_sides(_tokens(part))
+            if len(sides) == 1:
+                out.setdefault(next(iter(sides)), code)
+    return out if len(out) == 2 else {}
+
+
 def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
     """No-LLM reading of a free-text answer to one question: candidates for the patient to confirm."""
     words = _tokens(text)
@@ -622,6 +701,10 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
                 out.append(Candidate(n, _quote_of(text, a, b), explicit))
         return out
     if item.kind in {"single_choice", "multi_choice"}:
+        if posture_codes(item):
+            # Sim review r14 M1: "sabah kalkınca" is a time, never "Ayağa kalkınca artıyor".
+            when = posture_time_spans(words)
+            words = [w for k, w in enumerate(words) if k not in when]
         return [
             Candidate(code, text.strip(), explicit)
             for code in item.options

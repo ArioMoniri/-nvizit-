@@ -186,6 +186,10 @@ class AnswerRecorded(_Base):
     #: reading or a red-flag answer said in more than a yes/no word): it also waits in the end check as
     #: a pending fact of the same value, so the patient can still correct it. Older logs have none.
     check: StrictBool = False
+    #: Sim review r14 M8: the patient hedged the answer ("öksürünce artıyo galiba", "yok galiba"): the
+    #: value stays as confirmed, the hedge is kept for audit and the answer also waits in the end check
+    #: (``check``). Older logs have none.
+    uncertain: StrictBool = False
 
 
 class ItemCovered(_Base):
