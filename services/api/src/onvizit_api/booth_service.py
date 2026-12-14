@@ -130,6 +130,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import (
     audit,
+    codehash,
     consent,
     eventstore,
     languages,
@@ -5370,6 +5371,7 @@ class BoothService:
                 terms_version=terms_version,
                 text_sha256=text_sha256,
                 withdrawal_code=code,
+                hasher=self.s.code_hasher,
             )
             if passage_consent:
                 await consent.record(
@@ -5381,7 +5383,8 @@ class BoothService:
                     terms_version=terms_version,
                     text_sha256=passage_text_sha256,
                 )
-            research_id, record_hash = uuid.uuid4(), research.record_code_hash(code)
+            research_id = uuid.uuid4()
+            record_hash = await codehash.record_hash(self.s.code_hasher, code)
             job = research.ResearchJob(
                 session_id=session_id,
                 agree=True,
@@ -5417,7 +5420,7 @@ class BoothService:
         if not self.s.settings.research_available:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
-        if await consent.session_for_withdrawal_code(db, withdrawal_code) != session_id:
+        if await consent.session_for_withdrawal_code(db, withdrawal_code, self.s.code_hasher) != session_id:
             raise SafeError("withdrawal_code_unknown", "Kod bulunamadı.", status_code=404)
         scopes = await self.scopes(db, session_id)
         for scope in (consent.RESEARCH, consent.RESEARCH_PASSAGE):
@@ -5429,7 +5432,7 @@ class BoothService:
         if media not in research.AUDIO_TYPES:
             raise SafeError("unsupported_media_type", "Ses kaydı biçimi desteklenmiyor.", status_code=415)
         try:
-            research_id = await research.reserve_passage(db, withdrawal_code)
+            research_id = await research.reserve_passage(db, withdrawal_code, self.s.code_hasher)
         except research.PassageTaken:
             raise conflict("passage_already_recorded") from None
         if research_id is None:

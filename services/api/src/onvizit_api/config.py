@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from onvizit_api.tsa import TsaConfig
+
 NON_PRODUCTION = frozenset({"test", "dev"})
 #: Dev convenience only (user and password ``onvizit`` on localhost); refused in staging and production.
 DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
@@ -121,6 +123,8 @@ class Settings(BaseSettings):
     openbao_kv_mount: str = "secret"
     openbao_pii_key: str = "onvizit-pii"
     openbao_sign_key: str = "onvizit-signing"
+    # Transit key for the keyed withdrawal-code hashes (HMAC, always key version 1; G6).
+    openbao_code_hmac_key: str = "withdrawal-codes"
     local_kek_b64: str = ""
     local_signing_key_b64: str = ""
 
@@ -166,6 +170,16 @@ class Settings(BaseSettings):
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.
     record_retention_years: int | None = Field(default=None, ge=1, le=100)
+    # Daily audit chain-head checkpoints (onvizit_api.checkpoints): how often the api checks that today's
+    # checkpoint exists (and time-stamps pending ones). 0 turns the job off (tests).
+    audit_checkpoint_interval_s: float = Field(default=3600, ge=0, le=24 * 3600)
+    # RFC 3161 time-stamp authority for the checkpoints: a qualified provider (a Turkish ESHS authorised
+    # by BTK). Empty: time-stamping is off ("not configured"). Basic-auth credentials, when the provider
+    # uses them, come from OpenBao secret/onvizit/tsa through the container shim, never from .env.
+    tsa_url: str = ""
+    tsa_username: str = ""
+    tsa_password: str = ""
+    tsa_timeout_s: float = Field(default=20.0, ge=1.0, le=120.0)
     max_audio_bytes: int = Field(default=20 * 1024 * 1024)
     max_signature_bytes: int = Field(default=512 * 1024)
 
@@ -182,6 +196,10 @@ class Settings(BaseSettings):
             raise ValueError("local key material is only allowed in test/dev")
         if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
             raise ValueError("filesystem storage is only allowed in test/dev")
+        if self.tsa_url and not self.tsa_url.startswith(("https://", "http://")):
+            raise ValueError("ONVIZIT_TSA_URL must be an http(s) URL")
+        if self.tsa_username and self.tsa_url.startswith("http://") and self.env not in NON_PRODUCTION:
+            raise ValueError("time-stamp authority credentials are only sent over https")
         if self.allow_unreviewed_translations and self.env == "production":
             raise ValueError("ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS is refused in production")
         from onvizit_api.languages import configured
@@ -210,6 +228,12 @@ class Settings(BaseSettings):
             "ops": self.oidc_ops_issuer,
             "staff": self.oidc_staff_issuer,
         }
+
+    @property
+    def tsa(self) -> TsaConfig | None:
+        if not self.tsa_url:
+            return None
+        return TsaConfig(self.tsa_url, self.tsa_username, self.tsa_password, self.tsa_timeout_s)
 
     @property
     def research_available(self) -> bool:

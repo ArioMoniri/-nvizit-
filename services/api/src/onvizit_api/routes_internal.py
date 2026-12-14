@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ValidationError
 
-from onvizit_api import audit, medlog, ops_control, ops_service, research_corpus
+from onvizit_api import audit, checkpoints, medlog, ops_control, ops_service, research_corpus
 from onvizit_api.canonical import utcnow
 from onvizit_api.deps import principal, require_internal, services, strong_ops_principal, tx
 from onvizit_api.keycloak_admin import CredentialLookupError
@@ -218,12 +218,17 @@ async def ops_data_access(request: Request, range: Range = "day") -> dict[str, A
 @router.get("/ops/chains")
 async def ops_chains(request: Request) -> dict[str, Any]:
     require_internal(request, "ops")
+    settings = services(request).settings
     async with tx(request) as db:
-        data = {
-            "medlog": (await medlog.verify(db)).as_dict(),
-            audit.ADMIN: (await audit.verify(db, audit.ADMIN)).as_dict(),
-            audit.DATA_ACCESS: (await audit.verify(db, audit.DATA_ACCESS)).as_dict(),
+        walked = {
+            medlog.CHAIN: await medlog.verify(db),
+            audit.ADMIN: await audit.verify(db, audit.ADMIN),
+            audit.DATA_ACCESS: await audit.verify(db, audit.DATA_ACCESS),
         }
+        data: dict[str, Any] = {name: report.as_dict() for name, report in walked.items()}
+        # Daily chain-head checkpoints checked against the chains, and the latest one's qualified time-stamp.
+        report = await checkpoints.verify(db, tsa_configured=settings.tsa is not None, walked=walked)
+        data["checkpoints"] = report.as_dict()
     return ops_service.envelope("event_store", data)
 
 

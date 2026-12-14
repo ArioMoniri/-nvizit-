@@ -1,7 +1,8 @@
 """Research data: temporary raw intake audio and anonymised research records.
 
 A research record is never linked to a session: random research id, no session id, no names or
-protocol number, date only. The withdrawal code (domain-separated hash) is the only way back to it.
+protocol number, date only. The withdrawal code (domain-separated keyed hash, :mod:`onvizit_api.codehash`)
+is the only way back to it.
 Raw intake audio never enters ``research/``; only voice-converted audio from services/inference does.
 
 The row is created with the research answer (no objects yet) and filled by the background job, so the
@@ -19,12 +20,13 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent
+from onvizit_api import audit, codehash, consent
 from onvizit_api.anonymise import ANONYMISER_VERSION, anonymise_report
-from onvizit_api.canonical import sha256_hex, utcnow
+from onvizit_api.canonical import utcnow
+from onvizit_api.codehash import CodeHasher
 from onvizit_api.engine_adapter import department_code, get, to_plain, triage_of
 from onvizit_api.metrics import INTAKE_RECORDINGS, RESEARCH_PASSAGES, RESEARCH_RECORDS
 from onvizit_api.models import IntakeRecording, ResearchRecord
@@ -44,9 +46,39 @@ RECORD_SCHEMA = "onvizit.research_record.v1"
 PASSAGE_SCHEMA = "onvizit.research_passage.v1"
 
 
-def record_code_hash(code: str) -> str:
-    """Domain-separated from the consent ledger's code hash, so the two tables cannot be joined."""
-    return sha256_hex(b"onvizit-research-record\x00" + code.strip().upper().encode())
+async def find_record(
+    db: AsyncSession, hasher: CodeHasher, code: str, *, for_update: bool = False
+) -> ResearchRecord | None:
+    """The record behind ``code``, whichever hash scheme it is stored under (keyed, or written before G6
+    was fixed: unkeyed or wrapped). Each scheme only matches its own hash."""
+    candidates = await codehash.record_candidates(hasher, code)
+    match = or_(
+        *(
+            and_(ResearchRecord.code_hash_scheme == scheme, ResearchRecord.withdrawal_code_sha256 == value)
+            for scheme, value in candidates.items()
+        )
+    )
+    query = select(ResearchRecord).where(match).limit(1)
+    if for_update:
+        query = query.with_for_update()
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def wrap_legacy_hashes(db: AsyncSession, hasher: CodeHasher, limit: int = 500) -> int:
+    """Re-key records still holding an unkeyed code hash (written before G6 was fixed) without the code:
+    the stored hash is replaced by an HMAC of it. Idempotent; the daily audit job runs it."""
+    query = (
+        select(ResearchRecord)
+        .where(ResearchRecord.code_hash_scheme == codehash.SCHEME_SHA256)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    rows = list((await db.execute(query)).scalars())
+    for row in rows:
+        row.withdrawal_code_sha256 = await codehash.wrap_legacy(hasher, row.withdrawal_code_sha256)
+        row.code_hash_scheme = codehash.SCHEME_WRAPPED
+    await db.flush()
+    return len(rows)
 
 
 def coded_answers(state: Any) -> dict[str, Any]:
@@ -259,10 +291,12 @@ async def _discard(services: Any, research_id: uuid.UUID) -> None:
 
 
 def placeholder(research_id: uuid.UUID, code_hash: str, language: str) -> ResearchRecord:
-    """The record's row, written with the research answer; the background job adds its objects."""
+    """The record's row, written with the research answer; the background job adds its objects.
+    ``code_hash`` is the keyed hash (:func:`onvizit_api.codehash.record_hash`)."""
     return ResearchRecord(
         research_id=research_id,
         withdrawal_code_sha256=code_hash,
+        code_hash_scheme=codehash.SCHEME_HMAC,
         object_keys=[],
         created_at=utcnow().date(),
         language=language,
@@ -291,19 +325,18 @@ def passage_keys(research_id: uuid.UUID) -> tuple[str, str]:
     return f"{base}/audio.mp3", f"{base}/passage.json"
 
 
-async def reserve_passage(db: AsyncSession, code: str) -> uuid.UUID | None:
+async def reserve_passage(db: AsyncSession, code: str, hasher: CodeHasher) -> uuid.UUID | None:
     """Claims the passage slot of the record behind ``code`` (one passage per record).
 
     Returns the research id, or None when the record is gone. The metadata key goes into the row
-    at once, so a withdrawal before the job ends deletes whatever the job writes."""
-    query = (
-        select(ResearchRecord)
-        .where(ResearchRecord.withdrawal_code_sha256 == record_code_hash(code))
-        .with_for_update()
-    )
-    row = (await db.execute(query)).scalar_one_or_none()
+    at once, so a withdrawal before the job ends deletes whatever the job writes. A record still
+    stored under an old hash scheme is re-hashed with the keyed hash of the code here (G6)."""
+    row = await find_record(db, hasher, code, for_update=True)
     if row is None:
         return None
+    if row.code_hash_scheme != codehash.SCHEME_HMAC:
+        row.withdrawal_code_sha256 = await codehash.record_hash(hasher, code)
+        row.code_hash_scheme = codehash.SCHEME_HMAC
     _, meta_key = passage_keys(row.research_id)
     if meta_key in row.object_keys:
         raise PassageTaken
@@ -410,9 +443,8 @@ async def purge_expired_records(
     return len(rows)
 
 
-async def withdraw_record(db: AsyncSession, storage: ObjectStorage, code: str) -> bool:
-    query = select(ResearchRecord).where(ResearchRecord.withdrawal_code_sha256 == record_code_hash(code))
-    row = (await db.execute(query)).scalar_one_or_none()
+async def withdraw_record(db: AsyncSession, storage: ObjectStorage, code: str, hasher: CodeHasher) -> bool:
+    row = await find_record(db, hasher, code)
     if row is None:
         return False
     for key in row.object_keys:

@@ -19,6 +19,9 @@ configured:
   - env: ONVIZIT_LLM_BASE_URL
     components: [services/inference]
     purpose: OpenAI-compatible endpoint of the self-hosted model server (managed GPU instance).
+  - env: ONVIZIT_TSA_URL
+    components: [services/api]
+    purpose: RFC 3161 qualified time-stamps over the daily audit chain-head digest (a Turkish ESHS); optional.
   - env: ONVIZIT_S3_ENDPOINT_URL
     components: [services/api, services/inference]
     purpose: Object storage for recordings and clips (S3 in eu-central-1).

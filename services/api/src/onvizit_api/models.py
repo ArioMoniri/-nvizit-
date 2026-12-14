@@ -161,7 +161,10 @@ class ResearchRecord(Base):
 
     __tablename__ = "research_records"
     research_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    #: Keyed hash of the withdrawal code (column name kept from the unkeyed sha256 it held before G6).
     withdrawal_code_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    #: ``hmac`` (keyed), ``sha256`` (written before G6) or ``hmac_wrapped`` (old hash re-keyed): codehash.
+    code_hash_scheme: Mapped[str] = mapped_column(String(16), nullable=False, default="hmac")
     object_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[date] = mapped_column(Date, nullable=False)
     language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
@@ -291,3 +294,27 @@ class StatsReset(Base):
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
     approved_by: Mapped[str] = mapped_column(String(128), nullable=False)
     action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
+class AuditCheckpoint(Base):
+    """Daily head of every hash chain (write-once); ``digest`` is what the time-stamp authority stamps."""
+
+    __tablename__ = "audit_checkpoints"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, unique=True)
+    heads: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AuditCheckpointTimestamp(Base):
+    """RFC 3161 time-stamp token over a checkpoint's digest (write-once)."""
+
+    __tablename__ = "audit_checkpoint_timestamps"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    checkpoint_id: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True)
+    tsa_host: Mapped[str] = mapped_column(String(255), nullable=False)
+    token: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    gen_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    serial: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

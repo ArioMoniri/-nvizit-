@@ -19,6 +19,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   deletes clip objects that are neither static (in `content/clips/manifest.json`) nor session-marked. Dry run by
   default, `--apply` deletes, prints counts only, refuses without a non-empty manifest. Command in
   `infra/aws/README.md`.
+- **Write-once (WORM) audit trail without AWS storage.** Migration 0007 removes `UPDATE`, `DELETE` and `TRUNCATE`
+  from the owning application role (and PUBLIC) on every audit, ledger and hash-chain table (`audit_log`,
+  `events`, `medlog`, `consent_ledger`, `pii_vault`, `signed_documents`, `recordings`, `pack_promotions`,
+  `stats_reset`, `gpu_usage`, and the new checkpoint tables), on top of the existing refusal triggers (now with
+  a WORM detail and hint; `gpu_usage` gets its triggers here). Tested as a non-superuser owner role.
+- **Daily chain-head checkpoints.** The api writes once a day (hourly check, `ONVIZIT_AUDIT_CHECKPOINT_INTERVAL_S`,
+  advisory-locked, idempotent) the head of `admin_audit.v1`, `data_access.v1`, `medlog` and the event chains (one
+  digest over all session heads) to the write-once `audit_checkpoints`. `GET /internal/ops/chains` gains
+  `checkpoints` (latest checkpoint, verification against the chains, time-stamp status), so a consistent
+  rewrite of a whole chain by a database superuser is detected. Metric `onvizit_api_audit_checkpoints_total`.
+- **Qualified RFC 3161 time-stamps (BTK / ESHS, A18).** With `ONVIZIT_TSA_URL` set the checkpoint digest is
+  time-stamped (TimeStampReq over SHA-256, `application/timestamp-query`, optional basic auth from OpenBao
+  `secret/onvizit/tsa`); the token is stored write-once after its status, imprint, nonce, signed attributes and
+  signature are checked. Unset: status `not_configured`, nothing is sent. Adds `asn1crypto` (DER/CMS parsing).
+
 - **Ops "Araştırma" screen: research corpus monitor.** Counts by day, language and department, and per record its
   consent (terms) version, which anonymisation rules ran (counts per rule, never the text; `anonymise_report`,
   `text-anon.v1` stored with each new record), the voice conversion outcome and the retention due date. The
@@ -52,6 +67,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `infra/compose/core.yml` now sets `REDIS_URL: redis://valkey:6379/0` (found while verifying the provisioning
   against the v5.1 image).
 
+- **Withdrawal-code hashes are keyed (G6 / A14).** New consent ledger and research record rows store an HMAC of the
+  code from the OpenBao transit key `withdrawal-codes` (key version 1; local key in test/dev), domain-separated per
+  table, instead of a plain sha256. Codes issued before still work (dual read; the ledger's old rows stay as they
+  are, being write-once). Research records are re-hashed with the code at its next use and, until then, re-keyed
+  without the code by the daily job (`code_hash_scheme` `sha256` → `hmac_wrapped`), which breaks the brute-force link
+  between the ledger and the record.
 - **Question order and progress, sim review r16 (M7, m12).** Exertional chest pain relieved by rest (stable angina
   picture): where the pain goes (`cp_radiation`) and how long an episode lasts (`cp_duration`) are asked as soon as
   the slice reaches them (code flow policy `decision_model.CORE_DESCRIPTORS`; the hidden DDx and the early stops

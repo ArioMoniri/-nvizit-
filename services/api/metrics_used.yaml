@@ -15,6 +15,11 @@ metrics:
     help: "Audit records written"
     labels: [stream]
     service: api
+  - name: onvizit_api_audit_checkpoints_total
+    type: counter
+    help: "Daily audit chain-head checkpoints: written, stamped, stamp_failed, failed"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_auth_failures_total
     type: counter
     help: "Rejected credentials"

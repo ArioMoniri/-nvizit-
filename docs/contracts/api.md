@@ -1244,6 +1244,14 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 - `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
   enveloped).
+- `GET /internal/ops/chains` (ops) → enveloped `{medlog, admin_audit.v1, data_access.v1: {ok, checked, first_bad},
+  checkpoints: {ok, checked, first_bad, latest: {day, digest, created_at, heads: {<chain>: {last_id, count,
+  head_hash}}} | null, timestamp}}`. Read-only. `checkpoints` checks every daily chain-head checkpoint
+  (`admin_audit.v1`, `data_access.v1`, `medlog`, `events`: one digest over all session heads) against the chains
+  as they are now; `first_bad` is `<day>:<chain>`, `<day>:digest` or `<day>:timestamp`. `timestamp` is the latest
+  checkpoint's RFC 3161 time-stamp: `{status: "not_configured"}` (no `ONVIZIT_TSA_URL`), `{status: "pending"}`
+  (retried hourly), `{status: "no_checkpoint"}`, `{status: "stamped", gen_time, serial, tsa_host}` or
+  `{status: "invalid", reason}`.
 
 Four-eyes: requester and approver tokens must have `acr=webauthn` and `"hwk"` in `amr` (`services/metrics` checks
 acr/amr, roles, requester ≠ approver and the 15 min window, then forwards; it does not read any authenticator claim). Stock Keycloak puts no

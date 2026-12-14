@@ -387,6 +387,11 @@ metrics:
     help: Audit records written.
     labels: [stream]
     emitted_by: [api]
+  - name: onvizit_api_audit_checkpoints_total
+    type: counter
+    help: "Daily audit chain-head checkpoints: written, stamped (qualified time-stamp stored), stamp_failed, failed."
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_consent_changes_total
     type: counter
     help: Consent ledger entries.
