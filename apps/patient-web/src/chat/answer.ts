@@ -192,7 +192,7 @@ export function confidentLocal(q: Question, text: string, t: Dict, lang: Lang, t
 }
 
 /** A request about the question rather than an answer ("ne demek?", "neden soruyorsunuz?"). */
-export type Intent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "off_topic";
+export type Intent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "off_topic" | "remaining";
 
 const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", staff: "call_staff", stop: "stop" } as const;
 

@@ -1,11 +1,11 @@
-# Translation (en) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: en
-source_sha256: d19169966c930011d4d682052f4c7e9757c0179491de54aa3cc3f0db30a28dbe
+source_sha256: 54fffab540795445fc356298ab8eced0e08612722410b622297675ad5682c28c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   abd_complaint: Tummy pain
   abd_ddx: Tummy pain
@@ -57,6 +57,8 @@ items:
   abd_no_stool_gas:
     label: Unable to pass wind or stool
     text: Since the pain started, have you been completely unable to pass wind or open your bowels?
+    simple: Since the pain started, have you been completely unable to pass wind or to have a poo?
+    clarify: Since your pain started, have you passed no wind at all, or been unable to go to the toilet at all?
   abd_distension:
     label: Clearly swollen tummy
     text: Is your tummy clearly swollen or tight?
@@ -66,12 +68,14 @@ items:
   abd_dark_urine:
     label: Dark urine or pale stool
     text: Has your urine become dark like tea, or has your stool become paler?
+    simple: Has your wee turned dark like tea, or has your poo become paler?
   abd_red_urine:
     label: Red urine
     text: Have you seen that your urine is red or pink?
   abd_diarrhoea:
     label: Diarrhoea with the pain
     text: With your pain, do you often have watery stools?
+    simple: Together with your pain, do you often go to the toilet with watery poo?
   abd_vaginal_bleeding:
     label: Vaginal bleeding outside a period
     text: In the last few days, have you had bleeding from the vagina apart from your period?

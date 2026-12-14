@@ -154,6 +154,9 @@ def catalogue(registry: RegistryFacade, department: str, fallback_ids: list[str]
             "tier": get(item, "tier"),
             # Never asked: filled only from the words of an answer to this source item.
             "derived_from": get(item, "derived_from"),
+            # Pack revision 15: a derived item filled from a second answer too (``allergy_group_clash``).
+            "derived_also_from": list(get(item, "derived_also_from") or ()) or None,
+            "staff_only": True if get(item, "staff_only") else None,
         }
         out.append({k: v for k, v in spec.items() if v is not None})
     return out

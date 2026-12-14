@@ -202,6 +202,8 @@ _PATIENT_TR = {
     "pain_qualities": "Ağrınızı şöyle tarif ettiniz: {value}.",
     "pain_frequency": "Ağrınız {value}.",
     "medicines": "Düzenli olarak şu ilaçları kullanıyorsunuz: {value}.",
+    # Pack revision 15 (sign-off item 17): medicines not said to be taken regularly.
+    "medicines_said": "Kullandığınızı söylediğiniz ilaçlar: {value}.",
     "allergies": "Şunlara alerjiniz olduğunu söylediniz: {value}.",
     "chronic_list": "Uzun süreli hastalık olarak şunları belirttiniz: {value}.",
     "surgery_list": "Daha önce şu ameliyatları geçirdiğinizi belirttiniz: {value}.",
@@ -250,6 +252,7 @@ _PATIENT_EN = {
     "pain_qualities": "You described your pain like this: {value}.",
     "pain_frequency": "How often the pain comes: {value}.",
     "medicines": "You take these medicines regularly: {value}.",
+    "medicines_said": "The medicines you said you use: {value}.",
     "allergies": "You said you are allergic to: {value}.",
     "chronic_list": "You listed these long-term conditions: {value}.",
     "surgery_list": "You said you have had these operations: {value}.",
@@ -298,6 +301,7 @@ _PATIENT_AR = {
     "pain_qualities": "وصفتم ألمكم هكذا: {value}.",
     "pain_frequency": "عن تكرار الألم: {value}.",
     "medicines": "تستخدمون هذه الأدوية بانتظام: {value}.",
+    "medicines_said": "الأدوية التي ذكرتم أنكم تستخدمونها: {value}.",
     "allergies": "ذكرتم أن لديكم حساسية من: {value}.",
     "chronic_list": "ذكرتم هذه الحالات المزمنة: {value}.",
     "surgery_list": "ذكرتم أنكم أجريتم هذه العمليات: {value}.",
@@ -346,6 +350,7 @@ _PATIENT_RU = {
     "pain_qualities": "Вы описали боль так: {value}.",
     "pain_frequency": "Как часто бывает боль: {value}.",
     "medicines": "Вы регулярно принимаете эти лекарства: {value}.",
+    "medicines_said": "Лекарства, которые Вы, по Вашим словам, принимаете: {value}.",
     "allergies": "Вы сказали, что у Вас аллергия на: {value}.",
     "chronic_list": "Вы назвали эти хронические заболевания: {value}.",
     "surgery_list": "Вы сказали, что перенесли эти операции: {value}.",
@@ -394,6 +399,7 @@ _STAFF_TR = {
     "pain_qualities": "Ağrısını şöyle tarif ediyor: {value}.",
     "pain_frequency": "Ağrısı {value}.",
     "medicines": "Düzenli olarak şu ilaçları kullanıyor: {value}.",
+    "medicines_said": "Kullandığını söylediği ilaçlar: {value}.",
     "allergies": "Şunlara alerjisi olduğunu söylüyor: {value}.",
     "chronic_list": "Uzun süreli hastalık olarak şunları belirtiyor: {value}.",
     "surgery_list": "Daha önce şu ameliyatları geçirdiğini belirtiyor: {value}.",
@@ -443,6 +449,7 @@ _STAFF_EN = {
     "pain_qualities": "The patient describes the pain as: {value}.",
     "pain_frequency": "How often the pain comes: {value}.",
     "medicines": "The patient takes these medicines regularly: {value}.",
+    "medicines_said": "Medicines the patient said they use: {value}.",
     "allergies": "The patient reports allergies to: {value}.",
     "chronic_list": "Long-term conditions reported: {value}.",
     "surgery_list": "Previous operations reported: {value}.",
@@ -493,6 +500,7 @@ _CHILD_PATIENT_TR = {
     "pain_qualities": "Çocuğunuzun ağrısını şöyle tarif ettiniz: {value}.",
     "pain_frequency": "Çocuğunuzun ağrısı {value}.",
     "medicines": "Çocuğunuz düzenli olarak şu ilaçları kullanıyor: {value}.",
+    "medicines_said": "Çocuğunuzun kullandığını söylediğiniz ilaçlar: {value}.",
     "allergies": "Çocuğunuzun şunlara alerjisi olduğunu söylediniz: {value}.",
     "chronic_list": "Çocuğunuzun uzun süreli hastalıkları olarak şunları belirttiniz: {value}.",
     "surgery_list": "Çocuğunuzun daha önce şu ameliyatları geçirdiğini belirttiniz: {value}.",
@@ -510,6 +518,7 @@ _CHILD_PATIENT_EN = {
     "pain_qualities": "You described your child's pain like this: {value}.",
     "pain_frequency": "How often your child's pain comes: {value}.",
     "medicines": "Your child takes these medicines regularly: {value}.",
+    "medicines_said": "The medicines you said your child uses: {value}.",
     "allergies": "You said your child is allergic to: {value}.",
     "chronic_list": "You listed these long-term conditions of your child: {value}.",
     "surgery_list": "You said your child has had these operations: {value}.",
@@ -527,6 +536,7 @@ _CHILD_PATIENT_AR = {
     "pain_qualities": "وصفتم ألم طفلكم هكذا: {value}.",
     "pain_frequency": "عن تكرار ألم طفلكم: {value}.",
     "medicines": "يستخدم طفلكم هذه الأدوية بانتظام: {value}.",
+    "medicines_said": "الأدوية التي ذكرتم أن طفلكم يستخدمها: {value}.",
     "allergies": "ذكرتم أن لدى طفلكم حساسية من: {value}.",
     "chronic_list": "ذكرتم هذه الحالات المزمنة لدى طفلكم: {value}.",
     "surgery_list": "ذكرتم أن طفلكم أجرى هذه العمليات: {value}.",
@@ -544,6 +554,7 @@ _CHILD_PATIENT_RU = {
     "pain_qualities": "Вы описали боль ребёнка так: {value}.",
     "pain_frequency": "Как часто бывает боль у ребёнка: {value}.",
     "medicines": "Ребёнок регулярно принимает эти лекарства: {value}.",
+    "medicines_said": "Лекарства, которые, по Вашим словам, принимает ребёнок: {value}.",
     "allergies": "Вы сказали, что у ребёнка аллергия на: {value}.",
     "chronic_list": "Вы назвали эти хронические заболевания ребёнка: {value}.",
     "surgery_list": "Вы сказали, что ребёнок перенёс эти операции: {value}.",
@@ -728,6 +739,20 @@ def _rest_of(said: str, heard: str) -> str:
     rest = f"{said[:at]} {said[at + len(heard) :]}".strip(_CLAUSE_STRIP)
     rest = " ".join(rest.split())
     return "" if rest.casefold() in _FILLER else rest
+
+
+def _said_not_regular(current_medicines: Any, entries: Iterable[Mapping[str, Any]] | None) -> bool:
+    """Pack revision 15 (sign-off item 17): the medicine list is read as "the medicines you said you
+    use", not "regularly", when the regular-medicines question was not answered yes or an entry is
+    taken only when needed (the clarification's ``times: as_needed``)."""
+    if current_medicines != "yes":
+        return True
+    for e in entries or ():
+        clarify = e.get("clarify") if isinstance(e.get("clarify"), Mapping) else {}
+        d = clarify.get("details") if isinstance(clarify.get("details"), Mapping) else {}
+        if d.get("times") == "as_needed":
+            return True
+    return False
 
 
 def medicine_entry_text(entry: Mapping[str, Any], language: str = "tr") -> str:
@@ -1047,10 +1072,11 @@ def story_text(
             entries = (lists or {}).get(item_id) if _OWN[item_id] == "medicines" else None
             if entries:
                 shown_value = _join((medicine_entry_text(e, lang) for e in entries), lang) or shown_value
+            key = _OWN[item_id]
+            if key == "medicines" and _said_not_regular(value_of("current_medicines"), entries):
+                key = "medicines_said"
             # Outside the complaint (read in its own order), a list's sentence leads its step.
-            (step.sentences if step_name == "complaint" else step.first).append(
-                say(_OWN[item_id], value=shown_value)
-            )
+            (step.sentences if step_name == "complaint" else step.first).append(say(key, value=shown_value))
         else:
             step.sentences.append(say("fact", label=label, value=rendered))
 
@@ -1205,7 +1231,8 @@ def brief_text(
         text = _join((medicine_entry_text(e, lang) for e in entries or []), lang) or _clause(
             str(medicines["value_tr"])
         )
-        out.append(say("medicines", value=text))
+        regular = not _said_not_regular(value_of("current_medicines"), entries)
+        out.append(say("medicines" if regular else "medicines_said", value=text))
     allergies = by_id.get("allergy_list")
     if allergies is not None and _clause(str(allergies["value_tr"])):
         out.append(say("allergies", value=_clause(str(allergies["value_tr"]))))

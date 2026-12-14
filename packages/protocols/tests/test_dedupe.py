@@ -301,6 +301,8 @@ def test_no_cover_rule_drops_free_text_history(engine, tables) -> None:
 
 
 def test_the_universal_bleeding_screen_comes_after_the_department_red_flags(engine, tables) -> None:
+    """Pack revision 15 (sign-off item 4): without injury, bleeding or a blood thinner the bleeding
+    screen is not asked at all; the department red flags still come first."""
     table = tables["dahiliye"]
     pack = engine.registry.pack("dahiliye")
     log = _story("dahiliye")
@@ -309,15 +311,16 @@ def test_the_universal_bleeding_screen_comes_after_the_department_red_flags(engi
     order: list[str] = []
     for _ in range(12):
         pick = decide(table, pack, state, text="karnim agriyor").item_id
-        assert pick is not None
+        if pick is None:
+            break
         if pack.items[pick].red_flag:
             order.append(pick)
         log.answer(pick, "no" if pack.items[pick].kind == "yes_no" else _default(engine, "dahiliye", pick))
         state = engine.replay(log.events)
         if "severe_bleeding" in order:
             break
-    assert order.index("severe_bleeding") > order.index("blood_vomit_stool")
-    assert order.index("severe_bleeding") > order.index("abd_sudden_severe")
+    assert "severe_bleeding" not in order
+    assert "blood_vomit_stool" in order and "abd_sudden_severe" in order
 
 
 def test_a_bleeding_alert_still_puts_the_bleeding_screen_first(engine, tables) -> None:

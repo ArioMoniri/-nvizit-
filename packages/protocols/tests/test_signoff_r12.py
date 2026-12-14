@@ -67,7 +67,7 @@ def test_signoff_records_revision_12(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 12 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[2-4]\)\.\*\*", text)  # revisions 13 and 14 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[2-5]\)\.\*\*", text)  # revisions 13 and 14 signed on top of it
     section = text[text.index(SECTION) :]
     section = section[: section.index("\n## ", 1)]
     for words in ("protected", "periods_stopped", "rash_fever_widespread", "Sağ diz", "not a new question"):
@@ -88,10 +88,11 @@ def test_translations_of_revision_12_are_signed(repo: PackRegistry, lang: str) -
     for name in CHANGED:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        # Pack revision 13 re-signed every translation whose Turkish pack it changed (test_signoff_r13).
-        assert re.search(r"pack revision 1[23]", raw.splitlines()[0]), path
+        # Pack revisions 13 and 15 re-signed every translation whose Turkish pack they changed
+        # (test_signoff_r13, test_signoff_r15).
+        assert re.search(r"pack revision 1[235]", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-14"}), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     assert repo.language_status(lang).complete
 
@@ -341,8 +342,9 @@ def test_owner_case_p2_hand_dermatitis(engine: SessionEngine) -> None:
     pack = engine.registry.pack("dermatoloji")
     flags = ["rash_with_mouth_eye_sores", "sudden_face_swelling", "rash_fever_widespread"]
     for flag in flags:
-        assert asked.index(flag) < asked.index("severe_bleeding"), (flag, asked)
-    assert asked[0] != "severe_bleeding"
+        assert flag in asked, (flag, asked)
+    # Pack revision 15 (sign-off item 4): no injury, bleeding or blood thinner, so no bleeding screen.
+    assert "severe_bleeding" not in asked
     assert {"skin_appearance", "skin_new_contact"} & set(asked), asked
     assert state.questions_answered <= 20 if not any(pack.items[i].module for i in asked) else 25
 
@@ -368,8 +370,9 @@ def test_periods_stopped_is_optional_unless_relevant(repo: PackRegistry) -> None
         assert pack.items["periods_stopped"].tier == ("T1" if d.code in home else "T2"), d.code
         assert pack.items["periods_stopped"].module == "ddx_menstrual"
     pack = repo.pack("dermatoloji")
-    assert "periods_stopped" in protected_items(pack, {"age_years": 40})
-    assert "periods_stopped" not in protected_items(pack, {"age_years": 39})
+    # Pack revision 15 (sign-off item 6): from age 45 (was 40).
+    assert "periods_stopped" in protected_items(pack, {"age_years": 45})
+    assert "periods_stopped" not in protected_items(pack, {"age_years": 44})
     assert "periods_stopped" in protected_items(pack, {"abdominal_pain": "yes", "age_years": 30})
     assert "periods_stopped" not in protected_items(pack, {"abdominal_pain": "no", "age_years": 30})
 
@@ -398,8 +401,9 @@ def test_knee_patient_in_ortopedi_hears_the_knee_questions_first(engine: Session
         engine, "ortopedi", "sağ dizim ağrıyor, iki haftadır", {"age_years": 52, "sex": "erkek"}
     )
     assert asked[0] != "severe_bleeding"
-    assert asked.index("pain_location") < asked.index("severe_bleeding")
-    assert "severe_bleeding" in asked  # still always asked (P6)
+    assert "pain_location" in asked
+    # Pack revision 15 (sign-off item 4): with no injury the bleeding screen is not asked.
+    assert "severe_bleeding" not in asked
 
 
 # --------------------------------------------------------------------------- m1: pain sites by side

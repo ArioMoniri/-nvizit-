@@ -5,7 +5,7 @@
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -32,13 +32,8 @@ items:
     section: warning_signs
     label_tr: "Döküntüyle ağızda veya gözde yara"
     text_tr: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması var mı?"
-  - id: sudden_face_swelling
-    kind: yes_no
-    tier: T0
-    red_flag: true
-    section: warning_signs
-    label_tr: "Yüzde, dudakta veya dilde ani şişlik"
-    text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+  # Pack revision 15 (sign-off item 1): `sudden_face_swelling` moved to common (the allergy-reaction
+  # screen); still always asked here (`tier_overrides`), its RED rule and script unchanged.
   # Pack revision 12 (sim review r11b M6): fever with a widespread rash is RED (conservative: a widespread
   # rash with fever can be a rapidly serious illness, so it is not left to the waiting room).
   - id: rash_fever_widespread
@@ -65,6 +60,8 @@ items:
       - {code: sol_kol, text_tr: "Sol kol"}
       - {code: sag_el, text_tr: "Sağ el"}
       - {code: sol_el, text_tr: "Sol el"}
+      # Pack revision 15 (sign-off item 31, sim review r14 m6).
+      - {code: parmak_arasi, text_tr: "El parmak araları"}
       - {code: sag_bacak, text_tr: "Sağ bacak"}
       - {code: sol_bacak, text_tr: "Sol bacak"}
       - {code: sag_ayak, text_tr: "Sağ ayak"}
@@ -82,7 +79,9 @@ items:
       - {code: kuru_catlak, text_tr: "Kuru ya da çatlak"}
       - {code: su_toplamis, text_tr: "Su toplamış ya da sulanıyor"}
       - {code: pullu, text_tr: "Pul pul dökülüyor"}
-      - {code: kirmizi_kabarik, text_tr: "Kırmızı ve kabarık"}
+      # Pack revision 15 (sign-off items 20 and 22): "Kırmızı ve kabarık" split; "kızarık" is red.
+      - {code: kirmizi, text_tr: "Kırmızı", aliases_tr: ["kızarık", "kızarmış", "kızarıklık"]}
+      - {code: kabarik, text_tr: "Kabarık"}
       - {code: duz_leke, text_tr: "Düz bir leke"}
       - {code: yara_kabuk, text_tr: "Yara ya da kabuk"}
       - {code: diger, text_tr: "Başka türlü"}
@@ -140,13 +139,13 @@ precedence:
   - {before: rash_fever_widespread, after: severe_bleeding, unless_told: [severe_bleeding]}
   # Where it is, then how it looks.
   - {before: skin_sites, after: skin_appearance}
+  # Pack revision 15 (sign-off item 26): eczema, asthma or hay fever before the surgery questions.
+  - {before: atopy_history, after: previous_surgery}
 red_rules:
   - id: r_rash_with_mouth_eye_sores
     when: {item: rash_with_mouth_eye_sores, eq: "yes"}
     script_id: s_red_dermatoloji
-  - id: r_sudden_face_swelling
-    when: {item: sudden_face_swelling, eq: "yes"}
-    script_id: s_red_dermatoloji
+  # Pack revision 15 (sign-off item 1): r_sudden_face_swelling moved to common with its item.
   - id: r_rash_fever_widespread
     when: {item: rash_fever_widespread, eq: "yes"}
     script_id: s_red_dermatoloji
@@ -181,3 +180,6 @@ clarify_templates:
 red_scripts:
   - id: s_red_dermatoloji
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Pack revision 15 (sign-off item 1): the face-swelling red flag lives in common now; always asked here.
+tier_overrides:
+  - {item: sudden_face_swelling, tier: T0, ask_always: true}

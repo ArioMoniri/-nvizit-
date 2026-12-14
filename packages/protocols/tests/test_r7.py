@@ -230,7 +230,9 @@ def test_r7_m4_now_stays_a_time_cue() -> None:
     ],
 )
 def test_r7_m5_occasional_use_is_a_checked_no(text: str) -> None:
-    assert read(MEDS, text) == [("no", N)], text
+    # Pack revision 15 (2026-12-14, sign-off item 24) reverses R7-m5: occasional or as-needed use is a
+    # checked yes, with the as-needed note on the medicine entry (test_signoff_r15).
+    assert read(MEDS, text) == [("yes", N)], text
 
 
 @pytest.mark.parametrize(

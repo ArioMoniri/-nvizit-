@@ -14,6 +14,7 @@ from eventlog import Log
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.red_core import (
+    RED_CORE_DEPARTMENT_SLOTS,
     RED_CORE_END_REASONS,
     RED_CORE_MAX_QUESTIONS,
     RED_CORE_SLOTS,
@@ -40,9 +41,15 @@ def test_core_plan_uses_only_signed_non_red_flag_items_of_the_pack() -> None:
         pack = REG.pack(d.code)
         for slot in red_core_plan(pack):
             assert slot, d.code
+            department = RED_CORE_DEPARTMENT_SLOTS.get(d.code, ())
             for item_id in slot:
                 item = pack.items[item_id]
-                assert not item.red_flag and item.derived_from is None
+                assert item.derived_from is None
+                # Pack revision 15 (sign-off item 28): a department slot (gastro's orthostatic item)
+                # may hold a signed red-flag item; the common slots never do.
+                if any(item_id in s for s in department):
+                    continue
+                assert not item.red_flag
                 assert any(item_id in s for s in RED_CORE_SLOTS)
     # One chronic question only: the common yes/no where the pack has it, else dahiliye's list.
     assert ["chronic_illness", "chronic_conditions"] in red_core_plan(REG.pack("dahiliye"))

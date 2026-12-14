@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.5"
+version: "0.1.6"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -315,3 +315,12 @@ tier_overrides:
   - {item: chest_pain_present, tier: T0, ask_always: true}
   # Revision 11, shorten the core: smoking is asked in cardiology (doctor_completes elsewhere).
   - {item: smoking, tier: T1, doctor_completes: false}
+protected:
+  # Pack revision 15 (sign-off item 3): exertional chest pain relieved by rest: radiation and duration
+  # are never cut (confirmed answers only).
+  - id: p_cp_exertional_core
+    items: [cp_radiation, cp_duration]
+    when:
+      all:
+        - {item: cp_trigger, eq: exertion}
+        - {item: cp_relief_rest, eq: "yes"}

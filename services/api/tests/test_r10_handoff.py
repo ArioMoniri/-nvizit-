@@ -287,7 +287,8 @@ def _row(body: dict[str, Any], item_id: str) -> dict[str, Any]:
 async def test_m2_the_denied_premise_is_kept_with_the_re_ask(make_app, staff_headers):
     from tests.test_premise_denial import events_of
 
-    app = make_app()
+    # Pack revision 15 (item 32): the note is signed and on by default; switched off, nothing is added.
+    app = make_app(premise_note=False)
     async with client_for(app) as client:
         sid, _ = await premise_then_no(client, staff_headers)
         asked = [
@@ -295,7 +296,7 @@ async def test_m2_the_denied_premise_is_kept_with_the_re_ask(make_app, staff_hea
         ]
         assert asked[0]["value"] == "not_understood" and asked[0]["premise_denied"] == "bel"
         assert asked[-1]["value"] == "no"
-        # flag off (the default): the wording waits for sign-off, nothing changes. Checked by the note
+        # flag off: nothing changes. Checked by the note
         # itself: the story brief's own sentences say "… belirttiniz" too.
         assert "(hasta " not in json.dumps(await summary(client, sid), ensure_ascii=False)
         assert "(hasta " not in json.dumps(await staff(client, sid, staff_headers), ensure_ascii=False)

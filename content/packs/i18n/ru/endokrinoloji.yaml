@@ -1,11 +1,11 @@
-# Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 8eeb070ef39f77f2c05d90104c221f91b4ef6f3e12cd9093f9b1b9697d2528b2
+source_sha256: 8e5ab1519d3e370dbf2ef7da9d2da71f949b229b31023f610a1539c91395bb1c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Эндокринология и метаболизм
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -26,8 +26,19 @@ items:
   drowsy_confused:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+    simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
+    clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:
     label: Рвота за последние день-два
     text: Была ли у Вас рвота за последние день-два?
+  nocturia:
+    label: Ночные подъёмы в туалет
+    text: Просыпаетесь ли Вы ночью, чтобы помочиться?
+  dry_mouth:
+    label: Сухость во рту
+    text: Часто ли у Вас бывает сухость во рту?
+  polyphagia:
+    label: Повышенный аппетит
+    text: В последнее время Вы едите намного больше обычного?
 red_scripts:
   s_red_endokrinoloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

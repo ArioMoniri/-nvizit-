@@ -13,11 +13,13 @@
 #   lung, bronchiectasis. "romatizma" moved from rheumatoid to rheumatic; "böbrek yetmezliği", "kronik böbrek"
 #   and "diyaliz" moved from kidney to ckd; "karaciğer yağlanması" and "siroz" moved from liver; organ cancers
 #   ("akciğer kanseri") read as cancer, never as the vague organ word.
+# 1.1.1 (2026-12-14, revision 15, sign-off item 23), signed by the clinician (roles only): "kireç", "kireçli"
+#   and "eklem kireci" read as osteoarthritis (Kireçlenme, ICD-10 M15-M19 as the lexicon already codes it).
 schema: onvizit.lexicon.conditions/1
 lexicon: conditions_tr
-version: "1.1.0"
+version: "1.1.1"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 14}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-14", revision: 15}
 language: tr
 conditions:
   - {code: diabetes, name: Diyabet, icd10: [E10-E14], synonyms: [diyabet, diabet, şeker, şeker hastalığı, diyabetik, insülin direnci]}
@@ -58,7 +60,7 @@ conditions:
   - {code: ibd, name: İltihabi bağırsak hastalığı, icd10: [K50-K51], synonyms: [crohn, ülseratif kolit, kolit]}
   - {code: rheumatoid, name: Romatoid artrit, icd10: [M05-M06], synonyms: [romatoid artrit, iltihaplı romatizma]}
   - {code: ankylosing_spondylitis, name: Ankilozan spondilit, icd10: [M45], synonyms: [ankilozan spondilit, ankilozan, bel romatizması]}
-  - {code: osteoarthritis, name: Kireçlenme, icd10: [M15-M19], synonyms: [kireçlenme, osteoartrit, eklem kireçlenmesi]}
+  - {code: osteoarthritis, name: Kireçlenme, icd10: [M15-M19], synonyms: [kireçlenme, osteoartrit, eklem kireçlenmesi, kireç, kireçli, eklem kireci]}
   - {code: osteoporosis, name: Kemik erimesi, icd10: [M80-M81], synonyms: [kemik erimesi, osteoporoz]}
   - {code: gout, name: Gut, icd10: [M10], synonyms: [gut hastalığı, gut, ürik asit yüksekliği]}
   - {code: fmf, name: Ailevi Akdeniz ateşi, icd10: [M04, E85], synonyms: [fmf, ailevi akdeniz ateşi, akdeniz ateşi]}

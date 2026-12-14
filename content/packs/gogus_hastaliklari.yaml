@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.3"
+version: "0.1.4"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -25,14 +25,12 @@ groups:
   - {id: g_exposure, title_tr: "Ortamdaki toz ve maddeler", multi_select: true}
 modules:
   - {id: cough, title_tr: "Öksürük"}
+  # Pack revision 15 (sign-off items 9, 11 and 31, sim review r14 M5): opened by a wheeze or chest
+  # tightness; record only (no likelihoods were approved for these items).
+  - {id: asthma_control, title_tr: "Astım kontrolü"}
 items:
-  - id: breathless_at_rest
-    kind: yes_no
-    tier: T0
-    red_flag: true
-    section: warning_signs
-    label_tr: "Dinlenirken ağır nefes darlığı"
-    text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+  # Pack revision 15 (sign-off item 1): `breathless_at_rest` moved to common (the allergy-reaction
+  # screen); still always asked here (`tier_overrides`), its RED rule and script unchanged.
   - id: coughing_blood
     kind: yes_no
     tier: T0
@@ -79,6 +77,65 @@ items:
     section: complaint
     label_tr: "Eforla nefes darlığı"
     text_tr: "Yürürken ya da merdiven çıkarken nefesiniz daralıyor mu?"
+  # Pack revision 15 (sign-off items 9, 11 and 31, sim review r14 M5 and r16): wheeze, chest tightness
+  # and the asthma-control history; record only.
+  - id: wheeze
+    kind: yes_no
+    tier: T2
+    section: complaint
+    label_tr: "Hırıltılı solunum"
+    text_tr: "Nefes alıp verirken göğsünüzden hırıltı ya da ıslık gibi bir ses geliyor mu?"
+  - id: chest_tightness
+    kind: yes_no
+    tier: T2
+    section: complaint
+    label_tr: "Göğüste sıkışma ya da daralma hissi"
+    text_tr: "Nefes alırken göğsünüzde sıkışma ya da daralma hissi oluyor mu?"
+  - id: reliever_per_week
+    kind: number
+    tier: T2
+    module: asthma_control
+    section: details
+    label_tr: "Kurtarıcı sprey kullanımı (haftada)"
+    text_tr: "Nefes açıcı (kurtarıcı) spreyinizi haftada kaç kez kullanıyorsunuz?"
+    help_tr: "Kullanmıyorsanız sıfır deyin."
+    unit: {code: kez, text_tr: "kez"}
+    min: 0
+    max: 100
+  - id: night_waking_per_week
+    kind: number
+    tier: T2
+    module: asthma_control
+    section: details
+    label_tr: "Gece uyanma (haftada)"
+    text_tr: "Nefes darlığı, öksürük ya da hırıltı yüzünden haftada kaç gece uyanıyorsunuz?"
+    unit: {code: gece, text_tr: "gece"}
+    min: 0
+    max: 7
+  - id: controller_inhaler
+    kind: yes_no
+    tier: T2
+    module: asthma_control
+    section: details
+    label_tr: "Düzenli koruyucu nefes ilacı"
+    text_tr: "Her gün düzenli kullandığınız koruyucu bir nefes spreyiniz var mı?"
+  - id: asthma_ed_visits_12m
+    kind: number
+    tier: T2
+    module: asthma_control
+    section: details
+    label_tr: "Son bir yılda nefes darlığıyla acil başvurusu ya da yatış"
+    text_tr: "Son bir yılda nefes darlığı yüzünden kaç kez acile gittiniz ya da hastanede yattınız?"
+    unit: {code: kez, text_tr: "kez"}
+    min: 0
+    max: 50
+  - id: oral_steroid_12m
+    kind: yes_no
+    tier: T2
+    module: asthma_control
+    section: details
+    label_tr: "Son bir yılda nefes için kortizon hap ya da şurup"
+    text_tr: "Son bir yılda nefes darlığınız için kortizon hap ya da şurup kullandınız mı?"
   # Revision 11 (ddx-depth C6): smoking is asked in the adult core (common).
   - id: night_sweats
     kind: yes_no
@@ -102,25 +159,32 @@ items:
     options:
       - {code: dust, text_tr: "Toz"}
       - {code: chemicals, text_tr: "Kimyasal maddeler"}
-      - {code: animals, text_tr: "Kuş veya başka hayvanlar"}
+      # Pack revision 15 (sign-off item 21).
+      - {code: animals, text_tr: "Kedi, köpek, kuş ya da başka hayvan"}
       - {code: none, text_tr: "Hiçbiri"}
 triggers:
+  # Pack revision 15 (sign-off items 9 and 11).
+  - id: t_asthma_control
+    when:
+      any:
+        - {item: wheeze, eq: "yes"}
+        - {item: chest_tightness, eq: "yes"}
+    activate_modules: [asthma_control]
   - id: t_cough
     when: {item: cough_present, eq: "yes"}
     activate_modules: [cough]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_gogus
+    when: {item: coughing_blood, eq: "yes"}
+    activate_modules: [bleeding_screen]
 precedence:
   - {before: cough_weeks, after: sputum}
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: breathless_at_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: coughing_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
-clarify_templates:
-  - item_id: breathless_at_rest
-    text_tr: "Hiç hareket etmeden otururken bile nefes almak size çok zor geliyor mu?"
 red_rules:
-  - id: r_breathless_at_rest
-    when: {item: breathless_at_rest, eq: "yes"}
-    script_id: s_red_chest
+  # Pack revision 15 (sign-off item 1): r_breathless_at_rest moved to common with its item.
   - id: r_coughing_blood
     when: {item: coughing_blood, eq: "yes"}
     script_id: s_red_chest
@@ -146,3 +210,5 @@ red_scripts:
 # elsewhere).
 tier_overrides:
   - {item: smoking, tier: T1, doctor_completes: false}
+  # Pack revision 15 (sign-off item 1): the breathing red flag lives in common now; always asked here.
+  - {item: breathless_at_rest, tier: T0, ask_always: true}

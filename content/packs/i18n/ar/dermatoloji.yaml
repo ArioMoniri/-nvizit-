@@ -1,11 +1,11 @@
-# Translation (ar) of dermatoloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dermatoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: ar
-source_sha256: 39154fdf44eebde80d626b32377b89812287ce1a19698734a77e91e4c30145ac
+source_sha256: 84b711789122e80e1244e79a102aaa8972b9d0052a2fa3af024162043b85472d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: الأمراض الجلدية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -15,9 +15,6 @@ items:
   rash_with_mouth_eye_sores:
     label: طفح جلدي مع تقرحات في الفم أو العينين
     text: مع الطفح الجلدي، هل لديكم تقرحات أو فقاعات في الفم أو العينين أو المنطقة التناسلية؟
-  sudden_face_swelling:
-    label: تورم مفاجئ في الوجه أو الشفتين أو اللسان
-    text: هل لديكم تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
   rash_fever_widespread:
     label: حمّى مع طفح جلدي منتشر
     text: هل لديكم حمّى مع طفح جلدي انتشر في أماكن كثيرة من الجسم؟
@@ -41,6 +38,7 @@ items:
       cinsel_bolge: المنطقة التناسلية
       tum_vucut: الجسم كله
       diger: مكان آخر
+      parmak_arasi: بين أصابع اليد
   skin_appearance:
     label: شكل التغير في الجلد
     text: كيف يبدو التغير في جلدكم؟ يمكنكم اختيار أكثر من خيار.
@@ -48,10 +46,11 @@ items:
       kuru_catlak: جاف أو متشقق
       su_toplamis: فيه فقاعات ماء أو يرشح
       pullu: يتقشر
-      kirmizi_kabarik: أحمر ومنتفخ
       duz_leke: بقعة مسطحة
       yara_kabuk: جرح أو قشرة
       diger: شكل آخر
+      kirmizi: أحمر
+      kabarik: بارز
   skin_spreading:
     label: تغير في الجلد يكبر أو ينتشر
     text: هل يكبر هذا التغير أو ينتشر إلى أماكن أخرى من الجسم؟

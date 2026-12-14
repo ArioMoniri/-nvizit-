@@ -2,10 +2,15 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 12 (owner decision 2026-12-13): `pain_sites` shoulder, hand, hip and knee by side;
 # `periods_stopped` optional unless age, department or complaint makes it relevant (`protected`).
+# Pack revision 15 (clinical owner "sign off approved", 2026-12-14; roles only): allergy-group clash
+# reaction screen, T1 RED-completing inputs first, bleeding screen only in a bleeding, injury or blood
+# thinner context, risk-factor screen last under 40 outside kardiyoloji, endokrinoloji and nefroloji,
+# menstrual module from 45 or with a gynaecological complaint, why-lines, worst severity asked, "Başka
+# alerjiniz var mı?" follow-up, clarify and plain-language wordings, "Sızlama" pain quality.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.6"
+version: "0.1.7"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -31,6 +36,11 @@ modules:
   - {id: ddx_diabetes_detail, title_tr: "Şeker hastalığı"}
   - {id: ddx_rh_negative, title_tr: "Kan grubu"}
   - {id: smoking_detail, title_tr: "Sigara"}
+  # Pack revision 15 (sign-off items 1, 4, 12, 13).
+  - {id: allergy_reaction, title_tr: "Alerji belirtileri"}
+  - {id: bleeding_screen, title_tr: "Kanama"}
+  - {id: severity_worst, title_tr: "Şikâyetin en kötü anı"}
+  - {id: allergy_more, title_tr: "Başka alerjiler"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -70,6 +80,17 @@ items:
     derived_from: severity
     section: complaint
     label_tr: "En kötü anındaki şiddet"
+    text_tr: "Şikâyetiniz en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek."
+    min: 0
+    max: 10
+  # Pack revision 15 (sign-off item 12): the worst severity of this episode, asked (T2) when the severity
+  # reply did not state it (`severity_peak` is then empty); the signed `severity_peak` wording.
+  - id: severity_worst
+    kind: scale
+    tier: T2
+    module: severity_worst
+    section: complaint
+    label_tr: "En kötü anındaki şiddet (sorulan)"
     text_tr: "Şikâyetiniz en kötü olduğunda ne kadar şiddetli? 0 hiç yok, 10 ise olabilecek en kötü demek."
     min: 0
     max: 10
@@ -115,6 +136,16 @@ items:
     text_tr: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
     cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  # Pack revision 15 (sign-off item 13): asked once after the first allergy answer (T1, as the allergy
+  # list); the reply adds to the told allergy list (the API appends it to `allergy_list`).
+  - id: allergy_more
+    kind: free_text
+    tier: T1
+    module: allergy_more
+    section: medications
+    label_tr: "Başka alerjiler"
+    text_tr: "Başka alerjiniz var mı? Varsa adını söyleyebilirsiniz."
+    allow_skip: true
   - id: current_medicines
     kind: yes_no
     tier: T0
@@ -131,10 +162,59 @@ items:
     help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
+  # Pack revision 15 (sign-off items 1 and 4): never asked, staff only. Set by the API from the told
+  # medicine and allergy lists (the pharmacist's allergy groups and the lexicon's drug classes).
+  - id: allergy_group_clash
+    kind: yes_no
+    tier: T1
+    derived_from: medicine_list
+    derived_also_from: [allergy_list]
+    staff_only: true
+    section: medications
+    label_tr: "Alerji grubundan ilaç kullanımı"
+    text_tr: "Kullandığınız ilaçlardan biri, alerjiniz olan ilaç grubundan mı?"
+  - id: on_blood_thinner
+    kind: yes_no
+    tier: T1
+    derived_from: medicine_list
+    staff_only: true
+    section: medications
+    label_tr: "Kan sulandırıcı ya da kan pulcuğu ilacı kullanımı"
+    text_tr: "Kan sulandırıcı bir ilaç kullanıyor musunuz?"
+  # Pack revision 15 (sign-off item 1): the current-reaction red flags asked with an allergy-group
+  # clash; face swelling (from dermatoloji) and breathing at rest (from gogus_hastaliklari) are the
+  # signed items, moved here and still always asked in their departments (`tier_overrides`).
+  - id: allergy_hives
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: allergy_reaction
+    section: warning_signs
+    label_tr: "Şu anda kurdeşen"
+    text_tr: "Şu anda vücudunuzda kurdeşen, yani kaşıntılı kabarıklıklar var mı?"
+  - id: sudden_face_swelling
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: allergy_reaction
+    section: warning_signs
+    label_tr: "Yüzde, dudakta veya dilde ani şişlik"
+    text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+  - id: breathless_at_rest
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: allergy_reaction
+    section: warning_signs
+    label_tr: "Dinlenirken ağır nefes darlığı"
+    text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+  # Pack revision 15 (sign-off item 4): asked with a bleeding, injury or blood-thinner context only
+  # (`t_bleeding_screen` and the department triggers); otherwise the staff view shows it as not asked.
   - id: severe_bleeding
     kind: yes_no
     tier: T0
     red_flag: true
+    module: bleeding_screen
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
@@ -232,7 +312,8 @@ items:
     options:
       - {code: kunt, text_tr: "Künt"}
       - {code: yanici, text_tr: "Yanıcı"}
-      - {code: batici, text_tr: "Batıcı"}
+      # Pack revision 15 (sign-off item 22): "batıyor", "batma"; new option "Sızlama".
+      - {code: batici, text_tr: "Batıcı", aliases_tr: ["batıyor", "batma", "batıyo"]}
       - {code: derin, text_tr: "Derin"}
       - {code: keskin, text_tr: "Keskin"}
       - {code: yayilan, text_tr: "Yayılan"}
@@ -241,7 +322,9 @@ items:
       - {code: zonklayici, text_tr: "Zonklayıcı", aliases_tr: ["zonkl"]}
       - {code: saplanici, text_tr: "Saplanıcı"}
       - {code: sikistirici, text_tr: "Sıkıştırıcı"}
-      - {code: diger, text_tr: "Diğer"}
+      # Pack revision 15 (sign-off item 22): the exam form has no aching code, so "sızlama" is read as
+      # "Diğer" (the patient's own word stays in the note).
+      - {code: diger, text_tr: "Diğer", aliases_tr: ["sızlama", "sızlıyor", "sızlıyo"]}
   - id: chronic_illness
     kind: yes_no
     tier: T1
@@ -263,12 +346,14 @@ items:
     section: history
     label_tr: "Diyabet (şeker hastalığı)"
     text_tr: "Size daha önce şeker hastalığı olduğu söylendi mi?"
+    why_tr: "Şeker hastalığı birçok şikâyeti etkileyebilir, bu yüzden soruyoruz."
   - id: hypertension
     kind: yes_no
     tier: T1
     section: history
     label_tr: "Yüksek tansiyon"
     text_tr: "Size daha önce yüksek tansiyonunuz olduğu söylendi mi?"
+    why_tr: "Yüksek tansiyon birçok şikâyeti etkileyebilir, bu yüzden soruyoruz."
   - id: previous_surgery
     kind: yes_no
     tier: T1
@@ -543,6 +628,7 @@ items:
     label_tr: "Adetlerin tamamen kesilmesi"
     text_tr: "Adetleriniz bir yıldan uzun süredir tamamen kesildi mi?"
     help_tr: "Hamilelik nedeniyle kesildiyse Hayır deyin."
+    why_tr: "Adetlerin durumu bazı şikâyetleri doğru anlamamıza yardımcı olur, bu yüzden soruyoruz."
   - id: periods_regular
     kind: single_choice
     tier: T2
@@ -573,6 +659,7 @@ items:
     section: history
     label_tr: "Yüksek kolesterol"
     text_tr: "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?"
+    why_tr: "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz."
   - id: alcohol_use
     kind: single_choice
     tier: T2
@@ -645,11 +732,14 @@ triggers:
   - id: t_ddx_pregnancy_detail
     when: {item: pregnancy, eq: "yes"}
     activate_modules: [ddx_pregnancy_detail]
+  # Pack revision 15 (sign-off items 6 and 27): from age 45 only; a gynaecological complaint opens it in
+  # kadin_dogum and ddx_abdominal_pain (their own triggers).
   - id: t_ddx_menstrual
     when:
       all:
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
         - {item: pregnancy, in: ["no", "unknown"]}
+        - {item: age_years, gte: {value: 45, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
     activate_modules: [ddx_menstrual]
   - id: t_ddx_lmp_when_unsure
     when:
@@ -669,6 +759,28 @@ triggers:
   - id: t_smoking_detail
     when: {item: smoking, in: [current, former]}
     activate_modules: [smoking_detail]
+  # Pack revision 15 (sign-off item 1): an allergy-group clash opens the current-reaction red flags.
+  - id: t_allergy_reaction
+    when: {item: allergy_group_clash, eq: "yes"}
+    activate_modules: [allergy_reaction]
+  # Pack revision 15 (sign-off item 4): the bleeding question with a told bleeding or a blood thinner.
+  - id: t_bleeding_screen
+    when:
+      any:
+        - {item: severe_bleeding, eq: "yes"}
+        - {item: on_blood_thinner, eq: "yes"}
+    activate_modules: [bleeding_screen]
+  # Pack revision 15 (sign-off item 12): the worst severity when the severity reply did not state it.
+  - id: t_severity_worst
+    when:
+      all:
+        - {item: severity, answered: true}
+        - {not: {item: severity_peak, answered: true}}
+    activate_modules: [severity_worst]
+  # Pack revision 15 (sign-off item 13): one follow-up after the first allergy answer.
+  - id: t_allergy_more
+    when: {item: allergy_list, answered: true}
+    activate_modules: [allergy_more]
 precedence:
   - {before: sex, after: pregnancy}
   - {before: age_years, after: pregnancy}
@@ -693,13 +805,28 @@ precedence:
   # diabetes and high blood pressure (told derivation, checked at the end, round-8 F13).
   - {before: chronic_illness, after: diabetes}
   - {before: chronic_illness, after: hypertension}
+  # Pack revision 15.
+  - {before: allergy_list, after: allergy_more}
+  - {before: severity, after: severity_worst}
 # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): a woman from 40 is asked whether
 # her periods have stopped whatever the budget (the menstrual module itself opens only for a woman who
 # is not pregnant, `t_ddx_menstrual`). Confirmed answers only (P2).
 protected:
+  # Pack revision 15 (sign-off item 6): from 45 (was 40).
   - id: p_periods_from_40
     items: [periods_stopped]
-    when: {item: age_years, gte: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13"}}}
+    when: {item: age_years, gte: {value: 45, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
+# Pack revision 15 (sign-off item 2): an unanswered T1 input whose answer would complete a RED rule that
+# is half armed on the confirmed answers is asked first (the urgent pool).
+red_completion:
+  - {id: rc_t1_first, tiers: [T1]}
+# Pack revision 15 (sign-off item 5): high cholesterol, high blood pressure and diabetes after the
+# department's own questions for a patient under 40, outside kardiyoloji, endokrinoloji and nefroloji.
+order_last:
+  - id: ol_risk_screen_under_40
+    items: [high_cholesterol, hypertension, diabetes]
+    when: {item: age_years, lt: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
+    except_departments: [kardiyoloji, endokrinoloji, nefroloji]
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda kanayan ve kanaması durmayan bir yeriniz var mı?"
@@ -707,17 +834,48 @@ clarify_templates:
     text_tr: "Her gün veya sık sık içtiğiniz bir ilaç var mı?"
   - item_id: allergies
     text_tr: "Bir ilaç veya yiyecek size hiç kaşıntı, kızarıklık ya da nefes darlığı yaptı mı?"
+  # Pack revision 15 (sign-off item 14).
+  - item_id: pain_present
+    text_tr: "Şu an, bu anda, vücudunuzun bir yeri ağrıyor mu?"
+  # Moved with the item from gogus_hastaliklari (revision 15).
+  - item_id: breathless_at_rest
+    text_tr: "Hiç hareket etmeden otururken bile nefes almak size çok zor geliyor mu?"
 red_rules:
   - id: r_severe_bleeding
     when: {item: severe_bleeding, eq: "yes"}
     script_id: s_red_bleeding
+  # Pack revision 15 (sign-off item 1): the current-reaction red flags, each RED on its own in every
+  # department (face swelling and breathing at rest moved here with their rules from dermatoloji and
+  # gogus_hastaliklari; same RED script text).
+  - id: r_allergy_hives
+    when: {item: allergy_hives, eq: "yes"}
+    script_id: s_red_allergy
+  - id: r_sudden_face_swelling
+    when: {item: sudden_face_swelling, eq: "yes"}
+    script_id: s_red_allergy
+  - id: r_breathless_at_rest
+    when: {item: breathless_at_rest, eq: "yes"}
+    script_id: s_red_allergy
 yellow_rules:
   - id: y_pregnancy_possible
     when: {item: pregnancy, in: ["yes", "unknown"]}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+  # Pack revision 15 (sign-off item 1): an allergy-group clash is at least YELLOW; an unknown answer
+  # to a current-reaction red flag too.
+  - id: y_allergy_group_clash
+    staff_note_tr: "Alerji grubu ile kullanılan ilaç çakışıyor: alerjik tepki açısından değerlendirin"
+    when: {item: allergy_group_clash, eq: "yes"}
+  - id: y_allergy_reaction_unknown
+    when:
+      any:
+        - {item: allergy_hives, eq: "unknown"}
+        - {item: sudden_face_swelling, eq: "unknown"}
+        - {item: breathless_at_rest, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_bleeding
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+  - id: s_red_allergy
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

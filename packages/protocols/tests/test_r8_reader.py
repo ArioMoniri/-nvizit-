@@ -218,8 +218,6 @@ def test_f4_a_bare_medicine_class_is_yes_checked_plus_an_entry(text: str) -> Non
     [
         "tansiyon hapi yok",  # a negation
         "tansiyon hapi kullanmıyorum",
-        "ara sıra ağrı kesici",  # R7-m5
-        "ateş çıkınca ateş düşürücü",  # F5
         "annemin tansiyon hapı",  # a relative
         "tansiyon hapı mı?",  # a question
     ],
@@ -266,7 +264,9 @@ def test_f4_a_measured_value_is_still_read() -> None:
 )
 def test_f5_as_needed_use_is_never_regular_use(text: str) -> None:
     assert occasional_use(text), text
-    assert read(MEDS, text) == [("no", N)], text
+    # Pack revision 15 (sign-off item 24, reverses R7-m5): a checked yes, never regular use; the
+    # entry carries the as-needed note (test_signoff_r15).
+    assert read(MEDS, text) == [("yes", N)], text
 
 
 @pytest.mark.parametrize(

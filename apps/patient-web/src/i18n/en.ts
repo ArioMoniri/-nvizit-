@@ -96,6 +96,7 @@ export const en: Dict = {
     help: "What does this mean?",
     count: (a: number, total: number) => `${a}/${total}`,
     fewLeft: "A few questions left",
+    remaining: (n: number) => `About ${n} questions are left.`,
     retry: "Of course. How would you like to say it?",
     choose: "Which one did you mean?",
     examples: "For example",
@@ -287,7 +288,7 @@ export const en: Dict = {
     body: "A health worker needs to see you now. Please stay where you are.",
     replay: "Listen again",
   },
-  /** DRAFT, not signed (live bug 2026-12-12): see tr.ts `siteAsk`. Behind ONVIZIT_SITE_ASK (default off). */
+  /** Signed 2026-12-14 (revision 15, sign-off item 34): see tr.ts `siteAsk`. Behind ONVIZIT_SITE_ASK. */
   siteAsk: {
     questions: {
       where: { text: "Where on your body is this complaint? You can choose more than one.", options: { bas_yuz: "Head or face", agiz_bogaz: "Mouth, teeth or throat", boyun: "Neck", gogus: "Chest", karin: "Belly", sirt_bel: "Back or lower back", kol: "Arm, shoulder or hand", bacak: "Leg, knee or foot", kasik: "Groin", makat: "Anal area", cinsel_idrar: "Private parts or urinary tract", tum_vucut: "Whole body", diger: "Somewhere else" } },
@@ -387,9 +388,10 @@ export const en: Dict = {
     decline: "I do not want to take part",
     withdrawalTitle: "Thank you for taking part",
     withdrawalBody: "You can withdraw at any time with this code. Please write down the code:",
-    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
-    // patient text: the owner signs it together with the research consent wording once the ethics approval
-    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    // Signed 2026-12-14 (content/packs/SIGNOFF.md, revision 15, sign-off item 35): the research consent wording
+    // and the read-aloud passage step (passageConsent, passageConsentHint, passage.*), on the clinical owner's
+    // instruction. Research still stays off until the ethics approval reference is configured
+    // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "I also agree to read a short text aloud and that this recording is kept for research.",
     passageConsentHint:
       "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",

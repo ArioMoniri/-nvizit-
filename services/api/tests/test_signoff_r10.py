@@ -139,9 +139,10 @@ async def test_f18_no_bleeding_cue_asks_own_red_flags_first(make_app, staff_head
         state = await say(client, sid, "karnım ağrıyor")
         assert state["question"]["item_id"] != "severe_bleeding"
         asked = []
-        while state["screen"] == "question" and "severe_bleeding" not in asked and len(asked) < 40:
+        while state["screen"] == "question" and "severe_bleeding" not in asked and len(asked) < 60:
             q = state["question"]
             asked.append(q["item_id"])
             value: Any = "no" if q["kind"] == "yes_no" else "unknown"
             state = await answer(client, sid, q["item_id"], value, f"b{len(asked)}")
-        assert "severe_bleeding" in asked  # still always asked (P6)
+        # Pack revision 15 (item 4): with no bleeding, injury or blood-thinner context it is not asked.
+        assert "severe_bleeding" not in asked

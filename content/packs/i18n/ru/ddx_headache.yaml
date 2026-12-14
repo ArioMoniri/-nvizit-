@@ -1,11 +1,11 @@
-# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: ru
-source_sha256: f0c8faf446c3f0b5df387fd984b976226930382d6692d9735906bdfa559cf3eb
+source_sha256: 14b697f36b80c7f0703935cea632db12c5a1e2b404db49d8ddee55410e88b125
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   ha_complaint: Головная боль
   ha_ddx: Головная боль
@@ -32,7 +32,9 @@ items:
     help: Если раньше у Вас никогда не болела голова, можно ответить «Да».
   ha_progressive:
     label: Головная боль нарастает неделями
-    text: За последние недели головная боль стала чаще или сильнее?
+    text: За последние дни или недели головная боль стала чаще или сильнее?
+    variants:
+    - С тех пор как головная боль началась, она стала чаще или сильнее?
   ha_valsalva:
     label: Боль начинается или усиливается при кашле, натуживании или наклоне
     text: Начинается или усиливается ли головная боль, когда Вы кашляете, чихаете, тужитесь или наклоняетесь вперёд?
@@ -87,5 +89,8 @@ items:
   ha_scalp_tenderness:
     label: Болезненность виска или кожи головы
     text: Больно ли Вам, когда касаетесь виска или кожи головы, например при расчёсывании?
+  ha_nausea:
+    label: Тошнота при головной боли
+    text: Бывает ли у Вас тошнота вместе с головной болью?
 red_scripts:
   s_red_ha_ddx: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

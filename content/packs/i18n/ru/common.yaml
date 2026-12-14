@@ -1,11 +1,11 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 07a21d720bdcee1e8f86c127431dff9e187df25bd8b6418a37d84c62571e3858
+source_sha256: 41374fe450fb90e954894ad2423655950bfb1f542cb6354061cd42717f13f288
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -29,6 +29,10 @@ modules:
   ddx_diabetes_detail: Сахарный диабет
   ddx_rh_negative: Группа крови
   smoking_detail: Курение
+  allergy_reaction: Признаки аллергии
+  bleeding_screen: Кровотечение
+  severity_worst: Жалоба в самый тяжёлый момент
+  allergy_more: Другие аллергии
 items:
   chief_complaint:
     label: Основная жалоба
@@ -98,6 +102,7 @@ items:
   pain_present:
     label: Боль сейчас
     text: Есть ли у Вас сейчас боль в каком-либо месте тела?
+    clarify: Прямо сейчас, в эту минуту, у Вас что-нибудь болит?
   pain_score:
     label: Оценка боли
     text: Как бы Вы оценили боль от нуля до десяти? Ноль — боли нет, десять — невыносимая боль.
@@ -159,9 +164,11 @@ items:
   diabetes:
     label: Сахарный диабет
     text: Вам раньше говорили, что у Вас сахарный диабет?
+    why: Диабет может влиять на многие жалобы, поэтому мы спрашиваем об этом.
   hypertension:
     label: Повышенное давление
     text: Вам раньше говорили, что у Вас повышенное давление?
+    why: Повышенное давление может влиять на многие жалобы, поэтому мы спрашиваем об этом.
   previous_surgery:
     label: Перенесённые операции
     text: Вам раньше делали операцию?
@@ -280,6 +287,7 @@ items:
     label: Полное прекращение менструаций
     text: Ваши менструации полностью прекратились больше года назад?
     help: Если они прекратились из-за беременности, ответьте «Нет».
+    why: Сведения о месячных помогают нам правильно понять некоторые жалобы, поэтому мы спрашиваем об этом.
   periods_regular:
     label: Регулярность менструаций
     text: Ваши менструации обычно приходят регулярно?
@@ -297,6 +305,7 @@ items:
   high_cholesterol:
     label: Повышенный холестерин
     text: Вам когда-нибудь говорили, что у Вас повышен холестерин?
+    why: Холестерин важен для оценки здоровья сердца и сосудов, поэтому мы спрашиваем об этом.
   alcohol_use:
     label: Употребление алкоголя
     text: Вы употребляете алкоголь?
@@ -309,5 +318,28 @@ items:
   anti_d_received:
     label: Укол при резус-конфликте ранее
     text: Во время прежней беременности или после родов Вам делали укол против резус-конфликта?
+  severity_worst:
+    label: Сила в самый тяжёлый момент (вопрос)
+    text: Насколько сильно это бывает, когда хуже всего? Ноль значит совсем нет, десять значит хуже быть не может.
+  allergy_more:
+    label: Другие аллергии
+    text: Есть ли у Вас ещё какая-нибудь аллергия? Если есть, можете назвать её.
+  allergy_group_clash:
+    label: Приём лекарства из группы, на которую есть аллергия
+    text: Относится ли одно из Ваших лекарств к группе, на которую у Вас аллергия?
+  on_blood_thinner:
+    label: Приём антикоагулянта или антиагреганта
+    text: Принимаете ли Вы лекарство, разжижающее кровь?
+  allergy_hives:
+    label: Крапивница сейчас
+    text: Есть ли у Вас сейчас на теле крапивница, то есть зудящие волдыри?
+  sudden_face_swelling:
+    label: Внезапный отёк лица, губ или языка
+    text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
+  breathless_at_rest:
+    label: Сильная одышка в покое
+    text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
+    clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
 red_scripts:
   s_red_bleeding: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.
+  s_red_allergy: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

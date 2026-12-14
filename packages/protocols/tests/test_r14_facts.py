@@ -206,12 +206,14 @@ def test_m4_the_full_option_is_read_and_the_partial_one_goes_to_the_end_check() 
     said = "kirmizi, bi de kuruyup catliyo"
     got = understand(APPEARANCE, said)
     assert got.abstain is None
-    assert [(c.value, c.confidence) for c in got.candidates] == [("kuru_catlak", N)]
-    assert partial_options(APPEARANCE, said) == ["kirmizi_kabarik"]
+    # Revision 15 (item 20): "Kırmızı" is a full option since the split, so nothing is partial.
+    assert ("kuru_catlak", N) in [(c.value, c.confidence) for c in got.candidates]
+    assert "kirmizi" in [c.value for c in got.candidates]
+    assert partial_options(APPEARANCE, said) == []
 
 
 def test_m4_the_partial_word_alone_still_lets_the_patient_choose() -> None:
-    assert understand(APPEARANCE, "kırmızı").abstain == "partial_option"
+    assert [c.value for c in understand(APPEARANCE, "kırmızı").candidates] == ["kirmizi"]
     assert partial_options(APPEARANCE, "kırmızı") == []
 
 

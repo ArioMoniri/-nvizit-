@@ -562,7 +562,8 @@ def test_colloquial_frequency_and_hearsay_are_a_checked_yes(item, text):
     "text", ["agri kesici iciyom arada", "ara sıra içiyorum", "arada bir", "ihtiyaç olunca içiyorum"]
 )
 def test_occasional_use_is_a_checked_no_to_the_regular_use_question(text):
-    assert read(MEDS, text) == [("no", N)]
+    # Pack revision 15 (sign-off item 24) reverses R7-m5: a checked yes with an as-needed note.
+    assert read(MEDS, text) == [("yes", N)]
 
 
 def test_frequency_with_a_no_is_not_a_confident_answer():
@@ -1069,7 +1070,7 @@ MEDICINES = term("dahiliye", "current_medicines")
     ("text", "expected"),
     [
         # the round-4 replies (P3, P5, P2), each an abstention before
-        ("yok. agri kesici iciyom ara sira", [("no", N)]),
+        ("yok. agri kesici iciyom ara sira", [("yes", N)]),  # r15 item 24 (reverses R7-m5)
         ("düzenli yok, sadece ateş düşürücü şurup veriyorum", [("no", N)]),
         ("dedim ya agri kesici iciyorum neredeyse hergun parol majezik", [("yes", N)]),
         # regular use said in the patient's own words
@@ -1079,8 +1080,8 @@ MEDICINES = term("dahiliye", "current_medicines")
         ("neredeyse her gün", [("yes", N)]),
         ("her sabah bir hap", [("yes", N)]),
         ("her gün tansiyon ilacı içiyorum, başka yok", [("yes", N)]),
-        ("sürekli değil, bazen", [("no", N)]),
-        ("düzenli kullanmıyorum, ara sıra ağrı kesici", [("no", N)]),
+        ("sürekli değil, bazen", [("yes", N)]),  # r15 item 24 (reverses R7-m5)
+        ("düzenli kullanmıyorum, ara sıra ağrı kesici", [("yes", N)]),
         # plain answers keep their reading and confidence
         ("evet", [("yes", C)]),
         ("yok", [("no", C)]),

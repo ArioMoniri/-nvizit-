@@ -44,7 +44,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[1-4]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[1-5]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
     ]
@@ -381,7 +381,12 @@ def test_the_settled_differential_ends_the_optional_questions(engine: SessionEng
     asked, state = _session(engine, "kardiyoloji", EXERTIONAL, {"chest_pain_present": "yes"}, steps=60)
     # Settled (finish_early by the scorer) or the budget left no optional question: either way none.
     after_trigger = asked[asked.index("cp_relief_rest") + 1 :]
-    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag for i in after_trigger), after_trigger
+    # Pack revision 15: radiation and duration are protected for this pattern (item 3), and the worst
+    # severity is an asked item of its own (item 12); both are required, never optional.
+    kept = {"severity_worst", "cp_radiation", "cp_duration"}
+    assert all(pack.items[i].tier != "T2" or pack.items[i].red_flag or i in kept for i in after_trigger), (
+        after_trigger
+    )
     for flag in ("cp_rest_20min", "cp_cold_sweat", "cp_abrupt_tearing", "cp_crescendo", "syncope"):
         assert flag in asked
 

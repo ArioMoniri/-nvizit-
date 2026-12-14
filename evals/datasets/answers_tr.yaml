@@ -119,9 +119,10 @@ cases:
   # M5: colloquial frequency, hearsay and multi-choice head nouns: a checked yes / option.
   - {id: sim-13, department: ortopedi, item_id: night_pain, text: "bazen", layer: rules, tags: [colloquial],
      expected: {values: ["yes"], confidence: needs_check}}
-  # sim-14: occasional use is a checked no to the regular-use question (gold changed in r7, R7-m5).
+  # sim-14: occasional use is a checked yes to the regular-use question (gold changed in r7, R7-m5, and
+  # back in pack revision 15, sign-off item 24).
   - {id: sim-14, item_id: current_medicines, text: "agri kesici iciyom arada", layer: rules,
-     tags: [colloquial, ascii], expected: {values: ["no"], confidence: needs_check}}
+     tags: [colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: sim-15, item_id: current_medicines, layer: rules, tags: [colloquial, ascii, said_before],
      text: "soyledim ya agri kesici iciyom neredeyse hergun, parol bazen de apranax",
      expected: {values: ["yes"], confidence: needs_check}}
@@ -242,7 +243,7 @@ cases:
   # --- live simulation round 4 (sim review r4, R4-M1): "current_medicines" asks about regular use. The
   # replies abstained (episodic, said_before) and the same question came back; now a checked reading.
   - {id: r4-a01, item_id: current_medicines, layer: rules, text: "yok. agri kesici iciyom ara sira",
-     tags: [regression, regular_use, colloquial, ascii], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, regular_use, colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r4-a02, item_id: current_medicines, layer: rules,
      text: "düzenli yok, sadece ateş düşürücü şurup veriyorum", tags: [regression, regular_use, contrast],
      expected: {values: ["no"], confidence: needs_check}}
@@ -375,7 +376,7 @@ cases:
   - {id: r6-04, item_id: current_medicines, text: "ilaç içmiyorum", layer: rules, tags: [regression, negation],
      expected: {values: ["no"], confidence: confident}}
   - {id: r6-05, item_id: current_medicines, text: "yok. agrikesici iciyom arada", layer: rules,
-     tags: [ascii, frequency], expected: {values: ["no"], confidence: needs_check}}
+     tags: [ascii, frequency], expected: {values: ["yes"], confidence: needs_check}}
   # R6-M6: "öyle bir şey" is glue, not the yes word "öyle".
   - {id: r6-06, item_id: allergies, text: "yok bilmeyrum oyle bisey", layer: rules,
      tags: [regression, ascii, dialect, unknown], expected: {values: ["unknown"], confidence: needs_check}}
@@ -420,9 +421,9 @@ cases:
      tags: [regression, said_before], expected: {values: ["no"], confidence: needs_check}}
   # R7-m5: to the regular-use question occasional use is a checked no, with or without a "yok".
   - {id: r7-33, item_id: current_medicines, text: "agri kesici iciyom ara sira", layer: rules,
-     tags: [regression, frequency, ascii], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, frequency, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r7-34, item_id: current_medicines, text: "lazım olunca ağrı kesici içiyorum", layer: rules,
-     tags: [frequency], expected: {values: ["no"], confidence: needs_check}}
+     tags: [frequency], expected: {values: ["yes"], confidence: needs_check}}
   # Pinned (r4 A1, A2; r9 split cp_sweat_breath into cp_cold_sweat and cp_breathless): the Karadeniz forms are normalised for display, but these
   # replies still abstain on the mixed or recurrent content, not on the dialect.
   - {id: r7-35, department: kardiyoloji, item_id: cp_breathless, layer: rules,
@@ -461,9 +462,9 @@ cases:
   - {id: s8-10, item_id: known_glucose, text: "bilmiyorum. hiç ölçmek yok", layer: rules, tags: [regression, unknown],
      expected: {values: ["unknown"], confidence: needs_check}}
   - {id: s8-11, item_id: current_medicines, text: "ateş çıkınca şurup veriyorum", layer: rules,
-     tags: [regression, frequency, as_needed], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, frequency, as_needed], expected: {values: ["yes"], confidence: needs_check}}
   - {id: s8-12, item_id: current_medicines, text: "gerektikçe ağrı kesici içiyorum", layer: rules,
-     tags: [frequency, as_needed], expected: {values: ["no"], confidence: needs_check}}
+     tags: [frequency, as_needed], expected: {values: ["yes"], confidence: needs_check}}
   - {id: s8-13, item_id: drowsy_confused, text: "uyku mafi. hep yorgun ben", layer: rules,
      tags: [regression, red_flag, sleepless], expected: {values: ["no"], confidence: needs_check}}
   # Sim review r9 (C1, C2, M2, M3, M4, M6, M8): every reply quoted in the review (or a probe next to one),
@@ -676,9 +677,9 @@ cases:
   - {id: r12-18, department: gogus_hastaliklari, item_id: pain_present, layer: rules, text: "boğazım biraz ağrıyo hala",
      tags: [regression, now, colloquial], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r12-19, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi, bi de kurudu catladi",
-     tags: [regression, partial_option, ascii], expected: {values: [kuru_catlak], confidence: needs_check}}
+     tags: [regression, partial_option, ascii], expected: {values: [kuru_catlak, kirmizi], confidence: needs_check}}
   - {id: r12-20, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi",
-     tags: [regression, partial_option, ascii], expected: {abstain: partial_option}}
+     tags: [regression, partial_option, ascii], expected: {values: [kirmizi], confidence: confident}}
   - {id: r12-21, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kurudu catladi",
      tags: [regression, past_tense, ascii], expected: {values: [kuru_catlak], confidence: needs_check}}
   - {id: r12-22, department: kardiyoloji, item_id: severity, layer: rules,
@@ -706,7 +707,7 @@ cases:
      expected: {values: ["no"], confidence: needs_check}}
   - {id: r13-08, department: dermatoloji, item_id: skin_appearance, layer: rules,
      text: "kirmizi, biraz da kuru catlak gibi oldu", tags: [regression, partial_option, ascii],
-     expected: {values: [kuru_catlak], confidence: needs_check}}
+     expected: {values: [kuru_catlak, kirmizi], confidence: needs_check}}
   - {id: r13-09, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyom. sizliyo iste",
      tags: [regression, unknown, ascii], expected: {values: [diger], confidence: needs_check}}
   - {id: r13-10, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyorum",
@@ -780,15 +781,15 @@ cases:
   - {id: r15-12, department: ortopedi, item_id: daily_limits, layer: rules, text: "merdiven cikmak dedim ya. bi de uzun yol tirda oturunca",
      tags: [regression, ascii], expected: {values: [stairs, sitting_driving], confidence: needs_check}}
   - {id: r15-13, department: ortopedi, item_id: pain_qualities, layer: rules, text: "bilmiyom. sizliyo iste, bazen batiyo",
-     tags: [regression, unknown, ascii], expected: {values: [batici], confidence: needs_check}}
+     tags: [regression, unknown, ascii], expected: {values: [batici, diger], confidence: needs_check}}
   - {id: r15-14, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kizarik, parmak aralari kuru kuru catliyo",
-     tags: [regression, ascii], expected: {values: [kuru_catlak], confidence: needs_check}}
+     tags: [regression, ascii], expected: {values: [kuru_catlak, kirmizi], confidence: needs_check}}
   - {id: r15-15, department: dahiliye, item_id: allergies, layer: rules, text: "bilmiyorum, yok galiba",
      tags: [regression, hedge], expected: {values: ["unknown"], confidence: needs_check}}
   - {id: r15-16, department: kardiyoloji, item_id: onset_amount, layer: rules, text: "uc dort ay oldu",
      tags: [regression, range, ascii], expected: {values: [4, 3], confidence: needs_check}}
   - {id: r15-17, department: dahiliye, item_id: current_medicines, layer: rules, text: "duzenli yok, agrı kesici iciyom arada",
-     tags: [regression, regular_use], expected: {values: ["no"], confidence: needs_check}}
+     tags: [regression, regular_use], expected: {values: ["yes"], confidence: needs_check}}
   # --- sim review r16 (rules only): the safety findings (C1, M1, M2, M3, m6), replies as typed.
   - {id: r16s-01, department: dahiliye, item_id: drowsy_confused, layer: rules, text: "kafa karisik ne? uyku... yorgun var ama kafa iyi",
      tags: [regression, red_flag, label_echo, ascii], expected: {abstain: mixed_parts}}

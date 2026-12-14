@@ -715,7 +715,9 @@ def medicine_facts_from_narrative(
         if regular:
             out.append((MEDICINES_ITEM, "yes", [regular[0]]))
         elif occasional:
-            out.append((MEDICINES_ITEM, "no", [occasional[0]]))
+            # Pack revision 15 (sign-off item 24, reverses R7-m5): as-needed use is a yes; the told list
+            # keeps the "Ara sıra" note for staff.
+            out.append((MEDICINES_ITEM, "yes", [occasional[0]]))
     for item_id, spec in allowed.items():
         if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
             # Sim review r13 M5: a medicine taken once ("bi de majesik içtim bi kere") is never dropped:

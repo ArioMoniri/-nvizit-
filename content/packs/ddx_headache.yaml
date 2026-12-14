@@ -16,7 +16,7 @@
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.2"
+version: "0.1.3"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -75,7 +75,31 @@ items:
     module: ha_ddx
     section: details
     label_tr: "Haftalar içinde artan baş ağrısı"
-    text_tr: "Baş ağrınız son haftalarda giderek daha sık ya da daha şiddetli hâle geldi mi?"
+    # Pack revision 15 (sign-off items 16 and 31, sim review r14 M2): "son günlerde ya da haftalarda" so a
+    # short history fits; with an onset under 2 weeks, the since-it-started wording.
+    text_tr: "Baş ağrınız son günlerde ya da haftalarda giderek daha sık ya da daha şiddetli hâle geldi mi?"
+    text_variants:
+      - when:
+          any:
+            - {item: onset, eq: today}
+            - all:
+                - {item: onset, eq: few_days}
+                - {not: {item: onset_unit, answered: true}}
+            - all:
+                - {item: onset_unit, eq: gun}
+                - {item: onset_amount, lt: {value: 14, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
+            - all:
+                - {item: onset_unit, eq: hafta}
+                - {item: onset_amount, lt: {value: 2, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
+        text_tr: "Baş ağrınız başladığından bu yana giderek daha sık ya da daha şiddetli hâle geldi mi?"
+  # Pack revision 15 (sign-off item 8): nausea with the headache; record only (no DDx weight approved).
+  - id: ha_nausea
+    kind: yes_no
+    tier: T2
+    module: ha_ddx
+    section: details
+    label_tr: "Baş ağrısıyla bulantı"
+    text_tr: "Baş ağrınızla birlikte mide bulantınız oluyor mu?"
   - id: ha_valsalva
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
@@ -210,6 +234,10 @@ triggers:
         - {item: headache_present, eq: "yes"}
         - {item: age_years, gte: {value: 50, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
     activate_modules: [ha_ddx_over_50]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_head_injury
+    when: {item: ha_head_injury, eq: "yes"}
+    activate_modules: [bleeding_screen]
 precedence:
   - {before: ha_thunderclap, after: ha_fever_stiff_neck}
   - {before: ha_fever_stiff_neck, after: ha_fever}

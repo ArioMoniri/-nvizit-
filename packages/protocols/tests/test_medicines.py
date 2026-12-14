@@ -45,14 +45,14 @@ def test_lexicons_load_and_are_signed_by_the_pharmacist() -> None:
     lex = load_lexicons()
     assert lex.medicines.status == "signed" and lex.conditions.status == "signed"
     assert lex.medicines.version == "1.1.0"  # revision 9 (P5), 13 ("glukofen"), 14 (ATC codes, TİTCK list)
-    assert lex.conditions.version == "1.1.0"  # revision 14: ICD-10 codes, vague words
+    assert lex.conditions.version == "1.1.1"  # revision 14: ICD-10 codes, vague words; 15: "kireç"
     assert (
         lex.version
-        == "medicines_tr@1.1.0+medicines_titck_tr@2026-12-11+conditions_tr@1.1.0+allergens_tr@1.1.0"
+        == "medicines_tr@1.1.0+medicines_titck_tr@2026-12-11+conditions_tr@1.1.1+allergens_tr@1.1.0"
     )
     for signoff, at, revision, role in (
         (lex.medicines.signoff, "2026-12-13", 14, "pharmacist and clinician"),
-        (lex.conditions.signoff, "2026-12-13", 14, "clinician"),
+        (lex.conditions.signoff, "2026-12-14", 15, "clinician"),
     ):
         assert signoff == {
             "role": role,

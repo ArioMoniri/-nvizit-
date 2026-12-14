@@ -53,6 +53,7 @@ from pydantic import ValidationError
 
 from .compiler import CompiledPack, PackCompileError, _check_predicate, _walk_predicate
 from .dsl import Predicate
+from .frontier import order_last_items
 from .triage import evaluate_predicate
 
 __all__ = [
@@ -583,6 +584,9 @@ def choose(model: DdxModel, pack: CompiledPack, state: Any) -> str | None:
     red_inputs = _red_rule_items(pack, answers)
     if any(pack.items[i].red_flag or i in red_inputs or i in pending for i in eligible):
         return None
+    # Pack revision 15 (sign-off item 5): an ``order_last`` item waits behind every other question.
+    last = order_last_items(pack, confirmed_values(answers))
+    eligible = [i for i in eligible if i not in last] or eligible
     # A follow-up an answer opened (a module item no complaint set reads, e.g. hormonal contraception
     # after a told aura) comes before the discriminators: it is targeted, and the budget may leave room
     # for only a few optional questions.

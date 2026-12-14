@@ -76,11 +76,15 @@ def test_staff_summary_is_turkish_and_leaves_the_patient_summary_alone(engine: S
     assert items["medicine_list"]["value_tr"] == f"{TOLD_PATIENT}: aspirin, ağrı kesici, metformin"
     assert items["medicine_list"]["evidence"] == []
     assert TOLD not in str(patient)
-    assert patient["readback_text_tr"] == "Kusmukta veya dışkıda kan olduğunu belirttiniz."
+    # Pack revision 15 (sign-off item 31, round-14 M11): the item's label names black stool too.
+    assert (
+        patient["readback_text_tr"]
+        == "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı olduğunu belirttiniz."
+    )
     assert "aspirin" not in patient["readback_text_tr"]
     # The staff brief is the same story in the third person; told facts only at its end, marked unconfirmed.
     staff = engine.staff_summary(state)["readback_text_tr"]
-    assert staff.startswith("Kusmukta veya dışkıda kan olduğunu belirtiyor. ")
+    assert staff.startswith("Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı olduğunu belirtiyor. ")
     assert staff.endswith(
         "Kullanılan ilaçlar: aspirin, ağrı kesici, metformin; Diyabet (şeker hastalığı): Evet."
     )

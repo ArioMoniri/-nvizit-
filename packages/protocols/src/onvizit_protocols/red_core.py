@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 __all__ = [
+    "RED_CORE_DEPARTMENT_SLOTS",
     "RED_CORE_END_REASONS",
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_SLOTS",
@@ -42,6 +43,11 @@ RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
     ("chronic_illness_list",),
     ("pregnancy",),
 )
+#: Pack revision 15 (sign-off item 28, sim review r15 m3): a department's own slot, asked right after
+#: age and sex: in gastroenteroloji the signed orthostatic item (fainting, or feeling faint on standing,
+#: ``abd_faint``), a red flag asked with its signed text, once its module is open (a confirmed abdominal
+#: pain; there is no orthostatic item outside it).
+RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {"gastroenteroloji": (("abd_faint",),)}
 #: Sim review r12 M8: list slots passed over while the patient's own words already name the list (a
 #: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
 #: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into
@@ -55,13 +61,19 @@ RED_CORE_END_REASONS = ("patient_stop", "staff_arrived", "time_limit")
 
 
 def red_core_plan(pack: Any) -> list[list[str]]:
-    """The core slots this pack can ask: its own items only, never a red flag or a derived item."""
+    """The core slots this pack can ask: its own items only, never a red flag (but a department slot's)
+    or a derived item."""
+    own = RED_CORE_DEPARTMENT_SLOTS.get(str(getattr(pack, "department_code", "") or ""), ())
+    slots = [(s, False) for s in RED_CORE_SLOTS[:2]] + [(s, True) for s in own]
+    slots += [(s, False) for s in RED_CORE_SLOTS[2:]]
     out: list[list[str]] = []
-    for slot in RED_CORE_SLOTS:
+    for slot, flags_ok in slots:
         kept = [
             i
             for i in slot
-            if i in pack.items and not pack.items[i].red_flag and pack.items[i].derived_from is None
+            if i in pack.items
+            and (flags_ok or not pack.items[i].red_flag)
+            and pack.items[i].derived_from is None
         ]
         if kept:
             out.append(kept)

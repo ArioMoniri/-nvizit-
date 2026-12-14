@@ -1,11 +1,11 @@
-# Translation (ru) of gastroenteroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of gastroenteroloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gastroenteroloji
 language: ru
-source_sha256: f6e675ddb7be537ccc082d7131c7b3d7be231dd83ed937bea3213ec9b0f89254
+source_sha256: 5205cbac83658a45ecedd82d848b119fbcc122f13da5371efdb9a593d11247df
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Гастроэнтерология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -13,10 +13,12 @@ triage_texts:
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
 items:
   blood_vomit_stool:
-    label: Кровь в рвоте или стуле
+    label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
     text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
+    simple: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный кал?
   abd_sudden_severe:
     label: Внезапная и очень сильная боль в животе
     text: Есть ли у Вас очень сильная боль в животе, которая началась внезапно?
+    clarify: Боль в животе началась внезапно и она очень сильная?
 red_scripts:
   s_red_gastroenteroloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

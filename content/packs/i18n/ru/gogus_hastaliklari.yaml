@@ -1,11 +1,11 @@
-# Translation (ru) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ru
-source_sha256: 69d827e6936d6c78d51ce3f6e352143677f0239881e0703c54e83e7b49e3033e
+source_sha256: 7b4c38a351d9ad5d7c6f2b0e4d1d6e7ea2e6eadd39a1b18a17714c829feaeca9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Пульмонология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -15,11 +15,8 @@ groups:
   g_exposure: Пыль и вещества вокруг Вас
 modules:
   cough: Кашель
+  asthma_control: Контроль астмы
 items:
-  breathless_at_rest:
-    label: Сильная одышка в покое
-    text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
-    clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
   coughing_blood:
     label: Кровь при кашле
     text: Была ли у Вас кровь изо рта при кашле?
@@ -55,7 +52,32 @@ items:
     options:
       dust: Пыль
       chemicals: Химические вещества
-      animals: Птицы или другие животные
+      animals: Кошки, собаки, птицы или другие животные
       none: Ничего из этого
+  wheeze:
+    label: Свистящее дыхание
+    text: Когда Вы вдыхаете и выдыхаете, слышен ли в груди хрип или свист?
+  chest_tightness:
+    label: Стеснение или сдавление в груди
+    text: Когда Вы дышите, бывает ли ощущение стеснения или сдавления в груди?
+  reliever_per_week:
+    label: Ингалятор для снятия приступа (в неделю)
+    text: Сколько раз в неделю Вы пользуетесь ингалятором для снятия приступа?
+    help: Если не пользуетесь, скажите «ноль».
+    unit: раз
+  night_waking_per_week:
+    label: Ночные пробуждения (в неделю)
+    text: Сколько ночей в неделю Вы просыпаетесь из-за одышки, кашля или свиста в груди?
+    unit: ночей
+  controller_inhaler:
+    label: Базисный ингалятор
+    text: Есть ли у Вас профилактический ингалятор, которым Вы пользуетесь каждый день?
+  asthma_ed_visits_12m:
+    label: Обращения в неотложную помощь или госпитализации из-за одышки за год
+    text: Сколько раз за последний год Вы обращались в неотложную помощь или лежали в больнице из-за одышки?
+    unit: раз
+  oral_steroid_12m:
+    label: Кортизон в таблетках или сиропе для дыхания за год
+    text: Принимали ли Вы за последний год кортизон в таблетках или сиропе из-за одышки?
 red_scripts:
   s_red_chest: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

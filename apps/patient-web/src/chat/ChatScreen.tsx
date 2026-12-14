@@ -294,6 +294,11 @@ export default function ChatScreen({
       case "call_staff":
         dispatch({ type: "guide", q, guide: "repeat", copy });
         return setStaffAsk((n) => n + 1);
+      case "remaining": {
+        // Pack revision 15 (sign-off item 18): the estimate of the questions left, then the same question.
+        const left = state.progress.estimated_total - state.progress.answered;
+        return dispatch({ type: "clarify", q, copy, text: left > 0 ? t.chat.remaining(left) : t.chat.fewLeft });
+      }
       case "stop":
         if (state.can_finish_early) {
           dispatch({ type: "settled" });

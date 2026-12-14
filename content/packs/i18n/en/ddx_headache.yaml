@@ -1,11 +1,11 @@
-# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: en
-source_sha256: f0c8faf446c3f0b5df387fd984b976226930382d6692d9735906bdfa559cf3eb
+source_sha256: 14b697f36b80c7f0703935cea632db12c5a1e2b404db49d8ddee55410e88b125
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   ha_complaint: Headache
   ha_ddx: Headache
@@ -32,7 +32,9 @@ items:
     help: If you have never had headaches before, you can say Yes.
   ha_progressive:
     label: Headache getting worse over weeks
-    text: Over the last few weeks, has your headache become more frequent or stronger?
+    text: Over the last few days or weeks, has your headache become more frequent or stronger?
+    variants:
+    - Since your headache started, has it become more frequent or stronger?
   ha_valsalva:
     label: Pain starting or worse with coughing, straining or bending
     text: Does your headache start or get worse when you cough, sneeze, strain or bend forward?
@@ -87,5 +89,8 @@ items:
   ha_scalp_tenderness:
     label: Tender temple or scalp
     text: Does your temple or scalp feel sore when touched, for example when you comb your hair?
+  ha_nausea:
+    label: Nausea with the headache
+    text: Do you feel sick to your stomach with your headache?
 red_scripts:
   s_red_ha_ddx: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

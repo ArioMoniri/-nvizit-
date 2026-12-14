@@ -35,9 +35,9 @@ const passageBox = () => screen.getByRole("checkbox", { name: (n: string) => n.s
 const words = (s: string) => s.split(/\s+/u).filter(Boolean).length;
 
 describe("research passage: the fixed text in every language", () => {
-  it("has a stable id and a draft version (not signed yet)", () => {
+  it("has a stable id and the signed version (revision 15)", () => {
     expect(PASSAGE_ID).toMatch(/^[a-z0-9][a-z0-9-]{0,39}$/);
-    expect(PASSAGE_VERSION).toMatch(/draft/);
+    expect(PASSAGE_VERSION).toBe("1");
   });
 
   it.each(LANGS)("%s: one sentence per line, about 30 seconds of reading", (lang) => {

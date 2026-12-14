@@ -131,7 +131,14 @@ def test_a13_staff_note_is_on_the_rule_only(repo: PackRegistry) -> None:
         r.staff_note_tr is None
         for r in repo.pack("kardiyoloji").yellow_rules
         # Revision 11: the abdominal-pain set's YELLOWs (in every adult department) carry their own notes.
-        if r.id not in {"y_cp_exertional_breathless", "y_abd_obstruction_pattern", "y_abd_possible_pregnancy"}
+        # Revision 15 (sign-off item 1): the common allergy-group clash YELLOW carries its staff note.
+        if r.id
+        not in {
+            "y_cp_exertional_breathless",
+            "y_abd_obstruction_pattern",
+            "y_abd_possible_pregnancy",
+            "y_allergy_group_clash",
+        }
     )
 
 

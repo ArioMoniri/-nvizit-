@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: 56963bad0fc78b06a73bfc043051086962eed5527226b55eb462d84ec5d66dc4
+source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -43,6 +43,7 @@ items:
     label: Новые проблемы с удержанием мочи или стула при боли в пояснице
     text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
     clarify: С тех пор как началась боль в пояснице, Вам бывало трудно терпеть, когда нужно в туалет?
+    simple: Вместе с болью в спине появилась ли новая проблема с удержанием мочи или кала?
   saddle_anaesthesia:
     label: Онемение в области промежности
     text: Есть ли новое онемение между ног или в области, на которой Вы сидите?
@@ -97,5 +98,15 @@ items:
       sitting_driving: Сидеть или водить машину
       other: Другое
       none: Ничего из этого
+  aggravating_activity:
+    label: Движения, усиливающие боль
+    text: Когда Ваша боль усиливается? Можно выбрать несколько вариантов.
+    options:
+      yurume: При ходьбе
+      merdiven: При подъёме или спуске по лестнице
+      kalkma: Когда встаю из положения сидя
+      kaldirma: Когда поднимаю что-нибудь
+      dinlenme: Усиливается и в покое
+      hicbiri: Ничего из этого
 red_scripts:
   s_red_ortho: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

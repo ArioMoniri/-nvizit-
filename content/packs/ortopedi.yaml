@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.4"
+version: "0.1.5"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -29,6 +29,20 @@ modules:
   # Revision 9 (round-4 A7): opened by leg_weakness = yes; the title is the signed A8 label.
   - {id: leg_weakness_detail, title_tr: "Bacakta güçsüzlük"}
 items:
+  # Pack revision 15 (sign-off item 31, sim review r14 M9): what makes the pain worse; record only.
+  - id: aggravating_activity
+    kind: multi_choice
+    tier: T2
+    section: details
+    label_tr: "Ağrıyı artıran hareketler"
+    text_tr: "Ağrınız hangi durumlarda artıyor? Birden fazlasını seçebilirsiniz."
+    options:
+      - {code: yurume, text_tr: "Yürürken"}
+      - {code: merdiven, text_tr: "Merdiven çıkarken ya da inerken"}
+      - {code: kalkma, text_tr: "Oturduğum yerden kalkarken"}
+      - {code: kaldirma, text_tr: "Bir şey kaldırırken"}
+      - {code: dinlenme, text_tr: "Dinlenirken de artıyor"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
   - id: pain_location
     kind: single_choice
     tier: T0
@@ -73,6 +87,8 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
+    text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
   # Revision 9 (round-4 A6): cauda equina screen next to bladder_bowel_change; RED.
   - id: saddle_anaesthesia
     kind: yes_no
@@ -202,6 +218,10 @@ triggers:
   - id: t_leg_weakness_detail
     when: {item: leg_weakness, eq: "yes"}
     activate_modules: [leg_weakness_detail]
+  # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
+  - id: t_bleeding_screen_injury
+    when: {item: recent_injury, eq: "yes"}
+    activate_modules: [bleeding_screen]
 precedence:
   - {before: limb_cold_numb, after: cannot_bear_weight}
   - {before: bladder_bowel_change, after: leg_weakness}

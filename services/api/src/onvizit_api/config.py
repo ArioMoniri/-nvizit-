@@ -84,14 +84,15 @@ class Settings(BaseSettings):
     # the questions start is asked "where" first (the pack's signed location item when it can take it,
     # else a body-site choice question), an ambiguous site word ("kalçam", "arkam", "midem") is settled
     # with options, and a "Diğer" site fact shows the site's neutral label. The wording is a draft
-    # (apps/patient-web i18n ``siteAsk``, content/lexicon/body_sites_tr.yaml labels) waiting for the
-    # owner's sign-off. Off: the site is still never assumed and a site said later is still attached.
+    # (apps/patient-web i18n ``siteAsk``, content/lexicon/body_sites_tr.yaml labels) is signed (revision
+    # 15, sign-off item 34); the switch stays a deployment choice because it changes every session's flow.
+    # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
-    # Sim review r10 M2, DRAFT wording for clinical sign-off: a red flag asked again after the patient
-    # denied its premise ("Bel ağrınızla birlikte …" → "belim ağrımıyor") shows its answer as "Hayır
-    # (hasta bel ağrısı olmadığını belirtti)" on the Turkish summary and the staff summary. Off until
-    # signed (staff_view.PREMISE_NOTE_TR).
-    premise_note: bool = False
+    # Sim review r10 M2: a red flag asked again after the patient denied its premise ("Bel ağrınızla
+    # birlikte …" → "belim ağrımıyor") shows its answer as "Hayır (hasta bel ağrısı olmadığını belirtti)"
+    # on the Turkish summary and the staff summary (staff_view.PREMISE_NOTE_TR). Signed 2026-12-14
+    # (content/packs/SIGNOFF.md revision 15, sign-off item 32): on by default.
+    premise_note: bool = True
     # GPU readiness gate: the booth waits at the opening narrative while the on-demand GPU warms up,
     # at most ONVIZIT_AI_MAX_WAIT_S seconds (0 turns the wait off), then goes on with the deterministic
     # fallback; the story turns are read by the model once the GPU is ready. 90 s: a patient never

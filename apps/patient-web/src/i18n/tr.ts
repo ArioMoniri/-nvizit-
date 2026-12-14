@@ -111,6 +111,8 @@ export const tr = {
     help: "Bu ne demek?",
     count: (a: number, total: number) => `${a}/${total}`,
     fewLeft: "Birkaç soru kaldı",
+    /** Pack revision 15 (sign-off item 18), signed 2026-12-14: the answer to "kaç soru kaldı?". */
+    remaining: (n: number) => `Yaklaşık ${n} soru kaldı.`,
     retry: "Tabii. Nasıl söylemek istersiniz?",
     choose: "Hangisini demek istediniz?",
     examples: "Örneğin",
@@ -352,9 +354,9 @@ export const tr = {
   // RED core (owner instruction 2026-12-12; new UI wording, needs review): staff are already on the way,
   // the patient answers a few short questions meanwhile and can stop at any time.
   /**
-   * DRAFT, not signed (live bug 2026-12-12; doctor panel 4 and 5): the booth's own "where" question for a
-   * complaint told with no site, behind ONVIZIT_SITE_ASK (default off). The clinical owner signs it before the
-   * flag is turned on. Option keys and their sites: content/lexicon/body_sites_tr.yaml `asks`.
+   * Signed 2026-12-14 (content/packs/SIGNOFF.md, revision 15, sign-off item 34; live bug 2026-12-12, doctor
+   * panel 4 and 5): the booth's own "where" question for a complaint told with no site, behind
+   * ONVIZIT_SITE_ASK. Option keys and their sites: content/lexicon/body_sites_tr.yaml `asks`.
    */
   siteAsk: {
     questions: {
@@ -455,9 +457,10 @@ export const tr = {
     decline: "Katılmak istemiyorum",
     withdrawalTitle: "Katılımınız için teşekkür ederiz",
     withdrawalBody: "Dilediğiniz zaman bu kodla katılımınızı geri çekebilirsiniz. Kodu not alın:",
-    // DRAFT — NOT SIGNED. The read-aloud passage step (passageConsent, passageConsentHint, passage.*) is new
-    // patient text: the owner signs it together with the research consent wording once the ethics approval
-    // reference is provided. Research stays off until then (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF).
+    // Signed 2026-12-14 (content/packs/SIGNOFF.md, revision 15, sign-off item 35): the research consent wording
+    // and the read-aloud passage step (passageConsent, passageConsentHint, passage.*), on the clinical owner's
+    // instruction. Research still stays off until the ethics approval reference is configured
+    // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "Kısa bir metni sesli okumamı ve bu kaydın da araştırma için saklanmasını kabul ediyorum.",
     passageConsentHint:
       "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Sesiniz yapay bir sese dönüştürülür, kayıt kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",

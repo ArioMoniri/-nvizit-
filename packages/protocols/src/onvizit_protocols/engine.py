@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
-from .compiler import CompiledPack
+from .compiler import CompiledPack, derived_sources
 from .dsl import Predicate
 from .frontier import (
     Frontier,
@@ -1057,7 +1057,7 @@ class SessionEngine:
             item = pack.items.get(r.item_id)
             if (
                 item is None
-                or item.derived_from != f.item_id
+                or f.item_id not in derived_sources(item)
                 or _special(r.value)
                 or not self._value_ok(pack, r.item_id, r.value)
             ):
@@ -1084,7 +1084,7 @@ class SessionEngine:
             item = pack.items.get(r.item_id)
             if (
                 item is None
-                or item.derived_from != source_item
+                or source_item not in derived_sources(item)
                 or not self._value_ok(pack, r.item_id, r.value)
             ):
                 dropped = True
@@ -1565,8 +1565,7 @@ class SessionEngine:
             )
         assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
-        clarified = acc.not_understood.get(item_id, 0) > 0 and item_id in pack.clarify
-        text_key = f"clarify:{item_id}" if clarified else f"item:{item_id}:text"
+        text_key, clarified = self._text_key(acc, pack, item_id)
         loc = self._localized(pack.department_code, acc.language)
         told = self._told(acc, pack, item_id, loc)
         # Same keys in every language: ``*_tr`` fields carry the session language's text.
@@ -1598,6 +1597,27 @@ class SessionEngine:
             # question is asked as usual. Null when nothing is told.
             "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language),
         }
+
+    @staticmethod
+    def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
+        """The clip key of the wording to show and whether it is a rephrasing ("Anlamadım").
+
+        Pack revision 15: the first "not understood" shows the plain-language wording
+        (``text_simple_tr``, sign-off item 15) when the item has one, else the clarify template; later
+        ones the clarify template, else the plain wording. Otherwise the first signed variant whose
+        condition holds on confirmed answers (``text_variants``, sign-off item 16), else the question."""
+        times = acc.not_understood.get(item_id, 0)
+        simple = item_id in pack.simple
+        clarify = item_id in pack.clarify
+        if times > 0 and (simple or clarify):
+            if simple and (times == 1 or not clarify):
+                return f"item:{item_id}:simple", True
+            return f"clarify:{item_id}", True
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        for n, variant in enumerate(pack.variants.get(item_id, ())):
+            if evaluate_predicate(variant.when, answers):
+                return f"item:{item_id}:variant:{n}", False
+        return f"item:{item_id}:text", False
 
     def _confirm_text(self, item: Any, told: dict[str, Any] | None, language: str) -> str | None:
         """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" ("Evet"

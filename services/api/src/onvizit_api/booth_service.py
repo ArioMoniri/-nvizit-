@@ -19,6 +19,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import ddx
+from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
     ItemTerms,
@@ -48,6 +49,7 @@ from onvizit_protocols.medicines import (
     list_display_tr,
     list_kind,
     medicine_classes,
+    parse_allergies,
     parse_conditions,
     parse_list,
     parse_medicines,
@@ -3562,6 +3564,8 @@ class BoothService:
         before = triage_of(loaded.state), get(loaded.state, "screen")
         in_core = before[1] == "red_core"
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
+        if not skipped:
+            related += await self.context_markers(db, loaded, item_id, text)
         if related:
             payload["related"] = related
         if self._unsure_none(stored, text) or self._unsure_none(stored, earlier_text):
@@ -3583,6 +3587,8 @@ class BoothService:
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
+        if item_id == "allergy_more" and not skipped and isinstance(text, str):
+            await self._allergy_more_append(db, loaded, text, mode)
         said = text if text is not None else verbatim if question.get("kind") == "free_text" else None
         # Sim review r12 M4: what the abstained replies to this question volunteered (a medicine, a
         # told item) is read with the answer's own words, as pending told facts (P2).
@@ -4067,6 +4073,32 @@ class BoothService:
             "entries": list_capture.event_meta(kept),
             "lexicon_version": self.lexicons.version if self.lexicons is not None else None,
         }
+
+    async def _allergy_more_append(self, db: AsyncSession, loaded: Loaded, text: str, mode: str) -> None:
+        """Pack revision 15 (sign-off item 13): the reply to "Başka alerjiniz var mı?" ADDS to the
+        allergy list the patient already answered (never replaces it): the allergy list is re-recorded
+        as its own words, a comma, then the new reply, read with the same lexicon (``summary_edited``,
+        ``via: allergy_more``). A reply that names no allergy ("yok") changes nothing."""
+        if self.lexicons is None or not parse_allergies(text, self.lexicons):
+            return
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        before = answers.get("allergy_list")
+        if not isinstance(before, Mapping):
+            return
+        old = await self.s.vault.resolve_refs(db, before.get("value"))
+        if not isinstance(old, str) or not old.strip():
+            return
+        combined = f"{old.strip().rstrip(',.;')}, {text.strip()}"
+        spec = self.item_spec(loaded, "allergy_list")
+        stored = await self._validate_answer(db, loaded.session_id, spec, combined, False)
+        payload: dict[str, Any] = {
+            "item_id": "allergy_list",
+            "value": stored,
+            "via": "allergy_more",
+            "mode": mode,
+        }
+        payload |= await self._list_payload(db, loaded, "allergy_list", combined, None)
+        await self.append(db, loaded, "summary_edited", payload)
 
     async def correct_answer(
         self,
@@ -4863,6 +4895,58 @@ class BoothService:
             for i, v in read[0].related
             if i in derived and self.related_ok(loaded, {"item_id": i, "value": v})
         ]
+
+    async def context_markers(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None
+    ) -> list[dict[str, Any]]:
+        """Pack revision 15 (sign-off items 1 and 4): the staff-only markers a medicine or allergy list
+        answer sets (``allergy_group_clash``: a medicine of a signed allergy group the patient is
+        allergic to, which opens the current-reaction red flags; ``on_blood_thinner``: an
+        anticoagulant or antiplatelet, which opens the bleeding question). Exact lexicon readings of
+        the answer's own words and of the other list's recorded entries only; "yes" only, never "no"."""
+        if item_id not in ("medicine_list", "allergy_list") or not isinstance(text, str) or not text.strip():
+            return []
+        lex, checks = self.lexicons, self.med_checks
+        if lex is None:
+            return []
+        from .staff_view import stored_list_entries
+
+        derived = self._derived_of(loaded, item_id)
+        out: list[dict[str, Any]] = []
+        meds: list[str] = []
+        allergies: list[str] = []
+        if item_id == "medicine_list":
+            read = [e for e in parse_medicines(text, lex) if e.match == "exact" and e.ingredient]
+            meds = [str(e.ingredient) for e in read]
+            if "on_blood_thinner" in derived and any(e.drug_class in mc.BLOOD_THINNER_CLASSES for e in read):
+                out.append({"item_id": "on_blood_thinner", "value": "yes"})
+        else:
+            allergies = [
+                str(e.ingredient or e.code)
+                for e in parse_allergies(text, lex)
+                if e.match == "exact" and (e.ingredient or e.code)
+            ]
+        if "allergy_group_clash" in derived and checks is not None and (meds or allergies):
+            other = "allergy_list" if item_id == "medicine_list" else "medicine_list"
+            stored = await stored_list_entries(self, db, loaded)
+            for x in stored.get(other, (None, []))[1]:
+                key = x.get("ingredient") or (x.get("code") if other == "allergy_list" else None)
+                if isinstance(key, str):
+                    (allergies if other == "allergy_list" else meds).append(key)
+            if mc.allergy_group_clash(meds, allergies, lex, checks):
+                out.append({"item_id": "allergy_group_clash", "value": "yes"})
+        return [r for r in out if self.related_ok(loaded, r)]
+
+    def _derived_of(self, loaded: Loaded, item_id: str) -> set[str]:
+        """The derived items ``item_id``'s answer may fill (``derived_from`` or ``derived_also_from``)."""
+        dept = department_code(loaded.state)
+        if not dept:
+            return set()
+        return {
+            c["item_id"]
+            for c in catalogue(self.s.registry, dept, [])
+            if c.get("derived_from") == item_id or item_id in (c.get("derived_also_from") or ())
+        }
 
     def related_ok(self, loaded: Loaded, related: dict[str, Any]) -> bool:
         """A related value is offered only for an item of this pack that it renders for."""

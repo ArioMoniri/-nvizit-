@@ -1,11 +1,11 @@
-# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
+# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
-source_sha256: d19169966c930011d4d682052f4c7e9757c0179491de54aa3cc3f0db30a28dbe
+source_sha256: 54fffab540795445fc356298ab8eced0e08612722410b622297675ad5682c28c
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
   abd_complaint: Боль в животе
   abd_ddx: Боль в животе
@@ -57,6 +57,8 @@ items:
   abd_no_stool_gas:
     label: Не отходят газы или стул
     text: С тех пор как началась боль, у Вас совсем не отходят газы или совсем не было стула?
+    simple: С начала боли у Вас совсем не отходят газы или Вы совсем не можете сходить в туалет по-большому?
+    clarify: С начала боли у Вас совсем не отходили газы или Вы совсем не могли сходить в туалет?
   abd_distension:
     label: Заметное вздутие живота
     text: Есть ли у Вас заметное вздутие или напряжение живота?
@@ -66,12 +68,14 @@ items:
   abd_dark_urine:
     label: Тёмная моча или светлый стул
     text: Моча стала тёмной, цвета чая, или стул стал светлее?
+    simple: Моча стала тёмной, как чай, или кал стал светлее?
   abd_red_urine:
     label: Красная моча
     text: Вы замечали, что моча красного или розового цвета?
   abd_diarrhoea:
     label: Диарея вместе с болью
     text: Вместе с болью у Вас часто бывает жидкий стул?
+    simple: Вместе с болью Вы часто ходите в туалет жидким стулом?
   abd_vaginal_bleeding:
     label: Влагалищное кровотечение вне менструации
     text: В последние дни было ли у Вас кровотечение из влагалища, не связанное с менструацией?

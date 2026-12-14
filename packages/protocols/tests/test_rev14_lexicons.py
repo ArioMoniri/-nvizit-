@@ -354,7 +354,7 @@ def test_rev14_signoff_is_recorded_by_role_only() -> None:
     import re
 
     text = (ROOT / "content" / "packs" / "SIGNOFF.md").read_text(encoding="utf-8")
-    assert "**Signed (revision 14).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (14, 15))  # 15: the 2026-12-14 list
     assert re.search(
         r"^\| 14 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
@@ -364,13 +364,12 @@ def test_rev14_signoff_is_recorded_by_role_only() -> None:
     for name in (
         "medicines_tr.yaml",
         "medicines_titck_tr.yaml",
-        "conditions_tr.yaml",
         "medicine_checks_tr.yaml",
-    ):
+    ):  # conditions_tr.yaml 1.1.1 is recorded in revision 15 (test_signoff_r15)
         digest = hashlib.sha256((default_lexicon_dir() / name).read_bytes()).hexdigest()
         assert digest in section, name
     assert "Hangisi? Bilmiyorsanız da olur." in section
-    for path in ("medicines_tr.yaml", "conditions_tr.yaml", "medicine_checks_tr.yaml"):
+    for path in ("medicines_tr.yaml", "medicine_checks_tr.yaml"):
         doc = yaml.safe_load((default_lexicon_dir() / path).read_text("utf-8"))
         assert doc["signoff"]["revision"] == 14 and doc["signoff"]["at"] == "2026-12-13", path
     assert LEX.conditions.signoff["role"] == "clinician"
