@@ -11,7 +11,8 @@ import jwt
 
 from .config import Settings
 
-OPS_ROLES = frozenset({"platform_operator", "content_author", "content_reviewer", "auditor"})
+# ``researcher``: the "Araştırma" screen only (anonymised transcripts and voice-converted clips).
+OPS_ROLES = frozenset({"platform_operator", "content_author", "content_reviewer", "auditor", "researcher"})
 ALLOWED_ALGS = ["RS256", "ES256", "PS256"]
 
 

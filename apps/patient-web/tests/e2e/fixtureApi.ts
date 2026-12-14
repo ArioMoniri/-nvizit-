@@ -382,6 +382,8 @@ export class FixtureApi {
       case "POST summary/approve":
         this.current = "readback";
         return this.json(route, this.state());
+      case "POST summary/tts":
+        return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
       case "POST readback":
         return this.json(route, { recording_id: "0193a1b2-0003-7000-8000-000000000001", transcript_match: 0.94 });
       case "POST recordings/intake":

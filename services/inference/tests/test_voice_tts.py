@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -44,7 +45,8 @@ def test_tts_normalises_synthesises_once_and_serves_clip(client, router):
     assert route.call_count == 1
     clip = client.get(f"/clips/{sha}.mp3")
     assert clip.status_code == 200 and clip.content == MP3
-    assert clip.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # On-demand clips are session clips: never kept by the browser (deleted on the server after 30 days).
+    assert clip.headers["cache-control"] == "private, no-store"
     assert client.get(f"/clips/{sha}.mp3", headers={"if-none-match": f'"{sha}"'}).status_code == 304
     metrics = client.get("/metrics").text
     assert 'onvizit_inference_clip_cache_total{result="hit"} 1.0' in metrics
@@ -222,6 +224,8 @@ class S3Client:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
         self.metadata: dict[str, dict[str, str]] = {}
+        self.cache_control: dict[str, str] = {}
+        self.modified: dict[str, datetime] = {}
         self.fail_head = False
 
     def get_object(self, Bucket, Key):  # noqa: N803
@@ -245,9 +249,25 @@ class S3Client:
         return {"Metadata": self.metadata.get(Key, {})}
 
     def put_object(self, Bucket, Key, Body, ContentType, CacheControl, Metadata):  # noqa: N803
-        assert ContentType == "audio/mpeg" and "immutable" in CacheControl
+        assert ContentType == "audio/mpeg"
         self.objects[Key] = Body
         self.metadata[Key] = Metadata
+        self.cache_control[Key] = CacheControl
+        self.modified[Key] = datetime.now(UTC)
+
+    def list_objects_v2(self, Bucket, Prefix, **kwargs):  # noqa: N803
+        # One key per page, so the store must follow continuation tokens.
+        keys = sorted(k for k in self.objects if k.startswith(Prefix))
+        start = int(kwargs.get("ContinuationToken", "0"))
+        page = keys[start : start + 1]
+        out = {"Contents": [{"Key": k, "LastModified": self.modified[k]} for k in page]}
+        if start + 1 < len(keys):
+            out |= {"IsTruncated": True, "NextContinuationToken": str(start + 1)}
+        return out
+
+    def delete_object(self, Bucket, Key):  # noqa: N803
+        for d in (self.objects, self.metadata, self.cache_control, self.modified):
+            d.pop(Key, None)
 
 
 async def test_s3_store_roundtrip():

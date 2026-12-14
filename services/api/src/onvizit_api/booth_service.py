@@ -109,6 +109,7 @@ from onvizit_api import (
     research,
     site_localise,
     staff_view,
+    static_speech,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
@@ -1672,6 +1673,7 @@ class BoothService:
                 ids={"language": language},
             )
         await research.purge_intake(db, self.s.storage)
+        await research.purge_expired_records(db, self.s.storage, self.s.settings.research_retention_days)
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
             db,
@@ -1779,11 +1781,13 @@ class BoothService:
         for scope in scopes:
             if scope not in consent.SCOPES:
                 raise invalid("unknown_scope")
+        if {consent.RESEARCH, consent.RESEARCH_PASSAGE} & set(scopes):
+            # The research record is not linked to the session: only the withdrawal code reaches it
+            # (POST /research/withdraw). Withdrawing here would leave the record without its consent.
+            raise invalid("research_withdraw_needs_code", "Araştırma onayı geri çekme koduyla geri çekilir.")
+        for scope in scopes:
             if scope in current:
                 await consent.record(db, session_id, scope, "withdrawn", actor="patient")
-        if consent.RESEARCH in scopes and consent.RESEARCH_PASSAGE in current:
-            # the passage line hangs on the research consent
-            await consent.record(db, session_id, consent.RESEARCH_PASSAGE, "withdrawn", actor="patient")
         if consent.VOICE in scopes or consent.HEALTH_DATA in scopes:
             await research.delete_session_intake(db, self.s.storage, session_id)
         if consent.HEALTH_DATA in scopes:
@@ -4502,6 +4506,37 @@ class BoothService:
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         self.require_screen(loaded, *SUMMARY_SCREENS)
         return await self.summary(db, session_id, loaded)
+
+    async def readback_speech(self, db: AsyncSession, session_id: uuid.UUID) -> tuple[str, str]:
+        """The text "Dinle" reads aloud: the patient's own read-back, built here (the client never chooses
+        what is sent). Speech is rendered by a provider abroad, so the AI / cross-border consent of this
+        session is required; without it nothing leaves the pod (owner decision on gap G3, 2026-12-14)."""
+        loaded = await self.load(db, session_id)
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        self.require_screen(loaded, *SUMMARY_SCREENS)
+        await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
+        summary = await self.summary(db, session_id, loaded)
+        return str(summary["readback_text_tr"]), str(summary["language"])
+
+    async def session_speech(self, db: AsyncSession, session_id: uuid.UUID, text: str) -> tuple[str, str]:
+        """Other speech of a session (chat bubbles, the RED script fallback), in the session language.
+        With the AI / cross-border consent any text is spoken; without it only a signed static text
+        (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing leaves the pod."""
+        loaded = await self.load(db, session_id)
+        language = self.language_of(loaded)
+        if consent.AI_CROSS_BORDER in await self.scopes(db, session_id):
+            return text, language
+        if static_speech.is_static(self.s.settings, language, text):
+            return static_speech.norm(text), language
+        raise consent_required(consent.AI_CROSS_BORDER)
+
+    async def speak(self, text: str, language: str) -> dict[str, str]:
+        url = await self.s.inference.tts(text, language)
+        if url is None:
+            raise SafeError(
+                "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
+            )
+        return {"clip_url": url}
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None

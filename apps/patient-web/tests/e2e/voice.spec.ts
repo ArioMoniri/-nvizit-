@@ -48,7 +48,7 @@ test("Turkish voice + typing session: onboarding, mixed narrative, spoken answer
   const api = new FixtureApi({ resumeAt: "department", research: true });
   await api.install(page);
   await page.addInitScript(() => {
-    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "voice_recording"]));
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border", "voice_recording"]));
   });
   const stt = await sttScript(page, "0193a1b2-0004-7000-8000-000000000001");
   await page.goto("/");

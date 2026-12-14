@@ -220,6 +220,6 @@ class ClipService:
                 raise
             self._usage("ok", len(spoken), started)
             self.metrics.tts_characters.inc(len(spoken))
-            await self.store.put(sha, audio, fingerprint)
+            await self.store.put(sha, audio, fingerprint, session=True)
         self._locks.pop(sha, None)
         return sha, False

@@ -543,6 +543,10 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
   // The fixture clip is 2 s of silence: the read-along walks the five sentences by the clip's own clock.
   const api = new FixtureApi({ resumeAt: "readback", clips: true });
   await api.install(page);
+  // 'Dinle' is offered only with the AI / abroad consent (owner decision, G3).
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"]));
+  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Lütfen bu metni okuyup kontrol edin" })).toBeVisible();
   const current = page.locator('.pw-readback-text [aria-current="true"]');
@@ -566,5 +570,7 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
   expect(seen[seen.length - 1]).toBe("Ağrıyla birlikte terleme oluyor.");
   expect(seen).toHaveLength(5);
   await expect(page.getByRole("button", { name: "Dinle" })).toBeVisible();
-  expect(api.posts("/tts")).toHaveLength(1);
+  // The server builds the read-back text: the booth posts no text, and nothing to the generic /tts.
+  expect(api.posts("/summary/tts")).toEqual([{}]);
+  expect(api.posts("/api/v1/tts")).toHaveLength(0);
 });

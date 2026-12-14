@@ -1,0 +1,83 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "research_available": true,
+  "ethics_approval_ref_set": true,
+  "retention_days": 365,
+  "active_consents": 2,
+  "totals": {
+   "records": 2,
+   "with_audio": 1,
+   "with_passage": 1
+  },
+  "by_day": [
+   {
+    "day": "2026-12-08",
+    "count": 1
+   },
+   {
+    "day": "2026-12-09",
+    "count": 1
+   }
+  ],
+  "by_language": [
+   {
+    "language": "en",
+    "count": 1
+   },
+   {
+    "language": "tr",
+    "count": 1
+   }
+  ],
+  "by_department": [
+   {
+    "department": "dahiliye",
+    "count": 1
+   },
+   {
+    "department": "kardiyoloji",
+    "count": 1
+   }
+  ],
+  "items": [
+   {
+    "research_id": "0b7f6a1e-4c1d-4a8e-9f3e-2d6c5b4a3f21",
+    "created_at": "2026-12-09",
+    "language": "tr",
+    "department": "kardiyoloji",
+    "terms_version": "r1",
+    "status": "complete",
+    "anonymisation": {
+     "version": "text-anon.v1",
+     "text_redactions": {
+      "name_like": 1,
+      "patient_identifier": 2
+     },
+     "voice": "converted"
+    },
+    "audio_clips": 2,
+    "passage": true,
+    "retention_due": "2027-12-09"
+   },
+   {
+    "research_id": "5c2e9d4b-8a7f-4e1c-b3d2-1f0e9a8b7c6d",
+    "created_at": "2026-12-08",
+    "language": "en",
+    "department": "dahiliye",
+    "terms_version": "r1:en",
+    "status": "complete",
+    "anonymisation": {
+     "version": "text-anon.v1",
+     "text_redactions": {},
+     "voice": "no_recordings"
+    },
+    "audio_clips": 0,
+    "passage": false,
+    "retention_due": "2027-12-08"
+   }
+  ],
+  "errors": []
+ }
+}

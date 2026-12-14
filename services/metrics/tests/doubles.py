@@ -126,6 +126,9 @@ class Upstreams:
             "/internal/ops/stats/resets": "stats_resets",
         }.items():
             router.get(f"{API}{path}").mock(side_effect=lambda r, n=name: self._file(f"api/{n}.json"))
+        router.get(f"{API}/internal/ops/research", name="api_research").mock(
+            side_effect=lambda r: self._file("api/research.json")
+        )
         router.get(url__regex=rf"{API}/internal/ops/packs/[^/]+/diff").mock(
             side_effect=lambda r: self._file("api/pack_diff.json")
         )
@@ -200,6 +203,10 @@ def _emptied(rel: str, body: dict | list) -> dict | list:
         return {"status": "success", "data": {"alerts": []}}
     if rel == "api/access.json":
         return {"realms": [], "inactivity_days": 60}
+    if rel == "api/research.json":
+        data = {k: [] if isinstance(v, list) else v for k, v in body["data"].items()}
+        data |= {"active_consents": 0, "totals": {"records": 0, "with_audio": 0, "with_passage": 0}}
+        return {**body, "data": data}
     if isinstance(body, list):
         return []
     if rel in (

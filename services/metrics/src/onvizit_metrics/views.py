@@ -804,6 +804,13 @@ async def stats_resets(ctx: Context, user_token: str) -> dict:
     return _data(await ctx.api.get("/internal/ops/stats/resets", user_token=user_token)) or {}
 
 
+async def research(ctx: Context, user_token: str) -> dict | None:
+    """The research corpus monitor (services/api research_corpus): counts, metadata, consent check."""
+    body = await ctx.api.get_checked("/internal/ops/research", user_token=user_token)
+    data = body.get("data") if isinstance(body, dict) else None
+    return data if isinstance(data, dict) else None
+
+
 async def access(ctx: Context, user_token: str) -> dict:
     body = await ctx.api.get("/internal/ops/access", user_token=user_token)
     body = body if isinstance(body, dict) else {}

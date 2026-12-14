@@ -245,7 +245,12 @@ async def test_readiness_check_never_raises(token_file):
 def test_builder_shares_one_token_manager():
     local = Settings(env="test", vault_backend="local")
     assert app_module.build_openbao_token(local) is None
-    prod = Settings(env="production", openbao_token="x", openbao_token_file="/nonexistent/token")
+    prod = Settings(
+        env="production",
+        database_url="postgresql+asyncpg://onvizit:generated@postgres:5432/onvizit",
+        openbao_token="x",
+        openbao_token_file="/nonexistent/token",
+    )
     tok = app_module.build_openbao_token(prod)
     assert isinstance(tok, OpenBaoToken)
     assert isinstance(app_module.build_key_provider(prod, tok), OpenBaoKeyProvider)

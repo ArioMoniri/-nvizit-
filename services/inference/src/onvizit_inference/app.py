@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -48,12 +49,22 @@ from onvizit_inference.voice.anonymise import (
     media_type,
 )
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
-from onvizit_inference.voice.storage import SHA_RE, ClipStore, FsClipStore, S3ClipStore
+from onvizit_inference.voice.storage import (
+    SESSION_CACHE,
+    SHA_RE,
+    STATIC_CACHE,
+    ClipStore,
+    FsClipStore,
+    S3ClipStore,
+    purge_session_clips,
+)
 from onvizit_inference.voice.stt import Connector, SttRelay, default_connector
 from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Voice
 
 # Internal callers. Each holds its own token (ONVIZIT_INTERNAL_TOKENS); the caller is the role.
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
+log = logging.getLogger("onvizit.inference")
+
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
@@ -224,6 +235,22 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     settings = settings or load_settings()
     svc = build_services(settings, **kwargs)
 
+    async def purge_clips() -> None:
+        """Delete session clips past ``ONVIZIT_SESSION_CLIP_RETENTION_DAYS``. A failed pass is logged
+        (count and error class only) and retried at the next interval."""
+        try:
+            n = await purge_session_clips(svc.store, settings.session_clip_retention_days)
+        except Exception as exc:  # noqa: BLE001 - storage errors must not stop the service
+            log.warning("session_clip_purge_failed", extra={"error": type(exc).__name__})
+            return
+        if n:
+            log.info("session_clips_purged", extra={"deleted": n})
+
+    async def purge_loop() -> None:
+        while True:
+            await asyncio.sleep(settings.clip_purge_interval_s)
+            await purge_clips()
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks: list[asyncio.Task[None]] = []
@@ -234,6 +261,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if run_gpu_loop and svc.ops is not None:
             # Registers the configured lines at startup, then usage, GPU ledger, policy, key refresh.
             tasks.append(asyncio.create_task(svc.ops.run()))
+        await purge_clips()
+        tasks.append(asyncio.create_task(purge_loop()))
         try:
             yield
         finally:
@@ -386,7 +415,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             svc.metrics.clip_cache.labels(result="not_found").inc()
             return _error(404, "not_found")
         etag = f'"{sha}"'
-        headers = {"Cache-Control": "public, max-age=31536000, immutable", "ETag": etag}
+        # Session clips (on-demand text, possibly the patient's read-back) are never kept by the browser.
+        cache = SESSION_CACHE if await svc.store.is_session(sha) else STATIC_CACHE
+        headers = {"Cache-Control": cache, "ETag": etag}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)

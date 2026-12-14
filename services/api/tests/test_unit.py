@@ -168,12 +168,24 @@ async def test_s3_storage():
 # ---------------------------------------------------------------- config / builders
 
 
+PROD_DB = "postgresql+asyncpg://onvizit:generated@postgres:5432/onvizit"
+
+
+def test_default_database_credentials_refused_outside_dev():
+    """The built-in database URL (user and password ``onvizit``) is a dev convenience only."""
+    for env in ("staging", "production"):
+        with pytest.raises(ValidationError, match="ONVIZIT_DATABASE_URL"):
+            Settings(env=env)
+        assert Settings(env=env, database_url=PROD_DB).database_url == PROD_DB
+    assert Settings(env="dev").database_url.endswith("@localhost:5432/onvizit")
+
+
 def test_local_keys_refused_in_production():
     with pytest.raises(ValidationError):
-        Settings(env="production", vault_backend="local")
+        Settings(env="production", database_url=PROD_DB, vault_backend="local")
     with pytest.raises(ValidationError):
-        Settings(env="production", storage_backend="filesystem")
-    s = Settings(env="production")
+        Settings(env="production", database_url=PROD_DB, storage_backend="filesystem")
+    s = Settings(env="production", database_url=PROD_DB)
     assert set(s.issuers) == {"booth", "ops", "staff"}
     assert s.research_available is False
 
@@ -190,7 +202,9 @@ def test_builders(tmp_path):
     assert isinstance(app_module.build_key_provider(s), LocalKeyProvider)
     assert isinstance(app_module.build_signer(s), LocalEd25519Signer)
     assert isinstance(app_module.build_storage(s), FilesystemStorage)
-    prod = Settings(env="production", openbao_token="x", s3_endpoint_url="http://127.0.0.1:9")
+    prod = Settings(
+        env="production", database_url=PROD_DB, openbao_token="x", s3_endpoint_url="http://127.0.0.1:9"
+    )
     assert isinstance(app_module.build_key_provider(prod), OpenBaoKeyProvider)
     assert isinstance(app_module.build_signer(prod), OpenBaoTransitSigner)
     assert isinstance(app_module.build_storage(prod), S3Storage)

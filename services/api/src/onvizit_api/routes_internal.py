@@ -7,11 +7,11 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ValidationError
 
-from onvizit_api import audit, medlog, ops_control, ops_service
+from onvizit_api import audit, medlog, ops_control, ops_service, research_corpus
 from onvizit_api.canonical import utcnow
 from onvizit_api.deps import principal, require_internal, services, strong_ops_principal, tx
 from onvizit_api.keycloak_admin import CredentialLookupError
@@ -36,6 +36,8 @@ router = APIRouter(prefix="/internal", tags=["internal"])
 Range = Literal["day", "week", "month", "6m"]
 # Ops realm roles (infra/keycloak/ops-realm.json).
 OPS_ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
+# Reads anonymised research transcripts and voice-converted clips (ops "Araştırma" screen); nothing else.
+RESEARCHER = ("researcher",)
 OPERATOR = ("platform_operator",)
 PROMOTE = ("platform_operator", "content_author", "content_reviewer")
 APPROVERS = ("platform_operator", "content_reviewer")
@@ -259,6 +261,87 @@ async def ops_voice_build_jobs(request: Request) -> list[dict[str, Any]]:
     """Clip build jobs run in services/inference; the API records none."""
     require_internal(request, "ops")
     return []
+
+
+async def _research_audit(
+    db: Any, who: Any, action: str, target_type: str, target_id: str, details: dict[str, Any] | None = None
+) -> None:
+    await audit.write(
+        db,
+        audit.DATA_ACCESS,
+        actor_sub=who.sub,
+        actor_realm=who.realm,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        details=details,
+    )
+
+
+async def _readable_research(db: Any, request: Request, research_id: uuid.UUID) -> research_corpus.Item:
+    corpus = await research_corpus.load(db, services(request).storage, utcnow().date())
+    item = research_corpus.readable(corpus, research_id)
+    if item is None:
+        raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
+    if item is False:
+        raise SafeError(
+            "research_consent_unverified",
+            "Bu kaydın araştırma onayı doğrulanamadı; kayıt gösterilmez.",
+            status_code=409,
+        )
+    return item
+
+
+@router.get("/ops/research")
+async def ops_research(request: Request) -> dict[str, Any]:
+    """The research corpus: counts, per-record metadata (no transcript, no audio) and the consent check.
+    Every view is attributed to the ops user and audited."""
+    require_internal(request, "ops")
+    who = await principal(request, "ops", *OPS_ROLES, *RESEARCHER)
+    svc = services(request)
+    today = utcnow().date()
+    async with tx(request) as db:
+        corpus = await research_corpus.load(db, svc.storage, today)
+        data = research_corpus.view(corpus, svc.settings, today)
+        await _research_audit(
+            db,
+            who,
+            "research.corpus_viewed",
+            "research_corpus",
+            "research",
+            {"records": data["totals"]["records"], "errors": len(data["errors"])},
+        )
+    return ops_service.envelope("event_store", data)
+
+
+@router.get("/ops/research/{research_id}/transcript")
+async def ops_research_transcript(research_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    who = await principal(request, "ops", *RESEARCHER)
+    async with tx(request) as db:
+        item = await _readable_research(db, request, research_id)
+        await _research_audit(db, who, "research.transcript_viewed", "research_record", str(research_id))
+    return research_corpus.transcript(item)
+
+
+@router.get("/ops/research/{research_id}/audio/{clip}")
+async def ops_research_audio(research_id: uuid.UUID, clip: str, request: Request) -> Response:
+    """One voice-converted clip (never raw audio: only ``audio/NNN.mp3`` and ``passage/audio.mp3``)."""
+    require_internal(request, "ops")
+    who = await principal(request, "ops", *RESEARCHER)
+    if not research_corpus.CLIP.match(clip):
+        raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
+    async with tx(request) as db:
+        item = await _readable_research(db, request, research_id)
+        found = research_corpus.clip_key(item, clip)
+        if found is None:
+            raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
+        key, label = found
+        data = await services(request).storage.get(key)
+        await _research_audit(
+            db, who, "research.audio_played", "research_record", str(research_id), {"clip": label}
+        )
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/ops/audit", status_code=201)

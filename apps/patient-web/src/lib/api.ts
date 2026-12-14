@@ -231,6 +231,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>
       request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),
+    /** "Dinle": the read-back spoken in the session language. The api builds the text itself and refuses
+     *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
+    summaryTts: (id: string, signal?: AbortSignal) =>
+      request(fetcher, `${s(id)}/summary/tts`, TtsResponse, { ...post({}), ...(signal ? { signal } : {}) }),
     sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
   };
 }

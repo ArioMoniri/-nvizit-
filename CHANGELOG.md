@@ -6,6 +6,47 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Ops "Araştırma" screen: research corpus monitor.** Counts by day, language and department, and per record its
+  consent (terms) version, which anonymisation rules ran (counts per rule, never the text; `anonymise_report`,
+  `text-anon.v1` stored with each new record), the voice conversion outcome and the retention due date. The
+  anonymised transcript and voice-converted clips open only for the new ops realm role `researcher` (role
+  definition only, no account), one request per read or play, each written to `data_access.v1`
+  (`research.corpus_viewed`, `research.transcript_viewed`, `research.audio_played`); only keys of the known shapes are
+  served, never raw audio. A consent check reports records without valid research consent as errors and hides
+  them: a missing consent version, an unfinished record, an unexpected object, an overdue record, and more records
+  than granted research consents (then no record is listed or served at all). `ONVIZIT_RESEARCH_RETENTION_DAYS`
+  sets the due date; expired records are purged at session creation (`research.record_expired`).
+- **Staff record of the patient's acceptance and signature** (`GET /api/v1/sessions/{id}/records`, staff JWT): every
+  consent entry with terms version, time and language, verified against the audit chain; the signed document's
+  signature and payload hash verified again; the event chain; the retention due date from
+  `ONVIZIT_RECORD_RETENTION_YEARS`. Audited as `session.records_viewed`.
+- `docs/legal/compliance-review-2026-12.md`: technical compliance review for the hospital's lawyer and data
+  protection officer (KVKK, cross-border transfer, Ministry of Health, research, e-signature, medical device,
+  audit and accessibility), with open actions by role. Not legal advice and not a sign-off.
+
+### Fixed
+
+- **"Dinle" needs the AI / abroad consent (gap G3, owner decision 2026-12-14).** The read-back summary was sent to
+  the speech provider abroad whatever the patient chose. The booth now offers "Dinle" only when the session has
+  `ai_processing_cross_border`, and asks the api (`POST /api/v1/sessions/{id}/summary/tts`), which builds the text
+  itself and refuses without that consent (`403 consent_required`, nothing sent). No new patient-facing text.
+- **Chat speech needs the AI / abroad consent too (gap G14, owner decision 2026-12-14).** The chat speaker toggle is
+  shown, and bubbles are spoken, only with `ai_processing_cross_border`. The booth's `POST /api/v1/tts` now sends
+  only its own fixed texts (intro steps, RED fallback line) straight to inference; any other text goes to the new
+  `POST /api/v1/sessions/{id}/tts`, which speaks it with that consent, or without it only when it is a signed static
+  text (booth phrases, pack questions and RED scripts), and otherwise refuses with nothing sent. No new
+  patient-facing text.
+- **On-demand speech clips expire.** Clips rendered by `POST /tts` are marked as session clips, served
+  `Cache-Control: private, no-store` and deleted after `ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (default 30; purge at
+  start and every `ONVIZIT_CLIP_PURGE_INTERVAL_S`). Pre-rendered static clips are not touched.
+- **Consent ledger is tamper-evident.** Every grant and withdrawal is also written to the hash-chained
+  `data_access.v1` stream (`consent.granted|withdrawn` with ledger id, scope, terms version, text hash, language,
+  time); a changed ledger row no longer matches its audit entry.
+- **Research withdrawal at the session route is refused** (`422 research_withdraw_needs_code`): it recorded the
+  withdrawal but could not reach the unlinked research record, which then stayed without consent. Withdrawal is by
+  the code (`POST /research/withdraw`), which deletes the record.
+- **The built-in dev database URL (user and password `onvizit`) is refused in staging and production**; the
+  deployment must set `ONVIZIT_DATABASE_URL` (compose and k8s already do).
 - **Ops panel health, alerts, error tracking and trend charts.** İzleme merkezi shows a "Sistem durumu"
   card (each component Çalışıyor / Uyarı / Hata / Bilinmiyor with a one-line reason, since when and what to
   do) and "Etkin alarmlar" (firing and pending Prometheus alerts by rule name with Turkish text), both built
