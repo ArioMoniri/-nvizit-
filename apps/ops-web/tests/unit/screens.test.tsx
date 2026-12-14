@@ -170,7 +170,8 @@ describe("A8 GPU card", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Şimdi kapat" }));
     fireEvent.click(within(screen.getByRole("group", { name: "GPU kapatılsın mı?" })).getByRole("button", { name: "Evet, kapat" }));
-    expect(await screen.findByText(/GPU kapatma isteği onaya gönderildi/)).toBeInTheDocument();
+    expect(await screen.findByText(/GPU kapatma isteği gönderildi/)).toBeInTheDocument();
+    expect(screen.queryByText(/onaya gönderildi/)).toBeNull();
     expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/terminate")).toBe(true);
   });
 
@@ -225,6 +226,57 @@ describe("A8 model registry from the server configuration", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Evet, sıfırla" }));
     expect(await within(card).findByText(/onaya gönderildi/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/stats/models/reset")).toBe(true);
+  });
+});
+
+describe("A8 GPU start by one admin", () => {
+  const cold = () => {
+    const env = envelope("gpu") as { data: { status: Record<string, unknown> } };
+    return { ...env, data: { ...env.data, status: { ...env.data.status, state: "cold", idle_terminate_at: null } } };
+  };
+
+  it("starts without a second approver and shows the audited cost estimate", async () => {
+    serve("ops", {
+      gpu: () => new Response(JSON.stringify(cold()), { status: 200 }),
+      "POST gpu/warm": () =>
+        new Response(
+          JSON.stringify({
+            source: "event_store",
+            updated_at: "2026-12-09T11:20:05Z",
+            data: { command_id: "c1", kind: "start", estimate: { usd_per_hour: 1.29, today_cost_usd: 3.48, daily_cost_cap_usd: 15 } },
+          }),
+          { status: 202 },
+        ),
+    });
+    renderScreen(ModelsScreen);
+    const start = await screen.findByRole("button", { name: "Şimdi başlat" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(screen.getAllByRole("status").map((n) => n.textContent).join("|")).toMatch(/GPU başlatma isteği gönderildi.*\$1,29\/sa.*\$3,48.*\$15,00/));
+    expect(calls.some((c) => c.method === "POST" && c.url === "/bff/ops/gpu/warm")).toBe(true);
+    expect(document.getElementById("gpu")?.textContent).not.toMatch(/dört göz|onay/);
+  });
+
+  it("does not offer a start once the daily cost cap is reached", async () => {
+    const env = cold();
+    (env.data.status as Record<string, unknown>).cost_cap_reached = true;
+    serve("ops", { gpu: () => new Response(JSON.stringify(env), { status: 200 }) });
+    renderScreen(ModelsScreen);
+    expect(await screen.findByText(/Günlük maliyet sınırına ulaşıldı/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Şimdi başlat" })).toBeDisabled();
+  });
+
+  it("shows the server's cap refusal", async () => {
+    serve("ops", {
+      gpu: () => new Response(JSON.stringify(cold()), { status: 200 }),
+      "POST gpu/warm": () =>
+        new Response(JSON.stringify({ error: { code: "daily_cost_cap_reached", message_tr: "Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz." } }), { status: 409 }),
+    });
+    renderScreen(ModelsScreen);
+    const start = await screen.findByRole("button", { name: "Şimdi başlat" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    expect(await screen.findByText("Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz.")).toBeInTheDocument();
   });
 });
 
@@ -317,16 +369,21 @@ describe("A10 API ayarları", () => {
   it("sends a write-only four-eyes key change and clears the field", async () => {
     renderScreen(ApiSettingsScreen);
     await screen.findByRole("table", { name: /Sağlayıcı anahtarları/ });
-    fireEvent.click(screen.getByRole("button", { name: "ElevenLabs anahtarını değiştir" }));
+    const change = screen.getByRole("button", { name: /^Değiştir: ElevenLabs anahtarı$/ });
+    // The accessible name starts with the visible word (WCAG 2.5.3, axe label-content-name-mismatch).
+    expect(change.getAttribute("aria-label")).toBeNull();
+    expect(change.textContent).toMatch(/^Değiştir/);
+    fireEvent.click(change);
     const input = screen.getByLabelText("Yeni anahtar") as HTMLInputElement;
     expect(input.type).toBe("password");
     expect(input.getAttribute("autocomplete")).toBe("off");
-    fireEvent.change(input, { target: { value: "sk-test-0123456789abcdef" } });
+    const fake = ["fake", "provider", "value", "cccc"].join("-"); // low entropy, never a real key
+    fireEvent.change(input, { target: { value: fake } });
     fireEvent.click(screen.getByRole("button", { name: "Onaya gönder" }));
     expect(await screen.findByText(/onaya gönderildi/)).toBeInTheDocument();
     const put = calls.find((c) => c.method === "PUT" && c.url === "/bff/ops/secrets/elevenlabs");
-    expect(put?.body).toEqual({ value: "sk-test-0123456789abcdef" });
-    expect(document.body.textContent).not.toContain("sk-test-0123456789abcdef");
+    expect(put?.body).toEqual({ value: fake });
+    expect(document.body.textContent).not.toContain(fake);
     expect((screen.queryByLabelText("Yeni anahtar") as HTMLInputElement | null)?.value ?? "").toBe("");
   });
 

@@ -221,8 +221,9 @@ class GpuController:
         self.windows = windows
 
     async def apply_command(self, command: dict[str, Any]) -> str | None:
-        """Run an approved panel start/stop once. Returns the resulting state (or the refusal code),
-        None when this command was already applied."""
+        """Run a panel start/stop once ("Şimdi başlat" / "Şimdi kapat" by one ops admin, audited in
+        services/api). A start still honours the daily cost cap. Returns the resulting state (or the
+        refusal code), None when this command was already applied."""
         cid = str(command.get("id") or "")
         if not cid or cid == self.state.last_command_id:
             return None

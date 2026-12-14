@@ -112,13 +112,13 @@ export function ApiSettingsScreen() {
                       <td>
                         <Button
                           variant="ghost"
-                          aria-label={`${providerLabel(p.provider)} anahtarını değiştir`}
                           onClick={() => {
                             setMessage(null);
                             setEditing(p);
                           }}
                         >
                           {p.set ? "Değiştir" : "Ayarla"}
+                          <span className="ops-visually-hidden">: {providerLabel(p.provider)} anahtarı</span>
                         </Button>
                       </td>
                     </tr>

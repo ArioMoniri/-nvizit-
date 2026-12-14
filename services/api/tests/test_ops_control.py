@@ -17,7 +17,8 @@ from tests.conftest import INFERENCE, INTERNAL, ops_headers
 
 pytestmark = pytest.mark.integration
 
-KEY = "sk-elevenlabs-0123456789abcdef"  # test value, never a real key
+# A low-entropy stand-in built at runtime: never a real key, and not shaped like one.
+KEY = "-".join(["fake", "provider", "value", "aaaa"])
 LINES = [
     {
         "lane": "extraction",
@@ -330,17 +331,40 @@ async def test_gpu_policy_four_eyes_with_cost_estimate(client, issuer, raw_dsn):
     assert (await client.get("/internal/gpu/policy", headers=INFERENCE)).json()["schedule"] is None
 
 
-async def test_gpu_start_stop_commands(client, issuer, raw_dsn):
-    for kind in ("gpu.start", "gpu.stop"):
-        r = await client.post(
-            "/internal/ops/actions",
-            json={"kind": kind, "target": "llm_gpu", "payload": {}},
-            headers=_alice(issuer),
-        )
-        assert r.status_code == 202
-        await _approve(client, issuer, r.json()["action_id"])
+async def test_gpu_start_stop_single_admin_audited_and_capped(client, issuer, raw_dsn):
+    """Owner decision 2026-12-14: one ops admin may start or stop the GPU alone (no second approver);
+    each request is audited with who, when and the estimated cost, and start honours the daily cap."""
+    assert (await client.post("/internal/ops/gpu/start", headers=INTERNAL)).status_code in (401, 403)
+    auditor = ops_headers(issuer, "carol", ["auditor"], cred="key-carol")
+    assert (await client.post("/internal/ops/gpu/start", headers=auditor)).status_code == 403
+    assert (await client.post("/internal/ops/gpu/reboot", headers=_alice(issuer))).status_code == 422
+    today = datetime.now(ops_control.TZ).date().isoformat()
+    report = {"report_id": str(uuid.uuid4()), "day": today, "runtime_s": 3600.0, "cost_cents": 129.0}
+    await client.post("/internal/gpu/usage", json=report, headers=INFERENCE)
+    r = await client.post("/internal/ops/gpu/start", headers=_alice(issuer))
+    assert r.status_code == 202
+    body = r.json()
+    assert body["kind"] == "start" and body["estimate"] == {
+        "usd_per_hour": 1.29,
+        "today_cost_usd": 1.29,
+        "daily_cost_cap_usd": None,
+    }
+    # Applied without any approval: the controller sees it at once.
+    cmd = (await client.get("/internal/gpu/policy", headers=INFERENCE)).json()["command"]
+    assert (cmd["id"], cmd["kind"]) == (body["command_id"], "start")
+    assert (await client.post("/internal/ops/gpu/stop", headers=_alice(issuer))).status_code == 202
     cmd = (await client.get("/internal/gpu/policy", headers=INFERENCE)).json()["command"]
     assert cmd["kind"] == "stop"  # the later command supersedes the earlier one
+    pending = (await client.get("/internal/ops/actions/pending", headers=INTERNAL)).json()
+    assert pending == []
+    audits = await _sql(
+        raw_dsn,
+        "SELECT action, actor_sub, details FROM audit_log WHERE action LIKE 'gpu.%' ORDER BY id",
+    )
+    assert [(a["action"], a["actor_sub"]) for a in audits] == [("gpu.start", "alice"), ("gpu.stop", "alice")]
+    raw = audits[0]["details"]
+    details = json.loads(raw) if isinstance(raw, str) else raw
+    assert details["estimate"]["usd_per_hour"] == 1.29 and details["command_id"] == body["command_id"]
     r = await client.post(
         f"/internal/gpu/commands/{cmd['id']}/applied", json={"outcome": "draining"}, headers=INFERENCE
     )
@@ -355,6 +379,19 @@ async def test_gpu_start_stop_commands(client, issuer, raw_dsn):
     # A stale command (controller down for long) is never applied later.
     await _sql(raw_dsn, "UPDATE gpu_command SET applied_at = NULL, created_at = now() - interval '1 hour'")
     assert (await client.get("/internal/gpu/policy", headers=INFERENCE)).json()["command"] is None
+    # Once today's spend reaches the (four-eyes) daily cap, start is refused; stop still works.
+    r = await client.post(
+        "/internal/ops/actions",
+        json={"kind": "gpu.policy", "target": "llm_gpu", "payload": {"daily_cost_cap_usd": 1}},
+        headers=_alice(issuer),
+    )
+    await _approve(client, issuer, r.json()["action_id"])
+    refused = await client.post("/internal/ops/gpu/start", headers=_alice(issuer))
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "daily_cost_cap_reached"
+    assert (await client.post("/internal/ops/gpu/stop", headers=_alice(issuer))).status_code == 202
+    # The old four-eyes kinds are gone.
+    old = {"kind": "gpu.start", "target": "llm_gpu", "payload": {}}
+    assert (await client.post("/internal/ops/actions", json=old, headers=_alice(issuer))).status_code == 422
 
 
 async def test_provider_key_is_write_only_four_eyes_and_never_in_postgres(app_factory, issuer, raw_dsn):

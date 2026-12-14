@@ -274,7 +274,7 @@ class GpuCommand(Base):
     __tablename__ = "gpu_command"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
-    action_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    action_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -408,6 +408,37 @@ async def mark_command_applied(db: AsyncSession, command_id: uuid.UUID, outcome:
 # ---------------------------------------------------------------- four-eyes execution and summaries
 
 
+class CostCapReachedError(Exception):
+    """Today's GPU spend has reached the daily cost cap; a start is refused."""
+
+
+async def issue_command(db: AsyncSession, kind: str, requested_by: str, now: datetime) -> dict[str, Any]:
+    """ "Şimdi başlat" / "Şimdi kapat" by one ops admin (owner decision 2026-12-14: no second approver).
+    Supersedes any unapplied command; the GPU controller picks it up on its next policy poll and checks
+    the cap again. Returns the command id and the cost figures for the audit record."""
+    rate = await hourly_rate_cents(db, now)
+    policy = await db.get(GpuPolicy, 1)
+    cap_cents = policy.daily_cost_cap_cents if policy else None
+    # Real spend today, regardless of any stats reset baseline.
+    today = await _gpu_sum(db, GpuUsage.day == now.astimezone(TZ).date())
+    if kind == "start" and cap_cents is not None and today["cost_usd"] * 100 >= cap_cents:
+        raise CostCapReachedError
+    for old in (await db.execute(select(GpuCommand).where(GpuCommand.applied_at.is_(None)))).scalars():
+        old.applied_at, old.outcome = now, "superseded"
+    command = GpuCommand(id=uuid7(), kind=kind, action_id=None, requested_by=requested_by, created_at=now)
+    db.add(command)
+    await db.flush()
+    return {
+        "command_id": str(command.id),
+        "kind": kind,
+        "estimate": {
+            "usd_per_hour": None if rate is None else round(rate / 100, 2),
+            "today_cost_usd": today["cost_usd"],
+            "daily_cost_cap_usd": None if cap_cents is None else cap_cents / 100,
+        },
+    }
+
+
 def _usd(v: Any) -> str:
     return f"${float(v):.2f}"
 
@@ -434,10 +465,6 @@ def summary_tr(kind: str, target: str, payload: dict[str, Any]) -> str | None:
                 f"{est.get('hours_per_week', weekly_hours(windows))} sa/hafta, fiyat henüz gözlenmedi"
             )
         return "GPU takvimi: " + " · ".join(parts)
-    if kind == "gpu.start":
-        return "LLM GPU şimdi başlatılsın"
-    if kind == "gpu.stop":
-        return "LLM GPU şimdi kapatılsın"
     if kind == "stats.reset":
         return f"İstatistikleri sıfırla: {STATS_GROUP_TR.get(target, target)}"
     if kind == "secret.rotate":
@@ -461,18 +488,6 @@ async def execute(db: AsyncSession, action: PendingAction, approver_sub: str, no
         }
         stmt = insert(GpuPolicy).values(id=1, **values)
         await db.execute(stmt.on_conflict_do_update(index_elements=[GpuPolicy.id], set_=values))
-    elif action.kind in ("gpu.start", "gpu.stop"):
-        for old in (await db.execute(select(GpuCommand).where(GpuCommand.applied_at.is_(None)))).scalars():
-            old.applied_at, old.outcome = now, "superseded"
-        db.add(
-            GpuCommand(
-                id=uuid7(),
-                kind=action.kind.split(".", 1)[1],
-                action_id=action.id,
-                requested_by=requester,
-                created_at=now,
-            )
-        )
     elif action.kind == "stats.reset":
         db.add(
             StatsReset(

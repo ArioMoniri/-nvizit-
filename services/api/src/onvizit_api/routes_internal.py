@@ -275,7 +275,7 @@ async def ops_request_action(body: ActionBody, request: Request) -> dict[str, An
         if body.target not in MODEL_LANES:
             raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
         payload = _validated(ModelPut, body.payload)
-    elif body.kind in ("gpu.policy", "gpu.start", "gpu.stop", "stats.reset"):
+    elif body.kind in ("gpu.policy", "stats.reset"):
         who = await strong_ops_principal(request, *OPERATOR)
         targets = ops_control.STATS_GROUPS if body.kind == "stats.reset" else (ops_control.GPU_TARGET,)
         if body.target not in targets:
@@ -435,6 +435,38 @@ async def ops_secrets(request: Request) -> dict[str, Any]:
                 error = "secret_store_unavailable"
         rows.append({"provider": name, **status, "set_by": setters.get(name), "error": error})
     return ops_service.envelope("openbao", {"providers": rows})
+
+
+@router.post("/ops/gpu/{kind}", status_code=202)
+async def ops_gpu_command(kind: Literal["start", "stop"], request: Request) -> dict[str, Any]:
+    """ "Şimdi başlat" / "Şimdi kapat": one ops admin alone (owner decision 2026-12-14), audited with
+    who, when and the estimated cost; a start is refused once today's spend reaches the daily cap."""
+    require_internal(request, "ops")
+    who = await strong_ops_principal(request, *OPERATOR)
+    async with tx(request) as db:
+        try:
+            result = await ops_control.issue_command(db, kind, who.sub, utcnow())
+        except ops_control.CostCapReachedError as exc:
+            raise SafeError(
+                "daily_cost_cap_reached",
+                "Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz.",
+                status_code=409,
+            ) from exc
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action=f"gpu.{kind}",
+            target_type="ops",
+            target_id=ops_control.GPU_TARGET,
+            details={
+                "actor": who.assertion(),
+                "command_id": result["command_id"],
+                "estimate": result["estimate"],
+            },
+        )
+        return result
 
 
 @router.post("/ops/secrets/{provider}", status_code=202)

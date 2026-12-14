@@ -615,6 +615,23 @@ async def test_panel_commands_apply_once(tmp_path, lam):
     assert await ctl2.apply_command({"id": "c3", "kind": "reboot"}) == "unknown_command"
 
 
+async def test_single_admin_start_is_refused_once_the_cost_cap_is_reached(tmp_path, lam):
+    """ "Şimdi başlat" needs no second approver, but the daily cost cap still wins."""
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router)
+    ctl.apply_ops_policy(OpsPolicy.parse({"daily_cost_cap_cents": 10}))
+    await bring_up(ctl, clock, d, router)
+    ctl.touch()
+    clock.advance(minutes=5)
+    ctl.touch()
+    await ctl.tick()
+    await ctl.tick()
+    launched = len(d.launch_bodies)
+    assert await ctl.apply_command({"id": "c9", "kind": "start"}) == "daily_cost_cap_reached"
+    assert ctl.state.state in ("draining", "cold")
+    assert len(d.launch_bodies) == launched  # nothing launched
+
+
 async def test_usage_reports_are_frozen_until_acknowledged(tmp_path, lam):
     d, router = lam
     ctl, clock, _ = make_controller(tmp_path, router)

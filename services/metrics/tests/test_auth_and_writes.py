@@ -120,29 +120,35 @@ def test_put_model_validates_and_requires_operator(client, auth, upstreams):
     assert b'"model.update"' in upstreams.actions.calls.last.request.content
 
 
-def test_gpu_start_stop_are_four_eyes_requests(client, auth, upstreams):
-    """ "Şimdi başlat" / "Şimdi kapat" no longer reach inference directly: services/api records a
-    four-eyes action (audited there) and the GPU controller applies it once a second operator approves."""
+def test_gpu_start_stop_by_one_admin_audited_in_the_api(client, auth, upstreams):
+    """Owner decision 2026-12-14: "Şimdi başlat" / "Şimdi kapat" need no second approver. services/api
+    records the command and its audit event (with the estimated cost); no four-eyes action is created."""
     h = auth()
-    assert client.post("/ops/v1/gpu/warm", headers=h).status_code == 202
+    assert client.post("/ops/v1/gpu/warm", headers=auth(roles=("auditor",))).status_code == 403
+    r = client.post("/ops/v1/gpu/warm", headers=h)
+    assert r.status_code == 202 and r.json()["data"]["estimate"]["usd_per_hour"] == 1.29
     assert client.post("/ops/v1/gpu/terminate", headers=h).status_code == 202
-    kinds = [json.loads(c.request.content) for c in upstreams.actions.calls]
-    assert [(k["kind"], k["target"], k["payload"]) for k in kinds] == [
-        ("gpu.start", "llm_gpu", {}),
-        ("gpu.stop", "llm_gpu", {}),
-    ]
-    assert upstreams.actions.calls.last.request.headers["authorization"] == h["Authorization"]
+    paths = [c.request.url.path for c in upstreams.gpu_command.calls]
+    assert paths == ["/internal/ops/gpu/start", "/internal/ops/gpu/stop"]
+    assert upstreams.gpu_command.calls.last.request.headers["authorization"] == h["Authorization"]
+    assert upstreams.actions.call_count == 0
     assert upstreams.warm.call_count == 0 and upstreams.terminate.call_count == 0
 
 
-def test_api_refusal_passes_through_and_gpu_is_untouched(client, auth, upstreams):
-    upstreams.actions.mock(
+def test_gpu_start_refused_at_the_daily_cost_cap(client, auth, upstreams):
+    upstreams.gpu_command.mock(
         return_value=httpx.Response(
-            409, json={"error": {"code": "duplicate_action", "message_tr": "Bekleyen istek var."}}
+            409,
+            json={
+                "error": {
+                    "code": "daily_cost_cap_reached",
+                    "message_tr": "Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz.",
+                }
+            },
         )
     )
     r = client.post("/ops/v1/gpu/warm", headers=auth())
-    assert r.status_code == 409 and r.json()["error"]["message_tr"] == "Bekleyen istek var."
+    assert r.status_code == 409 and r.json()["error"]["code"] == "daily_cost_cap_reached"
     assert upstreams.warm.call_count == 0
 
 
@@ -190,7 +196,7 @@ def test_stats_reset_is_four_eyes(client, auth, upstreams):
 
 
 def test_provider_key_is_write_only(client, auth, upstreams, caplog):
-    key = "sk-test-0123456789abcdef"
+    key = "-".join(["fake", "provider", "value", "bbbb"])  # low entropy, built at runtime
     auditor = auth(roles=("auditor",))
     assert client.put("/ops/v1/secrets/elevenlabs", json={"value": key}, headers=auditor).status_code == 403
     r = client.put("/ops/v1/secrets/elevenlabs", json={"value": "short"}, headers=auth())

@@ -38,8 +38,6 @@ ACTION_KINDS = (
     "model.update",
     "pack.promote",
     "gpu.policy",
-    "gpu.start",
-    "gpu.stop",
     "stats.reset",
     "secret.rotate",
 )

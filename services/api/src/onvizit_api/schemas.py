@@ -831,10 +831,10 @@ class PackPromotePayload(Strict):
 
 class ActionBody(Strict):
     """Four-eyes request from services/metrics: pack.promote (target department@version),
-    model.update (target lane), gpu.policy / gpu.start / gpu.stop (target llm_gpu) or stats.reset
+    model.update (target lane), gpu.policy (target llm_gpu) or stats.reset
     (target a stats group)."""
 
-    kind: Literal["pack.promote", "model.update", "gpu.policy", "gpu.start", "gpu.stop", "stats.reset"]
+    kind: Literal["pack.promote", "model.update", "gpu.policy", "stats.reset"]
     target: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@\-]+$")
     payload: dict[str, Any]
 
@@ -928,7 +928,7 @@ class GpuPolicyPayload(Strict):
 
 
 class EmptyPayload(Strict):
-    """No fields: GPU start/stop and stats resets carry their target only."""
+    """No fields: stats resets carry their target only."""
 
 
 class GpuCommandApplied(Strict):

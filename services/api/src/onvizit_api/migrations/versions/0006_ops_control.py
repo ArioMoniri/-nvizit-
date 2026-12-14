@@ -11,7 +11,8 @@ gpu_usage: GPU runtime and cost reported by the GPU controller as idempotent del
 the totals survive a GPU shutdown, a container restart and the host stopping.
 
 gpu_policy / gpu_command: the weekly keep-warm schedule, idle minutes and daily cost cap set from the
-ops panel, and one-shot start/stop commands; both only through approved four-eyes actions.
+ops panel (approved four-eyes actions), and one-shot start/stop commands (one ops admin, audited;
+action_id is NULL for those).
 
 stats_reset: append-only baselines per stats group. A reset never deletes raw events or audit rows;
 the panel counts from the latest baseline.
@@ -68,7 +69,7 @@ CREATE TABLE gpu_policy (
 CREATE TABLE gpu_command (
     id uuid PRIMARY KEY,
     kind varchar(16) NOT NULL CHECK (kind IN ('start', 'stop')),
-    action_id uuid NOT NULL,
+    action_id uuid,
     requested_by varchar(128) NOT NULL,
     created_at timestamptz NOT NULL,
     applied_at timestamptz,

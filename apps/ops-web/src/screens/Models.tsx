@@ -148,6 +148,22 @@ export function ModelsScreen() {
   );
 }
 
+type GpuEstimate = { usd_per_hour: number | null; today_cost_usd: number | null; daily_cost_cap_usd: number | null };
+
+/** Money in tr-TR with exactly two decimals ("$15,00"). */
+const usd = (n: number) => `$${new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
+
+/** The cost figures services/api wrote to the audit record with the command. */
+function estimateText(e: GpuEstimate | undefined): string {
+  if (!e) return "";
+  const parts = [
+    e.usd_per_hour == null ? "saatlik fiyat henüz ölçülmedi" : `tahmini ${usd(e.usd_per_hour)}/sa`,
+    e.today_cost_usd == null ? null : `bugün ${usd(e.today_cost_usd)}`,
+    e.daily_cost_cap_usd == null ? "günlük sınır yok" : `günlük sınır ${usd(e.daily_cost_cap_usd)}`,
+  ].filter(Boolean);
+  return ` ${parts.join(" · ")}.`;
+}
+
 const LINE_STATUS: Record<string, { status: Status; label: string }> = {
   ok: { status: "ok", label: "Çalışıyor" },
   errors: { status: "waiting", label: "Hata var" },
@@ -176,9 +192,9 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
     setBusy(kind);
     setMessage(null);
     try {
-      await sendOps("POST", `gpu/${kind}`);
+      const res = await sendOps<{ data?: { estimate?: GpuEstimate } }>("POST", `gpu/${kind}`);
       const what = kind === "warm" ? "GPU başlatma" : "GPU kapatma";
-      setMessage({ ok: true, text: `${what} isteği onaya gönderildi. Başka bir platform operatörü onaylayınca GPU denetleyicisi uygular.` });
+      setMessage({ ok: true, text: `${what} isteği gönderildi; GPU denetleyicisi birkaç saniye içinde uygular.${estimateText(res?.data?.estimate)} Denetim kaydına yazıldı.` });
       state.reload();
     } catch (e) {
       setMessage({ ok: false, text: (e as OpsError).message });
@@ -189,7 +205,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
 
   return (
     <Card as="section" aria-labelledby="gpu-title" className="ops-card glass-thick" id="gpu">
-      <CardHeader title="LLM GPU" id="gpu-title" meta="İsteğe bağlı, boşta kapanır; başlatma ve kapatma dört göz ister" />
+      <CardHeader title="LLM GPU" id="gpu-title" meta="İsteğe bağlı, boşta kapanır; başlatma ve kapatma denetim kaydına yazılır" />
       {state.status === "loading" ? <Skeleton variant="kpi" label="GPU durumu yükleniyor" /> : null}
       {state.status === "error" ? <InlineError reason={state.error.message} onRetry={state.reload} /> : null}
       {state.status === "ready" ? (
@@ -234,7 +250,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                 <dd>{s?.last_used_at ? fmtDateTime(s.last_used_at) : "—"}</dd>
               </dl>
               <div className="ops-actions">
-                <Button variant="secondary" onClick={() => act("warm")} disabled={busy !== null || st !== "cold"} loading={busy === "warm"}>
+                <Button variant="secondary" onClick={() => act("warm")} disabled={busy !== null || st !== "cold" || s?.cost_cap_reached === true} loading={busy === "warm"}>
                   Şimdi başlat
                 </Button>
                 {confirming ? null : (
@@ -256,7 +272,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                   <p id="gpu-confirm-title" className="ops-confirm__title">
                     GPU kapatılsın mı?
                   </p>
-                  <p className="ops-sub">Başka bir operatör onaylayınca, açık istekler bitince örnek kapanır; yeniden başlatmak birkaç dakika sürer ve bu sürede yanıtlar azaltılmış modda verilir.</p>
+                  <p className="ops-sub">Açık istekler bitince örnek kapanır; yeniden başlatmak birkaç dakika sürer ve bu sürede yanıtlar azaltılmış modda verilir.</p>
                   <div className="ops-actions">
                     <Button variant="danger" onClick={() => act("terminate")} disabled={busy !== null}>
                       Evet, kapat

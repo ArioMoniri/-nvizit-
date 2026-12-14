@@ -206,10 +206,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 - **Ops panel: GPU schedule, ElevenLabs usage, API keys and persistent stats with reset.**
   - **GPU schedule.** A weekly keep-warm schedule (Europe/Istanbul), an idle-shutdown setting and a daily cost
-    cap that forces shutdown. "Şimdi başlat" and "Şimdi kapat" are now four-eyes actions (`gpu.policy`,
-    `gpu.start`, `gpu.stop`) and audited. The estimated cost is shown before approval, using the observed
-    hourly price. The existing GPU controller enforces the schedule by polling `GET /internal/gpu/policy`.
-    The default stays on demand with no schedule.
+    cap that forces shutdown. These are four-eyes actions (`gpu.policy`) and audited, and the estimated cost
+    is shown before approval, using the observed hourly price. The existing GPU controller enforces the
+    schedule by polling `GET /internal/gpu/policy`. The default stays on demand with no schedule.
+  - **"Şimdi başlat" / "Şimdi kapat".** One ops admin may do these alone (owner decision 2026-12-14), through
+    `POST /internal/ops/gpu/{start,stop}`. Each is audited with who, when and the estimated cost (hourly price,
+    today's spend, cap). A start is refused with `daily_cost_cap_reached` once today's spend reaches the cap,
+    and the controller checks the cap again before launching. Tests:
+    `test_gpu_start_stop_single_admin_audited_and_capped`, `test_gpu_start_stop_by_one_admin_audited_in_the_api`,
+    `test_gpu_start_refused_at_the_daily_cost_cap`,
+    `test_single_admin_start_is_refused_once_the_cost_cap_is_reached`, vitest "A8 GPU start by one admin".
   - **GPU ledger.** GPU hours and cost are recorded in Postgres (`gpu_usage`, idempotent by report id from a
     controller outbox).
   - **"Ses (ElevenLabs)" card.** Shows character usage against the limit, the reset date and the tier, read

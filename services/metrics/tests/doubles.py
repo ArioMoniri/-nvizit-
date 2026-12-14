@@ -122,6 +122,16 @@ class Upstreams:
         self.secret_put = router.post(url__regex=rf"{API}/internal/ops/secrets/[a-z]+").mock(
             return_value=httpx.Response(202, json={"action_id": "act-key", "kind": "secret.rotate"})
         )
+        self.gpu_command = router.post(url__regex=rf"{API}/internal/ops/gpu/(start|stop)$").mock(
+            side_effect=lambda r: httpx.Response(
+                202,
+                json={
+                    "command_id": "01a27000-0000-7000-8000-0000000000c1",
+                    "kind": r.url.path.rsplit("/", 1)[1],
+                    "estimate": {"usd_per_hour": 1.29, "today_cost_usd": 3.48, "daily_cost_cap_usd": 15.0},
+                },
+            )
+        )
         self.audit = router.post(f"{API}/internal/ops/audit").mock(
             return_value=httpx.Response(201, json={"ok": True})
         )

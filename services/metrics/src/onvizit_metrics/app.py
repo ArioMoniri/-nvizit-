@@ -276,15 +276,21 @@ def create_app(
             "event_store", ctx.api.send("POST", "/internal/ops/actions", json=body, user_token=p.token)
         )
 
+    async def gpu_command(p: Principal, kind: str) -> dict:
+        """One ops admin alone (owner decision 2026-12-14). services/api records the command and the
+        audit event (who, when, estimated cost) in one transaction and refuses a start once today's
+        spend reaches the daily cost cap; the GPU controller applies it on its next policy poll."""
+        return await run("event_store", ctx.api.send("POST", f"/internal/ops/gpu/{kind}", user_token=p.token))
+
     @r.post("/gpu/warm", status_code=202)
     async def gpu_warm(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
-        """ "Şimdi başlat": a four-eyes action; the GPU controller starts it once approved."""
-        return await four_eyes(p, "gpu.start", GPU_TARGET, {})
+        """ "Şimdi başlat"."""
+        return await gpu_command(p, "start")
 
     @r.post("/gpu/terminate", status_code=202)
     async def gpu_terminate(p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
-        """ "Şimdi kapat": a four-eyes action; the GPU controller stops it once approved."""
-        return await four_eyes(p, "gpu.stop", GPU_TARGET, {})
+        """ "Şimdi kapat"."""
+        return await gpu_command(p, "stop")
 
     @r.put("/gpu/policy", status_code=202)
     async def gpu_policy(body: GpuPolicyBody, p: Annotated[Principal, Depends(require(*OPERATOR))]) -> dict:
