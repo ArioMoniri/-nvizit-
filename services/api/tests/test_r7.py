@@ -101,8 +101,8 @@ async def test_r7_m6_list_text_is_stored_without_said_words(real_app, staff_head
         )
         assert "medicine_list" in got["asked"]
         items = await summary_items(client, got["sid"])
-    # Sim review r15 M3: the summary shows the entry, then the rest as the patient's note.
-    assert items["medicine_list"]["value_tr"] == "ağrı kesici; adını bilmem"
+    # Sim review r15 M3: the summary shows the entry and the patient's note; r16 M6: inside the entry.
+    assert items["medicine_list"]["value_tr"] == "ağrı kesici (adını bilmem)"
 
 
 async def test_r7_m6_an_edit_that_keeps_the_value_is_noted(make_app, staff_headers, inference):

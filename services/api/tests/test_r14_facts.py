@@ -287,7 +287,9 @@ async def test_m7_the_end_check_edit_reads_the_medicine_names(make_app, staff_he
 # ------------------------------------------------------------------ m4
 
 
-async def test_m4_the_partial_skin_option_goes_to_the_end_check(make_app, staff_headers, inference):
+async def test_m4_the_partial_skin_option_is_kept_as_the_patient_s_words(make_app, staff_headers, inference):
+    # Sim review r16 M9 (replaces r14 m4): the option named in part ("kırmızı" of "Kırmızı ve kabarık")
+    # is never coded, not even as a pending fact; its words stay with the answer for staff.
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "dermatoloji")
@@ -296,12 +298,12 @@ async def test_m4_the_partial_skin_option_goes_to_the_end_check(make_app, staff_
         state = await answer_rest(client, sid, state, {"skin_appearance": (["kuru_catlak"], said)})
         assert state["screen"] == "confirm", state["screen"]
         pending = [f for f in state["pending_confirmations"] if f["item_id"] == "skin_appearance"]
-        assert len(pending) == 1 and pending[0]["value"] == ["kuru_catlak", "kirmizi_kabarik"], pending
-        # rejected, the answer stands
-        state = await _finish(client, sid, state, reject=("skin_appearance",))
+        assert all("kirmizi_kabarik" not in (f["value"] or []) for f in pending), pending
+        state = await _finish(client, sid, state)
         rows = staff_rows(await staff(client, sid, staff_headers))
-        assert "Kuru" in str(rows["skin_appearance"]["value_tr"]), rows["skin_appearance"]
-        assert "Kırmızı" not in str(rows["skin_appearance"]["value_tr"])
+        shown = str(rows["skin_appearance"]["value_tr"])
+        assert "Kuru" in shown and "Kırmızı ve kabarık" not in shown, shown
+        assert "kirmizi" in shown, shown
 
 
 # ------------------------------------------------------------------ m8

@@ -67,6 +67,7 @@ __all__ = [
     "entry_line_tr",
     "fold",
     "frequency_tr",
+    "list_denied",
     "list_kind",
     "list_opener",
     "list_reply",
@@ -2075,11 +2076,16 @@ def _entry_shown(kind: ListKind, e: Entry, text: str) -> str:
 def _list_notes(text: str, entries: Sequence[Entry]) -> list[str]:
     """The words of each clause that no entry names, said filler and glue at the edges left out; a
     clause that adds nothing (only filler, denied, someone else's, "bilmiyorum") gives none."""
+    return list(dict.fromkeys(note for _, _, note in _list_notes_at(text, entries)))
+
+
+def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, str]]:
+    """``_list_notes`` with the span of each note's clause in ``text`` (sim review r16 M6)."""
     from .understand import says_not_known
 
     spans = [(e.start, e.end) for e in entries]
     dicts = [e.as_dict() for e in entries]
-    out: list[str] = []
+    out: list[tuple[int, int, str]] = []
     for m in _CLAUSE_SPAN.finditer(text):
         toks = [t for t in _tokens(m.group()) if not any(a <= m.start() + t.start < b for a, b in spans)]
         keys = [t.key for t in toks]
@@ -2106,8 +2112,8 @@ def _list_notes(text: str, entries: Sequence[Entry]) -> list[str]:
         )
         # "adını bilmem" stays: staff read that the patient does not know the name.
         if (content and (unmatched_parts(note, dicts) or says_not_known(note))) or timed:
-            out.append(note)
-    return list(dict.fromkeys(out))
+            out.append((m.start(), m.end(), note))
+    return out
 
 
 def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None = None) -> str:
@@ -2151,12 +2157,11 @@ def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None =
         if (m := linked(e)) is not None:
             said_as.setdefault(id(m), e.said or e.heard)
     shown: list[str] = []
-    placed: set[int] = set()
+    index_of: dict[int, int] = {}
     for e in entries:
         target = linked(e) or e
-        if id(target) in placed:
+        if id(target) in index_of:
             continue
-        placed.add(id(target))
         name = _entry_shown(kind, target, text)
         said = [x for x in (said_as.get(id(target)), extra(target) if _taken(target) else "") if x]
         if said and kind == "medicines" and fold(" ".join(said)) != fold(name):
@@ -2164,11 +2169,39 @@ def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None =
         same = next((k for k, x in enumerate(shown) if fold(name).startswith(fold(x))), None)
         if same is not None:
             shown[same] = name  # the same name again with the patient's word: the fuller one
+            index_of[id(target)] = same
         elif name and not any(fold(x).startswith(fold(name)) for x in shown):
             shown.append(name)
+            index_of[id(target)] = len(shown) - 1
+        else:
+            index_of[id(target)] = next(k for k, x in enumerate(shown) if fold(x).startswith(fold(name)))
     if not shown:
         return text
-    notes = _list_notes(text, entries)
+    #: Sim review r16 M6: where each parsed entry starts in ``text`` and the shown entry it is.
+    shown_at = sorted(
+        (e.start, index_of[id(linked(e) or e)]) for e in entries if id(linked(e) or e) in index_of
+    )
+    notes: list[str] = []
+    attached: dict[int, list[str]] = {}
+    for c0, c1, note in _list_notes_at(text, entries):
+        # Sim review r16 M6: a medicine's own words ("akşamları", "kalp doktoru verdi") go with the entry
+        # of their clause, else the nearest one said before them, so its attributes never read as another
+        # medicine's; words said before any entry stay the list's note.
+        inside = [k for a, k in shown_at if c0 <= a < c1]
+        before = [k for a, k in shown_at if a < c0]
+        target_index = inside[0] if inside else before[-1] if before else None
+        if kind == "medicines" and target_index is not None:
+            said = attached.setdefault(target_index, [])
+            if note not in said:
+                said.append(note)
+        elif note not in notes:
+            notes.append(note)
+    for k, said in attached.items():
+        name = shown[k]
+        if name.endswith(")"):
+            shown[k] = f"{name[:-1]}; {'; '.join(said)})"
+        else:
+            shown[k] = f"{name} ({'; '.join(said)})"
     return "; ".join([", ".join(shown), *notes])
 
 
@@ -2270,6 +2303,22 @@ def parse_list(kind: ListKind, text: str, lexicon: Lexicons | None = None) -> li
     if kind == "conditions":
         return parse_conditions(text, lexicon)
     return parse_allergies(text, lexicon) if kind == "allergies" else parse_medicines(text, lexicon)
+
+
+#: Sim review r16 M4: folded words that deny having anything to list ("benim hastalığım yok ki",
+#: "hiçbiri", "alerjim yoktur").
+_LIST_DENIALS = frozenset("yok yoktur yoktu yokki hicbiri hicbirisi hicbiriyok".split())
+
+
+def list_denied(kind: ListKind, text: str, lexicon: Lexicons | None = None) -> bool:
+    """Sim review r16 M4: a reply to a list question that denies having anything to list ("ne
+    hastalığı? benim hastalığım yok ki, sadece bu ellerdeki"): a no word ("yok", "hiçbiri") or a denied
+    use ("kullanmıyorum"), and no entry the lexicon reads. The booth then records the list's parent
+    as "no" and stores no list; never the denial as the list itself."""
+    if not text.strip() or parse_list(kind, text, lexicon):
+        return False
+    words = [fold(w) for w in re.findall(r"[^\W\d_]+", text)]
+    return any(w in _LIST_DENIALS for w in words) or denies_use(words)
 
 
 # --------------------------------------------------------------------------- a name as the yes/no reply

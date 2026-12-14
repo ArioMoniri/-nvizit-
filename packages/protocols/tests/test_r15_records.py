@@ -97,8 +97,10 @@ P1_LIST = (
 
 def test_m3_the_class_word_and_the_brand_of_its_class_are_one_entry() -> None:
     shown = _shown("medicines", P1_LIST)
-    entries, _, note = shown.partition("; ")
-    assert entries == "Beloc (tansiyon hapı), Ator", shown
+    # Sim review r16 M6: the words said after "belok" are Beloc's own, inside its entry.
+    assert shown.startswith("Beloc (tansiyon hapı; "), shown
+    assert shown.endswith(", Ator"), shown
+    note = shown.removeprefix("Beloc (tansiyon hapı; ").removesuffix(", Ator")
     # the rest is the patient's note, filler left out
     assert "sabahları" in note and "kalp doktoru verdi" in note
     for filler in ("dedim", "aklıma geldi", "adi", "belok"):
@@ -107,13 +109,15 @@ def test_m3_the_class_word_and_the_brand_of_its_class_are_one_entry() -> None:
 
 def test_m3_two_named_medicines_and_the_story_as_a_note() -> None:
     shown = _shown("medicines", "Ventolin. bir de boğazım ağrıyordu doktor Largopen verdi onu içiyorum hala")
-    assert shown.startswith("Ventolin, Largopen; "), shown
-    assert "Largopen" not in shown.partition("; ")[2] and "bir de" not in shown
+    # Sim review r16 M6: the story of the clause that names Largopen is Largopen's own.
+    assert shown.startswith("Ventolin, Largopen ("), shown
+    assert shown.count("Largopen") == 1 and "bir de" not in shown
 
 
 def test_m3_a_class_only_word_without_the_filler() -> None:
     # "işte" goes; that the patient does not know the name stays, for staff
-    assert _shown("medicines", "ağrı kesici işte, ismini bilmiyorum") == "ağrı kesici; ismini bilmiyorum"
+    # Sim review r16 M6: the words go with the entry they are about.
+    assert _shown("medicines", "ağrı kesici işte, ismini bilmiyorum") == "ağrı kesici (ismini bilmiyorum)"
 
 
 def test_m3_the_chronic_list_shows_the_condition() -> None:
