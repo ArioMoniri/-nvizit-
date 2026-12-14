@@ -65,7 +65,7 @@ _FREE_TEXT_MAX = 2000
 _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
-_SETTLED = frozenset({"superseded", "merged"})
+_SETTLED = frozenset({"superseded", "merged", "retracted"})
 #: Without signed narrative limits in the log the narrative is one turn (the behaviour before
 #: multi-turn narratives; old logs replay unchanged).
 _LEGACY_NARRATIVE_TURNS = 1
@@ -526,6 +526,7 @@ class SessionEngine:
             | ev.QuestionPresented
             | ev.AnswerRecorded
             | ev.ItemCovered
+            | ev.AnswersRetracted
             | ev.PlanMerged
             | ev.SummaryEdited
             | ev.RedCoreStarted,
@@ -684,6 +685,9 @@ class SessionEngine:
             case ev.ItemCovered():
                 assert pack is not None
                 self._cover(acc, pack, e)
+            case ev.AnswersRetracted():
+                assert pack is not None
+                self._retract(acc, pack, e)
             case ev.PlanMerged():
                 assert pack is not None
                 already = frozenset(acc.planner_added) | frozenset(acc.answers) | frozenset(acc.skipped)
@@ -920,6 +924,35 @@ class SessionEngine:
             module = pack.items[item_id].module
             if module in opened_by_changed and module not in modules and item_id not in items:
                 del acc.answers[item_id]
+
+    def _retract(self, acc: _Acc, pack: CompiledPack, e: ev.AnswersRetracted) -> None:
+        """Sim review r14 M3/M4: the items a pain gate alone opened, taken back once the gate is no
+        longer "yes" (``answers_retracted``): each answer removed and each pending fact set aside
+        (``retracted``), so neither reaches the summary or the end check (P7). Checked again here from
+        the log (P15): the gate not "yes" (answered or pending), each item one the gate's module alone
+        opened and nothing opens now, never a red flag (P6); an item that fails is left as it is."""
+        from .told_derivations import gate_retractions
+
+        if acc.red is not None:
+            self._reject(acc, e, "after_red")
+            return
+        state = {
+            "answers": acc.answers,
+            "pending_confirmations": [
+                {"item_id": f.item_id, "value": f.value} for f in acc.facts.values() if f.status == "pending"
+            ],
+        }
+        allowed = set(gate_retractions(pack, state, e.gate))
+        wanted = [i for i in e.item_ids if i in allowed]
+        if not wanted:
+            self._reject(acc, e, "nothing_to_retract")
+            return
+        for item_id in wanted:
+            acc.answers.pop(item_id, None)
+            for f in acc.facts.values():
+                if f.item_id == item_id and f.status == "pending":
+                    f.status = "retracted"
+        acc.early_checks.difference_update(wanted)
 
     def _known(self, acc: _Acc, item_id: str) -> bool:
         """The patient answered the item with a definite value, or told it (a pending fact)."""

@@ -29,7 +29,7 @@ from typing import Any
 from .compiler import CompiledPack
 from .medicines import DIABETES_CLASSES
 
-__all__ = ["FEVER_FROM_C", "site_covers", "told_derivations"]
+__all__ = ["FEVER_FROM_C", "PAIN_ITEMS", "SAME_ANSWER", "site_covers", "told_derivations"]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
 _SITE_TO_LOCATION = {"bel": "back", "boyun": "neck", "sag_ayak": "foot_ankle", "sol_ayak": "foot_ankle"}
@@ -51,6 +51,24 @@ _LOCATION_SIDE_TO_SITE = {
 #: pain's score (the decision tables' ``covers`` rule reads cue words of the story; a headache told as
 #: "başım çatlıyor" has none of them).
 _PAIN_COMPLAINTS = ("pain_present", "headache_present", "chest_pain_present", "abdominal_pain")
+#: Sim review r14 M3: the pain items. One of them told only as an implied fact (a derivation's output)
+#: is never the source of another derivation, and a denied pain retracts what it opened.
+PAIN_ITEMS = frozenset(
+    {
+        "pain_present",
+        "pain_sites",
+        "pain_location",
+        "pain_score",
+        "headache_present",
+        "chest_pain_present",
+        "abdominal_pain",
+    }
+)
+#: Sim review r14 m11: yes/no items that ask the same thing in two modules ("Son bir iki günde kustunuz
+#: mu?" in the hyperglycaemia module, "Bu ağrı başladığından beri kustunuz mu?" in the abdominal-pain
+#: set): one answered or told is a pending implied fact for the other, checked at the end (P2). Needs
+#: clinical sign-off (the time frames differ; the end check shows the other item's own signed label).
+SAME_ANSWER = (("dka_vomiting", "abd_vomiting"),)
 #: A measured temperature at or above this is a fever (°C) for the implied ``child_fever`` "yes".
 #: Below it nothing is implied and the question is asked. Needs clinical sign-off (sim review r8).
 FEVER_FROM_C = 38.0
@@ -89,6 +107,12 @@ def told_derivations(
         for f in _field(state, "pending_confirmations") or []
         if isinstance(f, Mapping)
     }
+    # Sim review r14 M3: the told items that are themselves implied facts (a derivation's own output).
+    implied = {
+        str(f.get("item_id"))
+        for f in _field(state, "pending_confirmations") or []
+        if isinstance(f, Mapping) and f.get("origin") == "implied"
+    }
     active = set(_field(state, "active_items") or [])
     asked = {str(p.get("item_id")) for p in _field(state, "presented") or [] if isinstance(p, Mapping)}
     skipped = set(_field(state, "skipped") or [])
@@ -96,6 +120,10 @@ def told_derivations(
 
     def said(item_id: str) -> Any:
         value = answers.get(item_id, told.get(item_id))
+        if item_id in PAIN_ITEMS and item_id not in answers and item_id in implied:
+            # Sim review r14 M3: a derived pain fact never derives further ("Sağ el" implied as a pain
+            # site never makes a pain now, a derived pain now never makes the severity a pain score).
+            return None
         return None if isinstance(value, str) and value in _SPECIAL else value
 
     out: list[tuple[str, Any, str]] = []
@@ -169,6 +197,12 @@ def told_derivations(
     # r9 m1: a vomiting told for the last days is "Kusma" among the digestive complaints.
     if said("dka_vomiting") == "yes":
         imply("digestive_symptoms", ["vomiting"], "dka_vomiting")
+    # Sim review r14 m11: vomiting asked in two modules is one answer (each the other's pending fact).
+    for a, b in SAME_ANSWER:
+        for source, target in ((a, b), (b, a)):
+            value = answers.get(source, told.get(source) if source not in implied else None)
+            if value in ("yes", "no"):
+                imply(target, value, source)
     # r9 M10: an antidiabetic or insulin told or answered is a diabetes (checked at the end).
     for source, classes in sorted((medicine_classes or {}).items()):
         if set(classes) & DIABETES_CLASSES and said("diabetes") != "no":
@@ -247,4 +281,61 @@ def site_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ..
             and "pain_location" not in taken
         ):
             out.append(("pain_location", ("pain_sites",)))
+    return out
+
+
+#: Sim review r14 M3/M4: the yes/no items that open a pain module (the generic pain block, the chest-pain,
+#: headache and abdominal-pain sets).
+PAIN_GATES = frozenset({"pain_present", "chest_pain_present", "headache_present", "abdominal_pain"})
+
+
+def gate_of(pack: CompiledPack, item_id: str) -> str | None:
+    """Sim review r14 M3: the pain gate (``PAIN_GATES``) whose trigger opens ``item_id``'s module
+    ("Ağrınız nerede?" → ``pain_present``; "Göğsünüzde ağrıyan yere …" → ``chest_pain_present``), else
+    None (one gate only: an item two gates open names none)."""
+    from .engine import _predicate_items
+
+    item = pack.items.get(item_id)
+    if item is None:
+        return None
+    gates = {
+        g
+        for t in pack.triggers
+        if (item.module is not None and item.module in t.activate_modules) or item_id in t.activate_items
+        for g in _predicate_items(t.when) & PAIN_GATES
+        if g in pack.items
+    }
+    return next(iter(gates)) if len(gates) == 1 else None
+
+
+def gate_retractions(pack: CompiledPack, state: Any, gate: str) -> list[str]:
+    """Sim review r14 M3/M4: once ``gate`` is no longer "yes" (rejected at the end check, answered or
+    told "no", a denied pain), the items whose module only it opened and that nothing else opens now:
+    their answers and pending facts no longer apply (P7). The API writes them as one
+    ``answers_retracted`` event (P15); the engine checks them again. Never a red flag, the gate itself or
+    a module another trigger still opens (over the answers and the facts still pending)."""
+    from .engine import _predicate_items
+    from .frontier import active_modules
+
+    if gate not in pack.items:
+        return []
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in _field(state, "pending_confirmations") or []
+        if isinstance(f, Mapping) and f.get("item_id") not in answers
+    }
+    values = {**told, **answers}
+    if values.get(gate) == "yes":
+        return []
+    opened = {m for t in pack.triggers if gate in _predicate_items(t.when) for m in t.activate_modules}
+    opened_items = {i for t in pack.triggers if gate in _predicate_items(t.when) for i in t.activate_items}
+    modules, items = active_modules(pack, values)
+    out: list[str] = []
+    for item_id in dict.fromkeys([*answers, *told]):
+        item = pack.items.get(item_id)
+        if item is None or item.red_flag or item_id == gate or item_id in items:
+            continue
+        if (item.module in opened and item.module not in modules) or item_id in opened_items:
+            out.append(item_id)
     return out

@@ -61,6 +61,7 @@ from onvizit_protocols.narrative_fill import (
     alert_fact_from_narrative,
     allergy_facts_from_narrative,
     answered_number,
+    asthma_story,
     awake_clauses,
     complaint_from_narrative,
     covered_by_items,
@@ -73,6 +74,7 @@ from onvizit_protocols.narrative_fill import (
     peak_from_reply,
     reply_facts_from_text,
     reply_residue,
+    tightness_named,
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -81,12 +83,20 @@ from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
 from onvizit_protocols.story import tidy_story_text
 from onvizit_protocols.summary import composed_value, readback_text
-from onvizit_protocols.told_derivations import site_covers, told_derivations
+from onvizit_protocols.told_derivations import (
+    PAIN_GATES,
+    gate_of,
+    gate_retractions,
+    site_covers,
+    told_derivations,
+)
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
+    PAIN,
     PREMISE_DENIED,
     Premise,
+    asks_now,
     bounded_number,
     premise_label,
     says_not_known,
@@ -195,8 +205,13 @@ class PremisePlan:
     replaces: frozenset[str] = frozenset()
     #: The neutral site label of a "Diğer" site fact (ONVIZIT_SITE_ASK; never the patient's word).
     site_label: str | None = None
+    #: Sim review r14 M3: the pain gate the denial answers "no" ("Şu anda ağrı", "Göğüs ağrısı"); what
+    #: its module alone opened is retracted once the correction is recorded (``answers_retracted``).
+    gate: str | None = None
 
 
+#: Sim review r14 M3/M5: the chest-pain set's gate (``ddx_chest_pain``).
+CHEST_PAIN_ITEM = "chest_pain_present"
 ENGINE_CARE_ALIAS = "care"
 #: Engine-only scope: route to the research screen after signing (no ledger entry).
 ENGINE_RESEARCH_ASK = "research"
@@ -1013,6 +1028,13 @@ class BoothService:
             out.append((item_id, value, source))
 
         sites = answers.get("pain_sites", told.get("pain_sites"))
+        derived = {
+            str(f.get("item_id"))
+            for f in to_plain(get(state, "pending_confirmations")) or []
+            if isinstance(f, Mapping) and f.get("origin") == "implied"
+        }
+        if "pain_sites" not in answers and "pain_sites" in derived:
+            sites = None  # Sim review r14 M3: an implied pain site derives no complaint
         if isinstance(sites, list) and sites:
             for item_id, value in site_complaints(pack, [str(c) for c in sites]).items():
                 # A complaint item opens its own set when told ("follow the complaint", pack revision
@@ -2339,7 +2361,9 @@ class BoothService:
         told = site_localise.told_values(to_plain(get(loaded.state, "pending_confirmations")) or [])
         usable = [c for c in specs if not c.get("red_flag") and not c.get("derived_from")]
         pediatric = bool(_PEDIATRIC.search(fold(dept)))
-        reading = site_localise.read(text, usable, note, told, pediatric, correction)
+        reading = site_localise.read(
+            text, usable, note, told, pediatric, correction, reply=filled_by == "reply_text"
+        )
         taken = {str(f.get("item_id")) for f in facts}
         urgent = getattr(self.s.engine, "urgent_items", None)
         try:
@@ -3137,6 +3161,15 @@ class BoothService:
                     stage,
                     f"fact:{d['fact_id']}:{d['decision']}",
                 )
+        # Sim review r14 M4: a told pain gate rejected or changed away from "yes" at the end check takes
+        # back what its module alone opened ("Ağrının sıklığı", "Ağrının niteliği" never stay beside it).
+        for d, payload in payloads:
+            fact = pending[d["fact_id"]]
+            gate = str(fact.get("item_id"))
+            changed = d["decision"] == "reject" or (d["decision"] == "edit" and payload.get("value") != "yes")
+            if gate in PAIN_GATES and fact.get("value") == "yes" and changed:
+                reason = "gate_rejected" if d["decision"] == "reject" else "gate_changed"
+                await self.retract_after_gate(db, loaded, gate, reason)
         state = await self.finish(db, loaded, *before)
         return {**state, "edit_results": results}
 
@@ -3437,6 +3470,10 @@ class BoothService:
             await self._list_to_check(db, loaded, item_id, value, entries, mode)
         if told_red_flag and stored == "no":
             await self._reopen_story(db, loaded, item_id)
+        if not skipped and item_id in PAIN_GATES and stored == "no":
+            # Sim review r14 M4: a pain gate answered "no" (asked again after the end check rejected it)
+            # takes back what its module alone opened.
+            await self.retract_after_gate(db, loaded, item_id, "gate_no")
         return await self.finish(db, loaded, *before)
 
     async def _list_to_check(
@@ -3530,6 +3567,14 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
+        if kind in ("scale", "number") and isinstance(stored, int | float) and not isinstance(stored, bool):
+            # Sim review r14 M6: "şu an 3 falan, geceleri 7 8 oluyo" to a question about now: the number
+            # for now was picked from several, so it waits in the end check too.
+            terms = self.reader_terms(loaded, spec, dict(question))
+            if not asks_now(terms):
+                return False
+            read = understand(terms, text, lexicon=self.lexicons).candidates
+            return len({c.value for c in read}) > 1
         if spec.get("red_flag") and kind == "yes_no" and stored == "no":
             if yes_no_reply(text) == "no":
                 return False
@@ -3698,6 +3743,8 @@ class BoothService:
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
         ANSWERS.labels(mode=mode, skipped=str(plan.skip).lower()).inc()
+        if plan.gate is not None:
+            await self.retract_after_gate(db, loaded, plan.gate, "premise_denied")
         return await self.finish(db, loaded, *before)
 
     @staticmethod
@@ -4259,7 +4306,18 @@ class BoothService:
         # answer: only the asked item's skip is decided.
         final = bool(get(state, "final_check")) or get(state, "red") is not None
         by_id = {c["item_id"]: c for c in specs}
-        if (
+        replaced: set[str] = set()
+        gate = await self._denied_gate(db, loaded, pack, item_id, premise, answers, by_id)
+        if gate is not None:
+            # Sim review r14 M3: "ağrı yok ki, kaşıntı var dedim" to "Ağrınız nerede?" answers the gate
+            # itself ("Şu anda ağrı: Hayır", pending, P2): a told or implied "yes" steps aside for it.
+            premise_item = gate
+            if not final and gate not in answers and told.get(gate) != "no":
+                facts.append((gate, "no", ()))
+                if gate in waiting:
+                    replaced.add(gate)
+                told = {**told, gate: "no"}
+        elif (
             premise_item is not None
             and not final
             and premise_item not in taken
@@ -4268,7 +4326,6 @@ class BoothService:
             facts.append((premise_item, "no", ()))
             told = {**told, premise_item: "no"}
         noted: list[tuple[str, Any]] = []
-        replaced: set[str] = set()
         site_label: str | None = None
         if premise.said and not final:
             active = set(to_plain(get(state, "active_items")) or eligible_ids(state))
@@ -4319,8 +4376,70 @@ class BoothService:
                 noted.append((COMPLAINT_ITEM, None))
         skip = premise.denied is not None and premise_skip_allowed(pack, item_id, premise_item, answers, told)
         return PremisePlan(
-            skip, premise_item, tuple(facts), tuple(noted), premise.said, frozenset(replaced), site_label
+            skip,
+            premise_item,
+            tuple(facts),
+            tuple(noted),
+            premise.said,
+            frozenset(replaced),
+            site_label,
+            gate if gate is not None and not final and gate not in answers else None,
         )
+
+    async def _denied_gate(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        pack: Any,
+        item_id: str,
+        premise: Premise,
+        answers: Mapping[str, Any],
+        by_id: Mapping[str, Mapping[str, Any]],
+    ) -> str | None:
+        """Sim review r14 M3: the pain gate (``told_derivations.gate_of``: "Şu anda ağrı" for the generic
+        pain block, "Göğüs ağrısı" for the chest-pain set) a denied pain on one of its follow-ups answers
+        "no". None when the denial is of another part, the gate is a red flag or was answered by the
+        patient (their confirmed answer stands, as ``premise_skip_allowed`` says), or when the restated
+        words are themselves what the chest-pain item asks ("ağrı yok, sıkışma var": a pressure is a
+        "Göğüs ağrısı" by its signed text) outside a breathing story (sim review r14 M5)."""
+        if premise.denied is None:
+            return None
+        gate = gate_of(pack, item_id)
+        if gate is None or gate not in PAIN_GATES or gate not in by_id or by_id[gate].get("red_flag"):
+            return None
+        if premise.denied != PAIN and not premise_label(
+            premise.denied, str(by_id[gate].get("label_tr") or "")
+        ):
+            return None
+        if gate in answers:
+            return None
+        said = tokens(premise.said or "")
+        if gate == CHEST_PAIN_ITEM and tightness_named(said):
+            story = await self.narrative_text(db, loaded)
+            if not asthma_story([tokens(story)]):
+                return None
+        return gate
+
+    async def retract_after_gate(self, db: AsyncSession, loaded: Loaded, gate: str, reason: str) -> None:
+        """Sim review r14 M3/M4: once ``gate`` is no longer "yes" (a denied pain, a rejected or changed
+        told fact at the end check, an answered "no"), the answers and pending facts of what its module
+        alone opened are taken back in one ``answers_retracted`` event (P7, P15), so the summary never
+        holds "Şu anda ağrı: Hayır" beside "Ağrının sıklığı: Gelip gidiyor". Never after RED; the engine
+        checks the same rule again (``told_derivations.gate_retractions``)."""
+        if get(loaded.state, "red") is not None:
+            return
+        dept = department_code(loaded.state)
+        try:
+            pack = self.s.registry.pack(dept) if dept else None  # type: ignore[attr-defined]
+        except KeyError:
+            return
+        if pack is None or not isinstance(getattr(pack, "items", None), Mapping):
+            return
+        gone = gate_retractions(pack, loaded.state, gate)
+        if gone:
+            await self.append(
+                db, loaded, "answers_retracted", {"gate": gate, "item_ids": gone, "reason": reason}
+            )
 
     def noted_text(self, loaded: Loaded, item_id: str, value: Any, language: str) -> str:
         """What ``correction_noted`` says was noted, from signed pack texts only (never the patient's

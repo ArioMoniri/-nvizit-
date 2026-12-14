@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Pain gate, end-check retraction, asthma tightness and NOW numbers (sim review r14 M3, M4, M5, M6, m11, m14).**
+  A patient's "ağrı yok / ağrım yok / ağrı değil" to a question that presupposes pain now answers the pain gate
+  "no" and closes the pain block; pain facts that were only derived never derive further, and a bare site reply
+  fills `pain_sites` only when pain is named. Rejecting a pain gate at the end check, changing it to no, or
+  answering it no drops the answers in the blocks it opened with a new `answers_retracted` event (never a red
+  flag, never after RED). In an asthma story "göğsüm sıkışıyor" beside nefes/hırıltı/astım no longer fills
+  `chest_pain_present`. For NOW items a number with şu an/şimdi wins, geceleri/atakta/en kötü numbers go to the
+  peak, and two numbers send the item to the end check. `dka_vomiting` and `abd_vomiting` imply each other. The
+  read-back drops duplicate location and pain-score lines and double periods, and the booth header no longer
+  shows a question total. Persona 2, 6 and 8 quotes replay as regression tests.
+
 - **Full medicine and condition lists with codes (revision 14, "full lists + codes").** The public TİTCK
   licensed medicines list (published 2026-12-11) is generated into `content/lexicon/medicines_titck_tr.yaml` by
   `scripts/gen_titck_medicines.py` (5,535 brands: 1,745 extend 212 hand ingredients, 3,790 name 1,540 TİTCK

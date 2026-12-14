@@ -124,10 +124,12 @@ def read(
     told: Mapping[str, Any],
     pediatric: bool,
     correction: bool = False,
+    reply: bool = False,
 ) -> SiteReading:
-    """``site_facts_from_text`` with the session's pending note."""
+    """``site_facts_from_text`` with the session's pending note (``reply``: the words answer a question,
+    sim review r14 M3)."""
     return site_facts_from_text(
-        text, specs, note.pending, note.localised, told, pediatric, correction=correction
+        text, specs, note.pending, note.localised, told, pediatric, correction=correction, reply=reply
     )
 
 
