@@ -12,6 +12,7 @@ from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
 from .story import AGO as _AGO
+from .story import TEMPLATES as _TEMPLATES
 from .story import brief_text, story_text
 
 __all__ = [
@@ -22,7 +23,9 @@ __all__ = [
     "YES_NO_TEXT",
     "build_collected",
     "build_patient_summary",
+    "brief_with_list_rows",
     "composed_value",
+    "condition_list_shown",
     "item_status",
     "readback_text",
     "render_value",
@@ -520,3 +523,61 @@ def build_collected(
             }
         )
     return {"language": lang, "sections": sections, "progress": {"done": done_all, "total": total_all}}
+
+
+#: Sim review r15 m5: the known-condition yes/no items that "Uzun süreli hastalıklar" leaves out by
+#: design (each has its own row); the list row names them too, so it never reads as the whole history.
+CONDITION_ITEMS = ("hypertension", "diabetes", "high_cholesterol")
+_CONDITION_LIST = "chronic_illness_list"
+#: Label words that say nothing of the condition itself ("Yüksek kolesterol" beside "kolesterol").
+_LABEL_GLUE = frozenset({"yuksek", "hastaligi", "hastalik", "seker"})
+
+
+def condition_list_shown(rows: Sequence[Mapping[str, Any]], language: str = "tr") -> str | None:
+    """Sim review r15 m5: the "Uzun süreli hastalıklar" row's value shown with the signed labels of the
+    known-condition rows answered "yes" ("Yüksek tansiyon, kolesterol"), a label left out when the list
+    already names the condition. None when nothing is added (the row as it is). Display only."""
+    from .medicines import fold
+
+    by_id = {str(r.get("item_id")): r for r in rows}
+    row = by_id.get(_CONDITION_LIST)
+    if row is None or row.get("status") != "answered" or not isinstance(row.get("value_tr"), str):
+        return None
+    yes = YES_NO_TEXT.get(language, YES_NO_TEXT["tr"])["yes"]
+    said = fold(str(row["value_tr"]))
+    added: list[str] = []
+    for item_id in CONDITION_ITEMS:
+        r = by_id.get(item_id)
+        if r is None or r.get("status") != "answered" or r.get("value_tr") != yes or not r.get("label_tr"):
+            continue
+        label = str(r["label_tr"])
+        words = [w for w in re.findall(r"[^\W\d_]+", fold(label)) if w not in _LABEL_GLUE and len(w) >= 4]
+        if any(w[:5] in said for w in words):
+            continue
+        added.append(label)
+    if not added:
+        return None
+    return ", ".join([*added, str(row["value_tr"])])
+
+
+def brief_with_list_rows(text: str, rows: Iterable[Mapping[str, Any]], language: str = "tr") -> str:
+    """Sim review r15 m6: the patient's brief with its medicine and allergy sentences reading the summary
+    rows' own values (the signed sentence, the row's words), every other sentence (the complaint, the
+    onset, the told findings) as it was. ``text`` unchanged without such a sentence."""
+    t = _TEMPLATES["patient"].get(language) or _TEMPLATES["patient"]["tr"]
+    by_id = {str(r.get("item_id")): r for r in rows if r.get("status") == "answered"}
+    keys = {"medicines": "medicine_list", "allergies": "allergy_list"}
+    heads = {k: t[k].split("{value}")[0] for k in keys}
+    for key, item_id in keys.items():
+        row = by_id.get(item_id)
+        at = text.find(heads[key])
+        if row is None or at < 0 or not isinstance(row.get("value_tr"), str):
+            continue
+        ends = [i for h in heads.values() if (i := text.find(h, at + len(heads[key]))) > at]
+        end = min(ends) if ends else len(text)
+        value = _LINE_END.sub("", str(row["value_tr"]).strip())
+        if not value:
+            continue
+        sentence = t[key].format(value=value)
+        text = text[:at] + sentence + (" " if end < len(text) else "") + text[end:].lstrip()
+    return text
