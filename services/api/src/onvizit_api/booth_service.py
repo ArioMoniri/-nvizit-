@@ -10,7 +10,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
@@ -238,6 +238,23 @@ def consent_required(scope: str) -> SafeError:
 
 def invalid(code: str, message: str = "Gönderilen bilgiler geçersiz.") -> SafeError:
     return SafeError(code, message, status_code=422)
+
+
+def out_of_range(spec: Mapping[str, Any], value: Any) -> bool:
+    """Owner report 2026-12 (age 567): a number outside the item's own signed ``min`` / ``max``."""
+    if spec.get("kind") not in ("number", "scale") or isinstance(value, bool):
+        return False
+    if not isinstance(value, int | float):
+        return False
+    low, high = spec.get("min"), spec.get("max")
+    return (low is not None and value < low) or (high is not None and value > high)
+
+
+def range_error(spec: Mapping[str, Any]) -> SafeError:
+    """422 ``value_out_of_range`` with the item's bounds: the booth asks again with its signed
+    "between {min} and {max}" message (owner report 2026-12), never records the number."""
+    bounds = {k: str(spec[k]) for k in ("min", "max") if spec.get(k) is not None}
+    return SafeError("value_out_of_range", "Gönderilen bilgiler geçersiz.", status_code=422, ids=bounds)
 
 
 @dataclass(frozen=True)
@@ -3195,8 +3212,21 @@ class BoothService:
         dept = department_code(loaded.state)
         for spec in catalogue(self.s.registry, dept, []) if dept else []:
             if spec["item_id"] == item_id:
-                return {**spec, "allow_unknown": spec.get("allow_unknown", True)}
+                return {
+                    **spec,
+                    "allow_unknown": spec.get("allow_unknown", True),
+                    **self.item_bounds(dept, item_id),
+                }
         raise invalid("invalid_answer")
+
+    def item_bounds(self, dept: str | None, item_id: Any) -> dict[str, Any]:
+        """The item's signed ``min`` / ``max`` (owner report 2026-12: a number outside them is refused
+        on every path); empty when the registry exposes no compiled pack."""
+        try:
+            item = self.s.registry.pack(dept).items[item_id]  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError):
+            return {}
+        return {k: v for k in ("min", "max") if (v := getattr(item, k, None)) is not None}
 
     async def fact_edit(
         self, db: AsyncSession, loaded: Loaded, fact: dict[str, Any], body: dict[str, Any]
@@ -3897,6 +3927,8 @@ class BoothService:
         elif kind in ("number", "scale"):
             if isinstance(value, bool) or not isinstance(value, int | float) and value != "unknown":
                 raise invalid("invalid_answer")
+            if out_of_range(q, value):
+                raise range_error(q)
         elif kind == "free_text":
             if not isinstance(value, str) or not value.strip():
                 raise invalid("invalid_answer")
@@ -4041,6 +4073,8 @@ class BoothService:
         shown_max = len(candidates) if spec.get("kind") == "multi_choice" else 3
         for c in candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT else []:
             value = c.get("value")
+            if out_of_range(spec, value):
+                continue  # owner report 2026-12: a number outside the item's bounds is never offered
             if spec.get("kind") == "free_text" and isinstance(value, str):
                 # Shown and read aloud in standard spelling; a model's orthographic value stays as is.
                 # Sim review r12 (minor): a list's read-back without the said-words ("Yani: glifo,
@@ -4603,9 +4637,11 @@ class BoothService:
         if self.s.settings.premise_note and language == "tr":
             staff_view.apply_premise_notes(base, staff_view.premise_notes(loaded))
         await self._provenance(db, loaded, base)
-        if not base.get("readback_text_tr"):
+        if not isinstance(base.get("readback_text_tr"), str):
             # The read-back is patient-facing and signed: never model-written (owner rule, 2026-12-12). An
-            # engine without the story brief reads the deterministic text from the answered rows.
+            # engine without the story brief reads the deterministic text from the answered rows. Owner
+            # report 2026-12: the engine's brief history may be empty (nothing but the story's own words
+            # was confirmed); it is never replaced by the raw rows.
             base["readback_text_tr"] = deterministic_readback(base)
         base["language"] = language
         base["document_hash"] = document_hash(base)
@@ -4641,11 +4677,11 @@ class BoothService:
                     item["value_tr"] = f"{item.get('value_tr')} ({'; '.join(notes)})"
         text = base.get("readback_text_tr")
         if isinstance(text, str) and text and not keeps_patient_words(text, self._own_words(loaded, base)):
-            # The story read-back is written from the coded answers and lexicon entries, so it can leave
-            # out a word the lexicon does not know ("zırtapozin") or the words kept with an "other"
-            # choice: read it again from the rows, which carry every word (never dropped).
+            # The brief reads the medicines from the lexicon entries, so it can leave out a word the
+            # lexicon does not know ("zırtapozin"): read it again from the rows, which carry every word
+            # (never dropped). Owner report 2026-12: only the rows the brief history reads.
             READBACK_DROPPED.inc()
-            base["readback_text_tr"] = deterministic_readback(base)
+            base["readback_text_tr"] = deterministic_readback(base, BRIEF_ROWS)
         base.setdefault("triage", {"level": triage_of(loaded.state)["level"], "patient_text_tr": ""})
         return base
 
@@ -4665,8 +4701,10 @@ class BoothService:
         summary["unconfirmed"] = sorted({str(f.get("item_id")) for f in pending if isinstance(f, dict)})
 
     def _own_words(self, loaded: Loaded, base: Mapping[str, Any]) -> list[str]:
-        """The texts of the summary the read-back must carry word for word: every answered free-text
-        item but the complaint (lists, surgeries) and the words kept with an "other" choice."""
+        """The texts of the summary the read-back must carry word for word: the answered lists the
+        brief history reads (owner report 2026-12: medicines and allergies, ``BRIEF_ROWS``), with the
+        words kept with them. Every other answer, an "other" choice's words included, reads in its own
+        summary row, never in the brief."""
         dept = department_code(loaded.state)
         free = {
             str(spec["item_id"])
@@ -4676,7 +4714,7 @@ class BoothService:
         out: list[str] = []
         for sec in base.get("sections") or []:
             for i in sec.get("items") or []:
-                if i.get("status") != "answered" or i.get("item_id") == COMPLAINT_ITEM:
+                if i.get("status") != "answered" or i.get("item_id") not in BRIEF_LISTS:
                     continue
                 if i.get("item_id") in free and isinstance(i.get("value_tr"), str):
                     out.append(i["value_tr"])
@@ -5230,6 +5268,8 @@ def value_fits(spec: dict[str, Any], value: Any) -> bool:
         options = codes - {"unknown"}  # "unknown" only alone (r13 m5)
         return isinstance(value, list) and bool(value) and all(v in options for v in value)
     if kind in ("number", "scale"):
+        if out_of_range(spec, value):
+            return False  # owner report 2026-12: never a number outside the item's bounds
         return value == "unknown" or isinstance(value, int | float) and not isinstance(value, bool)
     return isinstance(value, str) and bool(value.strip())
 
@@ -5754,14 +5794,24 @@ def other_words(question: Mapping[str, Any], value: Any, text: str) -> bool:
     return not parts <= shown
 
 
-def deterministic_readback(summary: dict[str, Any]) -> str:
+#: Owner report 2026-12 (end-check read-back too long and raw): the lists the brief history reads, and
+#: the rows its deterministic fallback reads (the onset once, the medicines, the allergies).
+BRIEF_LISTS = frozenset({"medicine_list", "allergy_list"})
+BRIEF_ROWS = frozenset({"onset", "onset_amount", "onset_unit", *BRIEF_LISTS})
+
+
+def deterministic_readback(summary: dict[str, Any], only: Collection[str] | None = None) -> str:
     """Patient-view paragraph from answered items only (used when the summary lane is unavailable),
-    without the lines another line already says (``readback_text``, sim review r8 F15)."""
+    without the lines another line already says (``readback_text``, sim review r8 F15); ``only``: just
+    those rows. Owner report 2026-12: never the chief complaint's free text (the raw story)."""
     rows = [
         item
         for section in summary.get("sections") or []
         for item in section.get("items") or []
-        if isinstance(item, dict) and item.get("status") == "answered"
+        if isinstance(item, dict)
+        and item.get("status") == "answered"
+        and item.get("item_id") != COMPLAINT_ITEM
+        and (only is None or item.get("item_id") in only)
     ]
     return readback_text(rows)
 
