@@ -47,6 +47,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   are, being write-once). Research records are re-hashed with the code at its next use and, until then, re-keyed
   without the code by the daily job (`code_hash_scheme` `sha256` → `hmac_wrapped`), which breaks the brute-force link
   between the ledger and the record.
+- **Question order and progress, sim review r16 (M7, m12).** Exertional chest pain relieved by rest (stable angina
+  picture): where the pain goes (`cp_radiation`) and how long an episode lasts (`cp_duration`) are asked as soon as
+  the slice reaches them (code flow policy `decision_model.CORE_DESCRIPTORS`; the hidden DDx and the early stops
+  wait for them), and once the decision table's stable angina / ACS mass reaches its stop confidence the non-cardiac
+  chest-pain discriminators (palpation, movement, reflux …) are no longer asked (`settled_capped`; never a red
+  flag, rule input or protected item). No signed table or pack changed. The progress fraction and the estimated
+  total count only the optional questions the question budget leaves room for (P1: 0.448 for many questions, then
+  0.976). A RED core that ran out of questions before its time limit reports `closed_reason: "done"`.
 - **Records layer, sim review r16 (M4, M5, M6, M8, M9, m4, m7, m8, m9).** A reply asking why the question is asked
   ("ne alakası var kolesterolle?") fills no other item, and a condition needs "var"/"hasta…" in the same clause
   outside the idiom; a list reply that denies having any ("benim hastalığım yok ki") answers its parent "no" with
