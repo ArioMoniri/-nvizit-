@@ -124,7 +124,10 @@ async def test_told_facts_are_checked_inline_only_where_they_feed_a_red_flag(
     # Every other told fact is checked once, together, in one end check (one "Evet, hepsi doğru").
     assert len(end_checks) == 1, [len(c) for c in end_checks]
     assert end_checks[0], "the story told something to check"
-    assert not {f["item_id"] for f in end_checks[0]} & urgent
+    # Sim review r15 M8: a told pain site at the place the orthopaedic "where" answered ("Diz" checked
+    # inline, "Sağ diz" told) is the same question: it waits for the end check, never asked twice.
+    same_place = {"pain_sites"} if "pain_location" in inline else set()
+    assert not {f["item_id"] for f in end_checks[0]} & (urgent - same_place)
     # A told fact checked inline is not asked again at the end.
     assert not {f["item_id"] for f in end_checks[0]} & set(inline)
 

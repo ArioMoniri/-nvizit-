@@ -131,6 +131,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "abstain": None,
             "correction": None,
             "told_check": None,
+            "told_confirmed": False,  # sim review r15 M8
             "premise": None,
             "entries": None,
             "lexicon_version": None,
