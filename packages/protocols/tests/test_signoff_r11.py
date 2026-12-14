@@ -480,12 +480,14 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
     for item, value in [
         ("chest_pain_present", "yes"),
         *((i, "no") for i in no),
-        ("severe_bleeding", "no"),
+        # Pack revision 15 (item 4): no bleeding question without a context.
         ("cp_trigger", "both"),
         ("cp_relief_rest", "yes"),
         ("age_years", 58),
         ("sex", "erkek"),
         ("severity", 5),
+        # Pack revision 15 (item 12): the worst severity is a follow-up, asked before the stop.
+        ("severity_worst", 6),
         ("allergies", "no"),
         ("current_medicines", "no"),
     ]:
