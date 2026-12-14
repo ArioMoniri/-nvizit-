@@ -149,6 +149,11 @@ jobs:
       - uses: actions/checkout@v5
       - name: generate throwaway .env
         run: infra/scripts/gen-env.sh .env
+      - name: keys that must stay blank are blank
+        run: |
+          for k in ONVIZIT_TSA_URL TSA_USERNAME TSA_PASSWORD ELEVENLABS_API_KEY ONVIZIT_ETHICS_APPROVAL_REF; do
+            grep -qx "$k=" .env || { echo "$k was filled by gen-env.sh"; exit 1; }
+          done
       - name: docker compose config (dev, apps, prod)
         run: |
           docker compose config -q
